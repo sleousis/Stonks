@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 
 import { SessionService } from '../../core/auth/session.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 
 /**
@@ -9,17 +11,18 @@ import { WatchlistContextService } from '../../core/watchlists/watchlist-context
  */
 @Component({
   selector: 'app-watchlist-filter',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (ctx.lists().length) {
       <label class="filter">
-        <span class="label">Show</span>
+        <span class="label">{{ 'Show' | t }}</span>
         <select
           class="input"
-          [attr.aria-label]="ariaLabel()"
+          [attr.aria-label]="ariaLabel() | t"
           (change)="ctx.select($any($event.target).value)"
         >
-          <option value="" [selected]="!ctx.selectedId()">All tickers</option>
+          <option value="" [selected]="!ctx.selectedId()">{{ 'All tickers' | t }}</option>
           @for (w of ctx.lists(); track w.id) {
             <option [value]="w.id" [selected]="ctx.selectedId() === w.id">
               {{ w.name }} ({{ w.tickers.length }})
@@ -49,7 +52,7 @@ import { WatchlistContextService } from '../../core/watchlists/watchlist-context
 })
 export class WatchlistFilter {
   protected readonly ctx = inject(WatchlistContextService);
-  readonly ariaLabel = input('Filter by watchlist');
+  readonly ariaLabel = input(msg('Filter by watchlist'));
 
   constructor() {
     // Watchlists are personal: nothing to read for someone not signed in.

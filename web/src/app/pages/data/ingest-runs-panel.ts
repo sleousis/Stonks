@@ -12,12 +12,14 @@ import {
 
 import { IngestService } from '../../api/ingest.service';
 import type { IngestRunView } from '../../api/models';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
-import { StatusPill } from '../../shared/ui/status-pill';
+import { parseInstant } from '../../core/format/format';
 import { kindLabel, runStatusLabel, sourceLabel } from './data-labels';
 import { INGEST_KINDS } from './ingest-request';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const PAGE_SIZE = 15;
 const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
@@ -26,58 +28,49 @@ const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
 @Component({
   selector: 'app-ingest-runs-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, StatusPill, LoadingState, EmptyState, ErrorState],
+  imports: [TranslatePipe, DataTable, LoadingState, EmptyState, ErrorState],
   styleUrls: ['./data-shared.scss'],
-  styles: `
-    .error-text {
-      display: inline-block;
-      min-width: 18ch;
-      max-width: 40ch;
-      white-space: normal;
-      overflow-wrap: anywhere;
-      color: var(--down);
-      font-size: var(--text-sm);
-    }
-  `,
   template: `
     <section class="page-section section-flush" aria-labelledby="runs-title">
       <header class="section-head">
         <h2 id="runs-title">
-          Data updates
+          {{ 'Data updates' | t }}
           @if (page(); as p) {
             <span class="count num"
               >{{ p.total }}
-              <span class="visually-hidden">{{ p.total === 1 ? 'update' : 'updates' }}</span></span
+              <span class="visually-hidden">{{
+                p.total === 1 ? ('update' | t) : ('updates' | t)
+              }}</span></span
             >
           }
         </h2>
       </header>
       <div class="filters">
         <div class="field">
-          <label for="runs-status">Status</label>
+          <label for="runs-status">{{ 'Status' | t }}</label>
           <select
             id="runs-status"
             class="input"
             [value]="status()"
             (change)="status.set($any($event.target).value)"
           >
-            <option value="">Any status</option>
+            <option value="">{{ 'Any status' | t }}</option>
             @for (s of statuses; track s) {
               <option [value]="s">{{ statusLabel(s) }}</option>
             }
           </select>
         </div>
         <div class="field">
-          <label for="runs-kind">What</label>
+          <label for="runs-kind">{{ 'What' | t }}</label>
           <select
             id="runs-kind"
             class="input"
             [value]="kind()"
             (change)="kind.set($any($event.target).value)"
           >
-            <option value="">Anything</option>
+            <option value="">{{ 'Anything' | t }}</option>
             @for (k of kinds; track k.value) {
-              <option [value]="k.value">{{ k.label }}</option>
+              <option [value]="k.value">{{ k.label | t }}</option>
             }
           </select>
         </div>
@@ -85,24 +78,24 @@ const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
       @let p = page();
       @if (list.error(); as err) {
         <app-error-state
-          title="Could not load data updates"
+          [title]="'Could not load data updates' | t"
           [error]="err"
           (retry)="list.reload()"
         />
       } @else if (!p) {
-        <app-loading-state label="Loading data updates" [rows]="5" />
+        <app-loading-state [label]="'Loading data updates' | t" [rows]="5" />
       } @else if (p.items.length === 0) {
         <app-empty-state
-          title="No data updates"
+          [title]="'No data updates yet' | t"
           [message]="
             status() || kind()
-              ? 'No updates match these filters.'
-              : 'Updates appear here after Update data or the daily schedule runs.'
+              ? ('No updates match these filters.' | t)
+              : ('Updates run on the daily schedule, or start one with Update data.' | t)
           "
         />
       } @else {
         <app-data-table
-          caption="Data updates, newest first"
+          [caption]="'Data updates, newest first' | t"
           [rows]="p.items"
           [columns]="columns"
           [rowKey]="key"
@@ -112,16 +105,6 @@ const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
           [pageSize]="pageSize"
           (pageChange)="offset.set($event.offset)"
         >
-          <ng-template appCell="status" [appCellOf]="p.items" let-run>
-            <app-status-pill [status]="run.status ?? 'unknown'" [label]="statusLabel(run.status)" />
-          </ng-template>
-          <ng-template appCell="error" [appCellOf]="p.items" let-run>
-            @if (run.error) {
-              <span class="error-text">{{ run.error }}</span>
-            } @else {
-              <span class="muted">–</span>
-            }
-          </ng-template>
         </app-data-table>
       }
     </section>
@@ -167,14 +150,59 @@ export class IngestRunsPanel {
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepLatest(this.list);
 
+  /**
+   * What ran and how it ended first, then the counts and times. The
+   * provider's error text is long, so it sits in the row's detail.
+   */
   protected readonly columns: TableColumn<IngestRunView>[] = [
-    { key: 'started_at', label: 'Started', format: 'datetime', mobile: 'title' },
-    { key: 'kind', label: 'What', value: (r) => kindLabel(r.kind) },
-    { key: 'source', label: 'Source', value: (r) => sourceLabel(r.source), mobile: 'hide' },
-    { key: 'status', label: 'Status' },
-    { key: 'tickers_ok', label: 'Updated', format: 'number' },
-    { key: 'tickers_failed', label: 'Failed', format: 'number' },
-    { key: 'error', label: 'Error', sortable: false },
+    {
+      key: 'kind',
+      label: msg('What'),
+      value: (r) => kindLabel(r.kind),
+      mobile: 'title',
+      priority: 1,
+      hoist: 'never',
+    },
+    {
+      key: 'status',
+      label: msg('Status'),
+      format: 'status',
+      value: (r) => runStatusLabel(r.status),
+      status: (r) => ({ word: runStatusLabel(r.status), status: r.status ?? 'unknown' }),
+      mobile: 'inline',
+      priority: 1,
+    },
+    {
+      key: 'tickers_ok',
+      label: msg('Updated'),
+      format: 'integer',
+      measure: true,
+      mobile: 'figure',
+    },
+    { key: 'tickers_failed', label: msg('Failed'), format: 'integer', measure: true },
+    { key: 'started_at', label: msg('Started'), format: 'datetime', mobile: 'inline' },
+    {
+      key: 'took',
+      label: msg('Took'),
+      format: 'duration',
+      value: (r) => runMs(r),
+      duration: (r) => runMs(r),
+    },
+    { key: 'source', label: msg('Source'), value: (r) => sourceLabel(r.source) },
+    {
+      key: 'error',
+      label: msg('Error'),
+      priority: 3,
+      group: msg('What went wrong'),
+      value: (r) => r.error ?? '',
+    },
+    {
+      key: 'finished_at',
+      label: msg('Finished'),
+      format: 'datetime',
+      priority: 3,
+      group: msg('Times'),
+    },
   ];
   protected readonly key = (r: IngestRunView) => String(r.id);
   protected readonly statusLabel = runStatusLabel;
@@ -182,4 +210,11 @@ export class IngestRunsPanel {
   reload(): void {
     this.list.reload();
   }
+}
+
+/** How long a finished update took, in milliseconds; null while it runs. */
+export function runMs(r: Pick<IngestRunView, 'started_at' | 'finished_at'>): number | null {
+  const start = parseInstant(r.started_at);
+  const end = parseInstant(r.finished_at);
+  return start && end ? Math.max(0, end.getTime() - start.getTime()) : null;
 }

@@ -1,10 +1,12 @@
 import { inject } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 
+import { msg } from '../../core/i18n/translate';
+
 export default [
   {
     path: '',
-    title: 'Profile',
+    title: msg('Profile'),
     loadComponent: () => import('./profile.page').then((m) => m.ProfilePage),
   },
   {

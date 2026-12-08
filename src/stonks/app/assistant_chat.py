@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -36,7 +35,6 @@ from stonks.app.assistant_views import (
     AssistantStatusView,
     BranchImpactView,
     CapabilitiesView,
-    CapsView,
     ChatError,
     ConversationCreate,
     ConversationDetailView,
@@ -122,6 +120,11 @@ def _not_found(conversation_id: str) -> ChatError:
     return ChatError(f"no conversation {conversation_id!r}", code="not_found", status=404)
 
 
+#: How long ``POST /warm`` waits for the load before it answers; the load
+#: itself goes on in the background.
+WARM_WAIT_SECONDS = 1.0
+
+
 def _now_ms() -> int:
     return int(time.time() * 1000)
 
@@ -143,22 +146,34 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             finisher=self._finished,
             on_idle=self._dispatch,
         )
+        self.runtime.gate = self._model_gate
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         self._principals: dict[str, Principal] = {}
-        self._recent: dict[str, deque[float]] = {}
         self._streams: dict[str, int] = {}
         #: Tests put a fake model server here (``httpx2.MockTransport``).
         self.transport: Any = None
         self._provider_cache: tuple[str, str, float] | None = None
-        self._info_cache: tuple[ModelInfo, float] | None = None
+        self._info_cache: tuple[ModelInfo, float, str] | None = None
         self._warmed_at = 0.0
 
     @property
     def config(self) -> AssistantConfig:
         cfg = self._ctx.settings.assistant
         chosen = self.chosen_model()
-        return cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model else cfg
+        return (
+            cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
+        )
+
+    def config_for(self, conv: ConversationRow | None) -> AssistantConfig:
+        """The config for one chat: its picked model (CHAT-MODEL-9), else the
+        default. A model gone from the catalog falls back to the default, and
+        an admin lock wins (CHAT-MODEL-38)."""
+        cfg = self.config
+        model = conv.model if conv is not None else None
+        if not model or cfg.find(model) is None:
+            return cfg
+        return cfg.for_turn(model)
 
     # ---- lifetime ---------------------------------------------------------------------
 
@@ -167,6 +182,40 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         """Run the turn runtime for the app's lifetime (the API lifespan)."""
         async with self.runtime.serve():
             yield self
+
+    @asynccontextmanager
+    async def _model_gate(
+        self,
+        owner_id: str,
+        emit: Callable[[str, dict[str, Any]], None],
+        conversation_id: str | None = None,
+    ) -> AsyncIterator[None]:
+        """The model slot around one model call: a turn waits while its
+        chat's model loads and sees each phase (CHAT-MODEL-3). Off for a test
+        model or transport, or when no slot manages the server."""
+        conv = self.store.conversation(conversation_id) if conversation_id else None
+        cfg = self.config_for(conv)
+        slot = self._managing_slot(cfg)
+        if slot is None:
+            yield
+            return
+        from stonks.app.assistant import slot_gate
+
+        async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
+            yield
+
+    def _managing_slot(self, cfg: AssistantConfig) -> Any:
+        """The model slot when it manages this server's loads, else None
+        (a test model or transport, or no slot)."""
+        slot = getattr(self._legacy, "slot", None)
+        if (
+            slot is None
+            or not cfg.enabled
+            or self.transport is not None
+            or self._custom_model_factory()
+        ):
+            return None
+        return slot
 
     def _custom_model_factory(self) -> bool:
         from stonks.app.assistant import default_model
@@ -193,15 +242,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     def _probe(self) -> OllamaProbe:
         return OllamaProbe(self.config.base_url or "", transport=self.transport)
 
-    async def _model(self, thinking: bool) -> ChatModel:
-        cfg = self.config
+    async def _model(self, thinking: bool, cfg: AssistantConfig | None = None) -> ChatModel:
+        cfg = cfg or self.config
         if self._custom_model_factory():
             return self._legacy.model_factory(cfg)
         if await self._provider() == "ollama":
             prof = cfg.profile(thinking)
             return OllamaChatModel(
                 cfg.base_url or "",
-                cfg.model,
+                cfg.model_name,
                 num_ctx=cfg.num_ctx,
                 keep_alive=cfg.keep_alive,
                 connect_timeout=cfg.connect_timeout_seconds,
@@ -212,19 +261,21 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
 
         return default_model(cfg)
 
-    async def _model_info(self) -> ModelInfo | None:
-        """The model server's state, cached 10 s; None for OpenAI endpoints."""
+    async def _model_info(self, model: str | None = None) -> ModelInfo | None:
+        """The model server's state for a model (the default when None),
+        cached 10 s per model; None for OpenAI endpoints."""
         cfg = self.config
         if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
             return None
+        name = model or cfg.model_name
         cached = self._info_cache
-        if cached is not None and time.monotonic() - cached[1] < 10:
+        if cached is not None and cached[2] == name and time.monotonic() - cached[1] < 10:
             return cached[0]
         import anyio
 
         with anyio.move_on_after(4):
-            info = await self._probe().info(cfg.model)
-            self._info_cache = (info, time.monotonic())
+            info = await self._probe().info(name)
+            self._info_cache = (info, time.monotonic(), name)
             return info
         return ModelInfo(error="timeout")
 
@@ -266,26 +317,6 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if live and conv.deleted_at is not None:
             raise _not_found(conversation_id)
         return conv
-
-    def _rate(self, owner_id: str) -> None:
-        """Turns per minute per person (CHAT-SAFE-17)."""
-        limit = self.config.turns_per_minute
-        if not limit:
-            return
-        now = time.monotonic()
-        recent = self._recent.setdefault(owner_id, deque())
-        while recent and now - recent[0] >= 60:
-            recent.popleft()
-        if len(recent) >= limit:
-            wait = int(60 - (now - recent[0])) + 1
-            raise ChatError(
-                f"Too many messages: wait {wait} s.",
-                code="rate_limited",
-                status=429,
-                extensions={"retryAfterSeconds": wait},
-                headers={"Retry-After": str(wait)},
-            )
-        recent.append(now)
 
     # ---- status, starters, tools ------------------------------------------------------
 
@@ -335,7 +366,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 warnings.append(
                     StatusWarningView(
                         code="model_not_found",
-                        admin_fix=f"ollama pull {cfg.model}" if is_admin else None,
+                        admin_fix=f"ollama pull {cfg.model_name}" if is_admin else None,
                     )
                 )
             if info.version and version_tuple(info.version) < version_tuple(cfg.min_ollama_version):
@@ -368,13 +399,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 )
         if cfg.num_ctx < CONTEXT_FLOOR:
             context_ok = False
+        since = self._probe().loading_since(cfg.model_name) if info is not None else None
+        if since is not None:
+            loaded = False
         return AssistantStatusView(
             remote_model=self.remote_model(),
             configured=cfg.enabled,
-            model=cfg.model if cfg.enabled else None,
+            model=cfg.model_name if cfg.enabled else None,
             model_digest=(info.digest if info else None) if is_admin else None,
             reachable=reachable,
             loaded=loaded,
+            loading=since is not None,
+            loading_since=datetime.fromtimestamp(since, UTC) if since is not None else None,
             gpu_share=gpu_share,
             context_floor_ok=context_ok,
             ollama_version=info.version if info else None,
@@ -382,14 +418,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             context_tokens=cfg.num_ctx,
             capabilities=caps,
             envelope=envelope,
-            caps=CapsView(turns_per_minute=cfg.turns_per_minute),
             limits=LimitsView(
                 max_file_bytes=att.max_file_bytes,
                 max_files=att.max_files,
                 max_image_side=att.max_image_side,
                 max_video_seconds=att.max_video_seconds,
                 max_frames=att.max_frames,
-                quota_bytes=att.quota_bytes,
             ),
             role=principal.role.value,
             is_admin=is_admin,
@@ -398,8 +432,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         )
 
     async def warm(self, principal: Principal) -> None:
-        """Load the model now (no generation): at most once a minute, never
-        while someone else's turn holds the model."""
+        """Start loading the model (no generation) and return within about a
+        second: at most once a minute, never while someone else's turn holds
+        the model. The load runs on in the background with no read timeout,
+        because Ollama aborts a load whose client leaves (incident
+        2026-12-08); the status says ``loading`` meanwhile, and a turn's
+        switch joins the same load."""
         require(principal, Permission.READ)
         cfg = self.config
         if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
@@ -408,11 +446,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if now - self._warmed_at < 60 or self.runtime.scheduler.busy_for_other(principal.user_id):
             return
         self._warmed_at = now
-        import anyio
-
-        with anyio.move_on_after(cfg.first_byte_timeout_seconds):
-            await self._probe().warm(cfg.model, cfg.keep_alive)
-        self._info_cache = None
+        slot = self._managing_slot(cfg)
+        if slot is not None:
+            # the slot loads it: a load beside the slot made turns meet a
+            # busy server it did not know about (2026-12-08, CHAT-FAIL-32)
+            slot.warm(cfg.model_name, requester_id=principal.user_id)
+            return
+        if await self._probe().warm(cfg.model_name, cfg.keep_alive, wait_seconds=WARM_WAIT_SECONDS):
+            self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
         require(principal, Permission.READ)
@@ -498,6 +539,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             portfolio_id=body.portfolio_id,
             thinking=body.thinking,
         )
+        if body.model is not None:
+            self.store.update(conv.id, model=self._catalog_id(body.model))
+            conv = self.store.get(principal.user_id, conv.id)
         if body.title.strip():
             self.store.update(conv.id, title_source="user")
             conv = self.store.get(principal.user_id, conv.id)
@@ -532,7 +576,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         base = self._view(conv)
         return ConversationDetailView(
             **base.model_dump(by_alias=False),
-            messages=[self._message_with_files(m) for m in page],
+            messages=[self._message_with_files(m, conv.owner_id) for m in page],
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -565,13 +609,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         except Exception as exc:  # a closed log never fails the approval
             _log.warning("assistant_chat.order_status_failed", error=str(exc))
 
-    def _message_with_files(self, m: MessageRow) -> MessageView:
+    def _message_with_files(self, m: MessageRow, owner_id: str) -> MessageView:
         view = message_view(m)
         if m.attachments:
             from stonks.app.assistant_chat_more import attachment_view
 
             view.attachments = [
-                attachment_view(a) for a in self.attachments.many(list(m.attachments))
+                attachment_view(a) for a in self.attachments.many(owner_id, list(m.attachments))
             ]
         return view
 
@@ -626,6 +670,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if body.thinking is not None:
             cols["thinking"] = int(body.thinking)
             change["thinking"] = body.thinking
+        if body.clear_model:
+            cols["model"] = None
+            change["model"] = None
+        elif body.model is not None:
+            cols["model"] = self._catalog_id(body.model)
+            change["model"] = cols["model"]
         if body.ask_before_change is not None:
             cols["ask_before_change"] = int(body.ask_before_change)
             change["askBeforeChange"] = body.ask_before_change
@@ -644,6 +694,17 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if change:
             self.events.append(conv.id, ChatEvent("conversation", change))
         return self._view(self.store.get(principal.user_id, conv.id))
+
+    def _catalog_id(self, model: str) -> str:
+        """A model id from the catalog, or a 422 naming the ones there are."""
+        cfg = self.config
+        spec = cfg.find(model)
+        if spec is None:
+            known = ", ".join(m.id for m in cfg.models)
+            raise ChatError(
+                f"Unknown model {model!r}. Pick one of: {known}.", code="invalid", status=422
+            )
+        return spec.id
 
     async def delete(
         self, principal: Principal, conversation_id: str, *, discard_orders: bool
@@ -819,7 +880,6 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             )
             self.runtime.emit_queue(conv.id)
             return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
-        self._rate(owner)
         kind = "edit" if body.edit_of is not None else "message"
         message, turn_id = self._start_user_turn(
             principal,
@@ -860,7 +920,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             owner,
             kind=kind,
             user_message_id=None,
-            model=self.config.model,
+            model=self.config_for(conv).model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
             skill_id=conv.skill_id,
@@ -949,7 +1009,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 principal.user_id,
                 kind=kind,
                 user_message_id=user_message_id,
-                model=self.config.model,
+                model=self.config_for(conv).model_name,
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
@@ -976,23 +1036,52 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
 
     # ---- the turn worker --------------------------------------------------------------
 
+    def _current_principal(self, principal: Principal) -> Principal:
+        """The principal with the person's role as stored now. A queued,
+        resumed or follow-up turn starts later than the request that made
+        it, so a role the person lost meanwhile never runs (scopes are
+        clamped to the new role, never widened)."""
+        if principal.kind != "human":
+            return principal
+        role = self.store.user_role(principal.user_id)
+        if role is None or role == principal.role.value:
+            return principal
+        from stonks.accounts import Role
+
+        return Principal.create(
+            user_id=principal.user_id,
+            kind=principal.kind,
+            role=Role(role),
+            scopes=principal.scopes,
+            mfa_fresh=False,
+            via=principal.via,
+            credential_id=principal.credential_id,
+            toolsets=principal.toolsets,
+        )
+
     async def _build_turn(
         self, plan: TurnPlan, emit: Callable[[ChatEvent], None], slot: Callable[[], Any]
     ) -> tuple[ChatTurn, Callable[[], Awaitable[None]]]:
-        principal: Principal = plan.extra["principal"]
+        principal = self._current_principal(plan.extra["principal"])
         conv = self.store.conversation(plan.conversation_id)
         assert conv is not None
-        cfg = self.config
+        cfg = self.config_for(conv)
         with self._ctx.state() as state:
             gate = guard.gate_for(
                 state, principal.user_id, cfg.envelope, research_only=conv.research_only
             )
         bridge = self._bridge(principal)
-        info = await self._model_info()
-        thinking = bool(conv.thinking) and (
-            _capable(cfg.thinking, "thinking", info.capabilities)
-            if info is not None and info.installed
-            else cfg.thinking is not False
+        info = await self._model_info(cfg.model_name)
+        spec = cfg.default_spec
+        thinking = (
+            bool(conv.thinking)
+            and cfg.thinking_allowed
+            and (spec.supports_thinking or cfg.find(spec.id) is None)
+            and (
+                _capable(cfg.thinking, "thinking", info.capabilities)
+                if info is not None and info.installed
+                else cfg.thinking is not False
+            )
         )
 
         async def session_check() -> None:
@@ -1019,8 +1108,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv
 
+        limiter = guard.write_limiter(
+            principal.user_id, cfg.envelope, clock=lambda: datetime.now(UTC)
+        )
+
+        def write_check(tool_call_id: str, tool: str) -> str | None:
+            """The envelope's write rate (a burst freezes the assistant)."""
+            return self.store.reserve_write(
+                principal.user_id, plan.conversation_id, tool_call_id, tool, limiter
+            )
+
         def images_for(message: Any) -> tuple[list[str], tuple[bytes, ...]]:
-            return attachments.for_model(list(message.attachments), vision=vision)
+            return attachments.for_model(plan.owner_id, list(message.attachments), vision=vision)
 
         def suggest(
             draft_id: str, tool_call_id: str, message_id: int | None
@@ -1060,7 +1159,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
             ),
             store=self.store,
-            model=await self._model(thinking),
+            model=await self._model(thinking, cfg),
             bridge=bridge,
             config=cfg,
             gate=gate,
@@ -1072,6 +1171,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             vision=vision,
             images_for=images_for,
             suggest=suggest,
+            write_check=write_check,
         )
         return turn, bridge.aclose
 
@@ -1096,8 +1196,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             if state.eval_ms and state.completion_tokens
             else None
         )
+        row = self.store.turn(plan.turn_id)
+        served = row.model if row is not None else self.config.model_name
+        spec = self.config.find(served)
         meta["info"] = {
-            "model": self.config.model,
+            "model": served,
+            # The model that answered, shown on the answer (CHAT-MODEL-10).
+            "modelLabel": spec.label if spec is not None else served,
+            "thinking": bool(row.thinking) if row is not None else False,
             "tokensPerSecond": tps,
             "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
             "promptVersion": PROMPT_VERSION,
@@ -1458,6 +1564,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     ) -> QueueItemView:
         conv = self._owned(principal, conversation_id)
         self._owned_item(conv, item_id)
+        for att_id in body.attachment_ids or ():
+            if self.attachments.get(principal.user_id, att_id) is None:
+                raise ChatError(
+                    "An attachment is missing; attach it again.", code="invalid", status=422
+                )
         if not self.store.edit_queue_item(
             item_id, text=body.text, attachment_ids=body.attachment_ids
         ):

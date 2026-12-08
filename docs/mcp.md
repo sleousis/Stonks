@@ -76,8 +76,9 @@ flowchart LR
 A test (`tests/integration/app/multiuser/test_mcp_permissions.py`) calls
 every tool as a viewer, a trader, a read-only trader token and an admin
 with and without the `admin` scope. Each request must be refused exactly
-when the REST route's permission is. A second test hands Alice's server
-Bob's ids and checks none of Bob's rows come back.
+when the REST route's permission is. A second test
+(`test_mcp_isolation.py`, next to it) hands Alice's server Bob's ids and
+checks none of Bob's rows come back.
 
 ## Configuration
 
@@ -123,6 +124,75 @@ Add to `claude_desktop_config.json` (Settings, Developer, Edit Config):
 ```
 
 Restart Claude Desktop after editing. `stonks serve` must be running.
+
+## Remote MCP over the tailnet
+
+`stonks mcp --remote` serves the same tools over Streamable HTTP with OAuth,
+so a phone or a laptop on your Tailscale tailnet can use them. `stonks mcp`
+over stdio stays the way to use them on the home PC.
+
+```mermaid
+flowchart LR
+  C[MCP client on a tailnet device] -->|https, tailnet only| S[tailscale serve]
+  S -->|127.0.0.1:8765| R[stonks mcp --remote]
+  R -->|your personal token| A[stonks serve API]
+```
+
+- **Where it listens.** `[mcp.remote].host` is loopback (default) or the PC's
+  own Tailscale address. A LAN address, `0.0.0.0` or a host name is refused
+  at start. Any peer that is not loopback or on the tailnet (`100.64.0.0/10`,
+  `fd7a:115c:a1e0::/48`) gets 403, and so does a request that came through
+  Tailscale Funnel. Never run `tailscale funnel` for it.
+- **Setup.** Keep the loopback host, then put it on the tailnet with HTTPS:
+
+  ```bash
+  uv run stonks mcp --remote                       # listens on 127.0.0.1:8765
+  tailscale serve --bg --https=8765 http://127.0.0.1:8765
+  ```
+
+  Set `[mcp.remote].public_url` to the `https://<pc>.<tailnet>.ts.net:8765`
+  URL `tailscale serve` prints (OAuth needs https off loopback). Clients add
+  `<public_url>/mcp` as a remote MCP server.
+- **Signing in.** The client opens a sign-in page. Paste one of your personal
+  API tokens (`stk_...`, Settings > API tokens). The tools then act as you,
+  with that token's role, scopes and tool groups. The shared
+  `STONKS_API_TOKEN` is refused. Your token stays in the server's memory
+  only; the client gets OAuth tokens that last an hour and refresh for 30
+  days. Revoking the API token in the web app ends the remote sign-in at the
+  next refresh. After a restart, clients sign in again.
+- **Who can reach it.** Only clients that run on a tailnet device. Claude on
+  the web and its mobile app connect to remote servers from Anthropic's
+  cloud, which is not on your tailnet, so they cannot reach it.
+
+| Setting | Default | Purpose |
+|---------|---------|---------|
+| `[mcp.remote].host` | `127.0.0.1` | Loopback or a Tailscale address |
+| `[mcp.remote].port` | `8765` | Port to listen on |
+| `[mcp.remote].public_url` | unset | The https URL clients use (needed off loopback) |
+| `[mcp.remote].access_token_ttl_seconds` | `3600` | How long an OAuth access token lasts |
+| `[mcp.remote].refresh_token_ttl_seconds` | `2592000` | How long a sign-in can be refreshed (30 days) |
+
+## Result size cap
+
+Every tool result is capped at 50 rows or 64 KB, so one call never floods
+the model's context. A longer list keeps its first rows and gains a
+`truncated` note: how many rows came back, how many there were, and either
+`next_offset` (call again with `offset` set to it) or a hint to narrow the
+request. A single value over 64 KB comes back as a preview of its start.
+
+## Prompts
+
+The server offers ready-made prompts for common flows. Each one uses only
+read tools and never asks the model to change anything.
+
+| Prompt | Arguments | What it does |
+|--------|-----------|--------------|
+| `morning_check` | `portfolio_id` (optional) | Health, halts, where you stand, what waits for approval, what is coming |
+| `why_did_it_trade` | `ticker`, `portfolio_id` (optional) | The chain from signal to order for one ticker |
+| `compare_strategies` | `strategy_ids` (optional) | Paper record, robustness tests and go-live checks side by side |
+
+A token limited to some tool groups gets only the prompts whose tools it has.
+A new prompt is one row in `PROMPTS` (`src/stonks/mcp/prompts.py`).
 
 ## Tools
 

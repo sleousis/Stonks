@@ -18,12 +18,16 @@ import { PASSWORD_MAX, PASSWORD_MIN, sameAs } from '../../core/auth/passwords';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { ProfileDisplay } from './profile-display';
+import { ProfilePasskeys } from './profile-passkeys';
+import { ProfileSessions } from './profile-sessions';
 import { YourData } from './your-data';
 
 interface ScopeOption {
@@ -40,34 +44,45 @@ const ADMINS: readonly Role[] = ['admin'];
 const SCOPES: readonly ScopeOption[] = [
   {
     value: 'read',
-    label: 'Read',
-    help: 'See your portfolio, strategies and data.',
+    label: msg('Read'),
+    help: msg('See your portfolio, strategies and data.'),
     roles: ['viewer', 'trader', 'admin'],
   },
   {
     value: 'paper',
-    label: 'Paper',
-    help: 'Open paper portfolios and follow strategies on paper. No money moves.',
+    label: msg('Paper'),
+    help: msg('Open paper portfolios and follow strategies on paper. No money moves.'),
     roles: ['viewer', 'trader', 'admin'],
   },
   {
     value: 'trade',
-    label: 'Trade',
-    help: 'Change modes and place orders. Asks for a code.',
+    label: msg('Trade'),
+    help: msg('Change modes and place orders. Asks for a code.'),
     roles: TRADERS,
   },
-  { value: 'lab', label: 'Lab', help: 'Run backtests and lab jobs.', roles: TRADERS },
-  { value: 'admin', label: 'Admin', help: 'Admin actions. Asks for a code.', roles: ADMINS },
+  { value: 'lab', label: msg('Lab'), help: msg('Run backtests and lab jobs.'), roles: TRADERS },
+  {
+    value: 'admin',
+    label: msg('Admin'),
+    help: msg('Admin actions. Asks for a code.'),
+    roles: ADMINS,
+  },
   {
     value: 'lab_worker',
-    label: 'Lab worker',
-    help: 'For a lab worker on another machine, alone. Asks for a code.',
+    label: msg('Lab worker'),
+    help: msg('For a lab worker on another machine, alone. Asks for a code.'),
+    roles: ADMINS,
+  },
+  {
+    value: 'deploy_agent',
+    label: msg('Deployer'),
+    help: msg('For the deployer on the home PC, alone: update notices. Asks for a code.'),
     roles: ADMINS,
   },
   {
     value: 'status_probe',
-    label: 'Status page',
-    help: 'For the public status page, alone. Reads health only.',
+    label: msg('Status page'),
+    help: msg('For the public status page, alone. Reads health only.'),
     roles: ADMINS,
   },
 ];
@@ -75,17 +90,17 @@ const SCOPES: readonly ScopeOption[] = [
 /** The scopes shown up front; the rest fold under More permissions (F44). */
 const MAIN_SCOPES: readonly ApiScope[] = ['read', 'paper', 'trade'];
 
-const EXPIRY: readonly { days: number | null; label: string }[] = [
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days' },
-  { days: 365, label: '1 year' },
-  { days: null, label: 'Never' },
+/** Every token ends within a year (REQ-API-AUTH-9): a year by default, never "Never". */
+const EXPIRY: readonly { days: number; label: string }[] = [
+  { days: 30, label: msg('30 days') },
+  { days: 90, label: msg('90 days') },
+  { days: 365, label: msg('1 year') },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
-  viewer: 'Viewer',
-  trader: 'Trader',
-  admin: 'Admin',
+  viewer: msg('Viewer'),
+  trader: msg('Trader'),
+  admin: msg('Admin'),
 };
 
 /**
@@ -97,6 +112,7 @@ const ROLE_LABELS: Record<string, string> = {
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ProfilePasskeys,
     RouterLink,
     ReactiveFormsModule,
     PageHeader,
@@ -106,7 +122,9 @@ const ROLE_LABELS: Record<string, string> = {
     EmptyState,
     ErrorState,
     ProfileDisplay,
+    ProfileSessions,
     YourData,
+    TranslatePipe,
   ],
   templateUrl: './profile.page.html',
   styleUrl: './profile.page.scss',
@@ -122,7 +140,7 @@ export class ProfilePage {
   protected readonly expiry = EXPIRY;
   protected readonly me = this.session.me;
   protected readonly viaSession = this.session.viaSession;
-  protected readonly roleLabel = computed(() => ROLE_LABELS[this.me()?.role ?? ''] ?? 'Unknown');
+  protected readonly roleLabel = computed(() => t(ROLE_LABELS[this.me()?.role ?? ''] ?? 'Unknown'));
   /** Two letters for the avatar squircle. */
   protected readonly initials = computed(() => {
     const name = this.me()?.display_name?.trim() ?? '';
@@ -133,23 +151,26 @@ export class ProfilePage {
   /** One sentence from the account: who, and how well the sign-in is guarded. */
   protected readonly standfirst = computed(() => {
     const m = this.me();
-    if (!m) return 'Your account, security, display and API tokens.';
-    const guard = m.mfa_enrolled ? 'Authenticator set up' : 'Authenticator not set up';
+    if (!m) return t('Your account, security, display and API tokens.');
+    const guard = m.mfa_enrolled ? t('Authenticator set up') : t('Authenticator not set up');
     if (!this.tokens.hasValue())
       return `${m.display_name}, ${this.roleLabel().toLowerCase()}. ${guard}.`;
     const n = this.activeTokens().length;
-    const tokens = n === 0 ? 'no API tokens' : n === 1 ? '1 API token' : `${n} API tokens`;
+    const tokens =
+      n === 0 ? t('no API tokens') : n === 1 ? t('1 API token') : t('{n} API tokens', { n });
     return `${m.display_name}, ${this.roleLabel().toLowerCase()}. ${guard}, ${tokens}.`;
   });
 
   // Section list ----------------------------------------------------------------
   protected readonly sections = computed(() => [
-    { id: 'account', label: 'Account' },
-    ...(this.me() ? [{ id: 'security', label: 'Security' }] : []),
-    { id: 'display', label: 'Display' },
-    { id: 'tokens', label: 'API tokens' },
+    { id: 'account', label: msg('Account') },
+    ...(this.me() ? [{ id: 'security', label: msg('Security') }] : []),
+    // Browser sessions only: a token cannot list or end them (REQ-UX-SEC-3).
+    ...(this.me() && this.viaSession() ? [{ id: 'sessions', label: msg('Devices') }] : []),
+    { id: 'display', label: msg('Display') },
+    { id: 'tokens', label: msg('API tokens') },
     // Export and deletion are browser-session actions with a fresh code (open sign-up, 5.11).
-    ...(this.me() && this.viaSession() ? [{ id: 'data', label: 'Your data' }] : []),
+    ...(this.me() && this.viaSession() ? [{ id: 'data', label: msg('Your data') }] : []),
   ]);
   /** The section in view, marked in the list. */
   protected readonly active = signal('account');
@@ -268,8 +289,9 @@ export class ProfilePage {
     lab: [false],
     admin: [false],
     lab_worker: [false],
+    deploy_agent: [false],
     status_probe: [false],
-    expires: ['90'],
+    expires: ['365'],
   });
   /** MCP tool groups a token can be limited to (roadmap 23.8), read on first open. */
   protected readonly toolsetOptions = signal<ToolsetView[] | null>(null);
@@ -290,7 +312,7 @@ export class ProfilePage {
       await this.authApi.changePassword({ current_password: current, new_password: next });
       this.passwordForm.reset();
       this.passwordOpen.set(false);
-      this.toasts.success('Password changed. Your other devices are signed out.');
+      this.toasts.success(t('Password changed. Your other devices are signed out.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -300,16 +322,16 @@ export class ProfilePage {
 
   protected async makeRecoveryCodes(): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: 'Make new recovery codes?',
-      message: 'Your old codes stop working. The new ones are shown once.',
-      confirmLabel: 'Make new codes',
+      title: t('Make new recovery codes?'),
+      message: t('Your old codes stop working. The new ones are shown once.'),
+      confirmLabel: t('Make new codes'),
     });
     if (!ok) return;
     this.makingCodes.set(true);
     try {
       const { recovery_codes } = await this.authApi.regenerateRecoveryCodes();
       this.newCodes.set(recovery_codes);
-      this.toasts.success('New recovery codes made. Save them now.');
+      this.toasts.success(t('New recovery codes made. Save them now.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -360,7 +382,7 @@ export class ProfilePage {
       const created = await this.authApi.createToken({
         name: v.name.trim(),
         scopes,
-        expires_in_days: v.expires === 'never' ? null : Number(v.expires),
+        expires_in_days: Number(v.expires),
         toolsets: this.pickedToolsets().length ? this.pickedToolsets() : null,
       });
       this.pickedToolsets.set([]);
@@ -368,7 +390,7 @@ export class ProfilePage {
       this.tokenForm.reset();
       this.tokenOpen.set(false);
       this.tokens.reload();
-      this.toasts.success(`Token "${created.info.name}" created. Copy it now.`);
+      this.toasts.success(t('Token "{name}" created. Copy it now.', { name: created.info.name }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -378,9 +400,9 @@ export class ProfilePage {
 
   protected async revoke(token: TokenView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Revoke "${token.name}"?`,
-      message: 'Scripts and tools using this token stop working at once.',
-      confirmLabel: 'Revoke token',
+      title: t('Revoke "{name}"?', { name: token.name }),
+      message: t('Scripts and tools using this token stop working at once.'),
+      confirmLabel: t('Revoke token'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -388,7 +410,7 @@ export class ProfilePage {
     try {
       await this.authApi.revokeToken(token.id);
       this.tokens.reload();
-      this.toasts.success(`Revoked "${token.name}".`);
+      this.toasts.success(t('Revoked "{name}".', { name: token.name }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -402,21 +424,34 @@ export class ProfilePage {
   }
 
   protected scopeLabel(token: TokenView): string {
-    return token.scopes.map((s) => SCOPES.find((o) => o.value === s)?.label ?? s).join(', ');
+    return token.scopes
+      .map((s) => {
+        const label = SCOPES.find((o) => o.value === s)?.label;
+        return label ? t(label) : s;
+      })
+      .join(', ');
   }
 
   protected tokenDates(token: TokenView): string {
-    const parts = [`Made ${formatDate(token.created_at)}`];
-    parts.push(token.last_used_at ? `used ${formatDate(token.last_used_at)}` : 'never used');
-    parts.push(token.expires_at ? `ends ${formatDate(token.expires_at)}` : 'no end date');
+    const parts = [t('Made {date}', { date: formatDate(token.created_at) })];
+    parts.push(
+      token.last_used_at
+        ? t('used {date}', { date: formatDate(token.last_used_at) })
+        : t('never used'),
+    );
+    parts.push(
+      token.expires_at
+        ? t('ends {date}', { date: formatDate(token.expires_at) })
+        : t('no end date'),
+    );
     return parts.join(', ');
   }
 
   protected tokenError(): string | null {
     const f = this.tokenForm;
     if (!f.touched) return null;
-    if (f.controls.name.invalid) return 'Give the token a name.';
-    if (!this.scopes().some((s) => f.controls[s.value].value)) return 'Pick at least one scope.';
+    if (f.controls.name.invalid) return t('Give the token a name.');
+    if (!this.scopes().some((s) => f.controls[s.value].value)) return t('Pick at least one scope.');
     return null;
   }
 }

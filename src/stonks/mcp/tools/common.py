@@ -207,7 +207,8 @@ Hypothesis = Annotated[
     str | None,
     Field(
         max_length=4000,
-        description="the edge and who pays for it; recorded before tuning (trial ledger)",
+        description="the edge and who pays for it; recorded before tuning (trial ledger). "
+        "At least 20 characters, with a premortem, to register a strategy and for every sweep",
     ),
 ]
 Premortem = Annotated[

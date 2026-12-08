@@ -5,9 +5,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 CONFIG = Path(__file__).resolve().parents[2] / "deploy" / "status" / "gatus.yaml"
@@ -171,6 +175,7 @@ def test_the_page_fetches_nothing_from_outside_and_names_no_private_address():
             ":8001",
             ":8090",
             ":8443",
+            ":8096",
             "eodhd",
         ):
             assert private not in text.lower(), (name, private)
@@ -313,3 +318,258 @@ def test_the_front_end_is_plain_ascii():
     """Gatus serves the files without a charset: escape anything else."""
     for name, text in _web_files().items():
         assert text.isascii(), name
+
+
+# --- Platform parts from the native monitor (stonks-monitor) ----------------
+# Gatus polls the monitor's token board on loopback. The board has the app
+# board's shape plus "updating". The public page shows states only.
+
+MONITOR_URL = "${STONKS_STATUS_MONITOR_URL}${STONKS_STATUS_MONITOR_BOARD_PATH}"
+EXAMPLE_BOARD = STATUS_DIR / "monitor-board.example.json"
+MONITOR_KEYS = {"containers", "resources", "model_server", "updates", "monitoring"}
+_COND = re.compile(r"^\[(STATUS|RESPONSE_TIME|BODY)\]((?:\.\w+)*)\s*(==|!=|<)\s*(.+)$")
+
+
+def _resolve(body: dict[str, Any], path: str) -> Any:
+    node: Any = body
+    for key in path.strip(".").split("."):
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
+def _gatus_str(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return "" if value is None else str(value)
+
+
+def _passes(endpoint: dict[str, Any], body: dict[str, Any], status: int = 200) -> bool:
+    """A small evaluator for the condition forms gatus.yaml uses."""
+    for condition in endpoint["conditions"]:
+        match = _COND.match(condition)
+        assert match, condition
+        kind, path, op, want = match.groups()
+        if kind == "STATUS":
+            got: Any = str(status)
+        elif kind == "RESPONSE_TIME":
+            got = "5"
+        else:
+            got = _gatus_str(_resolve(body, path))
+        if op == "<":
+            ok = float(got) < float(want)
+        elif want.startswith("any("):
+            options = [w.strip() for w in want[4:-1].split(",")]
+            ok = got in options
+        else:
+            ok = (got == want) if op == "==" else (got != want)
+        if not ok:
+            return False
+    return True
+
+
+def _monitor_endpoints() -> dict[str, dict[str, Any]]:
+    return {n: e for n, e in _endpoints().items() if e.get("url") == MONITOR_URL}
+
+
+def _board() -> dict[str, Any]:
+    return json.loads(EXAMPLE_BOARD.read_text(encoding="utf-8"))
+
+
+def test_the_platform_parts_poll_the_monitor_board():
+    endpoints = _monitor_endpoints()
+    assert {
+        "Monitoring",
+        "Containers",
+        "Server resources",
+        "AI model server",
+        "Updates",
+        "No update in progress",
+    } == set(endpoints)
+    for name, endpoint in endpoints.items():
+        expected = "Status" if name == "No update in progress" else "Platform"
+        assert endpoint["group"] == expected, name
+
+
+def test_the_monitor_checks_are_off_until_the_monitor_token_is_set():
+    """Before the monitor is installed the Platform parts would all fail on
+    the public page: run-gatus.ps1 turns them off instead."""
+    for name, endpoint in _monitor_endpoints().items():
+        assert endpoint["enabled"] == "${STONKS_STATUS_MONITOR_ENABLED}", name
+    script = (STATUS_DIR / "run-gatus.ps1").read_text(encoding="utf-8")
+    assert "STONKS_STATUS_MONITOR_ENABLED" in script
+    assert "'STONKS_MONITOR_TOKEN'" in script
+
+
+def test_the_monitor_board_takes_its_own_token_on_loopback_only():
+    for name, endpoint in _monitor_endpoints().items():
+        auth = endpoint["headers"]["Authorization"]
+        assert auth == "Bearer ${STONKS_MONITOR_TOKEN}", name
+        assert "STONKS_STATUS_TOKEN" not in auth, name
+    script = (STATUS_DIR / "run-gatus.ps1").read_text(encoding="utf-8")
+    assert "'http://127.0.0.1:8096'" in script
+
+
+def test_only_the_critical_platform_parts_alert():
+    """Critical platform alerts go out through Gatus, so they arrive with
+    the app dead: the monitor silent, a container down and a disk or clock
+    fault (the monitor turns exactly those into a down part). The model
+    server and updates never page here, and an update in progress is never
+    an outage. Warnings go through the app's notify routing."""
+    alerting = {n for n, e in _monitor_endpoints().items() if "alerts" in e}
+    assert alerting == {"Monitoring", "Containers", "Server resources"}
+    for name in alerting:
+        alerts = _monitor_endpoints()[name]["alerts"]
+        assert [a["type"] for a in alerts] == ["telegram"], name
+        assert "failure-threshold" not in alerts[0], name  # the default: 3 checks
+
+
+def test_a_stuck_monitor_fails_its_own_part():
+    board = _board()
+    board["components"]["monitoring"]["state"] = "down"
+    failing = {n for n, e in _monitor_endpoints().items() if not _passes(e, board)}
+    assert failing == {"Monitoring"}
+
+
+def test_the_example_board_passes_every_monitor_check():
+    board = _board()
+    assert set(board["components"]) == MONITOR_KEYS
+    for name, endpoint in _monitor_endpoints().items():
+        assert _passes(endpoint, board), name
+
+
+def test_only_a_down_component_fails_its_part():
+    endpoints = _monitor_endpoints()
+    for key, part in (
+        ("containers", "Containers"),
+        ("resources", "Server resources"),
+        ("model_server", "AI model server"),
+        ("updates", "Updates"),
+        ("monitoring", "Monitoring"),
+    ):
+        for state in ("up", "degraded", "unknown", "off"):
+            board = _board()
+            board["components"][key]["state"] = state
+            assert _passes(endpoints[part], board), (part, state)
+        board = _board()
+        board["components"][key]["state"] = "down"
+        failing = {n for n, e in endpoints.items() if not _passes(e, board)}
+        assert failing == {part}, key
+
+
+def test_a_missing_component_fails_so_a_contract_mismatch_shows():
+    board = _board()
+    del board["components"]["resources"]
+    assert not _passes(_monitor_endpoints()["Server resources"], board)
+
+
+def test_an_update_in_progress_fails_only_the_updating_check():
+    board = _board()
+    board["updating"] = True
+    failing = {n for n, e in _monitor_endpoints().items() if not _passes(e, board)}
+    assert failing == {"No update in progress"}
+    assert _parts()["updatingCheck"] == "No update in progress"
+
+
+def test_a_refused_token_fails_every_monitor_check():
+    for name, endpoint in _monitor_endpoints().items():
+        assert not _passes(endpoint, _board(), status=401), name
+
+
+def test_the_example_board_says_nothing_a_public_page_must_not():
+    """States and fixed sentences only: no figures, hosts or names."""
+    board = _board()
+    allowed = {"up", "degraded", "down", "off", "unknown"}
+    assert board["overall"] in {"up", "degraded", "down"}
+    assert isinstance(board["updating"], bool)
+    for key, component in board["components"].items():
+        assert component["state"] in allowed, key
+        assert component["group"] == "platform", key
+        assert not re.search(r"\d", component["message"]), key
+        assert component["message"].endswith("."), key
+
+
+def test_parts_from_the_monitor_are_flagged_so_a_silent_monitor_shows_them_unknown():
+    spec = _parts()
+    assert spec["monitorParts"] == ["Monitoring"]
+    reported = {n for n, e in _monitor_endpoints().items() if e["group"] != spec["verdictGroup"]}
+    reported -= set(spec["monitorParts"])
+    flagged = {p["name"] for p in spec["parts"] if p.get("monitor") is True}
+    assert flagged == reported
+    for part in spec["parts"]:
+        assert isinstance(part.get("monitor", False), bool), part["name"]
+        assert not (part.get("monitor") and part["board"]), part["name"]
+
+
+def test_the_page_script_knows_the_monitor_and_the_update_verdict():
+    script = _web_files()["status.js"]
+    for needle in ("monitorParts", "updatingCheck", "Stonks is updating"):
+        assert needle in script, needle
+
+
+def test_the_page_script_parses():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    result = subprocess.run(
+        [node, "--check", str(WEB / "status.js")], capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def _verdicts(cases: dict[str, list[tuple[str, str, bool]]]) -> dict[str, dict[str, Any]]:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    harness = Path(__file__).with_name("status_page_verdict.js")
+    args = [node, str(harness), str(WEB / "status.js"), str(WEB / "parts.json"), "-"]
+    with tempfile.TemporaryDirectory() as tmp:
+        cases_file = Path(tmp) / "cases.json"
+        cases_file.write_text(json.dumps(cases), encoding="utf-8")
+        args[-1] = str(cases_file)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def _checks(
+    *, app: bool = True, monitor: bool = True, containers: bool = True, update: bool = False
+) -> list[tuple[str, str, bool]]:
+    return [
+        ("All systems normal", "Status", app and monitor and containers),
+        ("No update in progress", "Status", monitor and not update),
+        ("Web console", "Console and API", app),
+        ("API", "Console and API", app),
+        ("Daily tick", "Trading", app),
+        ("Monitoring", "Platform", monitor),
+        ("Containers", "Platform", monitor and containers),
+        ("Updates", "Platform", monitor),
+    ]
+
+
+def test_the_verdict_reads_the_platform_parts():
+    got = _verdicts(
+        {
+            "normal": _checks(),
+            "containers": _checks(containers=False),
+            "monitor": _checks(monitor=False),
+            "app": _checks(app=False),
+            "updating": _checks(app=False, update=True),
+            "update_app_up": _checks(update=True),
+            "app_and_monitor": _checks(app=False, monitor=False),
+        }
+    )
+    assert got["normal"]["id"] == "normal"
+    assert got["containers"] == {"id": "partial:Containers", "down": ["Containers"], "unknown": []}
+    # A silent monitor is one outage, and the parts it reports on are unknown.
+    monitor_parts = sorted(p["name"] for p in _parts()["parts"] if p.get("monitor"))
+    assert got["monitor"]["id"] == "partial:Monitoring"
+    assert got["monitor"]["down"] == ["Monitoring"]
+    assert sorted(got["monitor"]["unknown"]) == monitor_parts
+    assert got["app"]["id"] == "app-down"
+    # An update shows as an update, not an outage (CD-28).
+    assert got["updating"]["id"] == "updating"
+    assert got["update_app_up"]["id"] == "normal"
+    # Only a monitor that answers can say an update is under way.
+    assert got["app_and_monitor"]["id"] == "app-down"

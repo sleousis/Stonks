@@ -10,6 +10,8 @@ import { RouterLink } from '@angular/router';
 
 import type { LegalKind } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from '../signup/public-sheet';
 import { formMessage } from '../signup/signup-copy';
 import { LEGAL_TITLES } from './legal-sheet';
@@ -21,27 +23,34 @@ const KINDS: readonly LegalKind[] = ['terms', 'privacy', 'risk'];
 @Component({
   selector: 'app-legal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, LegalTextView, RouterLink],
+  imports: [PublicSheet, LegalTextView, RouterLink, TranslatePipe],
   template: `
-    <app-public-sheet [heading]="title()" [subtitle]="subtitle()" stamp="Notice" [wide]="true">
+    <app-public-sheet
+      [heading]="title()"
+      [subtitle]="subtitle()"
+      [stamp]="'Notice' | t"
+      [wide]="true"
+    >
       @if (!known()) {
         <p class="lead">
-          There is no such document. Stonks has Terms, a Privacy notice and a Risk notice.
+          {{
+            'There is no such document. Stonks has Terms, a Privacy notice and a Risk notice.' | t
+          }}
         </p>
       } @else if (doc.isLoading()) {
-        <p class="quiet-line" role="status">Loading…</p>
+        <p class="quiet-line" role="status">{{ 'Loading…' | t }}</p>
       } @else if (doc.error(); as err) {
         <p class="callout" data-tone="error" role="alert">{{ message(err) }}</p>
       } @else if (doc.hasValue()) {
         <app-legal-text [markdown]="doc.value().text" />
       }
-      <nav class="links" aria-label="Other notices">
+      <nav class="links" [attr.aria-label]="'Other notices' | t">
         @for (k of kinds; track k) {
           @if (k !== kind()) {
-            <a class="text-link" [routerLink]="['/legal', k]">{{ titles[k] }}</a>
+            <a class="text-link" [routerLink]="['/legal', k]">{{ titles[k] | t }}</a>
           }
         }
-        <a class="text-link quiet" routerLink="/landing">Back to Stonks</a>
+        <a class="text-link quiet" routerLink="/landing">{{ 'Back to Stonks' | t }}</a>
       </nav>
     </app-public-sheet>
   `,
@@ -63,11 +72,11 @@ export class LegalPage {
     this.known()
       ? ((this.doc.hasValue() ? this.doc.value() : null)?.title ??
         LEGAL_TITLES[this.kind() as LegalKind])
-      : 'Not found',
+      : msg('Not found'),
   );
   protected readonly subtitle = computed(() => {
     const d = this.doc.hasValue() ? this.doc.value() : null;
-    return d ? `Version ${d.version}` : '';
+    return d ? t('Version {version}', { version: d.version }) : '';
   });
 
   protected message(err: unknown): string {

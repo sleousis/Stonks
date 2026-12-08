@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, booleanAttribute, input } from '@angular/core';
 
 import type { MarketSessionsView } from '../../api/models';
-import { formatTime } from '../../core/format/format';
+import { exchangeTime, formatTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const DAY_MS = 86_400_000;
 /** After-hours trading runs four hours past the close. */
@@ -20,6 +22,8 @@ export interface SpineMark {
   kind: 'open' | 'close' | 'run';
   at: number;
   label: string;
+  /** The same moment in the exchange's zone, for the tooltip (REQ-UX-DS-7). */
+  title: string | null;
   /** False when a more important label sits too close. */
   labelled: boolean;
 }
@@ -71,13 +75,15 @@ export function daySpine(
     {
       kind: 'open',
       at: dayFraction(day.open),
-      label: `Open ${formatTime(day.open)}`,
+      label: t('Open {time}', { time: formatTime(day.open) }),
+      title: exchangeTime(day.open, market.time_zone),
       labelled: true,
     },
     {
       kind: 'close',
       at: dayFraction(day.close),
-      label: `Close ${formatTime(day.close)}`,
+      label: t('Close {time}', { time: formatTime(day.close) }),
+      title: exchangeTime(day.close, market.time_zone),
       labelled: true,
     },
   ];
@@ -86,7 +92,8 @@ export function daySpine(
     marks.push({
       kind: 'run',
       at: dayFraction(runAt!),
-      label: `Run ${formatTime(runAt)}`,
+      label: t('Run {time}', { time: formatTime(runAt) }),
+      title: exchangeTime(runAt, market.time_zone),
       labelled: true,
     });
   }
@@ -112,6 +119,7 @@ export function daySpine(
 @Component({
   selector: 'app-day-spine',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   host: { 'aria-hidden': 'true', '[class.halted]': 'halted()' },
   template: `
     @let s = spine();
@@ -129,12 +137,18 @@ export function daySpine(
         <span class="diamond" [style.left.%]="m.at * 100"></span>
       }
       @if (m.labelled) {
-        <span class="label num" [attr.data-kind]="m.kind" [style.left.%]="m.at * 100">{{
-          m.label
-        }}</span>
+        <span
+          class="label num"
+          [attr.data-kind]="m.kind"
+          [attr.title]="m.title"
+          [style.left.%]="m.at * 100"
+          >{{ m.label }}</span
+        >
       }
     }
-    <span class="now" [style.left.%]="s.now * 100"><span class="now-label num">Now</span></span>
+    <span class="now" [style.left.%]="s.now * 100"
+      ><span class="now-label num">{{ 'Now' | t }}</span></span
+    >
   `,
   styles: `
     :host {

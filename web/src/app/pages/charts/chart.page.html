@@ -1,21 +1,24 @@
-<app-page-header [title]="symbol() || 'Charts'" [description]="standfirst()">
-  <app-watchlist-filter actions ariaLabel="List to jump between" />
+<app-page-header [title]="symbol() || ('Charts' | t)" [description]="standfirst()">
+  <app-watchlist-filter actions [ariaLabel]="'List to jump between' | t" />
 </app-page-header>
 
 @if (quote(); as q) {
-  <p class="quote" aria-label="Last close and change">
+  <p class="quote" [attr.aria-label]="'Last close and change' | t">
     <span class="price headline-figure"
       >{{ q.whole }}<span class="minor">{{ q.cents }}</span></span
     >
     @if (q.day !== null) {
       <span class="day-change num" [class.gain]="q.day > 0" [class.loss]="q.day < 0"
-        >{{ q.day | pct: { signed: true } }} <span class="change-label">last session</span></span
+        >{{ q.day | pct: { signed: true } }}
+        <span class="change-label">{{ 'last session' | t }}</span></span
       >
     }
     @if (q.range !== null) {
       <span class="range-change num"
         >{{ q.range | pct: { signed: true } }}
-        <span class="change-label">over {{ rangeLabel() }}</span></span
+        <span class="change-label">{{
+          'over {range}' | t: { range: rangeLabel() | t }
+        }}</span></span
       >
     }
   </p>
@@ -24,9 +27,9 @@
 <div class="toolbar">
   <div class="finder" role="search">
     <app-ticker-input
-      label="Open a chart"
+      [label]="'Open a chart' | t"
       idPrefix="chart-ticker"
-      placeholder="Ticker or name, e.g. AAPL"
+      [placeholder]="'Ticker or name, e.g. AAPL' | t"
       [single]="true"
       [tickers]="symbol() ? [symbol()] : []"
       (tickersChange)="open($event)"
@@ -34,7 +37,7 @@
   </div>
 
   @if (symbol()) {
-    <div class="segmented" role="group" aria-label="Range">
+    <div class="segmented" role="group" [attr.aria-label]="'Range' | t">
       @for (r of ranges; track r.id) {
         <button
           type="button"
@@ -42,7 +45,7 @@
           [attr.aria-pressed]="range() === r.id"
           (click)="range.set(r.id)"
         >
-          {{ r.label }}
+          {{ r.label | t }}
         </button>
       }
     </div>
@@ -55,7 +58,8 @@
       [attr.aria-expanded]="layersOpen()"
       (click)="layersOpen.set(!layersOpen())"
     >
-      Layers <span class="layers-count num-text">{{ layersOn() }} on</span>
+      {{ 'Layers' | t }}
+      <span class="layers-count num-text">{{ '{count} on' | t: { count: layersOn() } }}</span>
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
       </svg>
@@ -65,7 +69,7 @@
       class="toggles"
       [class.open]="layersOpen()"
       role="group"
-      aria-label="What to draw"
+      [attr.aria-label]="'What to draw' | t"
     >
       @for (a of averages; track a.length) {
         <label class="toggle">
@@ -75,12 +79,12 @@
             (change)="toggleAverage(a.length)"
           />
           <span class="swatch" [attr.data-color]="a.color" [class.dashed]="a.dashed"></span>
-          MA {{ a.length }}
+          {{ 'MA {length}' | t: { length: a.length } }}
         </label>
       }
       <label class="toggle">
         <input type="checkbox" [checked]="showFills()" (change)="showFills.set(!showFills())" />
-        Fills
+        {{ 'Fills' | t }}
       </label>
       <label class="toggle">
         <input
@@ -88,18 +92,18 @@
           [checked]="showSignals()"
           (change)="showSignals.set(!showSignals())"
         />
-        Signals
+        {{ 'Signals' | t }}
       </label>
       <label class="toggle">
         <input type="checkbox" [checked]="showVolume()" (change)="showVolume.set(!showVolume())" />
-        Volume
+        {{ 'Volume' | t }}
       </label>
     </div>
   }
 </div>
 
 @if (listTickers().length) {
-  <nav class="jump" aria-label="Tickers in your list">
+  <nav class="jump" [attr.aria-label]="'Tickers in your list' | t">
     @for (t of listTickers(); track t) {
       <a
         class="chip num"
@@ -113,21 +117,25 @@
 
 @if (!symbol()) {
   <app-empty-state
-    title="Pick a ticker"
-    message="Type a ticker above, or pick one of your lists to jump between its tickers."
+    [title]="'Pick a ticker' | t"
+    [message]="'Type a ticker above, or pick one of your lists to jump between its tickers.' | t"
   >
-    <a routerLink="/watchlists" class="btn">Watchlists</a>
+    <a routerLink="/watchlists" class="btn">{{ 'Watchlists' | t }}</a>
   </app-empty-state>
   <!-- With a watchlist picked its tickers are the row above already. -->
   @if (quickTickers().length && !listTickers().length) {
     <section class="page-section quick" aria-labelledby="quick-title">
       <header class="section-head">
-        <h2 id="quick-title">From your lists</h2>
+        <h2 id="quick-title">{{ 'From your lists' | t }}</h2>
       </header>
       <ul class="quick-list">
         @for (t of quickTickers(); track t) {
           <li>
-            <a class="quick-row" [routerLink]="['/charts', t]" [attr.aria-label]="'Chart of ' + t">
+            <a
+              class="quick-row"
+              [routerLink]="['/charts', t]"
+              [attr.aria-label]="'Chart of {ticker}' | t: { ticker: t }"
+            >
               <span class="num">{{ t }}</span>
               <svg
                 viewBox="0 0 16 16"
@@ -146,41 +154,54 @@
   }
 } @else {
   <section class="chart-area" aria-labelledby="chart-title">
-    <h2 id="chart-title" class="visually-hidden">Price chart of {{ symbol() }}</h2>
+    <h2 id="chart-title" class="visually-hidden">
+      {{ 'Price chart of {ticker}' | t: { ticker: symbol() } }}
+    </h2>
     @if (chart.error(); as err) {
-      <app-error-state title="Could not load the chart" [error]="err" (retry)="chart.reload()" />
+      <app-error-state
+        [title]="'Could not load the chart' | t"
+        [error]="err"
+        (retry)="chart.reload()"
+      />
     } @else if (!chart.hasValue() || !data()) {
-      <app-loading-state label="Loading the chart" [rows]="8" />
+      <app-loading-state [label]="'Loading the chart' | t" [rows]="8" />
     } @else if (data()!.candles.length === 0) {
       @if (session.can('operations.run')) {
         <app-empty-state
-          title="No prices yet"
-          message="Update data for this ticker on the Data page, then come back."
+          [title]="'No prices yet' | t"
+          [message]="'Update data for this ticker on the Data page, then come back.' | t"
         >
-          <a routerLink="/data" class="btn">Go to Data</a>
+          <a routerLink="/data" class="btn">{{ 'Go to Data' | t }}</a>
         </app-empty-state>
       } @else {
         <app-empty-state
-          title="No prices yet"
-          message="Stonks has no prices for this ticker. Check the spelling: tickers name their market, such as AAPL.US or VOD.LSE. If it is right, your admin can load its prices on the Data page."
+          [title]="'No prices yet' | t"
+          [message]="
+            'Stonks has no prices for this ticker. Check the spelling: tickers name their market, such as AAPL.US or VOD.LSE. If it is right, your admin can load its prices on the Data page.'
+              | t
+          "
         >
-          <a routerLink="/watchlists" class="btn">Watchlists</a>
+          <a routerLink="/watchlists" class="btn">{{ 'Watchlists' | t }}</a>
         </app-empty-state>
       }
     } @else {
       <app-price-chart
-        [ariaLabel]="symbol() + ' daily candles'"
+        [ariaLabel]="'{ticker} daily candles' | t: { ticker: symbol() }"
         [summary]="summary()"
         [data]="data()!"
       />
       <p class="key">
-        <span class="key-item"><app-side-tag aria-hidden="true" side="buy" /> your buy</span>
-        <span class="key-item"><app-side-tag aria-hidden="true" side="sell" /> your sell</span>
         <span class="key-item"
-          ><span class="mark dot" aria-hidden="true"></span> a strategy signal</span
+          ><app-side-tag aria-hidden="true" side="buy" /> {{ 'your buy' | t }}</span
+        >
+        <span class="key-item"
+          ><app-side-tag aria-hidden="true" side="sell" /> {{ 'your sell' | t }}</span
+        >
+        <span class="key-item"
+          ><span class="mark dot" aria-hidden="true"></span> {{ 'a strategy signal' | t }}</span
         >
         @if (chart.value().truncated) {
-          <span class="muted">Older bars are not shown.</span>
+          <span class="muted">{{ 'Older bars are not shown.' | t }}</span>
         }
       </p>
     }
@@ -189,59 +210,62 @@
   <div class="analysis" #analysis>
     <section class="page-section" aria-labelledby="compare-title">
       <header class="section-head">
-        <h2 id="compare-title">Compare</h2>
-        <span class="muted head-note">Rebased to 100</span>
+        <h2 id="compare-title">{{ 'Compare' | t }}</h2>
+        <span class="muted head-note">{{ 'Rebased to 100' | t }}</span>
       </header>
       <div class="section-body compare-body">
         <app-ticker-input
-          label="Ticker to compare"
+          [label]="'Ticker to compare' | t"
           idPrefix="compare-ticker"
-          placeholder="Ticker or name, e.g. SPY"
+          [placeholder]="'Ticker or name, e.g. SPY' | t"
           [max]="maxCompared"
           [tickers]="compared()"
           [hint]="
             compared().length
               ? null
-              : 'Add up to ' +
-                maxCompared +
-                ' tickers to see how they moved against ' +
-                symbol() +
-                ' over the same range.'
+              : ('Add up to {max} tickers to see how they moved against {ticker} over the same range.'
+                | t: { max: maxCompared, ticker: symbol() })
           "
           (tickersChange)="compareWith($event)"
         />
         @if (comparison.error(); as err) {
           <app-error-state
-            title="Could not load the comparison"
+            [title]="'Could not load the comparison' | t"
             [error]="err"
             (retry)="comparison.reload()"
           />
         } @else if (!comparison.hasValue()) {
-          <app-loading-state label="Loading the comparison" [rows]="4" />
+          <app-loading-state [label]="'Loading the comparison' | t" [rows]="4" />
         } @else if (compared().length === 0) {
           <!-- One ticker alone would draw its own line twice (F65). -->
         } @else if (compareLines().length === 0) {
-          <p class="muted">No prices to compare in this range.</p>
+          <p class="muted">{{ 'No prices to compare in this range.' | t }}</p>
         } @else {
           <app-time-series-chart
-            ariaLabel="Tickers compared, rebased to 100"
+            [ariaLabel]="'Tickers compared, rebased to 100' | t"
             [summary]="compareCaption()"
             [series]="compareLines()"
             [height]="240"
           />
           @if (comparison.value().missing.length) {
-            <p class="hint">No prices for {{ comparison.value().missing.join(', ') }}.</p>
+            <p class="hint">
+              {{
+                'No prices for {tickers}.' | t: { tickers: comparison.value().missing.join(', ') }
+              }}
+            </p>
           }
           <table class="table figures-table">
             <caption class="visually-hidden">
-              Change, worst drawdown and rolling Sharpe of each ticker over the range
+              {{
+                'Change, worst drawdown and rolling Sharpe of each ticker over the range' | t
+              }}
             </caption>
             <thead>
               <tr>
-                <th scope="col">Ticker</th>
-                <th scope="col" class="end">Change</th>
-                <th scope="col" class="end">Worst drawdown</th>
-                <th scope="col" class="end">Sharpe</th>
+                <th scope="col">{{ 'Ticker' | t }}</th>
+                <th scope="col" class="end">{{ 'Change' | t }}</th>
+                <th scope="col" class="end">{{ 'Worst drawdown' | t }}</th>
+                <th scope="col" class="end">{{ 'Sharpe' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -261,8 +285,10 @@
 
     <section class="page-section" aria-labelledby="perf-title">
       <header class="section-head">
-        <h2 id="perf-title">Rolling Sharpe and drawdown <app-help-tip term="sharpe" /></h2>
-        <div class="segmented small" role="group" aria-label="Sharpe window">
+        <h2 id="perf-title">
+          {{ 'Rolling Sharpe and drawdown' | t }} <app-help-tip term="sharpe" />
+        </h2>
+        <div class="segmented small" role="group" [attr.aria-label]="'Sharpe window' | t">
           @for (w of sharpeWindows; track w.bars) {
             <button
               type="button"
@@ -270,40 +296,49 @@
               [attr.aria-pressed]="sharpeWindow() === w.bars"
               (click)="sharpeWindow.set(w.bars)"
             >
-              {{ w.label }}
+              {{ w.label | t }}
             </button>
           }
         </div>
       </header>
       <div class="section-body">
         @if (comparison.error()) {
-          <p class="muted">The panel shows once the comparison loads.</p>
+          <p class="muted">{{ 'The panel shows once the comparison loads.' | t }}</p>
         } @else if (!comparison.hasValue()) {
-          <app-loading-state label="Loading rolling Sharpe and drawdown" [rows]="4" />
+          <app-loading-state [label]="'Loading rolling Sharpe and drawdown' | t" [rows]="4" />
         } @else if (performance().length === 0) {
-          <p class="muted">No prices for {{ symbol() }} in this range.</p>
+          <p class="muted">
+            {{ 'No prices for {ticker} in this range.' | t: { ticker: symbol() } }}
+          </p>
         } @else {
           <app-time-series-chart
-            [ariaLabel]="symbol() + ' rolling Sharpe, with drawdown below'"
+            [ariaLabel]="'{ticker} rolling Sharpe, with drawdown below' | t: { ticker: symbol() }"
             [summary]="performanceText()"
             [series]="performance()"
             [height]="240"
           />
           <p class="hint">
-            Sharpe over the trailing window, per year. Drawdown is the fall from the highest close
-            so far in the range.
+            {{
+              'Sharpe over the trailing window, per year. Drawdown is the fall from the highest close so far in the range.'
+                | t
+            }}
           </p>
         }
       </div>
     </section>
   </div>
 
+  <app-instrument-facts [ticker]="symbol()" />
+  @if (session.canTrade()) {
+    <app-forecast-fan [ticker]="symbol()" />
+  }
+
   @if (chart.hasValue()) {
     <div class="lists">
       <section class="page-section section-flush" aria-labelledby="fills-title">
         <header class="section-head">
           <h2 id="fills-title">
-            Your fills
+            {{ 'Your fills' | t }}
             @if (fills().length) {
               <span class="count num">{{ fills().length }}</span>
             }
@@ -312,37 +347,33 @@
         <div class="section-body">
           @if (noBook()) {
             <app-no-book
-              message="Your fills of this ticker show on the chart once you have a portfolio."
+              [message]="
+                'Your fills of this ticker show on the chart once you have a portfolio.' | t
+              "
             />
           } @else if (fills().length === 0) {
             <p class="empty-line muted">
               {{
                 chart.value().portfolio_id
-                  ? 'No fills of this ticker in this portfolio yet.'
-                  : 'Your fills show here once this portfolio trades it.'
+                  ? ('No fills of this ticker in this portfolio yet.' | t)
+                  : ('Your fills show here once this portfolio trades it.' | t)
               }}
             </p>
           } @else {
             <app-data-table
-              [caption]="'Your fills of ' + symbol()"
+              [caption]="'Your fills of {ticker}' | t: { ticker: symbol() }"
               [rows]="fills()"
               [columns]="fillColumns"
               [rowKey]="fillKey"
               [pageSize]="10"
-            >
-              <ng-template appCell="side" [appCellOf]="fills()" let-f>
-                @if (f.side) {
-                  <app-side-tag [side]="f.side" />
-                }
-              </ng-template>
-            </app-data-table>
+            />
           }
         </div>
       </section>
       <section class="page-section section-flush" aria-labelledby="signals-title">
         <header class="section-head">
           <h2 id="signals-title">
-            Strategy signals
+            {{ 'Strategy signals' | t }}
             @if (signals().length) {
               <span class="count num">{{ signals().length }}</span>
             }
@@ -350,10 +381,12 @@
         </header>
         <div class="section-body">
           @if (signals().length === 0) {
-            <p class="empty-line muted">No strategy has signalled this ticker in this range.</p>
+            <p class="empty-line muted">
+              {{ 'No strategy has signalled this ticker in this range.' | t }}
+            </p>
           } @else {
             <app-data-table
-              [caption]="'Strategy signals for ' + symbol()"
+              [caption]="'Strategy signals for {ticker}' | t: { ticker: symbol() }"
               [rows]="signals()"
               [columns]="signalColumns"
               [rowKey]="signalKey"

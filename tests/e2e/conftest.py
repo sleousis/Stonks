@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -255,6 +256,9 @@ class Visit:
             )
             if csrf:
                 headers["X-CSRF-Token"] = csrf
+        if method.upper() == "POST":
+            # The console sends a key with every POST (REQ-API-WRITE-2).
+            headers.setdefault("Idempotency-Key", uuid.uuid4().hex)
         return req.fetch(self.stack.base_url + path, method=method, headers=headers, **kwargs)
 
     def open_nav(self) -> Locator:

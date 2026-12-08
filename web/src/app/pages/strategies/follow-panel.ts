@@ -11,6 +11,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { StrategyStatus } from '../../api/models';
 import { type SubscriptionView, SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -44,6 +46,7 @@ export const FOLLOW_MODES = MODES.filter(
   selector: 'app-follow-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     FollowControl,
     HelpTip,
@@ -55,32 +58,34 @@ export const FOLLOW_MODES = MODES.filter(
   template: `
     <section class="panel" aria-labelledby="follow-title">
       <div class="panel-head">
-        <h2 id="follow-title">Follow</h2>
+        <h2 id="follow-title">{{ 'Follow' | t }}</h2>
       </div>
       @if (subs.error(); as err) {
         <app-error-state
-          title="Could not load what you follow"
+          [title]="'Could not load what you follow' | t"
           [error]="err"
           (retry)="subs.reload()"
         />
       } @else if (!subs.hasValue()) {
-        <app-loading-state label="Loading what you follow" [rows]="2" />
+        <app-loading-state [label]="'Loading what you follow' | t" [rows]="2" />
       } @else if (mine().length) {
         <div class="panel-body following">
           <p class="lead">{{ followLine() }}</p>
           @if (status() && status() !== 'active' && trades()) {
-            <p class="muted days">It trades for you only once it is approved.</p>
+            <p class="muted days">{{ 'It trades for you only once it is approved.' | t }}</p>
           }
           @if (daysLine(); as line) {
             <p class="muted days">{{ line }}</p>
           }
-          <h3 class="change-title">Change mode</h3>
-          <ul class="follows" aria-label="Change mode">
+          <h3 class="change-title">{{ 'Change mode' | t }}</h3>
+          <ul class="follows" [attr.aria-label]="'Change mode' | t">
             @for (s of mine(); track s.id) {
               <li>
                 <app-follow-control [sub]="s" [strategyName]="name()" (changed)="replace($event)">
                   <span>{{
-                    s.portfolio_id ? 'In ' + portfolioName(s.portfolio_id) : 'No portfolio'
+                    s.portfolio_id
+                      ? ('In {name}' | t: { name: portfolioName(s.portfolio_id) })
+                      : ('No portfolio' | t)
                   }}</span>
                 </app-follow-control>
               </li>
@@ -95,14 +100,16 @@ export const FOLLOW_MODES = MODES.filter(
           aria-describedby="follow-lead"
         >
           <p id="follow-lead" class="lead">
-            Get its signals, or let it trade your paper portfolio. Approve each trade and Automatic
-            need a broker portfolio and 20 paper days.
+            {{
+              'Get its signals, or let it trade your paper portfolio. Approve each trade and Automatic need a broker portfolio and 20 paper days.'
+                | t
+            }}
             @if (status() && status() !== 'active' && mode() === 'paper') {
-              It is not approved yet, so it trades for you only once it is.
+              {{ 'It is not approved yet, so it trades for you only once it is.' | t }}
             }
           </p>
           <fieldset class="modes">
-            <legend class="visually-hidden">How to follow</legend>
+            <legend class="visually-hidden">{{ 'How to follow' | t }}</legend>
             @for (m of modes; track m.value) {
               <!-- The help tip sits beside the label, not in it: it keeps the
                    radio's name to the mode, and a tap on it never picks. -->
@@ -128,15 +135,15 @@ export const FOLLOW_MODES = MODES.filter(
           @if (mode() === 'paper') {
             @if (portfolios().length === 0) {
               <p class="note callout">
-                You have no portfolio yet.
-                <a routerLink="/welcome" [queryParams]="{ step: 'portfolio' }"
-                  >Open a paper portfolio</a
-                >
-                first.
+                {{ 'You have no portfolio yet.' | t }}
+                <a routerLink="/welcome" [queryParams]="{ step: 'portfolio' }">{{
+                  'Open a paper portfolio' | t
+                }}</a>
+                {{ 'first.' | t }}
               </p>
             } @else {
               <div class="field">
-                <label for="follow-portfolio">Portfolio</label>
+                <label for="follow-portfolio">{{ 'Portfolio' | t }}</label>
                 <div class="pick">
                   <select
                     id="follow-portfolio"
@@ -153,7 +160,9 @@ export const FOLLOW_MODES = MODES.filter(
                   </select>
                   <app-mode-stamp [live]="false" />
                 </div>
-                <span class="hint">Paper trades never reach a real broker account.</span>
+                <span class="hint">{{
+                  'Paper trades never reach a real broker account.' | t
+                }}</span>
               </div>
             }
           }
@@ -164,7 +173,7 @@ export const FOLLOW_MODES = MODES.filter(
               [disabled]="!canFollow()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Following…' : 'Follow' }}
+              {{ busy() ? ('Following…' | t) : ('Follow' | t) }}
             </button>
             @if (!canTrade()) {
               <app-permission-note permission="portfolio.trade" />
@@ -331,12 +340,17 @@ export class FollowPanel {
   protected readonly followLine = computed(() => {
     const parts = this.mine().map((s) =>
       s.portfolio_id
-        ? `in ${this.portfolioName(s.portfolio_id)}, ${modeLabel(s.mode)}`
-        : 'for alerts',
+        ? t('in {name}, {mode}', {
+            name: this.portfolioName(s.portfolio_id),
+            mode: modeLabel(s.mode),
+          })
+        : t('for alerts'),
     );
     if (!parts.length) return '';
     const last = parts.pop()!;
-    return `You follow it ${parts.length ? `${parts.join('; ')}; and ${last}` : last}.`;
+    return parts.length
+      ? t('You follow it {list}; and {last}.', { list: parts.join('; '), last })
+      : t('You follow it {last}.', { last });
   });
   /** Some follow does more than send alerts (Paper and up). */
   protected readonly trades = computed(() => this.mine().some((s) => s.mode !== 'notify'));
@@ -349,8 +363,11 @@ export class FollowPanel {
     const paper = this.mine().find((s) => s.mode === 'paper');
     if (!paper || this.status() === 'active' || !trial) return null;
     return (
-      `Approval needs ${trial} days on trial. ` +
-      `Your ${paper.paper_days_required} paper days only open Approve each trade and Automatic for you.`
+      t('Approval needs {n} days on trial.', { n: trial }) +
+      ' ' +
+      t('Your {n} paper days only open Approve each trade and Automatic for you.', {
+        n: paper.paper_days_required,
+      })
     );
   });
   protected readonly portfolios = computed(() =>
@@ -383,7 +400,7 @@ export class FollowPanel {
   protected readonly modeLabel = modeLabel;
 
   protected portfolioName(id: string): string {
-    return this.ctx.options().find((p) => p.id === id)?.name ?? 'one of your portfolios';
+    return this.ctx.options().find((p) => p.id === id)?.name ?? t('one of your portfolios');
   }
 
   protected replace(updated: SubscriptionView): void {
@@ -408,15 +425,21 @@ export class FollowPanel {
       );
       this.subs.reload();
       this.toasts.success(
-        paper ? `You follow ${name} on Paper in ${where}.` : `You follow ${name} for alerts.`,
+        paper
+          ? t('You follow {name} on Paper in {where}.', { name, where: where ?? '' })
+          : t('You follow {name} for alerts.', { name }),
       );
     } catch (err) {
       const already = alreadyFollowing(err);
       if (already) {
         this.subs.reload();
-        const who = where ?? 'You';
         this.toasts.info(
-          `${who} already ${where ? 'follows' : 'follow'} this strategy, on ${modeLabel(already)}.`,
+          where
+            ? t('{where} already follows this strategy, on {mode}.', {
+                where,
+                mode: modeLabel(already),
+              })
+            : t('You already follow this strategy, on {mode}.', { mode: modeLabel(already) }),
         );
       } else {
         this.toasts.error(errorMessage(err), err instanceof ApiError ? err.title : undefined);

@@ -16,6 +16,13 @@ observations are the latest daily closes in the lake, checked by the
 ``price_alerts`` scheduler job after the prices are ingested. A live quote
 feed can call the same function later with its quotes.
 
+How often a rule fires is its trigger mode (owner decision NOTIF4,
+REQ-NOTIF-PRICE-8): ``once`` (the default for a new rule) turns the rule
+off after the run it fired in (a watchlist rule reports every ticker of
+that run); ``every`` fires on each crossing, but not again for a ticker
+within ``cooldown_hours`` of its last firing. A rule with an end date
+(``expires_on``) is not checked after that day and turns itself off.
+
 A firing is recorded once per rule, ticker and observation
 (``price_alert_events``), then published to the owner through the
 notification router, which dedupes by key and applies quiet hours and
@@ -44,6 +51,7 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.price_alerts")
 
 Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
+TriggerMode = Literal["once", "every"]
 #: Extra calendar days of history loaded beyond the longest window.
 _HISTORY_PAD_DAYS = 10
 
@@ -58,6 +66,9 @@ class AlertRule:
     pct: float | None = None
     window_days: int | None = None
     name: str | None = None
+    trigger: TriggerMode = "once"
+    #: ``every`` only: hours a ticker waits after a firing before it fires again.
+    cooldown_hours: int | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +98,10 @@ class RunSummary:
     fired: int = 0
     published: int = 0
     skipped_no_price: int = 0
+    #: ``every`` rules that crossed again inside their cooldown.
+    cooled_down: int = 0
+    #: Rules that passed their end date and were turned off by this run.
+    expired: int = 0
     firings: tuple[Firing, ...] = field(default_factory=tuple)
 
     def as_dict(self) -> dict[str, Any]:
@@ -96,6 +111,8 @@ class RunSummary:
             "fired": self.fired,
             "published": self.published,
             "skipped_no_price": self.skipped_no_price,
+            "cooled_down": self.cooled_down,
+            "expired": self.expired,
         }
 
 
@@ -174,15 +191,21 @@ def _firing(rule: AlertRule, observation: Observation, what: str, detail: str) -
 Publish = Callable[[Event], Any]
 
 
-def load_rules(state: SqliteState) -> list[AlertRule]:
+def load_rules(state: SqliteState, as_of: date | None = None) -> list[AlertRule]:
     """Every enabled rule of an active person, watchlists resolved to their
-    tickers (a missing or empty watchlist gives no ticker)."""
-    rows = state.sql(
+    tickers (a missing or empty watchlist gives no ticker). With ``as_of``,
+    rules whose end date is before it are left out."""
+    sql = (
         "SELECT r.*, w.tickers_json FROM price_alert_rules r"
         " JOIN users u ON u.id = r.owner_id"
         " LEFT JOIN watchlists w ON w.id = r.watchlist_id AND w.owner_id = r.owner_id"
-        " WHERE r.enabled = 1 AND u.status = 'active' ORDER BY r.created_at, r.id"
+        " WHERE r.enabled = 1 AND u.status = 'active'"
     )
+    params: list[Any] = []
+    if as_of is not None:
+        sql += " AND (r.expires_on IS NULL OR r.expires_on >= ?)"
+        params.append(as_of.isoformat())
+    rows = state.sql(sql + " ORDER BY r.created_at, r.id", params)
     rules: list[AlertRule] = []
     for r in rows:
         if r["target_kind"] == "ticker":
@@ -199,9 +222,21 @@ def load_rules(state: SqliteState) -> list[AlertRule]:
                 pct=r["pct"],
                 window_days=r["window_days"],
                 name=r["name"],
+                trigger=r["trigger_mode"],
+                cooldown_hours=r["cooldown_hours"],
             )
         )
     return rules
+
+
+def expire_rules(state: SqliteState, as_of: date, now: datetime) -> int:
+    """Turn off enabled rules whose end date is before ``as_of``."""
+    cur = state.execute(
+        "UPDATE price_alert_rules SET enabled = 0, updated_at = ?"
+        " WHERE enabled = 1 AND expires_on IS NOT NULL AND expires_on < ?",
+        [now.isoformat(timespec="seconds"), as_of.isoformat()],
+    )
+    return int(cur.rowcount or 0)
 
 
 def load_history(
@@ -235,13 +270,15 @@ def run_price_alerts(
     ``as_of`` of each of its tickers. Idempotent: an observation a rule
     already saw is skipped, and a firing is recorded and published once."""
     now = now or datetime.now(UTC)
-    rules = load_rules(state)
+    with state.transaction():
+        expired = expire_rules(state, as_of, now)
+    rules = load_rules(state, as_of)
     tickers = sorted({t for r in rules for t in r.tickers})
     longest = max((r.window_days or 0 for r in rules), default=0)
     history = load_history(lake, tickers, as_of, longest + _HISTORY_PAD_DAYS)
     splits = LakeCorporateActions(lake).load(tickers)
     seen = _last_seen(state)
-    checked = fired = published = no_price = 0
+    checked = fired = published = no_price = cooled = 0
     firings: list[Firing] = []
     for rule in rules:
         for ticker in rule.tickers:
@@ -264,9 +301,14 @@ def run_price_alerts(
                 previous = bars[-2][1] if len(bars) > 1 else None
             firing = check(rule, observation, previous_price=previous, history=bars)
             with state.transaction():
+                if firing is not None and _cooling(state, rule, ticker, now):
+                    cooled += 1
+                    firing = None
                 if firing is not None and _record(state, firing, now):
                     fired += 1
                     firings.append(firing)
+                    if rule.trigger == "once":
+                        _switch_off(state, rule.id, now)
                     if _publish(publish, firing):
                         published += 1
                 _remember(state, rule.id, observation)
@@ -276,6 +318,8 @@ def run_price_alerts(
         fired=fired,
         published=published,
         skipped_no_price=no_price,
+        cooled_down=cooled,
+        expired=expired,
         firings=tuple(firings),
     )
     _log.info("price_alerts.run", as_of=as_of.isoformat(), **summary.as_dict())
@@ -311,6 +355,26 @@ def _remember(state: SqliteState, rule_id: str, observation: Observation) -> Non
         " VALUES (?, ?, ?, ?) ON CONFLICT (rule_id, ticker) DO UPDATE SET"
         " last_price = excluded.last_price, last_observed_at = excluded.last_observed_at",
         [rule_id, observation.ticker, observation.price, observation.observed_at],
+    )
+
+
+def _cooling(state: SqliteState, rule: AlertRule, ticker: str, now: datetime) -> bool:
+    """An ``every`` rule fired for ``ticker`` within its cooldown."""
+    if rule.trigger != "every" or not rule.cooldown_hours:
+        return False
+    since = (now - timedelta(hours=rule.cooldown_hours)).isoformat(timespec="seconds")
+    rows = state.sql(
+        "SELECT 1 FROM price_alert_events WHERE rule_id = ? AND ticker = ? AND created_at > ?",
+        [rule.id, ticker, since],
+    )
+    return bool(rows)
+
+
+def _switch_off(state: SqliteState, rule_id: str, now: datetime) -> None:
+    """A ``once`` rule turns itself off after the run it fired in."""
+    state.execute(
+        "UPDATE price_alert_rules SET enabled = 0, updated_at = ? WHERE id = ?",
+        [now.isoformat(timespec="seconds"), rule_id],
     )
 
 

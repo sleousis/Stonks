@@ -2,10 +2,10 @@
 
 <!-- Basics ------------------------------------------------------------------>
 <section class="block" aria-labelledby="rb-basics">
-  <h3 id="rb-basics">Basics</h3>
+  <h3 id="rb-basics">{{ 'Basics' | t }}</h3>
   <div class="form-grid form-grid-2 wide">
     <div class="field">
-      <label for="rb-name">Strategy name</label>
+      <label for="rb-name">{{ 'Strategy name' | t }}</label>
       <input
         id="rb-name"
         class="input"
@@ -20,7 +20,7 @@
       }
     </div>
     <div class="field">
-      <label for="rb-interval">Each candle is</label>
+      <label for="rb-interval">{{ 'Each candle is' | t }}</label>
       <select
         id="rb-interval"
         class="input"
@@ -40,7 +40,9 @@
       }
     </div>
     <div class="field span-all">
-      <label for="rb-description">Description <span class="muted">(optional)</span></label>
+      <label for="rb-description"
+        >{{ 'Description' | t }} <span class="muted">{{ '(optional)' | t }}</span></label
+      >
       <textarea
         id="rb-description"
         class="input textarea"
@@ -56,9 +58,9 @@
 
 <!-- Universe ---------------------------------------------------------------->
 <section class="block" aria-labelledby="rb-universe">
-  <h3 id="rb-universe">Universe</h3>
+  <h3 id="rb-universe">{{ 'Universe' | t }}</h3>
   <fieldset class="field plain" data-path="universe.asset_classes">
-    <legend>Asset classes</legend>
+    <legend>{{ 'Asset classes' | t }}</legend>
     <div class="chips">
       @for (ac of assetClasses(); track ac) {
         <label class="chip check">
@@ -77,9 +79,9 @@
   </fieldset>
   <app-ticker-input
     idPrefix="rb-tickers"
-    label="Only these tickers (optional)"
+    [label]="'Only these tickers (optional)' | t"
     data-path="universe.tickers"
-    hint="Leave empty to trade every ticker of the chosen classes."
+    [hint]="'Leave empty to trade every ticker of the chosen classes.' | t"
     [tickers]="s.universe.tickers ?? []"
     [assetClass]="tickerAssetClass()"
     [error]="err('universe.tickers').join(' ') || null"
@@ -90,10 +92,12 @@
 <!-- Indicators -------------------------------------------------------------->
 <section class="block" aria-labelledby="rb-indicators">
   <div class="block-head">
-    <h3 id="rb-indicators">Indicators</h3>
-    <span class="muted num-text">{{ s.indicators.length }} of 32</span>
+    <h3 id="rb-indicators">{{ 'Indicators' | t }}</h3>
+    <span class="muted num-text">{{
+      '{n} of {total}' | t: { n: s.indicators.length, total: 32 }
+    }}</span>
   </div>
-  <p class="hint">Add what the rules look at, then use it below.</p>
+  <p class="hint">{{ 'Add what the rules look at, then use it below.' | t }}</p>
   @for (m of err('indicators'); track $index) {
     <p class="error" data-path="indicators">{{ m }}</p>
   }
@@ -103,7 +107,7 @@
       @let at = 'indicators[' + i + ']';
       <li class="indicator">
         <div class="field">
-          <label [for]="'rb-ind-id-' + i">Name</label>
+          <label [for]="'rb-ind-id-' + i">{{ 'Name' | t }}</label>
           <input
             class="input mono"
             spellcheck="false"
@@ -116,7 +120,7 @@
           />
         </div>
         <div class="field">
-          <label [for]="'rb-ind-kind-' + i">Kind</label>
+          <label [for]="'rb-ind-kind-' + i">{{ 'Kind' | t }}</label>
           <select
             class="input"
             [id]="'rb-ind-kind-' + i"
@@ -125,16 +129,20 @@
             (change)="setKind(i, $any($event.target).value)"
           >
             @for (opt of kinds(); track opt.kind) {
-              <option [selected]="opt.kind === ind.kind" [value]="opt.kind">{{ opt.label }}</option>
+              <option [selected]="opt.kind === ind.kind" [value]="opt.kind">
+                {{ opt.label | t }}
+              </option>
             }
             @if (!k) {
-              <option selected [value]="ind.kind">{{ ind.kind }} (unknown)</option>
+              <option selected [value]="ind.kind">
+                {{ '{kind} (unknown)' | t: { kind: ind.kind } }}
+              </option>
             }
           </select>
         </div>
         @if (k?.period; as bounds) {
           <div class="field">
-            <label [for]="'rb-ind-period-' + i">Period</label>
+            <label [for]="'rb-ind-period-' + i">{{ 'Period' | t }}</label>
             <input
               class="input"
               type="number"
@@ -152,7 +160,7 @@
         }
         @if (k?.sources; as sources) {
           <div class="field">
-            <label [for]="'rb-ind-source-' + i">Of</label>
+            <label [for]="'rb-ind-source-' + i">{{ 'Of' | t }}</label>
             <select
               class="input"
               [id]="'rb-ind-source-' + i"
@@ -170,8 +178,8 @@
         <button
           type="button"
           class="btn btn-tertiary btn-icon remove"
-          [attr.aria-label]="'Remove indicator ' + (ind.id || i + 1)"
-          [title]="'Remove ' + (ind.id || 'indicator')"
+          [attr.aria-label]="'Remove indicator {name}' | t: { name: ind.id || i + 1 }"
+          [title]="ind.id ? ('Remove {name}' | t: { name: ind.id }) : ('Remove indicator' | t)"
           [disabled]="s.indicators.length <= 1"
           (click)="removeIndicator(i)"
         >
@@ -188,7 +196,7 @@
         </button>
         @if (k) {
           <p class="hint describe">
-            <strong>{{ indicatorLabels()[ind.id] }}.</strong> {{ k.description }}
+            <strong>{{ indicatorLabels()[ind.id] }}.</strong> {{ k.description | t }}
           </p>
         }
         @for (field of ['', '.id', '.kind', '.period', '.source']; track field) {
@@ -200,22 +208,22 @@
     }
   </ul>
   <div class="add-row">
-    <label class="visually-hidden" for="rb-new-kind">Indicator kind to add</label>
+    <label class="visually-hidden" for="rb-new-kind">{{ 'Indicator kind to add' | t }}</label>
     <select id="rb-new-kind" class="input" (change)="newKind.set($any($event.target).value)">
       @for (opt of kinds(); track opt.kind) {
-        <option [selected]="opt.kind === newKind()" [value]="opt.kind">{{ opt.label }}</option>
+        <option [selected]="opt.kind === newKind()" [value]="opt.kind">{{ opt.label | t }}</option>
       }
     </select>
     <button type="button" class="btn" [disabled]="!canAddIndicator()" (click)="addIndicator()">
-      Add indicator
+      {{ 'Add indicator' | t }}
     </button>
   </div>
 </section>
 
 <!-- Entry ------------------------------------------------------------------->
 <section class="block" aria-labelledby="rb-entry">
-  <h3 id="rb-entry">Buy when</h3>
-  <p class="hint">Checked on every candle for each ticker it may trade.</p>
+  <h3 id="rb-entry">{{ 'Buy when' | t }}</h3>
+  <p class="hint">{{ 'Checked on every candle for each ticker it may trade.' | t }}</p>
   <app-condition-editor
     class="tree"
     path="entry"
@@ -230,14 +238,14 @@
 
 <!-- Exit -------------------------------------------------------------------->
 <section class="block" aria-labelledby="rb-exit">
-  <h3 id="rb-exit">Sell when</h3>
+  <h3 id="rb-exit">{{ 'Sell when' | t }}</h3>
   <label class="check">
     <input
       type="checkbox"
       [checked]="s.exit !== null"
       (change)="toggleExit($any($event.target).checked)"
     />
-    Use an exit rule
+    {{ 'Use an exit rule' | t }}
   </label>
   @if (s.exit; as exitNode) {
     <app-condition-editor
@@ -257,16 +265,16 @@
       [checked]="s.exit_when_entry_false"
       (change)="setExitWhenEntryFalse($any($event.target).checked)"
     />
-    Also sell as soon as the buy rule stops being true
+    {{ 'Also sell as soon as the buy rule stops being true' | t }}
   </label>
 </section>
 
 <!-- Rank + sizing ----------------------------------------------------------->
 <section class="block" aria-labelledby="rb-sizing">
-  <h3 id="rb-sizing">Ranking and sizing</h3>
+  <h3 id="rb-sizing">{{ 'Ranking and sizing' | t }}</h3>
   <div class="form-grid form-grid-2 wide">
     <div class="field">
-      <label for="rb-rank-by">Rank candidates by</label>
+      <label for="rb-rank-by">{{ 'Rank candidates by' | t }}</label>
       <select
         id="rb-rank-by"
         class="input"
@@ -281,7 +289,9 @@
           </option>
         }
         @if (!indicatorIds().includes(s.rank.by)) {
-          <option selected [value]="s.rank.by">{{ s.rank.by || 'Choose an indicator' }}</option>
+          <option selected [value]="s.rank.by">
+            {{ s.rank.by || ('Choose an indicator' | t) }}
+          </option>
         }
       </select>
       <div id="rb-rank-by-err">
@@ -291,7 +301,7 @@
       </div>
     </div>
     <div class="field">
-      <label for="rb-rank-order">Order</label>
+      <label for="rb-rank-order">{{ 'Order' | t }}</label>
       <select
         id="rb-rank-order"
         class="input"
@@ -299,12 +309,12 @@
         [value]="s.rank.order"
         (change)="setRank('order', $any($event.target).value)"
       >
-        <option value="desc">Highest first</option>
-        <option value="asc">Lowest first</option>
+        <option value="desc">{{ 'Highest first' | t }}</option>
+        <option value="asc">{{ 'Lowest first' | t }}</option>
       </select>
     </div>
     <div class="field">
-      <label for="rb-max-pos">Max positions</label>
+      <label for="rb-max-pos">{{ 'Max positions' | t }}</label>
       <input
         id="rb-max-pos"
         class="input"
@@ -323,7 +333,7 @@
       }
     </div>
     <div class="field">
-      <label for="rb-alloc">Capital to deploy (%)</label>
+      <label for="rb-alloc">{{ 'Capital to deploy (%)' | t }}</label>
       <input
         id="rb-alloc"
         class="input"
@@ -337,13 +347,15 @@
         [value]="pct(s.sizing.allocation)"
         (change)="setAllocation($any($event.target).value)"
       />
-      <p class="hint">Split equally across the positions.</p>
+      <p class="hint">{{ 'Split equally across the positions.' | t }}</p>
       @for (m of err('sizing.allocation'); track $index) {
         <p class="error">{{ m }}</p>
       }
     </div>
     <div class="field">
-      <label for="rb-topk">New buys per candle <span class="muted">(optional)</span></label>
+      <label for="rb-topk"
+        >{{ 'New buys per candle' | t }} <span class="muted">{{ '(optional)' | t }}</span></label
+      >
       <input
         id="rb-topk"
         class="input"
@@ -352,7 +364,7 @@
         min="1"
         max="100"
         step="1"
-        placeholder="As many as free slots"
+        [placeholder]="'As many as free slots' | t"
         data-path="sizing.top_k"
         [attr.aria-invalid]="invalid('sizing.top_k')"
         [value]="s.sizing.top_k ?? ''"
@@ -367,7 +379,7 @@
 
 <!-- Risk -------------------------------------------------------------------->
 <section class="block" aria-labelledby="rb-risk">
-  <h3 id="rb-risk">Risk exits</h3>
+  <h3 id="rb-risk">{{ 'Risk exits' | t }}</h3>
   <div class="form-grid form-grid-2 wide">
     <div class="field">
       <label class="check">
@@ -376,10 +388,12 @@
           [checked]="s.risk.stop_loss_pct !== null"
           (change)="toggleRisk('stop_loss_pct', $any($event.target).checked)"
         />
-        Stop-loss
+        {{ 'Stop-loss' | t }}
       </label>
       @if (s.risk.stop_loss_pct !== null) {
-        <label class="visually-hidden" for="rb-sl">Stop-loss, percent below entry</label>
+        <label class="visually-hidden" for="rb-sl">{{
+          'Stop-loss, percent below entry' | t
+        }}</label>
         <div class="suffixed">
           <input
             id="rb-sl"
@@ -394,7 +408,7 @@
             [value]="pct(s.risk.stop_loss_pct)"
             (change)="setRisk('stop_loss_pct', $any($event.target))"
           />
-          <span aria-hidden="true">% below entry</span>
+          <span aria-hidden="true">{{ '% below entry' | t }}</span>
         </div>
       }
       @for (m of err('risk.stop_loss_pct'); track $index) {
@@ -408,10 +422,12 @@
           [checked]="s.risk.take_profit_pct !== null"
           (change)="toggleRisk('take_profit_pct', $any($event.target).checked)"
         />
-        Take-profit
+        {{ 'Take-profit' | t }}
       </label>
       @if (s.risk.take_profit_pct !== null) {
-        <label class="visually-hidden" for="rb-tp">Take-profit, percent above entry</label>
+        <label class="visually-hidden" for="rb-tp">{{
+          'Take-profit, percent above entry' | t
+        }}</label>
         <div class="suffixed">
           <input
             id="rb-tp"
@@ -426,7 +442,7 @@
             [value]="pct(s.risk.take_profit_pct)"
             (change)="setRisk('take_profit_pct', $any($event.target))"
           />
-          <span aria-hidden="true">% above entry</span>
+          <span aria-hidden="true">{{ '% above entry' | t }}</span>
         </div>
       }
       @for (m of err('risk.take_profit_pct'); track $index) {

@@ -197,3 +197,26 @@ def test_build_notifier_with_outbox_routes_to_the_admins(tmp_path):
 def test_build_notifier_skips_outbox_without_a_state_path():
     notifier = build_notifier(NotifyConfig(backends=["outbox"]))
     assert notifier.children == []
+
+
+def test_default_backends_reach_every_admin(tmp_path):
+    """REQ-OPS-HLT-11 (Owner OPS6): with the default backends an ops alert
+    (a failed job, a missed deadline) lands in every active admin's outbox,
+    not only the global feed."""
+    from stonks.notify import OutboxNotifier
+    from stonks.store.state import SqliteState
+
+    path = tmp_path / "state.sqlite"
+    with SqliteState(path) as state:
+        state.migrate()
+        state.execute(
+            "INSERT INTO users (id, email, display_name, role, created_at) "
+            "VALUES ('usr_second', 'second-admin@example.test', 'Second', 'admin', "
+            "'2026-12-06T00:00:00+00:00')"
+        )
+    notifier = build_notifier(NotifyConfig(), state_path=path)
+    assert any(isinstance(c, OutboxNotifier) for c in notifier.children)
+    notifier.notify(_n(level="error"))
+    with SqliteState(path) as state:
+        rows = state.sql("SELECT user_id FROM notification_outbox ORDER BY user_id")
+    assert [r["user_id"] for r in rows] == ["usr_owner", "usr_second"]

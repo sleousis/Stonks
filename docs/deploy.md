@@ -6,6 +6,8 @@ How to run Stonks on one small always-on machine for several traders: create the
 
 Two choices, one stack. Both use the same image and the same `deploy/compose.yaml`. A third, the simplest, runs `stonks serve` straight from a checkout on a Windows PC with no Docker: see [Local PC without Docker](#local-pc-without-docker). Stonks 1.0.0 runs that way on the owner's PC.
 
+The owner's PC moves to Compose inside a WSL distro (owner decision 2026-12-07, CTR1 in [requirements/decisions.md](requirements/decisions.md)): see [Home PC with Compose](#home-pc-with-compose). Until the cutover the native app keeps running as it does today.
+
 | | Cloud VM | Home server |
 |---|---|---|
 | Machine | A rented VM (Hetzner, DigitalOcean and others) | A mini PC or your own PC |
@@ -51,7 +53,9 @@ flowchart LR
 | File | Purpose |
 |------|---------|
 | `Dockerfile`, `.dockerignore` | Multi-stage build: Node builds the console, uv installs the package, slim runtime with a healthcheck on `/api/health/live`. Compose waits for `/api/health/ready` before Caddy and the scheduler start. |
-| `deploy/compose.yaml` | `api` and `caddy`, plus profiles for `scheduler`, `lab-worker`, `restic` (backup), the IB Gateways and the model server. |
+| `deploy/compose.yaml` | `api` and `caddy`, plus profiles for `scheduler`, `lab-worker`, `restic` (backup), the IB Gateways, the model server, `migrate`, `monitoring` and `dozzle`. |
+| `deploy/compose.pc.yaml` | The owner's PC overlay: loopback port 8001, Berlin time, init, limits, no Caddy and no scheduler service, the GPU for the model server. [Home PC with Compose](#home-pc-with-compose). |
+| `deploy/pc/` | The PC's `.wslconfig` and Compose settings examples, and the systemd timers for the nightly backup and the monthly restore test. |
 | `deploy/ibkr/` | The IB Gateway guide and the folder for its secret files (never committed). |
 | `deploy/compose.tailscale.yaml` | Lets Caddy get its `*.ts.net` certificate from Tailscale. |
 | `deploy/Caddyfile` | HTTPS, security headers (the Content-Security-Policy too, see [security.md](security.md#content-security-policy)), reverse proxy to the API. It passes the real `Host`, and the API answers only `STONKS_DOMAIN` (Compose sets `STONKS_API_ALLOWED_HOSTS`, see [security.md](security.md#allowed-hosts)). |
@@ -79,6 +83,9 @@ A plain `docker compose up -d` starts only the core. Profiles add the rest. Turn
 | `ibkr-paper` | `ib-gateway-paper` | 1 GB | [IB Gateway](#ib-gateway) |
 | `ibkr-live` | `ib-gateway-live` | 1 GB | [IB Gateway](#ib-gateway) |
 | `ai` | `model-server` (Ollama) | 8 GB limit (`STONKS_AI_MEMORY`) | [AI model server](#ai-model-server) |
+| `migrate` | `migrate` | one-shot | `docker compose run --rm migrate` runs `stonks db init` |
+| `monitoring` | `socket-proxy`, `monitor-bridge` | 64 MB each | Container state for the status page, on `127.0.0.1:8097`. [Monitoring the containers](#monitoring-the-containers) |
+| `dozzle` | `dozzle` | 96 MB | Optional raw log viewer on `127.0.0.1:8095`, tailnet admins only |
 
 `compose.tailscale.yaml` is not a profile. It is an overlay file that lets Caddy get its `*.ts.net` certificate from the host's Tailscale. Add it with `COMPOSE_FILE=compose.yaml:compose.tailscale.yaml`.
 
@@ -153,6 +160,8 @@ ssh -t deploy@stonks 'nano /opt/stonks/deploy/backup.env'
 In `.env`, fill in at least `STONKS_IMAGE` (`ghcr.io/<owner>/<repo>`, lower case), `STONKS_DOMAIN` (the API refuses requests for any other name), `STONKS_API_TOKEN` (`openssl rand -hex 32`), `EODHD_API_KEY` and the app's `HC_PING_*` URLs. In `backup.env`, fill in the `RESTIC_*` and `AWS_*` backup values and the `HC_PING_BACKUP`, `HC_PING_RESTORE_TEST` and `HC_PING_HOST` URLs.
 
 Secrets live **only** in these two files. They are never baked into the image and never committed.
+
+A container can also take each secret from a file instead (`<NAME>_FILE`), so no secret value sits in its environment where `docker inspect` shows it. See [container-env.md](container-env.md).
 
 ### Why two files
 
@@ -532,6 +541,8 @@ When the power comes back:
 
 A backup on the same disk is not a backup. A dead SSD, a theft or a fire takes both copies.
 
+- Without Docker (the local PC install), turn on `[backup.offsite]`: see [operations.md](operations.md#backups-off-the-machine).
+
 - Use the `backup` profile (restic, encrypted) with a cloud bucket, as in [6. Backups](#6-backups). B2 or R2 cost cents a month at this size.
 - Or back up to another machine, for example `RESTIC_REPOSITORY=sftp:user@nas:/backups/stonks` or a restic REST server.
 - Test a restore now and then: `./backup/restore-test.sh`. The crontab runs it monthly.
@@ -576,12 +587,26 @@ docker compose exec model-server ollama pull <model>
 
 - Models live in the `models` volume, several GB each.
 - `STONKS_AI_MEMORY` sets the memory limit (default 8 GB).
-- With an NVIDIA GPU and the NVIDIA container toolkit, add `gpus: all` to the service.
+- With an NVIDIA GPU and the NVIDIA container toolkit, add `gpus: all` to the service. On the owner's PC `compose.pc.yaml` does it, and publishes the server on `127.0.0.1:11434`. Stop native Ollama first: never run both with a model loaded.
+- The image is pinned by tag and digest to the version the PC runs natively (0.40.21). Update both on purpose.
 - The chat needs a 32k context. `qwen3.5:9b-q4_K_M` fits that in about 8 GB of VRAM; the status line warns when part of the model runs on the CPU.
 - Ollama 0.12.6 or newer parses tool calls of current models well; older versions get a warning.
 - Any other OpenAI-compatible endpoint (vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it, ending in `/v1`.
 - A host outside your LAN must be accepted by an admin before any chat text goes to it.
 - Chat attachments live under `data/assistant/attachments` next to the state file. Back up the `data` volume as usual.
+- Set `OLLAMA_MAX_LOADED_MODELS=1` so only one model sits on the GPU. Stonks switches models itself ([operations.md](operations.md#model-switching)).
+
+### Restarting Ollama on a Windows PC
+
+Stopping the scheduled task leaves `ollama.exe serve` running, so a restart can keep the old server. Restart it like this:
+
+```powershell
+Stop-ScheduledTask -TaskName 'Ollama server'
+Get-Process ollama, llama-server -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-ScheduledTask -TaskName 'Ollama server'
+```
+
+Then confirm the GPU. The server log must have an `inference compute` line that names the card, for example `CUDA0 NVIDIA GeForce RTX 3080`. `ollama ps` must show `100% GPU` for the loaded model. If it shows `100% CPU`, the server started while memory was short: free memory and restart it once more.
 
 ## Public mode (no Tailscale)
 
@@ -592,9 +617,177 @@ docker compose exec model-server ollama pull <model>
 
 Caddy then gets a Let's Encrypt certificate by itself. Everyone on the internet can reach the login surface, so keep `STONKS_API_TOKEN` long and rotated.
 
+## Home PC with Compose
+
+The owner's Windows PC runs the same image as the cloud, in Docker Compose inside a dedicated WSL distro named `stonks` (Ubuntu 24.04 with systemd and docker-ce, no Docker Desktop). The owner chose this on 2026-12-07 (CTR1). It replaces the native app and its WinSW service. Until the cutover, the native app in [Local PC without Docker](#local-pc-without-docker) keeps running. At the cutover, stop and disable the service (or the `Stonks app` task, whichever runs the app) instead of the task alone.
+
+```mermaid
+flowchart LR
+  subgraph win["Windows 11 (native)"]
+    TS["Tailscale serve<br/>https://pc.tailnet.ts.net"]
+    G[Gatus status page]
+    M[stonks-monitor]
+    D[Auto deployer]
+  end
+  subgraph wsl["WSL distro 'stonks'"]
+    A["api 127.0.0.1:8001<br/>scheduler in process"]
+    W[lab-worker, optional]
+    O[model-server, GPU<br/>profile ai]
+    B[monitor-bridge :8097]
+    P[socket-proxy<br/>internal network]
+    V[("/srv/stonks/data<br/>ext4")]
+    R[restic timer]
+  end
+  TS --> A
+  G --> A
+  M --> B --> P
+  D --> A
+  A --- V
+  W --- V
+  R --> V
+  R --> E[(E: restic repository)]
+```
+
+### Why a distro and not a Windows folder
+
+- **Speed.** A Windows folder mounted into Linux goes through the 9p bridge. Listing, reading and checking small files is 100 to 1000 times slower than ext4 inside the distro (measured with a scratch benchmark of 20,000 files).
+- **Safety.** SQLite and DuckDB file locks are not safe over that bridge.
+- So the data lives at `/srv/stonks/data` inside the distro's own disk (a VHDX on `C:`), owned by uid 10001, the user the image runs as.
+
+### What the PC overlay changes
+
+`deploy/compose.pc.yaml` sits on top of `compose.yaml`. Set `COMPOSE_FILE=compose.yaml:compose.pc.yaml` in `deploy/.env` (see `deploy/pc/env.pc.example`).
+
+| Setting | Value | Why |
+|---|---|---|
+| api port | `127.0.0.1:8001` | The port the native app used: Tailscale serve, Gatus and bookmarks need no change. |
+| Scheduler | in the api (`STONKS_SCHEDULER_BACKEND=in_process`) | The `scheduler` service and Caddy get the profile `cloud` and never start here. Two schedulers would fire every job twice. |
+| `TZ` | `Europe/Berlin` | Same local time as the native app. |
+| `init: true` | api, migrate, lab-worker | Reaps child processes and passes signals on. |
+| `hostname` | `stonks-api` | Owner rows in the state DB keep one stable host name. |
+| `stop_grace_period` | 12 minutes | The drain waits up to 9 minutes for running work. Docker must not kill it first. |
+| Memory and CPU | api 14 GB and 12 CPUs, lab worker 6 GB and 8 CPUs | Start values. The rehearsal measures the peak; set `STONKS_API_MEMORY` to it plus 25 %. |
+| DuckDB | `STONKS_DUCKDB_MEMORY_LIMIT` (6 GB), temp files under `/data/tmp/duckdb` | DuckDB stays well under the container limit. |
+| `TMPDIR` | `/data/tmp` | `/tmp` is in memory and counts against the limit. |
+| Docker logs | api 50 MB x 5 | More history than the 10 MB default. |
+| model-server | `gpus: all`, `127.0.0.1:11434`, one model loaded | Only after native Ollama is stopped. |
+| restic | repository at `/mnt/e/stonks-restic` | The second disk. Not off-site. |
+
+### WSL settings
+
+The owner approved this `%UserProfile%\.wslconfig` (copy `deploy/pc/wslconfig.example`). It applies to every distro and needs `wsl --shutdown`, which stops any other running distro too.
+
+| Key | Value | Why |
+|---|---|---|
+| `[wsl2] memory` | `18GB` | Start value. Windows keeps the rest. |
+| `[wsl2] swap` | `8GB` | Room for a short peak. |
+| `[wsl2] networkingMode` | `mirrored` | `127.0.0.1` inside the distro is `127.0.0.1` on Windows. |
+| `[general] instanceIdleTimeout` | `-1` | The distro never stops when idle. |
+| `[experimental] hostAddressLoopback` | `true` | Containers reach native Ollama on the host. |
+| `[experimental] autoMemoryReclaim` | `gradual` | Linux page cache goes back to Windows slowly. |
+| `[wsl2] vmIdleTimeout` | `2147483647` | The VM stays up even when no distro runs. |
+
+There is no `sparseVhd`. WSL 2.7.3 turns sparse disks off because they can corrupt data, and the lake lives on this disk.
+
+The PC never sleeps (power plan "Never"), and Windows Update has active hours set, so it does not restart during the trading day. A Windows restart stops the distro without a drain. Before a planned restart, stop the api first: `docker compose stop api` sends SIGTERM, and the app drains (finishes or parks running work) within the 12 minute grace. The backfill crash guard is the net when that is skipped.
+
+There is no pre-logon start and no shutdown script: the stack starts after the owner signs in, as the native app does today. A hidden keep-alive task holds the distro up.
+
+### Setup
+
+### Engine setup
+
+Done on the owner's PC on 2026-12-08. No step needed an admin prompt, and no window opened.
+
+1. **`.wslconfig`.** The old file is kept as `%UserProfile%\.wslconfig.bak-20261208`. The new one is a copy of `deploy/pc/wslconfig.example`. Check that no distro is running first (`wsl -l --running`), then run `wsl --shutdown`.
+2. **The distro.** Its disk lives in `%UserProfile%\WSL\stonks` on `C:`, never on `D:`:
+
+   ```powershell
+   wsl --install -d Ubuntu-24.04 --name stonks --location $env:USERPROFILE\WSL\stonks --no-launch
+   ```
+
+   `--no-launch` skips the first-run user prompt, so the default user is `root` (`[user] default=root` in `/etc/wsl.conf`). systemd is on (`[boot] systemd=true`).
+3. **Inside the distro**, as root:
+   - Install `docker-ce`, `docker-compose-plugin` and `containerd.io` from Docker's apt repository.
+   - Install `nvidia-container-toolkit` from NVIDIA's apt repository, then run `nvidia-ctk runtime configure --runtime=docker`. Never install a Linux NVIDIA driver in WSL: the Windows driver serves the GPU.
+   - Install `systemd-timesyncd` and `tzdata`, and set the time zone to `Europe/Berlin`.
+   - Run `systemctl enable docker containerd systemd-timesyncd`.
+4. **The keep-alive task.** The hidden task `Stonks WSL keep-alive` runs for the signed-in user (no admin, `RunLevel Limited`), at sign-in and every 5 minutes, with `IgnoreNew`:
+
+   ```powershell
+   $user = "$env:USERDOMAIN\$env:USERNAME"
+   $action = New-ScheduledTaskAction -Execute 'conhost.exe' `
+     -Argument '--headless wsl.exe -d stonks -u root --exec /bin/sleep infinity'
+   $triggers = @(
+     (New-ScheduledTaskTrigger -AtLogOn -User $user),
+     (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)))
+   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+   $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries `
+     -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
+   Register-ScheduledTask -TaskName 'Stonks WSL keep-alive' -Action $action -Trigger $triggers `
+     -Principal $principal -Settings $settings
+   ```
+
+   It starts the distro after sign-in, and systemd then starts Docker.
+5. **Power.** The Balanced plan already had sleep and hibernate set to Never, on AC and on battery. Windows Update active hours were already 10:00 to 04:00, the longest window Windows allows. Neither needed a change.
+
+Checks, all passed on 2026-12-08:
+
+| Check | Result |
+|---|---|
+| `docker run --rm hello-world` | Docker 29.10.1, Compose v5.8.1 |
+| `docker run --rm --gpus all ubuntu:24.04 nvidia-smi` | RTX 3080, driver 621.14, 10240 MiB |
+| `timedatectl` | NTP synchronized, Europe/Berlin, under 0.1 s from Windows |
+| 30 minutes with no WSL session at all (keep-alive off) | Distro stayed up the whole time: same boot id, Docker not restarted, a probe container up 31 minutes, VM memory fell from 2.9 GB to 1.7 GB (gradual reclaim works) |
+| No window | `conhost --headless` and `wsl.exe` own no visible window |
+
+To undo the engine (the owner approves first): `Unregister-ScheduledTask 'Stonks WSL keep-alive'`, then `wsl --unregister stonks`, then put the `.wslconfig` backup back.
+
+### Setup
+
+With the engine in place, inside the distro:
+
+```bash
+git clone https://github.com/OWNER/stonks.git /opt/stonks
+cd /opt/stonks/deploy
+cp .env.example .env && chmod 600 .env          # secrets, as in section 2
+cat pc/env.pc.example >> .env                   # then edit the PC lines
+cp backup.env.example backup.env && chmod 600 backup.env   # RESTIC_REPOSITORY=/repo
+sudo mkdir -p /srv/stonks/data/tmp
+sudo chown -R 10001:10001 /srv/stonks/data
+docker compose run --rm migrate
+docker compose up -d --wait api
+sudo ./pc/install-timers.sh "$USER"             # nightly backup, monthly restore test
+```
+
+- Never point `STONKS_DATA_PATH` at `/mnt/c` or another Windows drive.
+- The image comes from GHCR as `sha-<full sha>`, public, pinned to the sha the deployer verified.
+- Moving the real data in is the cutover: [runbooks/pc-compose-cutover.md](runbooks/pc-compose-cutover.md). Going back: [runbooks/pc-compose-rollback.md](runbooks/pc-compose-rollback.md).
+
+### Backups on the PC
+
+- The app's nightly backup lands in `/srv/stonks/data/backups`, on the same ext4 disk, because it hard-links bar partitions.
+- The systemd timer `stonks-backup.timer` runs `deploy/backup/backup.sh` at 02:30 UTC: the api takes its online backup, then restic copies it to the repository on `E:`. `stonks-restore-test.timer` runs `restore-test.sh` on the 1st of each month. Both catch up once after the distro was down (`Persistent=true`). Cron is not running in WSL by default, so these are timers.
+- `E:` is a second disk in the same PC, not an off-site copy. The app's own `offsite_backup` job sends an encrypted copy to a bucket once `[backup.offsite]` is on ([operations.md](operations.md#backups-off-the-machine)); an off-site restic repository can come later.
+
+| Do | Command (inside the distro, in `/opt/stonks/deploy`) |
+|---|---|
+| Timers | `systemctl list-timers 'stonks-*'` |
+| Last backup log | `journalctl -u stonks-backup --since yesterday` |
+| Run a backup now | `sudo systemctl start stonks-backup` |
+
+### Monitoring the containers
+
+The `monitoring` profile adds two small services. Turn it on only after the app reads its secrets from files (`*_FILE`), not env: anything that can inspect a container sees its env.
+
+- **socket-proxy** serves the Docker API read only (no POST, no exec) on an internal network. No host port reaches it.
+- **monitor-bridge** (`python -m stonks.ops.monitor_bridge`) is the only way in from Windows, on `127.0.0.1:8097`. It answers `/health`, `/containers` (state, health, image, and OOM kills, exits and starts counted since it started) and `/stats` (CPU, memory against the limit, network and disk IO). It never calls inspect, so no env leaves Docker. Set `MONITOR_BRIDGE_TOKEN_FILE` to require a token on everything but `/health`.
+- The native `stonks-monitor` reads the bridge and feeds the status page and the console.
+- **Dozzle** (profile `dozzle`, optional) shows raw container logs on `127.0.0.1:8095`. Share it to tailnet admins with `tailscale serve`, never Funnel. Its restart and shell actions stay off: a restart there would skip the drain.
+
 ## Local PC without Docker
 
-One Windows PC, one person, no Docker and no cloud server. This is how the owner runs Stonks 1.0.0: `stonks serve` from a checkout, started hidden by a scheduled task, on the full EODHD lake with the backfill running inside the app. Nothing is deployed from GitHub, so the Deploy workflow skips (no `DEPLOY_HOST`).
+One Windows PC, one person, no Docker and no cloud server. This is how the owner runs Stonks 1.0.0 until the move to [Home PC with Compose](#home-pc-with-compose): `stonks serve` from a checkout, started hidden by a scheduled task, on the full EODHD lake with the backfill running inside the app. Nothing is deployed from GitHub, so the Deploy workflow skips (no `DEPLOY_HOST`).
 
 ```mermaid
 flowchart LR
@@ -605,6 +798,8 @@ flowchart LR
 ```
 
 The examples use `C:\Git\Stonks` as the checkout. Use your own path.
+
+On the home PC, run it as a Windows service: see [Run it as a Windows service](#run-it-as-a-windows-service). The scheduled task of section 3 stays as the fallback.
 
 ### 1. Install and update
 
@@ -653,9 +848,58 @@ Register-ScheduledTask -TaskName 'Stonks app' -Action $action -Trigger $trigger 
 | Do | Command |
 |----|---------|
 | Start | `Start-ScheduledTask -TaskName 'Stonks app'` |
-| Stop | `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Restart | `restart-app.ps1 -Reason "..."` (drains first, see [8](#8-automatic-deploys-install-the-deployer)) |
+| Stop | Prepare for restart in Operations, then `Stop-ScheduledTask` only once it shows Drained |
 | Is it up? | `curl http://127.0.0.1:8001/api/health` |
 | Log | `C:\Git\Stonks\data\eodhd\app.log` |
+
+Stopping the task while the app works cuts what runs: on 2026-12-06 a plain stop cut the backfill in the middle of unit `DU:2026-11-30`. Every stop goes through the drain (REQ-OPS-CD-55).
+
+### Run it as a Windows service
+
+The scheduled task needs you signed in, and it gives up after 3 failed restarts. The Windows service under [WinSW](https://github.com/winsw/winsw) has neither limit (REQ-OPS-DEP-26):
+
+- It starts at boot. Nobody needs to sign in.
+- It opens no window (Windows runs services in session 0).
+- Each start runs `stonks db init`, so new migrations apply.
+- Every crash restarts it, after 10 s, 30 s, then 60 s each time, with no limit. The count resets after an hour without a crash.
+- When the app crashes 3 times within an hour, every admin gets "Stonks keeps crashing" on their own channels (`[crash_watch]` in the config).
+- A stop goes through the app's drain: running work reaches a safe point first. Nothing is cut off, so a stop can take minutes.
+- The wrapper's logs roll at 10 MB (8 kept) in the service folder's `logs\`. The app log rolls at 50 MB (5 kept) at each start.
+
+```mermaid
+flowchart LR
+  W["WinSW service 'StonksApp'<br/>at boot, session 0"] --> H[service-host.ps1]
+  H -->|"current.json there"| R["deploy home bin\run-app.ps1<br/>the release the deployer marks current"]
+  H -->|"otherwise"| F["data\run-app.ps1<br/>this checkout"]
+  R --> A["stonks serve<br/>127.0.0.1:8001"]
+  F --> A
+  S["Stop-Service"] --> D["stop-app.ps1<br/>drain, then exit"] --> A
+```
+
+**Which release runs.** When the auto deployer is set up ([design/auto-deploy.md](design/auto-deploy.md)), the service runs its launcher, `%LOCALAPPDATA%\StonksDeploy\bin\run-app.ps1`, which starts the release `current.json` names and starts it again after each deploy. Without it, the service runs the start script of section 2.
+
+**Install it once.** This is the one step that needs an admin prompt. Open PowerShell as administrator, signed in as the Windows account Stonks runs as:
+
+```powershell
+cd C:\Git\Stonks
+powershell -ExecutionPolicy Bypass -File deploy\pc\winsw\install-service.ps1
+```
+
+The script downloads WinSW 2.12.0 and checks its SHA-256, copies the service files to `C:\ProgramData\StonksService`, and registers the service. WinSW asks for the account and its password. Answer yes when it asks to grant "log on as a service". Windows keeps the password; no file holds it. The script then turns the `Stonks app` task off, so two apps never fight over port 8001. If the app still runs from the task, the script says so. Restart it from the console (Operations, Prepare for restart), stop the task once it shows Drained, then run `Start-Service StonksApp`. Paths and the port are parameters (`-FallbackLauncher`, `-EnvFile`, `-AppLog`, `-Port`, `-DeployHome`).
+
+| Do | Command |
+|----|---------|
+| Start | `Start-Service StonksApp` |
+| Stop (drains first) | `Stop-Service StonksApp` |
+| Is it up? | `Get-Service StonksApp`, `curl http://127.0.0.1:8001/api/health/ready` |
+| Wrapper log | `C:\ProgramData\StonksService\logs\` |
+| App log | `C:\Git\Stonks\data\eodhd\app.log` |
+| Remove | `powershell -ExecutionPolicy Bypass -File deploy\pc\winsw\uninstall-service.ps1` (admin) |
+
+**The stop.** `stop-app.ps1` asks the app to drain with the deploy token (`STONKS_DEPLOY_TOKEN` in `.env`, else `STONKS_API_TOKEN`). A refused drain (a trading run is due) is asked again a minute later. Once drained, the app exits by itself and the service ends. A release without the drain API is stopped the way `Stop-ScheduledTask` did. A Windows shutdown cannot wait for a drain, so shut down when nothing runs.
+
+**Fallback.** `uninstall-service.ps1` removes the service and turns the `Stonks app` task back on. The task and `data\run-app.ps1` keep working as before.
 
 ### 4. First sign-in
 
@@ -676,6 +920,10 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
 
 DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version runs well.
+
+### Off-machine copies
+
+The nightly backup lands on the same disk. Turn on the encrypted copy to a B2 or R2 bucket, with its monthly restore drill: [operations.md](operations.md#backups-off-the-machine). Recovery targets: at most 24 hours of data lost, the app back within 4 hours.
 
 ### 6. Phone access with Tailscale
 
@@ -733,8 +981,190 @@ Good to know:
 | Leave the tailnet | `tailscale down` |
 | Remove everything | `tailscale serve reset`, then uninstall Tailscale in Windows Settings, Apps |
 
-### Daily jobs
+### 7. Daily jobs
 
 The app runs the scheduler itself when the start script sets `STONKS_SCHEDULER_BACKEND = 'in_process'` (or `[scheduler] backend = "in_process"` in a local config), and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
 
-A Windows service manager ([WinSW](https://github.com/winsw/winsw) or NSSM) works too, in place of the task, with the repo as working directory.
+The Windows service runs the same app, so in-process jobs run while nobody is signed in. See [Run it as a Windows service](#run-it-as-a-windows-service).
+
+The owner's PC moves on from the service to [Home PC with Compose](#home-pc-with-compose) (CTR1). Until the cutover the service stays the way the app runs.
+
+### 8. Automatic deploys: install the deployer
+
+The deployer installs every green `main` commit by itself (see [Automatic deploys on the home PC](#automatic-deploys-on-the-home-pc)). It is one Python process, `stonks-deploy`, kept alive by a hidden task. It needs no admin rights, opens no port and reads only public data from GitHub.
+
+```mermaid
+flowchart LR
+  S["task 'Stonks deployer'<br/>supervisor.ps1"] --> D[stonks-deploy run]
+  D -- "git ls-remote, checks API" --> G[(GitHub main)]
+  D -- "build, rehearse" --> R["releases\<sha>"]
+  D -- "drain, backup, exit<br/>(deploy token)" --> A
+  T["task 'Stonks app'<br/>bin\run-app.ps1 loop"] --> A["stonks serve<br/>from releases\<sha>"]
+  A --> DATA[("data\eodhd<br/>unchanged")]
+```
+
+**Files.** Everything lives in the deploy home, `%LOCALAPPDATA%\StonksDeploy`, as plain files and folders (no junctions):
+
+| Path | What |
+|---|---|
+| `deploy.toml` | Settings, from [`deploy/pc/deploy.example.toml`](../deploy/pc/deploy.example.toml). No secrets. |
+| `mirror.git\` | A bare clone of the public repository |
+| `releases\<sha>\` | One built release per commit: source, `.venv`, `web\dist` |
+| `current.json`, `previous.json` | Which release runs, and the one before |
+| `state.json`, `history.jsonl` | What the deployer does now, and one line per update. The Deploys page reads them. |
+| `control\inbox\` | Commands from the console and the CLI |
+| `control\hold`, `control\stop` | The launcher waits while one exists |
+| `bin\` | `supervisor.ps1`, `run-app.ps1`, `restart-app.ps1` |
+
+The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eodhd`) stay where they are. Every release uses them.
+
+**Install** (once, no admin):
+
+1. The app must run a version with the drain (Operations, Prepare for restart).
+2. An admin makes the deploy token: Profile, API tokens, permission **Deployer** only. Save it in a file for a moment, for example `token.txt`. Without a console session, the shell can make it while the app is stopped: `stonks users deploy-token --email <admin email> --out token.txt` (Deployer only, never printed, kept in the audit log).
+3. Run the installer. It creates the deploy home, clones the repository, builds its own copy, adds `STONKS_DEPLOY_TOKEN` to `.env` without printing it, and registers the hidden task `Stonks deployer`, paused:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -Register -TokenFile token.txt
+   Remove-Item token.txt
+   ```
+
+**Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder. The dev checkout runs a version without the drain, so this one stop is done by hand, the same careful way:
+
+1. Pause the backfill so it stops between two write batches (`stonks ingest backfill pause --server http://127.0.0.1:8001`). Wait until no unit is in flight, no job runs, and no tick or submit window is due within the hour. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`.
+2. Point the app task at the launcher loop. This saves the old task first:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -RepointAppTask
+   ```
+
+3. Install the newest green `main` commit while the app is stopped: `stonks-deploy cutover --reason "first release"`. It builds and rehearses the release, reads (read only) which migrations the stopped stores hold, backs up what the release would change (a state snapshot when only state migrations are new, otherwise a full verified backup), writes `current.json` and starts the task. The health gate then checks it like any update. The backfill resumes by itself (its saved wish).
+4. Resume automatic deploys: `stonks-deploy resume` (or Resume on the Deploys page).
+
+The dev checkout is never a release and never a rollback target.
+
+After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sync`) never changes the running app.
+
+**One update, step by step.** The deployer polls `main` every 30 s and waits 2 minutes with no newer merge, so a burst of merges is one update. It waits for the checks `test`, `ui` and `e2e` on the `main` commit itself. A docs-only change restarts nothing. Then:
+
+1. Checks free memory (8 GB) and disk (10 GB).
+2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock and runs at low priority.
+3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
+4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now.
+5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
+6. Backs up what the release can change. No new migration: no backup, a rollback just starts the previous release. Only state migrations: once the app has exited, the deployer copies `state.sqlite` into `snapshots\state-<deploy id>` in the deploy home (seconds). A lake migration: a full verified backup through the app (on a big Parquet lake this takes hours, so such a deploy may be put off).
+7. The drained app exits by itself (code 75). The deployer switches `current.json`, and the launcher starts the new release.
+8. Health gate: `/api/health` answers within 60 s, the app reports the new commit with every migration applied, and stays healthy for 2 minutes. Then held and parked work resumes and admins get a notice listing it.
+
+If the gate fails and the release changed no database, the previous release starts again by itself. If it did change one, the app stays stopped and admins get a Telegram alert with two ways out: merge a fix (it installs by itself), or restore the backup taken before the update:
+
+```powershell
+stonks-deploy rollback --restore <backup id> --reason "bad migration"   # asks you to type RESTORE AND ROLL BACK; a state-... id puts the snapshot back
+```
+
+**Restart without losing anything.** Use this, never `Stop-ScheduledTask`:
+
+```powershell
+powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "settings change"
+```
+
+**CLI.** `stonks-deploy` runs from the deployer's own copy (`deployer.json` names it), for example `& "$env:LOCALAPPDATA\StonksDeploy\deployer\<sha>\.venv\Scripts\stonks-deploy.exe" status`:
+
+| Command | What |
+|---|---|
+| `status [--json]` | Phase, running release, what it waits for, the last updates |
+| `pause --reason R` / `resume` | Stop or restart automatic updates; survives every restart |
+| `deploy-now --reason R [--sha S] [--checkpoint-jobs]` | Install now; still drains and waits for lab runs unless `--checkpoint-jobs` |
+| `restart --reason R` | Drain, restart the same release, resume |
+| `rollback --reason R` | Back to the previous release, when no database change came since |
+| `rollback --restore ID --reason R` | Restore a backup and start the previous release (failed-down only) |
+| `cutover --reason R [--sha S]` | Once: install a release while the app is stopped (see Cutover) |
+| `self-check` | Check this copy can run |
+
+**Owner controls.**
+
+| Want | Console | On the PC |
+|---|---|---|
+| Pause automatic updates | Deploys page, Pause | `stonks-deploy pause --reason R` |
+| Install now | Deploys page, Deploy now | `stonks-deploy deploy-now --reason R` |
+| Roll back | Deploys page, Roll back | `stonks-deploy rollback --reason R` |
+| Restart safely | | `restart-app.ps1 -Reason R` |
+
+**Sign-out and Windows updates.** The app runs in your Windows session. Signing out, or a restart Windows forces, still ends it at once, and work in flight is recorded as interrupted. Before you sign out or restart Windows, use Prepare for restart and wait until it shows Drained.
+
+**Uninstall.** Removes the deployer task; the app keeps running. It refuses while an update runs. `-RestoreAppTask` puts back the app task saved at the cutover. The deploy home is kept:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -RestoreAppTask
+```
+
+**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told.
+
+## Automatic deploys on the home PC
+
+When a pull request merges into `main`, the PC installs the new version by itself once its checks on `main` pass. Nothing running is lost: every restart first lets running work reach a safe point, parks it, and resumes it after. The design is [design/auto-deploy.md](design/auto-deploy.md). Installing the deployer is in [Local PC without Docker](#local-pc-without-docker).
+
+```mermaid
+flowchart LR
+  M[Merge to main] --> C["Checks on main<br/>test, ui, e2e"]
+  C -->|green| D["Deployer on the PC<br/>polls every 30 s"]
+  D --> B[Build and try the new version]
+  B --> R["Drain, back up,<br/>restart on the new version"]
+  R --> H{Healthy?}
+  H -->|yes| OK[Deployed, notice to admins]
+  H -->|no| RB[Back to the previous version]
+```
+
+Only a commit already on `main` with green checks can reach the PC. The deployer pulls; nothing on the internet can push to it.
+
+### Turn it on
+
+The deployer and the app share one folder, the deploy home (for example `%LOCALAPPDATA%\StonksDeploy`). Tell the app where it is, in local config or the environment the launcher sets:
+
+```toml
+[deploy]
+home = "C:/Users/you/AppData/Local/StonksDeploy"   # or STONKS_DEPLOY_HOME
+```
+
+While `home` is empty, automatic deploys are off and the Deploys page says so.
+
+The deployer talks to the app with its own API token. An admin makes it on Profile, API tokens, with only the **Deployer** permission (`deploy_agent`). That token can send update notices and nothing else.
+
+### The Deploys page
+
+System, Schedule, then **Deploys** (or search "Deploys"). Admins only.
+
+| Part | What it shows |
+|---|---|
+| Now | The running version (pull request, title, short commit), since when, what the deployer is doing, and the next version |
+| Waiting | Why an update is put off, for example "lab run 'Momentum' is running" or a trading run due soon |
+| Control | Pause, Resume, Deploy now and Roll back, each with a reason |
+| Last 30 days | Deploys, median time from merge to running, share of failed changes, median time to restore |
+| History | The last 50 updates with their result: Deployed, Rolled back, Failed and stopped, Put off, Skipped, Superseded, Docs only, Aborted |
+
+Every button writes an audit log entry and drops a command the deployer picks up within a minute. Its answer (done or refused, and why) shows under Control.
+
+- **Pause** stops automatic updates until someone resumes, across restarts. The deployer keeps watching `main`.
+- **Deploy now** installs the newest green version without waiting for more merges. It still waits for lab runs and never restarts during a trading run or a submit window.
+- **Roll back** returns to the previous version and asks for a code. It is offered only when the running version made no database change since. Otherwise the page says so: restore the backup taken before the update on the PC with `stonks-deploy rollback --restore <backup id>`.
+
+Deploy now and Roll back are refused while an update is already running, with the step it is on.
+
+### Notices
+
+Admins get a notice when an update starts, is done, is put off or skipped, fails, rolls back, or leaves the app stopped. They are their own category, **Updates**, in Notifications, Alert settings, so you can send them to Telegram only or turn push off for them. The done notice lists what the restart paused and resumed. While the app is down the deployer sends Telegram itself to the admins whose chats are linked.
+
+### Version and health
+
+The version the app runs (for example `Stonks 1.0.0 · abc1234 (#112)`) shows at the foot of every page and on the Dashboard. The Dashboard's checks warn when an update left the app stopped, when no update has installed for 24 hours because each was put off or skipped, or when the deployer has not reported for 15 minutes.
+
+| Setting in `[deploy]` | Default | What it does |
+|---|---|---|
+| `home` | empty | The deploy home; empty turns automatic deploys off |
+| `drain_max_minutes` | 10 | A restart that cannot drain in this time is put off; nothing is stopped |
+| `drain_expiry_minutes` | 15 | A drained app nobody restarts goes back to work by itself |
+| `trading_lead_minutes` | 15 | A trading run due this soon puts a restart off |
+| `long_jobs` | `wait` | `wait` for lab runs, or `checkpoint` them after the current trial |
+| `deployer_stale_minutes` | 3 | The Deploys page says the deployer is down |
+| `health_deployer_minutes` | 15 | Health warns that the deployer is silent |
+| `health_waiting_hours` | 24 | Health warns that updates have waited this long |

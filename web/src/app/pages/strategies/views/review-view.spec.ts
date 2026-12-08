@@ -6,6 +6,7 @@ import type { BrokerInfo, LeaderboardRow, LeaderboardView } from '../../../api/m
 import { provideApi } from '../../../api/provide-api';
 import { tick } from '../../../../testing/http';
 import { paper } from '../../../../testing/strategy-fixtures';
+import { auditTable } from '../../../shared/ui/data-table/table-audit';
 import { ReviewView, reviewOrder, reviewStandfirst } from './review-view';
 
 function row(id: string, extra: Partial<LeaderboardRow> = {}): LeaderboardRow {
@@ -92,13 +93,19 @@ describe('ReviewView (Strategies > To review)', () => {
     expect(el.textContent).not.toContain('BuyAndHold');
   });
 
-  it('shows one decision pill and one line of evidence per row', async () => {
+  it('shows one decision pill per row and the evidence as sortable columns', async () => {
     fixture.detectChanges();
     await flushAll();
-    const rows = [...el.querySelectorAll('section[aria-labelledby="queue-title"] tbody tr')];
+    const queue = el.querySelector('section[aria-labelledby="queue-title"]')!;
+    const rows = [...queue.querySelectorAll('tbody tr')];
     expect(rows[0].querySelectorAll('app-status-pill').length).toBe(1);
     expect(rows[0].textContent).toContain('Ready to approve');
-    expect(rows[0].querySelector('.evidence')?.textContent).toContain('4 of 4 tests passed');
+    expect(rows[0].querySelector('.evidence')).toBeNull();
+    const headers = [...queue.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+    expect(headers).toEqual(['Strategy', 'Status', 'Trial days', 'Tests passed', 'Trial return']);
+    expect(queue.querySelectorAll('thead th button.sort').length).toBe(5);
+    expect(rows[0].textContent).toContain('4 of 4');
+    expect(auditTable(queue)).toEqual([]);
     expect(rows[1].textContent).toContain('Needs more data');
     // No orange anywhere: on trial is the normal state (F15).
     expect(el.querySelector('app-status-pill[data-tone="warn"]')).toBeNull();
@@ -109,7 +116,6 @@ describe('ReviewView (Strategies > To review)', () => {
     await flushAll();
     const first = el.querySelector<HTMLAnchorElement>('.row-link')!;
     expect(first.getAttribute('href')).toBe('/strategies/trend_2b3c4d5e?tab=review');
-    expect(el.querySelector('tbody tr .chev')).not.toBeNull();
   });
 
   it('folds approved strategies into a closed group below (F14)', async () => {

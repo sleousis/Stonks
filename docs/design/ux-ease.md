@@ -138,7 +138,7 @@ Stop trading sheet
 | held, and orders working at your broker    |
 | are cancelled.                             |
 | 3 orders waiting for your approval are     |
-| cancelled and do not come back on resume.  |
+| held and come back when you resume.        |
 | Stop for  (o) Trader paper book            |
 |           ( ) All your portfolios          |
 | Reason [ Stopped by me.                 ]  |

@@ -21,6 +21,8 @@ import {
   queuedText,
   stepLine,
 } from '../shared/progress-words';
+import { t } from '../core/i18n/translate';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /** Job kinds the lab page follows and shows the result of. */
 const LAB_KINDS = new Set(['lab_run', 'backtest', 'lab_sweep', 'signal_ic']);
@@ -81,7 +83,7 @@ export function runningRow(job: Job): RunningRow {
 @Component({
   selector: 'app-running-jobs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [TranslatePipe, RouterLink],
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
@@ -113,7 +115,7 @@ export function runningRow(job: Job): RunningRow {
           role="dialog"
           aria-labelledby="running-jobs-title"
         >
-          <h2 id="running-jobs-title" class="sheet-title">Running jobs</h2>
+          <h2 id="running-jobs-title" class="sheet-title">{{ 'Running jobs' | t }}</h2>
           <ul>
             @for (row of shown(); track row.id) {
               <li>
@@ -149,9 +151,9 @@ export function runningRow(job: Job): RunningRow {
             }
           </ul>
           <a class="all" routerLink="/ops/jobs" (click)="close()">
-            All jobs
+            {{ 'All jobs' | t }}
             @if (more()) {
-              <span class="more num-text">{{ more() }} more</span>
+              <span class="more num-text">{{ '{n} more' | t: { n: more() } }}</span>
             }
           </a>
         </div>
@@ -347,8 +349,8 @@ export class RunningJobs {
     const waiting = jobs.filter((j) => j.status === 'queued').length;
     const runningNow = jobs.length - waiting;
     return waiting
-      ? `Jobs: ${runningNow} running, ${waiting} waiting`
-      : `Jobs: ${runningNow} running`;
+      ? t('Jobs: {running} running, {waiting} waiting', { running: runningNow, waiting })
+      : t('Jobs: {running} running', { running: runningNow });
   });
 
   protected readonly open = signal(false);

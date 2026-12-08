@@ -19,22 +19,61 @@ cd web && npm ci                  # Node 22+
 
 CI runs tests, lint, `pip-audit`, `npm audit`, CodeQL, an image build, and checks of the deploy files. Accepted audit findings go in `.github/audit/` with a reason and a review date.
 
-The Python tests run in six parallel shards. `tools/ci_shards.py` splits the test modules by file, the same way every run, and each module lands in exactly one shard. It balances the shards by the seconds each file took in CI, from `tools/test_durations.json`, slowest file first. A file missing from that list (a new test) is estimated from its size. To run one shard yourself:
+## How to push
+
+GitHub runs about 20 jobs at once for this repo, and every pull request shares them. To keep the queue short:
+
+- **Open the pull request after the local checks pass**, not to find out whether they pass. Run the tests you touched, ruff and the console checks first.
+- **Push a few times, not many.** Each push to a pull request starts CI and E2E again (the older run is cancelled, but its jobs already took runners). Batch fixes into one push.
+- **Merge main into your branch only when GitHub reports a conflict.** Branches do not have to be up to date with main to merge, so a merge just to catch up only restarts CI.
+
+What a pull request runs:
+
+- The required `test`, `ui` and `e2e` checks always report, also on a docs-only change (they pass at once there).
+- The image build runs on a pull request only when `Dockerfile`, `.dockerignore`, `deploy/`, `pyproject.toml`, `uv.lock`, `web/package-lock.json` or `ci.yml` change; the deploy lint only when `deploy/`, `infra/` or `ci.yml` change. Main runs both on every push.
+- Python 3.12 (`.github/workflows/python-3-12.yml`) and CodeQL run on push to main, nightly and by hand, not on pull requests.
+- The Python tests run only for the modules the change can reach (see [Which tests a pull request runs](#which-tests-a-pull-request-runs)). Main runs the whole suite on every push and every night.
+
+## Test shards
+
+The Python tests run in four parallel shards of about 9 minutes each. `tools/ci_shards.py` splits the test modules by file, the same way every run, and each module lands in exactly one shard. It balances the shards by the seconds each file took in CI, from `tools/test_durations.json`, slowest file first. A file missing from that list (a new test) is estimated from its size. To run one shard yourself:
 
 ```bash
-uv run pytest -n 2 $(uv run python -m tools.ci_shards 1 6)
+uv run pytest -n 2 $(uv run python -m tools.ci_shards 1 4)
 ```
 
-Every shard uploads a junit report (`junit-python-N`, and `junit-e2e-N` from the E2E workflow). When the shards drift apart in run time, refresh the durations from the latest green runs on main and commit the result:
+Keep test set-up cheap. A new state DB copies a migrated template instead of running every migration (`tests/fixtures/db_templates.py`, installed by `tests/conftest.py`), the `lake` fixture copies a migrated lake, and the API tests' `seeded` workspace is built once per test process and copied. A test module whose name contains `migration` runs the real migrations.
+
+Every shard uploads a junit report (`junit-python-N`, and `junit-e2e-N` from the E2E workflow). The refresh adds a measured cost per Python test (`PER_TEST_SECONDS` in `tools/ci_durations.py`) to each file, since a shard pays for many quick tests more than their summed time. When the shards drift apart in run time, refresh the durations from the latest green runs on main and commit the result:
 
 ```bash
 uv run python -m tools.ci_durations refresh             # needs gh signed in
 uv run python -m tools.ci_durations refresh --run ID    # or name the runs
 ```
 
-The required `test` check waits for lint and every shard. It fails if any of them fails, then combines the shards' coverage and runs the coverage gates (overall `fail_under` and `tools/coverage_gate.py`). A pull request that only changes docs (`docs/` or Markdown files, but not the generated `docs/api` and `docs/site`, and not Markdown under `src/` or `tests/`) skips lint and the shards, and `test` passes at once. A push to main always runs everything.
+The required `test` check waits for lint and every shard. It fails if any of them fails. After a run of the whole suite it combines the shards' coverage and runs the coverage gates (overall `fail_under` and `tools/coverage_gate.py`). A pull request that only changes docs (`docs/` or Markdown files, but not the generated `docs/api` and `docs/site`, and not Markdown under `src/` or `tests/`) skips lint and the shards, and `test` passes at once. A push to main, the nightly run and a run by hand always run everything.
 
-`test-python-3-12` runs the whole suite on Python 3.12 on push to main only. On a pull request it only checks that the package imports and the unit tests collect on 3.12. A new test file needs no CI change. To change the shard count, edit `CI_SHARDS` and the `shard` lists in `.github/workflows/ci.yml` together.
+The Python 3.12 workflow runs the whole suite in the same shards, without coverage. A new test file needs no CI change. To change the shard count, edit `CI_SHARDS` in `.github/workflows/ci.yml` (the `changes` job builds the matrix from it), and `CI_SHARDS` and the `shard` list in `.github/workflows/python-3-12.yml`; `tests/unit/test_ci_shards.py` checks they agree and that the shards stay balanced.
+
+## Which tests a pull request runs
+
+A pull request runs only the Python test modules its changes can reach. `tools/affected_tests.py` picks them in the `changes` job:
+
+1. It reads every Python file under `src/stonks`, `tests` and `tools` (with `ast`, cached by content in `.pytest_cache`) and builds the import graph: top-level imports, imports inside functions, the parent packages an import runs, `"module:attr"` strings and other module names loaded by name, the plugin modules a registry finds with `pkgutil.iter_modules`, and the `conftest.py` files above each test. Imports under `if TYPE_CHECKING:` never run, so they do not count.
+2. A changed Python file selects every test module that imports it, directly or through other modules. A renamed or deleted module selects the files that still import the old name.
+3. A changed file that is not Python selects the modules that name it (its path, its file name, or a folder above it such as `web/src/app`) and the modules of the package it sits in.
+
+The whole suite runs instead when a change touches a conftest file, `pyproject.toml`, `uv.lock`, `tools/ci_*` or `tools/affected_tests.py`, a workflow, `config/default.toml`, a migration, the shared fixtures in `tests/fixtures` or `tests/fakes`, or a helper directly in `tests/`. It also runs when the selection would cost more than half the suite's measured time, and whenever the selector cannot decide. Changes only to docs, or only to the browser journeys in `tests/e2e` (the E2E workflow runs those), run no Python tests.
+
+The selection runs on as few shards as keep each one no slower than in a full run, so a small change takes one shard. It runs without coverage, and the coverage gates are skipped: they need the whole suite, which runs again on main after the merge and every night. A change that lowers coverage below a floor therefore shows on main, not on the pull request. Lint, the type check and the console checks always run on code changes.
+
+To see what your branch would run:
+
+```bash
+uv run python -m tools.affected_tests --base origin/main
+```
+
+The selection is as good as the import graph. A test that reaches code another way (a file read by a path the graph does not see, a subprocess) can be missed; main and the nightly run still run it. If that happens, make the dependency visible (import the module, or name the file path in the test) or add the path to `RUN_ALL` in `tools/affected_tests.py`.
 
 ## Commit messages
 

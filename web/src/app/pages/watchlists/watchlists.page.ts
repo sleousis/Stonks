@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { WatchlistView } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { mapSettledLimit } from '../../core/http/map-limit';
@@ -19,7 +21,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
-import { NumPipe, PctPipe } from '../../shared/format.pipes';
+import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -34,12 +36,15 @@ export interface TickerQuote {
   last: number | null;
   change: number | null;
   closes: number[];
+  /** The prices' currency; null when the lake does not say (shown as US dollars). */
+  currency: string | null;
 }
 
 /** The quote of one ticker from its recent daily bars (oldest first). */
 export function quoteFrom(
   ticker: string,
   bars: readonly { close: number | null; adj_close?: number | null }[],
+  currency: string | null = null,
 ): TickerQuote {
   const closes = bars
     .map((b) => b.adj_close ?? b.close)
@@ -47,13 +52,17 @@ export function quoteFrom(
   const last = closes.at(-1) ?? null;
   const prev = closes.length > 1 ? closes[closes.length - 2] : null;
   const change = last != null && prev ? last / prev - 1 : null;
-  return { ticker, last, change, closes };
+  return { ticker, last, change, closes, currency };
 }
 
 /** The message that holds a save while typed codes match no instrument. */
 export function unknownProblem(codes: readonly string[]): string | null {
   if (!codes.length) return null;
-  return `No instrument matches ${codes.join(', ')}. Fix the spelling or remove ${codes.length === 1 ? 'it' : 'them'}.`;
+  return codes.length === 1
+    ? t('No instrument matches {codes}. Fix the spelling or remove it.', { codes: codes[0] })
+    : t('No instrument matches {codes}. Fix the spelling or remove them.', {
+        codes: codes.join(', '),
+      });
 }
 
 /** `/lab?tickers=A,B`: the lab forms start from these tickers. */
@@ -80,6 +89,7 @@ export const LIST_MAX = 5000;
   selector: 'app-watchlists-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     PageTabs,
@@ -88,9 +98,9 @@ export const LIST_MAX = 5000;
     EmptyState,
     ErrorState,
     Sparkline,
-    NumPipe,
-    PctPipe,
     TickerInput,
+    DataTable,
+    TableCell,
   ],
   templateUrl: './watchlists.page.html',
   styleUrl: './watchlists.page.scss',
@@ -138,7 +148,7 @@ export class WatchlistsPage {
       // Six reads at a time: a list may hold hundreds of tickers.
       const settled = await mapSettledLimit(tickers, QUOTE_CONCURRENCY, async (t) => {
         const series = await this.market.bars({ ticker: t, interval: '1d', limit: 60 });
-        return quoteFrom(t, series.bars);
+        return quoteFrom(t, series.bars, series.currency ?? null);
       });
       const rows = settled.map((r, i) =>
         r.status === 'fulfilled' ? r.value : quoteFrom(tickers[i], []),
@@ -152,24 +162,82 @@ export class WatchlistsPage {
     this.quoteLimit.set(this.selected()?.tickers.length ?? QUOTE_MAX);
   }
 
+  /** One row per ticker of the list, quoted or not yet. */
+  protected readonly quoteRows = computed<TickerQuote[]>(() =>
+    (this.selected()?.tickers ?? []).map(
+      (t) => this.quote(t) ?? { ticker: t, last: null, change: null, closes: [], currency: null },
+    ),
+  );
+  protected readonly quoteKey = (q: TickerQuote) => q.ticker;
+  protected readonly quoteColumns: TableColumn<TickerQuote>[] = [
+    { key: 'ticker', label: msg('Ticker'), format: 'ticker', mobile: 'title', help: false },
+    {
+      key: 'last',
+      label: msg('Last'),
+      format: 'money',
+      currency: (q) => q.currency,
+      mobile: 'figure',
+      // A live market figure: one row moving must not move the column.
+      hoist: 'never',
+      help: false,
+      missing: (q) => this.missingPrice(q),
+    },
+    {
+      key: 'change',
+      label: msg('Day'),
+      format: 'signedPercent',
+      digits: 2,
+      tone: true,
+      mobile: 'figure',
+      hoist: 'never',
+      help: false,
+    },
+    {
+      key: 'spark',
+      label: msg('Last 60 days'),
+      // Sorts by the change over the line it draws.
+      value: (q) =>
+        q.closes.length > 1 && q.closes[0] ? q.closes[q.closes.length - 1] / q.closes[0] - 1 : null,
+      mobile: 'hide',
+      hoist: 'never',
+      help: false,
+    },
+  ];
+
+  /**
+   * Why a row has no price: past the quote limit ("Not loaded", press Show
+   * all) or read with no data ("No price"). Null while the quotes load.
+   */
+  protected missingPrice(q: TickerQuote): string | null {
+    if (!this.quotes.hasValue()) return null;
+    return this.quotes.value().has(q.ticker) ? t('No price') : t('Not loaded');
+  }
+
   protected quote(ticker: string): TickerQuote | null {
     return this.quotes.hasValue() ? (this.quotes.value().get(ticker) ?? null) : null;
   }
 
   /** "3 lists, 24 tickers. Tech rose most today at +1.20%." */
   protected readonly standfirst = computed(() => {
-    if (!this.lists.hasValue()) return 'Your own ticker lists, to chart, test and filter Today.';
+    if (!this.lists.hasValue()) return t('Your own ticker lists, to chart, test and filter Today.');
     const lists = this.lists.value();
-    if (!lists.length)
-      return 'Save the tickers you follow, then chart them or test them in the lab.';
+    if (!lists.length) {
+      return t('Save the tickers you follow, then chart them or test them in the lab.');
+    }
     const tickers = new Set(lists.flatMap((l) => l.tickers)).size;
-    const head = `${lists.length} ${lists.length === 1 ? 'list' : 'lists'}, ${tickers} ${tickers === 1 ? 'ticker' : 'tickers'}.`;
+    const head = `${lists.length === 1 ? t('1 list') : t('{n} lists', { n: lists.length })}, ${
+      tickers === 1 ? t('1 ticker') : t('{n} tickers', { n: tickers })
+    }.`;
     const list = this.selected();
-    if (!list || !this.quotes.hasValue()) return `${head} Pick a list to see its day.`;
+    if (!list || !this.quotes.hasValue()) return `${head} ${t('Pick a list to see its day.')}`;
     const moves = [...this.quotes.value().values()].filter((q) => q.change != null);
-    if (!moves.length) return `${head} No prices yet for ${list.name}.`;
+    if (!moves.length) return `${head} ${t('No prices yet for {name}.', { name: list.name })}`;
     const up = moves.filter((q) => (q.change ?? 0) > 0).length;
-    return `${head} In ${list.name}, ${up} of ${moves.length} rose in the last session.`;
+    return `${head} ${t('In {name}, {up} of {total} rose in the last session.', {
+      name: list.name,
+      up,
+      total: moves.length,
+    })}`;
   });
 
   protected readonly newName = signal('');
@@ -195,7 +263,7 @@ export class WatchlistsPage {
     await settleTickerFields(this.tickerFields());
     const name = this.newName().trim();
     const tickers = this.newTickers();
-    if (!name) return this.newError.set('Give the list a name.');
+    if (!name) return this.newError.set(t('Give the list a name.'));
     const unknown = unknownProblem(this.newUnknown());
     if (unknown) return this.newError.set(unknown);
     this.creating.set(true);
@@ -204,7 +272,7 @@ export class WatchlistsPage {
       const made = await this.api.create({ name, tickers });
       this.newName.set('');
       this.newTickers.set([]);
-      this.toasts.success(`Saved ${made.name}.`);
+      this.toasts.success(t('Saved {name}.', { name: made.name }));
       this.refresh();
     } catch (err) {
       if (err instanceof ApiError) this.newError.set(err.message);
@@ -229,7 +297,7 @@ export class WatchlistsPage {
     const e = this.editing();
     if (!e) return;
     const name = e.name.trim();
-    if (!name) return this.editError.set('Give the list a name.');
+    if (!name) return this.editError.set(t('Give the list a name.'));
     const unknown = unknownProblem(this.editUnknown());
     if (unknown) return this.editError.set(unknown);
     this.saving.set(true);
@@ -237,7 +305,7 @@ export class WatchlistsPage {
     try {
       const saved = await this.api.update(e.id, { name, tickers: e.tickers });
       this.editing.set(null);
-      this.toasts.success(`Saved ${saved.name}.`);
+      this.toasts.success(t('Saved {name}.', { name: saved.name }));
       this.refresh();
     } catch (err) {
       if (err instanceof ApiError) this.editError.set(err.message);
@@ -248,16 +316,16 @@ export class WatchlistsPage {
 
   protected async remove(w: WatchlistView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Delete ${w.name}?`,
-      message: 'The list goes for good. Your trades and strategies do not change.',
-      confirmLabel: 'Delete list',
+      title: t('Delete {name}?', { name: w.name }),
+      message: t('The list goes for good. Your trades and strategies do not change.'),
+      confirmLabel: t('Delete list'),
       tone: 'danger',
     });
     if (!ok) return;
     try {
       await this.api.delete(w.id);
       if (this.ctx.selectedId() === w.id) this.ctx.select(null);
-      this.toasts.success(`Deleted ${w.name}.`);
+      this.toasts.success(t('Deleted {name}.', { name: w.name }));
       this.refresh();
     } catch {
       // The error interceptor already showed the API's message.

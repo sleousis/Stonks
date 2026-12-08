@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { wordsLocale } from '../../core/format/format';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** The SVG path of a line through `values`, scaled to a `w` by `h` box. */
 export function linePath(values: readonly number[], w: number, h: number, pad = 2): string {
@@ -54,11 +55,12 @@ export function tickIndexes(n: number, count = TICKS): number[] {
  */
 @Component({
   selector: 'app-equity-area',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.live]': 'live()' },
   template: `
     <figure>
-      <div class="plot" role="img" [attr.aria-label]="summary()">
+      <div class="plot" role="img" [attr.aria-label]="summary() | t">
         <svg [attr.viewBox]="'0 0 ' + w + ' ' + h" preserveAspectRatio="none" focusable="false">
           <defs>
             <linearGradient [attr.id]="fillId" x1="0" y1="0" x2="0" y2="1">

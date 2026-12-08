@@ -11,6 +11,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ConnectionsService } from '../../api/connections.service';
 import type { ConnectedAccountView, ConnectionView } from '../../api/models';
 import { errorMessage } from '../../core/http/api-error';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, LoadingState } from '../../shared/ui/states';
@@ -28,7 +30,7 @@ interface Finished {
 /** Thrown when the return address lacks what the callback route needs. */
 class IncompleteReturn extends Error {
   constructor() {
-    super('This return link is missing its details. Start connecting again.');
+    super(t('This return link is missing its details. Start connecting again.'));
   }
 }
 
@@ -40,11 +42,19 @@ class IncompleteReturn extends Error {
 @Component({
   selector: 'app-connection-callback-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, EmptyState, LoadingState, StatusPill, AccountList, RouterLink],
+  imports: [
+    PageHeader,
+    EmptyState,
+    LoadingState,
+    StatusPill,
+    AccountList,
+    RouterLink,
+    TranslatePipe,
+  ],
   template: `
     <app-page-header
-      title="Finishing your connection"
-      description="Checking with the broker and reading your accounts."
+      [title]="'Finishing your connection' | t"
+      [description]="'Checking with the broker and reading your accounts.' | t"
     />
     <section class="panel" aria-labelledby="result-title">
       <div class="panel-head">
@@ -52,7 +62,7 @@ class IncompleteReturn extends Error {
           @if (result.hasValue()) {
             {{ result.value().provider }}
           } @else {
-            Connection
+            {{ 'Connection' | t }}
           }
         </h2>
       </div>
@@ -60,48 +70,50 @@ class IncompleteReturn extends Error {
         @if (result.error(); as err) {
           <!-- No retry: the provider's state works once, so a new attempt starts over. -->
           <div class="failed callout" data-tone="loss" role="alert">
-            <p class="callout-title">Could not finish connecting</p>
+            <p class="callout-title">{{ 'Could not finish connecting' | t }}</p>
             <p>{{ message(err) }}</p>
           </div>
           <p class="actions">
-            <a class="btn btn-primary" routerLink="/connections">Back to connections</a>
+            <a class="btn btn-primary" routerLink="/connections">{{ 'Back to connections' | t }}</a>
           </p>
         } @else if (!result.hasValue()) {
-          <app-loading-state label="Finishing your connection" [rows]="2" />
+          <app-loading-state [label]="'Finishing your connection' | t" [rows]="2" />
         } @else {
           @let r = result.value();
           @if (r.connection.status === 'active') {
             <p class="lead">
-              <app-status-pill status="active" [label]="statusLabel.active" />
-              {{ r.provider }} is connected.
+              <app-status-pill status="active" [label]="statusLabel.active | t" />
+              {{ '{name} is connected.' | t: { name: r.provider } }}
             </p>
           } @else {
             <p class="lead" role="alert">
               <app-status-pill
                 [status]="r.connection.status"
-                [label]="statusLabel[r.connection.status]"
+                [label]="statusLabel[r.connection.status] | t"
               />
-              {{ r.connection.last_error ?? 'The connection was not finished at the broker.' }}
-              Start connecting again from the connections page.
+              {{
+                r.connection.last_error ?? ('The connection was not finished at the broker.' | t)
+              }}
+              {{ 'Start connecting again from the connections page.' | t }}
             </p>
           }
           @if (r.accounts === null) {
             <p class="muted" role="status">
-              Could not read the accounts just now. Open this connection to see them.
+              {{ 'Could not read the accounts just now. Open this connection to see them.' | t }}
             </p>
           } @else if (r.accounts.length === 0) {
             <app-empty-state
-              title="No accounts found yet"
-              message="Accounts appear after the broker confirms the connection."
+              [title]="'No accounts found yet' | t"
+              [message]="'Accounts appear after the broker confirms the connection.' | t"
             />
           } @else {
             <app-account-list [accounts]="r.accounts" [portfolios]="portfolios.options()" />
           }
           <p class="actions">
-            <a class="btn btn-primary" [routerLink]="['/connections', r.connection.id]"
-              >Open this connection</a
-            >
-            <a class="btn" routerLink="/connections">Back to connections</a>
+            <a class="btn btn-primary" [routerLink]="['/connections', r.connection.id]">{{
+              'Open this connection' | t
+            }}</a>
+            <a class="btn" routerLink="/connections">{{ 'Back to connections' | t }}</a>
           </p>
         }
       </div>

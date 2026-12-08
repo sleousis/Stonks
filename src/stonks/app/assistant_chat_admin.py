@@ -6,12 +6,12 @@ CHAT-OBS-6, CHAT-OBS-8). A mixin of
 from __future__ import annotations
 
 import functools
-import io
 import ipaddress
 import json
 import re
 import secrets
 import socket
+import tempfile
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -34,6 +34,8 @@ from stonks.auth.principal import Principal
 
 #: Shared cases the admin list shows, newest first.
 MAX_CASES = 500
+#: Bytes of the export zip kept in memory and sent per chunk.
+EXPORT_CHUNK_BYTES = 1024 * 1024
 #: Days the admin metrics cover.
 METRICS_DAYS = 30
 BASELINE_FILE = Path(__file__).resolve().parents[1] / "assistant" / "eval_baseline.json"
@@ -167,33 +169,40 @@ class ChatAdminMixin:
                     [uid],
                 )
             ]
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for cid in ids:
-                dump = self._conversation_dump(cid)
-                archive.writestr(f"chats/{cid}.json", json.dumps(dump, indent=2))
-                archive.writestr(f"chats/{cid}.md", self._markdown(dump))
-            for skill in self.skill_store.list(uid):
-                if not skill.read_only:
-                    archive.writestr(f"skills/{skill.name}.md", skills_mod.to_markdown(skill))
-            store = self.attachments
-            with self._ctx.state() as state:
-                rows = state.sql(
-                    "SELECT id, name, rel_path FROM assistant_attachments WHERE owner_id = ?", [uid]
-                )
-            for r in rows:
-                try:
-                    data = store.path(r["rel_path"]).read_bytes()
-                except OSError:
-                    continue  # a missing file leaves a gap, not a failed export
-                archive.writestr(f"attachments/{r['id']}-{r['name']}", data)
-            archive.writestr("prefs.json", json.dumps(self.store.prefs(uid), indent=2))
-        yield buffer.getvalue()
+        # The zip goes to a spooled temp file and streams out in chunks: up to
+        # the whole attachment quota per person never sits in memory at once.
+        with tempfile.SpooledTemporaryFile(max_size=EXPORT_CHUNK_BYTES) as buffer:
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                for cid in ids:
+                    dump = self._conversation_dump(cid)
+                    archive.writestr(f"chats/{cid}.json", json.dumps(dump, indent=2))
+                    archive.writestr(f"chats/{cid}.md", self._markdown(dump))
+                for skill in self.skill_store.list(uid):
+                    if not skill.read_only:
+                        archive.writestr(f"skills/{skill.name}.md", skills_mod.to_markdown(skill))
+                store = self.attachments
+                with self._ctx.state() as state:
+                    rows = state.sql(
+                        "SELECT id, name, rel_path FROM assistant_attachments WHERE owner_id = ?",
+                        [uid],
+                    )
+                for r in rows:
+                    try:
+                        # write() copies the file in blocks, never the whole file at once
+                        archive.write(
+                            store.path(r["rel_path"]), arcname=f"attachments/{r['id']}-{r['name']}"
+                        )
+                    except OSError:
+                        continue  # a missing file leaves a gap, not a failed export
+                archive.writestr("prefs.json", json.dumps(self.store.prefs(uid), indent=2))
+            buffer.seek(0)
+            while chunk := buffer.read(EXPORT_CHUNK_BYTES):
+                yield chunk
 
     # ---- remote model ---------------------------------------------------------------------
 
     def remote_model(self) -> RemoteModelView | None:
-        host = remote_host(self.config.base_url, self.config.model)
+        host = remote_host(self.config.base_url, self.config.model_name)
         if host is None:
             return None
         with self._ctx.state() as state:
@@ -213,7 +222,7 @@ class ChatAdminMixin:
 
     def accept_remote_model(self, principal: Principal, host: str) -> None:
         require(principal, Permission.SETTINGS_MANAGE)
-        current = remote_host(self.config.base_url, self.config.model)
+        current = remote_host(self.config.base_url, self.config.model_name)
         if current is None or host != current:
             raise ChatError("That is not the configured model host.", code="invalid", status=422)
         with self._ctx.state() as state:
@@ -288,7 +297,7 @@ class ChatAdminMixin:
                 }
                 for m in path
             ],
-            "model": getattr(turn, "model", None) or self.config.model,
+            "model": getattr(turn, "model", None) or self.config.model_name,
             "promptVersion": getattr(turn, "prompt_version", None),
             "skill": [conv_skill, None],
         }
@@ -374,7 +383,7 @@ class ChatAdminMixin:
 
     def set_default_model(self, principal: Principal, model: str) -> None:
         require(principal, Permission.SETTINGS_MANAGE)
-        problem = baseline_allows(load_baseline(), model, self.config.model)
+        problem = baseline_allows(load_baseline(), model, self.config.model_name)
         if problem:
             raise ChatError(problem, code="eval_gate", status=409)
         target = self._default_model_file()
@@ -427,6 +436,29 @@ class ChatAdminMixin:
             self._purge_one(cid, owner, now)
             purged += 1
         return purged
+
+    def purge_now(self, principal: Principal, conversation_id: str) -> None:
+        """Delete forever now (CHAT-LIST-14): purge one of your chats in
+        Recently deleted at once. The tombstone is written as for the
+        scheduled purge."""
+        conv = self._owned(principal, conversation_id, live=False)
+        if conv.deleted_at is None:
+            raise ChatError(
+                "Only a chat in Recently deleted can be deleted forever. Delete it first.",
+                code="not_deleted",
+                status=409,
+            )
+        with self._ctx.state() as state:
+            busy = state.sql(
+                "SELECT 1 FROM assistant_turns WHERE conversation_id = ?"
+                " AND status = 'running' LIMIT 1",
+                [conv.id],
+            )
+        if busy:
+            raise ChatError(
+                "This chat is still stopping. Try again in a moment.", code="busy", status=409
+            )
+        self._purge_one(conv.id, conv.owner_id, datetime.now(UTC))
 
     def _purge_one(self, cid: str, owner: str, now: datetime) -> None:
         with self._ctx.state() as state:

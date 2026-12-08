@@ -1,10 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { atBroker } from '../../shared/live-stages';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney } from '../../core/format/format';
+import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
+import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
+import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -15,19 +20,34 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 const NAME_MAX = 80;
 
 /**
- * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp, Rename, and a
- * form that opens a new paper portfolio. The list is the portfolio context's
+ * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp and
+ * headline figures (value, day, return, cash, holdings, strategies followed),
+ * Rename and the real-money settings in each row's detail, and a form that
+ * opens a new paper portfolio. The list is the portfolio context's
  * (the same one the picker shows), read again after each change.
  */
 @Component({
   selector: 'app-portfolios-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ModeStamp, PermissionNote, Sheet, EmptyState, ErrorState, LoadingState],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    DataTable,
+    TableCell,
+    RowDetail,
+    DetailGroups,
+    ModeStamp,
+    PermissionNote,
+    Sheet,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+  ],
   template: `
     <section class="page-section" aria-labelledby="portfolios-title">
       <div class="section-head">
         <h2 id="portfolios-title">
-          Your portfolios
+          {{ 'Your portfolios' | t }}
           @if (ctx.state() === 'ready') {
             <span class="count num">{{ books().length }}</span>
           }
@@ -35,53 +55,71 @@ const NAME_MAX = 80;
       </div>
       @if (ctx.state() === 'failed') {
         <app-error-state
-          title="Could not load your portfolios"
-          [error]="loadError"
+          [title]="'Could not load your portfolios' | t"
+          [error]="loadError()"
           (retry)="reload()"
         />
       } @else if (ctx.state() === 'idle' || ctx.state() === 'loading') {
-        <app-loading-state label="Loading your portfolios" [rows]="2" />
+        <app-loading-state [label]="'Loading your portfolios' | t" [rows]="2" />
       } @else {
         @if (books().length === 0) {
           <app-empty-state
             compact
-            title="No portfolio yet"
-            message="Open a paper portfolio below, then follow a strategy on it."
+            [title]="'No portfolio yet' | t"
+            [message]="'Open a paper portfolio below, then follow a strategy on it.' | t"
           />
         } @else {
-          <ul class="books">
-            @for (p of books(); track p.id) {
-              <li>
-                <app-mode-stamp [live]="p.trading === 'live'" [stage]="p.live_stage" />
-                <span class="name">
-                  {{ p.name }}
-                  @if (p.is_default) {
-                    <span class="muted default">Default</span>
-                  }
-                </span>
-                <span class="book-actions">
-                  @if (atBroker(p)) {
-                    <a
-                      class="btn btn-compact"
-                      routerLink="/going-live"
-                      [queryParams]="{ portfolio: p.id }"
-                      [attr.aria-label]="'Real-money settings of ' + p.name"
-                      >Real-money settings</a
-                    >
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-compact"
-                    [disabled]="!canManage()"
-                    [attr.aria-label]="'Rename ' + p.name"
-                    (click)="openRename(p)"
+          <app-data-table
+            [caption]="'Your portfolios: value, day change and return' | t"
+            [rows]="books()"
+            [columns]="columns"
+            [rowKey]="key"
+            [pageSize]="0"
+          >
+            <ng-template appCell="name" [appCellOf]="books()" let-p>
+              <span class="name-cell">
+                <app-mode-stamp size="sm" [live]="p.trading === 'live'" [stage]="p.live_stage" />
+                <span class="name">{{ p.name }}</span>
+                @if (p.is_default) {
+                  <span class="tag">{{ 'Default' | t }}</span>
+                }
+              </span>
+            </ng-template>
+            <ng-template appCell="value" [appCellOf]="books()" let-p>
+              <!-- Brass only where the money is real (DESIGN.md). -->
+              <span class="num" [class.brass]="p.trading === 'live'">{{ money(p.value, p) }}</span>
+            </ng-template>
+            <ng-template appRowDetail [appRowDetailOf]="books()" let-p>
+              <app-detail-groups [groups]="detail(p)" />
+              <div class="book-actions">
+                @if (atBroker(p)) {
+                  <a
+                    class="btn btn-compact"
+                    routerLink="/going-live"
+                    [queryParams]="{ portfolio: p.id }"
+                    [attr.aria-label]="'Real-money settings of {name}' | t: { name: p.name }"
+                    >{{ 'Real-money settings' | t }}</a
                   >
-                    Rename
-                  </button>
-                </span>
-              </li>
-            }
-          </ul>
+                }
+                <a
+                  class="btn btn-compact"
+                  routerLink="/insights"
+                  [queryParams]="{ portfolio: p.id }"
+                  [attr.aria-label]="'Overview of {name}' | t: { name: p.name }"
+                  >{{ 'Overview' | t }}</a
+                >
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [disabled]="!canManage()"
+                  [attr.aria-label]="'Rename {name}' | t: { name: p.name }"
+                  (click)="openRename(p)"
+                >
+                  {{ 'Rename' | t }}
+                </button>
+              </div>
+            </ng-template>
+          </app-data-table>
         }
 
         <form
@@ -91,12 +129,14 @@ const NAME_MAX = 80;
           novalidate
         >
           <div class="new-text">
-            <h3 id="new-portfolio-title">New paper portfolio</h3>
-            <p class="muted">Practice money only. Follow a strategy on it to trade it.</p>
+            <h3 id="new-portfolio-title">{{ 'New paper portfolio' | t }}</h3>
+            <p class="muted">
+              {{ 'Practice money only. Follow a strategy on it to trade it.' | t }}
+            </p>
           </div>
           <div class="new-fields">
             <div class="field">
-              <label for="new-portfolio-name">Name</label>
+              <label for="new-portfolio-name">{{ 'Name' | t }}</label>
               <input
                 id="new-portfolio-name"
                 class="input"
@@ -113,7 +153,7 @@ const NAME_MAX = 80;
               }
             </div>
             <div class="field">
-              <label for="new-portfolio-cash">Starting cash (optional)</label>
+              <label for="new-portfolio-cash">{{ 'Starting cash (optional)' | t }}</label>
               <input
                 id="new-portfolio-cash"
                 class="input num"
@@ -131,9 +171,9 @@ const NAME_MAX = 80;
               @if (cashError(); as e) {
                 <span id="new-portfolio-cash-error" class="error">{{ e }}</span>
               } @else {
-                <span id="new-portfolio-cash-hint" class="hint"
-                  >Empty uses the usual starting amount.</span
-                >
+                <span id="new-portfolio-cash-hint" class="hint">{{
+                  'Empty uses the usual starting amount.' | t
+                }}</span>
               }
             </div>
             <div class="actions">
@@ -143,7 +183,7 @@ const NAME_MAX = 80;
                 [disabled]="!canManage() || busy()"
                 [attr.aria-busy]="busy()"
               >
-                {{ busy() ? 'Opening…' : 'Open portfolio' }}
+                {{ busy() ? ('Opening…' | t) : ('Open portfolio' | t) }}
               </button>
               <app-permission-note permission="portfolio.manage" />
             </div>
@@ -165,10 +205,10 @@ const NAME_MAX = 80;
           (submit)="$event.preventDefault(); rename()"
           novalidate
         >
-          <h2 id="rename-title">Rename {{ p.name }}?</h2>
-          <p id="rename-message" class="sheet-message">Only the name changes.</p>
+          <h2 id="rename-title">{{ 'Rename {name}?' | t: { name: p.name } }}</h2>
+          <p id="rename-message" class="sheet-message">{{ 'Only the name changes.' | t }}</p>
           <div class="field">
-            <label for="rename-portfolio">New name</label>
+            <label for="rename-portfolio">{{ 'New name' | t }}</label>
             <input
               id="rename-portfolio"
               class="input"
@@ -179,8 +219,10 @@ const NAME_MAX = 80;
             />
           </div>
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="closeRename()">Cancel</button>
-            <button type="submit" class="btn btn-primary" [disabled]="!canRename()">Rename</button>
+            <button type="button" class="btn" (click)="closeRename()">{{ 'Cancel' | t }}</button>
+            <button type="submit" class="btn btn-primary" [disabled]="!canRename()">
+              {{ 'Rename' | t }}
+            </button>
           </div>
         </form>
       }
@@ -191,38 +233,34 @@ const NAME_MAX = 80;
     :host {
       display: block;
     }
-    .books {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .books li {
-      display: flex;
+    .name-cell {
+      display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-2) var(--space-3);
-      min-height: var(--row-h);
-      padding: var(--space-2) 0;
-      border-bottom: 1px solid var(--rule);
+      gap: var(--space-1) var(--space-2);
+      min-width: 0;
     }
     .name {
-      display: inline-flex;
-      align-items: baseline;
-      gap: var(--space-2);
-      min-width: 0;
-      font-size: var(--text-body);
       font-weight: var(--weight-semibold);
       overflow-wrap: anywhere;
     }
-    .default {
+    /* "Default" once, as an outlined tag on its own row (not a column). */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 var(--space-2);
+      border: 1px solid var(--rule-strong, var(--rule));
+      border-radius: var(--r-tag, 4px);
+      color: var(--ink-2);
       font-size: var(--text-xs);
       font-weight: var(--weight-medium);
     }
     .book-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-1);
-      margin-left: auto;
+      gap: var(--space-2);
+      margin-top: var(--space-3);
     }
     /* The new portfolio: what it is on the left, the fields on the right. */
     .new {
@@ -272,10 +310,15 @@ export class PortfoliosPanel {
   private readonly toasts = inject(ToastService);
 
   protected readonly nameMax = NAME_MAX;
+  protected readonly columns = PORTFOLIO_COLUMNS;
+  protected readonly detail = portfolioDetail;
+  protected readonly key = (p: PortfolioRef) => p.id;
+  protected readonly money = (value: number | null | undefined, p: PortfolioRef) =>
+    formatMoney(value, { currency: p.base_currency });
   protected readonly atBroker = atBroker;
   protected readonly books = this.ctx.options;
-  protected readonly loadError = new Error(
-    'Check your connection and try again. It also tries again on its own.',
+  protected readonly loadError = computed(
+    () => new Error(t('Check your connection and try again. It also tries again on its own.')),
   );
   protected readonly canManage = computed(() => this.session.can('portfolio.manage'));
 
@@ -296,9 +339,9 @@ export class PortfoliosPanel {
     const name = this.newName().trim();
     const cashText = String(this.newCash()).trim();
     const cash = cashText ? Number(cashText) : null;
-    this.nameError.set(name ? null : 'Enter a name.');
+    this.nameError.set(name ? null : t('Enter a name.'));
     this.cashError.set(
-      cash === null || (Number.isFinite(cash) && cash > 0) ? null : 'Enter an amount above 0.',
+      cash === null || (Number.isFinite(cash) && cash > 0) ? null : t('Enter an amount above 0.'),
     );
     if (this.nameError() || this.cashError()) return;
     this.busy.set(true);
@@ -307,8 +350,14 @@ export class PortfoliosPanel {
       this.newName.set('');
       this.newCash.set('');
       await this.refresh();
-      const start = made.initial_cash != null ? ` with ${formatMoney(made.initial_cash)}` : '';
-      this.toasts.success(`Opened ${made.name}${start}. Follow a strategy on it to trade it.`);
+      this.toasts.success(
+        made.initial_cash != null
+          ? t('Opened {name} with {cash}. Follow a strategy on it to trade it.', {
+              name: made.name,
+              cash: formatMoney(made.initial_cash),
+            })
+          : t('Opened {name}. Follow a strategy on it to trade it.', { name: made.name }),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -333,7 +382,7 @@ export class PortfoliosPanel {
       const done = await this.api.rename(p.id, this.renameTo().trim());
       this.closeRename();
       await this.refresh();
-      this.toasts.success(`Renamed ${p.name} to ${done.name}.`);
+      this.toasts.success(t('Renamed {from} to {to}.', { from: p.name, to: done.name }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

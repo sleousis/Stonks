@@ -30,6 +30,7 @@ import {
   navViewer,
   workspacesForUrl,
 } from './nav-items';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /** The item whose badge counts the tickets that wait (Approvals is an Orders tab, F1). */
 const ORDERS = '/orders';
@@ -201,14 +202,14 @@ export function ticketWords(n: number): string {
 @Component({
   selector: 'app-nav',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, WorkspaceIcon],
+  imports: [RouterLink, TranslatePipe, WorkspaceIcon],
   template: `
-    <nav class="nav" aria-label="All pages">
+    <nav class="nav" [attr.aria-label]="'All pages' | t">
       @for (ws of groups(); track ws.name) {
         <section class="group" [attr.aria-labelledby]="'nav-group-' + ws.name">
           <h3 class="head" [id]="'nav-group-' + ws.name">
             <span class="icon" aria-hidden="true"><app-workspace-icon [name]="ws.name" /></span>
-            <span class="name">{{ ws.name }}</span>
+            <span class="name">{{ ws.name | t }}</span>
           </h3>
           <ul>
             @for (item of ws.items; track item.path) {
@@ -220,7 +221,7 @@ export function ticketWords(n: number): string {
                   [attr.aria-label]="state.spoken(item)"
                   (click)="navigate.emit()"
                 >
-                  <span>{{ item.label }}</span>
+                  <span>{{ item.label | t }}</span>
                   @if (state.badge(item); as n) {
                     <b class="count-badge" aria-hidden="true">{{ n }}</b>
                   }

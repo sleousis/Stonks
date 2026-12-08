@@ -168,6 +168,8 @@ async def test_a_sweep_ranks_every_strategy_named(mcp):
             "budget": 1,
             "survival_tests": ["oos"],
             "cost_model": "zero",
+            "hypothesis": "These two strategies differ on this basket",  # REQ-LAB-RUN-12
+            "premortem": "Chop",
             **WINDOW,
         },
     )

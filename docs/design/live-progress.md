@@ -66,7 +66,7 @@ The tree is wrapped in a `JobProgress` document:
 | `alive_at` | Last heartbeat of the process running the job (2.4), whether or not anything moved. |
 | `version` | Schema version, `1`. |
 
-`jobs.progress_message` becomes the active path joined into one sentence ("Tuning: trial 7 of 20, fold 3 of 5"), so the old message field stays useful.
+`jobs.progress_message` becomes the active path joined into one sentence ("Tuning: 6 of 20 trials, 2 of 5 folds"), so the old message field stays useful. It counts units done, the same words as the console lines, so the sentence and the bar never disagree.
 
 ### 2.2 Roll-up
 
@@ -230,7 +230,7 @@ Any handler not listed keeps working through the legacy call and gets a bar with
 | `GET /api/jobs/{id}` | `Job` with `progress_tree`, `steps`, `cancellable`, `cancel_requested`, `server_time`. |
 | `GET /api/jobs` | `Job` with `steps` but `progress_tree` null, to keep lists light. Every `Job` read also carries `eta_seconds`, `updated_at` and `alive_at` from the tree. |
 | `GET /api/jobs/{id}/events` | The existing SSE stream. The change snapshot becomes `(status, progress, message, cancel_requested, updated_at, alive_at)`. `JobEvent` gains `progress_tree`, `steps`, `eta_seconds`, `updated_at`, `alive_at`, `server_time`, `cancellable`, `cancel_requested`. A heartbeat-only change sends a light `beat` event: a `JobEvent` with `progress_tree` null and `steps` empty, whose `alive_at` and `server_time` are what matter. Auth is unchanged: bearer or the job-scoped stream token. |
-| `GET /api/lab/runs/{job_id}/trials` | New (`getLabRunTrials`). The trials recorded so far for the lab run of that job: `{job_id, run_id, status, trials: [LabTrialView], total_planned, best_index}`; each trial has `trial_index`, `params`, `score`, `n_bars`, `status`, `seed` and `finish_order`. Ordered by `trial_index`. Same ownership rules as `getLabRunResult` (another user's job is a 404, so is a job of another kind). Empty list with `run_id` null before the run is pre-registered. Permission `READ`. |
+| `GET /api/lab/runs/{job_id}/trials` | New (`getLabRunTrials`). The trials recorded so far for the lab run of that job: `{job_id, run_id, status, trials: [LabTrialView], total_planned, best_index}`; each trial has `trial_index`, `params`, `score`, `n_bars`, `n_trades` (round trips in the train window, null for runs recorded before it was counted), `status`, `seed` and `finish_order`. Ordered by `trial_index`. Beside the trials (`app/trial_settings.py`, also on `GET /api/lab/ledger/{run_id}`): `objective` and `objective_label`, the strategy's `parameters` (with each setting's `group` and `unit`), `tuned` (settings the spec marks tunable or that differ between trials, in spec order), `fixed` (settings every trial that ran shared) and `score_note` (`no_trades`, `some_no_trades`, `all_zero`, `all_equal` or null) so the console can say why the scores cannot be told apart. Same ownership rules as `getLabRunResult` (another user's job is a 404, so is a job of another kind). Empty list with `run_id` null before the run is pre-registered. Permission `READ`. |
 | `GET /api/ingest/backfill/status` (existing route, `api/routers/ingest.py`) | `BackfillStatusView.progress`. |
 | `POST /api/lab-worker/.../heartbeat` (existing) | Optional `progress_tree` in the body. |
 
@@ -256,7 +256,14 @@ The live channel stays SSE with the existing 1 s poll fallback in `JobsService`.
 
 **Running, followed.** The component exists so a person can answer "how far, what now, how long, is it alive" in one glance. Lines from top to bottom: the job's label and status pill, the overall bar with percent and ETA, then one line per level of the active path (task, step, sub-step, deeper levels folded into the last line), then "Updated 4 s ago". A disclosure "Show all steps" opens the full tree. Cancel sits in the actions slot when `cancellable` and the person may cancel.
 
-**Lab run while tuning.** Below the component, "Trials so far" lists finished trials with params and score and marks the best so far. It reloads when the tuning step's `done` changes, never on a timer of its own. A trader can judge whether the search is going anywhere before it ends.
+**Lab run while tuning.** Below the component, "Trials so far" lists finished trials and marks the best so far. It reloads when the tuning step's `done` changes, never on a timer of its own. A trader can judge whether the search is going anywhere before it ends. The view (`shared/lab-results/trials-table.ts`, also on a Lab history run):
+
+- Only the settings the search varied get a column, each with a small mark for where the value sits in its search range. The settings every trial shared show once, above the table, in a closed group "Same for every trial: 33 settings", by area.
+- Values read in words: On and Off, fractions as percents (1.4%), multiples with an x (2.78x), three significant digits, lists as tags. A column gets one more digit when two different values would read the same.
+- Score names its objective (Sharpe) and has a small neutral bar. Scores sort high to low and the best trial is pinned first, tagged "Best so far" while the run goes and "Best" after.
+- A note says why the scores cannot be told apart: no trades in the train window, all 0, or all equal.
+- A row opens to show all its settings by area. On phones each trial is a card with the tuned settings as a list and an "All settings" button.
+- With 5 or more scored trials whose scores differ, "By setting" shows one small chart of score against each tuned setting, with "Show as table" back.
 
 **Stalled.** When nothing moved for a while the updated line turns into a warning note (section 7). The person can keep waiting, cancel when allowed, or open the full tree to see which unit is slow.
 
@@ -297,6 +304,7 @@ The live channel stays SSE with the existing 1 s poll fallback in `JobsService`.
 | Process gone | Any running job | Warning note: "No word from this job for {n} min. The server may have restarted." Bar frozen. | Reload the page, open Jobs | Shown when `alive_at` is older than 60 s. Cleared when a beat arrives. After a restart `recover_interrupted` fails the job and the failed state takes over. | Critical |
 | Stream lost | Any followed job | Nothing changes for the person; the client polls every 1 s. "Updated" keeps counting from `updated_at`. | Nothing needed | Existing SSE to poll fallback. After 3 failed polls: "Lost contact with the server. Retrying." with Try again. | Critical |
 | Stalled but alive | Any running job | Warning note: "Nothing has moved for {n} min. {Unit label} {i} is still running." | Wait, open all steps, cancel when allowed | Shown when `now - updated_at` exceeds the larger of 2 min and 3 times the active leaf's average seconds per unit, while `alive_at` is fresh. Cleared on the next change. | Major |
+| Stalled (server mark) | A running cancellable job (lab runs) | Tag "Stalled" next to the percent and the note "Stalled for {n} min in {step}. Cancel it, or run it again." The ETA is hidden. The Jobs page row says the same. | Cancel, or "Cancel and run again" on the Lab page | The server sets `stalled_since` and `stalled_step` on the job and on every event (beats too) once nothing moved for `[production.health] stalled_lab_job_minutes` (30). It outlives a reload. A cancel also interrupts the lake query the job is in (P49). | Major |
 | Cancel requested | Cancellable running job | "Stopping after the current step." Cancel disabled. | Wait | Clears when the job ends `cancelled`. | Major |
 | Not cancellable | Ticks, ingests, backups | No Cancel button. Under all steps: "This job cannot be stopped part way." | Wait | none | Minor |
 | Queued | Any job | Pill "queued", line "Waiting for a worker" plus the lane when it has one ("Waiting for the lake writer"). No bar. | Cancel (queued jobs can always be cancelled) | First running event replaces it. | Minor |
@@ -338,6 +346,7 @@ Sentence case, no em dashes, figures in mono. Composition is done in one helper 
 | Updated | "Updated {n} s ago", "Updated {n} min ago" |
 | Queued | "Waiting for a worker", "Waiting for the lake writer", "Waiting for the tick lane" |
 | Stalled | "Nothing has moved for {n} min. {Unit} {i} is still running." |
+| Stalled (server mark) | "Stalled for {n} min in {step}. Cancel it, or run it again." |
 | Process gone | "No word from this job for {n} min. The server may have restarted." |
 | Stream lost | "Lost contact with the server. Retrying." |
 | Cancel button | "Stop this run" (lab), "Cancel job" (others) |

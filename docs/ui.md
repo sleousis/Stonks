@@ -1282,7 +1282,7 @@ flowchart LR
 |---|---|---|
 | Get set up | `/welcome` | The first-run guide: protect your account, follow a strategy, turn on alerts, then two optional steps (a paper portfolio, a watchlist). Each can be skipped, kept per user on the server. Admins also see the install checklist |
 | Watchlists | `/watchlists` | Your own ticker lists: create, edit, delete, open in the lab, chart a ticker |
-| Charts | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals, other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
+| Charts (the instrument page) | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals; About the ticker (profile, next earnings and ex-dividend dates, recent filings and news, its universes and your screens); a forecast fan for traders; other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
 | Leaderboard | `/leaderboard` | The comparison view: every strategy ranked by its trial result, with its status and verdict, each linking to its strategy page |
 | Tear sheet | `/strategies/:id/tearsheet` | The printable version of the strategy page: verdict, trial figures and curve, monthly returns, test book trades, robustness tests, go-live check, status history, Download PDF |
 
@@ -1706,7 +1706,15 @@ which admins also see without a single recipient.
   from navigation handling.
 - Offline, the shell swaps the page for `app-offline-page` (nothing stale is
   shown) and brings the page back, freshly loaded, when the connection
-  returns. A newly deployed version shows a "reload" toast once.
+  returns.
+- New versions: `AppUpdateService` asks the service worker for one on start,
+  on window focus and every 5 minutes. When it is ready a toast says so and
+  the console reloads 10 seconds later (or at once from the toast), but
+  never while a form is dirty (`.ng-dirty`, `[data-unsaved]`) or a field has
+  focus: then it retries every 30 seconds and when the tab is hidden. A
+  broken app cache (`SwUpdate.unrecoverable`) reloads the same way. The
+  server sends `index.html`, `ngsw.json` and `ngsw-worker.js` with
+  `Cache-Control: no-cache`, so no load reuses an old `index.html`.
 - Notifications are opt-in from **Notifications, Alert settings, Push on this device** (and the setup guide); the browser
   prompt appears only after the button is pressed. On iPhone and iPad the
   panel explains Add to Home Screen first (iOS delivers Web Push only to
@@ -1728,6 +1736,14 @@ which admins also see without a single recipient.
 - `stonks serve` sends `ngsw-worker.js` and `ngsw.json` with
   `Cache-Control: no-cache` so updates are picked up, and
   `manifest.webmanifest` as `application/manifest+json`.
+- The worker registers after the page's `load`, 4 s more and an idle
+  moment (`core/pwa/sw-registration.ts`). Its first install fetches every
+  chunk; registered earlier it held the landing page's own requests back by
+  about 1.5 s.
+- `stonks serve` gzips text files once per file version (in memory) for a
+  client that accepts gzip, and sends the hashed bundles (`main-<hash>.js`,
+  `chunk-<hash>.js`, `styles-<hash>.css`) with a one-year `immutable` cache
+  (`api/static.py`).
 
 ### Tests
 
@@ -2010,6 +2026,21 @@ automate it.
 
 ## Accessibility
 
+### Idle sign-out
+
+A browser session ends after `[auth] session_idle_hours` (12) without
+activity. The console polls, so the console counts keys, taps and the
+wheel itself, shared across tabs (`core/auth/idle.service.ts`). Two
+minutes before the limit a sheet asks "Still there?" with Stay signed in
+(focused) and Sign out (WCAG 2.2.1). With no answer it signs out, and the
+sign-in page says why. API tokens never idle out.
+
+### Times
+
+Every time shows in the person's zone (Profile, Display). Market times
+(open, close, the trading run, a ticket's send-by) carry a tooltip with the
+same moment at the exchange: "Exchange time: 09:30 New York".
+
 - Semantic landmarks: skip link, `nav aria-label="Main"`, `main`, sections
   labelled by their `h2`. One `h1` per page (from the page header).
 - Keyboard: everything reachable by Tab with the blue focus ring.
@@ -2074,6 +2105,14 @@ every main page. Dropping below a line is a bug.
 Measured 2026-09-27. Over plain HTTP/1.1 (six connections, so the chunks
 queue) the same pages score 91 to 96, with LCP near 3 s. Initial JS and CSS:
 472 kB raw, 126 kB transferred (the build warns at 600 kB, fails at 1 MB).
+
+CI checks it on every pull request (REQ-UX-PERF-1): the `perf` job in
+`.github/workflows/e2e.yml` runs `tests/e2e/perf_check.py` over the seeded
+stack. It measures Today, Portfolio and Strategies at phone settings (Fast
+4G, 4x CPU, median of 3 runs) and loads each page at 320 px wide. LCP over
+2.5 s, CLS over 0.1, TBT over 200 ms or a page that scrolls sideways at
+320 px is a warning in the job summary. It never fails the build. The
+stack in CI is plain HTTP, so its LCP reads higher than the table above.
 
 What keeps it there:
 

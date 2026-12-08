@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   booleanAttribute,
   Component,
+  output,
   DestroyRef,
   computed,
   effect,
@@ -14,6 +15,8 @@ import {
 } from '@angular/core';
 
 import type { JobStatus } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { JobHandle } from '../../core/jobs/jobs.service';
 import {
   type JobProgressDoc,
@@ -39,6 +42,7 @@ import {
   plural,
   prunedText,
   queuedText,
+  serverStalledText,
   stalledText,
   stepEtaText,
   stepLine,
@@ -56,13 +60,13 @@ export function jobText(
 ): string {
   switch (h.status()) {
     case 'running':
-      return h.message() || 'Running';
+      return h.message() || t('Running');
     case 'succeeded':
-      return 'Finished.';
+      return t('Finished.');
     case 'failed':
-      return 'Failed.';
+      return t('Failed.');
     case 'cancelled':
-      return 'Cancelled.';
+      return t('Cancelled.');
     default:
       return queuedText(lane);
   }
@@ -120,7 +124,7 @@ let nextId = 0;
 @Component({
   selector: 'app-live-progress',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, JobFailure, NgTemplateOutlet],
+  imports: [StatusPill, ErrorState, JobFailure, NgTemplateOutlet, TranslatePipe],
   template: `
     @let v = view();
     <div class="live job" [class.is-ended]="v.ended">
@@ -138,6 +142,10 @@ let nextId = 0;
         <div class="overall">
           <div class="figures">
             <span class="num pct">{{ percent() }}</span>
+            <span class="pct-of muted">{{ words.overall | t }}</span>
+            @if (serverStalled()) {
+              <span class="stall-tag" data-tag="stalled">{{ words.stalled | t }}</span>
+            }
             @if (etaLine(); as eta) {
               <span class="eta num-text">{{ eta }}</span>
             }
@@ -152,7 +160,9 @@ let nextId = 0;
               ></div>
             }
           </div>
-          <label class="visually-hidden" [for]="barId">{{ label() }} progress</label>
+          <label class="visually-hidden" [for]="barId">{{
+            '{name} progress' | t: { name: label() | t }
+          }}</label>
           <progress
             class="visually-hidden"
             [id]="barId"
@@ -188,18 +198,27 @@ let nextId = 0;
 
         @if (v.contactLost) {
           <div class="note" data-note="lost" role="status">
-            <span>{{ words.lost }}</span>
+            <span>{{ words.lost | t }}</span>
             <button type="button" class="btn btn-compact" (click)="retry()">
-              {{ words.tryAgain }}
+              {{ words.tryAgain | t }}
             </button>
           </div>
         } @else if (gone(); as g) {
           <p class="note" data-note="gone" role="status">{{ g }}</p>
+        } @else if (serverStalled(); as s) {
+          <div class="note" data-note="server-stalled" role="status">
+            <span>{{ s }}</span>
+            @if (canRerun() && !v.cancelRequested) {
+              <button type="button" class="btn btn-compact" (click)="rerun.emit()">
+                {{ words.runAgain | t }}
+              </button>
+            }
+          </div>
         } @else if (stalled(); as s) {
           <p class="note" data-note="stalled" role="status">{{ s }}</p>
         }
         @if (v.cancelRequested) {
-          <p class="stopping" data-note="stopping">{{ words.stopping }}</p>
+          <p class="stopping" data-note="stopping">{{ words.stopping | t }}</p>
         }
       }
 
@@ -209,7 +228,7 @@ let nextId = 0;
       }
       @if (result()?.error(); as err) {
         <app-error-state
-          [title]="label() + ' finished, but its result could not load'"
+          [title]="'{name} finished, but its result could not load' | t: { name: label() | t }"
           [error]="err"
           (retry)="result()?.retry()"
         />
@@ -227,7 +246,7 @@ let nextId = 0;
             <svg class="chev" viewBox="0 0 12 12" aria-hidden="true">
               <path d="M4 2.5 7.5 6 4 9.5" />
             </svg>
-            {{ v.ended ? words.timeWent : treeOpen() ? words.hide : words.show }}
+            {{ (v.ended ? words.timeWent : treeOpen() ? words.hide : words.show) | t }}
           </button>
           @if (treeOpen()) {
             <ul class="tree" [id]="treeId">
@@ -238,7 +257,7 @@ let nextId = 0;
               }
             </ul>
             @if (v.running && v.cancellable === false) {
-              <p class="muted fixed-note">{{ words.notCancellable }}</p>
+              <p class="muted fixed-note">{{ words.notCancellable | t }}</p>
             }
           }
         </div>
@@ -275,7 +294,7 @@ let nextId = 0;
             }
           </svg>
           <span class="node-label">
-            {{ n.label }}<span class="visually-hidden">, {{ statusWord(n) }}</span>
+            {{ n.label | t }}<span class="visually-hidden">, {{ statusWord(n) | t }}</span>
           </span>
           @if (nodeMeta(n); as meta) {
             <span class="node-meta num-text">{{ meta }}</span>
@@ -353,6 +372,19 @@ let nextId = 0;
     .eta {
       font-size: var(--text-sm);
       color: var(--ink-2);
+    }
+    .pct-of {
+      margin-left: calc(-1 * var(--space-2));
+      font-size: var(--text-sm);
+    }
+    .stall-tag {
+      padding: 0 var(--space-2);
+      border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+      border-radius: var(--r-sheet);
+      background: var(--warn-soft);
+      color: var(--ink);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
     }
     .track {
       position: relative;
@@ -601,7 +633,7 @@ export class LiveProgress {
   readonly progress = input<JobProgressDoc | null>(null);
   /** The status of a bare progress document. */
   readonly status = input<JobStatus | null>(null);
-  readonly label = input('Job');
+  readonly label = input(msg('Job'));
   /** The result read after the job, to show a failed read with Try again. */
   readonly result = input<JobResult<unknown> | null>(null);
   /** Leave out the head line (status and label) when the page has its own. */
@@ -610,6 +642,10 @@ export class LiveProgress {
   readonly open = input(false, { transform: booleanAttribute });
   /** Turns a raw failure into plain words (the lab's `jobErrorText`). */
   readonly plain = input<PlainError>(plainAsIs);
+  /** Offer "Cancel and run again" on a stalled job (the page handles `rerun`). */
+  readonly canRerun = input(false, { transform: booleanAttribute });
+  /** Asked to cancel a stalled job and start it again. */
+  readonly rerun = output<void>();
 
   protected readonly words = PROGRESS_WORDS;
   protected readonly barId = `live-progress-${nextId}`;
@@ -640,6 +676,8 @@ export class LiveProgress {
         skew: h.skewMs?.() ?? 0,
         cancellable: h.cancellable?.() ?? null,
         cancelRequested: h.cancelRequested?.() ?? false,
+        stalledSince: h.stalledSince?.() ?? null,
+        stalledStep: h.stalledStep?.() ?? null,
         contactLost: h.contactLost?.() ?? false,
         lane: (h.event() as { lane?: string | null } | null)?.lane ?? null,
       };
@@ -663,6 +701,8 @@ export class LiveProgress {
       skew: 0,
       cancellable: null as boolean | null,
       cancelRequested: false,
+      stalledSince: null as string | null,
+      stalledStep: null as string | null,
       contactLost: false,
       lane: null,
     };
@@ -684,12 +724,13 @@ export class LiveProgress {
 
   protected readonly headText = computed(() => {
     const v = this.view();
-    if (v.status === 'running' && !v.ended) return this.label();
+    if (v.status === 'running' && !v.ended) return t(this.label());
     const h = { status: () => v.status, message: () => v.message };
-    return `${this.label()}: ${jobText(h, v.lane)}`;
+    return `${t(this.label())}: ${jobText(h, v.lane)}`;
   });
 
   protected readonly etaLine = computed(() => {
+    if (this.serverStalled()) return null; // counted from units that stopped moving
     const eta = this.view().eta;
     return eta != null && eta >= 0 ? overallEtaText(eta) : null;
   });
@@ -725,7 +766,7 @@ export class LiveProgress {
 
   protected readonly valueText = computed(() => {
     const lines = this.lines().map((l) => l.text);
-    const pct = `${this.percent().replace('%', '')} percent`;
+    const pct = t('{pct} percent', { pct: this.percent().replace('%', '') });
     return lines.length ? `${pct}. ${lines.join(', ')}` : pct;
   });
 
@@ -742,6 +783,14 @@ export class LiveProgress {
     const v = this.view();
     const quiet = silentFor(v.aliveAt, this.serverNow());
     return quiet === null ? null : goneText(quiet);
+  });
+
+  /** The server's stall mark (P49): it outlives a reload and names the step. */
+  protected readonly serverStalled = computed(() => {
+    const v = this.view();
+    const since = ms(v.stalledSince);
+    if (!v.running || since === null) return null;
+    return serverStalledText((this.serverNow() - since) / 1000, v.stalledStep);
   });
 
   protected readonly stalled = computed(() => {

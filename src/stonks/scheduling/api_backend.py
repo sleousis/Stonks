@@ -45,6 +45,7 @@ from stonks.scheduling.jobs import (
     job_is_scoped,
     job_universe,
     no_gateways,
+    options_snapshot_body,
     price_source,
     retrain_body,
     retrain_outcome,
@@ -142,7 +143,12 @@ def health_view_outcome(ctx: RunContext, view: Mapping[str, Any]) -> JobOutcome:
 
     checked_at = view.get("checked_at")
     report = HealthReport(
-        checks=[HealthCheck(c["name"], bool(c["ok"]), c.get("detail", "")) for c in view["checks"]],
+        checks=[
+            HealthCheck(
+                c["name"], bool(c["ok"]), c.get("detail", ""), warning=bool(c.get("warning"))
+            )
+            for c in view["checks"]
+        ],
         checked_at=datetime.fromisoformat(checked_at)
         if isinstance(checked_at, str)
         else (checked_at or ctx.now),
@@ -292,6 +298,19 @@ def api_ingest_borrow(ctx: RunContext) -> JobOutcome:
     return ingest_job_outcome(status, error, result, job_id)
 
 
+@API_ACTIONS.register("options_chain_snapshot")
+def api_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
+    """The day's option chains of every held and watched underlying (ADV3)
+    through the API (a lake writer)."""
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        options_snapshot_body(ctx),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
 @API_ACTIONS.register("tick")
 def api_tick(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
@@ -319,6 +338,22 @@ def api_health(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
     view = ex.client.post("/api/health/run", {"tickers": job_universe(ctx, _members(ex))})
     return health_view_outcome(ctx, view)
+
+
+@API_ACTIONS.register("offsite_backup")
+def api_offsite_backup(ctx: RunContext) -> JobOutcome:
+    """Backup files only: runs here on every backend."""
+    from stonks.scheduling.local import offsite_backup_action
+
+    return offsite_backup_action(ctx)
+
+
+@API_ACTIONS.register("restore_drill")
+def api_restore_drill(ctx: RunContext) -> JobOutcome:
+    """A scratch restore: runs here on every backend."""
+    from stonks.scheduling.local import restore_drill_action
+
+    return restore_drill_action(ctx)
 
 
 @API_ACTIONS.register("report")
@@ -355,6 +390,15 @@ def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     from stonks.signup.cleanup import run_cleanup
 
     return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
+@API_ACTIONS.register("api_housekeeping")
+def api_api_housekeeping(ctx: RunContext) -> JobOutcome:
+    """State only (SQLite takes several writers), so it runs here like in
+    every backend."""
+    from stonks.app.housekeeping import run_api_housekeeping
+
+    return JobOutcome("succeeded", run_api_housekeeping(ctx.settings))
 
 
 @API_ACTIONS.register("screen_alerts")
@@ -462,6 +506,30 @@ def api_controls_review(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import controls_review_action
 
     return controls_review_action(ctx)
+
+
+@API_ACTIONS.register("lab_stalls")
+def api_lab_stalls(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import lab_stalls_action
+
+    return lab_stalls_action(ctx)
+
+
+@API_ACTIONS.register("platform_alerts")
+def api_platform_alerts(ctx: RunContext) -> JobOutcome:
+    """The monitor on loopback and the state DB only: runs in this process."""
+    from stonks.scheduling.local import platform_alerts_action
+
+    return platform_alerts_action(ctx)
+
+
+@API_ACTIONS.register("strategy_reviews")
+def api_strategy_reviews(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import strategy_reviews_action
+
+    return strategy_reviews_action(ctx)
 
 
 @API_ACTIONS.register("ibkr_reauth_reminder")

@@ -10,6 +10,7 @@ import {
   getStrategySummary,
   getTearSheet,
   listStrategies,
+  markStrategyReviewed,
   promoteStrategy,
   retireStrategy,
   shadowStrategy,
@@ -90,5 +91,10 @@ export class StrategiesService {
   /** Move to retired; `reason` is required. */
   retire(strategyId: string, body: StatusChangeRequest) {
     return unwrap(retireStrategy({ path: { strategy_id: strategyId }, body }));
+  }
+
+  /** Record an admin's periodic review of an approved strategy (REQ-STRAT-MON-4). */
+  markReviewed(strategyId: string, notes = '') {
+    return unwrap(markStrategyReviewed({ path: { strategy_id: strategyId }, body: { notes } }));
   }
 }

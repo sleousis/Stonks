@@ -58,3 +58,13 @@ main.bare {
     animation: none;
   }
 }
+
+// The version under every page (REQ-OPS-CD-26): small, muted, out of the way.
+.app-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-8);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+  animation: none;
+}

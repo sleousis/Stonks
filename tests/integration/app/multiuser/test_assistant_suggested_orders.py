@@ -134,3 +134,29 @@ def test_a_moved_price_needs_a_recheck(app, client, people, setup, settings):
     assert resp.status_code == 409, resp.text
     body = resp.json()
     assert body["code"] == "price_moved" and body["moved_pct"] == pytest.approx(25.0, abs=0.5)
+
+
+def test_a_new_message_never_discards_a_pending_draft(app, client, people, setup):
+    model, draft_id, _ = setup
+    alice = people["alice"]["headers"]
+    model.turns = [
+        Script(
+            calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
+        ),
+        Script(text="Drafted for your approval."),
+        Script(text="Something else, then."),
+    ]
+    cid = _chat(client, alice)
+    first = _send(client, alice, cid, "Buy five UP", "c-00000011").json()["turn"]["id"]
+    _wait(app, first)
+    second = _send(client, alice, cid, "Actually, what is the weather", "c-00000012")
+    assert second.status_code in (200, 201, 202), second.text
+    turn = (second.json().get("turn") or {}).get("id")
+    if turn:
+        _wait(app, turn)
+    listed = client.get("/api/orders/drafts", headers=alice).json()
+    items = listed["items"] if isinstance(listed, dict) else listed
+    assert next(d for d in items if d["id"] == draft_id)["status"] == "pending"
+    detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
+    caller = next(m for m in detail["messages"] if m.get("toolCalls"))
+    assert caller["meta"]["suggestedOrders"][0]["status"] == "pending"  # keeps Discard

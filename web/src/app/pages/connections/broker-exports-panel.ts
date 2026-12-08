@@ -10,6 +10,8 @@ import { RouterLink } from '@angular/router';
 
 import type { StatementPresetView } from '../../api/models';
 import { StatementImportsService } from '../../api/statement-imports.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 
 /** One broker and the exports Stonks reads from it. */
@@ -20,14 +22,17 @@ export interface BrokerExports {
 
 /** What each export holds, and the order to import them: trades first. */
 const PRESET_STEPS: Record<string, { rank: number; text: string }> = {
-  degiro_transactions: { rank: 0, text: 'Transactions (your trades)' },
-  degiro_account: { rank: 1, text: 'Account statement (dividends, fees, cash in and out)' },
-  degiro_portfolio: { rank: 2, text: "Portfolio (optional, today's holdings)" },
+  degiro_transactions: { rank: 0, text: msg('Transactions (your trades)') },
+  degiro_account: {
+    rank: 1,
+    text: msg('Account statement (dividends, fees, cash in and out)'),
+  },
+  degiro_portfolio: { rank: 2, text: msg("Portfolio (optional, today's holdings)") },
 };
 
 /** The words for one export step. */
 export function presetStep(p: StatementPresetView): string {
-  return PRESET_STEPS[p.id]?.text ?? p.label;
+  return t(PRESET_STEPS[p.id]?.text ?? p.label);
 }
 
 /** The presets grouped by broker, each in the order to import them. */
@@ -49,13 +54,16 @@ export function groupByBroker(presets: readonly StatementPresetView[]): BrokerEx
 @Component({
   selector: 'app-export-steps',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
-    <p class="lead">Export these {{ brokerName() }} files, in this order:</p>
+    <p class="lead">
+      {{ 'Export these {broker} files, in this order:' | t: { broker: brokerName() } }}
+    </p>
     <ol class="exports">
       @for (p of presets(); track p.id) {
         <li [class.current]="p.id === current()">
           <strong>{{ step(p) }}</strong>
-          <span class="muted">{{ p.how_to_export }}</span>
+          <span class="muted">{{ p.how_to_export | t }}</span>
         </li>
       }
     </ol>
@@ -139,24 +147,26 @@ export class ExportSteps {
 @Component({
   selector: 'app-broker-exports-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ErrorState, LoadingState],
+  imports: [RouterLink, ErrorState, LoadingState, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="exports-title">
       <div class="section-head">
-        <h2 id="exports-title">Brokers without a connection</h2>
+        <h2 id="exports-title">{{ 'Brokers without a connection' | t }}</h2>
       </div>
       <p class="intro">
-        Some brokers offer no connection Stonks may use, so Stonks never asks for your password
-        there. Export a CSV file from the broker and import it. Stonks only reads it.
+        {{
+          'Some brokers offer no connection Stonks may use, so Stonks never asks for your password there. Export a CSV file from the broker and import it. Stonks only reads it.'
+            | t
+        }}
       </p>
       @if (presets.error(); as err) {
         <app-error-state
-          title="Could not load the broker exports"
+          [title]="'Could not load the broker exports' | t"
           [error]="err"
           (retry)="presets.reload()"
         />
       } @else if (!presets.hasValue()) {
-        <app-loading-state label="Loading broker exports" [rows]="1" />
+        <app-loading-state [label]="'Loading broker exports' | t" [rows]="1" />
       } @else {
         <ul class="brokers">
           @for (b of brokers(); track b.broker) {
@@ -165,13 +175,20 @@ export class ExportSteps {
               <div class="broker-text">
                 <h3>{{ b.broker }}</h3>
                 <p class="muted">
-                  Reads only, from {{ b.presets.length }}
-                  {{ b.presets.length === 1 ? 'file' : 'files' }} you export. No column mapping.
+                  {{
+                    b.presets.length === 1
+                      ? ('Reads only, from 1 file you export. No column mapping.' | t)
+                      : ('Reads only, from {n} files you export. No column mapping.'
+                        | t: { n: b.presets.length })
+                  }}
                 </p>
               </div>
               @if (b.presets[0]; as first) {
-                <a class="btn" routerLink="/connections/import" [queryParams]="{ preset: first.id }"
-                  >Import {{ b.broker }} files</a
+                <a
+                  class="btn"
+                  routerLink="/connections/import"
+                  [queryParams]="{ preset: first.id }"
+                  >{{ 'Import {broker} files' | t: { broker: b.broker } }}</a
                 >
               }
             </li>
@@ -184,12 +201,15 @@ export class ExportSteps {
               </svg>
             </span>
             <div class="broker-text">
-              <h3>Any other broker</h3>
+              <h3>{{ 'Any other broker' | t }}</h3>
               <p class="muted">
-                Reads trades, dividends and cash from its CSV. You say which column is which.
+                {{
+                  'Reads trades, dividends and cash from its CSV. You say which column is which.'
+                    | t
+                }}
               </p>
             </div>
-            <a class="btn" routerLink="/connections/import">Import a CSV statement</a>
+            <a class="btn" routerLink="/connections/import">{{ 'Import a CSV statement' | t }}</a>
           </li>
         </ul>
       }

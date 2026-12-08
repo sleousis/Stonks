@@ -14,6 +14,8 @@ import type { KillSwitchRequest } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from './mode-stamp';
 import { Sheet } from './sheet';
@@ -21,7 +23,7 @@ import { Sheet } from './sheet';
 type KillScope = KillSwitchRequest['scope'];
 
 /** Filled in so a trader in a hurry can stop with one more tap. The audit log records who. */
-export const DEFAULT_KILL_REASON = 'Stopped by me.';
+export const DEFAULT_KILL_REASON = msg('Stopped by me.');
 
 /**
  * The Stop trading sheet (UX-01): the kill switch in two taps from any
@@ -33,7 +35,7 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
 @Component({
   selector: 'app-kill-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, ModeStamp],
+  imports: [Sheet, ModeStamp, TranslatePipe],
   template: `
     <app-sheet
       [open]="open()"
@@ -45,13 +47,14 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
       @if (open()) {
         <form class="sheet-form kill-form" novalidate (submit)="$event.preventDefault(); submit()">
           <div class="kill-head">
-            <h2 id="kill-sheet-title">Stop trading</h2>
+            <h2 id="kill-sheet-title">{{ 'Stop trading' | t }}</h2>
             <app-mode-stamp [live]="live()" />
           </div>
           <p id="kill-sheet-message" class="sheet-message">
-            New orders stop at once. No position is closed. Approved orders not yet sent are held,
-            and orders still working at your broker are cancelled. Resume from the red bar or from
-            Stop and resume.
+            {{
+              'New orders stop at once. No position is closed. Approved orders not yet sent are held, and orders still working at your broker are cancelled. Resume from the red bar or from Stop and resume.'
+                | t
+            }}
           </p>
           @if (waitingLine(); as w) {
             <!-- The cost of stopping, stated before the person confirms (ux-ease, flow 3). -->
@@ -60,7 +63,7 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
 
           @if (showScope()) {
             <fieldset class="choices">
-              <legend>Stop for</legend>
+              <legend>{{ 'Stop for' | t }}</legend>
               @if (picked(); as p) {
                 <label class="check">
                   <input
@@ -81,7 +84,7 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
                   [checked]="scope() === 'user'"
                   (change)="scope.set('user')"
                 />
-                <span>All your portfolios</span>
+                <span>{{ 'All your portfolios' | t }}</span>
               </label>
               @if (canGlobal()) {
                 <label class="check">
@@ -92,14 +95,14 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
                     [checked]="scope() === 'global'"
                     (change)="scope.set('global')"
                   />
-                  <span>Every portfolio, for every trader</span>
+                  <span>{{ 'Every portfolio, for every trader' | t }}</span>
                 </label>
               }
             </fieldset>
           }
 
           <fieldset class="choices">
-            <legend>What stops</legend>
+            <legend>{{ 'What stops' | t }}</legend>
             <label class="check">
               <input
                 type="radio"
@@ -108,7 +111,7 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
                 [checked]="!buysOnly()"
                 (change)="buysOnly.set(false)"
               />
-              <span>All new orders</span>
+              <span>{{ 'All new orders' | t }}</span>
             </label>
             <label class="check">
               <input
@@ -119,13 +122,14 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
                 (change)="buysOnly.set(true)"
               />
               <span
-                >Stop new buys only <span class="muted">(sells and exits still go out)</span></span
+                >{{ 'Stop new buys only' | t }}
+                <span class="muted">{{ '(sells and exits still go out)' | t }}</span></span
               >
             </label>
           </fieldset>
 
           <div class="field">
-            <label for="kill-sheet-reason">Reason</label>
+            <label for="kill-sheet-reason">{{ 'Reason' | t }}</label>
             <input
               id="kill-sheet-reason"
               class="input"
@@ -139,20 +143,20 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
               <p id="kill-sheet-reason-hint" class="error" role="alert">{{ e }}</p>
             } @else {
               <p id="kill-sheet-reason-hint" class="hint">
-                Kept in the audit log. Edit it if you like.
+                {{ 'Kept in the audit log. Edit it if you like.' | t }}
               </p>
             }
           </div>
 
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="close()">Cancel</button>
+            <button type="button" class="btn" (click)="close()">{{ 'Cancel' | t }}</button>
             <button
               type="submit"
               class="btn btn-danger"
               [disabled]="busy()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Stopping…' : 'Stop trading' }}
+              {{ busy() ? ('Stopping…' | t) : ('Stop trading' | t) }}
             </button>
           </div>
         </form>
@@ -247,7 +251,7 @@ export class KillSheet {
   protected readonly buysOnly = linkedSignal({ source: this.open, computation: () => false });
   protected readonly reason = linkedSignal({
     source: this.open,
-    computation: () => DEFAULT_KILL_REASON,
+    computation: () => t(DEFAULT_KILL_REASON),
   });
   protected readonly busy = signal(false);
 
@@ -267,7 +271,9 @@ export class KillSheet {
     const scope = this.scope();
     // Other people's orders cannot be counted from here: state the cost without a number.
     if (scope === 'global') {
-      return 'Orders waiting for approval on every portfolio are held and come back when you resume.';
+      return t(
+        'Orders waiting for approval on every portfolio are held and come back when you resume.',
+      );
     }
     const list = this.waiting.hasValue() ? this.waiting.value() : [];
     const id = this.picked()?.id ?? null;
@@ -276,12 +282,14 @@ export class KillSheet {
     ).length;
     if (!n) return null;
     return n === 1
-      ? '1 order waiting for your approval is held and comes back when you resume.'
-      : `${n} orders waiting for your approval are held and come back when you resume.`;
+      ? t('1 order waiting for your approval is held and comes back when you resume.')
+      : t('{n} orders waiting for your approval are held and come back when you resume.', {
+          n,
+        });
   });
 
   protected readonly reasonError = computed(() =>
-    this.reason().trim() ? null : 'Say why in a few words. Others read it before they resume.',
+    this.reason().trim() ? null : t('Say why in a few words. Others read it before they resume.'),
   );
 
   /** Real money when the covered portfolio (or any of the trader's) trades live. */

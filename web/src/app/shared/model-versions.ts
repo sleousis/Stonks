@@ -6,6 +6,7 @@ import type {
   VersionEventView,
 } from '../api/model-versions.service';
 import { MISSING, formatDate, formatNumber, formatPercent } from '../core/format/format';
+import { msg, t } from '../core/i18n/translate';
 import type { PillForm, PillTone } from './ui/status-pill';
 
 /** A swap override needs a reason of at least this many characters (API rule). */
@@ -19,37 +20,40 @@ export interface Look {
 
 /** How each version status looks (docs/model-lifecycle.md). */
 export const VERSION_LOOKS: Readonly<Record<string, Look>> = {
-  live: { label: 'Model in use', tone: 'positive', form: 'lamp' },
-  candidate: { label: 'Candidate', tone: 'info', form: 'lamp' },
-  archived: { label: 'Archived', tone: 'neutral', form: 'receipt' },
-  rejected: { label: 'Rejected', tone: 'negative', form: 'receipt' },
-  failed: { label: 'Fit failed', tone: 'negative', form: 'receipt' },
+  live: { label: msg('Model in use'), tone: 'positive', form: 'lamp' },
+  candidate: { label: msg('Candidate'), tone: 'info', form: 'lamp' },
+  archived: { label: msg('Archived'), tone: 'neutral', form: 'receipt' },
+  rejected: { label: msg('Rejected'), tone: 'negative', form: 'receipt' },
+  failed: { label: msg('Fit failed'), tone: 'negative', form: 'receipt' },
 };
 
 export function versionLook(status: string): Look {
-  return VERSION_LOOKS[status] ?? { label: status, tone: 'neutral', form: 'receipt' };
+  const look = VERSION_LOOKS[status];
+  return look
+    ? { ...look, label: t(look.label) }
+    : { label: status, tone: 'neutral', form: 'receipt' };
 }
 
 /** What each log entry means, in a few words. */
 const EVENT_WORDS: Readonly<Record<string, string>> = {
-  baseline: 'First model recorded',
-  candidate: 'New fit saved as a candidate',
-  swap: 'Swapped in',
-  reject: 'Rejected',
-  supersede: 'Replaced by a newer candidate',
-  fail: 'Fit failed',
+  baseline: msg('First model recorded'),
+  candidate: msg('New fit saved as a candidate'),
+  swap: msg('Swapped in'),
+  reject: msg('Rejected'),
+  supersede: msg('Replaced by a newer candidate'),
+  fail: msg('Fit failed'),
 };
 
 export function eventWords(kind: string): string {
-  return EVENT_WORDS[kind] ?? kind;
+  return EVENT_WORDS[kind] ? t(EVENT_WORDS[kind]) : kind;
 }
 
 /** Plain names for the swap check (src/stonks/lifecycle/check.py). */
 const CHECK_LABELS: Readonly<Record<string, string>> = {
-  candidate: 'Still a candidate',
-  min_days: 'Test book days',
-  max_drawdown: 'Test book drawdown',
-  vs_live: 'Against the model in use',
+  candidate: msg('Still a candidate'),
+  min_days: msg('Test book days'),
+  max_drawdown: msg('Test book drawdown'),
+  vs_live: msg('Against the model in use'),
 };
 
 export interface SwapCheckRow {
@@ -79,7 +83,7 @@ export function swapCheckRow(c: SwapCheckView): SwapCheckRow {
   }
   return {
     name: c.name,
-    label: CHECK_LABELS[c.name] ?? c.name,
+    label: CHECK_LABELS[c.name] ? t(CHECK_LABELS[c.name]) : c.name,
     passed: c.passed,
     value,
     limit,
@@ -103,7 +107,10 @@ export function calibrationRow(c: CalibrationView): CalibrationRow {
   const num = (v: number | null, digits = 3) => (v == null ? MISSING : formatNumber(v, { digits }));
   return {
     version: c.version,
-    resolved: `${formatNumber(c.n_resolved, { digits: 0 })} of ${formatNumber(c.n_forecasts, { digits: 0 })}`,
+    resolved: t('{value} of {limit}', {
+      value: formatNumber(c.n_resolved, { digits: 0 }),
+      limit: formatNumber(c.n_forecasts, { digits: 0 }),
+    }),
     brier: num(c.brier),
     baseRate: num(c.brier_base_rate),
     skill: num(c.skill, 2),
@@ -115,7 +122,7 @@ export function calibrationRow(c: CalibrationView): CalibrationRow {
 /** "3 Jan 2024 to 2 Jan 2026", or a dash when the fit kept no window. */
 export function trainWindow(v: Pick<ModelVersionView, 'train_start' | 'train_end'>): string {
   if (!v.train_start && !v.train_end) return MISSING;
-  return `${formatDate(v.train_start)} to ${formatDate(v.train_end)}`;
+  return t('{start} to {end}', { start: formatDate(v.train_start), end: formatDate(v.train_end) });
 }
 
 /** The candidate against the model in use, over the same days. */

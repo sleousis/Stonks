@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ConnectivityService } from '../../core/pwa/connectivity.service';
 
 /**
@@ -11,6 +13,7 @@ import { ConnectivityService } from '../../core/pwa/connectivity.service';
 @Component({
   selector: 'app-offline-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     <section class="offline" aria-labelledby="offline-title">
       <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
@@ -23,12 +26,14 @@ import { ConnectivityService } from '../../core/pwa/connectivity.service';
         />
         <path d="M8 8l32 32" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
       </svg>
-      <h1 id="offline-title" tabindex="-1">You're offline</h1>
+      <h1 id="offline-title" tabindex="-1">{{ "You're offline" | t }}</h1>
       <p>
-        Figures and actions need the Stonks API. Nothing is shown from an old copy, so every number
-        you see is current. This page comes back on its own when you reconnect.
+        {{
+          'Figures and actions need the Stonks API. Nothing is shown from an old copy, so every number you see is current. This page comes back on its own when you reconnect.'
+            | t
+        }}
       </p>
-      <button type="button" class="btn btn-primary" (click)="retry()">Try again</button>
+      <button type="button" class="btn btn-primary" (click)="retry()">{{ 'Try again' | t }}</button>
       <p class="still" role="status">{{ still() }}</p>
     </section>
   `,
@@ -67,6 +72,6 @@ export class OfflinePage {
   protected retry(): void {
     const online = globalThis.navigator?.onLine ?? true;
     this.connectivity.online.set(online);
-    if (!online) this.still.set('Still offline. Check Wi-Fi or mobile data.');
+    if (!online) this.still.set(t('Still offline. Check Wi-Fi or mobile data.'));
   }
 }

@@ -1,10 +1,10 @@
 <section class="panel stage-card" aria-labelledby="stage-title">
   <div class="panel-head">
-    <h2 id="stage-title">Stage</h2>
+    <h2 id="stage-title">{{ 'Stage' | t }}</h2>
     @if (current(); as s) {
       <app-status-pill
         [status]="s"
-        [label]="words(s).label"
+        [label]="words(s).label | t"
         [tone]="words(s).live ? 'warn' : 'info'"
         form="lamp"
       />
@@ -12,11 +12,15 @@
   </div>
   <div class="panel-body stack">
     @if (stage.error(); as err) {
-      <app-error-state title="Could not load the stage" [error]="err" (retry)="stage.reload()" />
+      <app-error-state
+        [title]="'Could not load the stage' | t"
+        [error]="err"
+        (retry)="stage.reload()"
+      />
     } @else if (!stage.hasValue()) {
-      <app-loading-state label="Loading the stage" [rows]="3" />
+      <app-loading-state [label]="'Loading the stage' | t" [rows]="3" />
     } @else {
-      <ol class="ladder" aria-label="Stages on the way to real money">
+      <ol class="ladder" [attr.aria-label]="'Stages on the way to real money' | t">
         @for (s of stages; track s; let i = $index) {
           <li
             class="step"
@@ -25,50 +29,54 @@
             [class.live]="words(s).live"
             [attr.aria-current]="i === currentIndex() ? 'step' : null"
           >
-            <span class="step-name">{{ words(s).label }}</span>
-            <span class="step-means">{{ words(s).means }}</span>
+            <span class="step-name">{{ words(s).label | t }}</span>
+            <span class="step-means">{{ words(s).means | t }}</span>
           </li>
         }
       </ol>
       <p class="stage-note callout" data-tone="neutral" role="note">
-        A week that is not clean sends you an alert. It never moves the stage or the amount. Only
-        you do.
+        {{
+          'A week that is not clean sends you an alert. It never moves the stage or the amount. Only you do.'
+            | t
+        }}
       </p>
 
       <!-- What moving up needs ------------------------------------------------>
       <div class="gate" aria-labelledby="gate-title">
         @if (report.error(); as err) {
           <app-error-state
-            title="Could not check what moving up needs"
+            [title]="'Could not check what moving up needs' | t"
             [error]="err"
             (retry)="report.reload()"
           />
         } @else if (!report.hasValue()) {
-          <app-loading-state label="Checking what moving up needs" [rows]="3" />
+          <app-loading-state [label]="'Checking what moving up needs' | t" [rows]="3" />
         } @else {
           @let r = report.value();
           @if (r.target) {
-            <h3 id="gate-title">To move up to {{ words(r.target).label }}</h3>
+            <h3 id="gate-title">
+              {{ 'To move up to {stage}' | t: { stage: words(r.target).label | t } }}
+            </h3>
           } @else {
-            <h3 id="gate-title">This is the top stage</h3>
-            <p class="muted">Raise the allocation by hand when you are ready.</p>
+            <h3 id="gate-title">{{ 'This is the top stage' | t }}</h3>
+            <p class="muted">{{ 'Raise the allocation by hand when you are ready.' | t }}</p>
           }
           <dl class="figures">
             @for (f of figures(); track f.label) {
               <div>
-                <dt>{{ f.label }}</dt>
+                <dt>{{ f.label | t }}</dt>
                 <dd class="num">{{ f.value }}</dd>
               </div>
             }
           </dl>
           @if (r.target) {
-            <ul class="checks" aria-label="Checks">
+            <ul class="checks" [attr.aria-label]="'Checks' | t">
               @for (c of r.checks; track c.name) {
                 <li [attr.data-state]="checkState(c)">
-                  <span class="check-name">{{ checkLabel(c.name) }}</span>
+                  <span class="check-name">{{ checkLabel(c.name) | t }}</span>
                   <app-status-pill
                     [status]="checkState(c) === 'none' ? 'not_yet' : checkState(c)"
-                    [label]="checkWords[checkState(c)]"
+                    [label]="checkWords[checkState(c)] | t"
                     form="receipt"
                     [tone]="
                       checkState(c) === 'pass'
@@ -78,13 +86,14 @@
                           : 'neutral'
                     "
                   />
-                  <span class="check-detail">{{ c.detail }}</span>
+                  <span class="check-detail">{{ c.detail | t }}</span>
                 </li>
               }
             </ul>
             <p class="muted">
-              Checked just now, at <span class="num">{{ dateTime(r.computed_at) }}</span>. A check
-              with no data yet does not hold you back.
+              {{ 'Checked just now, at' | t }}
+              <span class="num">{{ dateTime(r.computed_at) }}</span>.
+              {{ 'A check with no data yet does not hold you back.' | t }}
             </p>
             <form
               class="form-grid"
@@ -92,9 +101,9 @@
               (submit)="$event.preventDefault(); moveUp()"
               novalidate
             >
-              <h4 id="move-up-title" class="visually-hidden">Move up</h4>
+              <h4 id="move-up-title" class="visually-hidden">{{ 'Move up' | t }}</h4>
               <div class="field">
-                <label for="stage-up-reason">Why now</label>
+                <label for="stage-up-reason">{{ 'Why now' | t }}</label>
                 <textarea
                   id="stage-up-reason"
                   class="input"
@@ -111,10 +120,10 @@
                 @if (upTried() && upError(); as e) {
                   <span id="stage-up-reason-error" class="error">{{ e }}</span>
                 } @else {
-                  <span id="stage-up-reason-hint" class="hint"
-                    >You type the stage name and confirm with a code from your authenticator
-                    app.</span
-                  >
+                  <span id="stage-up-reason-hint" class="hint">{{
+                    'You type the stage name and confirm with a code from your authenticator app.'
+                      | t
+                  }}</span>
                 }
               </div>
               <div class="actions">
@@ -126,10 +135,14 @@
                   [disabled]="!canMoveUp()"
                   [attr.aria-busy]="movingUp()"
                 >
-                  {{ movingUp() ? 'Moving…' : 'Move up to ' + words(r.target).label }}
+                  {{
+                    movingUp()
+                      ? ('Moving…' | t)
+                      : ('Move up to {stage}' | t: { stage: words(r.target).label | t })
+                  }}
                 </button>
                 @if (!r.passed) {
-                  <span class="muted">Every check must be met first.</span>
+                  <span class="muted">{{ 'Every check must be met first.' | t }}</span>
                 }
                 <app-permission-note permission="live.manage" />
               </div>
@@ -139,29 +152,36 @@
       </div>
 
       <!-- Last sessions ------------------------------------------------------->
-      <h3 class="section-title">Last sessions</h3>
+      <h3 class="section-title">{{ 'Last sessions' | t }}</h3>
       @if (days().length === 0) {
         <p class="muted">
-          No sessions yet. Stonks records them each evening once the portfolio is past simulated
-          paper.
+          {{
+            'No sessions yet. Stonks records them each evening once the portfolio is past simulated paper.'
+              | t
+          }}
         </p>
       } @else {
-        <ul class="days" aria-label="Last sessions, newest first">
+        <ul class="days" [attr.aria-label]="'Last sessions, newest first' | t">
           @for (d of days(); track d.session_date) {
             <li [attr.data-clean]="d.clean">
               <span class="day-date num">{{ date(d.session_date) }}</span>
               <app-status-pill
                 [status]="d.clean ? 'clean' : 'not clean'"
-                [label]="d.clean ? 'Clean' : 'Not clean'"
+                [label]="d.clean ? ('Clean' | t) : ('Not clean' | t)"
                 [tone]="d.clean ? 'positive' : 'warn'"
                 form="receipt"
               />
-              <span class="day-facts num-text"
-                >{{ d.orders_sent }} sent, {{ d.orders_filled }} filled,
-                {{ d.orders_rejected }} rejected</span
-              >
+              <span class="day-facts num-text">{{
+                '{sent} sent, {filled} filled, {rejected} rejected'
+                  | t
+                    : {
+                        sent: d.orders_sent,
+                        filled: d.orders_filled,
+                        rejected: d.orders_rejected,
+                      }
+              }}</span>
               @if (!d.clean) {
-                <span class="day-why">{{ dirty(d).join(', ') }}</span>
+                <span class="day-why">{{ dirtyText(d) }}</span>
               }
             </li>
           }
@@ -171,18 +191,21 @@
       <!-- Moving down --------------------------------------------------------->
       @if (lower().length) {
         <details class="move-down">
-          <summary>Move down a stage</summary>
+          <summary>{{ 'Move down a stage' | t }}</summary>
           <form
             class="form-grid"
-            aria-label="Move down a stage"
+            [attr.aria-label]="'Move down a stage' | t"
             (submit)="$event.preventDefault(); moveDown()"
             novalidate
           >
             <p class="muted">
-              Moving down lowers risk, so it needs no code. Sales that close positions still go out.
+              {{
+                'Moving down lowers risk, so it needs no code. Sales that close positions still go out.'
+                  | t
+              }}
             </p>
             <div class="field">
-              <label for="stage-down-to">Move down to</label>
+              <label for="stage-down-to">{{ 'Move down to' | t }}</label>
               <select
                 id="stage-down-to"
                 class="input"
@@ -191,12 +214,12 @@
                 (change)="onDownTo($any($event.target).value)"
               >
                 @for (s of lower(); track s) {
-                  <option [value]="s" [selected]="s === downTo()">{{ words(s).label }}</option>
+                  <option [value]="s" [selected]="s === downTo()">{{ words(s).label | t }}</option>
                 }
               </select>
             </div>
             <div class="field">
-              <label for="stage-down-reason">Why move down</label>
+              <label for="stage-down-reason">{{ 'Why move down' | t }}</label>
               <textarea
                 id="stage-down-reason"
                 class="input"
@@ -221,7 +244,7 @@
                 [disabled]="!canTrade() || movingDown()"
                 [attr.aria-busy]="movingDown()"
               >
-                {{ movingDown() ? 'Moving…' : 'Move down' }}
+                {{ movingDown() ? ('Moving…' | t) : ('Move down' | t) }}
               </button>
               <app-permission-note permission="portfolio.trade" />
             </div>
@@ -232,12 +255,22 @@
       <!-- Stage changes ------------------------------------------------------->
       @if (stage.value().history.length) {
         <details class="history">
-          <summary>Stage changes ({{ stage.value().history.length }})</summary>
+          <summary>
+            {{ 'Stage changes ({n})' | t: { n: stage.value().history.length } }}
+          </summary>
           <ul>
             @for (c of stage.value().history; track c.id) {
               <li>
                 <span class="num">{{ dateTime(c.created_at) }}</span>
-                {{ words(c.from_stage).label }} to {{ words(c.to_stage).label }} by {{ c.actor }}:
+                {{
+                  '{from} to {to} by {who}:'
+                    | t
+                      : {
+                          from: words(c.from_stage).label | t,
+                          to: words(c.to_stage).label | t,
+                          who: c.actor,
+                        }
+                }}
                 {{ c.reason }}
               </li>
             }

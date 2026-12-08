@@ -20,6 +20,8 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.ingest import SourceId
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
+from stonks.app.universe_access import UniverseAccess
+from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
@@ -54,6 +56,21 @@ class UniverseView(BaseModel):
     refreshed_at: datetime | None = None
     #: Distinct tickers over the whole history at the last refresh.
     member_count: int | None = None
+    #: Who made it; ``None`` for a universe stored before owners existed.
+    owner_id: str | None = None
+    #: Shared with everyone, read only (REQ-UNIV-SET-23). Older universes
+    #: without an owner count as shared.
+    shared: bool = True
+    #: The universe the daily tick trades: a change needs a reason.
+    trading: bool = False
+    #: You made it, so you may change, share and delete it.
+    mine: bool = False
+
+
+class UniverseSharing(BaseModel):
+    """The one "shared with everyone" switch (Owner UNIV1)."""
+
+    shared: bool
 
 
 class UniverseUpdate(BaseModel):
@@ -68,6 +85,9 @@ class UniverseUpdate(BaseModel):
     #: ``list`` only: CSV text with a ``ticker`` column and optional
     #: ``start_date`` / ``end_date`` columns; replaces ``spec``.
     csv: str | None = Field(default=None, max_length=5_000_000)
+    #: Why. Needed only for the universe the daily tick trades (Owner
+    #: UNIV2); kept in the audit log either way.
+    reason: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def _csv_is_for_lists(self) -> Self:
@@ -142,6 +162,8 @@ class IndexHistoryImport(BaseModel):
     index_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")
     format: Literal["csv", "json"] = "csv"
     content: str = Field(min_length=1, max_length=20_000_000)
+    #: Why; needed when the trading universe follows this index (UNIV2).
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class IndexHistoryView(BaseModel):
@@ -151,8 +173,12 @@ class IndexHistoryView(BaseModel):
     changes: int
 
 
-def _view(d: UniverseDefinition) -> UniverseView:
-    return UniverseView(**d.model_dump())
+def _view(d: UniverseDefinition, access: dict[str, Any] | None = None) -> UniverseView:
+    return UniverseView(**d.model_dump(), **(access or {}))
+
+
+def _spec_of(d: UniverseDefinition) -> dict[str, Any]:
+    return {"kind": d.kind, "name": d.name, "spec": d.spec}
 
 
 def _definition_of(universe_id: str, request: UniverseUpdate) -> UniverseDefinition:
@@ -183,25 +209,45 @@ class UniverseService:
     def __init__(self, context: AppContext, runner: JobRunner) -> None:
         self._ctx = context
         self._runner = runner
+        self.access = UniverseAccess(context)
         # Research work on the lake lane: whoever queued it may cancel it.
         for kind, handler in (
             (UNIVERSE_REFRESH_JOB, self._handle_refresh),
             (UNIVERSE_ENSURE_JOB, self._handle_ensure),
         ):
-            runner.register(kind, handler, lock=LAKE_WRITE_LANE, operation=False)
+            runner.register(kind, handler, lock=LAKE_WRITE_LANE, operation=False, restart="wait")
 
     # ---- definitions -------------------------------------------------------------
 
-    def list(self) -> list[UniverseView]:
+    def list(self, principal: Principal | None = None) -> list[UniverseView]:
+        """The universes ``principal`` may see (all of them without one)."""
         with self._ctx.lake() as lake:
-            return [_view(d) for d in UniverseStore(lake).list()]
+            found = UniverseStore(lake).list()
+        rows = self.access.rows()
+        return [
+            _view(d, self.access.describe(principal, d.id))
+            for d in found
+            if self.access.can_read(principal, d.id, rows)
+        ]
 
-    def get(self, universe_id: str) -> UniverseView:
+    def get(self, universe_id: str, principal: Principal | None = None) -> UniverseView:
+        self.access.check_read(principal, universe_id)
         with self._ctx.lake() as lake:
-            return _view(self._definition(UniverseStore(lake), universe_id))
+            definition = self._definition(UniverseStore(lake), universe_id)
+        return _view(definition, self.access.describe(principal, universe_id))
 
-    def create(self, request: UniverseCreate) -> UniverseView:
+    def set_shared(
+        self, principal: Principal, universe_id: str, body: UniverseSharing
+    ) -> UniverseView:
+        """Share with everyone (read only) or make private again. Only the
+        owner or an admin flips it."""
+        self.get(universe_id, principal)
+        self.access.set_shared(principal, universe_id, body.shared)
+        return self.get(universe_id, principal)
+
+    def create(self, request: UniverseCreate, principal: Principal | None = None) -> UniverseView:
         definition = _definition_of(request.id, request)
+        reason = self.access.check_reason(request.id, request.reason)
 
         def write() -> UniverseDefinition:
             with self._ctx.lake() as lake:
@@ -211,28 +257,53 @@ class UniverseService:
                 return store.save(definition)
 
         saved = self._runner.run_in_lane(LAKE_WRITE_LANE, write)
+        self.access.claim(principal, saved.id)
+        self.access.audit(
+            principal, "universe.created", saved.id, new=_spec_of(saved), reason=reason
+        )
         _log.info("universe.created", universe_id=saved.id, kind=saved.kind)
-        return _view(saved)
+        return _view(saved, self.access.describe(principal, saved.id))
 
-    def update(self, universe_id: str, request: UniverseUpdate) -> UniverseView:
+    def update(
+        self, universe_id: str, request: UniverseUpdate, principal: Principal | None = None
+    ) -> UniverseView:
         """Replace the definition. The refresh fields stay, so the members
-        read as before until the next refresh."""
+        read as before until the next refresh. Only the owner or an admin;
+        the trading universe needs a reason."""
+        self.access.check_edit(principal, universe_id)
+        reason = self.access.check_reason(universe_id, request.reason)
         definition = _definition_of(universe_id, request)
+        before: list[UniverseDefinition] = []
 
         def write() -> UniverseDefinition:
             with self._ctx.lake() as lake:
                 store = UniverseStore(lake)
-                self._definition(store, universe_id)
+                before.append(self._definition(store, universe_id))
                 return store.save(definition)
 
         saved = self._runner.run_in_lane(LAKE_WRITE_LANE, write)
+        self.access.audit(
+            principal,
+            "universe.updated",
+            universe_id,
+            old=_spec_of(before[0]),
+            new=_spec_of(saved),
+            reason=reason,
+        )
         _log.info("universe.updated", universe_id=saved.id, kind=saved.kind)
-        return _view(saved)
+        return _view(saved, self.access.describe(principal, universe_id))
 
     def history(
-        self, universe_id: str, *, ticker: str | None, limit: int, offset: int
+        self,
+        universe_id: str,
+        *,
+        ticker: str | None,
+        limit: int,
+        offset: int,
+        principal: Principal | None = None,
     ) -> Page[MembershipSpanView]:
         """The universe's membership spans, latest change first."""
+        self.access.check_read(principal, universe_id)
         with self._ctx.lake() as lake:
             store = UniverseStore(lake)
             self._definition(store, universe_id)
@@ -255,10 +326,18 @@ class UniverseService:
             rows = UniverseStore(lake).exchanges()
         return [ExchangeView(exchange=e, instruments=n, listed=listed) for e, n, listed in rows]
 
-    def delete(self, universe_id: str) -> UniverseView:
+    def delete(
+        self,
+        universe_id: str,
+        principal: Principal | None = None,
+        *,
+        reason: str | None = None,
+    ) -> UniverseView:
         """Delete the definition and its members. 409 while a refresh or
         ensure job for it is queued or running, so it can't write the
         members back afterwards."""
+        self.access.check_edit(principal, universe_id)
+        why = self.access.check_reason(universe_id, reason)
         busy = [
             job.id
             for job in self._runner.store.pending((UNIVERSE_REFRESH_JOB, UNIVERSE_ENSURE_JOB))
@@ -278,10 +357,21 @@ class UniverseService:
                 return definition
 
         definition = self._runner.run_in_lane(LAKE_WRITE_LANE, write)
+        access = self.access.describe(principal, universe_id)
+        self.access.forget(universe_id)
+        self.access.audit(
+            principal, "universe.deleted", universe_id, old=_spec_of(definition), reason=why
+        )
         _log.info("universe.deleted", universe_id=universe_id)
-        return _view(definition)
+        return _view(definition, access)
 
-    def members(self, universe_id: str, as_of: date | None = None) -> UniverseMembers:
+    def members(
+        self,
+        universe_id: str,
+        as_of: date | None = None,
+        principal: Principal | None = None,
+    ) -> UniverseMembers:
+        self.access.check_read(principal, universe_id)
         day = as_of or today(SYSTEM_CLOCK)  # the UTC date, like every stored timestamp
         with self._ctx.lake() as lake:
             self._definition(UniverseStore(lake), universe_id)
@@ -290,7 +380,20 @@ class UniverseService:
             universe_id=universe_id, as_of=day, tickers=tickers, count=len(tickers)
         )
 
-    def import_index_history(self, request: IndexHistoryImport) -> IndexHistoryView:
+    def import_index_history(
+        self,
+        request: IndexHistoryImport,
+        principal: Principal | None = None,
+        *,
+        trading: bool = False,
+    ) -> IndexHistoryView:
+        """``trading``: the trading universe follows this index, so the
+        import needs a reason (Owner UNIV2)."""
+        reason = (
+            self.access.check_reason(self.access.trading_universe() or "", request.reason)
+            if trading
+            else (request.reason or None)
+        )
         try:
             history = parse_index_history(
                 request.content, request.format, index_id=request.index_id
@@ -303,6 +406,13 @@ class UniverseService:
                 UniverseStore(lake).save_index_history(history)
 
         self._runner.run_in_lane(LAKE_WRITE_LANE, write)
+        self.access.audit(
+            principal,
+            "universe.index_imported",
+            request.index_id,
+            new={"constituents": len(history.constituents), "changes": len(history.changes)},
+            reason=reason,
+        )
         return IndexHistoryView(
             index_id=history.index_id,
             as_of=history.as_of,
@@ -312,11 +422,21 @@ class UniverseService:
 
     # ---- refresh -------------------------------------------------------------------
 
-    def submit_refresh(self, universe_id: str, *, owner_id: str | None = None) -> Job:
-        self.get(universe_id)  # NotFoundError before queueing
-        return self._runner.submit(
+    def submit_refresh(
+        self,
+        universe_id: str,
+        *,
+        owner_id: str | None = None,
+        principal: Principal | None = None,
+    ) -> Job:
+        self.access.check_edit(principal, universe_id)
+        self.get(universe_id, principal)  # NotFoundError before queueing
+        job = self._runner.submit(
             UNIVERSE_REFRESH_JOB, {"universe_id": universe_id}, owner_id=owner_id
         )
+        if principal is not None:
+            self.access.audit(principal, "universe.refresh_started", universe_id)
+        return job
 
     def refresh(self, universe_id: str) -> UniverseRefreshView:
         with self._ctx.lake() as lake:
@@ -333,9 +453,15 @@ class UniverseService:
     # ---- ensure data ---------------------------------------------------------------
 
     def submit_ensure(
-        self, universe_id: str, request: EnsureDataRequest, *, owner_id: str | None = None
+        self,
+        universe_id: str,
+        request: EnsureDataRequest,
+        *,
+        owner_id: str | None = None,
+        principal: Principal | None = None,
     ) -> Job:
-        self.get(universe_id)
+        self.access.check_edit(principal, universe_id)
+        self.get(universe_id, principal)
         _interval(request.interval)
         self._ctx.build_source(request.source)  # fail fast when it isn't configured
         if owner_id is not None:

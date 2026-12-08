@@ -23,8 +23,15 @@ def evaluate(
     base_url: str | None = typer.Option(
         None, "--base-url", help="an OpenAI-compatible endpoint; default: the scripted fake"
     ),
-    model: str = typer.Option("llama3.1", "--model", help="the model name the endpoint serves"),
+    model: str = typer.Option(
+        "qwen3.5:9b-q4_K_M", "--model", help="the model name the endpoint serves"
+    ),
     case: list[str] = _CASES,
+    thinking: bool | None = typer.Option(
+        None,
+        "--thinking/--no-thinking",
+        help="turn the model's thinking on or off (sends reasoning_effort); default: not sent",
+    ),
     record: bool = typer.Option(
         False, "--record", help="add the result to the eval baseline (the default-model gate)"
     ),
@@ -50,7 +57,12 @@ def evaluate(
         if base_url is None:
             return fake_model_for(c)
         return OpenAICompatibleModel(
-            base_url, model, api_key=AssistantConfig.api_key(), timeout=config.deadline_seconds
+            base_url,
+            model,
+            api_key=AssistantConfig.api_key(),
+            timeout=config.deadline_seconds,
+            thinking=bool(thinking),
+            supports_thinking=thinking is not None,
         )
 
     outcomes = anyio.run(lambda: run_evals(model_for, config=config, names=tuple(case)))

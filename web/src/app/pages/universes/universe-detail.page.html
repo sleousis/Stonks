@@ -3,7 +3,7 @@
   [title]="u?.name || id()"
   [description]="standfirst()"
   backPath="/universes"
-  backLabel="Universes"
+  [backLabel]="'Universes' | t"
 >
   @if (u) {
     <ng-container actions>
@@ -15,11 +15,11 @@
         [attr.aria-busy]="refreshing()"
         (click)="refresh()"
       >
-        {{ refreshing() ? 'Refreshing…' : 'Refresh' }}
+        {{ refreshing() ? ('Refreshing…' | t) : ('Refresh' | t) }}
       </button>
-      <a actions class="btn" routerLink="/lab" [queryParams]="{ universe: id() }"
-        >Test in the lab</a
-      >
+      <a actions class="btn" routerLink="/lab" [queryParams]="{ universe: id() }">{{
+        'Test in the lab' | t
+      }}</a>
       <button
         actions
         type="button"
@@ -29,7 +29,7 @@
         [disabled]="!u || !canRefresh()"
         (click)="editing.set(!editing())"
       >
-        {{ editing() ? 'Close form' : 'Edit' }}
+        {{ editing() ? ('Close form' | t) : ('Edit' | t) }}
       </button>
       <button
         actions
@@ -39,8 +39,24 @@
         [attr.aria-busy]="deleting()"
         (click)="remove()"
       >
-        Delete
+        {{ 'Delete' | t }}
       </button>
+      @if (canShare()) {
+        <label actions class="share-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            [checked]="u.shared"
+            [disabled]="sharing()"
+            (change)="toggleShared($any($event.target).checked)"
+          />
+          {{ 'Shared with everyone' | t }}
+        </label>
+      } @else if (!u.mine && u.owner_id) {
+        <span actions class="muted">{{
+          u.shared ? ('Shared with you, read only' | t) : ('Read only' | t)
+        }}</span>
+      }
       <app-permission-note actions permission="lab.run" />
       <app-permission-note actions permission="strategy.promote" />
     </ng-container>
@@ -49,54 +65,64 @@
 
 @if (missing()) {
   <app-empty-state
-    title="This universe no longer exists"
-    message="It may have been deleted. Pick another from your stored universes."
+    [title]="'This universe no longer exists' | t"
+    [message]="'It may have been deleted. Pick another from your stored universes.' | t"
   >
-    <a class="btn" routerLink="/universes">Open Universes</a>
+    <a class="btn" routerLink="/universes">{{ 'Open Universes' | t }}</a>
   </app-empty-state>
 } @else if (universe.error(); as err) {
-  <app-error-state title="Could not load this universe" [error]="err" (retry)="universe.reload()" />
+  <app-error-state
+    [title]="'Could not load this universe' | t"
+    [error]="err"
+    (retry)="universe.reload()"
+  />
 } @else if (!u) {
-  <app-loading-state label="Loading the universe" [rows]="2" />
+  <app-loading-state [label]="'Loading the universe' | t" [rows]="2" />
 } @else {
-  <dl class="summary-strip facts" aria-label="Universe facts">
+  <dl class="summary-strip facts" [attr.aria-label]="'Universe facts' | t">
     <div class="fact">
-      <dt>Kind</dt>
-      <dd>{{ kindLabel[u.kind] }}</dd>
+      <dt>{{ 'Kind' | t }}</dt>
+      <dd>{{ kindLabel[u.kind] | t }}</dd>
     </div>
     <div class="fact">
-      <dt>Members</dt>
+      <dt>{{ 'Members' | t }}</dt>
       <dd class="num stat">
         {{
           u.member_count === null || u.member_count === undefined
-            ? 'Not refreshed'
+            ? ('Not refreshed' | t)
             : (u.member_count | num: { digits: 0 })
         }}
       </dd>
     </div>
     <div class="fact">
-      <dt>Last refresh</dt>
-      <dd class="num">{{ u.refreshed_at ? (u.refreshed_at | dateTime) : 'Never' }}</dd>
+      <dt>{{ 'Last refresh' | t }}</dt>
+      <dd class="num">{{ u.refreshed_at ? (u.refreshed_at | dateTime) : ('Never' | t) }}</dd>
     </div>
     <div class="fact">
-      <dt>Id</dt>
+      <dt>{{ 'Id' | t }}</dt>
       <dd class="num">{{ u.id }}</dd>
     </div>
   </dl>
   @if (stale()) {
     <p class="callout notice" data-tone="warn" role="status">
-      The definition changed after the last refresh. Refresh to rebuild the members from it.
+      {{
+        'The definition changed after the last refresh. Refresh to rebuild the members from it.' | t
+      }}
     </p>
   }
   <p class="muted lab-hint">
-    Refresh turns the definition into dated membership rows. Rule universes read our price data, so
-    fetch the data first. Test in the lab opens the lab with it picked under Tickers to test.
+    {{
+      'Refresh turns the definition into dated membership rows. Rule universes read our price data, so fetch the data first. Test in the lab opens the lab with it picked under Tickers to test.'
+        | t
+    }}
   </p>
 
   <div class="section-stack body">
     @if (editing() && u) {
       <section id="edit-panel" class="sheet-box edit" aria-labelledby="edit-title">
-        <h2 id="edit-title" class="edit-title">Edit {{ u.name || u.id }}</h2>
+        <h2 id="edit-title" class="edit-title">
+          {{ 'Edit {name}' | t: { name: u.name || u.id } }}
+        </h2>
         <app-universe-editor
           mode="edit"
           [universe]="u"
@@ -111,28 +137,32 @@
     @if (refreshRun() || refreshResult.value()) {
       <section class="page-section" aria-labelledby="refresh-title">
         <header class="section-head">
-          <h2 id="refresh-title">Last refresh</h2>
+          <h2 id="refresh-title">{{ 'Last refresh' | t }}</h2>
         </header>
         @if (refreshRun(); as run) {
-          <app-job-progress label="Refresh" [handle]="run" [result]="refreshResult" />
+          <app-job-progress [label]="'Refresh' | t" [handle]="run" [result]="refreshResult" />
         }
         @if (refreshResult.value(); as r) {
-          <dl class="summary-strip facts result-strip" aria-label="Refresh result">
+          <dl class="summary-strip facts result-strip" [attr.aria-label]="'Refresh result' | t">
             <div class="fact">
-              <dt>Members today</dt>
+              <dt>{{ 'Members today' | t }}</dt>
               <dd class="num stat">{{ r.current_members | num: { digits: 0 } }}</dd>
             </div>
             <div class="fact">
-              <dt>Members ever</dt>
+              <dt>{{ 'Members ever' | t }}</dt>
               <dd class="num stat">{{ r.members | num: { digits: 0 } }}</dd>
             </div>
             <div class="fact">
-              <dt>Spans</dt>
+              <dt>{{ 'Spans' | t }}</dt>
               <dd class="num stat">{{ r.spans | num: { digits: 0 } }}</dd>
             </div>
           </dl>
           @if (r.warnings?.length) {
-            <ul class="callout warnings" data-tone="warn" aria-label="Refresh warnings">
+            <ul
+              class="callout warnings"
+              data-tone="warn"
+              [attr.aria-label]="'Refresh warnings' | t"
+            >
               @for (w of r.warnings; track $index) {
                 <li>{{ w }}</li>
               }
@@ -146,53 +176,57 @@
       <!-- Membership history ------------------------------------------------->
       <section class="page-section section-flush history" aria-labelledby="history-title">
         <div class="section-head">
-          <h2 id="history-title">Membership history</h2>
+          <h2 id="history-title">{{ 'Membership history' | t }}</h2>
           @if (history.hasValue()) {
-            <span class="muted num-text"
-              >{{ history.value().total | num: { digits: 0 } }} spans</span
-            >
+            <span class="muted num-text">{{
+              '{n} spans' | t: { n: (history.value().total | num: { digits: 0 }) }
+            }}</span>
           }
         </div>
         <div class="section-body date-row">
           <div class="field">
-            <label for="h-find">Find a ticker</label>
+            <label for="h-find">{{ 'Find a ticker' | t }}</label>
             <input
               id="h-find"
               class="input"
               type="search"
-              placeholder="e.g. AAPL"
+              [placeholder]="'e.g. AAPL' | t"
               autocapitalize="characters"
               spellcheck="false"
               aria-describedby="h-find-hint"
               [value]="historyFind()"
               (change)="findInHistory($any($event.target).value)"
             />
-            <span id="h-find-hint" class="hint">Press Enter to search.</span>
+            <span id="h-find-hint" class="hint">{{ 'Press Enter to search.' | t }}</span>
           </div>
         </div>
         @if (history.error(); as err) {
           <app-error-state
-            title="Could not load the history"
+            [title]="'Could not load the history' | t"
             [error]="err"
             (retry)="history.reload()"
           />
         } @else if (!history.hasValue()) {
-          <app-loading-state label="Loading the history" [rows]="3" />
+          <app-loading-state [label]="'Loading the history' | t" [rows]="3" />
         } @else if (history.value().items.length === 0) {
           <app-empty-state
-            title="No history yet"
+            [title]="'No history yet' | t"
             [message]="
-              historyFind() ? 'No ticker matches.' : 'Refresh the universe to build its membership.'
+              historyFind()
+                ? ('No ticker matches.' | t)
+                : ('Refresh the universe to build its membership.' | t)
             "
           />
         } @else {
           @let h = history.value();
           <p class="muted intro history-intro">
-            Latest change first. Each row is a stretch of membership: joined on the first day, gone
-            from the day it left.
+            {{
+              'Latest change first. Each row is a stretch of membership: joined on the first day, gone from the day it left.'
+                | t
+            }}
           </p>
           <app-data-table
-            caption="Membership history"
+            [caption]="'Membership history' | t"
             [rows]="h.items"
             [columns]="historyColumns"
             [rowKey]="historyKey"
@@ -206,8 +240,14 @@
                 [attr.aria-busy]="history.isLoading()"
                 (click)="moreHistory()"
               >
-                Show more ({{ h.items.length | num: { digits: 0 } }} of
-                {{ h.total | num: { digits: 0 } }})
+                {{
+                  'Show more ({shown} of {total})'
+                    | t
+                      : {
+                          shown: (h.items.length | num: { digits: 0 }),
+                          total: (h.total | num: { digits: 0 }),
+                        }
+                }}
               </button>
             </div>
           }
@@ -217,17 +257,21 @@
       <!-- Members on a date --------------------------------------------------->
       <section class="page-section section-flush members" aria-labelledby="members-title">
         <div class="section-head">
-          <h2 id="members-title">Members on a date</h2>
+          <h2 id="members-title">{{ 'Members on a date' | t }}</h2>
           @if (members.hasValue()) {
-            <span class="muted num-text"
-              >{{ members.value().count | num: { digits: 0 } }} on
-              {{ day(members.value().as_of) }}</span
-            >
+            <span class="muted num-text">{{
+              '{n} on {date}'
+                | t
+                  : {
+                      n: (members.value().count | num: { digits: 0 }),
+                      date: day(members.value().as_of),
+                    }
+            }}</span>
           }
         </div>
         <div class="section-body date-row">
           <div class="field">
-            <label for="m-date">Date</label>
+            <label for="m-date">{{ 'Date' | t }}</label>
             <input
               id="m-date"
               class="input"
@@ -237,12 +281,12 @@
             />
           </div>
           <div class="field">
-            <label for="m-find">Find a ticker</label>
+            <label for="m-find">{{ 'Find a ticker' | t }}</label>
             <input
               id="m-find"
               class="input"
               type="search"
-              placeholder="e.g. AAPL"
+              [placeholder]="'e.g. AAPL' | t"
               autocapitalize="characters"
               spellcheck="false"
               [value]="find()"
@@ -252,25 +296,27 @@
         </div>
         @if (members.error(); as err) {
           <app-error-state
-            title="Could not load members"
+            [title]="'Could not load members' | t"
             [error]="err"
             (retry)="members.reload()"
           />
         } @else if (!members.hasValue()) {
-          <app-loading-state label="Loading members" [rows]="3" />
+          <app-loading-state [label]="'Loading members' | t" [rows]="3" />
         } @else if (members.value().tickers.length === 0) {
           <app-empty-state
-            title="No members on this date"
-            message="Refresh the universe to build its membership, or pick a date inside its window."
+            [title]="'No members on this date' | t"
+            [message]="
+              'Refresh the universe to build its membership, or pick a date inside its window.' | t
+            "
           />
         } @else {
           <app-data-table
-            caption="Members on this date"
+            [caption]="'Members on this date' | t"
             [rows]="memberRows()"
             [columns]="memberColumns"
             [rowKey]="memberKey"
             [pageSize]="membersPageSize"
-            emptyMessage="No member matches."
+            [emptyMessage]="'No member matches.' | t"
           />
         }
       </section>
@@ -279,19 +325,25 @@
     <!-- Ensure data ---------------------------------------------------------->
     <section class="page-section" aria-labelledby="ensure-title">
       <div class="section-head">
-        <h2 id="ensure-title">Fetch missing data</h2>
+        <h2 id="ensure-title">{{ 'Fetch missing data' | t }}</h2>
       </div>
       @if (ensureRun(); as run) {
-        <app-job-progress label="Fetch missing data" [handle]="run" [result]="ensureResult" />
+        <app-job-progress
+          [label]="'Fetch missing data' | t"
+          [handle]="run"
+          [result]="ensureResult"
+        />
       }
       <form class="section-body" novalidate (submit)="$event.preventDefault(); ensure()">
         <p class="muted intro">
-          Fetches only the prices our data is missing for the members over the window. The free
-          EODHD plan keeps one year of daily prices, so the start may move.
+          {{
+            'Fetches only the prices our data is missing for the members over the window. The free EODHD plan keeps one year of daily prices, so the start may move.'
+              | t
+          }}
         </p>
         <div class="ensure-grid">
           <div class="field">
-            <label for="e-start">From</label>
+            <label for="e-start">{{ 'From' | t }}</label>
             <input
               id="e-start"
               class="input"
@@ -302,7 +354,7 @@
             />
           </div>
           <div class="field">
-            <label for="e-end">To</label>
+            <label for="e-end">{{ 'To' | t }}</label>
             <input
               id="e-end"
               class="input"
@@ -313,7 +365,7 @@
             />
           </div>
           <div class="field">
-            <label for="e-interval">Interval</label>
+            <label for="e-interval">{{ 'Interval' | t }}</label>
             <select
               id="e-interval"
               class="input"
@@ -327,7 +379,7 @@
           </div>
           @if (isAdmin()) {
             <div class="field">
-              <label for="e-source">Source</label>
+              <label for="e-source">{{ 'Source' | t }}</label>
               <select
                 id="e-source"
                 class="input"
@@ -335,7 +387,9 @@
                 (change)="source.set($any($event.target).value)"
               >
                 @for (s of sources; track s.value) {
-                  <option [value]="s.value" [selected]="s.value === source()">{{ s.label }}</option>
+                  <option [value]="s.value" [selected]="s.value === source()">
+                    {{ s.label | t }}
+                  </option>
                 }
               </select>
             </div>
@@ -351,44 +405,51 @@
             [disabled]="ensuring() || !u || !canRefresh()"
             [attr.aria-busy]="ensuring()"
           >
-            {{ ensuring() ? 'Fetching…' : 'Fetch missing data' }}
+            {{ ensuring() ? ('Fetching…' | t) : ('Fetch missing data' | t) }}
           </button>
           <app-permission-note permission="lab.run" />
         </div>
         @if (ensureResult.value(); as r) {
-          <dl class="facts compact result" aria-label="Fetch missing data result">
+          <dl class="facts compact result" [attr.aria-label]="'Fetch missing data result' | t">
             <div>
-              <dt>Requested</dt>
+              <dt>{{ 'Requested' | t }}</dt>
               <dd class="num">{{ r.tickers_requested ?? 0 | num: { digits: 0 } }}</dd>
             </div>
             <div>
-              <dt>Fetched</dt>
+              <dt>{{ 'Fetched' | t }}</dt>
               <dd class="num">{{ r.tickers_fetched ?? 0 | num: { digits: 0 } }}</dd>
             </div>
             <div>
-              <dt>Up to date</dt>
+              <dt>{{ 'Up to date' | t }}</dt>
               <dd class="num">{{ r.tickers_up_to_date ?? 0 | num: { digits: 0 } }}</dd>
             </div>
             <div>
-              <dt>Failed</dt>
+              <dt>{{ 'Failed' | t }}</dt>
               <dd class="num" [class.loss]="!!r.tickers_failed">
                 {{ r.tickers_failed ?? 0 | num: { digits: 0 } }}
               </dd>
             </div>
             <div>
-              <dt>Window</dt>
-              <dd class="num-text">{{ day(r.clipped_start ?? r.start) }} to {{ day(r.end) }}</dd>
+              <dt>{{ 'Window' | t }}</dt>
+              <dd class="num-text">
+                {{
+                  '{start} to {end}'
+                    | t: { start: day(r.clipped_start ?? r.start), end: day(r.end) }
+                }}
+              </dd>
             </div>
           </dl>
           @if (r.warnings?.length) {
-            <ul class="warnings" aria-label="Fetch missing data warnings">
+            <ul class="warnings" [attr.aria-label]="'Fetch missing data warnings' | t">
               @for (w of r.warnings; track $index) {
                 <li>{{ w }}</li>
               }
             </ul>
           }
           @if (r.failed?.length) {
-            <p class="muted failed">Failed: {{ r.failed!.join(', ') }}</p>
+            <p class="muted failed">
+              {{ 'Failed: {tickers}' | t: { tickers: r.failed!.join(', ') } }}
+            </p>
           }
         }
       </form>
@@ -398,8 +459,8 @@
       <details class="page-section advanced" aria-labelledby="spec-title">
         <summary class="section-head">
           <span class="disclosure-chev" aria-hidden="true"></span>
-          <h2 id="spec-title">Definition</h2>
-          <span class="muted">Advanced</span>
+          <h2 id="spec-title">{{ 'Definition' | t }}</h2>
+          <span class="muted">{{ 'Advanced' | t }}</span>
         </summary>
         <pre class="section-body spec">{{ specJson() }}</pre>
       </details>

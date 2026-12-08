@@ -19,11 +19,13 @@ import { keepLatest } from '../../../shared/ui/data-table/keep-latest';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { DataPlanNote } from '../../../shared/ui/data-plan-note';
+import { msg } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LabNav } from '../lab-nav';
 import {
   FORMULA_ROUTE,
   RESEARCH_SETS,
-  directionText,
+  directionWord,
   factorName,
   familyName,
   historyText,
@@ -33,28 +35,39 @@ import {
 type Kind = 'expression' | 'fundamental';
 
 const COLUMNS: readonly TableColumn<FactorView>[] = [
-  // The human name leads, the id sits muted under it (F59).
-  { key: 'id', label: 'Factor', mobile: 'title', value: (f) => factorName(f), help: false },
+  // The human name leads; the id waits in the row detail (F59).
+  { key: 'id', label: msg('Factor'), mobile: 'title', value: (f) => factorName(f), help: false },
   {
     key: 'family',
-    label: 'Family',
+    label: msg('Family'),
     value: (f) => familyName(f.family),
     mobile: 'inline',
     help: false,
   },
   {
     key: 'direction',
-    label: 'Better when',
-    value: (f) => directionText(f.direction).replace(' is better', ''),
+    label: msg('Better when'),
+    value: (f) => directionWord(f.direction),
     mobile: 'hide',
     help: false,
   },
   {
     key: 'lookback_bars',
-    label: 'Needs',
-    value: (f) => historyText(f.lookback_bars),
+    label: msg('Needs'),
+    // Sorts by the bars it needs; reads as history in plain words.
+    value: (f) => f.lookback_bars,
+    display: (f) => historyText(f.lookback_bars),
+    align: 'start',
     mobile: 'hide',
     help: false,
+  },
+  // The raw id, for formulas and the CLI: only in the row detail (F59).
+  {
+    key: 'factor_id',
+    label: msg('ID'),
+    value: (f) => f.id,
+    priority: 3,
+    group: msg('For formulas'),
   },
 ];
 
@@ -79,6 +92,7 @@ function mediaSignal(query: string): Signal<boolean> {
   selector: 'app-factors-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     DataPlanNote,
     RouterLink,
     PageHeader,
@@ -91,10 +105,14 @@ function mediaSignal(query: string): Signal<boolean> {
   ],
   template: `
     <app-page-header
-      title="Lab"
-      description="Factors rank names by a number per day. Test one before any strategy trades it."
+      [title]="'Lab' | t"
+      [description]="
+        'Factors rank names by a number per day. Test one before any strategy trades it.' | t
+      "
     >
-      <a actions class="btn" [routerLink]="['/lab/factors', formulaRoute]">Write a formula</a>
+      <a actions class="btn" [routerLink]="['/lab/factors', formulaRoute]">{{
+        'Write a formula' | t
+      }}</a>
     </app-page-header>
     <app-lab-nav />
     <app-data-plan-note kind="fundamentals" />
@@ -102,23 +120,25 @@ function mediaSignal(query: string): Signal<boolean> {
     <section class="panel" aria-labelledby="factors-title">
       <div class="panel-head">
         <h2 id="factors-title">
-          Factor library
+          {{ 'Factor library' | t }}
           @if (lastCatalog()) {
             <span class="count"
               >{{
                 shown().length === visibleCount()
                   ? visibleCount()
-                  : shown().length + ' of ' + visibleCount()
+                  : ('{n} of {total}' | t: { n: shown().length, total: visibleCount() })
               }}
-              <span class="visually-hidden">factors</span></span
+              <span class="visually-hidden">{{ 'factors' | t }}</span></span
             >
           }
         </h2>
       </div>
       <div class="panel-body">
         <p class="lead">
-          A factor is a number per name per day that should rank the returns that follow. Each one
-          says whether higher or lower is better and how much history it needs first.
+          {{
+            'A factor is a number per name per day that should rank the returns that follow. Each one says whether higher or lower is better and how much history it needs first.'
+              | t
+          }}
         </p>
         <button
           type="button"
@@ -127,7 +147,7 @@ function mediaSignal(query: string): Signal<boolean> {
           [attr.aria-expanded]="filtersOpen()"
           (click)="filtersOpen.set(!filtersOpen())"
         >
-          {{ filtersOpen() ? 'Hide filters' : 'Filters' }}
+          {{ filtersOpen() ? ('Hide filters' | t) : ('Filters' | t) }}
           @if (filterCount()) {
             <span class="num">({{ filterCount() }})</span>
           }
@@ -137,29 +157,29 @@ function mediaSignal(query: string): Signal<boolean> {
           id="factor-more-filters"
           [class.open]="filtersOpen()"
           role="search"
-          aria-label="Filter the factor library"
+          [attr.aria-label]="'Filter the factor library' | t"
           (submit)="$event.preventDefault()"
         >
           <div class="field search-field">
-            <label for="factor-search">Search</label>
+            <label for="factor-search">{{ 'Search' | t }}</label>
             <input
               id="factor-search"
               class="input"
               type="search"
               autocomplete="off"
-              placeholder="Momentum, volatility, Piotroski"
+              [placeholder]="'Momentum, volatility, Piotroski' | t"
               [value]="query()"
               (input)="query.set($any($event.target).value)"
             />
           </div>
           <div class="field">
-            <label for="factor-set">Set</label>
+            <label for="factor-set">{{ 'Set' | t }}</label>
             <select
               id="factor-set"
               class="input"
               (change)="setFilter('set', $any($event.target).value)"
             >
-              <option value="" [selected]="!set()">All sets</option>
+              <option value="" [selected]="!set()">{{ 'All sets' | t }}</option>
               @for (s of sets(); track s.name) {
                 <option [value]="s.name" [selected]="s.name === set()">
                   {{ s.name }} ({{ s.count }})
@@ -168,31 +188,31 @@ function mediaSignal(query: string): Signal<boolean> {
             </select>
           </div>
           <div class="field">
-            <label for="factor-family">Family</label>
+            <label for="factor-family">{{ 'Family' | t }}</label>
             <select
               id="factor-family"
               class="input"
               (change)="setFilter('family', $any($event.target).value)"
             >
-              <option value="" [selected]="!family()">All families</option>
+              <option value="" [selected]="!family()">{{ 'All families' | t }}</option>
               @for (f of families(); track f) {
                 <option [value]="f" [selected]="f === family()">{{ f }}</option>
               }
             </select>
           </div>
           <div class="field">
-            <label for="factor-kind">Kind</label>
+            <label for="factor-kind">{{ 'Kind' | t }}</label>
             <select
               id="factor-kind"
               class="input"
               (change)="setFilter('kind', $any($event.target).value)"
             >
-              <option value="" [selected]="!kind()">Any kind</option>
+              <option value="" [selected]="!kind()">{{ 'Any kind' | t }}</option>
               <option value="expression" [selected]="kind() === 'expression'">
-                Price and volume formula
+                {{ 'Price and volume formula' | t }}
               </option>
               <option value="fundamental" [selected]="kind() === 'fundamental'">
-                Fundamentals score
+                {{ 'Fundamentals score' | t }}
               </option>
             </select>
           </div>
@@ -202,38 +222,42 @@ function mediaSignal(query: string): Signal<boolean> {
               [checked]="showResearch()"
               (change)="showResearch.set($any($event.target).checked)"
             />
-            Show research sets
+            {{ 'Show research sets' | t }}
           </label>
         </form>
 
         @if (catalog.error(); as err) {
           <app-error-state
-            title="Could not load the factor library"
+            [title]="'Could not load the factor library' | t"
             [error]="err"
             (retry)="catalog.reload()"
           />
         } @else if (!lastCatalog()) {
-          <app-loading-state label="Loading the factor library" [rows]="8" />
+          <app-loading-state [label]="'Loading the factor library' | t" [rows]="8" />
         } @else if (shown().length === 0) {
           <app-empty-state
-            title="No factor matches"
-            message="Clear the search or pick another set, family or kind. You can also write a formula of your own."
+            [title]="'No factor matches' | t"
+            [message]="
+              'Clear the search or pick another set, family or kind. You can also write a formula of your own.'
+                | t
+            "
           />
         } @else {
           <app-data-table
-            caption="Factors in the library"
+            [caption]="'Factors in the library' | t"
             [rows]="shown()"
             [columns]="columns()"
             [rowKey]="key"
             [pageSize]="50"
             [busy]="catalog.isLoading()"
+            density="compact"
+            [filter]="'off'"
           >
             <ng-template appCell="id" [appCellOf]="shown()" let-f>
               <span class="name-cell">
                 <a class="table-link cell-link" [routerLink]="['/lab/factors', f.id]">{{
                   name(f)
                 }}</a>
-                <span class="factor-id mono">{{ f.id }}</span>
               </span>
             </ng-template>
           </app-data-table>

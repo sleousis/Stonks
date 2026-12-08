@@ -11,6 +11,7 @@ import { countUp } from './count-up';
 import { FlapFigure } from './flap-figure';
 import { HelpTip } from './help-tip';
 import { ValueText, isMissingText } from './value-text';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export type StatTone = 'gain' | 'loss' | '';
 
@@ -42,7 +43,7 @@ export type StatTone = 'gain' | 'loss' | '';
 @Component({
   selector: 'app-stat-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlapFigure, HelpTip, ValueText],
+  imports: [TranslatePipe, FlapFigure, HelpTip, ValueText],
   host: {
     class: 'stat-tile',
     '[class.featured]': 'featured()',
@@ -52,14 +53,14 @@ export type StatTone = 'gain' | 'loss' | '';
   },
   template: `
     <p class="label">
-      {{ label() }}
+      {{ label() | t }}
       @if (helpTerm(); as term) {
         <app-help-tip [term]="term" />
       }
     </p>
     @if (loading()) {
       <p class="value skeleton" aria-hidden="true">&nbsp;</p>
-      <span class="visually-hidden">Loading {{ label() }}</span>
+      <span class="visually-hidden">{{ 'Loading {name}' | t: { name: label() | t } }}</span>
     } @else {
       <div class="figure-line">
         @if (board()) {
@@ -80,7 +81,7 @@ export type StatTone = 'gain' | 'loss' | '';
           </p>
         }
         @if (detail()) {
-          <p class="detail" [class]="detailTone()">{{ detail() }}</p>
+          <p class="detail" [class]="detailTone()">{{ detail() | t }}</p>
         }
       </div>
     }

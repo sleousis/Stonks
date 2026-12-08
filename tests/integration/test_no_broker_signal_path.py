@@ -309,6 +309,8 @@ def _strategies(client: TestClient, owner: dict) -> tuple[str, str]:
             "budget": 1,
             "survival_tests": ["oos"],
             "register_strategy": True,
+            "hypothesis": "Winners keep winning for months",  # REQ-LAB-RUN-12
+            "premortem": "Chop",
         },
     )
     code_id = lab["result"]["registered_strategy_id"]
@@ -735,6 +737,8 @@ def test_the_cli_walks_the_same_path(cli_home, spy, telegram):
         "1",
         "--hypothesis",
         "Holding a steadily rising stock earns its drift; the canned RISE.US path rises.",
+        "--premortem",
+        "A falling path loses the drift",
         "--json-out",
         str(lab_json),
     )

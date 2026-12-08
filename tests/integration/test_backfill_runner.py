@@ -561,3 +561,53 @@ def test_an_interrupt_still_stores_the_calls_spent(lake, state, vendor, clock):
     with pytest.raises(KeyboardInterrupt):
         _run(lake, state, vendor, clock, phases=["daily"], until_budget=True)
     assert bstate.calls_on(clock.now.date()).calls == vendor.calls
+
+
+def test_a_stop_during_a_long_topup_write_stops_between_chunks_and_resumes(
+    lake, state, vendor, clock
+):
+    """A bulk day of a big exchange is tens of thousands of tickers, hours of
+    per ticker writes (EUFUND, 2026-12-08). The write goes in chunks: each
+    chunk beats the heartbeat, and a stop request ends the unit after the
+    chunk in hand with a cursor, so the run never sits silent for hours.
+    The next run resumes after the cursor."""
+    _run(lake, state, vendor, clock, phases=["symbols", "daily"], until_budget=True)
+    clock.now = datetime(2026, 10, 15, 9, 0, tzinfo=UTC)  # Thursday
+    beats: list[str] = []
+    settings = BackfillSettings(requests_per_minute=1000, write_chunk_tickers=1)
+    report, bstate, _ = _run(
+        lake,
+        state,
+        vendor,
+        clock,
+        settings=settings,
+        phases=["daily_topup"],
+        until_budget=True,
+        heartbeat=beats.append,
+        should_stop=lambda: any("tickers" in b for b in beats),
+    )
+    assert report.stopped == "stopped"
+    stored = [b for b in beats if "tickers" in b]
+    assert stored and "1 of 2 tickers" in stored[0]
+    # a stop request is seen between chunks: the unit keeps a cursor
+    rows = state.sql(
+        "SELECT unit_key, status, cursor FROM backfill_units "
+        "WHERE phase = 'daily_topup' AND cursor IS NOT NULL AND cursor <> ''"
+    )
+    assert rows, "the unit stopped mid-write keeps where it got to"
+    assert all(r["status"] == "pending" for r in rows)
+    assert bstate.summary()["daily_topup"].done < 6
+    assert bstate.in_flight("daily_topup") == []
+
+    report, bstate, _ = _run(
+        lake, state, vendor, clock, settings=settings, phases=["daily_topup"], until_budget=True
+    )
+    assert report.stopped == "finished"
+    assert bstate.summary()["daily_topup"].done == 6
+    for ticker in ("AAA.US", "BBB.US"):
+        days = _count(
+            lake,
+            "SELECT COUNT(*) FROM bars WHERE ticker = ? AND timestamp >= '2026-10-12'",
+            [ticker],
+        )
+        assert days == 3

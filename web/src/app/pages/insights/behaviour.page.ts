@@ -10,11 +10,13 @@ import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const STANCE_LABELS: Record<string, string> = {
-  with: 'With the strategies',
-  against: 'Against the strategies',
-  no_view: 'No strategy view',
+  with: msg('With the strategies'),
+  against: msg('Against the strategies'),
+  no_view: msg('No strategy view'),
 };
 
 /** Plain findings from a behaviour report, most telling first. */
@@ -23,26 +25,36 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
   const money = (v: number | null | undefined) => formatMoney(v, { currency });
   const d = r.disposition;
   if (d.present && d.ratio) {
-    out.push(`You hold losers ${formatNumber(d.ratio, { digits: 1 })} times longer than winners.`);
+    out.push(
+      t('You hold losers {n} times longer than winners.', {
+        n: formatNumber(d.ratio, { digits: 1 }),
+      }),
+    );
   }
   if (r.revenge.trades > 0) {
     out.push(
-      `${formatNumber(r.revenge.trades)} trades came within a day of a losing exit and made ` +
-        `${money(r.revenge.pnl)} together.`,
+      t('{n} trades came within a day of a losing exit and made {pnl} together.', {
+        n: formatNumber(r.revenge.trades),
+        pnl: money(r.revenge.pnl),
+      }),
     );
   }
   if (r.overtrading.busy_days > 0) {
     out.push(
-      `${formatNumber(r.overtrading.busy_days)} busy days (5 or more entries) made ` +
-        `${money(r.overtrading.busy_day_pnl)}.`,
+      t('{n} busy days (5 or more entries) made {pnl}.', {
+        n: formatNumber(r.overtrading.busy_days),
+        pnl: money(r.overtrading.busy_day_pnl),
+      }),
     );
   }
   const cost = r.against_strategies_cost;
   const against = r.versus_strategies.find((b) => b.label === 'against');
   if (cost !== null && cost !== undefined && against && against.trades > 0) {
     out.push(
-      `${formatNumber(against.trades)} trades went against the active strategies and made ` +
-        `${money(cost)}.`,
+      t('{n} trades went against the active strategies and made {pnl}.', {
+        n: formatNumber(against.trades),
+        pnl: money(cost),
+      }),
     );
   }
   return out;
@@ -58,6 +70,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
   selector: 'app-behaviour-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     NgTemplateOutlet,
     RouterLink,
     PageHeader,
@@ -68,51 +81,54 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
     EmptyState,
   ],
   template: `
-    <app-page-header title="Behaviour" [description]="standfirst()" />
+    <app-page-header [title]="'Behaviour' | t" [description]="standfirst()" />
     <app-insights-nav />
 
     @if (book() === 'none') {
-      <app-no-book message="Your trading habits show here once you have a portfolio." />
+      <app-no-book [message]="'Your trading habits show here once you have a portfolio.' | t" />
     } @else if (report.error(); as err) {
       <app-error-state
-        title="Could not load the behaviour report"
+        [title]="'Could not load the behaviour report' | t"
         [error]="err"
         (retry)="report.reload()"
       />
     } @else if (!report.hasValue()) {
-      <app-loading-state label="Loading the behaviour report" [rows]="4" />
+      <app-loading-state [label]="'Loading the behaviour report' | t" [rows]="4" />
     } @else if (report.value().trades === 0) {
       <app-empty-state
-        title="No closed trades yet"
-        message="Once you buy and sell by hand, or a broker sync brings trades in, your habits show here."
+        [title]="'No closed trades yet' | t"
+        [message]="
+          'Once you buy and sell by hand, or a broker sync brings trades in, your habits show here.'
+            | t
+        "
       >
-        <a class="btn" routerLink="/orders/new">Place an order</a>
+        <a class="btn" routerLink="/orders/new">{{ 'Place an order' | t }}</a>
       </app-empty-state>
     } @else {
       @let r = report.value();
       <section aria-labelledby="bh-summary">
-        <h2 id="bh-summary" class="visually-hidden">Summary</h2>
+        <h2 id="bh-summary" class="visually-hidden">{{ 'Summary' | t }}</h2>
         <dl class="summary-strip stats strip">
           <div>
-            <dt>Closed trades</dt>
+            <dt>{{ 'Closed trades' | t }}</dt>
             <dd class="num">{{ num(r.trades) }}</dd>
           </div>
           <div>
-            <dt>Win rate</dt>
+            <dt>{{ 'Win rate' | t }}</dt>
             <dd class="num">{{ pct(r.win_rate) }}</dd>
           </div>
           <div>
-            <dt>Profit and loss</dt>
+            <dt>{{ 'Profit and loss' | t }}</dt>
             <dd class="num" [class]="tone(r.total_pnl)">{{ money(r.total_pnl) }}</dd>
           </div>
           <div>
-            <dt>Average win / loss</dt>
+            <dt>{{ 'Average win / loss' | t }}</dt>
             <dd class="num">{{ money(r.avg_win) }} / {{ money(r.avg_loss) }}</dd>
           </div>
         </dl>
         @if (notes().length) {
           <div class="callout findings-box">
-            <p class="callout-title">What stands out</p>
+            <p class="callout-title">{{ 'What stands out' | t }}</p>
             <ul class="findings">
               @for (n of notes(); track n) {
                 <li>{{ n }}</li>
@@ -125,71 +141,85 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
       <div class="cols body">
         <div class="section-stack">
           <section class="page-section section-flush" aria-labelledby="bh-holding">
-            <header class="section-head"><h2 id="bh-holding">By holding time</h2></header>
+            <header class="section-head">
+              <h2 id="bh-holding">{{ 'By holding time' | t }}</h2>
+            </header>
             <ng-container
-              *ngTemplateOutlet="table; context: { rows: r.by_holding, caption: 'By holding time' }"
+              *ngTemplateOutlet="
+                table;
+                context: { rows: r.by_holding, caption: ('By holding time' | t) }
+              "
             />
           </section>
 
           <section class="page-section section-flush" aria-labelledby="bh-weekday">
-            <header class="section-head"><h2 id="bh-weekday">By weekday of entry</h2></header>
+            <header class="section-head">
+              <h2 id="bh-weekday">{{ 'By weekday of entry' | t }}</h2>
+            </header>
             <ng-container
-              *ngTemplateOutlet="table; context: { rows: weekdays(), caption: 'By weekday' }"
+              *ngTemplateOutlet="table; context: { rows: weekdays(), caption: ('By weekday' | t) }"
             />
           </section>
 
           <section class="page-section section-flush" aria-labelledby="bh-strategies">
-            <header class="section-head"><h2 id="bh-strategies">Against the strategies</h2></header>
+            <header class="section-head">
+              <h2 id="bh-strategies">{{ 'Against the strategies' | t }}</h2>
+            </header>
             <p class="table-note muted">
-              Each entry next to the active strategies' signals in the week before it.
+              {{ stanceNote | t }}
             </p>
             <ng-container
-              *ngTemplateOutlet="table; context: { rows: stances(), caption: 'Versus strategies' }"
+              *ngTemplateOutlet="
+                table;
+                context: { rows: stances(), caption: ('Versus strategies' | t) }
+              "
             />
           </section>
         </div>
 
         <section class="page-section" aria-labelledby="bh-habits">
-          <header class="section-head"><h2 id="bh-habits">Habits</h2></header>
+          <header class="section-head">
+            <h2 id="bh-habits">{{ 'Habits' | t }}</h2>
+          </header>
           <dl class="stats habits">
             <div>
-              <dt>Days held, winners</dt>
+              <dt>{{ 'Days held, winners' | t }}</dt>
               <dd class="num">{{ days(r.disposition.avg_days_winners) }}</dd>
             </div>
             <div>
-              <dt>Days held, losers</dt>
+              <dt>{{ 'Days held, losers' | t }}</dt>
               <dd class="num">{{ days(r.disposition.avg_days_losers) }}</dd>
             </div>
             <div>
-              <dt>Entries a trading day</dt>
+              <dt>{{ 'Entries a trading day' | t }}</dt>
               <dd class="num">{{ days(r.overtrading.entries_per_active_day) }}</dd>
             </div>
             <div>
-              <dt>Most in a day</dt>
+              <dt>{{ 'Most in a day' | t }}</dt>
               <dd class="num">{{ num(r.overtrading.max_entries_in_a_day) }}</dd>
             </div>
             <div>
-              <dt>Busy days</dt>
+              <dt>{{ 'Busy days' | t }}</dt>
               <dd class="num">{{ num(r.overtrading.busy_days) }}</dd>
             </div>
             <div>
-              <dt>P&amp;L on busy days</dt>
+              <dt>{{ 'P&L on busy days' | t }}</dt>
               <dd class="num" [class]="tone(r.overtrading.busy_day_pnl)">
                 {{ money(r.overtrading.busy_day_pnl) }}
               </dd>
             </div>
             <div>
-              <dt>P&amp;L on other days</dt>
+              <dt>{{ 'P&L on other days' | t }}</dt>
               <dd class="num" [class]="tone(r.overtrading.other_day_pnl)">
                 {{ money(r.overtrading.other_day_pnl) }}
               </dd>
             </div>
             <div>
-              <dt>Revenge trades</dt>
+              <dt>{{ 'Revenge trades' | t }}</dt>
               <dd class="num">{{ num(r.revenge.trades) }}</dd>
             </div>
             <div>
-              <dt>P&amp;L from revenge trades</dt>
+              <dt>{{ 'P&L from revenge trades' | t }}</dt>
               <dd class="num" [class]="tone(r.revenge.pnl)">{{ money(r.revenge.pnl) }}</dd>
             </div>
           </dl>
@@ -206,19 +236,23 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
         </caption>
         <thead>
           <tr>
-            <th scope="col"><span class="visually-hidden">Group</span></th>
-            <th scope="col" class="end">Trades</th>
-            <th scope="col" class="end">Win rate</th>
-            <th scope="col" class="end">P&amp;L</th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'Group' | t }}</span>
+            </th>
+            <th scope="col" class="end">{{ 'Trades' | t }}</th>
+            <th scope="col" class="end">{{ 'Win rate' | t }}</th>
+            <th scope="col" class="end">{{ 'P&L' | t }}</th>
           </tr>
         </thead>
         <tbody>
           @for (b of rows; track b.label) {
             <tr>
               <th scope="row">{{ b.label }}</th>
-              <td data-label="Trades" class="num">{{ num(b.trades) }}</td>
-              <td data-label="Win rate" class="num">{{ pct(b.win_rate) }}</td>
-              <td data-label="P&L" class="num" [class]="tone(b.pnl)">{{ money(b.pnl) }}</td>
+              <td [attr.data-label]="'Trades' | t" class="num">{{ num(b.trades) }}</td>
+              <td [attr.data-label]="'Win rate' | t" class="num">{{ pct(b.win_rate) }}</td>
+              <td [attr.data-label]="'P&L' | t" class="num" [class]="tone(b.pnl)">
+                {{ money(b.pnl) }}
+              </td>
             </tr>
           }
         </tbody>
@@ -372,25 +406,35 @@ export class BehaviourPage {
   );
   protected readonly stances = computed<BehaviourBucketView[]>(() =>
     this.report.hasValue()
-      ? this.report
-          .value()
-          .versus_strategies.map((b) => ({ ...b, label: STANCE_LABELS[b.label] ?? b.label }))
+      ? this.report.value().versus_strategies.map((b) => ({
+          ...b,
+          label: STANCE_LABELS[b.label] ? t(STANCE_LABELS[b.label]) : b.label,
+        }))
       : [],
   );
 
   /** "24 closed trades, 58% of them winners." The default while it loads. */
   protected readonly standfirst = computed(() => {
     if (!this.report.hasValue() || !this.report.value().trades) {
-      return 'How you trade by hand: your manual orders and synced broker trades.';
+      return t('How you trade by hand: your manual orders and synced broker trades.');
     }
     const r = this.report.value();
-    const trades = `${this.num(r.trades)} closed ${r.trades === 1 ? 'trade' : 'trades'}`;
-    return r.win_rate == null
-      ? `${trades} by hand or from your broker.`
-      : `${trades}, ${this.pct(r.win_rate)} of them winners.`;
+    const n = this.num(r.trades);
+    if (r.win_rate == null) {
+      return r.trades === 1
+        ? t('{n} closed trade by hand or from your broker.', { n })
+        : t('{n} closed trades by hand or from your broker.', { n });
+    }
+    const share = this.pct(r.win_rate);
+    return r.trades === 1
+      ? t('{n} closed trade, {share} of them winners.', { n, share })
+      : t('{n} closed trades, {share} of them winners.', { n, share });
   });
 
   protected readonly tone = toneClass;
+  protected readonly stanceNote = msg(
+    "Each entry next to the active strategies' signals in the week before it.",
+  );
   protected num(v: number): string {
     return formatNumber(v);
   }

@@ -221,6 +221,11 @@ benchmark = "{BENCHMARK}"
 [lab.parallel]
 max_workers = 1
 
+# The journeys run the lab on the last weeks of synthetic bars, which the
+# lockbox (REQ-LAB-DATA-12) would keep back. Its own tests turn it on.
+[lab.lockbox]
+months = 0
+
 [brokers]
 kind = "simulated"
 
@@ -244,6 +249,9 @@ catch_up = "none"
 base_url = "http://127.0.0.1:9/v1"
 provider = "openai"
 model = "e2e-keyword"
+
+[assistant.slot]
+mode = "off"                      # nothing to load: the fake answers at once
 """.lstrip()
 
 
@@ -395,6 +403,10 @@ def build_stack(
         # password or code on purpose. The per-IP limit of 5 would lock out
         # later journeys on the same stack; the limit itself has unit tests.
         "STONKS_AUTH_MAX_FAILURES": "100",
+        # One signed-in context walks every page in a burst (the axe sweep),
+        # well past 600 requests a minute; the ceiling itself has its own
+        # tests (tests/integration/app/test_api_hardening.py).
+        "STONKS_API_RATE_CEILING_PER_MINUTE": "0",
         # Account emails count as available and stay queued for the sign-up
         # journeys to read (tests/e2e/serve.py); no SMTP server is asked.
         "STONKS_E2E_MAIL": "1",

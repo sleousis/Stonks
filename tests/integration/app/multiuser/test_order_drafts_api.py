@@ -60,6 +60,7 @@ def test_a_draft_is_priced_and_approved_only_with_a_fresh_second_factor(
     assert draft["status"] == "pending" and draft["source"] == "mcp"
     assert draft["reference_price"] == pytest.approx(199.5, abs=1.0)
     assert draft["notional"] == pytest.approx(5 * draft["reference_price"])
+    assert draft["estimated_costs"]["total"] >= 0  # REQ-UX-MONEY-8
     again = client.post("/api/orders/drafts", json=_body(pid), headers=alice["headers"])
     assert again.json()["id"] == draft["id"]
     # a token never approves

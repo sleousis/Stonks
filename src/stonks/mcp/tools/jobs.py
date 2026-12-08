@@ -458,7 +458,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB_OPEN_WORLD)
     async def run_ingest(
-        kind: Literal["prices", "intraday", "fundamentals", "metadata", "borrow"],
+        kind: Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options"],
         source: Annotated[
             Literal["eodhd", "yahoo", "defillama"] | None,
             Field(description="data source; the default one when left out (see list_sources)"),
@@ -476,7 +476,7 @@ def register(t: ToolContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """Queue a market-data ingest into the lake from the configured vendor,
-        or from ``source``. ``borrow`` pulls daily stock borrow rates. Returns
+        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns
         the job; use wait_for_job for the outcome."""
         body = drop_none(
             {

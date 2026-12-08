@@ -10,6 +10,8 @@ import { RouterLink } from '@angular/router';
 
 import type { StatementFlagView } from '../../api/models';
 import { OperationsService } from '../../api/operations.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -44,9 +46,10 @@ type SeverityFilter = '' | StatementFlagView['severity'];
     UpdatedAgo,
     TickerInput,
     DataTabs,
+    TranslatePipe,
   ],
   template: `
-    <app-page-header title="Data quality" [description]="standfirst()">
+    <app-page-header [title]="'Data quality' | t" [description]="standfirst()">
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
     <app-data-tabs />
@@ -54,7 +57,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
     <section class="page-section" aria-labelledby="flags-title">
       <div class="section-head">
         <h2 id="flags-title">
-          Statement flags
+          {{ 'Statement flags' | t }}
           @if (shown(); as p) {
             <span class="count num">{{ p.total }}</span>
           }
@@ -62,9 +65,9 @@ type SeverityFilter = '' | StatementFlagView['severity'];
       </div>
       <!-- Filters only once there is something to filter; each applies at once (F89). -->
       @if (filtered() || (shown()?.total ?? 0) > 0) {
-        <div class="filters" role="group" aria-label="Filter the flags">
+        <div class="filters" role="group" [attr.aria-label]="'Filter the flags' | t">
           <app-ticker-input
-            label="Ticker"
+            [label]="'Ticker' | t"
             idPrefix="flag-ticker"
             [single]="true"
             [allowSave]="false"
@@ -72,21 +75,23 @@ type SeverityFilter = '' | StatementFlagView['severity'];
             (tickersChange)="apply($event[0] ?? '')"
           />
           <div class="field">
-            <label for="flag-severity">Severity</label>
+            <label for="flag-severity">{{ 'Severity' | t }}</label>
             <select
               id="flag-severity"
               class="input"
               [value]="severity()"
               (change)="setSeverity($any($event.target).value)"
             >
-              <option value="">All</option>
-              <option value="error">Errors</option>
-              <option value="warning">Warnings</option>
+              <option value="">{{ 'All' | t }}</option>
+              <option value="error">{{ 'Errors' | t }}</option>
+              <option value="warning">{{ 'Warnings' | t }}</option>
             </select>
           </div>
           @if (filtered()) {
             <div class="actions">
-              <button type="button" class="btn btn-ghost" (click)="reset()">Show all</button>
+              <button type="button" class="btn btn-ghost" (click)="reset()">
+                {{ 'Show all' | t }}
+              </button>
             </div>
           }
         </div>
@@ -94,24 +99,34 @@ type SeverityFilter = '' | StatementFlagView['severity'];
 
       @let page = shown();
       @if (flags.error(); as err) {
-        <app-error-state title="Could not load flags" [error]="err" (retry)="flags.reload()" />
+        <app-error-state
+          [title]="'Could not load flags' | t"
+          [error]="err"
+          (retry)="flags.reload()"
+        />
       } @else if (!page) {
-        <app-loading-state label="Loading statement flags" [rows]="5" />
+        <app-loading-state [label]="'Loading statement flags' | t" [rows]="5" />
       } @else if (page.items.length === 0) {
         @if (filtered()) {
-          <app-empty-state title="No flags match" message="Try another ticker or severity." />
+          <app-empty-state
+            [title]="'No flags match' | t"
+            [message]="'Try another ticker or severity.' | t"
+          />
         } @else {
           <app-empty-state
             tone="good"
-            title="No statement flags"
-            message="Company reports are checked each time their figures are updated. Periods whose figures do not add up show here. To check a ticker, update its company reports on the Data page. That needs a data plan with company reports."
+            [title]="'No statement flags' | t"
+            [message]="
+              'Company reports are checked each time their figures are updated. Periods whose figures do not add up show here. To check a ticker, update its company reports on the Data page. That needs a data plan with company reports.'
+                | t
+            "
           >
-            <a class="btn" routerLink="/data">Open data</a>
+            <a class="btn" routerLink="/data">{{ 'Open data' | t }}</a>
           </app-empty-state>
         }
       } @else {
         <app-data-table
-          caption="Flagged statement periods"
+          [caption]="'Flagged statement periods' | t"
           [rows]="page.items"
           [columns]="columns"
           [rowKey]="flagKey"
@@ -132,7 +147,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
           <ng-template appCell="severity" [appCellOf]="page.items" let-f>
             <app-status-pill
               [status]="f.severity"
-              [label]="f.severity === 'error' ? 'Error' : 'Warning'"
+              [label]="f.severity === 'error' ? ('Error' | t) : ('Warning' | t)"
             />
           </ng-template>
         </app-data-table>
@@ -198,28 +213,47 @@ export class DataQualityPage {
   /** One sentence from the list: how many periods failed a check. */
   protected readonly standfirst = computed(() => {
     const page = this.shown();
-    const words = 'Lab runs warn when their tickers have errors here.';
-    if (!page) return `Company reports whose figures do not add up. ${words}`;
+    const words = t('Lab runs warn when their tickers have errors here.');
+    if (!page) return `${t('Company reports whose figures do not add up.')} ${words}`;
     if (page.total === 0) {
       return this.filtered()
-        ? 'No company report in this filter has figures that do not add up.'
-        : 'Every company report we hold adds up.';
+        ? t('No company report in this filter has figures that do not add up.')
+        : t('Every company report we hold adds up.');
     }
-    const n = page.total === 1 ? '1 report period has' : `${page.total} report periods have`;
-    return `${n} figures that do not add up${this.filtered() ? ' in this filter' : ''}. ${words}`;
+    const n = page.total;
+    const one = n === 1;
+    const lead = this.filtered()
+      ? one
+        ? t('1 report period has figures that do not add up in this filter.')
+        : t('{n} report periods have figures that do not add up in this filter.', { n })
+      : one
+        ? t('1 report period has figures that do not add up.')
+        : t('{n} report periods have figures that do not add up.', { n });
+    return `${lead} ${words}`;
   });
 
   protected readonly flagKey = (f: StatementFlagView) =>
     `${f.ticker}|${f.period_end}|${f.frequency}|${f.check_id}`;
 
   protected readonly columns: TableColumn<StatementFlagView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'period_end', label: 'Period end', format: 'date' },
-    { key: 'frequency', label: 'Frequency', value: (f) => humanize(f.frequency) },
-    { key: 'check_id', label: 'Check', value: (f) => humanize(f.check_id) },
-    { key: 'severity', label: 'Severity' },
-    { key: 'detail', label: 'Detail', sortable: false },
-    { key: 'flagged_at', label: 'Flagged', format: 'datetime', mobile: 'hide' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'check_id', label: msg('Check'), value: (f) => t(humanize(f.check_id)), priority: 1 },
+    {
+      key: 'severity',
+      label: msg('Severity'),
+      value: (f) => (f.severity === 'error' ? t('Error') : t('Warning')),
+      mobile: 'inline',
+    },
+    { key: 'period_end', label: msg('Period end'), format: 'date', mobile: 'figure' },
+    { key: 'frequency', label: msg('Frequency'), value: (f) => t(humanize(f.frequency)) },
+    { key: 'detail', label: msg('Detail'), priority: 3, group: msg('What does not add up') },
+    {
+      key: 'flagged_at',
+      label: msg('Flagged'),
+      format: 'datetime',
+      priority: 3,
+      group: msg('When'),
+    },
   ];
 
   protected apply(ticker: string): void {

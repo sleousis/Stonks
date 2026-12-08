@@ -56,6 +56,8 @@ def test_underlyings_and_a_chain_with_greeks(client):
     assert chain["as_of"] == "2026-01-30"
     assert chain["expiry"] in chain["expiries"] and 0 < chain["days_to_expiry"] <= 60
     assert chain["synthetic"] is True and chain["models"] == ["american_baw"]
+    # Prices are in the underlying's currency (USD when the lake does not say).
+    assert chain["currency"] == "USD"
     strikes = [r["strike"] for r in chain["rows"]]
     assert strikes == sorted(strikes) and len(strikes) == 21
     atm = min(chain["rows"], key=lambda r: abs(r["strike"] - chain["spot"]))

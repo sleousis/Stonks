@@ -193,7 +193,16 @@ class DegradedService:
         if not cfg.enabled:
             return []
         reading = self._ping.get(self._pinger(cfg), fresh_for=ASSISTANT_PING_EVERY_SECONDS)
-        return [] if reading.value is None else [_offline(reading.value)]
+        out = [] if reading.value is None else [_offline(reading.value)]
+        # the model slot's own problems (CHAT-MODEL-34): memory only
+        slot = getattr(self._assistant, "slot", None)
+        if slot is not None:
+            slot.probe_soon()
+            out.extend(
+                DegradedBlockView(block="assistant_model", subject=code, message=message)
+                for code, message in slot.health()
+            )
+        return out
 
     def assistant_reachable(self) -> bool | None:
         """Whether the assistant model answered its last ping, for the

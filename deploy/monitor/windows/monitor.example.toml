@@ -1,0 +1,52 @@
+# stonks-monitor settings (docs/monitoring.md). install.ps1 copies this to
+# %LOCALAPPDATA%\StonksMonitor\config\monitor.toml the first time and never
+# overwrites it after that. No secrets here: the token comes from
+# STONKS_MONITOR_TOKEN in the environment or in env_file (that one key only).
+
+# Loopback only. Gatus and the app read the board on this port.
+port = 8096
+# Set by install.ps1 to the main checkout's .env.
+# env_file = 'C:\Git\Stonks\.env'
+
+# Disks to watch. Empty: the system disk only.
+disks = ['C:\']
+
+# Native programs to report by name (no .exe).
+watch_processes = ["gatus", "ollama", "tailscaled"]
+
+# "auto": no NVIDIA driver means the GPU is not judged.
+gpu = "auto"
+
+# The AI model server: native Ollama now; after P6 the compose service.
+model_server_process = "ollama"
+# model_server_service = "model-server"
+
+# Turn these on once the stonks WSL distro and monitor-bridge run (P2).
+# vm_expected = true
+# bridge_url = "http://127.0.0.1:8097"
+# (its token, if the bridge has one: STONKS_MONITOR_BRIDGE_TOKEN in .env)
+# expected_services = ["api"]
+
+# The auto deployer's state, so a deploy reads "updating", not "down".
+# deploy_state_path = 'C:\Users\you\AppData\Local\StonksDeploy\state.json'
+
+# Native log files, read only, from their last 64 KB on first open.
+# [[log_files]]
+# name = "app"
+# path = 'C:\Git\Stonks\data\eodhd\app.log'
+# [[log_files]]
+# name = "gatus"
+# path = 'C:\Users\you\AppData\Local\StonksStatus\logs\gatus.log'
+
+# The tailnet fallback page (/page) for when the app is down. Off while
+# empty. Name the tailnet logins that may read it, then publish the monitor
+# with `tailscale serve` (never Funnel). docs/monitoring.md.
+# fallback_logins = ["you@github"]
+
+# Every level has a trigger, a clear level and a hold time. Calibrate RAM
+# on a week of history first: this PC often sits near 2 GB free. Low RAM
+# is a warning to admins; a down level here would also page through the
+# status page (docs/monitoring.md "Alerts").
+# [thresholds.ram_available_gb]
+# direction = "below"
+# degraded = { trigger = 1.0, clear = 1.5, hold_seconds = 600 }

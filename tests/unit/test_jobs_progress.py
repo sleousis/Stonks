@@ -89,7 +89,11 @@ def test_writer_writes_at_most_twice_a_second(store):
     job = store.get(job_id)
     assert job.progress_tree is not None
     assert job.steps[0].key == "tuning"
-    assert job.message is not None and job.message.startswith("Tuning: trial")
+    assert (
+        job.message is not None
+        and job.message.startswith("Tuning: ")
+        and "of 100 trials" in job.message
+    )
 
 
 def test_writer_skips_unchanged_jobs_until_the_heartbeat(store):

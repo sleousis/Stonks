@@ -11,6 +11,9 @@ import { RouterLink } from '@angular/router';
 
 import type { IntervalInfo, StrategyClassInfo, SweepRequest, UniverseView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { HelpTip } from '../../shared/ui/help-tip';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SUITES, parseTickers, strategyTitle, withUnresolved } from './lab-requests';
@@ -26,7 +29,7 @@ import {
 @Component({
   selector: 'app-sweep-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, RouterLink, TickerInput],
+  imports: [HelpTip, PermissionNote, RouterLink, TickerInput, TranslatePipe],
   templateUrl: './sweep-form.html',
   styleUrls: ['./lab-form.scss', './research-form.scss'],
 })
@@ -60,15 +63,15 @@ export class SweepFormView {
   );
   protected readonly strategiesNote = computed(() => {
     const n = this.form().strategies.length;
-    return n ? `${n} picked` : `all ${this.classes().length}`;
+    return n ? t('{n} picked', { n }) : t('all {n}', { n: this.classes().length });
   });
 
   /** Under the legend: what runs when nothing is picked. */
   protected readonly strategiesHint = computed(() => {
     const n = this.form().strategies.length;
     return n
-      ? `Only the ${n} you picked run. Untick them all to run every strategy.`
-      : `All ${this.classes().length} run unless you pick some.`;
+      ? t('Only the {n} you picked run. Untick them all to run every strategy.', { n })
+      : t('All {n} run unless you pick some.', { n: this.classes().length });
   });
 
   protected intervalOptions(): readonly IntervalInfo[] {

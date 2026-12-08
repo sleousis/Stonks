@@ -25,6 +25,7 @@ import {
   VideoRefused,
   extractFrames,
 } from './video-frames';
+import { t } from '../../../core/i18n/translate';
 
 /** Cuts a video into frames (tests swap it). */
 export const FRAME_EXTRACTOR = new InjectionToken<
@@ -165,7 +166,7 @@ export class AttachmentStore implements AttachmentsPort {
               id,
               attachmentId: id,
               kind: 'text',
-              name: 'Attachment',
+              name: t('Attachment'),
               sizeBytes: 0,
               state: 'ready',
               seenByModel: true,
@@ -227,7 +228,7 @@ export class AttachmentStore implements AttachmentsPort {
       id: chipId,
       attachmentId: null,
       kind: kindFromType(original),
-      name: original.name || 'Pasted file',
+      name: original.name || t('Pasted file'),
       sizeBytes: original.size,
       state: 'reading',
       seenByModel: true,
@@ -429,6 +430,6 @@ function kindFromType(file: File): ChipKind {
 function chipKind(kind: Sniffed, fallback: ChipKind): ChipKind {
   if (kind === 'image' || kind === 'heic') return 'image';
   if (kind === 'video') return 'video';
-  if (kind === 'text') return 'text';
+  if (kind === 'text' || kind === 'pdf') return 'text'; // a PDF reaches the model as text
   return fallback;
 }

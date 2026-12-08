@@ -1,4 +1,4 @@
-<h1 class="page-h1">Assistant</h1>
+<h1 class="page-h1">{{ 'Assistant' | t }}</h1>
 
 @if (!connectivity.online()) {
   <p class="callout banner" data-tone="warn" role="status" data-copy="C-OFF-1">{{ offlineText }}</p>
@@ -6,12 +6,12 @@
 
 @switch (phase()) {
   @case ('checking') {
-    <app-loading-state label="Checking the assistant" [rows]="3" />
+    <app-loading-state [label]="'Checking the assistant' | t" [rows]="3" />
   }
   @case ('error') {
     <app-error-state
-      title="Could not check the assistant"
-      [error]="'The server did not answer. Your chats are safe.'"
+      [title]="'Could not check the assistant' | t"
+      [error]="'The server did not answer. Your chats are safe.' | t"
       (retry)="status.checkNow()"
     />
   }
@@ -23,13 +23,15 @@
       <div class="callout banner remote" data-tone="warn" role="alert" data-copy="C-STATE-3">
         <p>{{ remoteText(host) }}</p>
         @if (status.isAdmin()) {
-          <button type="button" class="btn btn-compact" (click)="acceptRemote(host)">Accept</button>
+          <button type="button" class="btn btn-compact" (click)="acceptRemote(host)">
+            {{ 'Accept' | t }}
+          </button>
         }
       </div>
     }
 
     <div class="layout">
-      <aside class="list-col" data-region="list" aria-label="Your chats">
+      <aside class="list-col" data-region="list" [attr.aria-label]="'Your chats' | t">
         <app-chat-list
           [currentId]="id()"
           [timeZone]="timeZone()"
@@ -45,7 +47,7 @@
             <button
               type="button"
               class="btn btn-ghost list-btn"
-              aria-label="Your chats"
+              [attr.aria-label]="'Your chats' | t"
               (click)="showList()"
             >
               <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -58,7 +60,9 @@
               </svg>
             </button>
             <h2 id="chat-title" class="chat-title">{{ title() }}</h2>
-            <button type="button" class="btn new-btn" (click)="newChat()">New chat</button>
+            <button type="button" class="btn new-btn" (click)="newChat()">
+              {{ 'New chat' | t }}
+            </button>
           </div>
           <app-header-chips
             [status]="status.status()"
@@ -77,13 +81,17 @@
           <div class="callout gone" data-tone="warn" role="alert" data-copy="C-LIST-8">
             <p>{{ goneText }}</p>
             <div class="acts">
-              <button type="button" class="btn btn-compact" (click)="undoGone()">Undo</button>
-              <button type="button" class="btn btn-compact" (click)="newChat()">New chat</button>
+              <button type="button" class="btn btn-compact" (click)="undoGone()">
+                {{ 'Undo' | t }}
+              </button>
+              <button type="button" class="btn btn-compact" (click)="newChat()">
+                {{ 'New chat' | t }}
+              </button>
             </div>
           </div>
         } @else if (openError(); as err) {
           <app-error-state
-            title="Could not open this chat"
+            [title]="'Could not open this chat' | t"
             [error]="err"
             (retry)="id() && fetchOpenAgain()"
           />
@@ -154,7 +162,7 @@
 
     <app-panel-sheet
       [open]="sheet() === 'portfolio'"
-      title="Portfolio for this chat"
+      [title]="'Portfolio for this chat' | t"
       (dismiss)="closeSheet()"
     >
       <ul class="sheet-rows">
@@ -165,7 +173,7 @@
             [attr.aria-current]="!chat()?.portfolioId ? 'true' : null"
             (click)="setPortfolio(null)"
           >
-            No portfolio
+            {{ 'No portfolio' | t }}
           </button>
         </li>
         @for (p of portfolioOptions(); track p.id) {
@@ -186,12 +194,13 @@
 
     <app-panel-sheet
       [open]="sheet() === 'more' || sheet() === 'model'"
-      title="This chat"
+      [title]="'This chat' | t"
       (dismiss)="closeSheet()"
     >
       @if (status.status(); as s) {
         <p class="more-line">
-          Model <span class="num">{{ s.model }}</span>. It runs on your server.
+          {{ 'Model' | t }} <span class="num">{{ s.model }}</span>.
+          {{ 'It runs on your server.' | t }}
         </p>
       }
       @if (chat()?.contextPct !== null && chat()?.contextPct !== undefined) {
@@ -204,32 +213,36 @@
         </p>
       }
       <ul class="sheet-rows">
-        <li><button type="button" class="sheet-row" (click)="sheet.set('tools')">Tools</button></li>
+        <li>
+          <button type="button" class="sheet-row" (click)="sheet.set('tools')">
+            {{ 'Tools' | t }}
+          </button>
+        </li>
         <li>
           <button type="button" class="sheet-row" (click)="sheet.set('portfolio')">
-            Portfolio
+            {{ 'Portfolio' | t }}
           </button>
         </li>
         @if (chat()) {
           <li>
             <button type="button" class="sheet-row" (click)="closeSheet(); exportChat()">
-              Export this chat
+              {{ 'Export this chat' | t }}
             </button>
           </li>
           <li>
             <button type="button" class="sheet-row" (click)="openTrace()">
-              How the assistant got there
+              {{ 'How the assistant got there' | t }}
             </button>
           </li>
         }
         <li>
           <button type="button" class="sheet-row" (click)="sheet.set('settings')">
-            Assistant settings
+            {{ 'Assistant settings' | t }}
           </button>
         </li>
         <li>
           <button type="button" class="sheet-row" (click)="sheet.set('shortcuts')">
-            Keyboard shortcuts
+            {{ 'Keyboard shortcuts' | t }}
           </button>
         </li>
       </ul>

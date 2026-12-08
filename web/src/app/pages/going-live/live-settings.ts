@@ -15,6 +15,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDateTime, formatMoney, splitMoney } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import {
@@ -60,11 +62,13 @@ export interface AllocationErrors {
 export function allocationErrors(d: AllocationDraft): AllocationErrors {
   const errors: AllocationErrors = {};
   const amount = Number(d.amount);
-  if (d.amount.trim() === '') errors.amount = 'Enter an amount.';
-  else if (!Number.isFinite(amount) || amount < 0) errors.amount = 'Enter 0 or more.';
-  if (!/^[A-Za-z]{3}$/.test(d.currency.trim())) errors.currency = 'Pick a currency.';
-  if (!d.reason.trim()) errors.reason = 'Say why. It goes in the audit log.';
-  else if (d.reason.length > REASON_MAX) errors.reason = `At most ${REASON_MAX} characters.`;
+  if (d.amount.trim() === '') errors.amount = t('Enter an amount.');
+  else if (!Number.isFinite(amount) || amount < 0) errors.amount = t('Enter 0 or more.');
+  if (!/^[A-Za-z]{3}$/.test(d.currency.trim())) errors.currency = t('Pick a currency.');
+  if (!d.reason.trim()) errors.reason = t('Say why. It goes in the audit log.');
+  else if (d.reason.length > REASON_MAX) {
+    errors.reason = t('At most {n} characters.', { n: REASON_MAX });
+  }
   return errors;
 }
 
@@ -108,10 +112,18 @@ export function profileText(p: {
 }): string {
   const type = p.account_type ?? 'cash';
   const kind = p.client_class ?? 'retail';
-  const j = JURISDICTION_OPTIONS.find((o) => o.value === p.jurisdiction)?.label ?? p.jurisdiction;
-  const t = ACCOUNT_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
-  const c = CLIENT_CLASS_OPTIONS.find((o) => o.value === kind)?.label ?? kind;
-  return `${j}, ${t.toLowerCase()} account, ${c.toLowerCase()} client`;
+  const word = (label: string | undefined, raw: string) => (label ? t(label) : raw);
+  const j = word(
+    JURISDICTION_OPTIONS.find((o) => o.value === p.jurisdiction)?.label,
+    p.jurisdiction,
+  );
+  const a = word(ACCOUNT_TYPE_OPTIONS.find((o) => o.value === type)?.label, type);
+  const c = word(CLIENT_CLASS_OPTIONS.find((o) => o.value === kind)?.label, kind);
+  return t('{place}, {type} account, {client} client', {
+    place: j,
+    type: a.toLowerCase(),
+    client: c.toLowerCase(),
+  });
 }
 
 /**
@@ -138,6 +150,7 @@ export function profileText(p: {
     LiveMarginPanel,
     LivePreviewPanel,
     LiveOptionsCard,
+    TranslatePipe,
   ],
   templateUrl: './live-settings.html',
   styleUrl: './live-settings.scss',
@@ -221,7 +234,9 @@ export class LiveSettings {
   );
 
   protected allocationText(a: LiveAllocationView): string {
-    return a.amount == null ? 'Not set' : formatMoney(a.amount, { currency: a.currency ?? 'USD' });
+    return a.amount == null
+      ? t('Not set')
+      : formatMoney(a.amount, { currency: a.currency ?? 'USD' });
   }
 
   /** The set amount as board cells: whole part and smaller cents. */
@@ -239,24 +254,25 @@ export class LiveSettings {
     const currency = this.currency().trim().toUpperCase();
     const before = this.allocation.hasValue() ? this.allocation.value() : null;
     const ok = await this.confirm.confirm({
-      title: `Set the allocation of ${p.name}?`,
-      message:
+      title: t('Set the allocation of {name}?', { name: p.name }),
+      message: t(
         'At the Real money stages Stonks may hold up to this amount in this account. It stays until you change it: there are no automatic steps.',
-      confirmLabel: 'Set allocation',
+      ),
+      confirmLabel: t('Set allocation'),
       tone: this.realMoney() ? 'danger' : 'default',
       ticket: {
-        kind: 'Allocation',
+        kind: t('Allocation'),
         live: this.realMoney(),
         lines: [
-          { label: 'Portfolio', value: p.name },
-          { label: 'Now', value: before ? this.allocationText(before) : 'Not set' },
-          { label: 'New', value: formatMoney(amount, { currency }) },
-          { label: 'Reason', value: this.reason().trim(), text: true },
+          { label: t('Portfolio'), value: p.name },
+          { label: t('Now'), value: before ? this.allocationText(before) : t('Not set') },
+          { label: t('New'), value: formatMoney(amount, { currency }) },
+          { label: t('Reason'), value: this.reason().trim(), text: true },
         ],
       },
     });
     if (!ok) return;
-    if (!(await this.stepUp.ensure('Set the allocation'))) return;
+    if (!(await this.stepUp.ensure(t('Set the allocation')))) return;
     this.savingAllocation.set(true);
     try {
       // A stale second factor comes back as 403 step_up_required: the session
@@ -271,7 +287,12 @@ export class LiveSettings {
       this.reason.set('');
       this.tried.set(false);
       this.rules.reload();
-      this.toasts.success(`Set the allocation of ${p.name} to ${this.allocationText(saved)}.`);
+      this.toasts.success(
+        t('Set the allocation of {name} to {amount}.', {
+          name: p.name,
+          amount: this.allocationText(saved),
+        }),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -329,24 +350,26 @@ export class LiveSettings {
     const current = this.stored();
     const body = profileBody(current, this.draft(), p.base_currency, this.acknowledged());
     const ok = await this.confirm.confirm({
-      title: `Save the account profile of ${p.name}?`,
+      title: t('Save the account profile of {name}?', { name: p.name }),
       message: this.toMargin()
-        ? 'The account rules of the next trading run follow this profile. Stonks checks with the broker that this is a margin account first.'
-        : 'The account rules of the next trading run follow this profile.',
-      confirmLabel: 'Save profile',
+        ? t(
+            'The account rules of the next trading run follow this profile. Stonks checks with the broker that this is a margin account first.',
+          )
+        : t('The account rules of the next trading run follow this profile.'),
+      confirmLabel: t('Save profile'),
       tone: this.realMoney() ? 'danger' : 'default',
       ticket: {
-        kind: 'Account profile',
+        kind: t('Account profile'),
         live: this.realMoney(),
         lines: [
-          { label: 'Portfolio', value: p.name },
-          { label: 'Now', value: current ? this.profileText(current) : 'Not set' },
-          { label: 'New', value: this.profileText(body) },
+          { label: t('Portfolio'), value: p.name },
+          { label: t('Now'), value: current ? this.profileText(current) : t('Not set') },
+          { label: t('New'), value: this.profileText(body) },
         ],
       },
     });
     if (!ok) return;
-    if (!(await this.stepUp.ensure('Change the account profile'))) return;
+    if (!(await this.stepUp.ensure(t('Change the account profile')))) return;
     this.savingProfile.set(true);
     try {
       const saved = await this.live.setProfile(p.id, body);
@@ -354,7 +377,7 @@ export class LiveSettings {
       this.changed.emit({ kind: 'profile' });
       this.acknowledged.set(false);
       this.rules.reload();
-      this.toasts.success(`Saved the account profile of ${p.name}.`);
+      this.toasts.success(t('Saved the account profile of {name}.', { name: p.name }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

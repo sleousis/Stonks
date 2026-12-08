@@ -56,6 +56,8 @@ export interface StatusPort {
   envelopeResearchOnly: Signal<boolean>;
   prefs: Signal<ChatPrefs>;
   isAdmin: Signal<boolean>;
+  /** A model load runs on the server since this time (ms), or null (the status check). */
+  modelLoadingSince?: Signal<number | null>;
 }
 
 export interface SkillPort {
@@ -173,3 +175,127 @@ export const ANNOUNCER = new InjectionToken<SimpleAnnouncer>('ANNOUNCER', {
  * SHELL places CORE's <stk-announcer> once on the page; both lanes call inject(ANNOUNCER).announce().
  */
 export const CHAT_VIEW_SELECTOR = 'stk-chat-view';
+
+// ---- Model switching (CHAT-MODEL-*, CHAT-THINK-*) --------------------------------
+
+export type SwitchPhase =
+  | 'waiting'
+  | 'unloading'
+  | 'loading'
+  | 'warming'
+  | 'ready'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted';
+
+/** The phases a switch is still running in. */
+export const OPEN_PHASES: readonly SwitchPhase[] = ['waiting', 'unloading', 'loading', 'warming'];
+
+/** One model switch as the chat reads it (CHAT-MODEL-2). Times are epoch ms. */
+export interface ModelSwitch {
+  id: string;
+  reason: 'pick' | 'turn' | 'warm' | 'fallback' | 'admin' | 'scheduled';
+  /** You asked for it: only then can you cancel or retry it. */
+  mine: boolean;
+  fromModel: string | null;
+  fromLabel: string | null;
+  toModel: string | null;
+  toLabel: string;
+  status: SwitchPhase;
+  createdAt: number;
+  phaseStartedAt: number | null;
+  /** When the loading phase started, for the elapsed seconds (CHAT-MODEL-3). */
+  loadStartedAt: number | null;
+  finishedAt: number | null;
+  estimateS: number | null;
+  firstLoads: boolean;
+  slow: boolean;
+  queuePosition: number | null;
+  waitS: number | null;
+  waitingForOtherChat: boolean;
+  placement: 'gpu' | 'partial' | 'cpu' | null;
+  errorCode: string | null;
+  error: string | null;
+  notice: string | null;
+  retryAt: number | null;
+  adminHint: string | null;
+}
+
+export type ModelState =
+  'loaded' | 'loadable' | 'first_load' | 'not_installed' | 'load_failed' | 'locked';
+
+/** One model the picker lists (CHAT-MODEL-31). */
+export interface ModelChoice {
+  id: string;
+  label: string;
+  hint: string;
+  state: ModelState;
+  stateText: string;
+  estimateS: number | null;
+  supportsThinking: boolean;
+  supportsVision: boolean;
+  research: boolean;
+  /** Median seconds to the first answer word with Thinking on (CHAT-THINK-3). */
+  thinkingFirstAnswerS: number | null;
+}
+
+/**
+ * The shared model slot (one model fits the GPU). SHELL provides the real
+ * store; the inert default has no models, so CORE shows no picker.
+ */
+export interface ModelPort {
+  /** The app loads and unloads models; false: the server does it by itself. */
+  managed: Signal<boolean>;
+  models: Signal<readonly ModelChoice[]>;
+  defaultId: Signal<string | null>;
+  loaded: Signal<string | null>;
+  loadedLabel: Signal<string | null>;
+  placement: Signal<'gpu' | 'partial' | 'cpu' | null>;
+  /** The switch to show: running now, or the last one of yours until dismissed. */
+  current: Signal<ModelSwitch | null>;
+  othersUsing: Signal<boolean>;
+  busyMessage: Signal<string | null>;
+  lockToDefault: Signal<boolean>;
+  thinkingAllowed: Signal<boolean>;
+  /** One line for a switch that ended while you were away (CHAT-MODEL-24). */
+  awayLine: Signal<string | null>;
+  /** A pick waiting for the running answer, per chat id (CHAT-MODEL-9). */
+  afterAnswer: Signal<Readonly<Record<string, string>>>;
+  /** Bumped to open the composer's picker (the header chip). */
+  openRequests: Signal<number>;
+  setAfterAnswer(chatKey: string, modelId: string | null): void;
+  requestOpen(): void;
+  /** Start loading a model for your chats. Resolves to the switch, or null when none was needed. */
+  pick(modelId: string): Promise<ModelSwitch | null>;
+  cancel(switchId: string): Promise<void>;
+  retry(switchId: string): Promise<void>;
+  /** Hide an ended switch's line. */
+  dismiss(switchId: string): void;
+  dismissAway(): void;
+}
+
+export const MODEL_PORT = new InjectionToken<ModelPort>('MODEL_PORT', {
+  factory: () => ({
+    managed: signal(false),
+    models: signal([]),
+    defaultId: signal(null),
+    loaded: signal(null),
+    loadedLabel: signal(null),
+    placement: signal(null),
+    current: signal(null),
+    othersUsing: signal(false),
+    busyMessage: signal(null),
+    lockToDefault: signal(false),
+    thinkingAllowed: signal(true),
+    awayLine: signal(null),
+    afterAnswer: signal({}),
+    openRequests: signal(0),
+    setAfterAnswer: () => undefined,
+    requestOpen: () => undefined,
+    pick: async () => null,
+    cancel: async () => undefined,
+    retry: async () => undefined,
+    dismiss: () => undefined,
+    dismissAway: () => undefined,
+  }),
+});

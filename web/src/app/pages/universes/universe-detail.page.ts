@@ -35,10 +35,12 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { sourceLabel } from '../data/data-labels';
 import { UniverseEditor } from './universe-editor';
 import { KIND_LABEL, isStale } from './universe-form';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type EnsureSource = '' | NonNullable<EnsureDataRequest['source']>;
 const SOURCES: readonly { value: EnsureSource; label: string }[] = [
-  { value: '', label: 'Default source' },
+  { value: '', label: msg('Default source') },
   ...(['eodhd', 'yahoo', 'defillama'] as const).map((value) => ({
     value,
     label: sourceLabel(value),
@@ -67,6 +69,7 @@ interface MemberRow {
   selector: 'app-universe-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     PageHeader,
     JobProgress,
     LoadingState,
@@ -130,7 +133,7 @@ export class UniverseDetailPage {
     );
   });
   protected readonly memberColumns: TableColumn<MemberRow>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
   ];
   protected readonly memberKey = (m: MemberRow) => m.ticker;
   protected readonly membersPageSize = MEMBERS_PAGE_SIZE;
@@ -165,13 +168,19 @@ export class UniverseDetailPage {
     if (!this.universe.hasValue()) return null;
     const u = this.universe.value();
     if (u.description) return u.description;
-    const kind = KIND_LABEL[u.kind].toLowerCase();
-    const article = /^[aeiou]/.test(kind) ? 'An' : 'A';
+    const kind = t(KIND_LABEL[u.kind]).toLowerCase();
+    const an = /^[aeiou]/.test(KIND_LABEL[u.kind].toLowerCase());
     if (u.member_count == null || !u.refreshed_at) {
-      return `${article} ${kind} universe, not filled yet. Refresh it to build its members.`;
+      return an
+        ? t('An {kind} universe, not filled yet. Refresh it to build its members.', { kind })
+        : t('A {kind} universe, not filled yet. Refresh it to build its members.', { kind });
     }
-    const members = `${formatNumber(u.member_count, { digits: 0 })} ${u.member_count === 1 ? 'member' : 'members'}`;
-    return `${article} ${kind} universe with ${members}, refreshed ${formatDate(u.refreshed_at)}.`;
+    const n = formatNumber(u.member_count, { digits: 0 });
+    const members = u.member_count === 1 ? t('{n} member', { n }) : t('{n} members', { n });
+    const values = { kind, members, date: formatDate(u.refreshed_at) };
+    return an
+      ? t('An {kind} universe with {members}, refreshed {date}.', values)
+      : t('A {kind} universe with {members}, refreshed {date}.', values);
   });
 
   // ---- membership history -------------------------------------------------
@@ -184,19 +193,19 @@ export class UniverseDetailPage {
       this.api.history(params.id, { ticker: params.ticker.trim(), limit: params.limit }),
   });
   protected readonly historyColumns: TableColumn<MembershipSpanView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
     {
       key: 'start_date',
-      label: 'Joined',
+      label: msg('Joined'),
       // Open ends sort first (joined) or last (left), and read as words.
       value: (s) => s.start_date ?? '0000-00-00',
-      display: (s) => (s.start_date ? formatDate(s.start_date) : 'From the start'),
+      display: (s) => (s.start_date ? formatDate(s.start_date) : t('From the start')),
     },
     {
       key: 'end_date',
-      label: 'Left',
+      label: msg('Left on'),
       value: (s) => s.end_date ?? '9999-99-99',
-      display: (s) => (s.end_date ? formatDate(s.end_date) : 'Still a member'),
+      display: (s) => (s.end_date ? formatDate(s.end_date) : t('Still a member')),
     },
   ];
   protected readonly historyKey = (s: MembershipSpanView) => `${s.ticker}:${s.start_date ?? ''}`;
@@ -223,10 +232,12 @@ export class UniverseDetailPage {
     this.editing.set(false);
     this.universe.set(u);
     if (u.kind === 'list') {
-      this.toasts.success(`Saved ${u.name || u.id}. Rebuilding its members now.`);
+      this.toasts.success(t('Saved {name}. Rebuilding its members now.', { name: u.name || u.id }));
       void this.refresh(false);
     } else {
-      this.toasts.success(`Saved ${u.name || u.id}. Refresh it to rebuild the members.`);
+      this.toasts.success(
+        t('Saved {name}. Refresh it to rebuild the members.', { name: u.name || u.id }),
+      );
     }
   }
 
@@ -243,10 +254,11 @@ export class UniverseDetailPage {
     const ok =
       !ask ||
       (await this.confirm.confirm({
-        title: `Refresh ${this.name()}?`,
-        message:
+        title: t('Refresh {name}?', { name: this.name() }),
+        message: t(
           'Rebuilds the membership from the definition. Running it twice changes nothing. Lab runs and trading runs use the new members.',
-        confirmLabel: 'Refresh',
+        ),
+        confirmLabel: t('Refresh'),
       }));
     if (!ok) return;
     this.refreshing.set(true);
@@ -263,7 +275,12 @@ export class UniverseDetailPage {
         this.history.reload();
         const result = await this.refreshResult.load(() => this.api.refreshResult(job.id));
         if (result) {
-          this.toasts.success(`Refreshed ${this.name()}: ${result.current_members} members today.`);
+          this.toasts.success(
+            t('Refreshed {name}: {n} members today.', {
+              name: this.name(),
+              n: result.current_members,
+            }),
+          );
         }
       }
     } catch {
@@ -282,7 +299,7 @@ export class UniverseDetailPage {
   protected readonly windowError = computed(() =>
     this.start() && this.end() && this.start() <= this.end()
       ? null
-      : 'The start date must be on or before the end date.',
+      : t('The start date must be on or before the end date.'),
   );
   protected readonly ensureRun = signal<JobHandle | null>(null);
   /** What the fetch did; a failed read offers Try again. */
@@ -300,9 +317,12 @@ export class UniverseDetailPage {
       source: this.source() || null,
     };
     const ok = await this.confirm.confirm({
-      title: `Fetch missing data for ${this.name()}?`,
-      message: `Fetches only the ${body.interval} prices our data is missing for the members from ${formatDate(body.start)} to ${formatDate(body.end)}. Paid data plans may charge per call.`,
-      confirmLabel: 'Fetch missing data',
+      title: t('Fetch missing data for {name}?', { name: this.name() }),
+      message: t(
+        'Fetches only the {interval} prices our data is missing for the members from {start} to {end}. Paid data plans may charge per call.',
+        { interval: body.interval ?? '', start: formatDate(body.start), end: formatDate(body.end) },
+      ),
+      confirmLabel: t('Fetch missing data'),
     });
     if (!ok) return;
     this.ensuring.set(true);
@@ -317,7 +337,10 @@ export class UniverseDetailPage {
         const report = await this.ensureResult.load(() => this.api.ensureResult(job.id));
         if (report) {
           this.toasts.success(
-            `Fetched ${report.tickers_fetched} tickers, ${report.tickers_up_to_date} already up to date.`,
+            t('Fetched {n} tickers, {current} already up to date.', {
+              n: report.tickers_fetched ?? 0,
+              current: report.tickers_up_to_date ?? 0,
+            }),
           );
         }
       }
@@ -328,25 +351,62 @@ export class UniverseDetailPage {
     }
   }
 
+  // ---- sharing (Owner UNIV1) ---------------------------------------------
+  /** The owner or an admin flips the one "shared with everyone" switch. */
+  protected readonly canShare = computed(
+    () =>
+      this.canRefresh() &&
+      this.universe.hasValue() &&
+      (this.universe.value().mine || this.isAdmin()),
+  );
+  protected readonly sharing = signal(false);
+
+  async toggleShared(shared: boolean): Promise<void> {
+    this.sharing.set(true);
+    try {
+      await this.api.share(this.id(), shared);
+      this.toasts.success(
+        shared
+          ? t('Shared with everyone, read only.')
+          : t('Private again: only you and admins see it.'),
+      );
+      this.universe.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
   // ---- delete -------------------------------------------------------------
   protected readonly deleting = signal(false);
 
   async remove(): Promise<void> {
     if (!this.canDelete()) return;
     const id = this.id();
-    const ok = await this.confirm.confirm({
-      title: `Delete ${this.name()}?`,
-      message:
+    const options = {
+      title: t('Delete {name}?', { name: this.name() }),
+      message: t(
         'Removes the definition and its membership rows. Strategies and lab runs that name it stop working.',
-      confirmLabel: 'Delete universe',
-      tone: 'danger',
+      ),
+      confirmLabel: t('Delete universe'),
+      tone: 'danger' as const,
       typedConfirmation: id,
-    });
-    if (!ok) return;
+    };
+    // Owner UNIV2: only the universe the daily tick trades asks why.
+    const trading = this.universe.hasValue() && this.universe.value().trading;
+    let reason: string | undefined;
+    if (trading) {
+      const why = await this.confirm.confirmWithReason({ ...options, reason: { label: t('Why') } });
+      if (why === null) return;
+      reason = why;
+    } else if (!(await this.confirm.confirm(options))) {
+      return;
+    }
     this.deleting.set(true);
     try {
-      await this.api.delete(id);
-      this.toasts.success(`Deleted ${this.name()}.`);
+      await this.api.delete(id, reason);
+      this.toasts.success(t('Deleted {name}.', { name: this.name() }));
       await this.router.navigate(['/universes']);
     } catch {
       // The error interceptor already showed the API's message.

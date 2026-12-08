@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 
 import { NotificationPermissionService } from '../../core/pwa/notification-permission.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { StatusPill } from './status-pill';
 
 /**
@@ -19,54 +21,68 @@ import { StatusPill } from './status-pill';
 @Component({
   selector: 'app-notification-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill],
+  imports: [StatusPill, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="notify-title">
       <div class="panel-head">
-        <h3 id="notify-title">{{ title() }}</h3>
+        <h3 id="notify-title">{{ title() | t }}</h3>
         <app-status-pill [status]="pill().status" [tone]="pill().tone" [label]="pill().label" />
       </div>
       <div class="panel-body">
         <p class="lead">
-          Get signals, fills and risk alerts on this device, even when the console is closed.
-          Messages carry no amounts or holdings. Details open in the console.
+          {{
+            'Get signals, fills and risk alerts on this device, even when the console is closed. Messages carry no amounts or holdings. Details open in the console.'
+              | t
+          }}
         </p>
 
         @switch (svc.state()) {
           @case ('unsupported') {
             <p class="note warn">
-              This browser cannot show notifications. Try Chrome, Edge or Firefox.
+              {{ 'This browser cannot show notifications. Try Chrome, Edge or Firefox.' | t }}
             </p>
           }
           @case ('install-first') {
             <p class="note warn">
-              On iPhone and iPad, notifications only reach the installed app. In Safari, tap Share,
-              then <strong>Add to Home Screen</strong>, open Stonks from there and come back here.
+              {{
+                'On iPhone and iPad, notifications only reach the installed app. In Safari, tap Share, then'
+                  | t
+              }}
+              <strong>{{ 'Add to Home Screen' | t }}</strong>{{
+                ', open Stonks from there and come back here.' | t
+              }}
             </p>
           }
           @case ('denied') {
             <p class="note warn">
-              Notifications are blocked for this site. Allow them in your browser's site settings,
-              then reload this page.
+              {{
+                "Notifications are blocked for this site. Allow them in your browser's site settings, then reload this page."
+                  | t
+              }}
             </p>
           }
           @default {
             @switch (svc.push()) {
               @case ('on') {
-                <p class="note ok">This device gets notifications.</p>
+                <p class="note ok">{{ 'This device gets notifications.' | t }}</p>
                 <button type="button" class="btn" [disabled]="svc.busy()" (click)="svc.disable()">
-                  Turn off on this device
+                  {{ 'Turn off on this device' | t }}
                 </button>
               }
               @case ('waiting-for-server') {
                 <p class="note">
-                  Allowed. Delivery starts once the server supports push; nothing else to do here.
+                  {{
+                    'Allowed. Delivery starts once the server supports push; nothing else to do here.'
+                      | t
+                  }}
                 </p>
               }
               @case ('no-worker') {
                 <p class="note">
-                  Allowed. Delivery needs the installed console (production build), not the dev
-                  server.
+                  {{
+                    'Allowed. Delivery needs the installed console (production build), not the dev server.'
+                      | t
+                  }}
                 </p>
               }
               @default {
@@ -77,15 +93,15 @@ import { StatusPill } from './status-pill';
                   [attr.aria-busy]="svc.busy()"
                   (click)="svc.enable()"
                 >
-                  {{ svc.busy() ? 'Asking…' : 'Turn on notifications' }}
+                  {{ svc.busy() ? ('Asking…' | t) : ('Turn on notifications' | t) }}
                 </button>
-                <p class="hint">Your browser will ask to confirm.</p>
+                <p class="hint">{{ 'Your browser will ask to confirm.' | t }}</p>
               }
             }
           }
         }
         @if (svc.error(); as err) {
-          <p class="note error" role="alert">{{ err }}</p>
+          <p class="note error" role="alert">{{ err | t }}</p>
         }
       </div>
     </section>
@@ -136,7 +152,7 @@ import { StatusPill } from './status-pill';
 })
 export class NotificationSettings implements OnInit {
   /** The panel's title ("This device" in the setup guide). */
-  readonly title = input('Push on this device');
+  readonly title = input(msg('Push on this device'));
   /** Push just came on for this device (the setup guide ticks its step). */
   readonly turnedOn = output<void>();
   protected readonly svc = inject(NotificationPermissionService);
@@ -153,11 +169,13 @@ export class NotificationSettings implements OnInit {
   protected readonly pill = computed(() => {
     const state = this.svc.state();
     if (state === 'granted' && this.svc.push() === 'on') {
-      return { status: 'ok', tone: 'positive' as const, label: 'On' };
+      return { status: 'ok', tone: 'positive' as const, label: msg('On') };
     }
-    if (state === 'granted') return { status: 'info', tone: 'info' as const, label: 'Allowed' };
-    if (state === 'denied') return { status: 'error', tone: 'negative' as const, label: 'Blocked' };
-    return { status: 'disabled', tone: 'neutral' as const, label: 'Off' };
+    if (state === 'granted')
+      return { status: 'info', tone: 'info' as const, label: msg('Allowed') };
+    if (state === 'denied')
+      return { status: 'error', tone: 'negative' as const, label: msg('Blocked') };
+    return { status: 'disabled', tone: 'neutral' as const, label: msg('Off') };
   });
 
   ngOnInit(): void {

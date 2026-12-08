@@ -269,9 +269,12 @@ class StudioService:
         self._ctx = context
         self._lab = lab
         self._runner = runner
-        runner.register(STUDIO_BACKTEST_JOB, self._handle_code_backtest)
+        # Cooperative, like API backtests: stops within one bar of a cancel.
+        runner.register(
+            STUDIO_BACKTEST_JOB, self._handle_code_backtest, cancellable=True, restart="wait"
+        )
         # Cooperative, like API lab runs: stops between trials and tests.
-        runner.register(STUDIO_LAB_RUN_JOB, self._handle_lab_run, cancellable=True)
+        runner.register(STUDIO_LAB_RUN_JOB, self._handle_lab_run, cancellable=True, restart="wait")
 
     # ---- reads -------------------------------------------------------------
 
@@ -418,6 +421,7 @@ class StudioService:
             )
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
+        self._lab.check_request_limits(request)
         return self._runner.submit(
             STUDIO_BACKTEST_JOB,
             {
@@ -436,6 +440,8 @@ class StudioService:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
+        self._lab.check_request_limits(request)
+        opening = self._lab.check_lockbox(request, owner_id=owner_id)
         if request.registers and draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
@@ -450,7 +456,16 @@ class StudioService:
         else:
             loaded = self._checked_code(draft)
             params |= {"module": loaded.module_name, "path": loaded.path.name}
-        return self._runner.submit(STUDIO_LAB_RUN_JOB, params, owner_id=owner_id)
+        job = self._runner.submit(STUDIO_LAB_RUN_JOB, params, owner_id=owner_id)
+        if opening is not None:
+            self._lab.lockbox.record(
+                opening,
+                strategy_classes=[f"studio_draft:{draft.id}"],
+                start=request.start,
+                end=request.end,
+                job_id=job.id,
+            )
+        return job
 
     # ---- registration + lifecycle -----------------------------------------
 
@@ -502,7 +517,7 @@ class StudioService:
         self._require_code_enabled()
         cls = self._import_user_class(params["module"], params["path"])
         request = DraftBacktestRequest.model_validate(params["request"])
-        return self._run_backtest(cls(dict(params.get("params") or {})), request)
+        return self._run_backtest(cls(dict(params.get("params") or {})), request, job=ctx)
 
     def _handle_lab_run(self, params: dict[str, Any], ctx: JobContext) -> LabRunView:
         request = DraftLabRunRequest.model_validate(params["request"])
@@ -630,9 +645,11 @@ class StudioService:
 
     # ---- internals: running ------------------------------------------------
 
-    def _run_backtest(self, strategy: Any, request: DraftBacktestRequest) -> BacktestResult:
+    def _run_backtest(
+        self, strategy: Any, request: DraftBacktestRequest, *, job: JobContext | None = None
+    ) -> BacktestResult:
         """Same backtest path as API backtests (cost model, trade ledger)."""
-        return self._lab.run_backtest_strategy(strategy, request)
+        return self._lab.run_backtest_strategy(strategy, request, job=job)
 
     def _smoke_lake(self, factory: Callable[[], Any], request: ValidateRequest) -> SmokeCheck:
         errors: list[str] = []

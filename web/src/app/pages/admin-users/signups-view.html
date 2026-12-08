@@ -1,24 +1,28 @@
 <section class="signups" aria-labelledby="signups-title">
   <div class="signups-head">
-    <h2 id="signups-title">{{ copy.A1.view }}</h2>
+    <h2 id="signups-title">{{ copy.A1.view | t }}</h2>
     @if (waiting(); as n) {
       <p class="muted">
-        <span class="num">{{ n }}</span> {{ n === 1 ? 'account waits' : 'accounts wait' }} for
-        approval.
+        <span class="num">{{ n }}</span>
+        {{ n === 1 ? ('account waits for approval.' | t) : ('accounts wait for approval.' | t) }}
       </p>
     }
   </div>
 
   @for (g of goneEntries(); track g[0]) {
-    <p class="callout" role="status">{{ g[1] }}</p>
+    <p class="callout" role="status">{{ g[1] | t }}</p>
   }
 
   @if (list.isLoading() && !list.hasValue()) {
-    <app-loading-state label="Loading new sign-ups" />
+    <app-loading-state [label]="'Loading new sign-ups' | t" />
   } @else if (list.error(); as err) {
-    <app-error-state [error]="err" title="Could not load new sign-ups" (retry)="list.reload()" />
+    <app-error-state
+      [error]="err"
+      [title]="'Could not load new sign-ups' | t"
+      (retry)="list.reload()"
+    />
   } @else if (!rows().length) {
-    <app-empty-state title="No new sign-ups" [message]="copy.D24" />
+    <app-empty-state [title]="'No new sign-ups' | t" [message]="copy.D24 | t" />
   } @else {
     <ul class="rows" role="list">
       @for (u of rows(); track u.id) {
@@ -26,25 +30,29 @@
         <li class="row" [attr.data-pending]="u.approval === 'pending' ? '' : null">
           <div class="who">
             <span class="name">{{ u.display_name }}</span>
-            <span class="email">{{ u.email ?? 'No email' }}</span>
+            <span class="email">{{ u.email ?? ('No email' | t) }}</span>
           </div>
           <div class="state">
-            <app-status-pill [status]="s.status" [label]="s.label" />
+            <app-status-pill [status]="s.status" [label]="s.label | t" />
           </div>
           <dl class="facts">
             <div>
-              <dt>Created</dt>
-              <dd class="num">{{ u.created_at ? formatDateTime(u.created_at) : 'Unknown' }}</dd>
-            </div>
-            <div>
-              <dt>Email confirmed</dt>
+              <dt>{{ 'Created' | t }}</dt>
               <dd class="num">
-                {{ u.email_verified_at ? formatDateTime(u.email_verified_at) : 'Not yet' }}
+                {{ u.created_at ? formatDateTime(u.created_at) : ('Unknown' | t) }}
               </dd>
             </div>
             <div>
-              <dt>Last sign-in</dt>
-              <dd class="num">{{ u.last_login_at ? formatAgo(u.last_login_at) : 'Never' }}</dd>
+              <dt>{{ 'Email confirmed' | t }}</dt>
+              <dd class="num">
+                {{ u.email_verified_at ? formatDateTime(u.email_verified_at) : ('Not yet' | t) }}
+              </dd>
+            </div>
+            <div>
+              <dt>{{ 'Last sign-in' | t }}</dt>
+              <dd class="num">
+                {{ u.last_login_at ? formatAgo(u.last_login_at) : ('Never' | t) }}
+              </dd>
             </div>
           </dl>
           <div class="actions">
@@ -54,10 +62,10 @@
                 class="btn btn-primary"
                 [disabled]="busy() === u.id"
                 [attr.aria-busy]="busy() === u.id"
-                [attr.aria-label]="copy.A1.approve + ' ' + u.display_name"
+                [attr.aria-label]="(copy.A1.approve | t) + ' ' + u.display_name"
                 (click)="approve(u)"
               >
-                {{ copy.A1.approve }}
+                {{ copy.A1.approve | t }}
               </button>
             }
             @if (u.status === 'active') {
@@ -65,10 +73,10 @@
                 type="button"
                 class="btn"
                 [disabled]="busy() === u.id"
-                [attr.aria-label]="copy.A1.disable + ' ' + u.display_name"
+                [attr.aria-label]="(copy.A1.disable | t) + ' ' + u.display_name"
                 (click)="disable(u)"
               >
-                {{ copy.A1.disable }}
+                {{ copy.A1.disable | t }}
               </button>
             }
             @if (canDelete(u)) {
@@ -76,10 +84,10 @@
                 type="button"
                 class="btn btn-danger"
                 [disabled]="busy() === u.id"
-                [attr.aria-label]="copy.A1.delete + ' ' + u.display_name"
+                [attr.aria-label]="(copy.A1.delete | t) + ' ' + u.display_name"
                 (click)="remove(u)"
               >
-                {{ copy.A1.delete }}
+                {{ copy.A1.delete | t }}
               </button>
             }
           </div>

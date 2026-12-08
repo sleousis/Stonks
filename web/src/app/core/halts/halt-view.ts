@@ -1,15 +1,16 @@
 import type { HaltView } from '../../api/models';
+import { msg, t } from '../i18n/translate';
 
 const KIND_TEXT: Record<HaltView['kind'], string> = {
-  kill: 'Stop trading',
-  day_loss: 'daily loss limit',
-  month_loss: 'monthly loss breaker',
-  week_loss: 'weekly loss breaker',
-  drawdown: 'drawdown breaker',
-  operational: 'operational halt',
-  runaway: 'runaway order halt',
-  broker_drift: 'broker drift halt',
-  intraday_loss: 'intraday loss halt',
+  kill: msg('Stop trading'),
+  day_loss: msg('daily loss limit'),
+  month_loss: msg('monthly loss breaker'),
+  week_loss: msg('weekly loss breaker'),
+  drawdown: msg('drawdown breaker'),
+  operational: msg('operational halt'),
+  runaway: msg('runaway order halt'),
+  broker_drift: msg('broker drift halt'),
+  intraday_loss: msg('intraday loss halt'),
 };
 
 type HaltSource = NonNullable<HaltView['source']>;
@@ -17,11 +18,11 @@ type HaltSource = NonNullable<HaltView['source']>;
 /** Where a halt was turned on, after "Trading stopped" (REQ-UX-XAREA-3). */
 const SOURCE_TEXT: Record<HaltSource, string | null> = {
   console: null,
-  telegram: 'in Telegram',
-  cli: 'on the server',
-  api: 'with an API token',
-  assistant: 'by the assistant',
-  system: 'by Stonks',
+  telegram: msg('in Telegram'),
+  cli: msg('on the server'),
+  api: msg('with an API token'),
+  assistant: msg('by the assistant'),
+  system: msg('by Stonks'),
 };
 
 /**
@@ -29,7 +30,9 @@ const SOURCE_TEXT: Record<HaltSource, string | null> = {
  * the console, or null (the console itself, or not known).
  */
 export function haltSourceText(source: HaltView['source']): string | null {
-  return source ? (SOURCE_TEXT[source] ?? null) : null;
+  if (!source) return null;
+  const text = SOURCE_TEXT[source];
+  return text ? t(text) : null;
 }
 
 export type HaltScope = Pick<HaltView, 'scope' | 'portfolio_id' | 'user_id'>;
@@ -46,12 +49,12 @@ export function haltScopeText(
 ): string {
   if (h.scope === 'portfolio') {
     const name = h.portfolio_id ? names.get(h.portfolio_id) : undefined;
-    return name ? `Portfolio ${name}` : 'One portfolio';
+    return name ? t('Portfolio {name}', { name }) : t('One portfolio');
   }
   if (h.scope === 'user') {
-    return !h.user_id || h.user_id === meId ? 'Your portfolios' : "A trader's portfolios";
+    return !h.user_id || h.user_id === meId ? t('Your portfolios') : t("A trader's portfolios");
   }
-  return 'Every portfolio';
+  return t('Every portfolio');
 }
 
 export interface HaltSummary {
@@ -76,21 +79,26 @@ export function haltSummary(
   const shown = kills.length ? kills : halts;
   const scopes = [...new Set(shown.map(scopeText))].join(', ');
   const what = halts.some((h) => h.halt === 'all')
-    ? 'No new orders go out'
-    : 'New buys are stopped, sells still go out';
+    ? t('No new orders go out')
+    : t('New buys are stopped, sells still go out');
   if (kills.length) {
     // One place turned every shown kill on: say where ("Trading stopped in Telegram.").
     const sources = [...new Set(kills.map((h) => haltSourceText(h.source)))];
     const where = sources.length === 1 && sources[0] ? ` ${sources[0]}` : '';
     return {
       tone: 'kill',
-      title: `Trading stopped${where}.`,
-      text: `${scopes}. ${what} until someone resumes trading.`,
+      title: where ? t('Trading stopped {where}.', { where: where.trim() }) : t('Trading stopped.'),
+      text: t('{scopes}. {what} until someone resumes trading.', { scopes, what }),
     };
   }
-  const kinds = [...new Set(halts.map((h) => KIND_TEXT[h.kind]))].join(', ');
-  const title = halts.length === 1 ? 'Trading halted.' : `${halts.length} halts active.`;
-  return { tone: 'halt', title, text: `${scopes}: ${kinds}. ${what} until it is cleared.` };
+  const kinds = [...new Set(halts.map((h) => t(KIND_TEXT[h.kind])))].join(', ');
+  const title =
+    halts.length === 1 ? t('Trading halted.') : t('{n} halts active.', { n: halts.length });
+  return {
+    tone: 'halt',
+    title,
+    text: t('{scopes}: {kinds}. {what} until it is cleared.', { scopes, kinds, what }),
+  };
 }
 
 /** What decides whether a halt covers the portfolio picked in the rail. */
@@ -130,5 +138,7 @@ export function otherHaltsText(others: readonly HaltView[]): string | null {
   );
   const n = targets.size;
   if (!n) return null;
-  return `${n} other ${n === 1 ? 'portfolio' : 'portfolios'} stopped`;
+  return n === 1
+    ? t('{n} other portfolio stopped', { n })
+    : t('{n} other portfolios stopped', { n });
 }

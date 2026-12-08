@@ -27,7 +27,9 @@ END = date(2025, 6, 30)  # a Monday
 
 
 def _strategy(**params) -> InvestmentsSwing:
-    return InvestmentsSwing(params)
+    """These tests pin the classic rules: the full playbook extension's
+    rules are off (``rule_preset=classic``, design 7)."""
+    return InvestmentsSwing({"rule_preset": "classic", **params})
 
 
 def _with_dates(frame: pd.DataFrame, end: date = END) -> pd.DataFrame:
@@ -606,7 +608,7 @@ def test_every_spec_parameter_is_declared():
     assert {"setups", "universe", "index_ticker", "vix_ticker"} <= fixed
     # a small search space: every corner can be checked and few trials count
     tuned = [p for p in InvestmentsSwing.parameter_spec() if p.tunable]
-    assert 0 < len(tuned) <= 8
+    assert 0 < len(tuned) <= 10
 
 
 def test_unknown_setup_is_refused():

@@ -17,6 +17,13 @@
 #   ibkr-2-paper, ibkr-2-live   a second person's own IBKR login: one gateway
 #                container per login (copy the pair for a third)
 #   ai           an Ollama model server for the AI assistant
+#   migrate      the one-shot `stonks db init` (docker compose run --rm migrate)
+#   monitoring   socket-proxy and monitor-bridge: container state for the
+#                status page, never env or inspect (docs/deploy.md)
+#   dozzle       an optional log viewer on 127.0.0.1:8095 (admins only)
+#
+# The owner's Windows PC adds compose.pc.yaml (WSL distro "stonks"):
+#   COMPOSE_FILE=compose.yaml:compose.pc.yaml  (docs/deploy.md, "Home PC with Compose")
 #
 # Run from this directory:  docker compose up -d
 # Secrets and settings come from ./.env (copy .env.example; chmod 600).
@@ -125,9 +132,10 @@ services:
     networks:
       - default
       - ibkr
-    # A running tick or ingest is never cut off mid-way. Give it time to
-    # finish on shutdown instead of Docker's default 10 s.
-    stop_grace_period: 5m
+    # docker stop sends SIGTERM and the app drains first, for up to
+    # [api].signal_drain_seconds (9 min). Docker must not kill it before:
+    # keep this above that deadline (docs/operations.md "Stopping the app").
+    stop_grace_period: 12m
     # Readiness (state migrated, lake present), so Caddy and the scheduler
     # start only once the API can serve. The image's own check is liveness.
     healthcheck:
@@ -181,6 +189,8 @@ services:
       STONKS_LAB_MAX_WORKERS: ${STONKS_LAB_WORKER_CPUS:-2}
       # Per-run pool snapshots on the data volume, not the in-memory /tmp.
       TMPDIR: /data/lab_tmp
+      # Read by the healthcheck below (python -m stonks.lab.offload alive).
+      STONKS_LAB_ALIVE_FILE: /tmp/lab-worker.alive
     # Its own limits: a big run slows itself down, never the API.
     cpus: ${STONKS_LAB_WORKER_CPUS:-2}
     mem_limit: ${STONKS_LAB_WORKER_MEMORY:-3g}
@@ -192,9 +202,15 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    # No HTTP server here. Watch it through /metrics and `stonks health`.
+    # The worker touches its alive file on every queue poll and every job
+    # heartbeat; stuck for 2 minutes means unhealthy. The file is in the
+    # container's own /tmp, so each replica has its own.
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "-m", "stonks.lab.offload", "alive", "--max-age", "120"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
 
   caddy:
     image: caddy:2.11-alpine
@@ -293,13 +309,14 @@ services:
       <<: *ib-health
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4003"]
 
-  # Optional model server for the AI assistant (roadmap 20.4, 20.6). Ollama
-  # serves an OpenAI-compatible API at http://model-server:11434/v1, which the
-  # app reads from STONKS_AI_BASE_URL. Private: default network only, no port
-  # on the host. Pull a model once:
+  # Optional model server for the AI assistant (roadmap 20.4, 20.6). Stonks
+  # talks to Ollama natively at http://model-server:11434 (no /v1); point
+  # [assistant] base_url at it (docs/deploy.md, "AI model server").
+  # Private: default network only, no port on the host. Pull a model once:
   #   docker compose exec model-server ollama pull <model>
+  # Pinned to the version the owner's PC runs natively, by digest.
   model-server:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     profiles: ["ai"]
     restart: unless-stopped
     expose:
@@ -307,13 +324,123 @@ services:
     volumes:
       - models:/root/.ollama
     # A 7-8B model at 4-bit needs about 6 GB. Raise it for bigger models.
-    # With an NVIDIA GPU and its container toolkit, add `gpus: all` here.
+    # The GPU is added by compose.pc.yaml (`gpus: all`); on another host with
+    # an NVIDIA GPU and its container toolkit, add `gpus: all` here.
     mem_limit: ${STONKS_AI_MEMORY:-8g}
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 60s
       timeout: 10s
       start_period: 30s
+      retries: 3
+    logging: *logging
+
+  # One-shot `stonks db init` (profile migrate): the deployer runs it between
+  # stopping the old api and starting the new one. Migrations are forward
+  # only, so a failed run leaves the api stopped and alerts.
+  #   docker compose run --rm migrate
+  migrate:
+    <<: *app
+    command: ["stonks", "db", "init"]
+    profiles: ["migrate"]
+    restart: "no"
+    init: true
+    healthcheck:
+      disable: true
+
+  # Container state for the native status collector (profile monitoring).
+  # Turn it on only once the app's secrets come from files (`*_FILE`), not
+  # env: Docker returns container env to anything that can inspect it.
+  # socket-proxy: the Docker API, read only, on an internal network that no
+  # host port reaches. No POST, no exec, no images, no volumes.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      EVENTS: 1
+      PING: 1
+      # Dozzle reads /info at start (host name, CPU count; no secrets).
+      INFO: 1
+      IMAGES: 0
+      NETWORKS: 0
+      VOLUMES: 0
+      EXEC: 0
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - monitoring
+    mem_limit: 64m
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  # monitor-bridge: list, stats, health and event counts as JSON on
+  # 127.0.0.1:8097, never inspect or env (src/stonks/ops/monitor_bridge.py).
+  # It does not read .env: no app secret reaches it.
+  monitor-bridge:
+    image: ${STONKS_IMAGE:-ghcr.io/OWNER/stonks}:${STONKS_IMAGE_TAG:-latest}
+    profiles: ["monitoring"]
+    command: ["python", "-m", "stonks.ops.monitor_bridge"]
+    restart: unless-stopped
+    environment:
+      MONITOR_BRIDGE_DOCKER: tcp://socket-proxy:2375
+      MONITOR_BRIDGE_PORT: "8097"
+    ports:
+      - "127.0.0.1:8097:8097"
+    networks:
+      - default
+      - monitoring
+    depends_on:
+      - socket-proxy
+    mem_limit: 64m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8097/health', timeout=4)
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging: *logging
+
+  # Optional raw log viewer (profile dozzle) on 127.0.0.1:8095, for tailnet
+  # admins through `tailscale serve`, never Funnel. It shows raw container
+  # output: the app redacts its own logs, nothing else does. Actions
+  # (restart, shell) stay off: a restart here would skip the drain.
+  dozzle:
+    image: amir20/dozzle:v11.6.1@sha256:9acf3d1fbaa75807432d9c88a66f237b276e587cf02d6b0bcb7cfa8df569f56d
+    profiles: ["dozzle"]
+    restart: unless-stopped
+    environment:
+      DOCKER_HOST: tcp://socket-proxy:2375
+      DOZZLE_NO_ANALYTICS: "true"
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_ENABLE_SHELL: "false"
+    ports:
+      - "127.0.0.1:8095:8080"
+    networks:
+      - default
+      - monitoring
+    depends_on:
+      - socket-proxy
+    mem_limit: 96m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 60s
+      timeout: 5s
+      start_period: 20s
       retries: 3
     logging: *logging
 
@@ -347,6 +474,10 @@ networks:
     internal: true
   # The gateways' way out to IBKR. No Stonks service joins it.
   ibkr_egress:
+  # The Docker API through socket-proxy. Internal: no way out and no host
+  # port; only monitor-bridge and dozzle join it.
+  monitoring:
+    internal: true
 
 # IBKR credentials, one file each, read by the gateway containers only
 # (deploy/ibkr/README.md). Create them before you start a gateway profile.
