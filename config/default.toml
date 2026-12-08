@@ -702,6 +702,11 @@ max_concurrent_jobs = 2
 default_page_size = 50
 max_page_size = 500
 ui_dist = "web/dist"
+# A stop signal (docker stop, a service stop) drains the app first, as
+# Prepare for restart does, and the app leaves once drained or after this
+# many seconds with the normal shutdown. 0: shut down at once.
+# Env: STONKS_SIGNAL_DRAIN_SECONDS. Compose gives the api 12 minutes.
+signal_drain_seconds = 540
 # The one safety ceiling against runaway scripts: requests a minute per
 # session or token (429 with Retry-After over it). No per-person quotas.
 # 0 turns it off.

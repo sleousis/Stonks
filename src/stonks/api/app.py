@@ -48,6 +48,7 @@ from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
 from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
+from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
 from stonks.logging import get_logger
 
@@ -87,12 +88,15 @@ def create_app(
             svc.backfill.start_hosted()
             # Held, parked and queued jobs start after the app serves (CD-57).
             svc.drain.resume_after_start()
+        # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
+        set_drain_port(app_drain_port(svc))
         _log.info("api.started", host=cfg.host, port=cfg.port)
         try:
             # The agentic chat's turns run here, not in the requests (D2).
             async with svc.assistant_chat.serve():
                 yield
         finally:
+            set_drain_port(None)
             # Stop the loop first (it waits for a running job), so no new
             # job is submitted to a runner that is shutting down.
             svc.schedule.stop_hosted()
