@@ -159,7 +159,8 @@ export function liveAdjustmentLabel(rule: string): string | null {
   return known ? t(known.label) : null;
 }
 
-export type Jurisdiction = 'us' | 'eu' | 'uk';
+/** `cy` (Cyprus) is an EU member: the EU account rules apply to it. */
+export type Jurisdiction = 'us' | 'eu' | 'uk' | 'cy';
 export type AccountType = 'cash' | 'margin';
 export type ClientClass = 'retail' | 'professional';
 
@@ -167,6 +168,7 @@ export const JURISDICTION_OPTIONS: SegmentOption<Jurisdiction>[] = [
   { value: 'us', label: 'US' },
   { value: 'eu', label: 'EU' },
   { value: 'uk', label: 'UK' },
+  { value: 'cy', label: 'Cyprus' },
 ];
 
 export const ACCOUNT_TYPE_OPTIONS: SegmentOption<AccountType>[] = [

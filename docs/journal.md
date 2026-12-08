@@ -58,6 +58,18 @@ On each trade you can set tags, mistakes, a playbook, whether you followed
 the plan, and a short note. A playbook is a setup you trade, with its rules.
 Playbooks are yours alone. Results then split by any of these.
 
+## Screenshots
+
+A review can keep up to 3 chart screenshots, PNG, JPEG or WebP, at most 5 MB each. The file type is read from the image itself, never from the browser. Only the portfolio's owner sees them.
+
+## Paper and real money
+
+When a portfolio moves to real money, each trade is labelled with the series its entry day belongs to: `paper` before the move, `live` after. Filter with `series=paper` or `series=live`. Insights also start new P&L and returns on that day and keep the paper history under Earlier results.
+
+## Day notes
+
+One note per trading day: the plan before the session and the review after it. The day is marked on the P&L calendar. Saving both empty removes the note. `GET /api/journal/days`, `PUT /api/journal/days/{day}`.
+
 ## The P&L calendar
 
 Each closed leg books its realised P&L on its exit day. Days sum into ISO

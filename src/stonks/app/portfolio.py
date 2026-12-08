@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
@@ -175,14 +176,40 @@ class LastRunTotalsView(BaseModel):
     fills: int | None = Field(description="Null when the totals are suppressed.")
 
 
+class TotalsSplitView(BaseModel):
+    """Paper books or real-money books alone, in the totals currency."""
+
+    portfolios: int = Field(description="Books in this group (with a rate to convert).")
+    cash: float
+    total_value: float
+
+
 class PortfolioTotalsView(BaseModel):
     """Sums over every active portfolio's latest snapshot, for admins. No
-    tickers and no per-person numbers (decision 2026-09-26)."""
+    tickers and no per-person numbers (decision 2026-09-26). Every book is
+    converted to ``currency`` (EUR) at the latest FX rate, and paper and
+    real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11)."""
 
     portfolios: int = Field(description="Active portfolios with at least one snapshot.")
     owners: int = Field(description="People who own those portfolios.")
-    cash: float
-    total_value: float = Field(description="Sum of each book's value at its latest snapshot.")
+    currency: str = Field(default="EUR", description="The currency of every sum.")
+    cash: float = Field(description="Paper and real money together, in the totals currency.")
+    total_value: float = Field(
+        description="Paper and real money together: each book's value at its latest"
+        " snapshot, in the totals currency."
+    )
+    paper: TotalsSplitView = Field(
+        default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0),
+        description="Paper books only (simulated or broker paper).",
+    )
+    live: TotalsSplitView = Field(
+        default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0),
+        description="Real-money books only.",
+    )
+    fx_missing: list[str] = Field(
+        default_factory=list,
+        description="Book currencies with no FX rate to the totals currency: left out.",
+    )
     suppressed: bool = Field(
         default=False,
         description="True when too few other people own books for the sums to hide anyone's "
@@ -470,28 +497,10 @@ class PortfolioService:
     def _modes(
         self, books: list[AccountPortfolio], stages: dict[str, LiveStage]
     ) -> list[TradingModeView]:
-        from stonks.execution.brokers import broker_mode
-
-        settings = self._ctx.settings
-        brokers = settings.brokers
         out: list[TradingModeView] = []
         for p in books:
-            trading: Trading
-            broker: BrokerKind
             stage = stages.get(p.id, DEFAULT_STAGE)
-            if p.id == DEFAULT_PORTFOLIO_ID and brokers.kind in ("alpaca", "ibkr"):
-                # the one answer the order paths use (manual orders, step-up)
-                trading = "live" if broker_mode(settings) == "live" else "paper"
-                broker = brokers.kind
-                detail = _default_book_detail(settings, trading)
-            elif p.kind == "broker":
-                # Real money follows the stage only (docs/design/vocabulary.md).
-                trading = "live" if trades_real_money(stage) else "paper"
-                broker = "connection"
-                detail = "mirrors a broker account through its connection (read-only sync)"
-            else:
-                trading, broker = "paper", "simulated"
-                detail = "simulated fills on the Stonks ledger"
+            trading, broker, detail = _trading(self._ctx.settings, p.id, p.kind, stage)
             out.append(
                 TradingModeView(
                     portfolio_id=p.id,
@@ -504,34 +513,105 @@ class PortfolioService:
             )
         return out
 
+    def book_trading(self, state: Any, portfolio_ids: Sequence[str]) -> dict[str, Trading]:
+        """Paper or live per portfolio, by the same answer as the trading
+        modes (the stage for a broker book, the broker for the default)."""
+        if not portfolio_ids:
+            return {}
+        marks = ", ".join("?" * len(portfolio_ids))
+        rows = state.sql(
+            f"SELECT id, kind FROM portfolios WHERE id IN ({marks})", list(portfolio_ids)
+        )
+        stages = _stage_rows(state, list(portfolio_ids))
+        return {
+            r["id"]: _trading(self._ctx.settings, r["id"], r["kind"], stages.get(r["id"]))[0]
+            for r in rows
+        }
+
     def totals(self, principal: Principal) -> PortfolioTotalsView:
-        """Cash and value summed across every active portfolio (admins)."""
+        """Cash and value of every active portfolio, each converted to the
+        totals currency, with paper and real-money books apart (admins)."""
         require(principal, Permission.PORTFOLIO_TOTALS)
         with self._ctx.state() as state:
             books = state.sql(TOTALS_PORTFOLIOS_SQL)
-            row = state.sql(
+            snaps = state.sql(
                 """
-                SELECT COALESCE(SUM(s.cash), 0) AS cash,
-                       COALESCE(SUM(s.total_value), 0) AS total
+                SELECT p.id, upper(COALESCE(p.base_currency, 'USD')) AS currency,
+                       s.cash, s.total_value
                   FROM portfolios p
                   JOIN portfolio_snapshots s ON s.id = (
                         SELECT MAX(id) FROM portfolio_snapshots WHERE portfolio_id = p.id)
                  WHERE p.status = 'active' AND p.paper_of IS NULL
                 """
-            )[0]
+            )
+            trading = self.book_trading(state, [r["id"] for r in snaps])
             runs = state.sql(
                 "SELECT id, status, finished_at, summary_json FROM tick_runs"
                 " WHERE finished_at IS NOT NULL ORDER BY finished_at DESC, rowid DESC LIMIT 1"
             )
         owners = {str(r["owner_id"]) for r in books}
         hidden = totals_suppressed(owners, principal.user_id)
+        split = self.split_totals(
+            [
+                BookMoney(
+                    trading=trading.get(r["id"], "paper"),
+                    currency=r["currency"],
+                    cash=float(r["cash"] or 0.0),
+                    total_value=float(r["total_value"] or 0.0),
+                )
+                for r in ([] if hidden else snaps)
+            ]
+        )
         return PortfolioTotalsView(
             portfolios=len(books),
             owners=len(owners),
-            cash=0.0 if hidden else float(row["cash"]),
-            total_value=0.0 if hidden else float(row["total"]),
+            currency=split.currency,
+            cash=split.paper.cash + split.live.cash,
+            total_value=split.paper.total_value + split.live.total_value,
+            paper=split.paper,
+            live=split.live,
+            fx_missing=split.fx_missing,
             suppressed=hidden,
             last_run=_last_run(runs[0], hidden) if runs else None,
+        )
+
+    def split_totals(self, books: Sequence[BookMoney]) -> SplitTotals:
+        """Sum ``books`` into paper and live, each book converted to the
+        totals currency at the latest rate. A book whose currency has no
+        rate is left out and its currency named."""
+        target = self._ctx.settings.accounts.totals_currency
+        currencies = {b.currency for b in books} - {target}
+        fx = None
+        if currencies:
+            from stonks.fx import load_fx_rates
+
+            with self._ctx.lake() as lake:
+                fx = load_fx_rates(lake, {*currencies, target})
+        today = datetime.now(UTC).date()
+        sums: dict[str, list[float]] = {"paper": [0, 0.0, 0.0], "live": [0, 0.0, 0.0]}
+        missing: set[str] = set()
+        for b in books:
+            if b.currency == target:
+                cash, value = b.cash, b.total_value
+            else:
+                cash = fx.convert(b.cash, b.currency, target, today) if fx else None
+                value = fx.convert(b.total_value, b.currency, target, today) if fx else None
+                if cash is None or value is None:
+                    missing.add(b.currency)
+                    continue
+            group = sums[b.trading]
+            group[0] += 1
+            group[1] += cash
+            group[2] += value
+
+        def view(g: list[float]) -> TotalsSplitView:
+            return TotalsSplitView(portfolios=int(g[0]), cash=g[1], total_value=g[2])
+
+        return SplitTotals(
+            currency=target,
+            paper=view(sums["paper"]),
+            live=view(sums["live"]),
+            fx_missing=sorted(missing),
         )
 
     def current(self, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> PortfolioView:
@@ -856,6 +936,55 @@ def _single(values: set[str | None]) -> str | None:
     return next(iter(values)) if len(values) == 1 else None
 
 
+@dataclass(frozen=True)
+class BookMoney:
+    """One book's cash and value in its own currency, for the totals."""
+
+    trading: Trading
+    currency: str
+    cash: float
+    total_value: float
+
+
+@dataclass(frozen=True)
+class SplitTotals:
+    currency: str
+    paper: TotalsSplitView
+    live: TotalsSplitView
+    fx_missing: list[str]
+
+
+def _trading(
+    settings: Any, portfolio_id: str, kind: str, stage: LiveStage | None
+) -> tuple[Trading, BrokerKind, str]:
+    """Paper or live, the broker and a sentence, for one book."""
+    from stonks.execution.brokers import broker_mode
+
+    brokers = settings.brokers
+    if portfolio_id == DEFAULT_PORTFOLIO_ID and brokers.kind in ("alpaca", "ibkr"):
+        # the one answer the order paths use (manual orders, step-up)
+        trading: Trading = "live" if broker_mode(settings) == "live" else "paper"
+        return trading, brokers.kind, _default_book_detail(settings, trading)
+    if kind == "broker":
+        # Real money follows the stage only (docs/design/vocabulary.md).
+        trading = "live" if trades_real_money(stage or DEFAULT_STAGE) else "paper"
+        return (
+            trading,
+            "connection",
+            "mirrors a broker account through its connection (read-only sync)",
+        )
+    return "paper", "simulated", "simulated fills on the Stonks ledger"
+
+
+def _stage_rows(state: Any, ids: list[str]) -> dict[str, LiveStage]:
+    if not ids or not stages_enabled(state):
+        return {}
+    rows = state.sql(
+        f"SELECT id, live_stage FROM portfolios WHERE id IN ({', '.join('?' * len(ids))})", ids
+    )
+    return {r["id"]: r["live_stage"] for r in rows if r["live_stage"] in STAGES}
+
+
 def _default_book_detail(settings: Any, trading: Trading) -> str:
     """Where the default book's orders go at Alpaca or an IB Gateway."""
     brokers = settings.brokers
@@ -881,10 +1010,4 @@ def _snapshot_day(row: Any) -> date | None:
 
 def _stages(state: Any, books: Sequence[AccountPortfolio]) -> dict[str, LiveStage]:
     """Each book's live stage (``sim_paper`` before migration 037)."""
-    if not books or not stages_enabled(state):
-        return {}
-    ids = [p.id for p in books]
-    rows = state.sql(
-        f"SELECT id, live_stage FROM portfolios WHERE id IN ({', '.join('?' * len(ids))})", ids
-    )
-    return {r["id"]: r["live_stage"] for r in rows if r["live_stage"] in STAGES}
+    return _stage_rows(state, [p.id for p in books])

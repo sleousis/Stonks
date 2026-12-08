@@ -10,6 +10,7 @@ import {
   exportTaxGains,
   exportTaxLots,
   getFxRate,
+  getTaxDividendYear,
   getTaxSettings,
   getTaxYear,
   listTaxLotPicks,
@@ -69,6 +70,11 @@ export class TaxService {
   /** Gains realised this year (or `year`) and the estimated tax on them. */
   year(year?: number) {
     return unwrap(getTaxYear({ query: { ...this.ctx.query(), year: year ?? null } }));
+  }
+
+  /** The year's dividends and, under cy, the Special Defence Contribution. */
+  dividendYear(year?: number) {
+    return unwrap(getTaxDividendYear({ query: { ...this.ctx.query(), year: year ?? null } }));
   }
 
   fxRate(base: string, quote: string, day?: string) {

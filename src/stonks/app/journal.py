@@ -12,7 +12,7 @@ playbook of the portfolio's owner.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts import DEFAULT_OWNER_ID, Role, Scope
 from stonks.app.context import AppContext
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
@@ -29,14 +29,24 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.journal.analytics import CalendarBucket, GroupStats, group_stats, pnl_calendar
 from stonks.journal.store import (
+    MAX_IMAGE_BYTES,
+    MAX_IMAGES,
     Annotation,
+    DayNote,
     JournalStoreError,
     Playbook,
+    ReviewImage,
+    add_review_image,
     create_playbook,
+    delete_review_image,
     get_playbook,
     list_playbooks,
+    list_review_images,
     load_annotations,
+    load_day_notes,
+    review_image_data,
     save_annotation,
+    save_day_note,
     update_playbook,
     used_labels,
 )
@@ -100,6 +110,65 @@ class AnnotationRequest(BaseModel):
     #: Did you follow your plan? ``null`` when you have not said.
     followed_plan: bool | None = None
     review: str | None = Field(default=None, max_length=4000)
+
+
+class DayNoteRequest(BaseModel):
+    """A trading day's note: the plan before, the review after. Replaces
+    what was there; both empty removes the note."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan: str | None = Field(default=None, max_length=4000)
+    review: str | None = Field(default=None, max_length=4000)
+
+
+class DayNoteView(BaseModel):
+    day: date
+    plan: str | None
+    review: str | None
+    updated_by: str
+    updated_at: str
+
+    @classmethod
+    def of(cls, n: DayNote) -> DayNoteView:
+        return cls(
+            day=date.fromisoformat(n.day),
+            plan=n.plan,
+            review=n.review,
+            updated_by=n.updated_by,
+            updated_at=n.updated_at,
+        )
+
+
+#: Base64 of a 5 MB image, with room for padding.
+_MAX_B64 = (MAX_IMAGE_BYTES + 2) // 3 * 4 + 8
+
+
+class ImageUpload(BaseModel):
+    """A chart screenshot for a trade review: a PNG, JPEG or WebP image of
+    at most 5 MB, base64 encoded."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    data: str = Field(min_length=4, max_length=_MAX_B64 + 1024)
+
+
+class ReviewImageView(BaseModel):
+    id: str
+    trade_id: int
+    content_type: str
+    size_bytes: int
+    created_at: str
+
+    @classmethod
+    def of(cls, i: ReviewImage) -> ReviewImageView:
+        return cls(
+            id=i.id,
+            trade_id=i.trade_id,
+            content_type=i.content_type,
+            size_bytes=i.size_bytes,
+            created_at=i.created_at,
+        )
 
 
 class PlaybookCreate(BaseModel):
@@ -200,6 +269,11 @@ class JournalTradeView(_SleeveNamed):
     playbook_name: str | None
     followed_plan: bool | None
     review: str | None
+    series: Literal["paper", "live"] = Field(
+        default="paper",
+        description="The return series the trade's entry day belongs to: paper, or live once "
+        "the portfolio moved to real money (REQ-BOOKS-INT-1).",
+    )
 
 
 class JournalTradeDetailView(_SleeveNamed):
@@ -222,6 +296,9 @@ class JournalTradeDetailView(_SleeveNamed):
     review: str | None
     updated_by: str | None
     updated_at: str | None
+    images: list[ReviewImageView] = Field(
+        default_factory=list, description="Screenshots kept with the review, oldest first."
+    )
 
 
 class AnnotationView(BaseModel):
@@ -300,6 +377,9 @@ class PnlCalendarView(BaseModel):
     worst_day: str | None
     unconverted: int
     fx_missing: list[str]
+    day_notes: list[DayNoteView] = Field(
+        default_factory=list, description="Your notes on the days in range, oldest first."
+    )
 
 
 class JournalLabelsView(BaseModel):
@@ -322,6 +402,8 @@ class TradeFilter:
     mistake: str | None = None
     playbook_id: str | None = None
     plan: PlanFilter | None = None
+    #: paper or live: trades whose entry day falls in that series.
+    series: Literal["paper", "live"] | None = None
 
 
 # ---- the book as the service sees it ---------------------------------------------
@@ -338,6 +420,8 @@ class _Book:
     annotations: dict[int, Annotation]
     playbooks: dict[str, str]
     fx_missing: list[str]
+    #: Trade id -> paper or live, by the entry day.
+    series: dict[int, Literal["paper", "live"]] = field(default_factory=dict)
 
 
 def _plan_key(annotation: Annotation | None) -> str:
@@ -395,6 +479,8 @@ class JournalService:
         ann = book.annotations.get(trade_id)
         bases = [v.pnl_base for v in views]
         first = legs[0]
+        with self._context.state() as state:
+            images = list_review_images(state, portfolio_id, trade_id)
         return JournalTradeDetailView(
             trade_id=trade_id,
             portfolio_id=portfolio_id,
@@ -413,6 +499,7 @@ class JournalService:
             review=ann.review if ann else None,
             updated_by=ann.updated_by if ann else None,
             updated_at=ann.updated_at if ann else None,
+            images=[ReviewImageView.of(i) for i in images],
         )
 
     def calendar(
@@ -431,6 +518,7 @@ class JournalService:
             TradeFilter(status="closed", since=since, until=until, sleeve=sleeve, origin=origin),
         )
         cal = pnl_calendar(chosen, lambda t: book.money[t.leg_id][1])
+        notes = self.day_notes(portfolio_id, since=since, until=until)
         return PnlCalendarView(
             portfolio_id=portfolio_id,
             base_currency=book.base_currency,
@@ -445,7 +533,86 @@ class JournalService:
             worst_day=cal.worst_day,
             unconverted=cal.unconverted,
             fx_missing=book.fx_missing,
+            day_notes=notes,
         )
+
+    def day_notes(
+        self, portfolio_id: str, *, since: date | None = None, until: date | None = None
+    ) -> list[DayNoteView]:
+        """Your daily notes, oldest first."""
+        with self._context.state() as state:
+            found = load_day_notes(
+                state,
+                portfolio_id,
+                since.isoformat() if since else None,
+                until.isoformat() if until else None,
+            )
+        return [DayNoteView.of(n) for n in found]
+
+    def save_day_note(
+        self, who: Who, portfolio_id: str, day: date, request: DayNoteRequest
+    ) -> DayNoteView | None:
+        """Replace the day's plan and review; both empty remove the note."""
+        scope = _scope(who)
+        _check_write(who)
+        with self._context.state() as state:
+            try:
+                saved = save_day_note(
+                    state,
+                    portfolio_id,
+                    day.isoformat(),
+                    plan=request.plan,
+                    review=request.review,
+                    actor=scope.actor,
+                )
+            except JournalStoreError as exc:
+                raise ValidationError(str(exc)) from None
+        return DayNoteView.of(saved) if saved else None
+
+    def images(self, portfolio_id: str, trade_id: int) -> list[ReviewImageView]:
+        with self._context.state() as state:
+            return [
+                ReviewImageView.of(i) for i in list_review_images(state, portfolio_id, trade_id)
+            ]
+
+    def add_image(
+        self, who: Who, portfolio_id: str, trade_id: int, upload: ImageUpload
+    ) -> ReviewImageView:
+        """Keep a screenshot with the trade's review (at most 3, 5 MB each)."""
+        import base64
+        import binascii
+
+        scope = _scope(who)
+        _check_write(who)
+        try:
+            data = base64.b64decode(upload.data, validate=True)
+        except (binascii.Error, ValueError):
+            raise ValidationError("the image is not valid base64") from None
+        with self._context.state() as state:
+            ledger = load_ledger(state, portfolio_id)
+            entries = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
+            if trade_id not in entries:
+                raise NotFoundError(f"trade {trade_id} not found")
+            if len(list_review_images(state, portfolio_id, trade_id)) >= MAX_IMAGES:
+                raise ConflictError(f"a trade review holds at most {MAX_IMAGES} images")
+            try:
+                saved = add_review_image(state, portfolio_id, trade_id, data, actor=scope.actor)
+            except JournalStoreError as exc:
+                raise ValidationError(str(exc)) from None
+        return ReviewImageView.of(saved)
+
+    def image(self, portfolio_id: str, image_id: str) -> tuple[ReviewImageView, bytes]:
+        with self._context.state() as state:
+            found = review_image_data(state, portfolio_id, image_id)
+        if found is None:
+            raise NotFoundError(f"image {image_id!r} not found")
+        return ReviewImageView.of(found[0]), found[1]
+
+    def delete_image(self, who: Who, portfolio_id: str, image_id: str) -> None:
+        _check_write(who)
+        with self._context.state() as state:
+            if not delete_review_image(state, portfolio_id, image_id):
+                raise NotFoundError(f"image {image_id!r} not found")
 
     def breakdown(
         self,
@@ -596,10 +763,17 @@ class JournalService:
             owner = str(found[0]["owner_id"])
             base = str(found[0]["base_currency"] or "USD").upper()
             playbooks = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
+            from stonks.app.insights import return_segments
+            from stonks.insights.series import series_of
+
+            segments = return_segments(state, portfolio_id)
         tickers = sorted({f.ticker for f in ledger.fills})
         start = min((f.filled_at for f in ledger.fills), default=now)
         bars, currencies, fx = self._market(tickers, start, now, base)
         trades = build_trades(ledger, bars=bars, now=now)
+        series: dict[int, Literal["paper", "live"]] = {
+            t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
+        }
         money: dict[str, tuple[str, float | None]] = {}
         missing: set[str] = set()
         for t in trades:
@@ -617,6 +791,7 @@ class JournalService:
             annotations=annotations,
             playbooks=playbooks,
             fx_missing=sorted(missing),
+            series=series,
         )
 
     def _market(
@@ -677,6 +852,8 @@ class JournalService:
             if f.playbook_id is not None and (ann is None or ann.playbook_id != f.playbook_id):
                 continue
             if f.plan is not None and _plan_key(ann) != f.plan:
+                continue
+            if f.series is not None and book.series.get(t.trade_id, "paper") != f.series:
                 continue
             out.append(t)
         return out
@@ -749,6 +926,7 @@ class JournalService:
             playbook_name=book.playbooks.get(ann.playbook_id) if ann and ann.playbook_id else None,
             followed_plan=ann.followed_plan if ann else None,
             review=ann.review if ann else None,
+            series=book.series.get(t.trade_id, "paper"),
         )
 
 

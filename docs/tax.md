@@ -59,6 +59,18 @@ Not covered: covers of short sales, and carrying over the holding period of the 
 
 No wash sale adjustment. UK share matching rules (same day, 30 day, section 104 pool) are not built. FIFO is used, so check UK files with care.
 
+## Cyprus
+
+Jurisdiction `cy`. Cyprus exempts gains on the disposal of listed securities from income tax, so they are not in the estimate: the year view and the trade preview show the gain, mark it exempt and name the rule. A Cypriot tax adviser should confirm which exchanges count as recognised.
+
+Dividends carry the Special Defence Contribution (SDC) when the owner is domiciled in Cyprus: 17% up to 2025, 5% from 2026 (`[tax] sdc_rates`, by start year). A non-domiciled owner pays none. Each portfolio records its owner's domicile (`domicile`, default `non_domiciled`); a change is audited and the dividend view follows at once. `GET /api/tax/dividends?year=2025` or `stonks tax settings --jurisdiction cy --domicile domiciled`.
+
+Cyprus is in the EU, so the account rules (key information documents, short disclosure) apply the EU rules.
+
+## Rates by year
+
+`[tax.rates.<jurisdiction>]` holds a short-term and a long-term rate. Add `[tax.rates.us.years.2024]` with its own pair to change them from that year on. A year's estimate uses the rates of that year.
+
 ## Dividends
 
 `GET /api/tax/exports/dividends?year=2025` or `stonks tax dividends --year 2025`. From the corporate action ledger: gross is the amount per share times the shares held, net is the cash credited, and withholding is the difference.
