@@ -166,6 +166,65 @@ def test_profile_changes_the_password_and_makes_recovery_codes_after_a_fresh_cod
     sign_in_as(v2, person)
 
 
+def _virtual_phone(v: Visit) -> None:
+    """A virtual authenticator in this page, like a phone with a
+    fingerprint reader that always says yes (Chromium's WebAuthn domain)."""
+    cdp = v.context.new_cdp_session(v.page)
+    cdp.send("WebAuthn.enable")
+    cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+
+
+def test_passkey_sign_in(browse, stack, viewport):
+    """REQ-ACCT-MFA-9, REQ-UX-PHONE-11: add a passkey on Profile, then sign
+    in with the password and the fingerprint instead of a code. Passkeys
+    need a host name, so this journey uses localhost, not 127.0.0.1."""
+    person = fresh_person(stack, "trader", f"passkey-{viewport}@e2e.test", "Pia Passkey")
+    v = browse()
+    v.guard.expect_refusal(403, r"/api/auth/passkeys(/options)?$", "a stale code asks again")
+    _virtual_phone(v)
+    site = stack.base_url.replace("127.0.0.1", "localhost")
+    page = v.page
+    page.goto(site + "/login")
+    page.get_by_label("Email").fill(person.email)
+    page.get_by_label("Password").fill(person.password)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("button", name="Use passkey or fingerprint")).to_have_count(0)
+    page.get_by_role("textbox", name="Code").fill(person.code())
+    page.get_by_role("button", name="Continue").click()
+    expect(page).not_to_have_url(re.compile(r"/(login|landing)"))
+
+    page.goto(site + "/profile")
+    security = page.locator("#security")
+    expect(security.get_by_role("heading", name="Passkeys and fingerprint")).to_be_visible()
+    security.get_by_label("Name for this device").fill(f"Pia's {viewport}")
+    security.get_by_role("button", name="Add a passkey").click()
+    answer_step_up_if_asked(v, person, toast(page, "Passkey"))
+    expect(security.get_by_role("list", name="Your passkeys")).to_contain_text(f"Pia's {viewport}")
+    v.check_page("profile-passkeys")
+
+    # A new sign-in: the password, then the fingerprint, no code typed.
+    v.context.clear_cookies()
+    page.goto(site + "/login")
+    page.get_by_label("Email").fill(person.email)
+    page.get_by_label("Password").fill(person.password)
+    page.get_by_role("button", name="Sign in").click()
+    page.get_by_role("button", name="Use passkey or fingerprint").click()
+    expect(page).not_to_have_url(re.compile(r"/(login|landing)"))
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+
+
 def test_profile_creates_and_revokes_an_api_token(browse, stack, viewport):
     person = fresh_person(stack, "trader", f"tok-{viewport}@e2e.test", "Toki Token")
     v = sign_in(browse, person)

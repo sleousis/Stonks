@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { HaltsService, RESUME_CONFIRMATION } from '../../api/halts.service';
 import type { HaltView } from '../../api/models';
 import { StepUpService } from '../auth/step-up.service';
+import { msg } from '../i18n/translate';
 
 /** What the person confirmed on the resume sheet. */
 export interface KillResumeAnswer {
@@ -26,7 +27,7 @@ export class KillResumeService {
   async resume(halts: readonly HaltView[], answer: KillResumeAnswer): Promise<boolean> {
     if (!halts.length) return false;
     const live = halts.some((h) => h.real_money);
-    if (live && !(await this.stepUp.ensure('Resume trading'))) return false;
+    if (live && !(await this.stepUp.ensure(msg('Resume trading')))) return false;
     for (const h of halts) {
       await this.api.resume(h.id, {
         ...(h.real_money ? { confirmation: RESUME_CONFIRMATION } : {}),

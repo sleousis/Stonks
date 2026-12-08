@@ -114,6 +114,8 @@ def _run_loop(home: Path) -> dict[str, Any]:
         "1",
         "--hypothesis",
         "Holding a steadily rising stock earns its drift; the canned AAA.US path rises.",
+        "--premortem",
+        "A falling path loses the drift",
         "--json-out",
         str(lab_json),
     )

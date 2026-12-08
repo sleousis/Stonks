@@ -1,5 +1,6 @@
 import type { ChartFillView, ChartSignalView, ChartView } from '../../api/models';
 import { formatDate, formatMoney, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 import type {
   Candle,
   ChartColor,
@@ -10,11 +11,11 @@ import type {
 
 /** Ranges the chart offers, in daily bars. */
 export const RANGES = [
-  { id: '3m', label: '3M', bars: 63 },
-  { id: '6m', label: '6M', bars: 126 },
-  { id: '1y', label: '1Y', bars: 252 },
-  { id: '3y', label: '3Y', bars: 756 },
-  { id: 'all', label: 'All', bars: 4_800 },
+  { id: '3m', label: msg('3M'), bars: 63 },
+  { id: '6m', label: msg('6M'), bars: 126 },
+  { id: '1y', label: msg('1Y'), bars: 252 },
+  { id: '3y', label: msg('3Y'), bars: 756 },
+  { id: 'all', label: msg('All'), bars: 4_800 },
 ] as const;
 export type RangeId = (typeof RANGES)[number]['id'];
 
@@ -120,7 +121,7 @@ export function chartData(view: ChartView, options: ChartOptions): PriceChartDat
     }
     overlays.push({
       id: `ma${avg.length}`,
-      label: `MA ${avg.length}`,
+      label: t('MA {length}', { length: avg.length }),
       kind: 'line',
       color: avg.color,
       dashed: avg.dashed,
@@ -141,16 +142,23 @@ export function chartData(view: ChartView, options: ChartOptions): PriceChartDat
 export function chartSummary(ticker: string, data: PriceChartData): string {
   const first = data.candles[0];
   const last = data.candles.at(-1);
-  if (!first || !last) return `No prices for ${ticker} in this range.`;
+  if (!first || !last) return t('No prices for {ticker} in this range.', { ticker });
   const change = first.close > 0 ? last.close / first.close - 1 : 0;
   const fills = data.markers.filter((m) => m.kind === 'buy' || m.kind === 'sell').length;
   const signals = data.markers.length - fills;
   const marks: string[] = [];
-  if (fills) marks.push(`${fills} of your fills`);
-  if (signals) marks.push(`${signals} strategy signals`);
-  const tail = marks.length ? ` Marked: ${marks.join(' and ')}.` : '';
+  if (fills) marks.push(t('{n} of your fills', { n: fills }));
+  if (signals) marks.push(t('{n} strategy signals', { n: signals }));
+  const tail = marks.length
+    ? ` ${t('Marked: {marks}.', { marks: marks.join(` ${t('and')} `) })}`
+    : '';
   return (
-    `${ticker} closed at ${formatMoney(last.close)} on ${formatDate(last.time)}, ` +
-    `${formatPercent(change, { signed: true })} since ${formatDate(first.time)}.${tail}`
+    t('{ticker} closed at {price} on {date}, {change} since {start}.', {
+      ticker,
+      price: formatMoney(last.close),
+      date: formatDate(last.time),
+      change: formatPercent(change, { signed: true }),
+      start: formatDate(first.time),
+    }) + tail
   );
 }

@@ -33,9 +33,13 @@ from stonks.factors.registry import (
 )
 from stonks.factors.settings import make_panel_cache
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
+from stonks.lab.research_trials import record_factor_tearsheet
 from stonks.lab.trials import TrialLedger
+from stonks.logging import get_logger
 
 FACTOR_TEARSHEET_JOB = "factor_tearsheet"
+
+_log = get_logger("stonks.app.factors")
 
 MAX_HORIZON_BARS = 504
 MAX_UNIVERSE = 5000
@@ -317,7 +321,7 @@ class FactorService:
         settings = context.settings
         self.cache = make_panel_cache(settings.factors, settings.lake.path)
         if runner is not None:
-            runner.register(FACTOR_TEARSHEET_JOB, self._handle_tearsheet)
+            runner.register(FACTOR_TEARSHEET_JOB, self._handle_tearsheet, restart="wait")
         self._runner = runner
 
     # ---- catalog -------------------------------------------------------------------
@@ -406,14 +410,29 @@ class FactorService:
                     factor, lake, panel_request, options, engine=FactorEngine(lake, self.cache)
                 )
 
-    def run_tearsheet(self, request: FactorTearSheetRequest) -> FactorTearSheetView:
+    def run_tearsheet(
+        self, request: FactorTearSheetRequest, *, job_id: str | None = None
+    ) -> FactorTearSheetView:
+        """Build the tear sheet and count it as a trial (REQ-UNIV-FAC-12),
+        under the job's owner when it runs as a job."""
         sheet = self.compute_tearsheet(request)
         payload = sheet.to_dict()
+        self._record_tearsheet(payload, job_id)
         payload["factor"] = factor_view(_resolve(request.factor), _set_of().get(sheet.factor["id"]))
         return FactorTearSheetView.model_validate(payload)
 
+    def _record_tearsheet(self, payload: dict[str, Any], job_id: str | None) -> None:
+        """A failed ledger write is logged; the tear sheet still returns."""
+        try:
+            with self._ctx.state() as state:
+                state.migrate()  # idempotent: a fresh install may not have the ledger yet
+                ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
+                record_factor_tearsheet(ledger, payload, job_id=job_id)
+        except Exception as exc:
+            _log.warning("factor.tearsheet_trial_failed", error=str(exc), job_id=job_id)
+
     def _handle_tearsheet(self, params: dict[str, Any], ctx: JobContext) -> FactorTearSheetView:
-        return self.run_tearsheet(FactorTearSheetRequest.model_validate(params))
+        return self.run_tearsheet(FactorTearSheetRequest.model_validate(params), job_id=ctx.job_id)
 
     # ---- the factor bench ----------------------------------------------------------
 

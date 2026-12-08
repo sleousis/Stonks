@@ -64,6 +64,7 @@ function configureShell(): void {
           // No reads: the strip, the bell and the halt poller stay quiet.
           canRead: () => false,
           viaSession: () => true,
+          passkeyReady: () => false,
           isAdmin: () => me()?.role === 'admin',
           can: (p: Permission) => allowed(me(), p),
           csrfToken: () => null,

@@ -11,6 +11,8 @@ import { AuthService } from '../../api/auth.service';
 import type { SessionView } from '../../api/models';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatDateTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
@@ -21,8 +23,8 @@ export function sessionWhere(s: Pick<SessionView, 'device' | 'place'>): string {
 
 /** "1 browser signed out.", "3 browsers signed out.", "No other browser was signed in." */
 export function signedOutText(count: number): string {
-  if (count === 0) return 'No other browser was signed in.';
-  return count === 1 ? '1 browser signed out.' : `${count} browsers signed out.`;
+  if (count === 0) return t('No other browser was signed in.');
+  return count === 1 ? t('1 browser signed out.') : t('{count} browsers signed out.', { count });
 }
 
 /**
@@ -33,7 +35,7 @@ export function signedOutText(count: number): string {
 @Component({
   selector: 'app-profile-sessions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, LoadingState],
+  imports: [EmptyState, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './profile-sessions.html',
   styleUrl: './profile-sessions.scss',
 })
@@ -55,9 +57,11 @@ export class ProfileSessions {
 
   protected async signOut(s: SessionView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Sign out ${s.device}?`,
-      message: `${sessionWhere(s)} must sign in again with the password and a code.`,
-      confirmLabel: 'Sign out',
+      title: t('Sign out {device}?', { device: s.device }),
+      message: t('{where} must sign in again with the password and a code.', {
+        where: sessionWhere(s),
+      }),
+      confirmLabel: t('Sign out'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -65,7 +69,7 @@ export class ProfileSessions {
     try {
       await this.api.signOutSession(s.id);
       this.sessions.reload();
-      this.toasts.success(`Signed out ${s.device}.`);
+      this.toasts.success(t('Signed out {device}.', { device: s.device }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -76,12 +80,12 @@ export class ProfileSessions {
   protected async signOutOthers(): Promise<void> {
     const n = this.others().length;
     const ok = await this.confirm.confirm({
-      title: 'Sign out everywhere else?',
+      title: t('Sign out everywhere else?'),
       message:
         n === 1
-          ? 'The other browser must sign in again. This one stays signed in.'
-          : `The ${n} other browsers must sign in again. This one stays signed in.`,
-      confirmLabel: 'Sign out everywhere else',
+          ? t('The other browser must sign in again. This one stays signed in.')
+          : t('The {n} other browsers must sign in again. This one stays signed in.', { n }),
+      confirmLabel: t('Sign out everywhere else'),
       tone: 'danger',
     });
     if (!ok) return;

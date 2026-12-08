@@ -10,7 +10,7 @@
 import { signal } from '@angular/core';
 
 import { type Language, activeLanguage } from '../i18n/language';
-import { t } from '../i18n/translate';
+import { msg, t } from '../i18n/translate';
 
 /** Used when the API sends no currency for a figure. */
 export const DEFAULT_CURRENCY = 'USD';
@@ -262,6 +262,38 @@ export function formatTime(value: string | null | undefined): string {
   }).format(d);
 }
 
+/**
+ * The same moment in an exchange's own zone, for a tooltip beside a time
+ * shown in the person's zone (REQ-UX-DS-7): "Exchange time: 09:30 New
+ * York", with the weekday when the exchange is on another day. Null without
+ * a time or a zone the browser knows.
+ */
+export function exchangeTime(
+  value: string | null | undefined,
+  zone: string | null | undefined,
+): string | null {
+  if (!value || !zone) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    const time = dateFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: zone,
+    }).format(d);
+    const { locale, timeZone } = activeFormat();
+    const otherDay = isoDate(d, zone) !== isoDate(d, timeZone);
+    const day = otherDay
+      ? `${dateFormat(locale, { weekday: 'short', timeZone: zone }).format(d)} `
+      : '';
+    const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
+    return t('Exchange time: {time}', { time: `${day}${time} ${city}` });
+  } catch {
+    return null; // a zone this browser does not know
+  }
+}
+
 /** A day spelled out in the preferred zone, in the console's language: "Sunday, September 27". */
 export function formatLongDay(value: Date | string): string {
   const d = typeof value === 'string' ? new Date(value) : value;
@@ -323,10 +355,11 @@ export interface AgoText {
   label: string;
 }
 
-const AGO_UNITS: readonly [number, string][] = [
-  [86400, 'day'],
-  [3600, 'hour'],
-  [60, 'minute'],
+/** Spoken "time ago", one and many, for each unit. */
+const AGO_UNITS: readonly [number, string, string][] = [
+  [86400, msg('{n} day ago'), msg('{n} days ago')],
+  [3600, msg('{n} hour ago'), msg('{n} hours ago')],
+  [60, msg('{n} minute ago'), msg('{n} minutes ago')],
 ];
 
 /** Time ago for a table cell, with the full time beside it for `<time>` and readers. */
@@ -334,18 +367,18 @@ export function formatAgoFull(value: string | null | undefined, now: Date = new 
   const d = value ? parseInstant(value) : null;
   if (!value || !d) {
     const text = value || MISSING;
-    return { text, full: text, datetime: '', label: value || 'Not available' };
+    return { text, full: text, datetime: '', label: value || t('Not available') };
   }
   const full = formatDateTime(value);
   const s = Math.max(0, Math.round((now.getTime() - d.getTime()) / 1000));
   if (s >= 7 * 86400) {
     return { text: formatDate(d.toISOString()), full, datetime: d.toISOString(), label: full };
   }
-  let spoken = 'Just now';
-  for (const [size, unit] of AGO_UNITS) {
+  let spoken = t('Just now');
+  for (const [size, one, many] of AGO_UNITS) {
     if (s >= size) {
       const n = Math.floor(s / size);
-      spoken = `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+      spoken = t(n === 1 ? one : many, { n });
       break;
     }
   }
@@ -375,20 +408,20 @@ export function formatDuration(
  */
 export function formatMs(ms: Num): string {
   if (!isNum(ms) || ms < 0) return MISSING;
-  if (ms < 1000) return 'Under 1 s';
-  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+  if (ms < 1000) return t('Under 1 s');
+  if (ms < 60_000) return t('{n} s', { n: Math.round(ms / 1000) });
   const min = Math.round(ms / 60_000);
-  if (min < 60) return `${min} min`;
+  if (min < 60) return t('{n} min', { n: min });
   const totalMin = Math.round(ms / 60_000);
   if (totalMin < 24 * 60) {
     const h = Math.floor(totalMin / 60);
     const m = totalMin % 60;
-    return m ? `${h} h ${m} min` : `${h} h`;
+    return m ? t('{h} h {m} min', { h, m }) : t('{h} h', { h });
   }
   const totalH = Math.round(ms / 3_600_000);
   const d = Math.floor(totalH / 24);
   const h = totalH % 24;
-  return h ? `${d} d ${h} h` : `${d} d`;
+  return h ? t('{d} d {h} h', { d, h }) : t('{d} d', { d });
 }
 
 /**

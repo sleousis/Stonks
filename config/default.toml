@@ -12,6 +12,9 @@ path = "data/state.sqlite"
 
 [registry]
 artifacts_dir = "data/artifacts"
+# Days from approval or the last review to the next review of an approved
+# strategy (owner STRAT5). A missed review only alerts the admins.
+review_every_days = 90
 
 [logging]
 level = "INFO"
@@ -454,12 +457,52 @@ lease_seconds = 120
 tolerance = 0.05
 statuses = ["active"]
 
+[lab.limits]
+# The largest request the lab takes (owner LAB8), refused in words before
+# any job starts: tickers and window per run or backtest, strategies and
+# tickers per sweep.
+max_tickers = 1000
+max_window_years_daily = 30
+max_window_years_intraday = 2
+max_sweep_strategies = 50
+max_sweep_tickers = 500
+
+[lab.fairness]
+# Lab jobs one person may run and queue at once (owner LAB3), so nobody
+# fills the queue for everyone. Admins are exempt.
+max_running = 2
+max_queued = 10
+
+[lab.lockbox]
+# The final holdout window (owner LAB2, P7): the last `months` before today,
+# never read by lab runs or sweeps. Only an admin opens it, with a reason.
+# 0 turns it off.
+months = 12
+
 [factors]
 # Factor panel cache (roadmap 22.2, docs/factors.md). "parquet" keeps one file
 # per panel across restarts, "memory" keeps panels in this process only, "off"
 # computes every time. A panel is dropped as soon as the data it read changes.
 cache = "parquet"
 # cache_dir = "data/factor_panels"  # omit: factor_panels next to the lake file
+
+[deploy]
+# Automatic deploys of main on the home PC (docs/deploy.md, "Automatic deploys
+# on the home PC"). home is the deployer's folder, for example
+# C:/Users/you/AppData/Local/StonksDeploy. Empty: automatic deploys are off and
+# the Deploys view says so. Set it in local config or STONKS_DEPLOY_HOME.
+home = ""
+# The graceful drain every restart uses. A drain not done in drain_max_minutes
+# is lifted and the deploy put off; nothing is stopped. A drained app nobody
+# asks to exit lifts its own drain after drain_expiry_minutes.
+drain_max_minutes = 10
+drain_expiry_minutes = 15
+trading_lead_minutes = 15          # a trading run due this soon blocks a restart
+long_jobs = "wait"                 # wait | checkpoint: lab runs during a deploy
+chat_turn_grace_seconds = 120
+deployer_stale_minutes = 3         # Deploys view: the deployer looks down
+health_deployer_minutes = 15       # health warns: the deployer is silent
+health_waiting_hours = 24          # health warns: deferred or skipped this long
 
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
@@ -684,6 +727,11 @@ max_concurrent_jobs = 2
 default_page_size = 50
 max_page_size = 500
 ui_dist = "web/dist"
+# A stop signal (docker stop, a service stop) drains the app first, as
+# Prepare for restart does, and the app leaves once drained or after this
+# many seconds with the normal shutdown. 0: shut down at once.
+# Env: STONKS_SIGNAL_DRAIN_SECONDS. Compose gives the api 12 minutes.
+signal_drain_seconds = 540
 # The one safety ceiling against runaway scripts: requests a minute per
 # session or token (429 with Retry-After over it). No per-person quotas.
 # 0 turns it off.
@@ -709,6 +757,10 @@ step_up_minutes = 10.0            # sensitive actions need a second factor this 
 max_failures = 5                  # per account, per second factor and per IP
 failure_window_minutes = 15.0
 totp_issuer = "Stonks"
+passkeys_enabled = true           # passkeys and phone biometrics as the second factor
+# passkey_rp_id = "stonks.example.ts.net"   # unset: the host name the browser used
+passkey_rp_name = "Stonks"
+passkey_origins = []              # empty: the request's own origin on that site
 
 [accounts.signup]
 # Open sign-up (docs/signup.md). Every key here is also editable in the

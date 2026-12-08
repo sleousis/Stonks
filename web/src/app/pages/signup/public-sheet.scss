@@ -7,6 +7,7 @@ app-public-sheet {
   display: block;
 
   .ps-wrap {
+    position: relative;
     display: grid;
     justify-items: center;
     align-content: start;
@@ -17,6 +18,18 @@ app-public-sheet {
       calc(var(--space-6) + env(safe-area-inset-bottom))
       calc(var(--gutter) + env(safe-area-inset-left));
     background: var(--bg);
+  }
+
+  // The EN / ΕΛ switch in the top right corner (REQ-QUAL-I18N-9); on phones
+  // it sits level with the brand on the left.
+  .ps-lang {
+    position: absolute;
+    top: calc(var(--space-4) + env(safe-area-inset-top));
+    right: calc(var(--gutter) + env(safe-area-inset-right));
+
+    @include bp.phone {
+      top: calc(var(--space-5) + env(safe-area-inset-top));
+    }
   }
 
   .ps-brand {

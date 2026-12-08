@@ -73,6 +73,10 @@ class InProcessExecutor(JobExecutor):
     def run_job(self, job: Any, kind: str, result_model: Any) -> tuple[str, str | None, Any, str]:
         """Wait for a submitted job; its result as a plain dict when it succeeded."""
         final = self.services.runner.wait(job.id, timeout=self._timeout)
+        if final.status == "queued" and final.parked:
+            from stonks.scheduling.jobs import JobParkedForRestart
+
+            raise JobParkedForRestart(job.id)
         if final.status not in TERMINAL_JOB_STATUSES:
             raise JobWaitTimeoutError(f"job {job.id} still {final.status} after timeout")
         result = None
@@ -520,6 +524,20 @@ def in_process_controls_review(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import controls_review_action
 
     return controls_review_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("lab_stalls")
+def in_process_lab_stalls(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import lab_stalls_action
+
+    return lab_stalls_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("strategy_reviews")
+def in_process_strategy_reviews(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import strategy_reviews_action
+
+    return strategy_reviews_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("live_submit")

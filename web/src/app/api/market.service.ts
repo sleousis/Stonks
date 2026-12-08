@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
+import { t } from '../core/i18n/translate';
 import { unwrap, withTimeout } from './api-call';
 import {
   getBars,
@@ -56,7 +57,7 @@ export class MarketService {
     return withTimeout(
       unwrap(getMarketBreadth({ query: asOf ? { as_of: asOf } : undefined })),
       BREADTH_TIMEOUT_MS,
-      'Market breadth did not answer in time. Try again in a moment.',
+      t('Market breadth did not answer in time. Try again in a moment.'),
     );
   }
 

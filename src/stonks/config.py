@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
@@ -31,6 +32,7 @@ from stonks.factors.settings import FactorSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
+from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
 from stonks.lab.survival.walk_forward import WalkForwardConfig
@@ -252,6 +254,10 @@ class StateConfig(BaseModel):
 
 class RegistryConfig(BaseModel):
     artifacts_dir: Path = Path("data/artifacts")
+    #: An approved strategy is due for review this many days after its
+    #: approval or last review (owner STRAT5, REQ-STRAT-MON-4). A missed
+    #: review only alerts the admins; trading goes on.
+    review_every_days: int = Field(default=90, ge=1, le=3650)
 
 
 class LoggingConfig(BaseModel):
@@ -518,6 +524,11 @@ class ApiConfig(BaseModel):
     # Strategy Studio: allow saving and running user Python strategies
     # (arbitrary code with the server's privileges). Off by default.
     allow_code_strategies: bool = False
+    # SIGTERM (``docker stop``, a service stop) drains the app first and it
+    # leaves once drained, or after this many seconds with the normal
+    # shutdown. 0 keeps the old behaviour (shut down at once). Keep it under
+    # Compose's stop_grace_period (12m). Env: STONKS_SIGNAL_DRAIN_SECONDS.
+    signal_drain_seconds: float = Field(default=540.0, ge=0)
     # The one safety ceiling against runaway scripts: requests a minute per
     # credential (a session or a token), reads and writes. Over it: 429
     # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
@@ -591,6 +602,18 @@ class AuthConfig(BaseModel):
     max_failures: int = Field(default=5, ge=1)
     failure_window_minutes: float = Field(default=15.0, gt=0)
     totp_issuer: str = "Stonks"
+    #: Passkeys and phone biometrics (WebAuthn) as a second factor
+    #: (docs/security.md#passkeys). Off: nobody can add or use one.
+    passkeys_enabled: bool = True
+    #: The site name passkeys belong to, e.g. ``stonks.tail1234.ts.net``.
+    #: Unset: the host name the browser used. Set it when one install is
+    #: reached under several names, so a passkey works under all of them.
+    passkey_rp_id: str | None = None
+    #: Shown by the phone when it asks for the fingerprint or face.
+    passkey_rp_name: str = "Stonks"
+    #: Exact origins (``https://host[:port]``) allowed to use passkeys.
+    #: Empty: the origin of the request, when it belongs to the site above.
+    passkey_origins: list[str] = Field(default_factory=list)
 
 
 class AccountsConfig(BaseModel):
@@ -672,6 +695,12 @@ class LabSettings(BaseModel):
     offload: LabOffloadSettings = LabOffloadSettings()
     #: ``[lab.verify]``: reruns from the stored manifest (roadmap 23.9).
     verify: LabVerifySettings = LabVerifySettings()
+    #: ``[lab.limits]``: the largest run, backtest and sweep (owner LAB8).
+    limits: LabLimitSettings = LabLimitSettings()
+    #: ``[lab.fairness]``: lab jobs per person at once (owner LAB3).
+    fairness: LabFairnessSettings = LabFairnessSettings()
+    #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
+    lockbox: LockboxSettings = LockboxSettings()
 
 
 class AuditConfig(BaseModel):
@@ -751,6 +780,9 @@ class Settings(BaseSettings):
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
+    # ``[deploy]``: automatic deploys on the home PC and the restart drain
+    # (docs/deploy.md). Off while ``home`` is empty.
+    deploy: DeploySettings = Field(default_factory=DeploySettings)
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
@@ -919,6 +951,10 @@ def _overlay_env(data: dict) -> None:
     if api_host is not None and api_host.strip():
         data.setdefault("api", {})["host"] = api_host.strip()
 
+    drain_seconds = os.environ.get("STONKS_SIGNAL_DRAIN_SECONDS")
+    if drain_seconds is not None and drain_seconds.strip():
+        data.setdefault("api", {})["signal_drain_seconds"] = drain_seconds.strip()
+
     hosts = os.environ.get("STONKS_API_ALLOWED_HOSTS")
     if hosts is not None and hosts.strip():
         data.setdefault("api", {})["allowed_hosts"] = [
@@ -931,6 +967,11 @@ def _overlay_env(data: dict) -> None:
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
         lab.setdefault("offload", {})["executor"] = executor.strip()
+
+    deploy_home = os.environ.get("STONKS_DEPLOY_HOME")
+    if deploy_home is not None and deploy_home.strip():
+        # the deployer's launcher sets it, so the app finds the deploy home
+        data.setdefault("deploy", {})["home"] = deploy_home.strip()
 
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:

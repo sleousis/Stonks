@@ -13,6 +13,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * Your playbooks: the setups you trade and the rules you mean to follow.
@@ -21,37 +23,39 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 @Component({
   selector: 'app-journal-playbooks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, EmptyState, ErrorState, LoadingState],
+  imports: [TranslatePipe, PermissionNote, EmptyState, ErrorState, LoadingState],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section" aria-labelledby="pb-title">
       <header class="section-head">
         <h2 id="pb-title">
-          Playbooks
+          {{ 'Playbooks' | t }}
           @if (playbooks.hasValue()) {
             <span class="count num">{{ playbooks.value().length }}</span>
           }
         </h2>
       </header>
       <p class="lead">
-        A playbook is a setup you trade, such as a breakout or an earnings gap, with the rules you
-        mean to follow. Archived playbooks keep their trades.
+        {{
+          'A playbook is a setup you trade, such as a breakout or an earnings gap, with the rules you mean to follow. Archived playbooks keep their trades.'
+            | t
+        }}
       </p>
 
       <div class="pb-layout">
         <div class="pb-list">
           @if (playbooks.error(); as err) {
             <app-error-state
-              title="Could not load your playbooks"
+              [title]="'Could not load your playbooks' | t"
               [error]="err"
               (retry)="playbooks.reload()"
             />
           } @else if (!playbooks.hasValue()) {
-            <app-loading-state label="Loading your playbooks" [rows]="3" />
+            <app-loading-state [label]="'Loading your playbooks' | t" [rows]="3" />
           } @else if (playbooks.value().length === 0) {
             <app-empty-state
-              title="No playbooks yet"
-              message="Add the setups you trade, then pick one when you review a trade."
+              [title]="'No playbooks yet' | t"
+              [message]="'Add the setups you trade, then pick one when you review a trade.' | t"
             />
           } @else {
             <ul class="playbooks">
@@ -61,7 +65,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
                     <p class="pb-name">
                       <span class="pb-chip">{{ p.name }}</span>
                       @if (p.archived) {
-                        <span class="muted">Archived</span>
+                        <span class="muted">{{ 'Archived' | t }}</span>
                       }
                     </p>
                     @if (p.description) {
@@ -74,9 +78,11 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
                       class="btn btn-compact"
                       [disabled]="busy()"
                       (click)="toggle(p)"
-                      [attr.aria-label]="(p.archived ? 'Restore ' : 'Archive ') + p.name"
+                      [attr.aria-label]="
+                        (p.archived ? 'Restore {name}' : 'Archive {name}') | t: { name: p.name }
+                      "
                     >
-                      {{ p.archived ? 'Restore' : 'Archive' }}
+                      {{ p.archived ? ('Restore' | t) : ('Archive' | t) }}
                     </button>
                   }
                 </li>
@@ -87,9 +93,9 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
         @if (canWrite()) {
           <form class="pb-form sheet-box" (submit)="$event.preventDefault(); add()">
-            <h3 class="form-title">New playbook</h3>
+            <h3 class="form-title">{{ 'New playbook' | t }}</h3>
             <div class="field">
-              <label for="pb-name">Name</label>
+              <label for="pb-name">{{ 'Name' | t }}</label>
               <input
                 id="pb-name"
                 class="input"
@@ -99,7 +105,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
               />
             </div>
             <div class="field">
-              <label for="pb-rules">Rules</label>
+              <label for="pb-rules">{{ 'Rules' | t }}</label>
               <textarea
                 id="pb-rules"
                 class="input"
@@ -110,7 +116,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
               ></textarea>
             </div>
             <button type="submit" class="btn btn-primary" [disabled]="busy() || !name().trim()">
-              Add playbook
+              {{ 'Add playbook' | t }}
             </button>
           </form>
         } @else {
@@ -142,7 +148,7 @@ export class JournalPlaybooks {
       await this.journal.createPlaybook({ name, description: this.rules().trim() || null });
       this.name.set('');
       this.rules.set('');
-      this.toasts.success(`Added the playbook ${name}.`);
+      this.toasts.success(t('Added the playbook {name}.', { name }));
       this.playbooks.reload();
     } catch {
       // The error interceptor already showed the API's message.

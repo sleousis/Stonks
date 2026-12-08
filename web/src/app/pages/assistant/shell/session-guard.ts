@@ -14,6 +14,8 @@ import { errorMessage } from '../../../core/http/api-error';
 import { Sheet } from '../../../shared/ui/sheet';
 import type { SessionPort } from '../contracts';
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /**
  * SESSION_PORT (CHAT-FAIL-13, CHAT-FAIL-26): a 401 from send or the event
@@ -52,7 +54,9 @@ export class SessionGuard implements SessionPort {
       const next = await this.session.login(email, password);
       if (next === 'verify') this.step.set('code');
       else
-        this.error.set('Finish setting up your second factor on the sign-in page, then come back.');
+        this.error.set(
+          t('Finish setting up your second factor on the sign-in page, then come back.'),
+        );
     } catch (err) {
       this.error.set(errorMessage(err));
     } finally {
@@ -90,7 +94,7 @@ export class SessionGuard implements SessionPort {
 @Component({
   selector: 'app-session-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, FormsModule, RouterLink],
+  imports: [TranslatePipe, Sheet, FormsModule, RouterLink],
   template: `
     <app-sheet
       [open]="guard.open()"
@@ -103,10 +107,10 @@ export class SessionGuard implements SessionPort {
           class="sheet-form"
           (ngSubmit)="guard.submitPassword(email || guard.email(), password)"
         >
-          <h2 id="reauth-title">Sign in again</h2>
+          <h2 id="reauth-title">{{ 'Sign in again' | t }}</h2>
           <p id="reauth-msg" class="sheet-message">{{ kept }}</p>
           <div class="field">
-            <label for="reauth-email">Email</label>
+            <label for="reauth-email">{{ 'Email' | t }}</label>
             <input
               id="reauth-email"
               class="input"
@@ -118,7 +122,7 @@ export class SessionGuard implements SessionPort {
             />
           </div>
           <div class="field">
-            <label for="reauth-password">Password</label>
+            <label for="reauth-password">{{ 'Password' | t }}</label>
             <input
               id="reauth-password"
               class="input"
@@ -132,26 +136,26 @@ export class SessionGuard implements SessionPort {
             <p class="field-error" role="alert">{{ e }}</p>
           }
           <div class="sheet-actions">
-            <a class="btn btn-ghost" routerLink="/login">Use the sign-in page</a>
-            <button type="button" class="btn" (click)="guard.dismiss()">Not now</button>
+            <a class="btn btn-ghost" routerLink="/login">{{ 'Use the sign-in page' | t }}</a>
+            <button type="button" class="btn" (click)="guard.dismiss()">{{ 'Not now' | t }}</button>
             <button
               type="submit"
               class="btn btn-primary"
               [disabled]="guard.busy()"
               [attr.aria-busy]="guard.busy()"
             >
-              Continue
+              {{ 'Continue' | t }}
             </button>
           </div>
         </form>
       } @else {
         <form class="sheet-form" (ngSubmit)="guard.submitCode(code)">
-          <h2 id="reauth-title">Enter your code</h2>
+          <h2 id="reauth-title">{{ 'Enter your code' | t }}</h2>
           <p id="reauth-msg" class="sheet-message">
-            The 6-digit code from your authenticator app. {{ kept }}
+            {{ 'The 6-digit code from your authenticator app.' | t }} {{ kept }}
           </p>
           <div class="field">
-            <label for="reauth-code">Code</label>
+            <label for="reauth-code">{{ 'Code' | t }}</label>
             <input
               id="reauth-code"
               class="input num"
@@ -166,14 +170,14 @@ export class SessionGuard implements SessionPort {
             <p class="field-error" role="alert">{{ e }}</p>
           }
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="guard.dismiss()">Not now</button>
+            <button type="button" class="btn" (click)="guard.dismiss()">{{ 'Not now' | t }}</button>
             <button
               type="submit"
               class="btn btn-primary"
               [disabled]="guard.busy()"
               [attr.aria-busy]="guard.busy()"
             >
-              Sign in
+              {{ 'Sign in' | t }}
             </button>
           </div>
         </form>

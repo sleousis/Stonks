@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 
 import { SessionService } from '../../core/auth/session.service';
 import type { Permission } from '../../core/auth/permissions';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * A one-line reason next to an action the current user may not take
@@ -13,6 +14,7 @@ import type { Permission } from '../../core/auth/permissions';
  */
 @Component({
   selector: 'app-permission-note',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (reason(); as r) {
@@ -21,7 +23,7 @@ import type { Permission } from '../../core/auth/permissions';
           <rect x="3.5" y="7" width="9" height="6.5" rx="1" fill="none" stroke="currentColor" />
           <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" />
         </svg>
-        <span>{{ r }}</span>
+        <span>{{ r | t }}</span>
       </p>
     }
   `,

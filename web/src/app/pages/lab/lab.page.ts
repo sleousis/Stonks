@@ -63,6 +63,8 @@ import { WatchlistsService } from '../../api/watchlists.service';
 import { jobErrorText } from '../../shared/lab-results/job-error';
 import { LiveProgress } from '../../shared/ui/live-progress';
 import { PROGRESS_WORDS, cancelLabel } from '../../shared/progress-words';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** The run types the forms on this screen start. */
 export type FormKind = 'backtest' | 'lab_run';
@@ -108,14 +110,15 @@ type Shown =
   | { kind: 'signal_ic'; jobId: string; result: SignalIcView };
 
 const KIND_LABELS: Record<string, string> = {
-  backtest: 'Backtest',
-  lab_run: 'Lab run',
-  lab_sweep: 'Sweep',
-  signal_ic: 'Signal check',
+  backtest: msg('Backtest'),
+  lab_run: msg('Lab run'),
+  lab_sweep: msg('Sweep'),
+  signal_ic: msg('Signal check'),
 };
 
 export function kindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind;
+  const label = KIND_LABELS[kind];
+  return label ? t(label) : kind;
 }
 
 /**
@@ -133,8 +136,8 @@ export function jobStrategy(
   if (!('strategy' in job.params) && 'start' in job.params) {
     // A sweep: its strategy list, or every strategy.
     const list = job.params['strategies'] as string[] | null | undefined;
-    if (!list?.length) return 'All strategies';
-    return list.length === 1 ? name(list[0]) : `${list.length} strategies`;
+    if (!list?.length) return t('All strategies');
+    return list.length === 1 ? name(list[0]) : t('{n} strategies', { n: list.length });
   }
   const ref = job.params['strategy'] as
     { class_path?: string | null; strategy_id?: string | null } | undefined;
@@ -153,6 +156,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
   selector: 'app-lab-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     ColumnsPicker,
     PageHeader,
     StatusPill,
@@ -355,23 +359,23 @@ export class LabPage {
   );
 
   protected readonly historyColumns: (TableColumn<Job> & { fixed?: boolean })[] = [
-    { key: 'created_at', label: 'Started', format: 'datetime', mobile: 'title', fixed: true },
-    { key: 'kind', label: 'Kind', value: (j) => kindLabel(j.kind) },
+    { key: 'created_at', label: msg('Started'), format: 'datetime', mobile: 'title', fixed: true },
+    { key: 'kind', label: msg('Kind'), value: (j) => kindLabel(j.kind) },
     {
       key: 'strategy',
-      label: 'Strategy',
+      label: msg('Strategy'),
       value: (j) => jobStrategy(j, this.titles(), this.strategyNames()),
     },
-    { key: 'status', label: 'Status' },
+    { key: 'status', label: msg('Status') },
     {
       key: 'progress',
-      label: 'Progress',
+      label: msg('Progress'),
       value: (j) => formatPercent(j.progress, { digits: 0 }),
       align: 'end',
       sortable: false,
       mobile: 'hide',
     },
-    { key: 'actions', label: 'Actions', sortable: false, align: 'end', fixed: true },
+    { key: 'actions', label: msg('Actions'), sortable: false, align: 'end', fixed: true },
   ];
   protected readonly jobKey = (j: Job) => j.id;
 
@@ -394,7 +398,9 @@ export class LabPage {
     const f = this.followed();
     if (f?.kind !== 'lab_run') return null;
     const e = timeEstimate(f.params?.['preset'] as string | undefined);
-    return e ? `${suiteName(f.params?.['preset'])} tests: ${e}` : null;
+    return e
+      ? t('{suite} tests: {estimate}', { suite: suiteName(f.params?.['preset']), estimate: e })
+      : null;
   });
   private readonly injector = inject(Injector);
 
@@ -437,9 +443,9 @@ export class LabPage {
     computation: (src, prev) =>
       src.value ?? (prev && prev.source.jobId === src.jobId ? prev.value : null),
   });
-  protected trialsCount(t: LabRunTrialsView): string {
-    const n = t.trials.length;
-    return t.total_planned ? `${n} of ${t.total_planned}` : `${n}`;
+  protected trialsCount(view: LabRunTrialsView): string {
+    const n = view.trials.length;
+    return view.total_planned ? t('{n} of {total}', { n, total: view.total_planned }) : `${n}`;
   }
   protected readonly words = PROGRESS_WORDS;
   protected readonly cancelLabel = cancelLabel;
@@ -472,7 +478,7 @@ export class LabPage {
       'lab_run',
       this.nameOf(request.strategy.class_path),
       () => this.lab.startLabRun(request),
-      'Started a test',
+      msg('Started a test of {label}.'),
       request,
     );
   }
@@ -495,7 +501,7 @@ export class LabPage {
       'backtest',
       name,
       () => this.lab.startBacktest(request),
-      'Started a backtest',
+      msg('Started a backtest of {label}.'),
       request,
     );
   }
@@ -511,20 +517,26 @@ export class LabPage {
     if (always || request.register_if_passes) {
       const suiteLabel = SUITES.find((s) => s.id === request.preset)?.label;
       const suite = suiteLabel
-        ? `the ${suiteLabel} suite`
-        : `${request.survival_tests?.length ?? 0} robustness tests`;
-      const fetchFirst = request.ensure_data ? 'Fetches missing data first, then runs ' : 'Runs ';
+        ? t('the {suite} suite', { suite: t(suiteLabel) })
+        : t('{n} robustness tests', { n: request.survival_tests?.length ?? 0 });
+      const runs = request.ensure_data
+        ? t('Fetches missing data first, then runs {suite} on {basket}.', {
+            suite,
+            basket: basket(request),
+          })
+        : t('Runs {suite} on {basket}.', { suite, basket: basket(request) });
       const ok = await this.confirm.confirm({
         title: always
-          ? `Put ${name} on trial whatever the verdict?`
-          : `Put ${name} on trial if it passes?`,
+          ? t('Put {name} on trial whatever the verdict?', { name })
+          : t('Put {name} on trial if it passes?', { name }),
         message:
-          `${fetchFirst}${suite} on ${basket(request)}. ` +
+          `${runs} ` +
           (always
-            ? 'When the run finishes, the fitted strategy goes on trial even if a test failed.'
-            : 'If every test passes, the fitted strategy goes on trial.') +
-          ' On trial, Stonks tests it on paper at every trading run. It places no real orders.',
-        confirmLabel: 'Start the run',
+            ? t('When the run finishes, the fitted strategy goes on trial even if a test failed.')
+            : t('If every test passes, the fitted strategy goes on trial.')) +
+          ' ' +
+          t('On trial, Stonks tests it on paper at every trading run. It places no real orders.'),
+        confirmLabel: t('Start the run'),
       });
       if (!ok) return;
     }
@@ -532,7 +544,7 @@ export class LabPage {
       'lab_run',
       name,
       () => this.lab.startLabRun(request),
-      'Started a lab run',
+      msg('Started a lab run of {label}.'),
       request,
     );
   }
@@ -557,7 +569,7 @@ export class LabPage {
     const el = this.formPanel()?.nativeElement;
     el?.scrollIntoView?.({ block: 'start' });
     el?.querySelector<HTMLElement>('#lab-tab-lab_run')?.focus();
-    this.toasts.info('The lab run form is filled in. Check it, then start the run.');
+    this.toasts.info(t('The lab run form is filled in. Check it, then start the run.'));
   }
 
   /**
@@ -568,12 +580,15 @@ export class LabPage {
     const f = this.followed();
     if (!f || f.kind !== 'lab_run' || !f.params) return;
     const ok = await this.confirm.confirm({
-      title: 'Cancel this lab run and run it again?',
+      title: t('Cancel this lab run and run it again?'),
       message:
-        `${f.label} has stopped moving. Stonks cancels it and starts the same run again. ` +
-        'Trials it already ran stay counted.',
-      confirmLabel: 'Cancel and run again',
-      cancelLabel: 'Keep waiting',
+        t('{label} has stopped moving. Stonks cancels it and starts the same run again.', {
+          label: f.label,
+        }) +
+        ' ' +
+        t('Trials it already ran stay counted.'),
+      confirmLabel: t('Cancel and run again'),
+      cancelLabel: t('Keep waiting'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -590,7 +605,7 @@ export class LabPage {
       'lab_run',
       f.label,
       () => this.lab.startLabRun(request),
-      'Started the lab run again',
+      msg('Started the lab run again of {label}.'),
       request,
     );
   }
@@ -616,19 +631,21 @@ export class LabPage {
   protected async cancel(jobId: string, kind: string, label: string): Promise<void> {
     const running = kind === 'lab_run';
     const ok = await this.confirm.confirm({
-      title: `Cancel this ${kindLabel(kind).toLowerCase()}?`,
+      title: t(CANCEL_TITLES[kind] ?? 'Cancel this job?'),
       message: running
-        ? `${label} stops after the current trial or robustness test. Nothing goes on trial.`
-        : `${label} has not started yet and will not run.`,
-      confirmLabel: 'Cancel job',
-      cancelLabel: 'Keep running',
+        ? t('{label} stops after the current trial or robustness test. Nothing goes on trial.', {
+            label,
+          })
+        : t('{label} has not started yet and will not run.', { label }),
+      confirmLabel: t('Cancel job'),
+      cancelLabel: t('Keep running'),
       tone: 'danger',
     });
     if (!ok) return;
     this.cancelling.set(jobId);
     try {
       await this.jobsApi.cancel(jobId);
-      this.toasts.success(`Cancelled the ${kindLabel(kind).toLowerCase()} of ${label}.`);
+      this.toasts.success(t(CANCELLED_TOASTS[kind] ?? 'Cancelled the job of {label}.', { label }));
       this.history.reload();
     } catch {
       // The error interceptor already showed the API's message.
@@ -644,7 +661,7 @@ export class LabPage {
 
   /** The catalog's plain name for a class, else its class name. */
   private nameOf(classPath: string | null | undefined): string {
-    if (!classPath) return 'the strategy';
+    if (!classPath) return t('the strategy');
     return this.titles().get(classPath) ?? classPath.split(':').at(-1) ?? classPath;
   }
 
@@ -664,7 +681,7 @@ export class LabPage {
     } finally {
       this.starting.set(false);
     }
-    this.toasts.success(`${verb} of ${label}.`);
+    this.toasts.success(t(verb, { label }));
     if (kind === 'lab_run') rememberRun(request as LabRunRequest);
     this.history.reload();
     const following = this.follow(
@@ -699,23 +716,21 @@ export class LabPage {
     this.shown.set(null);
     this.fetched.set(null);
     this.resultError.set(null);
-    this.announcement.set(handle.done() ? '' : `${startedWords(kind)} started`);
+    this.announcement.set(handle.done() ? '' : t(KIND_WORDS[kind].started));
     // A result still loading for the previous job is not this one's.
     this.resultLoading.set(false);
     const last = await handle.finished;
     if (this.followed()?.jobId !== jobId) return;
     this.history.reload();
     if (last?.status === 'succeeded') await this.loadResult(jobId, kind);
-    else if (last?.status === 'failed')
-      this.announcement.set(`The ${startedWords(kind).toLowerCase()} stopped.`);
-    else if (last?.status === 'cancelled')
-      this.announcement.set(`The ${startedWords(kind).toLowerCase()} was cancelled.`);
+    else if (last?.status === 'failed') this.announcement.set(t(KIND_WORDS[kind].stopped));
+    else if (last?.status === 'cancelled') this.announcement.set(t(KIND_WORDS[kind].cancelled));
   }
 
   /** Say the verdict once in the live region and move focus to its heading. */
   private announce(shown: Shown): void {
     if (shown.kind !== 'lab_run') {
-      this.announcement.set(`The ${startedWords(shown.kind).toLowerCase()} is done.`);
+      this.announcement.set(t(KIND_WORDS[shown.kind].done));
       return;
     }
     const held = heldUp(shown.result);
@@ -771,13 +786,54 @@ export class LabPage {
   }
 }
 
-/** "Test" for a lab run, else the job's own word, for "... started". */
-function startedWords(kind: LabKind): string {
-  return kind === 'lab_run' ? 'Test' : kindLabel(kind);
-}
+/** What the live region says as a job starts and ends: "Test" for a lab run, else the job's own word. */
+const KIND_WORDS: Record<
+  LabKind,
+  { started: string; stopped: string; cancelled: string; done: string }
+> = {
+  lab_run: {
+    started: msg('Test started'),
+    stopped: msg('The test stopped.'),
+    cancelled: msg('The test was cancelled.'),
+    done: msg('The test is done.'),
+  },
+  backtest: {
+    started: msg('Backtest started'),
+    stopped: msg('The backtest stopped.'),
+    cancelled: msg('The backtest was cancelled.'),
+    done: msg('The backtest is done.'),
+  },
+  lab_sweep: {
+    started: msg('Sweep started'),
+    stopped: msg('The sweep stopped.'),
+    cancelled: msg('The sweep was cancelled.'),
+    done: msg('The sweep is done.'),
+  },
+  signal_ic: {
+    started: msg('Signal check started'),
+    stopped: msg('The signal check stopped.'),
+    cancelled: msg('The signal check was cancelled.'),
+    done: msg('The signal check is done.'),
+  },
+};
+
+const CANCEL_TITLES: Record<string, string> = {
+  backtest: msg('Cancel this backtest?'),
+  lab_run: msg('Cancel this lab run?'),
+  lab_sweep: msg('Cancel this sweep?'),
+  signal_ic: msg('Cancel this signal check?'),
+};
+
+const CANCELLED_TOASTS: Record<string, string> = {
+  backtest: msg('Cancelled the backtest of {label}.'),
+  lab_run: msg('Cancelled the lab run of {label}.'),
+  lab_sweep: msg('Cancelled the sweep of {label}.'),
+  signal_ic: msg('Cancelled the signal check of {label}.'),
+};
 
 function suiteName(preset: unknown): string {
-  return SUITES.find((s) => s.id === preset)?.label ?? 'These';
+  const label = SUITES.find((s) => s.id === preset)?.label;
+  return label ? t(label) : t('These');
 }
 
 /** Keep a started lab run's strategy, basket, suite and window for the next visit. */
@@ -794,7 +850,7 @@ function rememberRun(request: LabRunRequest): void {
 
 /** "3 tickers" or "the sp500 universe", for confirmations. */
 export function basket(request: { universe?: string[]; universe_id?: string | null }): string {
-  if (request.universe_id) return `the ${request.universe_id} universe`;
+  if (request.universe_id) return t('the {id} universe', { id: request.universe_id });
   const n = request.universe?.length ?? 0;
-  return `${n} ticker${n === 1 ? '' : 's'}`;
+  return n === 1 ? t('1 ticker') : t('{n} tickers', { n });
 }

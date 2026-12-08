@@ -7,6 +7,9 @@ To browse the lake interactively, run ``uv run duckdb -ui data/lake.duckdb``
 from __future__ import annotations
 
 import importlib
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast, get_args
@@ -127,9 +130,9 @@ def _require_config() -> None:
 def _settings() -> Settings:
     # CLI is the right place to materialize .env into the process env;
     # load_settings itself stays pure so tests can monkeypatch freely.
-    from dotenv import load_dotenv
+    from stonks.env_secrets import load_env
 
-    load_dotenv(override=False)
+    load_env()
     settings = load_settings()
     configure_logging(level=settings.logging.level)
     # the admin's console overrides (stonks.config_overrides) on top of TOML
@@ -1339,18 +1342,50 @@ def serve(
         console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
     if bind_host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("serve.non_loopback_bind", host=bind_host)
-    uvicorn.run(
-        "stonks.api.server:app_factory",
-        factory=True,
-        host=bind_host,
-        port=bind_port,
-        reload=reload,
-        log_config=None,
+    options: dict[str, Any] = {
+        "factory": True,
+        "host": bind_host,
+        "port": bind_port,
+        "log_config": None,
         # The client IP feeds the login limit and the audit log: believe a
         # forwarded header only from the reverse proxy.
-        proxy_headers=True,
-        forwarded_allow_ips=",".join(settings.api.trusted_proxies),
+        "proxy_headers": True,
+        "forwarded_allow_ips": ",".join(settings.api.trusted_proxies),
+    }
+    if reload:
+        uvicorn.run("stonks.api.server:app_factory", reload=True, **options)
+        return
+    from stonks.api.draining_server import DrainingServer
+    from stonks.app.drain import set_exit_hook
+    from stonks.autodeploy.contract import RESTART_EXIT_CODE
+
+    # SIGTERM (docker stop, a service stop) drains first
+    # ([api].signal_drain_seconds). Open event streams (the console's job
+    # streams) get 30 s to close after a drained exit was asked; the chat
+    # streams paused before.
+    server = DrainingServer(
+        uvicorn.Config("stonks.api.server:app_factory", timeout_graceful_shutdown=30, **options),
+        drain_seconds=settings.api.signal_drain_seconds,
     )
+    restart = threading.Event()
+
+    def request_exit() -> None:
+        # Prepare for restart finished: leave through the normal shutdown.
+        restart.set()
+        server.should_exit = True
+
+    set_exit_hook(request_exit)
+    try:
+        server.run()
+    finally:
+        set_exit_hook(None)
+    if not server.started:
+        # As uvicorn.run does: a server that never started is a failed start.
+        raise typer.Exit(3)
+    if restart.is_set() and not server.signal_drained:
+        # "Restart requested": the launcher starts the app again. A drain a
+        # stop signal began leaves as a stopped process, never as a restart.
+        raise typer.Exit(RESTART_EXIT_CODE)
 
 
 def _choice(flag: str, choices: tuple[str, ...]):
@@ -1538,6 +1573,30 @@ def users_list() -> None:
             "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+
+
+@users_app.command("deploy-token")
+def users_deploy_token(
+    email: str = typer.Option(..., "--email", help="the admin the token belongs to"),
+    out_file: str = typer.Option(
+        ..., "--out", help="new file to write the token to (never printed)"
+    ),
+    days: int = typer.Option(365, "--days", help="expire after this many days (1 to 365)"),
+) -> None:
+    """Make the home PC deployer's token (permission Deployer only) without a
+    console session, and write it to a new file for ``install.ps1 -TokenFile``
+    (REQ-OPS-CD). The token is never printed; delete the file once installed."""
+    out = Path(out_file)
+    if out.exists():
+        console.print(f"[red]error:[/red] {out} exists; pick a new file")
+        raise typer.Exit(1)
+    settings = _settings()
+    svc = _auth_service(settings)
+    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(token + "\n", encoding="utf-8")
+    del token
+    console.print(f"deploy token {info.id} for {email} written to {out}")
 
 
 @users_app.command("real-money")
@@ -1904,6 +1963,51 @@ def _parallel_settings(settings: Settings, workers: int | None):
     )
 
 
+class _CliLockboxContext:
+    """What :class:`~stonks.app.lab_lockbox.LabLockbox` reads, for the CLI."""
+
+    def __init__(self, settings: Any) -> None:
+        self.settings = settings
+
+    @contextmanager
+    def state(self) -> Iterator[Any]:
+        from stonks.store.state import SqliteState
+
+        state = SqliteState(self.settings.state.path)
+        try:
+            state.migrate()
+            yield state
+        finally:
+            state.close()
+
+
+def _cli_lockbox(settings: Any, end: date, reason: str | None) -> Any:
+    """REQ-LAB-DATA-12 for the admin's shell: a window into the lockbox
+    needs ``--open-lockbox REASON``. The opening to record, or None."""
+    from stonks.app.errors import ValidationError
+    from stonks.app.lab_lockbox import LabLockbox
+
+    try:
+        return LabLockbox(_CliLockboxContext(settings)).check(end=end, reason=reason, owner_id=None)
+    except ValidationError as exc:
+        raise typer.BadParameter(
+            str(exc).replace("ask an admin to open the lockbox", "pass --open-lockbox REASON"),
+            param_hint="--end",
+        ) from None
+
+
+def _record_cli_lockbox(
+    settings: Any, opening: Any, classes: list[str], start: date, end: date
+) -> None:
+    if opening is None:
+        return
+    from stonks.app.lab_lockbox import LabLockbox
+
+    LabLockbox(_CliLockboxContext(settings)).record(
+        opening, strategy_classes=classes, start=start, end=end, job_id=None
+    )
+
+
 @lab_app.command("run")
 def lab_run(
     strategy: str = typer.Argument(
@@ -2036,6 +2140,11 @@ def lab_run(
     ),
     premortem: str | None = typer.Option(
         None, "--premortem", help="how this strategy is expected to fail (recorded)"
+    ),
+    open_lockbox: str | None = typer.Option(
+        None,
+        "--open-lockbox",
+        help=r"read the lockbox (the last \[lab.lockbox] months), with this reason; recorded",
     ),
     register_if_passes: bool = typer.Option(
         False,
@@ -2170,6 +2279,14 @@ def lab_run(
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
 
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
+    _record_cli_lockbox(
+        settings,
+        opening,
+        [f"{strategy_cls.__module__}:{strategy_cls.__name__}"],
+        start_d,
+        end_d,
+    )
     ensure_source = None
     if ensure_data:
         from stonks.universes import commands as universe_commands
@@ -2328,6 +2445,19 @@ def lab_sweep(
     benchmark: str | None = _BENCHMARK,
     csv_out: str | None = typer.Option(None, "--csv-out", help="write the summary as CSV"),
     json_out: str | None = typer.Option(None, "--json-out", help="write the summary as JSON"),
+    hypothesis: str | None = typer.Option(
+        None,
+        "--hypothesis",
+        help="what the sweep looks for and who pays for it, at least 20 characters (P1)",
+    ),
+    premortem: str | None = typer.Option(
+        None, "--premortem", help="how the strategies are expected to fail (P1)"
+    ),
+    open_lockbox: str | None = typer.Option(
+        None,
+        "--open-lockbox",
+        help=r"read the lockbox (the last \[lab.lockbox] months), with this reason; recorded",
+    ),
 ) -> None:
     """Run every catalogued strategy (or --strategies) through the lab on a
     ticker basket, in parallel, and summarise the verdicts.
@@ -2340,6 +2470,7 @@ def lab_sweep(
     from stonks.app.strategies import StrategyRef
     from stonks.app.sweep import plan_sweep, run_sweep, write_csv, write_json
     from stonks.core.interval import Interval
+    from stonks.lab.governance import check_sweep_limits, hypothesis_problem
 
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
@@ -2366,6 +2497,15 @@ def lab_sweep(
         raise typer.BadParameter(str(exc), param_hint="--strategies") from None
     if not tasks:
         raise typer.BadParameter("no strategies left to sweep", param_hint="--strategies")
+    classes = sorted({t.class_path for t in tasks})
+    problem = hypothesis_problem(hypothesis, premortem)
+    if problem:
+        raise typer.BadParameter(problem, param_hint="--hypothesis")
+    try:
+        check_sweep_limits(settings.lab.limits, n_strategies=len(classes), n_tickers=len(basket))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
     try:
         request = LabRunRequest(
             strategy=StrategyRef(class_path=tasks[0].class_path),
@@ -2385,9 +2525,12 @@ def lab_sweep(
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
             test_options=_parse_test_options(test_option),
             benchmark=benchmark,
+            hypothesis=hypothesis,
+            premortem=premortem,
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
+    _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     parallel = _parallel_settings(settings, workers)
     console.print(
         f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "

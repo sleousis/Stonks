@@ -13,6 +13,8 @@ import { type AuditFilters, AuditService } from '../../api/audit.service';
 import type { AuditEntryView } from '../../api/models';
 import { UsersService } from '../../api/users.service';
 import { ApiError } from '../../core/http/api-error';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { DataTable, type TableColumn, TableCell } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
@@ -80,6 +82,7 @@ export function actionGroups(actions: readonly string[]): string[] {
     EmptyState,
     ErrorState,
     LoadingState,
+    TranslatePipe,
   ],
   templateUrl: './admin-audit.page.html',
   styleUrl: './admin-audit.page.scss',
@@ -118,27 +121,29 @@ export class AdminAuditPage {
   protected readonly filtered = computed(() => Object.values(this.filters()).some((v) => !!v));
   protected readonly standfirst = computed(() => {
     const page = this.current();
-    if (!page) return 'Every recorded action: who did what, to which object, and when.';
+    if (!page) return t('Every recorded action: who did what, to which object, and when.');
     const n = page.total;
-    const rows = n === 1 ? '1 action' : `${n.toLocaleString('en-US')} actions`;
-    return this.filtered() ? `${rows} match the filters.` : `${rows} recorded. Newest first.`;
+    const rows = n === 1 ? t('1 action') : t('{n} actions', { n: n.toLocaleString('en-US') });
+    return this.filtered()
+      ? t('{rows} match the filters.', { rows })
+      : t('{rows} recorded. Newest first.', { rows });
   });
   protected readonly exporting = signal(false);
 
   protected readonly columns: readonly TableColumn<AuditEntryView>[] = [
-    { key: 'created_at', label: 'When', format: 'datetime', sortable: false, mobile: 'title' },
+    { key: 'created_at', label: msg('When'), format: 'datetime', sortable: false, mobile: 'title' },
     {
       key: 'actor',
-      label: 'Person',
+      label: msg('Person'),
       value: actorLabel,
       sortable: false,
       mobile: 'inline',
       help: false,
     },
-    { key: 'action', label: 'Action', sortable: false, mobile: 'show', help: false },
+    { key: 'action', label: msg('Action'), sortable: false, mobile: 'show', help: false },
     {
       key: 'target',
-      label: 'Object',
+      label: msg('Object'),
       value: objectLabel,
       sortable: false,
       mobile: 'show',
@@ -147,7 +152,7 @@ export class AdminAuditPage {
     { key: 'ip', label: 'IP', sortable: false, mobile: 'hide', help: false },
     {
       key: 'details',
-      label: 'Details',
+      label: msg('Details'),
       value: detailsLabel,
       sortable: false,
       wrap: true,
@@ -181,8 +186,8 @@ export class AdminAuditPage {
     try {
       saveFile(this.doc, await this.api.exportCsv(this.filters()));
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'The file could not be made.';
-      this.toasts.error(message, 'Download failed');
+      const message = err instanceof ApiError ? err.message : t('The file could not be made.');
+      this.toasts.error(message, t('Download failed'));
     } finally {
       this.exporting.set(false);
     }

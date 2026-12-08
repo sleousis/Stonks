@@ -14,6 +14,8 @@ import { BrandMark } from '../../../shared/ui/brand-mark';
 import { ANNOUNCER } from '../contracts';
 import type { Connection } from './chat-session';
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /** No first word after this long reads as C-STAT-6 with Cancel (CHAT-FAIL-3). */
 export const SLOW_FIRST_TOKEN_MS = 10_000;
@@ -88,7 +90,7 @@ export function statusLine(i: StatusInput): StatusLineView | null {
       return { text: COPY['C-STAT-3'], phase: 'thinking', elapsedFrom: from, action: 'stop' };
     case 'tool':
       return {
-        text: COPY['C-STAT-4'](s.step ?? 1, s.maxSteps ?? i.maxSteps, s.toolLabel ?? 'tool'),
+        text: COPY['C-STAT-4'](s.step ?? 1, s.maxSteps ?? i.maxSteps, s.toolLabel ?? t('tool')),
         phase: `tool:${s.step ?? 1}`,
         elapsedFrom: from,
         action: 'stop',
@@ -123,7 +125,7 @@ export function elapsed(ms: number): string {
 @Component({
   selector: 'app-status-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrandMark],
+  imports: [TranslatePipe, BrandMark],
   template: `
     @if (view(); as v) {
       <div class="line">
@@ -136,10 +138,12 @@ export function elapsed(ms: number): string {
           <button
             type="button"
             class="act"
-            [attr.aria-label]="v.action === 'stop' ? 'Stop the answer' : 'Cancel the answer'"
+            [attr.aria-label]="
+              v.action === 'stop' ? ('Stop the answer' | t) : ('Cancel the answer' | t)
+            "
             (click)="stop.emit()"
           >
-            {{ v.action === 'stop' ? 'Stop' : 'Cancel' }}
+            {{ v.action === 'stop' ? ('Stop' | t) : ('Cancel' | t) }}
           </button>
         }
       </div>

@@ -29,6 +29,8 @@ import { humanize } from '../../shared/ui/param-form/param-spec';
 import { orderStatusView } from '../orders/order-status';
 import { formatBps, portfolioLive, portfolioName, triggerLabel } from './trades-format';
 import { ValueText } from '../../shared/ui/value-text';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const NOTE_MAX = 4000;
 
@@ -49,6 +51,7 @@ interface CostLine {
   selector: 'app-trade-order-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     ValueText,
     RouterLink,
     PageHeader,
@@ -98,9 +101,11 @@ export class TradeOrderPage {
 
   protected readonly heading = computed(() => {
     const e = this.entry();
-    if (!e) return 'Order';
-    const side = e.side.toLowerCase() === 'sell' ? 'Sell' : 'Buy';
-    return `${side} ${formatNumber(e.quantity)} ${e.ticker}`;
+    if (!e) return t('Order');
+    const values = { qty: formatNumber(e.quantity), ticker: e.ticker };
+    return e.side.toLowerCase() === 'sell'
+      ? t('Sell {qty} {ticker}', values)
+      : t('Buy {qty} {ticker}', values);
   });
 
   /** Paper or live, when the portfolio list says. */
@@ -116,32 +121,32 @@ export class TradeOrderPage {
     if (!s) return [];
     return [
       {
-        label: 'Market move before the order arrived',
-        hint: 'Decision price to arrival price',
+        label: msg('Market move before the order arrived'),
+        hint: msg('Decision price to arrival price'),
         bps: formatBps(s.delay_bps),
       },
       {
-        label: 'Spread and price impact',
-        hint: 'Arrival price to fill price',
+        label: msg('Spread and price impact'),
+        hint: msg('Arrival price to fill price'),
         bps: formatBps(s.impact_bps),
       },
-      { label: 'Fees', hint: 'Charged by the broker', bps: formatBps(s.fee_bps) },
+      { label: msg('Fees'), hint: msg('Charged by the broker'), bps: formatBps(s.fee_bps) },
       {
-        label: 'Shortfall',
-        hint: 'All of the above',
+        label: msg('Shortfall'),
+        hint: msg('All of the above'),
         bps: formatBps(s.is_bps),
         money: formatMoney(s.is_cost),
         total: true,
       },
       {
-        label: 'Missed fills',
-        hint: 'What the unfilled part would have made or lost by the next close',
+        label: msg('Missed fills'),
+        hint: msg('What the unfilled part would have made or lost by the next close'),
         bps: formatBps(s.opportunity_bps),
         money: formatMoney(s.opportunity_cost),
       },
       {
-        label: 'Total cost',
-        hint: 'Shortfall plus missed fills, over the whole order',
+        label: msg('Total cost'),
+        hint: msg('Shortfall plus missed fills, over the whole order'),
         bps: formatBps(s.total_bps),
         total: true,
       },
@@ -176,8 +181,8 @@ export class TradeOrderPage {
   }
 
   protected authorLabel(note: JournalNoteView): string {
-    if (this.isMine(note)) return 'You';
-    return note.author.startsWith('service:') ? 'Automation' : 'Another user';
+    if (this.isMine(note)) return t('You');
+    return note.author.startsWith('service:') ? t('Automation') : t('Another user');
   }
 
   protected trigger(value: string | null | undefined): string {
@@ -197,7 +202,7 @@ export class TradeOrderPage {
       const note = await this.tca.addNote(e.client_id, text);
       this.order.update((v) => (v ? { ...v, notes: [...v.notes, note] } : v));
       this.draft.set('');
-      this.toasts.success('Added the note.');
+      this.toasts.success(t('Added the note.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -224,7 +229,7 @@ export class TradeOrderPage {
         v ? { ...v, notes: v.notes.map((n) => (n.id === saved.id ? saved : n)) } : v,
       );
       this.editingId.set(null);
-      this.toasts.success('Saved the note.');
+      this.toasts.success(t('Saved the note.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

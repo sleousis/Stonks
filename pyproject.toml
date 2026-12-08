@@ -41,6 +41,8 @@ dependencies = [
     "disposable-email-domains>=0.0.300",
     "boto3>=1.40",
     "pypdf>=6.0",
+    "webauthn>=2.5",
+    "psutil>=7.2",
 ]
 
 [project.optional-dependencies]
@@ -56,9 +58,14 @@ kronos = [
     "tqdm>=4.66",
 ]
 forecasters = ["stonks[chronos,timesfm,kronos]"]
+# NVML for the platform monitor's GPU readings (docs/monitoring.md). Its
+# Windows install builds its own small venv from
+# deploy/monitor/windows/requirements.txt; this extra is for a checkout.
+monitor = ["nvidia-ml-py>=13.580"]
 
 [project.scripts]
 stonks = "stonks.cli:main"
+stonks-deploy = "stonks.autodeploy.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -87,11 +94,15 @@ testpaths = ["tests"]
 # --allow-hosts: sockets may only connect to loopback (TT-05, pytest-socket).
 # Tests marked live get the network back (tests/conftest.py).
 addopts = "-ra --strict-markers --allow-hosts=127.0.0.1,::1,localhost"
+# A test stuck for 10 minutes dumps every thread's stack, so a CI hang names
+# its test instead of only hitting the job time limit.
+faulthandler_timeout = 600
 markers = [
     "live: tests that hit real external APIs (gated by STONKS_RUN_LIVE_TESTS=1)",
     "e2e: browser journeys over a seeded stack (opt in with -m e2e; see docs/testing.md)",
     "soak: the long paper soak over simulated weeks (opt in with -m soak; see docs/testing.md)",
     "slow: runs by default but takes seconds; skip with -m 'not slow' for a quick loop",
+    "lockbox: keep the lab lockbox on (tests/conftest.py turns it off for every other test)",
 ]
 # TT-14: a leaked SQLite connection fails the run. The warning surfaces when
 # the connection is garbage collected, as an unraisable exception.
@@ -147,6 +158,7 @@ known-first-party = ["stonks", "tests", "tools"]
 # Command-line entry points and dev tools print to stdout.
 "src/stonks/**/__main__.py" = ["T201"]
 "src/stonks/api/docs.py" = ["T201"]
+"src/stonks/autodeploy/cli.py" = ["T201"]
 "src/stonks/api/openapi.py" = ["T201"]
 "src/stonks/mcp/docs.py" = ["T201"]
 "src/stonks/store/bars_migrate.py" = ["T201"]

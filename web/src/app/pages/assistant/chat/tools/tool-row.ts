@@ -5,21 +5,23 @@ import { CodeBlock } from '../../../../shared/markdown/code-block';
 import type { ToolRow } from '../chat-state';
 import { COPY } from '../copy';
 import { elapsed } from '../status-line';
+import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
+import { msg, t } from '../../../../core/i18n/translate';
 
 export const STATUS_WORD: Record<ToolStatus, string> = {
-  running: 'Running',
-  waiting: 'Waiting',
-  done: 'Done',
-  failed: 'Failed',
-  timed_out: 'Timed out',
-  cancelled: 'Cancelled',
-  not_run: 'Not run',
+  running: msg('Running'),
+  waiting: msg('Waiting'),
+  done: msg('Done'),
+  failed: msg('Failed'),
+  timed_out: msg('Timed out'),
+  cancelled: msg('Cancelled'),
+  not_run: msg('Not run'),
 };
 
 /** A friendly label when the catalog sent none: "get_prices" -> "Get prices". */
 export function fallbackLabel(name: string): string {
   const words = name.replace(/[_.-]+/g, ' ').trim();
-  return words ? words[0].toUpperCase() + words.slice(1) : 'Tool';
+  return words ? words[0].toUpperCase() + words.slice(1) : t('Tool');
 }
 
 export function pretty(json: string | null): string {
@@ -44,13 +46,13 @@ export function reasonLine(row: ToolRow): string | null {
     case 'failed':
       return m.reason === 'store_busy'
         ? COPY['C-TOOL-7']
-        : COPY['C-TOOL-4'](m.reason ?? 'no reason given');
+        : COPY['C-TOOL-4'](m.reason ?? t('no reason given'));
     case 'timed_out':
       return COPY['C-TOOL-5'](Math.round((m.durationMs ?? 0) / 1000));
     case 'not_run':
       return m.reason === 'moved_on'
         ? COPY['C-TOOL-22']
-        : COPY['C-TOOL-6'](m.reason ?? 'not allowed');
+        : COPY['C-TOOL-6'](m.reason ?? t('not allowed'));
     default:
       return null;
   }
@@ -66,7 +68,7 @@ export function reasonLine(row: ToolRow): string | null {
 @Component({
   selector: 'app-tool-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CodeBlock],
+  imports: [TranslatePipe, CodeBlock],
   template: `
     <div class="row" [attr.data-status]="status()" [attr.data-tool-call]="row().id">
       <button
@@ -117,8 +119,13 @@ export function reasonLine(row: ToolRow): string | null {
         <span class="chev" aria-hidden="true">{{ open() ? '▾' : '▸' }}</span>
       </button>
       @if (status() === 'running' && turnRunning()) {
-        <button type="button" class="stop" aria-label="Stop the answer" (click)="stop.emit()">
-          Stop
+        <button
+          type="button"
+          class="stop"
+          [attr.aria-label]="'Stop the answer' | t"
+          (click)="stop.emit()"
+        >
+          {{ 'Stop' | t }}
         </button>
       }
     </div>
@@ -126,7 +133,9 @@ export function reasonLine(row: ToolRow): string | null {
       <p class="change">
         {{ change.summary }}
         @if (change.undo && status() === 'done') {
-          <button type="button" class="ghost" (click)="undo.emit(row().id)">Undo</button>
+          <button type="button" class="ghost" (click)="undo.emit(row().id)">
+            {{ 'Undo' | t }}
+          </button>
         }
       </p>
     }
@@ -138,23 +147,23 @@ export function reasonLine(row: ToolRow): string | null {
     }
     @if (open()) {
       <div class="details" [id]="'tool-' + row().id">
-        <p class="dlabel">Arguments</p>
+        <p class="dlabel">{{ 'Arguments' | t }}</p>
         <app-code-block lang="json" [text]="args()" [closed]="true" />
         @if (row().result !== null) {
-          <p class="dlabel">Result</p>
+          <p class="dlabel">{{ 'Result' | t }}</p>
           <app-code-block lang="json" [text]="full() ?? result()" [closed]="true" />
           @if (row().meta?.trimmed; as t) {
             @if (full() === null) {
               <p class="trim">
                 {{ trimmedText(t.shownChars) }}
                 <button type="button" class="ghost" [disabled]="loadingAll()" (click)="loadAll()">
-                  Show all
+                  {{ 'Show all' | t }}
                 </button>
               </p>
             }
           }
           @if (fullError()) {
-            <p class="reason">Cannot load the full result. Try again.</p>
+            <p class="reason">{{ 'Cannot load the full result. Try again.' | t }}</p>
           }
         }
       </div>
@@ -333,7 +342,7 @@ export class ToolRowView {
   protected readonly externalWord = COPY['C-TOOL-21'];
 
   protected readonly status = computed(() => toolStatus(this.row()));
-  protected readonly word = computed(() => STATUS_WORD[this.status()]);
+  protected readonly word = computed(() => t(STATUS_WORD[this.status()]));
   protected readonly label = computed(
     () => this.row().meta?.label || fallbackLabel(this.row().name),
   );

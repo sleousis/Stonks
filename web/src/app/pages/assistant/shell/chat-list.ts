@@ -20,6 +20,8 @@ import { ChatListStore } from './chat-list-store';
 import { COPY, copy, hhmm } from './copy';
 import { filterByTitle, groupChats } from './list-groups';
 import type { ChatSummary, SearchHit } from './models';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /** One search hit's snippet in three parts, so the match is a <mark> made by code. */
 export function splitHit(hit: SearchHit): [string, string, string] {
@@ -54,14 +56,14 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
 @Component({
   selector: 'app-chat-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [TranslatePipe, Sheet],
   template: `
     <nav class="list" aria-labelledby="chats-title">
       <div class="section-head">
         <h2 id="chats-title">
-          Chats
+          {{ 'Chats' | t }}
           @if (store.state() !== 'loading' || store.chats().length) {
-            <span class="count num" aria-label="{{ store.count() }} chats">{{
+            <span class="count num" [attr.aria-label]="'{n} chats' | t: { n: store.count() }">{{
               store.count()
             }}</span>
           }
@@ -70,13 +72,13 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
       </div>
 
       <div class="search">
-        <label class="visually-hidden" for="chat-search">Search chats</label>
+        <label class="visually-hidden" for="chat-search">{{ 'Search chats' | t }}</label>
         <input
           #searchBox
           id="chat-search"
           class="input"
           type="search"
-          placeholder="Search chats"
+          [placeholder]="'Search chats' | t"
           autocomplete="off"
           [value]="query()"
           (input)="onQuery($any($event.target).value)"
@@ -88,12 +90,14 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
         @if (store.state() === 'error') {
           <div class="callout inline-error" data-tone="loss" role="alert">
             <p>{{ copyError }}</p>
-            <button type="button" class="btn btn-compact" (click)="store.load()">Retry</button>
+            <button type="button" class="btn btn-compact" (click)="store.load()">
+              {{ 'Retry' | t }}
+            </button>
           </div>
         }
 
         @if (store.state() === 'loading' && !store.chats().length) {
-          <ul class="rows skeleton" aria-label="Loading your chats">
+          <ul class="rows skeleton" [attr.aria-label]="'Loading your chats' | t">
             @for (i of skeleton; track i) {
               <li class="row skel"><span class="bar"></span><span class="bar short"></span></li>
             }
@@ -113,16 +117,18 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
             </div>
           }
           @if (store.searching()) {
-            <p class="muted" role="status">Searching messages</p>
+            <p class="muted" role="status">{{ 'Searching messages' | t }}</p>
           } @else if (store.searchError(); as err) {
             <div class="callout" data-tone="loss" role="alert">
               <p>{{ errorText(err) }}</p>
-              <button type="button" class="btn btn-compact" (click)="searchText()">Retry</button>
+              <button type="button" class="btn btn-compact" (click)="searchText()">
+                {{ 'Retry' | t }}
+              </button>
             </div>
           } @else if (store.hits(); as hits) {
-            <section class="hits" aria-label="Messages that match">
+            <section class="hits" [attr.aria-label]="'Messages that match' | t">
               @if (!hits.length) {
-                <p class="muted">No messages match "{{ query().trim() }}".</p>
+                <p class="muted">{{ 'No messages match "{q}".' | t: { q: query().trim() } }}</p>
               }
               <ul class="rows">
                 @for (hit of hits; track hit.conversationId + '/' + hit.messageId) {
@@ -152,7 +158,9 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                         class="rename"
                         (submit)="$event.preventDefault(); saveRename(c, renameBox.value)"
                       >
-                        <label class="visually-hidden" [for]="'rename-' + c.id">Chat name</label>
+                        <label class="visually-hidden" [for]="'rename-' + c.id">{{
+                          'Chat name' | t
+                        }}</label>
                         <input
                           #renameBox
                           class="input"
@@ -161,9 +169,11 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                           [value]="c.title"
                           (keydown.escape)="$event.stopPropagation(); renaming.set(null)"
                         />
-                        <button type="submit" class="btn btn-compact btn-primary">Save</button>
+                        <button type="submit" class="btn btn-compact btn-primary">
+                          {{ 'Save' | t }}
+                        </button>
                         <button type="button" class="btn btn-compact" (click)="renaming.set(null)">
-                          Cancel
+                          {{ 'Cancel' | t }}
                         </button>
                       </form>
                     } @else {
@@ -174,7 +184,7 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                           [attr.aria-current]="c.id === currentId() ? 'page' : null"
                           (click)="openChat.emit(c.id)"
                         >
-                          <span class="title">{{ c.title || 'Untitled chat' }}</span>
+                          <span class="title">{{ c.title || ('Untitled chat' | t) }}</span>
                           <span class="meta">
                             @if (c.running) {
                               <span class="mark running"
@@ -193,7 +203,9 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                         <button
                           type="button"
                           class="more"
-                          [attr.aria-label]="'More for ' + (c.title || 'Untitled chat')"
+                          [attr.aria-label]="
+                            'More for {title}' | t: { title: c.title || ('Untitled chat' | t) }
+                          "
                           [attr.aria-expanded]="menuFor() === c.id"
                           [attr.aria-controls]="'acts-' + c.id"
                           (click)="toggleMenu(c.id)"
@@ -210,26 +222,28 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                           class="acts"
                           [id]="'acts-' + c.id"
                           role="group"
-                          [attr.aria-label]="'Actions for ' + (c.title || 'Untitled chat')"
+                          [attr.aria-label]="
+                            'Actions for {title}' | t: { title: c.title || ('Untitled chat' | t) }
+                          "
                         >
                           <button type="button" class="btn btn-compact" (click)="startRename(c)">
-                            Rename
+                            {{ 'Rename' | t }}
                           </button>
                           <button type="button" class="btn btn-compact" (click)="pin(c)">
-                            {{ c.pinned ? 'Unpin' : 'Pin' }}
+                            {{ c.pinned ? ('Unpin' | t) : ('Pin' | t) }}
                           </button>
                           <button type="button" class="btn btn-compact" (click)="archive(c)">
-                            Archive
+                            {{ 'Archive' | t }}
                           </button>
                           <button type="button" class="btn btn-compact" (click)="export(c)">
-                            Export
+                            {{ 'Export' | t }}
                           </button>
                           <button
                             type="button"
                             class="btn btn-compact btn-danger"
                             (click)="remove(c)"
                           >
-                            Delete
+                            {{ 'Delete' | t }}
                           </button>
                         </div>
                       }
@@ -248,7 +262,7 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
               [attr.aria-busy]="store.loadingMore()"
               (click)="store.loadMore()"
             >
-              Show more chats
+              {{ 'Show more chats' | t }}
             </button>
           }
         }
@@ -261,30 +275,32 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
             aria-controls="archived-list"
             (click)="toggleArchived()"
           >
-            Archived
+            {{ 'Archived' | t }}
           </button>
           @if (showArchived()) {
             <div id="archived-list">
               @if (store.archivedState() === 'loading') {
-                <p class="muted" role="status">Loading archived chats</p>
+                <p class="muted" role="status">{{ 'Loading archived chats' | t }}</p>
               } @else if (store.archivedState() === 'error') {
                 <p class="muted">
-                  Cannot load archived chats.
-                  <button type="button" class="link" (click)="store.loadArchived()">Retry</button>
+                  {{ 'Cannot load archived chats.' | t }}
+                  <button type="button" class="link" (click)="store.loadArchived()">
+                    {{ 'Retry' | t }}
+                  </button>
                 </p>
               } @else if (!store.archivedRows().length) {
-                <p class="muted">No archived chats.</p>
+                <p class="muted">{{ 'No archived chats.' | t }}</p>
               } @else {
                 <ul class="rows">
                   @for (c of store.archivedRows(); track c.id) {
                     <li class="row plain">
-                      <span class="title">{{ c.title || 'Untitled chat' }}</span>
+                      <span class="title">{{ c.title || ('Untitled chat' | t) }}</span>
                       <button
                         type="button"
                         class="btn btn-compact"
                         (click)="store.setArchived(c.id, false)"
                       >
-                        Unarchive
+                        {{ 'Unarchive' | t }}
                       </button>
                     </li>
                   }
@@ -300,25 +316,27 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
             aria-controls="deleted-list"
             (click)="toggleDeleted()"
           >
-            Recently deleted
+            {{ 'Recently deleted' | t }}
           </button>
           @if (showDeleted()) {
             <div id="deleted-list">
               <p class="muted">{{ copyKept }}</p>
               @if (store.deletedState() === 'loading') {
-                <p class="muted" role="status">Loading deleted chats</p>
+                <p class="muted" role="status">{{ 'Loading deleted chats' | t }}</p>
               } @else if (store.deletedState() === 'error') {
                 <p class="muted">
-                  Cannot load deleted chats.
-                  <button type="button" class="link" (click)="store.loadDeleted()">Retry</button>
+                  {{ 'Cannot load deleted chats.' | t }}
+                  <button type="button" class="link" (click)="store.loadDeleted()">
+                    {{ 'Retry' | t }}
+                  </button>
                 </p>
               } @else {
                 <ul class="rows">
                   @for (c of store.deleted(); track c.id) {
                     <li class="row plain">
-                      <span class="title">{{ c.title || 'Untitled chat' }}</span>
+                      <span class="title">{{ c.title || ('Untitled chat' | t) }}</span>
                       <button type="button" class="btn btn-compact" (click)="restore(c)">
-                        Restore
+                        {{ 'Restore' | t }}
                       </button>
                       <button
                         type="button"
@@ -344,10 +362,17 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
       (dismiss)="store.answerDelete('cancel')"
     >
       <form class="sheet-form" (submit)="$event.preventDefault()">
-        <h2 id="del-title">Delete "{{ store.askDelete()?.chat?.title || 'Untitled chat' }}"?</h2>
+        <h2 id="del-title">
+          {{
+            'Delete "{title}"?'
+              | t: { title: store.askDelete()?.chat?.title || ('Untitled chat' | t) }
+          }}
+        </h2>
         <p id="del-msg" class="sheet-message">{{ copyDel1 }}</p>
         <div class="sheet-actions">
-          <button type="button" class="btn" (click)="store.answerDelete('cancel')">Cancel</button>
+          <button type="button" class="btn" (click)="store.answerDelete('cancel')">
+            {{ 'Cancel' | t }}
+          </button>
           <button type="button" class="btn" (click)="store.answerDelete('keep')">
             {{ copyDelKeep }}
           </button>
@@ -455,7 +480,7 @@ export class ChatList {
       const safe = (c.title || 'chat').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'chat';
       saveFile(this.doc, { blob, filename: `stonks-chat-${safe}.md` });
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not export the chat');
+      this.toasts.error(errorMessage(err), t('Could not export the chat'));
     }
   }
 

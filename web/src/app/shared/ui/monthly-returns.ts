@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { MonthlyReturn } from '../../api/models';
 import { MISSING, formatPercent } from '../../core/format/format';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export const MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -97,22 +99,23 @@ export function yearRows(months: readonly MonthReturnLike[]): YearRow[] {
  */
 @Component({
   selector: 'app-monthly-returns',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="months-scroll" tabindex="0" role="region" [attr.aria-label]="caption()">
+    <div class="months-scroll" tabindex="0" role="region" [attr.aria-label]="caption() | t">
       <table class="months">
         <caption class="visually-hidden">
           {{
-            caption()
+            caption() | t
           }}
         </caption>
         <thead>
           <tr>
-            <th scope="col">Year</th>
+            <th scope="col">{{ 'Year' | t }}</th>
             @for (m of monthNames; track m) {
-              <th scope="col">{{ m }}</th>
+              <th scope="col">{{ m | t }}</th>
             }
-            <th scope="col">Year total</th>
+            <th scope="col">{{ 'Year total' | t }}</th>
           </tr>
         </thead>
         <tbody>
@@ -139,13 +142,13 @@ export function yearRows(months: readonly MonthReturnLike[]): YearRow[] {
         </tbody>
       </table>
     </div>
-    <div class="stacked" role="region" [attr.aria-label]="caption()">
+    <div class="stacked" role="region" [attr.aria-label]="caption() | t">
       @for (y of rows(); track y.year) {
         <section class="year" [attr.aria-label]="y.year">
           <p class="year-head">
             <span class="num year-name">{{ y.year }}</span>
             <span class="year-total">
-              Year total
+              {{ 'Year total' | t }}
               <span class="num total" [attr.data-tone]="y.totalTone">{{ y.total }}</span>
             </span>
           </p>
@@ -153,7 +156,7 @@ export function yearRows(months: readonly MonthReturnLike[]): YearRow[] {
             <dl class="year-months">
               @for (c of y.span; track c.month) {
                 <div class="cell" [attr.data-tone]="c.tone" [attr.data-strength]="c.strength">
-                  <dt>{{ c.month }}</dt>
+                  <dt>{{ c.month | t }}</dt>
                   <dd class="num">{{ c.text || '–' }}</dd>
                 </div>
               }
@@ -304,7 +307,11 @@ export class MonthlyReturns {
   /** What the table shows, for screen readers ("Paper return by month"). */
   readonly caption = input.required<string>();
 
-  protected readonly monthNames = MONTHS;
+  /** The month headers, marked for the catalogue (same words as MONTHS). */
+  protected readonly monthNames: readonly string[] = [
+    msg('Jan'), msg('Feb'), msg('Mar'), msg('Apr'), msg('May'), msg('Jun'),
+    msg('Jul'), msg('Aug'), msg('Sep'), msg('Oct'), msg('Nov'), msg('Dec'),
+  ]; // prettier-ignore
   protected readonly missing = MISSING;
   protected readonly rows = computed(() => yearRows(this.months()));
 }

@@ -24,6 +24,7 @@ import {
 import { filter, skip } from 'rxjs';
 
 import { AuthTokenService } from '../core/auth/auth-token.service';
+import { IdleService } from '../core/auth/idle.service';
 import { SessionService } from '../core/auth/session.service';
 import { StepUpDialog } from '../core/auth/step-up-dialog';
 import { StepUpService } from '../core/auth/step-up.service';
@@ -38,8 +39,10 @@ import { OfflinePage } from '../shared/ui/offline-page';
 import { SessionStrip } from '../shared/ui/session-strip';
 import { ShortcutHelp } from '../shared/ui/shortcut-help';
 import { ToastOutlet } from '../shared/ui/toast-outlet';
+import { VersionStamp } from '../shared/ui/version-stamp';
 import { AccountMenu } from './account-menu';
 import { BottomNav } from './bottom-nav';
+import { IdleWarning } from './idle-warning';
 import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
 import { WorkspaceMenu } from './workspace-menu';
@@ -77,10 +80,12 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     ShortcutHelp,
     OfflinePage,
     StepUpDialog,
+    IdleWarning,
     // ops
     SessionStrip,
     NotificationBell,
     RunningJobs,
+    VersionStamp,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -122,6 +127,8 @@ export class Shell {
     this.publishHeaderHeight();
     // ops: keep the halt state in the session rail current
     this.halts.watch(inject(DestroyRef));
+    // The idle sign-out, with its warning 2 minutes ahead (REQ-UX-A11Y-9).
+    inject(IdleService).watch(inject(DestroyRef));
     // The deepest route's data decides, before its component is created:
     // set once the guards pass (the component chunk still loads after), so
     // a bare page is not built in the framed outlet first and then again.

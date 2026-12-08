@@ -2014,6 +2014,21 @@ automate it.
 
 ## Accessibility
 
+### Idle sign-out
+
+A browser session ends after `[auth] session_idle_hours` (12) without
+activity. The console polls, so the console counts keys, taps and the
+wheel itself, shared across tabs (`core/auth/idle.service.ts`). Two
+minutes before the limit a sheet asks "Still there?" with Stay signed in
+(focused) and Sign out (WCAG 2.2.1). With no answer it signs out, and the
+sign-in page says why. API tokens never idle out.
+
+### Times
+
+Every time shows in the person's zone (Profile, Display). Market times
+(open, close, the trading run, a ticket's send-by) carry a tooltip with the
+same moment at the exchange: "Exchange time: 09:30 New York".
+
 - Semantic landmarks: skip link, `nav aria-label="Main"`, `main`, sections
   labelled by their `h2`. One `h1` per page (from the page header).
 - Keyboard: everything reachable by Tab with the blue focus ring.
@@ -2078,6 +2093,14 @@ every main page. Dropping below a line is a bug.
 Measured 2026-09-27. Over plain HTTP/1.1 (six connections, so the chunks
 queue) the same pages score 91 to 96, with LCP near 3 s. Initial JS and CSS:
 472 kB raw, 126 kB transferred (the build warns at 600 kB, fails at 1 MB).
+
+CI checks it on every pull request (REQ-UX-PERF-1): the `perf` job in
+`.github/workflows/e2e.yml` runs `tests/e2e/perf_check.py` over the seeded
+stack. It measures Today, Portfolio and Strategies at phone settings (Fast
+4G, 4x CPU, median of 3 runs) and loads each page at 320 px wide. LCP over
+2.5 s, CLS over 0.1, TBT over 200 ms or a page that scrolls sideways at
+320 px is a warning in the job summary. It never fails the build. The
+stack in CI is plain HTTP, so its LCP reads higher than the table above.
 
 What keeps it there:
 

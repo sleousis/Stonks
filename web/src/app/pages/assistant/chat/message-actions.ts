@@ -4,6 +4,8 @@ import { plainText } from '../../../shared/markdown/marked-renderer';
 import { copyText } from '../../../shared/ui/copy-button';
 import { ANNOUNCER } from '../contracts';
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 export type MessageAction = 'retry' | 'regenerate' | 'branch' | 'edit';
 
@@ -19,20 +21,21 @@ export interface FeedbackChoice {
  * Always reachable by keyboard; on touch a long press on the answer opens More.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-message-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="acts" role="group" aria-label="Answer actions">
+    <div class="acts" role="group" [attr.aria-label]="'Answer actions' | t">
       <button type="button" class="act" (click)="copy(false)">
-        {{ copied() === 'plain' ? 'Copied' : 'Copy' }}
+        {{ copied() === 'plain' ? ('Copied' | t) : ('Copy' | t) }}
       </button>
       <button type="button" class="act" (click)="copy(true)">
-        {{ copied() === 'md' ? 'Copied' : 'Copy as Markdown' }}
+        {{ copied() === 'md' ? ('Copied' | t) : ('Copy as Markdown' | t) }}
       </button>
       <button
         type="button"
         class="act icon"
-        aria-label="Good answer"
+        [attr.aria-label]="'Good answer' | t"
         [attr.aria-pressed]="rating() === 'up'"
         (click)="rate('up')"
       >
@@ -49,7 +52,7 @@ export interface FeedbackChoice {
       <button
         type="button"
         class="act icon"
-        aria-label="Bad answer"
+        [attr.aria-label]="'Bad answer' | t"
         [attr.aria-pressed]="rating() === 'down'"
         (click)="rate('down')"
       >
@@ -70,15 +73,19 @@ export interface FeedbackChoice {
         </svg>
       </button>
       <button type="button" class="act" [attr.aria-expanded]="more()" (click)="more.set(!more())">
-        More
+        {{ 'More' | t }}
       </button>
     </div>
     @if (more()) {
-      <div class="menu" role="group" aria-label="More actions">
+      <div class="menu" role="group" [attr.aria-label]="'More actions' | t">
         @if (canRegenerate()) {
-          <button type="button" class="act" (click)="pick('regenerate')">Answer again</button>
+          <button type="button" class="act" (click)="pick('regenerate')">
+            {{ 'Answer again' | t }}
+          </button>
         }
-        <button type="button" class="act" (click)="pick('branch')">Copy to a new chat</button>
+        <button type="button" class="act" (click)="pick('branch')">
+          {{ 'Copy to a new chat' | t }}
+        </button>
       </div>
     }
     @if (asking()) {
@@ -99,8 +106,8 @@ export interface FeedbackChoice {
           {{ shareLabel }}</label
         >
         <div class="row">
-          <button type="submit" class="act">Send</button>
-          <button type="button" class="act" (click)="asking.set(false)">Skip</button>
+          <button type="submit" class="act">{{ 'Send' | t }}</button>
+          <button type="button" class="act" (click)="asking.set(false)">{{ 'Skip' | t }}</button>
         </div>
       </form>
     }
@@ -197,7 +204,7 @@ export class MessageActions {
     const text = asMarkdown ? this.markdown() : plainText(this.markdown());
     const ok = await copyText(text);
     if (!ok) {
-      this.announcer.announce('Cannot copy. Select the text instead.');
+      this.announcer.announce(t('Cannot copy. Select the text instead.'));
       return;
     }
     this.copied.set(asMarkdown ? 'md' : 'plain');

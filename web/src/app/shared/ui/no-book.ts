@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { EmptyState } from './states';
 
 /** Where "Open a paper portfolio" goes: the first-run guide, portfolio step open. */
@@ -29,12 +31,12 @@ export function bookState(ctx: PortfolioContextService): 'pending' | 'none' | 'r
 @Component({
   selector: 'app-no-book',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EmptyState],
+  imports: [RouterLink, EmptyState, TranslatePipe],
   template: `
     <app-empty-state [title]="title()" [message]="message()">
-      <a [routerLink]="link" [queryParams]="query" class="btn btn-primary"
-        >Open a paper portfolio</a
-      >
+      <a [routerLink]="link" [queryParams]="query" class="btn btn-primary">{{
+        'Open a paper portfolio' | t
+      }}</a>
     </app-empty-state>
   `,
   styles: `
@@ -44,9 +46,11 @@ export function bookState(ctx: PortfolioContextService): 'pending' | 'none' | 'r
   `,
 })
 export class NoBook {
-  readonly title = input('No portfolio yet');
+  readonly title = input(msg('No portfolio yet'));
   readonly message = input(
-    'A paper portfolio trades with pretend money, so you can see what a strategy would do. It takes a minute to open one.',
+    msg(
+      'A paper portfolio trades with pretend money, so you can see what a strategy would do. It takes a minute to open one.',
+    ),
   );
   protected readonly link = OPEN_PORTFOLIO_LINK;
   protected readonly query = OPEN_PORTFOLIO_QUERY;

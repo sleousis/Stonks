@@ -7,6 +7,7 @@ import { ApiError } from '../http/api-error';
 import { AuthTokenService } from './auth-token.service';
 import { HARD_NAVIGATE, currentUrl } from './hard-navigate';
 import { type Permission, allowed, denial } from './permissions';
+import { PASSKEYS } from './webauthn';
 
 /**
  * - `unknown`: not asked yet.
@@ -42,10 +43,12 @@ export class SessionService {
   private readonly api = inject(AuthService);
   private readonly tokens = inject(AuthTokenService);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
+  private readonly passkeys = inject(PASSKEYS);
 
   private readonly meSignal = signal<MeView | null>(null);
   private readonly statusSignal = signal<SessionStatus>('unknown');
   private readonly stepSignal = signal<SecondFactorStep | null>(null);
+  private readonly passkeyAtLogin = signal(false);
   private readonly csrf = signal<string | null>(null);
   /** The notices this account still has to accept; null until asked. */
   private readonly consentDueSignal = signal<ConsentItem[] | null>(null);
@@ -58,6 +61,15 @@ export class SessionService {
   readonly status = this.statusSignal.asReadonly();
   /** The second-factor step the last sign-in (or 401) asked for, when known. */
   readonly step = this.stepSignal.asReadonly();
+  /**
+   * A passkey (or the phone's fingerprint or face) can finish this sign-in
+   * or step-up: the account has one and this browser can use it.
+   */
+  readonly passkeyReady = computed(() => {
+    if (!this.passkeys.supported()) return false;
+    const me = this.meSignal();
+    return me ? (me.passkeys ?? 0) > 0 : this.passkeyAtLogin();
+  });
   /**
    * Terms, privacy or risk notices accepted at an older version (or never):
    * the consent step comes before anything else (open sign-up, 5.8).
@@ -113,6 +125,7 @@ export class SessionService {
     this.meSignal.set(null);
     this.statusSignal.set('mfa-pending');
     this.stepSignal.set(view.next_step);
+    this.passkeyAtLogin.set(!!view.passkey);
     return view.next_step;
   }
 
@@ -171,7 +184,11 @@ export class SessionService {
   /** Finish sign-in with a code, or refresh the step-up window when signed in. */
   async verify(body: MfaCodeRequest): Promise<void> {
     const res = await this.api.verify(body);
-    if (res.csrf_token) this.csrf.set(res.csrf_token);
+    await this.afterVerify(res.csrf_token);
+  }
+
+  private async afterVerify(csrf: string | null | undefined): Promise<void> {
+    if (csrf) this.csrf.set(csrf);
     if (this.statusSignal() === 'signed-in' && this.meSignal()) {
       this.meSignal.update((me) => (me ? { ...me, mfa_fresh: true } : me));
     } else {
@@ -180,10 +197,23 @@ export class SessionService {
   }
 
   /**
-   * End the session, forget this tab's API token, and reload on the sign-in
-   * page so nothing of this user stays in memory. Never throws.
+   * Ask the phone or security key, then the server. Finishes sign-in, or
+   * refreshes the step-up window when signed in. Throws the browser's
+   * refusal (cancelled, timed out) or the server's ApiError.
    */
-  async logout(): Promise<void> {
+  async verifyWithPasskey(): Promise<void> {
+    const { options } = await this.api.passkeyOptions();
+    const credential = await this.passkeys.get(options);
+    const res = await this.api.verifyPasskey(credential);
+    await this.afterVerify(res.csrf_token);
+  }
+
+  /**
+   * End the session, forget this tab's API token, and reload on the sign-in
+   * page so nothing of this user stays in memory. Never throws. `to` is
+   * where the reload lands (`/login?idle=1` after an idle sign-out).
+   */
+  async logout(to = '/login'): Promise<void> {
     try {
       await this.api.logout();
     } catch {
@@ -192,7 +222,7 @@ export class SessionService {
     this.tokens.clear();
     this.csrf.set(null);
     this.markSignedOut();
-    this.hardNavigate('/login');
+    this.hardNavigate(to);
   }
 
   /** The API said the session is gone (expired, revoked). */

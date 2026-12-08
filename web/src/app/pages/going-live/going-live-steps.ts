@@ -11,6 +11,7 @@ import type {
 } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { formatDate, formatMoney } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 import { atBroker, checkLabel, stageWords } from '../../shared/live-stages';
 
 /**
@@ -56,19 +57,19 @@ export interface GoingLiveFacts {
 }
 
 export const STATE_WORDS: Record<StepState, string> = {
-  done: 'Done',
-  todo: 'Not yet',
-  admin: 'Waiting for your admin',
-  blocked: 'Needs an earlier step',
-  locked: 'Needs a broker',
-  checking: 'Checking',
+  done: msg('Done'),
+  todo: msg('Not yet'),
+  admin: msg('Waiting for your admin'),
+  blocked: msg('Needs an earlier step'),
+  locked: msg('Needs a broker'),
+  checking: msg('Checking'),
 };
 
 const checking = (key: GoingLiveStep['key'], title: string): GoingLiveStep => ({
   key,
   title,
   state: 'checking',
-  detail: 'Checking…',
+  detail: t('Checking…'),
   link: null,
 });
 
@@ -81,28 +82,30 @@ export { atBroker };
 const LOCKED_STEPS: readonly Pick<GoingLiveStep, 'key' | 'title' | 'detail'>[] = [
   {
     key: 'stage',
-    title: 'Portfolio stage',
-    detail: 'Move up one stage at a time, from Broker paper to Real money, once its checks pass.',
+    title: msg('Portfolio stage'),
+    detail: msg(
+      'Move up one stage at a time, from Broker paper to Real money, once its checks pass.',
+    ),
   },
   {
     key: 'allocation',
-    title: 'Allocation',
-    detail: 'Set the most Stonks may hold in the account. Only you change it.',
+    title: msg('Allocation'),
+    detail: msg('Set the most Stonks may hold in the account. Only you change it.'),
   },
   {
     key: 'profile',
-    title: 'Account profile',
-    detail: 'Say where the broker holds the account and whether it is cash or margin.',
+    title: msg('Account profile'),
+    detail: msg('Say where the broker holds the account and whether it is cash or margin.'),
   },
   {
     key: 'safeguards',
-    title: 'Safeguards',
-    detail: 'Your admin turns on the checks every real-money order must pass.',
+    title: msg('Safeguards'),
+    detail: msg('Your admin turns on the checks every real-money order must pass.'),
   },
   {
     key: 'preview',
-    title: 'Preview the next orders',
-    detail: "A dry run through the broker's own check. It never sends an order.",
+    title: msg('Preview the next orders'),
+    detail: msg("A dry run through the broker's own check. It never sends an order."),
   },
 ];
 
@@ -119,7 +122,7 @@ const LOCKED_STEPS: readonly Pick<GoingLiveStep, 'key' | 'title' | 'detail'>[] =
 export function goingLiveSteps(f: GoingLiveFacts): GoingLiveStep[] {
   const p = f.portfolio;
   const settings = (fragment: string, label: string): StepLink => ({
-    label,
+    label: t(label),
     path: '/going-live',
     query: { portfolio: p.id },
     fragment,
@@ -128,7 +131,13 @@ export function goingLiveSteps(f: GoingLiveFacts): GoingLiveStep[] {
   if (!atBroker(p)) {
     return [
       brokerStep(f),
-      ...LOCKED_STEPS.map((s) => ({ ...s, state: 'locked' as const, link: null })),
+      ...LOCKED_STEPS.map((s) => ({
+        ...s,
+        title: t(s.title),
+        detail: t(s.detail),
+        state: 'locked' as const,
+        link: null,
+      })),
       modeStep(f),
     ];
   }
@@ -137,56 +146,62 @@ export function goingLiveSteps(f: GoingLiveFacts): GoingLiveStep[] {
   return [
     brokerStep(f),
     ...(gateway ? [gateway] : []),
-    stageStep(f, settings('stage', 'Open the stage')),
+    stageStep(f, settings('stage', msg('Open the stage'))),
     f.allocation === undefined
-      ? checking('allocation', 'Allocation')
+      ? checking('allocation', t('Allocation'))
       : f.allocation.amount == null
         ? {
             key: 'allocation',
-            title: 'Allocation',
+            title: t('Allocation'),
             state: 'todo',
-            detail: 'Set the most Stonks may hold in this account. Nothing opens until you do.',
-            link: settings('allocation', 'Set the allocation'),
+            detail: t('Set the most Stonks may hold in this account. Nothing opens until you do.'),
+            link: settings('allocation', msg('Set the allocation')),
           }
         : {
             key: 'allocation',
-            title: 'Allocation',
+            title: t('Allocation'),
             state: 'done',
-            detail: `Set to ${formatMoney(f.allocation.amount, { currency: f.allocation.currency ?? p.base_currency })}. Only you change it.`,
-            link: settings('allocation', 'Change it'),
+            detail: t('Set to {amount}. Only you change it.', {
+              amount: formatMoney(f.allocation.amount, {
+                currency: f.allocation.currency ?? p.base_currency,
+              }),
+            }),
+            link: settings('allocation', msg('Change it')),
           },
     f.profile === undefined
-      ? checking('profile', 'Account profile')
+      ? checking('profile', t('Account profile'))
       : f.profile === null
         ? {
             key: 'profile',
-            title: 'Account profile',
+            title: t('Account profile'),
             state: 'todo',
-            detail: 'Say where the broker holds the account and whether it is cash or margin.',
-            link: settings('account-profile', 'Save the profile'),
+            detail: t('Say where the broker holds the account and whether it is cash or margin.'),
+            link: settings('account-profile', msg('Save the profile')),
           }
         : {
             key: 'profile',
-            title: 'Account profile',
+            title: t('Account profile'),
             state: 'done',
-            detail: 'Saved. It picks the account rules for this account.',
-            link: settings('account-profile', 'Review it'),
+            detail: t('Saved. It picks the account rules for this account.'),
+            link: settings('account-profile', msg('Review it')),
           },
     safeguardsStep(f, settings),
     f.previewedAt
       ? {
           key: 'preview',
-          title: 'Preview the next orders',
+          title: t('Preview the next orders'),
           state: 'done',
-          detail: `Previewed on ${formatDate(f.previewedAt)} on this device. Nothing was sent.`,
-          link: settings('preview', 'Preview again'),
+          detail: t('Previewed on {date} on this device. Nothing was sent.', {
+            date: formatDate(f.previewedAt),
+          }),
+          link: settings('preview', msg('Preview again')),
         }
       : {
           key: 'preview',
-          title: 'Preview the next orders',
+          title: t('Preview the next orders'),
           state: 'todo',
-          detail: "Run a dry run through the broker's own check. It never sends an order.",
-          link: settings('preview', 'Preview now'),
+          detail: t("Run a dry run through the broker's own check. It never sends an order."),
+          link: settings('preview', msg('Preview now')),
         },
     modeStep(f),
   ];
@@ -197,7 +212,7 @@ export function goingLiveSteps(f: GoingLiveFacts): GoingLiveStep[] {
  * over its own web API (eToro, say), which needs none.
  */
 function gatewayStep(f: GoingLiveFacts): GoingLiveStep | null {
-  const title = 'Server linked to Interactive Brokers';
+  const title = t('Server linked to Interactive Brokers');
   if (f.portfolio.broker_connection_id) {
     if (f.connections === undefined || f.providers === undefined) {
       return checking('gateway', title);
@@ -207,15 +222,15 @@ function gatewayStep(f: GoingLiveFacts): GoingLiveStep | null {
     if (!provider?.needs_gateway) return null;
   }
   if (f.gateways === undefined) return checking('gateway', title);
-  const health = f.isAdmin ? { label: 'Open Health', path: '/health' } : null;
+  const health = f.isAdmin ? { label: t('Open Health'), path: '/health' } : null;
   if (!f.gateways.configured || f.gateways.gateways.length === 0) {
     return {
       key: 'gateway',
       title,
       state: 'admin',
       detail: f.isAdmin
-        ? 'Connect the server to Interactive Brokers and list this portfolio for it.'
-        : 'Your admin connects the server to Interactive Brokers.',
+        ? t('Connect the server to Interactive Brokers and list this portfolio for it.')
+        : t('Your admin connects the server to Interactive Brokers.'),
       link: health,
     };
   }
@@ -225,18 +240,21 @@ function gatewayStep(f: GoingLiveFacts): GoingLiveStep | null {
       key: 'gateway',
       title,
       state: 'admin',
-      detail:
+      detail: t(
         'The server talks to Interactive Brokers, but not for this portfolio yet. Your admin adds it.',
+      ),
       link: health,
     };
   }
-  const kind = mine.mode === 'live' ? 'real-money' : 'paper';
+  const live = mine.mode === 'live';
   if (!mine.connected) {
     return {
       key: 'gateway',
       title,
       state: 'admin',
-      detail: `The server's ${kind} link to Interactive Brokers is down right now.`,
+      detail: live
+        ? t("The server's real-money link to Interactive Brokers is down right now.")
+        : t("The server's paper link to Interactive Brokers is down right now."),
       link: health,
     };
   }
@@ -244,22 +262,25 @@ function gatewayStep(f: GoingLiveFacts): GoingLiveStep | null {
     key: 'gateway',
     title,
     state: 'done',
-    detail: `The server's ${kind} link to Interactive Brokers is up.`,
+    detail: live
+      ? t("The server's real-money link to Interactive Brokers is up.")
+      : t("The server's paper link to Interactive Brokers is up."),
     link: health,
   };
 }
 
 function brokerStep(f: GoingLiveFacts): GoingLiveStep {
-  const title = 'Broker connected';
+  const title = t('Broker connected');
   const p = f.portfolio;
-  const connect: StepLink = { label: 'Connect a broker', path: '/connections' };
+  const connect: StepLink = { label: t('Connect a broker'), path: '/connections' };
   if (!atBroker(p)) {
     return {
       key: 'broker',
       title,
       state: 'todo',
-      detail:
+      detail: t(
         'Connect a broker that can trade, such as Interactive Brokers or eToro, and link its account to a portfolio.',
+      ),
       link: connect,
     };
   }
@@ -269,13 +290,13 @@ function brokerStep(f: GoingLiveFacts): GoingLiveStep {
       key: 'broker',
       title,
       state: 'done',
-      detail: 'This portfolio trades through the broker the server is set up for.',
+      detail: t('This portfolio trades through the broker the server is set up for.'),
       link: null,
     };
   }
   if (f.connections === undefined || f.providers === undefined) return checking('broker', title);
   const link: StepLink = {
-    label: 'Open the connection',
+    label: t('Open the connection'),
     path: `/connections/${p.broker_connection_id}`,
   };
   const conn = f.connections.find((c) => c.id === p.broker_connection_id);
@@ -285,7 +306,7 @@ function brokerStep(f: GoingLiveFacts): GoingLiveStep {
       key: 'broker',
       title,
       state: 'todo',
-      detail: 'The connection needs attention before Stonks can use it.',
+      detail: t('The connection needs attention before Stonks can use it.'),
       link: conn ? link : connect,
     };
   }
@@ -294,7 +315,9 @@ function brokerStep(f: GoingLiveFacts): GoingLiveStep {
       key: 'broker',
       title,
       state: 'todo',
-      detail: `${provider?.display_name ?? 'This broker'} only reads. Link an account at a broker that can trade.`,
+      detail: t('{broker} only reads. Link an account at a broker that can trade.', {
+        broker: provider?.display_name ?? t('This broker'),
+      }),
       link: connect,
     };
   }
@@ -302,36 +325,40 @@ function brokerStep(f: GoingLiveFacts): GoingLiveStep {
     key: 'broker',
     title,
     state: 'done',
-    detail: `Linked to ${provider.display_name}, which can take orders when you allow it.`,
+    detail: t('Linked to {broker}, which can take orders when you allow it.', {
+      broker: provider.display_name,
+    }),
     link,
   };
 }
 
 function stageStep(f: GoingLiveFacts, link: StepLink): GoingLiveStep {
-  const title = 'Portfolio stage';
+  const title = t('Portfolio stage');
   if (f.stage === undefined) return checking('stage', title);
-  const now = stageWords(f.stage.stage);
+  const now = t(stageWords(f.stage.stage).label);
   if (f.stage.real_money) {
     return {
       key: 'stage',
       title,
       state: 'done',
-      detail: `At ${now.label}: real money moves, within your allocation.`,
+      detail: t('At {stage}: real money moves, within your allocation.', { stage: now }),
       link,
     };
   }
-  const next = f.report?.target ? stageWords(f.report.target).label : null;
+  const next = f.report?.target ? t(stageWords(f.report.target).label) : null;
   const missing = (f.report?.checks ?? [])
     .filter((c) => c.passed === false)
-    .map((c) => checkLabel(c.name));
-  const still = missing.length ? ` Still needed: ${missing.join(', ')}.` : '';
+    .map((c) => t(checkLabel(c.name)));
+  const still = missing.length
+    ? ` ${t('Still needed: {checks}.', { checks: missing.join(', ') })}`
+    : '';
   return {
     key: 'stage',
     title,
     state: 'todo',
     detail: next
-      ? `At ${now.label}. Next is ${next}, one stage at a time.${still}`
-      : `At ${now.label}.${still}`,
+      ? `${t('At {stage}. Next is {next}, one stage at a time.', { stage: now, next })}${still}`
+      : `${t('At {stage}.', { stage: now })}${still}`,
     link,
   };
 }
@@ -340,36 +367,53 @@ function safeguardsStep(
   f: GoingLiveFacts,
   settings: (fragment: string, label: string) => StepLink,
 ): GoingLiveStep {
-  const title = 'Safeguards';
+  const title = t('Safeguards');
   if (f.rules === undefined) return checking('safeguards', title);
   const all = f.rules.safeguards;
   const on = all.filter((r) => r.on).length;
-  const link = settings('safeguards', 'See the safeguards');
+  const link = settings('safeguards', msg('See the safeguards'));
   if (all.length > 0 && on === all.length) {
-    return { key: 'safeguards', title, state: 'done', detail: `All ${on} are on.`, link };
+    return {
+      key: 'safeguards',
+      title,
+      state: 'done',
+      detail: t('All {n} are on.', { n: on }),
+      link,
+    };
   }
   return {
     key: 'safeguards',
     title,
     state: 'admin',
-    detail: `${on} of ${all.length} are on. Your admin turns them on; your own limits can only make them stricter.`,
+    detail: t(
+      '{on} of {all} are on. Your admin turns them on; your own limits can only make them stricter.',
+      { on, all: all.length },
+    ),
     link,
   };
 }
 
 function modeStep(f: GoingLiveFacts): GoingLiveStep {
-  const title = 'Switch a follow to Approve each trade or Automatic';
+  const title = t('Switch a follow to Approve each trade or Automatic');
   if (f.follows === undefined) return checking('mode', title);
   const here = f.follows.filter((s) => s.portfolio_id === f.portfolio.id && s.enabled);
   const trading = here.filter((s) => s.mode === 'approve' || s.mode === 'auto');
-  const today: StepLink = { label: 'Open Today', path: '/' };
+  const today: StepLink = { label: t('Open Today'), path: '/' };
   if (trading.length) {
     const n = trading.length;
     return {
       key: 'mode',
       title,
       state: 'done',
-      detail: `${n} follow${n === 1 ? '' : 's'} here ${n === 1 ? 'uses' : 'use'} Approve each trade or Automatic. Orders go out at this portfolio's stage.`,
+      detail:
+        n === 1
+          ? t(
+              "1 follow here uses Approve each trade or Automatic. Orders go out at this portfolio's stage.",
+            )
+          : t(
+              "{n} follows here use Approve each trade or Automatic. Orders go out at this portfolio's stage.",
+              { n },
+            ),
       link: today,
     };
   }
@@ -378,16 +422,17 @@ function modeStep(f: GoingLiveFacts): GoingLiveStep {
       key: 'mode',
       title,
       state: 'todo',
-      detail: 'Follow an approved strategy in this portfolio first, on Paper.',
-      link: { label: 'Browse strategies', path: '/strategies' },
+      detail: t('Follow an approved strategy in this portfolio first, on Paper.'),
+      link: { label: t('Browse strategies'), path: '/strategies' },
     };
   }
   return {
     key: 'mode',
     title,
     state: 'todo',
-    detail:
+    detail: t(
       'Your follows here are Alerts only or Paper. Switch a follow on Today or on the strategy page. Automatic opens after enough paper days.',
+    ),
     link: today,
   };
 }

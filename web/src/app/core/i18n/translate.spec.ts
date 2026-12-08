@@ -33,6 +33,11 @@ describe('console language (REQ-QUAL-I18N-9)', () => {
     expect(t('{count} approved', { count: 4 })).toBe('4 εγκεκριμένες');
   });
 
+  it('fills a missing value (null or undefined) as nothing', () => {
+    expect(t('{count} approved', { count: null })).toBe(' approved');
+    expect(t('{count} approved', { count: undefined })).toBe(' approved');
+  });
+
   it('marks text for the catalogue without translating it', () => {
     activeLanguage.set('el');
     expect(msg('Orders')).toBe('Orders');
