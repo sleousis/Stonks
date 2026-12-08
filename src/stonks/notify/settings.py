@@ -39,6 +39,10 @@ class OutboxSettings(BaseSettings):
     max_devices_per_user: int = Field(default=10, ge=1)
     #: Public origin of the console, for absolute links in email.
     public_base_url: str | None = None
+    #: Days outbox, delivery and feed rows are kept (REQ-NOTIF-DELIV-9).
+    retention_days: int = Field(default=180, ge=1)
+    #: Days a dead delivery is kept for diagnosis, whatever its age.
+    dead_keep_days: int = Field(default=30, ge=0)
 
 
 class WebPushSettings(BaseSettings):
