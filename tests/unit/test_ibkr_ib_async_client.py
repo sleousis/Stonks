@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from ib_async import (
@@ -34,7 +35,6 @@ from stonks.execution.brokers.ibkr.client import (
     IbOrderRequest,
 )
 from stonks.execution.brokers.ibkr.ib_async_client import (
-    UNSET,
     IbAsyncClient,
     from_trade,
     query_contract,
@@ -136,7 +136,7 @@ class FakeIB:
 
     async def whatIfOrderAsync(self, contract, order):
         return OrderState(initMarginChange="100.5", maintMarginChange="", equityWithLoanAfter="9",
-                          commission=UNSET, commissionCurrency="", warningText="")  # fmt: skip
+                          commissionAndFees=None, commissionCurrency="", warningText="")  # fmt: skip
 
     async def reqTickersAsync(self, *contracts):
         out = []
@@ -287,7 +287,7 @@ def test_executions_carry_late_commissions(pair):
     (e,) = c.executions()
     assert (e.exec_id, e.order_ref, e.side, e.shares, e.commission) == ("e1", "ref-1", "BOT", 10,
                                                                          None)  # fmt: skip
-    ib.fill_list = [Fill(AAPL, exe, CommissionReport(execId="e1", commission=1.1,
+    ib.fill_list = [Fill(AAPL, exe, CommissionReport(execId="e1", commissionAndFees=Decimal("1.1"),
                                                      currency="USD"), NOW)]  # fmt: skip
     (e,) = c.executions()
     assert (e.commission, e.commission_currency) == (1.1, "USD")
@@ -305,7 +305,8 @@ def test_an_execution_correction_replaces_the_execution_it_corrects(pair):
     other = Execution(execId="0000e0d5.6576f7c7.01.01", time=NOW, acctNumber="DU1", side="BOT",
                       shares=5, price=201.0, permId=77, orderRef="ref-1")  # fmt: skip
     ib.fill_list = [
-        Fill(AAPL, first, CommissionReport(execId=first.execId, commission=1.0, currency="USD"),
+        Fill(AAPL, first, CommissionReport(execId=first.execId, commissionAndFees=Decimal("1.0"),
+                         currency="USD"),
              NOW),
         Fill(AAPL, other, CommissionReport(), NOW),
         Fill(AAPL, fixed, CommissionReport(), NOW),
@@ -337,9 +338,9 @@ def test_to_order_and_query_contract():
         "DU1",
         202.0,
     )
-    assert o.auxPrice == UNSET and o.outsideRth is False and o.transmit is True
+    assert o.auxPrice is None and o.outsideRth is False and o.transmit is True
     stp = to_order(_req(order_type="STP", limit_price=None, aux_price=90.0))
-    assert stp.auxPrice == 90.0 and stp.lmtPrice == UNSET
+    assert stp.auxPrice == 90.0 and stp.lmtPrice is None
     q = query_contract(IbContractQuery("BRK B", "USD", primary_exchange="NYSE"))
     assert (q.symbol, q.primaryExchange, q.exchange, q.secIdType) == ("BRK B", "NYSE", "SMART", "")
 
@@ -587,3 +588,75 @@ def test_option_params_map_expiries_and_strikes():
         ("20261016",),
         (200.0,),
     )
+
+
+# ---- ib_async 3: Decimal numerics and None for unset ------------------------------------
+
+
+def test_to_order_sends_exact_decimals():
+    """ib_async 3 types order quantities and prices as ``Decimal | None``.
+    The float must reach IBKR as the decimal it prints as, never its binary
+    expansion, or a price on the tick reads as off the tick."""
+    o = to_order(_req(total_quantity=0.1, limit_price=202.37, aux_price=0.3))
+    assert o.totalQuantity == Decimal("0.1")
+    assert o.lmtPrice == Decimal("202.37")
+    assert o.auxPrice == Decimal("0.3")
+    assert all(isinstance(v, Decimal) for v in (o.totalQuantity, o.lmtPrice, o.auxPrice))
+
+
+def test_what_if_reads_commission_and_fees(pair):
+    c, ib = pair
+    c.connect()
+
+    async def what_if(contract, order):
+        return OrderState(initMarginChange="1", commissionAndFees=Decimal("1.25"),
+                          commissionCurrency="USD")  # fmt: skip
+
+    ib.whatIfOrderAsync = what_if
+    w = c.what_if(IB_AAPL, _req())
+    assert (w.commission, w.commission_currency) == (1.25, "USD")
+
+
+def test_unset_vendor_numbers_do_not_crash_the_mapping(pair):
+    """Fields IBKR did not send are ``None`` in ib_async 3, where they were
+    0.0 before. The mapping keeps the old meaning instead of raising."""
+    c, ib = pair
+    c.connect()
+    ib.details = [ContractDetails(contract=AAPL, minTick=None, priceMagnifier=0)]
+    (d,) = c.contract_details(IbContractQuery("AAPL", "USD"))
+    assert (d.min_tick, d.price_magnifier) == (0.0, 1)
+
+    exe = Execution(execId="e1", time=NOW, acctNumber="DU1", side="BOT", permId=1)
+    ib.fill_list = [Fill(AAPL, exe, CommissionReport(), NOW)]
+    (e,) = c.executions()
+    assert (e.shares, e.price) == (0.0, 0.0)
+
+    ib.position_list = [Position("DU1", AAPL, Decimal("3"), None)]
+    (p,) = c.positions("DU1")
+    assert (p.position, p.avg_cost) == (3.0, 0.0)
+
+    t = from_trade(Trade(contract=AAPL, order=Order(orderId=1, action="BUY"),
+                         orderStatus=OrderStatus(status="Submitted")))  # fmt: skip
+    assert (t.total_quantity, t.filled) == (0.0, 0.0)
+
+
+def test_a_snapshot_without_a_reported_data_type_counts_as_delayed(pair):
+    """ib_async 3 leaves ``marketDataType`` None until IBKR reports it.
+    Unknown must never read as live, so it maps to 3 (delayed), the type
+    the client asks for."""
+    c, ib = pair
+    c.connect()
+
+    async def tickers(*contracts):
+        out = []
+        for contract in contracts:
+            t = Ticker(contract=contract, time=NOW)
+            t.bid, t.ask = 1.0, 1.2
+            out.append(t)
+        return out
+
+    ib.reqTickersAsync = tickers
+    (s,) = c.snapshots([IB_AAPL])
+    assert s.market_data_type == 3
+    (o,) = c.option_snapshots([IB_AAPL])
+    assert o.market_data_type == 3

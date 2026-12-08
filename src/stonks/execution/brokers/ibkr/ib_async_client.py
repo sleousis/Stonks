@@ -21,6 +21,11 @@ account values, what-if answers and ticker snapshots.
   says who cancelled it. The client keeps it by ``permId`` as the decoder
   hands it over, so ``IbTrade.cancel_origin`` can tell a cancel by hand
   from an expiry (roadmap 19.16).
+- ``ib_async`` 3 types prices and quantities as ``Decimal | None`` and uses
+  ``None`` for every unset value. Orders go out as the decimals our floats
+  print as (:func:`_dec`). Reads map ``None`` to what 2.x gave (0 or
+  ``None``), and an unreported market data type to 3 (delayed), so unknown
+  data never reads as live.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ import math
 import threading
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any, cast
 
 from ib_async import IB, ComboLeg, Contract, TagValue
@@ -74,6 +80,8 @@ _ORDER_ERROR_KINDS = frozenset({"rejected", "bad_tick", "duplicate_order_id"})
 _ACK_POLL_SECONDS = 0.05
 #: Market data type 3: live where subscribed, else delayed.
 _MARKET_DATA_TYPE = 3
+#: What an unreported market data type counts as: delayed, never live.
+_UNKNOWN_MARKET_DATA_TYPE = 3
 #: Generic tick list for the shortable indicator and shares.
 _SHORTABLE_TICKS = "236"
 
@@ -374,6 +382,22 @@ def _opt(value: Any) -> float | None:
     return number
 
 
+def _num(value: Any) -> float:
+    """A number, or 0.0 where IBKR sent none (ib_async 3 gives ``None``)."""
+    return _opt(value) or 0.0
+
+
+def _dec(value: float) -> Decimal:
+    """The decimal a float prints as (``0.1`` is ``Decimal("0.1")``), not
+    its binary expansion, for the ``Decimal`` fields of ib_async 3."""
+    return Decimal(repr(float(value)))
+
+
+def _data_type(value: Any) -> int:
+    """IBKR's market data type, or delayed when it was not reported."""
+    return int(cast(int, value)) if value else _UNKNOWN_MARKET_DATA_TYPE
+
+
 def _utc(value: Any) -> datetime:
     if not isinstance(value, datetime):
         return datetime.now(UTC)
@@ -474,7 +498,7 @@ def from_details(d: Any) -> IbContractDetails:
     magnifier = int(d.priceMagnifier or 1)
     return IbContractDetails(
         contract=from_contract(d.contract),
-        min_tick=float(d.minTick),
+        min_tick=_num(d.minTick),
         price_magnifier=max(1, magnifier),
         long_name=_text(d.longName),
         isin=isin,
@@ -484,7 +508,7 @@ def from_details(d: Any) -> IbContractDetails:
 def to_order(req: IbOrderRequest) -> IbAsyncOrder:
     order = IbAsyncOrder(
         action=req.action,
-        totalQuantity=req.total_quantity,
+        totalQuantity=_dec(req.total_quantity),
         orderType=req.order_type,
         tif=req.tif,
         orderRef=req.order_ref,
@@ -493,9 +517,9 @@ def to_order(req: IbOrderRequest) -> IbAsyncOrder:
         transmit=req.transmit,
     )
     if req.limit_price is not None:
-        order.lmtPrice = req.limit_price
+        order.lmtPrice = _dec(req.limit_price)
     if req.aux_price is not None:
-        order.auxPrice = req.aux_price
+        order.auxPrice = _dec(req.aux_price)
     if req.oca_group:
         order.ocaGroup = req.oca_group
         order.ocaType = req.oca_type or 2
@@ -524,7 +548,7 @@ def from_trade(t: Any, *, completed_status: str | None = None) -> IbTrade:
         order_ref=str(order.orderRef or ""),
         contract=from_contract(t.contract),
         action=action,
-        total_quantity=float(order.totalQuantity),
+        total_quantity=_num(order.totalQuantity),
         status=str(status.status),
         filled=filled,
         avg_fill_price=avg if avg else None,
@@ -542,15 +566,15 @@ def from_fill(f: Any) -> IbExecution:
     commission: float | None = None
     currency: str | None = None
     if report is not None and report.execId:
-        commission, currency = _opt(report.commission), _text(report.currency)
+        commission, currency = _opt(report.commissionAndFees), _text(report.currency)
     return IbExecution(
         exec_id=str(e.execId),
         order_ref=str(e.orderRef or ""),
         perm_id=int(e.permId),
         contract=from_contract(f.contract),
         side=str(e.side),
-        shares=float(e.shares),
-        price=float(e.price),
+        shares=_num(e.shares),
+        price=_num(e.price),
         time=_utc(e.time),
         account=_text(e.acctNumber),
         commission=commission,
@@ -562,8 +586,8 @@ def from_position(p: Any) -> IbPosition:
     return IbPosition(
         account=str(p.account),
         contract=from_contract(p.contract),
-        position=float(p.position),
-        avg_cost=float(p.avgCost or 0.0),
+        position=_num(p.position),
+        avg_cost=_num(p.avgCost),
     )
 
 
@@ -578,7 +602,7 @@ def from_order_state(s: Any) -> IbWhatIf:
         init_margin_change=_opt(s.initMarginChange),
         maint_margin_change=_opt(s.maintMarginChange),
         equity_with_loan_after=_opt(s.equityWithLoanAfter),
-        commission=_opt(s.commission),
+        commission=_opt(s.commissionAndFees),
         commission_currency=_text(s.commissionCurrency),
         warning=_text(s.warningText),
     )
@@ -632,7 +656,7 @@ def from_option_ticker(t: Any) -> IbOptionSnapshot:
         vega=g("vega"),
         theta=g("theta"),
         underlying_price=g("undPrice"),
-        market_data_type=int(cast(int, t.marketDataType or 1)),
+        market_data_type=_data_type(t.marketDataType),
     )
 
 
@@ -643,6 +667,6 @@ def from_ticker(t: Any) -> IbSnapshot:
         bid=_opt(t.bid),
         ask=_opt(t.ask),
         time=_utc(t.time),
-        market_data_type=int(cast(int, t.marketDataType or 1)),
+        market_data_type=_data_type(t.marketDataType),
         halted=_opt(getattr(t, "halted", None)),
     )
