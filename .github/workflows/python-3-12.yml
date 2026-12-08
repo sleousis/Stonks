@@ -1,0 +1,51 @@
+name: Python 3.12
+
+# TT-12 (BE-48): pyproject says Python 3.12+, so the oldest supported
+# version runs the whole suite too, without coverage ("test" in CI has it).
+# It runs on push to main, nightly and by hand, not on pull requests: a
+# 3.12-only break shows up on main within the hour, and pull requests keep
+# their runners for the required checks. It is not a required check.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 2 * * *" # nightly, 02:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to main queues behind the running suite; nothing is
+# cancelled.
+concurrency:
+  group: python-3-12-${{ github.ref }}
+  cancel-in-progress: false
+
+# Same split as CI: keep the shard list below and CI_SHARDS in step.
+env:
+  CI_SHARDS: 4
+
+jobs:
+  # The run fails when any shard fails; no extra job is needed for that.
+  test-python-3-12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --locked --python 3.12
+      - name: Test shard ${{ matrix.shard }}
+        run: |
+          mapfile -t files < <(uv run --python 3.12 python -m tools.ci_shards "${{ matrix.shard }}" "$CI_SHARDS")
+          [ "${#files[@]}" -gt 0 ]
+          uv run --python 3.12 pytest -q -n auto "${files[@]}"
+

@@ -1,0 +1,3 @@
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":"A long answer that"},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":" runs out"},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":""},"done":true,"done_reason":"length","prompt_eval_count":900,"eval_count":4096,"eval_duration":40000000000}

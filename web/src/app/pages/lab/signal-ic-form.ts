@@ -10,6 +10,8 @@ import {
 
 import type { IntervalInfo, SignalIcRequest, StrategyClassInfo } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type WindowForm, withUnresolved } from './lab-requests';
 import {
@@ -25,25 +27,27 @@ import { WindowFields, barUnit } from './window-fields';
 @Component({
   selector: 'app-signal-ic-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StrategyPicker, WindowFields, PermissionNote],
+  imports: [StrategyPicker, WindowFields, PermissionNote, TranslatePipe],
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
       <fieldset class="group">
-        <legend>What to check it on</legend>
+        <legend>{{ 'What to check it on' | t }}</legend>
         <app-window-fields
           idPrefix="ic"
           [value]="form()"
           [errors]="errors()"
           [intervals]="intervals()"
           [commonIntervals]="true"
-          tickersHint="At least 10 tickers. Type them, paste a list, or add a list or an index."
+          [tickersHint]="
+            'At least 10 tickers. Type them, paste a list, or add a list or an index.' | t
+          "
           (patch)="patch($event)"
           (unresolved)="unresolved.set($event)"
         />
         <div class="field">
-          <label for="ic-horizons">Look ahead ({{ unit() }})</label>
+          <label for="ic-horizons">{{ 'Look ahead ({unit})' | t: { unit: unit() } }}</label>
           @if (presets(); as ps) {
-            <div class="presets" role="group" aria-label="Look ahead presets">
+            <div class="presets" role="group" [attr.aria-label]="'Look ahead presets' | t">
               @for (p of ps; track p.label) {
                 <button
                   type="button"
@@ -51,7 +55,7 @@ import { WindowFields, barUnit } from './window-fields';
                   [attr.aria-pressed]="form().horizons === p.value"
                   (click)="patch({ horizons: p.value })"
                 >
-                  {{ p.label }}
+                  {{ p.label | t }}
                 </button>
               }
             </div>
@@ -72,7 +76,10 @@ import { WindowFields, barUnit } from './window-fields';
             <span class="error" id="ic-horizons-hint">{{ e }}</span>
           } @else {
             <span class="hint" id="ic-horizons-hint">
-              How far ahead to check each score, in {{ unit() }}. Blank checks the usual spread.
+              {{
+                'How far ahead to check each score, in {unit}. Blank checks the usual spread.'
+                  | t: { unit: unit() }
+              }}
             </span>
           }
         </div>
@@ -87,8 +94,11 @@ import { WindowFields, barUnit } from './window-fields';
       <div class="form-actions">
         @if (errorCount(); as n) {
           <p class="error summary" role="alert">
-            Fix {{ n === 1 ? 'the highlighted field' : 'the ' + n + ' highlighted fields' }} to run
-            it.
+            {{
+              n === 1
+                ? ('Fix the highlighted field to run it.' | t)
+                : ('Fix the {n} highlighted fields to run it.' | t: { n })
+            }}
           </p>
         }
         <button
@@ -97,7 +107,7 @@ import { WindowFields, barUnit } from './window-fields';
           [disabled]="busy() || !canRun()"
           [attr.aria-busy]="busy()"
         >
-          {{ busy() ? 'Starting…' : 'Measure signal' }}
+          {{ busy() ? ('Starting…' | t) : ('Measure signal' | t) }}
         </button>
         <app-permission-note permission="lab.run" />
       </div>
@@ -137,9 +147,9 @@ export class SignalIcFormView {
   protected readonly presets = computed(() =>
     this.form().interval === '1d'
       ? [
-          { label: 'Next day', value: '1' },
-          { label: 'Day, week, month', value: '1, 5, 21' },
-          { label: 'Up to a quarter', value: '1, 5, 21, 63' },
+          { label: msg('Next day'), value: '1' },
+          { label: msg('Day, week, month'), value: '1, 5, 21' },
+          { label: msg('Up to a quarter'), value: '1, 5, 21, 63' },
         ]
       : null,
   );

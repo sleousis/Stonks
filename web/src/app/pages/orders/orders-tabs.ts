@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
@@ -12,10 +14,10 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
  * runs is a tab so a run's page keeps its place.
  */
 export const ORDERS_TABS: readonly PageTab[] = [
-  { path: '/orders', label: 'Orders', exact: true },
-  { path: '/orders/approvals', label: 'Approvals', exact: true },
-  { path: '/orders/fills', label: 'Fills', exact: false },
-  { path: '/orders/ticks', label: 'Trading runs', exact: false },
+  { path: '/orders', label: msg('Orders'), exact: true },
+  { path: '/orders/approvals', label: msg('Approvals'), exact: true },
+  { path: '/orders/fills', label: msg('Fills'), exact: false },
+  { path: '/orders/ticks', label: msg('Trading runs'), exact: false },
 ];
 
 /**
@@ -26,8 +28,8 @@ export const ORDERS_TABS: readonly PageTab[] = [
 @Component({
   selector: 'app-orders-tabs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageTabs],
-  template: `<app-page-tabs label="Orders views" [tabs]="tabs()" />`,
+  imports: [PageTabs, TranslatePipe],
+  template: `<app-page-tabs [label]="'Orders views' | t" [tabs]="tabs()" />`,
   styles: `
     :host {
       display: block;
@@ -40,8 +42,9 @@ export class OrdersTabs {
   /** Approvals carries the waiting count the shell keeps fresh for traders. */
   protected readonly tabs = computed<readonly PageTab[]>(() => {
     const waiting = this.count.waiting();
-    return ORDERS_TABS.map((t) =>
-      t.path === '/orders/approvals' ? { ...t, badge: waiting || null } : t,
-    );
+    return ORDERS_TABS.map((tab) => {
+      const shown = { ...tab, label: t(tab.label) };
+      return tab.path === '/orders/approvals' ? { ...shown, badge: waiting || null } : shown;
+    });
   });
 }

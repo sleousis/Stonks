@@ -1,0 +1,29 @@
+# %UserProfile%\.wslconfig for the owner's PC (owner-approved 2026-12-07).
+# It applies to every WSL distro and takes effect after `wsl --shutdown`,
+# which also stops any other running distro. docs/deploy.md, "Home PC with
+# Compose".
+
+[wsl2]
+# Start value. The rehearsal measures the real peak; Windows keeps the rest
+# for native Ollama, Gatus, the monitor and the browser.
+memory=18GB
+swap=8GB
+# Keep the VM up when no window is open (the hidden keep-alive task holds a
+# session as well).
+vmIdleTimeout=2147483647
+# Mirrored networking: a port published on 127.0.0.1 in the distro is
+# 127.0.0.1 on Windows (hostAddressLoopback below lets containers reach
+# native Ollama on the host).
+networkingMode=mirrored
+
+[general]
+# Never stop an idle distro.
+instanceIdleTimeout=-1
+
+[experimental]
+hostAddressLoopback=true
+# Give Linux page cache back to Windows slowly.
+autoMemoryReclaim=gradual
+# No sparseVhd: WSL 2.7.3 turns sparse disks off for data-corruption risk
+# ("Sparse VHD support is currently disabled"). The lake lives on this disk,
+# so it stays a normal VHDX; compact it by hand while drained if needed.

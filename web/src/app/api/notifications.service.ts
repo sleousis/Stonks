@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
+  clearNotifications,
   createPushSubscription,
   deletePushDevice,
   deletePushSubscription,
@@ -11,6 +12,7 @@ import {
   listNotifications,
   listPushSubscriptions,
   markNotificationsRead,
+  rotateWebhookSecret,
   sendTestNotification,
   setNotificationWebhook,
   setQuietHours,
@@ -65,9 +67,17 @@ export class NotificationsService {
     return unwrap(setQuietHours({ body }));
   }
 
-  /** Null removes the webhook. The response shows its scheme and host only. */
+  /**
+   * Null removes the webhook. The response shows its scheme and host only,
+   * and the new signing secret this once (`webhook_signing_secret`).
+   */
   setWebhook(url: string | null) {
     return unwrap(setNotificationWebhook({ body: { url } }));
+  }
+
+  /** A new webhook signing secret, shown once. The old one stops working. */
+  rotateWebhookSecret() {
+    return unwrap(rotateWebhookSecret());
   }
 
   /** `silent` skips error toasts (the bell's background refresh). */
@@ -81,6 +91,11 @@ export class NotificationsService {
    */
   sendTest() {
     return unwrap(sendTestNotification({ headers: SILENT_HEADERS }));
+  }
+
+  /** Hide every notification in your feed (Stonks keeps its audit copy). */
+  clearFeed() {
+    return unwrap(clearNotifications());
   }
 
   /** Mark these ids read, or every notification when `ids` is omitted. */

@@ -48,7 +48,7 @@ one cheap view per decision: ``session.at(as_of)``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Mapping
+from collections.abc import Callable, Hashable, Iterable, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -99,10 +99,18 @@ class PitSession:
 
     ``cached(key, load)`` loads once per key. Rows written to the lake after
     a key was first read are not seen, so scope a session to one run (one
-    backtest, one tick)."""
+    backtest, one tick).
 
-    def __init__(self, lake: Any) -> None:
+    ``listed`` scopes the names the session's views list (``bar_tickers``)
+    to those tickers: a lab backtest lists only its run's data tickers, the
+    same names a worker snapshot holds (RS-01), and never reads the whole
+    bar store (P49). ``None`` lists every name in the lake."""
+
+    def __init__(self, lake: Any, *, listed: Iterable[str] | None = None) -> None:
         self.lake = lake
+        self.listed: tuple[str, ...] | None = (
+            None if listed is None else tuple(dict.fromkeys(str(t) for t in listed))
+        )
         self._cache: dict[Hashable, Any] = {}
 
     def at(
@@ -214,6 +222,13 @@ class PointInTimeLake:
         """The latest visible stamp of an ``interval`` bar."""
         return visible_cutoff(self._as_of, interval, self._decision)
 
+    def bar_cutoffs(self) -> Callable[[Interval], datetime]:
+        """:meth:`bar_cutoff` as a function that holds no reference to this
+        view, so a cache stored under the view as a weak key never pins it
+        (the 2026-12-08 memory incident)."""
+        as_of, decision = self._as_of, self._decision
+        return lambda interval: visible_cutoff(as_of, interval, decision)
+
     def __repr__(self) -> str:
         return f"PointInTimeLake(as_of={self._as_of.isoformat()})"
 
@@ -259,9 +274,16 @@ class PointInTimeLake:
         return self._lake.get_prices(ticker, start, last if end is None else min(_day(end), last))
 
     def _read_bar_tickers(self, interval: Interval) -> list[str]:
-        first = self._cached(
-            ("bar_first_stamps", interval.code), lambda: self._lake.bar_first_stamps(interval)
-        )
+        listed = self._session.listed
+        if listed is None:
+            first = self._cached(
+                ("bar_first_stamps", interval.code), lambda: self._lake.bar_first_stamps(interval)
+            )
+        else:
+            first = self._cached(
+                ("bar_first_stamps", interval.code, listed),
+                lambda: self._lake.bar_first_stamps(interval, tickers=listed),
+            )
         cutoff = self.bar_cutoff(interval)
         return sorted(t for t, ts in first.items() if ts <= cutoff)
 

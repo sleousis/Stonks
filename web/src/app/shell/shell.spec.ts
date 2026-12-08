@@ -10,12 +10,18 @@ import { SessionService } from '../core/auth/session.service';
 import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
+import { ConnectivityService } from '../core/pwa/connectivity.service';
 import { TRADER } from '../../testing/auth-fixtures';
 import { tick } from '../../testing/http';
 import { Shell } from './shell';
 
 @Component({ selector: 'app-today-stub', template: '<h1 tabindex="-1">Today</h1>' })
-class TodayPage {}
+class TodayPage {
+  static made = 0;
+  constructor() {
+    TodayPage.made += 1;
+  }
+}
 
 @Component({ selector: 'app-orders-stub', template: '<h1 tabindex="-1">Orders</h1>' })
 class OrdersPage {}
@@ -23,11 +29,57 @@ class OrdersPage {}
 @Component({ selector: 'app-login-stub', template: '<p>Sign in</p>' })
 class LoginPage {}
 
+@Component({ selector: 'app-landing-stub', template: '<h1>Landing</h1>' })
+class LandingStub {
+  static made = 0;
+  constructor() {
+    LandingStub.made += 1;
+  }
+}
+
+const me = signal<MeView | null>(TRADER);
+
+function configureShell(): void {
+  me.set(TRADER);
+  TestBed.configureTestingModule({
+    providers: [
+      ...provideApi(),
+      provideHttpClientTesting(),
+      provideRouter([
+        { path: '', component: TodayPage },
+        { path: 'orders', component: OrdersPage },
+        { path: 'chat', component: OrdersPage, data: { worksOffline: true } },
+        { path: 'login', component: LoginPage, data: { bare: true } },
+        {
+          path: 'landing',
+          data: { bare: true },
+          canActivate: [() => Promise.resolve(true)],
+          loadComponent: () => Promise.resolve(LandingStub),
+        },
+      ]),
+      {
+        provide: SessionService,
+        useValue: {
+          me,
+          // No reads: the strip, the bell and the halt poller stay quiet.
+          canRead: () => false,
+          viaSession: () => true,
+          passkeyReady: () => false,
+          isAdmin: () => me()?.role === 'admin',
+          can: (p: Permission) => allowed(me(), p),
+          csrfToken: () => null,
+          load: () => Promise.resolve('signed-in'),
+          logout: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+    ],
+  });
+}
+
 describe('Shell', () => {
   let fixture: ComponentFixture<Shell>;
   let el: HTMLElement;
   let router: Router;
-  const me = signal<MeView | null>(TRADER);
 
   async function settle(): Promise<void> {
     for (let i = 0; i < 3; i++) {
@@ -37,32 +89,7 @@ describe('Shell', () => {
   }
 
   beforeEach(async () => {
-    me.set(TRADER);
-    TestBed.configureTestingModule({
-      providers: [
-        ...provideApi(),
-        provideHttpClientTesting(),
-        provideRouter([
-          { path: '', component: TodayPage },
-          { path: 'orders', component: OrdersPage },
-          { path: 'login', component: LoginPage, data: { bare: true } },
-        ]),
-        {
-          provide: SessionService,
-          useValue: {
-            me,
-            // No reads: the strip, the bell and the halt poller stay quiet.
-            canRead: () => false,
-            viaSession: () => true,
-            isAdmin: () => me()?.role === 'admin',
-            can: (p: Permission) => allowed(me(), p),
-            csrfToken: () => null,
-            load: () => Promise.resolve('signed-in'),
-            logout: vi.fn().mockResolvedValue(undefined),
-          },
-        },
-      ],
-    });
+    configureShell();
     router = TestBed.inject(Router);
     fixture = TestBed.createComponent(Shell);
     el = fixture.nativeElement;
@@ -85,6 +112,22 @@ describe('Shell', () => {
     expect(el.querySelector('main#main h1')!.textContent).toBe('Today');
   });
 
+  it('offline, a page shows the offline notice instead of failing reads', async () => {
+    TestBed.inject(ConnectivityService).online.set(false);
+    await settle();
+    expect(el.querySelector('main#main app-offline-page')).not.toBeNull();
+    expect(el.querySelector('main#main h1')!.textContent).not.toBe('Today');
+  });
+
+  it('CHAT-STATE-8, CHAT-PHONE-17: a page marked worksOffline stays, with its own offline state', async () => {
+    await router.navigateByUrl('/chat');
+    await settle();
+    TestBed.inject(ConnectivityService).online.set(false);
+    await settle();
+    expect(el.querySelector('main#main app-offline-page')).toBeNull();
+    expect(el.querySelector('main#main h1')!.textContent).toBe('Orders');
+  });
+
   it('renders sign-in bare, without the frame', async () => {
     await router.navigateByUrl('/login');
     await settle();
@@ -92,6 +135,17 @@ describe('Shell', () => {
     expect(el.querySelector('header.chrome')).toBeNull();
     expect(el.querySelector('app-bottom-nav')).toBeNull();
     expect(el.querySelector('app-session-strip')).toBeNull();
+  });
+
+  it('leaving a framed page for sign-in does not build the framed page again', async () => {
+    TodayPage.made = 0;
+    // As in the app: change detection runs on its own between router steps.
+    fixture.autoDetectChanges();
+    await router.navigateByUrl('/login');
+    await settle();
+    expect(el.querySelector('main.bare')).not.toBeNull();
+    // A rebuilt Today would read data after sign-out and get refused.
+    expect(TodayPage.made).toBe(0);
   });
 
   it('opens the More sheet from the bottom nav and closes it when a page is picked', async () => {
@@ -150,5 +204,21 @@ describe('Shell', () => {
     } as HaltView);
     fixture.detectChanges();
     expect(el.querySelector('header.chrome')!.getAttribute('data-tone')).toBe('kill');
+  });
+});
+
+describe('Shell, opened on a bare page', () => {
+  it('builds the bare page once, not first in the frame and then again', async () => {
+    configureShell();
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(Shell);
+    LandingStub.made = 0;
+    // As in the app: change detection runs on its own between router steps.
+    fixture.autoDetectChanges();
+    await router.navigateByUrl('/landing');
+    for (let i = 0; i < 3; i++) await tick();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('main.bare h1')?.textContent).toBe('Landing');
+    expect(LandingStub.made).toBe(1);
   });
 });

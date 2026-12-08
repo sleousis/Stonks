@@ -65,6 +65,11 @@ class ScreenResult(BaseModel):
     truncated: bool
     metrics: list[str]
     rows: list[ScreenRow]
+    #: The currency money metrics are in; ``None``: each row's own currency.
+    base_currency: str | None = None
+    #: Tickers left out of a money metric because no FX rate converts
+    #: their currency on the date.
+    fx_missing: list[str] = []
     #: Served from the short result cache (same spec and date).
     cached: bool = False
 
@@ -103,7 +108,8 @@ def screen_tickers(lake: DuckDBLake, spec: ScreenSpec, as_of: date) -> list[str]
     tickers = candidates(lake, spec, as_of)
     if not spec.filters and spec.sort_by is None and spec.limit is None:
         return tickers
-    kept = _matches(spec, ScreenData(lake, tickers, as_of), tickers)
+    data = ScreenData(lake, tickers, as_of, base_currency=spec.base_currency)
+    kept = _matches(spec, data, tickers)
     return kept[: spec.limit] if spec.limit is not None else kept
 
 
@@ -124,7 +130,7 @@ def run_screen(
     if max_candidates is not None and len(tickers) > max_candidates:
         raise TooManyCandidates(len(tickers), max_candidates)
     report(0.1, f"{len(tickers):,} candidates")
-    data = ScreenData(lake, tickers, as_of)
+    data = ScreenData(lake, tickers, as_of, base_currency=spec.base_currency)
     shown = spec.shown_metrics()
     values: dict[str, dict[str, float]] = {}
     for i, metric in enumerate(shown, start=1):
@@ -139,6 +145,8 @@ def run_screen(
         matched=len(kept),
         truncated=len(rows) < len(kept),
         metrics=shown,
+        base_currency=spec.base_currency,
+        fx_missing=sorted(data.fx_missing),
         rows=[
             ScreenRow(
                 ticker=t,

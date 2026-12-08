@@ -19,6 +19,7 @@ interface Row {
   template: `
     <app-help-tip id="direct" term="max_drawdown" />
     <app-help-tip id="unknown" term="Ticker" />
+    <app-help-tip id="own" heading="Base bars" text="Sessions in the base." />
     <app-stat-tile id="tile-sharpe" label="Sharpe" value="1.20" />
     <app-stat-tile id="tile-cash" label="Cash" value="$10.00" />
     <app-stat-tile id="tile-off" label="Sharpe" value="1.20" [help]="false" />
@@ -90,6 +91,17 @@ describe('HelpTip', () => {
     window.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
     expect(panel.textContent?.trim()).toBe('');
+  });
+
+  it('shows its own text without a glossary link', async () => {
+    const button = el.querySelector('#own button')!;
+    expect(button.getAttribute('aria-label')).toBe('What is Base bars?');
+    const panel = el.querySelector<HTMLElement>('#own [popover]')!;
+    panel.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(panel.textContent).toContain('Sessions in the base.');
+    expect(panel.querySelector('a')).toBeNull();
   });
 
   it('renders nothing for terms not in the glossary', () => {

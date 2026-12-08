@@ -13,9 +13,19 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { JournalDayNote } from './journal-day-note';
-import { monthGrid, monthName, plural, shiftMonth } from './journal-format';
+import { monthGrid, monthName, shiftMonth } from './journal-format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAYS = [
+  msg('Mon'),
+  msg('Tue'),
+  msg('Wed'),
+  msg('Thu'),
+  msg('Fri'),
+  msg('Sat'),
+  msg('Sun'),
+];
 
 /**
  * Realised P&L on the day each trade closed, one month at a time, with the
@@ -25,18 +35,18 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 @Component({
   selector: 'app-journal-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatTile, EmptyState, ErrorState, LoadingState, JournalDayNote],
+  imports: [TranslatePipe, StatTile, EmptyState, ErrorState, LoadingState, JournalDayNote],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section" aria-labelledby="cal-title">
       <header class="section-head">
-        <h2 id="cal-title">P&amp;L calendar</h2>
+        <h2 id="cal-title">{{ 'P&L calendar' | t }}</h2>
         <div class="month-nav">
           <button
             type="button"
             class="btn btn-ghost btn-icon"
             (click)="month.set(prev())"
-            [attr.aria-label]="'Show ' + label(prev())"
+            [attr.aria-label]="'Show {month}' | t: { month: label(prev()) }"
           >
             <svg
               viewBox="0 0 16 16"
@@ -53,7 +63,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
             type="button"
             class="btn btn-ghost btn-icon"
             (click)="month.set(next())"
-            [attr.aria-label]="'Show ' + label(next())"
+            [attr.aria-label]="'Show {month}' | t: { month: label(next()) }"
           >
             <svg
               viewBox="0 0 16 16"
@@ -71,35 +81,39 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       <div class="section-body">
         @if (calendar.error(); as err) {
           <app-error-state
-            title="Could not load the calendar"
+            [title]="'Could not load the calendar' | t"
             [error]="err"
             (retry)="calendar.reload()"
           />
         } @else if (!calendar.hasValue()) {
-          <app-loading-state label="Loading the calendar" [rows]="5" />
+          <app-loading-state [label]="'Loading the calendar' | t" [rows]="5" />
         } @else if (calendar.value().trades === 0 && calendar.value().unconverted === 0) {
           <app-empty-state
-            title="No closed trades yet"
-            message="Each day fills in when a trade closes."
+            [title]="'No closed trades yet' | t"
+            [message]="'Each day fills in when a trade closes.' | t"
           />
         } @else {
           @let cal = calendar.value();
-          <div class="tiles summary-strip" aria-label="Calendar totals">
+          <div class="tiles summary-strip" [attr.aria-label]="'Calendar totals' | t">
             <app-stat-tile
-              label="Realised"
+              [label]="'Realised' | t"
               [value]="money(cal.total)"
               [detail]="closedText(cal.trades)"
               [help]="false"
             />
-            <app-stat-tile label="This month" [value]="money(monthTotal())" [help]="false" />
             <app-stat-tile
-              label="Best day this month"
+              [label]="'This month' | t"
+              [value]="money(monthTotal())"
+              [help]="false"
+            />
+            <app-stat-tile
+              [label]="'Best day this month' | t"
               [value]="best() ? money(best()!.pnl) : missing"
               [detail]="best() ? dayText(best()!.key) : null"
               [help]="false"
             />
             <app-stat-tile
-              label="Worst day this month"
+              [label]="'Worst day this month' | t"
               [value]="worst() ? money(worst()!.pnl) : missing"
               [detail]="worst() ? dayText(worst()!.key) : null"
               [help]="false"
@@ -107,24 +121,31 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
           </div>
           @if (cal.unconverted > 0) {
             <p class="lead band-warn">
-              {{ cal.unconverted }} trades are left out: no exchange rate from
-              {{ cal.fx_missing.join(', ') }} to {{ cal.base_currency }}.
+              {{
+                '{n} trades are left out: no exchange rate from {from} to {to}.'
+                  | t
+                    : {
+                        n: cal.unconverted,
+                        from: cal.fx_missing.join(', '),
+                        to: cal.base_currency,
+                      }
+              }}
             </p>
           }
           <div class="cal-layout">
             <table class="cal">
               <caption class="visually-hidden">
-                Realised P&amp;L by day in
                 {{
-                  label(month())
-                }}, with the total of each week
+                  'Realised P&L by day in {month}, with the total of each week'
+                    | t: { month: label(month()) }
+                }}
               </caption>
               <thead>
                 <tr>
                   @for (d of weekdays; track d) {
-                    <th scope="col">{{ d }}</th>
+                    <th scope="col">{{ d | t }}</th>
                   }
-                  <th scope="col" class="week-head">Week</th>
+                  <th scope="col" class="week-head">{{ 'Week' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -141,21 +162,21 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
                           <button
                             type="button"
                             class="day num day-pick"
-                            [attr.aria-label]="'Note for ' + dayText(c.iso)"
+                            [attr.aria-label]="'Note for {day}' | t: { day: dayText(c.iso) }"
                             [attr.aria-pressed]="picked() === c.iso"
                             (click)="picked.set(c.iso)"
                           >
                             {{ c.day }}
                           </button>
                           @if (noted().has(c.iso)) {
-                            <span class="note-mark" title="Has a day note">
-                              <span class="visually-hidden">Has a day note</span>
+                            <span class="note-mark" [title]="'Has a day note' | t">
+                              <span class="visually-hidden">{{ 'Has a day note' | t }}</span>
                             </span>
                           }
                           @if (c.pnl !== null) {
                             <span class="amt num">{{ money(c.pnl) }}</span>
                             <span class="amt-short num" aria-hidden="true">{{ short(c.pnl) }}</span>
-                            <span class="visually-hidden">{{ count(c.trades, 'trade') }}</span>
+                            <span class="visually-hidden">{{ tradesText(c.trades) }}</span>
                           }
                         }
                       </td>
@@ -173,13 +194,15 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
             @if (cal.months.length > 0) {
               <div class="by-month">
-                <h3 class="sub-title">By month</h3>
+                <h3 class="sub-title">{{ 'By month' | t }}</h3>
                 <ul class="row-list months">
                   @for (m of cal.months; track m.key) {
                     <li [class.current]="m.key === month()">
                       <button type="button" class="month-pick" (click)="month.set(m.key)">
                         <span class="row-main">{{ label(m.key) }}</span>
-                        <span class="row-meta">{{ m.trades }} closed, {{ m.wins }} won</span>
+                        <span class="row-meta">{{
+                          '{closed} closed, {won} won' | t: { closed: m.trades, won: m.wins }
+                        }}</span>
                       </button>
                       <span class="row-figure" [class]="tone(m.pnl)">{{ money(m.pnl) }}</span>
                     </li>
@@ -265,10 +288,12 @@ export class JournalCalendar {
     return days.length ? days.reduce((a, b) => (b.pnl < a.pnl ? b : a)) : null;
   });
 
-  protected readonly count = plural;
+  protected tradesText(n: number): string {
+    return n === 1 ? t('{n} trade', { n }) : t('{n} trades', { n });
+  }
 
   protected closedText(n: number): string {
-    return `${plural(n, 'trade')} closed`;
+    return n === 1 ? t('{n} trade closed', { n }) : t('{n} trades closed', { n });
   }
 
   protected dayText(iso: string): string {

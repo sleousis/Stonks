@@ -111,7 +111,7 @@ uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_ho
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
 uv run stonks cash-flows record|list --user E --portfolio ID   # deposits and withdrawals (TWR, MWR)
 uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID | presets   # CSV statements (23.17), DEGIRO presets
-uv run stonks assistant eval [--base-url URL --model M]   # the assistant's eval set
+uv run stonks assistant eval [--base-url URL --model M] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
 
 # Servers
 uv run stonks serve              # REST API + built console on 127.0.0.1:8000
@@ -128,6 +128,7 @@ uv run stonks users bootstrap|reset-password|list   # bootstrap also installs th
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
 uv run stonks users real-money --email E --grant|--revoke --reason "..."   # per-person real-money grant (REQ-ACCT-REG-20)
+uv run stonks users deploy-token --email E --out FILE   # the home PC deployer's token (Deployer only), written to a new file, never printed
 uv run stonks users signups [--pending] | approve --email E | delete --email E --yes   # open sign-up (docs/signup.md)
 
 # Operator entry points
@@ -168,7 +169,7 @@ uv run python -m stonks.engine run [--session D] | replay PATH [--write-bars] | 
 - **Brokers.** `execution/brokers/` holds `simulated` (default), `alpaca`, `ibkr/` and `etoro/`. `connections/` is the `BrokerConnection` seam for account sync and auto trading. `route_policy.py` lists aggregator routes a broker's terms forbid. DEGIRO is CSV import only (`connections/statement_presets/`).
 - **Intraday (off by default).** `streaming/` turns `StreamingSource` ticks into 1m bars. `engine/` is the event engine on the same `DecisionStep` and `build_orders`, with crash recovery from the ledger. `backtest/intraday.py` runs the same driver. See `docs/design/intraday.md`.
 - **Settings.** `config.py` plus `config/default.toml` and env overrides. Many blocks own their settings model in a local `settings.py`. Console overrides (`config_overrides/`, `settings_overrides` table) lay over TOML and are re-read every 2 s by `AppContext.settings`. They never hold secrets.
-- **Other blocks.** `features/` (helper toolkit and the `Forecaster` and `VolForecaster` seams, `docs/forecasting.md`), `options/` (research only, `docs/design/options.md`), `notify/` and `telegram/` (per-user routing and channels), `assistant/` (local-LLM agent over the MCP tools, drafts orders only), `tax/`, `fx/`, `journal/`, `insights/`, `scheduling/` (built-in scheduler with exchange calendars), `ops/` (backup and restore), `security/` (AES-GCM with keys from `STONKS_SECRET_KEYS`).
+- **Other blocks.** `features/` (helper toolkit and the `Forecaster` and `VolForecaster` seams, `docs/forecasting.md`), `options/` (research only, `docs/design/options.md`), `notify/` and `telegram/` (per-user routing and channels), `assistant/` (local-LLM agent over the MCP tools, drafts orders only; the agentic chat runs turns on the server with an AG-UI event log, queue, skills, attachments and widget shapers, `docs/assistant.md`, `docs/design/assistant-chat.md`), `tax/`, `fx/`, `journal/`, `insights/`, `scheduling/` (built-in scheduler with exchange calendars), `ops/` (backup and restore), `security/` (AES-GCM with keys from `STONKS_SECRET_KEYS`).
 - **Deploy.** `Dockerfile`, `deploy/` (Compose profiles), `infra/` (Terraform), `.github/workflows/`. Release steps: `CONTRIBUTING.md` and `docs/release-1.0.md`.
 
 ## Schemas
@@ -179,7 +180,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - **Upserts never erase.** Statement upserts use `COALESCE(EXCLUDED.col, table.col)`, so a NULL never overwrites a stored value but a real restated value does. A fund holdings upsert replaces a whole `(fund, as_of, source)` list and marks missing holdings `removed`.
 - **Bars.** `bars (ticker, timestamp, interval, ...)` holds every interval. `prices` is a read-only view of `interval='1d'`. Bars sit behind the `BarStore` seam: the DuckDB table or hive-partitioned Parquet under `<lake dir>/bars`, recorded in `lake_settings.bars_backend`.
 - **Instruments.** `instruments` (renamed from `tickers`) carries `asset_class` and the domain identifiers. The EODHD ticker (`AAPL.US`) is one access key among many.
-- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events` and `controls_reviews` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete.
+- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit` and `controls_reviews` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete.
 - **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry` resets it.
 - **Error columns.** `jobs.error` and `lab_runs.error` hold a plain sentence for everyone. `*.error_detail` holds the raw error and is returned to admins only.
 

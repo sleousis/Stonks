@@ -6,6 +6,7 @@ import type {
   UniverseView,
 } from '../../api/models';
 import { type ScreenForm, emptyForm, fromSpec, toSpec } from '../screener/screen-form';
+import { msg, t } from '../../core/i18n/translate';
 
 export type UniverseKind = UniverseView['kind'];
 /** Where the definition comes from: the kind's fields, a CSV (lists), or JSON (advanced). */
@@ -13,23 +14,23 @@ export type SpecSource = 'fields' | 'csv' | 'json';
 export type Rebalance = 'weekly' | 'monthly' | 'quarterly';
 
 export const KIND_LABEL: Record<UniverseKind, string> = {
-  list: 'List',
-  exchange: 'Exchange',
-  rule: 'Rule',
-  index: 'Index',
+  list: msg('List'),
+  exchange: msg('Exchange'),
+  rule: msg('Rule'),
+  index: msg('Index'),
 };
 
 export const KIND_HINT: Record<UniverseKind, string> = {
-  list: 'The tickers you name, or a CSV file with the dates each one joined and left.',
-  exchange: 'Every symbol a source lists on an exchange, delisted ones too.',
-  rule: 'A screen checked against our data at each rebalance date.',
-  index: 'Index members rebuilt from an imported change history.',
+  list: msg('The tickers you name, or a CSV file with the dates each one joined and left.'),
+  exchange: msg('Every symbol a source lists on an exchange, delisted ones too.'),
+  rule: msg('A screen checked against our data at each rebalance date.'),
+  index: msg('Index members rebuilt from an imported change history.'),
 };
 
 export const REBALANCE_LABEL: Record<Rebalance, string> = {
-  weekly: 'Weekly',
-  monthly: 'Monthly',
-  quarterly: 'Quarterly',
+  weekly: msg('Weekly'),
+  monthly: msg('Monthly'),
+  quarterly: msg('Quarterly'),
 };
 
 /** The first day of an open-ended membership (the API's `EARLIEST`). */
@@ -246,11 +247,15 @@ export function parseSpec(text: string): { spec: Record<string, unknown> } | { e
   try {
     const value: unknown = JSON.parse(text);
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-      return { error: 'The definition must be a JSON object, like {"tickers": ["AAPL.US"]}.' };
+      return {
+        error: t('The definition must be a JSON object, like {example}.', {
+          example: '{"tickers": ["AAPL.US"]}',
+        }),
+      };
     }
     return { spec: value as Record<string, unknown> };
   } catch {
-    return { error: 'The definition is not valid JSON.' };
+    return { error: t('The definition is not valid JSON.') };
   }
 }
 
@@ -261,13 +266,13 @@ function fieldErrors(
 ): UniverseFormErrors {
   const errors: UniverseFormErrors = {};
   if (kind === 'list' && tickerList(f.tickers).length === 0) {
-    errors.tickers = 'Enter at least one ticker.';
+    errors.tickers = t('Enter at least one ticker.');
   }
-  if (kind === 'exchange' && !f.exchange.trim()) errors.exchange = 'Enter an exchange, like US.';
-  if (kind === 'index' && !f.indexId.trim()) errors.indexId = 'Enter the index id, like sp500.';
+  if (kind === 'exchange' && !f.exchange.trim()) errors.exchange = t('Enter an exchange, like US.');
+  if (kind === 'index' && !f.indexId.trim()) errors.indexId = t('Enter the index id, like sp500.');
   if (kind === 'rule') {
-    if (!f.start) errors.window = 'Pick the first day the rule runs.';
-    else if (f.end && f.start > f.end) errors.window = 'The start must be on or before the end.';
+    if (!f.start) errors.window = t('Pick the first day the rule runs.');
+    else if (f.end && f.start > f.end) errors.window = t('The start must be on or before the end.');
     const screen = ruleScreen(f.screen, metrics).errors;
     if (screen.length) errors.screen = screen.join(' ');
   }
@@ -279,12 +284,12 @@ export function universeFormErrors(
   metrics: readonly MetricView[] = [],
 ): UniverseFormErrors {
   const errors: UniverseFormErrors = {};
-  if (!f.name.trim()) errors.name = 'Enter a name.';
+  if (!f.name.trim()) errors.name = t('Enter a name.');
   const id = f.id.trim();
-  if (!id) errors.id = 'Enter an id.';
-  else if (!ID_PATTERN.test(id)) errors.id = 'Use letters, digits, dots, dashes or underscores.';
+  if (!id) errors.id = t('Enter an id.');
+  else if (!ID_PATTERN.test(id)) errors.id = t('Use letters, digits, dots, dashes or underscores.');
   if (f.source === 'csv') {
-    if (!f.csv.trim()) errors.csv = 'Choose a CSV file.';
+    if (!f.csv.trim()) errors.csv = t('Choose a CSV file.');
   } else if (f.source === 'json') {
     const parsed = parseSpec(f.specText);
     if ('error' in parsed) errors.spec = parsed.error;

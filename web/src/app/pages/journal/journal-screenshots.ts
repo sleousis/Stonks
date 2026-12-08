@@ -13,6 +13,7 @@ import { JournalService } from '../../api/journal.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
 export const MAX_SHOTS = 3;
@@ -36,19 +37,19 @@ export async function toBase64(file: Blob): Promise<string> {
 @Component({
   selector: 'app-journal-screenshots',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote],
+  imports: [PermissionNote, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="shots-title">
       <div class="panel-head">
-        <h2 id="shots-title">Screenshots</h2>
-        <span class="muted">{{ count() }} of {{ max }}</span>
+        <h2 id="shots-title">{{ 'Screenshots' | t }}</h2>
+        <span class="muted">{{ '{count} of {max}' | t: { count: count(), max: max } }}</span>
       </div>
       <div class="panel-body">
         @if (urls().length > 0) {
           <ul class="shots">
             @for (s of urls(); track s.id) {
               <li>
-                <img [src]="s.url" alt="Chart screenshot of this trade" loading="lazy" />
+                <img [src]="s.url" [alt]="'Chart screenshot of this trade' | t" loading="lazy" />
                 @if (canWrite()) {
                   <button
                     type="button"
@@ -56,18 +57,18 @@ export async function toBase64(file: Blob): Promise<string> {
                     [disabled]="busy()"
                     (click)="remove(s.id)"
                   >
-                    Remove
+                    {{ 'Remove' | t }}
                   </button>
                 }
               </li>
             }
           </ul>
         } @else {
-          <p class="muted">No screenshots yet.</p>
+          <p class="muted">{{ 'No screenshots yet.' | t }}</p>
         }
         @if (canWrite() && count() < max) {
           <label class="btn add">
-            Add a screenshot
+            {{ 'Add a screenshot' | t }}
             <input
               type="file"
               class="visually-hidden"
@@ -76,7 +77,7 @@ export async function toBase64(file: Blob): Promise<string> {
               (change)="add($any($event.target))"
             />
           </label>
-          <p class="hint">PNG, JPEG or WebP, at most 5 MB. Only you can see them.</p>
+          <p class="hint">{{ 'PNG, JPEG or WebP, at most 5 MB. Only you can see them.' | t }}</p>
         }
         <app-permission-note permission="portfolio.manage" />
       </div>

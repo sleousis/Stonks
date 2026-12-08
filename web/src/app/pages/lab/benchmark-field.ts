@@ -1,25 +1,29 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import type { BenchmarkChoice, BenchmarkForm } from './lab-requests';
 
 const CHOICES: readonly { value: BenchmarkChoice; label: string }[] = [
-  { value: 'default', label: 'Default' },
-  { value: 'auto', label: 'Auto: SPY.US, or the equal-weight universe' },
-  { value: 'EW', label: 'Equal-weight universe' },
-  { value: 'ticker', label: 'A ticker…' },
-  { value: 'none', label: 'None' },
+  { value: 'default', label: msg('Default') },
+  { value: 'auto', label: msg('Auto: SPY.US, or the equal-weight universe') },
+  { value: 'EW', label: msg('Equal-weight universe') },
+  { value: 'ticker', label: msg('A ticker…') },
+  { value: 'none', label: msg('None') },
 ];
 
 /** What the run is compared with; shared by both lab forms. */
 @Component({
   selector: 'app-benchmark-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip, TickerInput],
+  imports: [HelpTip, TickerInput, TranslatePipe],
   template: `
     <div class="field">
-      <label [for]="idPrefix() + '-bench'">Benchmark <app-help-tip term="benchmark" /></label>
+      <label [for]="idPrefix() + '-bench'"
+        >{{ 'Benchmark' | t }} <app-help-tip term="benchmark"
+      /></label>
       <select
         class="input"
         [id]="idPrefix() + '-bench'"
@@ -28,19 +32,19 @@ const CHOICES: readonly { value: BenchmarkChoice; label: string }[] = [
       >
         @for (c of choices; track c.value) {
           <option [value]="c.value" [selected]="value().benchmark === c.value">
-            {{ c.label }}
+            {{ c.label | t }}
           </option>
         }
       </select>
       <span class="hint" [id]="idPrefix() + '-bench-hint'">
-        Results show beta, alpha and excess return against it, on one chart.
+        {{ 'Results show beta, alpha and excess return against it, on one chart.' | t }}
       </span>
     </div>
     @if (value().benchmark === 'ticker') {
       <!-- One ticker, through the console's one ticker field. -->
       <app-ticker-input
-        label="Benchmark ticker"
-        placeholder="Ticker or name, e.g. QQQ"
+        [label]="'Benchmark ticker' | t"
+        [placeholder]="'Ticker or name, e.g. QQQ' | t"
         [idPrefix]="idPrefix() + '-bench-ticker'"
         [single]="true"
         [tickers]="value().benchmarkTicker ? [value().benchmarkTicker.trim().toUpperCase()] : []"

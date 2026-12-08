@@ -16,6 +16,8 @@ The actions call the same services as the CLI:
   when unhealthy;
 - ``report``: the static HTML report written to ``out``;
 - ``backup``: ``run_configured_backup`` (``[backup]`` target and retention);
+- ``offsite_backup``: the newest backup, encrypted, to ``[backup.offsite]``;
+- ``restore_drill``: the monthly restore drill from that bucket;
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
@@ -25,6 +27,9 @@ The actions call the same services as the CLI:
 - ``broker_health``: probes each IB Gateway, stores its status, alerts and
   pauses auto after a long outage (roadmap 19.4, state DB only);
 - ``ibkr_reauth_reminder``: the Sunday push to approve the IBKR login;
+- ``api_housekeeping``: deletes finished jobs past ``[api]
+  job_retention_days`` and old idempotency answers, and tells people about
+  API tokens that expire within 7 days (state DB only);
 - ``model_retrain``: refits strategies that learn from data into
   candidate versions (roadmap 22.6);
 - ``live_reconcile``: the reconciliation check (``params.kind``: ``sod``
@@ -47,6 +52,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from stonks.logging import get_logger
 from stonks.scheduling.jobs import (
     ActionRegistry,
     JobExecutor,
@@ -59,11 +65,14 @@ from stonks.scheduling.jobs import (
     job_is_scoped,
     job_universe,
     no_gateways,
+    options_snapshot_body,
     price_source,
     retrain_body,
     retrain_outcome,
     universes_outcome,
 )
+
+_log = get_logger("stonks.scheduling.local")
 
 LOCAL_ACTIONS = ActionRegistry("local")
 register_action = LOCAL_ACTIONS.register
@@ -197,6 +206,44 @@ def ingest_borrow_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
 
+@register_action("options_chain_snapshot")
+def options_chain_snapshot_action(ctx: RunContext) -> JobOutcome:
+    """The day's option chains of every held and watched underlying (ADV3),
+    in this process. Forward only (ADV2)."""
+    from stonks.app.ingest import IngestRequest
+    from stonks.options.ingest import ingest_option_quotes
+    from stonks.options.snapshot import snapshot_underlyings
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    request = IngestRequest.model_validate(options_snapshot_body(ctx))
+    tickers = list(request.tickers)
+    if not tickers:
+        with SqliteState(ctx.settings.state.path) as state:
+            tickers = snapshot_underlyings(state)
+    if not tickers:
+        return JobOutcome("skipped", {"reason": "no_underlyings"})
+    source = build_source(request.source, ctx.settings.sources)
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        result = ingest_option_quotes(
+            source,
+            lake,
+            tickers,
+            since=request.since,
+            until=request.until,
+            max_expiry_days=365,
+            strike_band=0.3,
+        )
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": len(result.ok),
+        "tickers_failed": len(result.failed),
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
 @register_action("tick")
 def tick_action(ctx: RunContext) -> JobOutcome:
     from stonks.production.settings_builder import build_tick_runtime
@@ -280,6 +327,7 @@ def health_action(ctx: RunContext) -> JobOutcome:
                 job_universe(ctx, _open_lake_members(lake)),
                 settings.production.health,
                 now=ctx.now,
+                settings=settings,
             )
     finally:
         state.close()
@@ -287,13 +335,34 @@ def health_action(ctx: RunContext) -> JobOutcome:
 
 
 def health_outcome(ctx: RunContext, report: Any) -> JobOutcome:
-    """``succeeded`` or, after the usual health alert, ``failed``."""
-    from stonks.production.health import notify_unhealthy
-
+    """``succeeded`` or ``failed``. The health alert goes out only when the
+    failing checks changed, once a day while they stay, and once more when
+    they clear (:func:`~stonks.production.health.notify_health_change`), so
+    a failed run is ``alerted`` even when it stayed quiet."""
+    _notify_health_change(ctx, report)
     if report.healthy:
         return JobOutcome("succeeded", {"checks": len(report.checks)})
-    notify_unhealthy(report, ctx.notifier)
     return JobOutcome("failed", {"failed_checks": [c.name for c in report.failures]}, alerted=True)
+
+
+def _notify_health_change(ctx: RunContext, report: Any) -> None:
+    """The alert memory lives in the state DB. A missing DB (or one that
+    can't open) alerts on every failure instead."""
+    from stonks.production.health import notify_health_change
+    from stonks.store.state import SqliteState
+
+    path = Path(ctx.settings.state.path)
+    state = None
+    if path.exists():
+        try:
+            state = SqliteState(path)
+        except Exception as exc:
+            _log.warning("health.alert_state_unavailable", error=str(exc))
+    try:
+        notify_health_change(report, ctx.notifier, state)
+    finally:
+        if state is not None:
+            state.close()
 
 
 @register_action("report")
@@ -329,6 +398,46 @@ def backup_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"backup_id": result.ref.id, "pruned": result.pruned})
 
 
+@register_action("offsite_backup")
+def offsite_backup_action(ctx: RunContext) -> JobOutcome:
+    """Sends the newest local backup, encrypted, to ``[backup.offsite]``
+    and prunes the bucket (REQ-OPS-BAK-13). Reads backup files only, so
+    every backend runs it here."""
+    from stonks.ops.offsite.service import OffsiteError, push_offsite
+
+    if not ctx.settings.backup.offsite.enabled:
+        return JobOutcome("skipped", {"reason": "offsite_off"})
+    try:
+        result = push_offsite(ctx.settings, now=ctx.now)
+    except OffsiteError as exc:
+        return JobOutcome("failed", {"error": str(exc)})
+    return JobOutcome(
+        "succeeded",
+        {"backup_id": result.backup_id, "uploaded": result.uploaded, "pruned": result.pruned},
+    )
+
+
+@register_action("restore_drill")
+def restore_drill_action(ctx: RunContext) -> JobOutcome:
+    """The monthly restore drill from the bucket into a scratch folder,
+    timed against the RTO (REQ-OPS-BAK-17). Fires weekly and skips until
+    the last drill is ``drill_every_days`` old."""
+    from stonks.ops.offsite.service import drill_due, run_restore_drill
+
+    if not ctx.settings.backup.offsite.enabled:
+        return JobOutcome("skipped", {"reason": "offsite_off"})
+    if not drill_due(ctx.settings, now=ctx.now):
+        return JobOutcome("skipped", {"reason": "not_due"})
+    result = run_restore_drill(ctx.settings, now=ctx.now)
+    detail = {
+        "backup_id": result.backup_id,
+        "duration_seconds": result.duration_seconds,
+        "within_rto": result.within_rto,
+        "problems": result.problems[:5],
+    }
+    return JobOutcome("succeeded" if result.ok else "failed", detail)
+
+
 @register_action("price_alerts")
 def price_alerts_action(ctx: RunContext) -> JobOutcome:
     """Every person's price alert rules against the latest closes, sent
@@ -356,6 +465,15 @@ def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     from stonks.signup.cleanup import run_cleanup
 
     return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
+@register_action("api_housekeeping")
+def api_housekeeping_action(ctx: RunContext) -> JobOutcome:
+    """Finished jobs past 30 days, old idempotency answers, and the 7-day
+    notice for API tokens about to expire (state only)."""
+    from stonks.app.housekeeping import run_api_housekeeping
+
+    return JobOutcome("succeeded", run_api_housekeeping(ctx.settings))
 
 
 @register_action("screen_alerts")
@@ -421,6 +539,12 @@ def price_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
         )
     )
     return JobOutcome("succeeded", detail, alerted=True)
+
+
+@register_action("assistant_purge")
+def assistant_purge_action(ctx: RunContext) -> JobOutcome:
+    """Chats are purged by the API server, which may hold a running turn."""
+    return JobOutcome("skipped", {"reason": "the chat purge runs in the API server"})
 
 
 @register_action("briefings")
@@ -558,6 +682,44 @@ def controls_review_action(ctx: RunContext) -> JobOutcome:
     finally:
         state.close()
     return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
+
+
+@register_action("lab_stalls")
+def lab_stalls_action(ctx: RunContext) -> JobOutcome:
+    """Alert the owner and the admins of every lab job whose progress has
+    not moved for ``[production.health] stalled_lab_job_minutes`` (owner
+    LAB1, REQ-LAB-RUN-13), once per job. Nothing is stopped."""
+    from stonks.app.lab_stalls import send_stall_alerts
+
+    minutes = ctx.settings.production.health.stalled_lab_job_minutes
+    stalled = send_stall_alerts(ctx.settings.state.path, minutes=minutes, now=ctx.now)
+    return JobOutcome("succeeded", {"stalled": stalled, "minutes": minutes})
+
+
+@register_action("platform_alerts")
+def platform_alerts_action(ctx: RunContext) -> JobOutcome:
+    """Send the platform monitor's warnings and a stale-backup warning to
+    the admins, once per episode (docs/monitoring.md "Alerts"). Skips with
+    no monitor token, a silent monitor or a deploy under way."""
+    from stonks.platform_alerts.job import run_job
+
+    status, detail = run_job(ctx.settings, ctx.now)
+    return JobOutcome(status, detail)
+
+
+@register_action("strategy_reviews")
+def strategy_reviews_action(ctx: RunContext) -> JobOutcome:
+    """Tell the admins of every approved strategy whose periodic review is
+    due (owner STRAT5, REQ-STRAT-MON-4), once per due date. Nothing pauses."""
+    from stonks.registry.reviews import send_review_alerts
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        due = send_review_alerts(state, ctx.now.date(), ctx.settings.registry.review_every_days)
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"due": due})
 
 
 @register_action("live_submit")

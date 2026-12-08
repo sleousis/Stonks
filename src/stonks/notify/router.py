@@ -15,6 +15,12 @@ transaction (so producers enqueue atomically with the event itself):
    device falls back to the fallback channels (webhook, email) unless the
    user turned them off for that category.
 
+Only a real-money portfolio's events may be ``high`` urgency (owner
+decision NOTIF8, REQ-NOTIF-TRADE-10): high urgency bypasses quiet hours,
+so an event about a paper portfolio is published as ``normal`` whatever
+its producer asked. Events about no portfolio (a global halt, a test
+notification) keep their urgency.
+
 Quiet hours are applied at delivery time by the worker, so a change to a
 user's quiet hours affects everything still queued. Title and body are
 redacted (configured secrets, credential query params, bearer tokens)
@@ -26,7 +32,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal, get_args
 from urllib.parse import quote
@@ -72,6 +78,7 @@ class NotificationRouter:
         *,
         clock: Clock = utcnow,
         secrets: Callable[[], Iterable[str]] = tuple,
+        real_money: Callable[[SqliteState, str], bool] | None = None,
     ) -> None:
         self._state = state
         self._channels = dict(channels)
@@ -79,12 +86,14 @@ class NotificationRouter:
         self._clock = clock
         self._secrets = secrets
         self._prefs = PreferenceStore(state)
+        self._real_money = real_money if real_money is not None else portfolio_is_real_money
 
     @property
     def state(self) -> SqliteState:
         return self._state
 
     def publish(self, event: Event) -> PublishResult:
+        event = self._paper_is_never_high(event)
         now = self._clock()
         secrets = [s for s in self._secrets() if s]
         title = redact_text(event.title, secrets)
@@ -101,6 +110,14 @@ class NotificationRouter:
                     ids.append(out[0])
                     deliveries += out[1]
         return PublishResult(tuple(ids), tuple(deduped), deliveries)
+
+    def _paper_is_never_high(self, event: Event) -> Event:
+        """``high`` only for a real-money portfolio (REQ-NOTIF-TRADE-10)."""
+        if event.urgency != "high" or event.portfolio_id is None:
+            return event
+        if self._real_money(self._state, event.portfolio_id):
+            return event
+        return replace(event, urgency="normal")
 
     # ---- audience -------------------------------------------------------------
 
@@ -220,6 +237,30 @@ class NotificationRouter:
                     continue
                 out += [(name, t) for t in channel.targets(self._state, user_id)]
         return out
+
+
+def portfolio_is_real_money(state: SqliteState, portfolio_id: str) -> bool:
+    """Whether ``portfolio_id`` trades real money: its live stage, or the
+    default portfolio on a live system broker (``production.live.real_money``).
+    A failure to tell reads as real money, so an alert never loses urgency
+    by mistake."""
+    from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+    from stonks.production.live.real_money import portfolio_trades_real_money
+    from stonks.production.live.stages import get_stage, trades_real_money
+
+    try:
+        if portfolio_id != DEFAULT_PORTFOLIO_ID:  # the stage alone decides
+            return trades_real_money(get_stage(state, portfolio_id))
+        return portfolio_trades_real_money(state, _app_settings(), portfolio_id)
+    except Exception as exc:
+        _log.warning("notify.router.real_money_unknown", portfolio_id=portfolio_id, error=str(exc))
+        return True
+
+
+def _app_settings() -> object:
+    from stonks.config import load_settings
+
+    return load_settings()
 
 
 def configured_router(

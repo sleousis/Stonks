@@ -1171,49 +1171,59 @@ drive paper portfolios too).
 
 | Page | Route | What it does |
 |---|---|---|
-| Assistant | `/assistant`, `/assistant?c=<id>` | Chat with the AI assistant: streamed answers, each tool it uses as a step, a yes or no step for anything that changes something, the trace, and your conversations |
+| Assistant | `/assistant`, `/assistant/<id>`, `/assistant/<id>?m=<message>` | Chat with the AI assistant: your chats with search, the chat, header chips for what it can do, skills, attachments and settings |
+| Assistant quality | `/assistant/admin` | Admins only: speed and use by model and prompt version, next to the thumbs-down rate and the unverified share |
 | Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, and a form to record one |
 | Tax | `/insights/tax` | Base currency, where you file, the lot method, US wash sales, specific lot picks, the yearly gains and dividends CSVs, and the open lots on a day as CSV |
 
 ```mermaid
 flowchart LR
-  M[Message] --> S[POST .../messages, event stream]
-  S --> T[text: the answer grows]
-  S --> C[tool_call and tool_result: a step]
-  S --> Y[confirm_required: a ticket with Approve and run, Reject]
-  Y --> D[POST .../actions/id, event stream]
-  D --> T
+  L[Chat list] --> P[assistant.page]
+  P --> V[chat view: transcript and composer]
+  P --> H[header chips and sheets]
+  P --> K[skills, attachments, settings]
+  V -. ports .-> P
 ```
 
-- **The chat.** `AssistantService.send()` and `decide()` stream the turn's
-  events. They go through `fetch`, so the service adds the credential
-  itself: the tab's API token, else the CSRF header for the session cookie.
-  A refused stream becomes an `ApiError` with the API's message, and a
-  stream is never retried. `pages/assistant/chat-model.ts` folds the events
-  into the transcript (`applyEvent`) and rebuilds a stored conversation
-  (`fromHistory`), pending actions included.
-- **Steps.** `<app-chat-step>` names the tool in words (`tool-labels.ts`),
-  writes its state as a word and a mark (Working, Waiting for you, Done,
-  Failed, Not run), and folds the inputs and what it saw under Details.
-- **The yes or no step.** `<app-confirm-step>` is a ticket: what it will do,
-  its inputs and the tool's own preview. Nothing runs until Approve and run.
-  Stopping trading or deleting is a danger button. A new message skips the
-  step, and the hint under the box says so.
-- **Research only** is picked when a conversation starts. It reads and
-  researches but changes nothing. The conversation and the list show a
-  Research only tag.
-- **Trace** opens a sheet with each turn: model, prompt version, steps,
-  order drafts, and every tool call with its inputs and result.
-- **Frozen.** After a burst of changes the assistant freezes itself. A
-  warning banner says until when, and Unfreeze now asks first and then for a
-  fresh code (`killswitch.resume`).
-- **Off.** Without a model server the page is a calm state, not an error:
-  "The assistant is not set up on this server", that nothing is wrong,
-  what it needs, who sets it up (the admin's next step shows only to
-  admins) and Back to Today. No chat is shown. The menu hides the item
-  while it is off, and a direct link to `/assistant` still opens this.
-- **Phones.** The list and the open conversation are one screen each, with
-  "All conversations" to go back. Stop ends the answer early.
+- **The page and the chat view.** `pages/assistant/assistant.page.ts` holds
+  the list, the header chips, the sheets, skills and attachments. The
+  transcript and the composer are the chat view (`pages/assistant/chat/`).
+  They talk through the ports in `pages/assistant/contracts.ts`: status,
+  attachments, skills, sign in again, the sheet stack and the announcer.
+- **Chats.** The list (`shell/chat-list.ts`) groups chats by Today,
+  Yesterday, Previous 7 days and Older, with pinned ones on top. Search
+  filters titles; with no title match, Search message text finds the
+  message and opens the chat at it. A row marks Answering and Suggested
+  order waiting. More has Rename, Pin, Archive, Export and Delete. Delete
+  shows Undo for 10 seconds; Recently deleted keeps chats for 7 days. A
+  chat with a suggested order waiting asks first whether to discard it.
+- **Header chips.** What the assistant can do now (Research only, Can
+  suggest orders, Paused until), the skill, the portfolio with its PAPER or
+  LIVE stamp, the model, Thinking and Context. Each opens its sheet. The
+  envelope sheet links to Stop trading.
+- **Skills.** "/" in an empty box or the Skill chip opens the menu:
+  Built-in, then My skills. The editor checks fields as you leave them,
+  saves a version, and offers Load version or Save as a copy when another
+  tab saved first. Built-in skills are read only.
+- **Attachments.** The + button: Camera, Photos, Files and Tools on
+  phones, Files and Tools on desktops. Images, text files and videos up to
+  60 seconds; a video becomes up to 8 frames in the browser. Each file is
+  checked before upload and says why when it is refused.
+- **States.** Not set up (admins see the steps), checking, model offline
+  (Send waits with a countdown; the list, search and skills still work),
+  offline, a model on another machine (admins accept it), signed out (a
+  sign-in sheet keeps your message), and halted (one line by the message
+  box).
+- **Keys.** Ctrl+K searches chats, Alt+N starts a new chat, Ctrl+/ lists
+  every key, F6 moves between regions, and "/" outside a field goes to the
+  message box unless single-key shortcuts are off in settings.
+- **Phones.** The list is its own screen behind the list button. The
+  composer stays above the keyboard, and the bottom nav steps aside while
+  you type.
+- **Trace.** "How the assistant got there" in the More sheet lists each
+  turn's model, prompt version and the tools it ran. Metadata only.
+- **Approvals.** A suggested order from the assistant quotes your message
+  and its time and links back to the chat, or says Conversation deleted.
 - **Cash flows.** Recording a deposit or withdrawal moves the paper book's
   cash, so it confirms as a ticket (`portfolio.manage`). A broker book gets
   its flows from the sync, so the form is replaced by a note. The page
@@ -1260,7 +1270,7 @@ flowchart LR
 |---|---|---|
 | Get set up | `/welcome` | The first-run guide: protect your account, follow a strategy, turn on alerts, then two optional steps (a paper portfolio, a watchlist). Each can be skipped, kept per user on the server. Admins also see the install checklist |
 | Watchlists | `/watchlists` | Your own ticker lists: create, edit, delete, open in the lab, chart a ticker |
-| Charts | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals, other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
+| Charts (the instrument page) | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals; About the ticker (profile, next earnings and ex-dividend dates, recent filings and news, its universes and your screens); a forecast fan for traders; other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
 | Leaderboard | `/leaderboard` | The comparison view: every strategy ranked by its trial result, with its status and verdict, each linking to its strategy page |
 | Tear sheet | `/strategies/:id/tearsheet` | The printable version of the strategy page: verdict, trial figures and curve, monthly returns, test book trades, robustness tests, go-live check, status history, Download PDF |
 
@@ -1684,7 +1694,15 @@ which admins also see without a single recipient.
   from navigation handling.
 - Offline, the shell swaps the page for `app-offline-page` (nothing stale is
   shown) and brings the page back, freshly loaded, when the connection
-  returns. A newly deployed version shows a "reload" toast once.
+  returns.
+- New versions: `AppUpdateService` asks the service worker for one on start,
+  on window focus and every 5 minutes. When it is ready a toast says so and
+  the console reloads 10 seconds later (or at once from the toast), but
+  never while a form is dirty (`.ng-dirty`, `[data-unsaved]`) or a field has
+  focus: then it retries every 30 seconds and when the tab is hidden. A
+  broken app cache (`SwUpdate.unrecoverable`) reloads the same way. The
+  server sends `index.html`, `ngsw.json` and `ngsw-worker.js` with
+  `Cache-Control: no-cache`, so no load reuses an old `index.html`.
 - Notifications are opt-in from **Notifications, Alert settings, Push on this device** (and the setup guide); the browser
   prompt appears only after the button is pressed. On iPhone and iPad the
   panel explains Add to Home Screen first (iOS delivers Web Push only to
@@ -1706,6 +1724,14 @@ which admins also see without a single recipient.
 - `stonks serve` sends `ngsw-worker.js` and `ngsw.json` with
   `Cache-Control: no-cache` so updates are picked up, and
   `manifest.webmanifest` as `application/manifest+json`.
+- The worker registers after the page's `load`, 4 s more and an idle
+  moment (`core/pwa/sw-registration.ts`). Its first install fetches every
+  chunk; registered earlier it held the landing page's own requests back by
+  about 1.5 s.
+- `stonks serve` gzips text files once per file version (in memory) for a
+  client that accepts gzip, and sends the hashed bundles (`main-<hash>.js`,
+  `chunk-<hash>.js`, `styles-<hash>.css`) with a one-year `immutable` cache
+  (`api/static.py`).
 
 ### Tests
 
@@ -1988,6 +2014,21 @@ automate it.
 
 ## Accessibility
 
+### Idle sign-out
+
+A browser session ends after `[auth] session_idle_hours` (12) without
+activity. The console polls, so the console counts keys, taps and the
+wheel itself, shared across tabs (`core/auth/idle.service.ts`). Two
+minutes before the limit a sheet asks "Still there?" with Stay signed in
+(focused) and Sign out (WCAG 2.2.1). With no answer it signs out, and the
+sign-in page says why. API tokens never idle out.
+
+### Times
+
+Every time shows in the person's zone (Profile, Display). Market times
+(open, close, the trading run, a ticket's send-by) carry a tooltip with the
+same moment at the exchange: "Exchange time: 09:30 New York".
+
 - Semantic landmarks: skip link, `nav aria-label="Main"`, `main`, sections
   labelled by their `h2`. One `h1` per page (from the page header).
 - Keyboard: everything reachable by Tab with the blue focus ring.
@@ -2052,6 +2093,14 @@ every main page. Dropping below a line is a bug.
 Measured 2026-09-27. Over plain HTTP/1.1 (six connections, so the chunks
 queue) the same pages score 91 to 96, with LCP near 3 s. Initial JS and CSS:
 472 kB raw, 126 kB transferred (the build warns at 600 kB, fails at 1 MB).
+
+CI checks it on every pull request (REQ-UX-PERF-1): the `perf` job in
+`.github/workflows/e2e.yml` runs `tests/e2e/perf_check.py` over the seeded
+stack. It measures Today, Portfolio and Strategies at phone settings (Fast
+4G, 4x CPU, median of 3 runs) and loads each page at 320 px wide. LCP over
+2.5 s, CLS over 0.1, TBT over 200 ms or a page that scrolls sideways at
+320 px is a warning in the job summary. It never fails the build. The
+stack in CI is plain HTTP, so its LCP reads higher than the table above.
 
 What keeps it there:
 

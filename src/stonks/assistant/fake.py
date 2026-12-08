@@ -20,6 +20,7 @@ from stonks.assistant.model import (
     ModelChunk,
     ModelError,
     ModelTurn,
+    ThinkingDelta,
     ToolCall,
     ToolSpec,
 )
@@ -35,6 +36,15 @@ class Script:
     error: str | None = None
     #: Sleep this long first (timeout tests).
     delay: float = 0.0
+    #: Thinking streamed before the answer, one chunk per word (only when
+    #: the model thinks, unless ``thinks_anyway``).
+    thinking: str = ""
+    #: Think even with thinking off (a model that ignores the switch).
+    thinks_anyway: bool = False
+    #: Sleep this long before each thinking chunk (thinking time limits).
+    think_delay: float = 0.0
+    #: Raise this after the answer's first word (the server dropped it).
+    drop_after_first_word: str | None = None
 
 
 def call(name: str, arguments: dict[str, Any] | None = None, *, id: str | None = None) -> ToolCall:
@@ -46,6 +56,8 @@ def call(name: str, arguments: dict[str, Any] | None = None, *, id: str | None =
 class FakeChatModel(ChatModel):
     turns: list[Script] = field(default_factory=list[Script])
     name: str = "fake"
+    thinking: bool = False
+    supports_thinking: bool = False
     #: Set: :meth:`ping` fails with this message (the model is offline).
     offline: str | None = None
     #: Every request: (messages, tool names, max_tokens).
@@ -64,6 +76,7 @@ class FakeChatModel(ChatModel):
         *,
         max_tokens: int,
         temperature: float,
+        think: bool = False,
     ) -> AsyncIterator[ModelChunk]:
         self.requests.append((list(messages), [t.name for t in tools], max_tokens))
         script = self.turns.pop(0) if self.turns else Script(text="done")
@@ -71,7 +84,17 @@ class FakeChatModel(ChatModel):
             await anyio.sleep(script.delay)
         if script.error is not None:
             raise ModelError(script.error)
+        thinks = (self.thinking and self.supports_thinking) or script.thinks_anyway
+        thought = script.thinking if thinks else ""
+        for i, piece in enumerate(thought.split(" ") if thought else []):
+            if script.think_delay:
+                await anyio.sleep(script.think_delay)
+            yield ThinkingDelta(piece if i == 0 else f" {piece}")
         words = script.text.split(" ") if script.text else []
         for i, word in enumerate(words):
             yield word if i == 0 else f" {word}"
-        yield ModelTurn(text=script.text, tool_calls=script.calls, finish_reason="stop")
+            if script.drop_after_first_word is not None:
+                raise ModelError(script.drop_after_first_word)
+        yield ModelTurn(
+            text=script.text, tool_calls=script.calls, finish_reason="stop", reasoning=thought
+        )

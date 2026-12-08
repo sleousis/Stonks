@@ -88,8 +88,8 @@ class RunNowView(BaseModel):
 
 #: Why a job has nothing to do on this install: the intraday engine is off,
 #: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, or no strategy learns from data.
-#: The job still fires and skips. The console groups it apart and offers no
+#: broker, no broker connection exists, no strategy learns from data, or
+#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
 #: Run now.
 JobOffReason = Literal[
     "engine_off",
@@ -98,7 +98,17 @@ JobOffReason = Literal[
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "offsite_off",
 ]
+
+#: Jobs that trade: a restart never falls inside one or just before one
+#: (docs/design/auto-deploy.md section 12.5).
+TRADING_ACTIONS = frozenset(
+    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
+)
+
+#: Jobs that need ``[backup.offsite]`` on.
+_OFFSITE_ACTIONS = frozenset({"offsite_backup", "restore_drill"})
 
 #: Jobs that act only on portfolios at a broker or past the simulated stage.
 _LIVE_ACTIONS = frozenset(
@@ -224,6 +234,9 @@ class MarketSessionsView(BaseModel):
     today: SessionTimesView | None
     #: The first session after today.
     next: SessionTimesView
+    #: The exchange's IANA time zone, for the console's "exchange time"
+    #: tooltip next to times shown in the person's own zone (REQ-UX-DS-7).
+    time_zone: str = "UTC"
 
 
 class ScheduleView(BaseModel):
@@ -303,6 +316,36 @@ class ScheduleService:
         except ValueError as exc:  # unknown action or calendar in [scheduler]
             raise ValidationError(f"[scheduler] config: {exc}") from None
 
+    def next_trading_fire(self, now: datetime | None = None) -> tuple[str, datetime] | None:
+        """The next fire of a trading job this install really runs (a tick,
+        a submit window, stops, algo slices, the engine): ``(job name, when)``
+        or ``None``. A restart never falls inside one (REQ-OPS-CD-50)."""
+        now = now or self._clock()
+        specs = [s for s in self._specs() if s.action in TRADING_ACTIONS]
+        if not specs or not self.config.enabled:
+            return None
+        facts = self._install_facts({s.action for s in specs})
+        best: tuple[str, datetime] | None = None
+        for spec in specs:
+            if self._off_reason(spec.action, facts) is not None:
+                continue
+            fire = spec.trigger.next_fire(now)
+            if fire is None:
+                continue
+            if best is None or fire.scheduled_for < best[1]:
+                best = (spec.name, fire.scheduled_for)
+        return best
+
+    def trading_run_now(self) -> str | None:
+        """The trading job the hosted scheduler runs right now, if any."""
+        handle = self.handle
+        scheduler = getattr(handle, "scheduler", None)
+        running = getattr(scheduler, "running", None)
+        if running is None:
+            return None
+        actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
+        return running if actions.get(running) in TRADING_ACTIONS else None
+
     # ---- hosting ------------------------------------------------------------------
 
     def start_hosted(self) -> SchedulerHandle | None:
@@ -362,6 +405,16 @@ class ScheduleService:
             _log.info("scheduler.hosted_stopped")
 
     # ---- reads ----------------------------------------------------------------------
+
+    def runs_here(self, action: str) -> bool:
+        """Whether a job with ``action`` is scheduled here and not off, the
+        same answer as :meth:`overview` without working out any fire time
+        (the status board polls this, P49)."""
+        specs = [s for s in self._specs() if s.action == action]
+        if not specs:
+            return False
+        facts = self._install_facts({action})
+        return self._off_reason(action, facts) is None
 
     def overview(self, *, limit: int = 50) -> ScheduleView:
         now = self._clock()
@@ -474,6 +527,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
+            return "offsite_off"
         return None
 
     def _outside_runs(self, jobs: list[ScheduledJobView], limit: int) -> list[ScheduledRunView]:
@@ -538,6 +593,7 @@ class ScheduleService:
             is_open=today is not None and today.open <= now < today.close,
             today=times(today) if today is not None else None,
             next=times(upcoming),
+            time_zone=calendar.time_zone,
         )
 
     # ---- run now ---------------------------------------------------------------------
@@ -642,7 +698,19 @@ class ScheduleService:
             except Exception as exc:  # data age is optional; the rest still renders
                 _log.warning("metrics.data_age_failed", error_type=type(exc).__name__)
         text = metrics_text(settings.state.path, now=self._clock(), specs=specs, latest_bars=bars)
-        return text + self._lab_queue_metrics() + self._engine_metrics()
+        return text + self._lab_queue_metrics() + self._engine_metrics() + self._assistant_metrics()
+
+    def _assistant_metrics(self) -> str:
+        """The assistant's model switches (CHAT-MODEL-36), when the slot runs."""
+        services = getattr(self, "_services", None)
+        slot = getattr(getattr(services, "assistant", None), "slot", None)
+        if slot is None:
+            return ""
+        try:
+            return slot.metrics_text()
+        except Exception as exc:
+            _log.warning("metrics.assistant_failed", error_type=type(exc).__name__)
+            return ""
 
     def _engine_metrics(self) -> str:
         """Roadmap 21.3.4: stream and engine families from the engine's

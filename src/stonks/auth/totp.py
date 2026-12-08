@@ -1,9 +1,11 @@
 """Time-based one-time passwords behind our own seam. Wraps ``pyotp``; no
 pyotp type leaves this module.
 
-:class:`SecondFactor` is the seam for more factors later (passkeys). A
-code is accepted for the current 30 s step or one step either side, and a
-step is never accepted twice (the caller stores the returned step)."""
+:class:`SecondFactor` is the seam every second factor sits behind: typed
+codes (:class:`CodeFactor`, here) and passkeys
+(:class:`stonks.auth.passkeys.PasskeyFactor`). A code is accepted for the
+current 30 s step or one step either side, and a step is never accepted
+twice (the caller stores the returned step)."""
 
 from __future__ import annotations
 
@@ -18,7 +20,13 @@ _DRIFT_STEPS = 1
 
 
 class SecondFactor(ABC):
+    """A second factor. ``name`` is the method recorded in the audit log."""
+
     name: str
+
+
+class CodeFactor(SecondFactor):
+    """A factor the person types as a short code."""
 
     @abstractmethod
     def verify(
@@ -27,7 +35,7 @@ class SecondFactor(ABC):
         """The accepted step (store it as ``last_step``), or ``None``."""
 
 
-class Totp(SecondFactor):
+class Totp(CodeFactor):
     name = "totp"
 
     def __init__(self, *, issuer: str = "Stonks") -> None:

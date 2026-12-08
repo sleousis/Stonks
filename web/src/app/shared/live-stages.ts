@@ -1,10 +1,13 @@
 import type { GateCheckView, GateDayView } from '../api/models';
+import { msg, t } from '../core/i18n/translate';
 
-export type LiveStage = 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+export type LiveStage =
+  'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
 
 /** The stages in order, lowest first. */
 export const STAGES: readonly LiveStage[] = [
   'sim_paper',
+  'gateway_readonly',
   'broker_paper',
   'live_small',
   'live_scale',
@@ -19,24 +22,50 @@ export interface StageWords {
 }
 
 export const STAGE_WORDS: Record<LiveStage, StageWords> = {
+  // Getters, so each read is in the console language of the moment.
   sim_paper: {
-    label: 'Simulated',
-    means: 'Stonks fills orders itself. Nothing reaches a broker.',
+    get label() {
+      return t('Simulated');
+    },
+    get means() {
+      return t('Stonks fills orders itself. Nothing reaches a broker.');
+    },
+    live: false,
+  },
+  gateway_readonly: {
+    get label() {
+      return t('Broker read-only');
+    },
+    get means() {
+      return t('Connected to the broker to read holdings, cash and prices. No order is sent.');
+    },
     live: false,
   },
   broker_paper: {
-    label: 'Broker paper',
-    means: "Orders go to the broker's paper account. No real money moves.",
+    get label() {
+      return t('Broker paper');
+    },
+    get means() {
+      return t("Orders go to the broker's paper account. No real money moves.");
+    },
     live: false,
   },
   live_small: {
-    label: 'Real money, small',
-    means: 'Real money, within the allocation you set and tight caps.',
+    get label() {
+      return t('Real money, small');
+    },
+    get means() {
+      return t('Real money, within the allocation you set and tight caps.');
+    },
     live: true,
   },
   live_scale: {
-    label: 'Real money, full',
-    means: 'Real money at your full allocation. Only you raise it, by hand.',
+    get label() {
+      return t('Real money, full');
+    },
+    get means() {
+      return t('Real money at your full allocation. Only you raise it, by hand.');
+    },
     live: true,
   },
 };
@@ -54,13 +83,13 @@ export function atBroker(p: { kind: string; trading: string }): boolean {
  * broker's paper account, else "PAPER". Real money is always "LIVE".
  */
 export function paperStampLabel(stage: string | null | undefined): string {
-  return stage === 'broker_paper' ? 'BROKER PAPER' : 'PAPER';
+  return stage === 'broker_paper' ? t('BROKER PAPER') : t('PAPER');
 }
 
 /** How a portfolio reads next to its name in a list: "live", "broker paper" or nothing. */
 export function portfolioModeNote(p: { trading: string; live_stage?: string | null }): string {
-  if (p.trading === 'live') return ' (live)';
-  return p.live_stage === 'broker_paper' ? ' (broker paper)' : '';
+  if (p.trading === 'live') return ` (${t('live')})`;
+  return p.live_stage === 'broker_paper' ? ` (${t('broker paper')})` : '';
 }
 
 export function stageWords(stage: string): StageWords {
@@ -70,32 +99,35 @@ export function stageWords(stage: string): StageWords {
 /** A server sentence with stage ids ("live_small") put in trader words ("Real money, small"). */
 export function stageText(text: string): string {
   return text.replace(
-    /\b(sim_paper|broker_paper|live_small|live_scale)\b/g,
+    /\b(sim_paper|gateway_readonly|broker_paper|live_small|live_scale)\b/g,
     (id) => stageWords(id).label,
   );
 }
 
 /** Plain names of the gate checks, by the name the API gives them (F57). */
 const CHECK_LABELS: Record<string, string> = {
-  broker_linked: 'Linked to a broker',
-  subscriptions: 'Strategies follow it',
-  paper_days: 'Paper days done',
-  strategies_active: 'Its strategies are approved',
-  sessions: 'Trading days at this stage',
-  clean_sessions: 'Trouble-free days in a row',
-  reconciliation: 'Stonks and the broker agree on what you hold',
-  allocation_set: 'Allocation set',
-  account_profile_set: 'Account profile saved',
-  kill_switch_drill: 'Stop trading tested',
-  recent_replay: 'Recent sessions replay cleanly',
-  tracking_error: "Trades like the strategy's test book",
-  filled_orders: 'Real-money orders filled',
-  tca_gap: 'Costs close to what was expected',
-  top_stage: 'Top stage',
+  broker_linked: msg('Linked to a broker'),
+  subscriptions: msg('Strategies follow it'),
+  paper_days: msg('Paper days done'),
+  strategies_active: msg('Its strategies are approved'),
+  sessions: msg('Trading days at this stage'),
+  clean_sessions: msg('Trouble-free days in a row'),
+  reconciliation: msg('Stonks and the broker agree on what you hold'),
+  allocation_set: msg('Allocation set'),
+  account_profile_set: msg('Account profile saved'),
+  kill_switch_drill: msg('Stop trading tested'),
+  recent_replay: msg('Recent sessions replay cleanly'),
+  tracking_error: msg("Trades like the strategy's test book"),
+  filled_orders: msg('Real-money orders filled'),
+  tca_gap: msg('Costs close to what was expected'),
+  read_only_kept: msg('No order sent while read-only'),
+  opening_auction: msg('Orders went in at the opening auction'),
+  top_stage: msg('Top stage'),
 };
 
 export function checkLabel(name: string): string {
-  return CHECK_LABELS[name] ?? name.replaceAll('_', ' ');
+  const known = CHECK_LABELS[name];
+  return known ? t(known) : name.replaceAll('_', ' ');
 }
 
 export type CheckState = 'pass' | 'fail' | 'none';
@@ -108,19 +140,27 @@ export function checkState(check: Pick<GateCheckView, 'passed'>): CheckState {
 }
 
 export const CHECK_STATE_WORDS: Record<CheckState, string> = {
-  pass: 'Passed',
-  fail: 'Failed',
-  none: 'Not enough data yet',
+  get pass() {
+    return t('Passed');
+  },
+  get fail() {
+    return t('Failed');
+  },
+  get none() {
+    return t('Not enough data yet');
+  },
 };
 
 /** Why a session was not clean, in plain words (empty: clean). */
 export function dirtyReasons(day: GateDayView, maxRejectRate = 0.02): string[] {
   const out: string[] = [];
-  if (day.drift_items) out.push(`${day.drift_items} broker difference(s)`);
-  if (day.stuck_orders) out.push(`${day.stuck_orders} order(s) still open`);
-  if (day.fills_missing_commission) out.push(`${day.fills_missing_commission} fill(s) with no fee`);
+  if (day.drift_items) out.push(t('{n} broker difference(s)', { n: day.drift_items }));
+  if (day.stuck_orders) out.push(t('{n} order(s) still open', { n: day.stuck_orders }));
+  if (day.fills_missing_commission) {
+    out.push(t('{n} fill(s) with no fee', { n: day.fills_missing_commission }));
+  }
   if (day.orders_sent && day.reject_rate >= maxRejectRate) {
-    out.push(`${Math.round(day.reject_rate * 1000) / 10}% rejected`);
+    out.push(t('{pct}% rejected', { pct: Math.round(day.reject_rate * 1000) / 10 }));
   }
   return out;
 }

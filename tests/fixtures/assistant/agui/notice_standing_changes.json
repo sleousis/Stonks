@@ -1,0 +1,31 @@
+{
+  "name": "notice_standing_changes",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "notice",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "kind": "standing_changes",
+        "data": {
+          "count": 2
+        }
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.notice",
+      "value": {
+        "kind": "standing_changes",
+        "data": {
+          "count": 2
+        }
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

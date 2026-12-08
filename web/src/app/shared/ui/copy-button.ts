@@ -7,6 +7,9 @@ import {
   signal,
 } from '@angular/core';
 
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /** Put text on the clipboard. False when the browser blocks it (plain http, policy). */
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -34,17 +37,18 @@ export function downloadText(filename: string, text: string): void {
  */
 @Component({
   selector: 'app-copy-button',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button type="button" class="btn" (click)="copy()">
-      {{ copied() ? 'Copied' : 'Copy'
-      }}<span class="visually-hidden">{{ label() ? ' ' + label() : '' }}</span>
+      {{ copied() ? ('Copied' | t) : ('Copy' | t)
+      }}<span class="visually-hidden">{{ label() ? ' ' + (label() | t) : '' }}</span>
     </button>
     <span class="visually-hidden" role="status">{{
-      copied() ? (label() || 'Text') + ' copied' : ''
+      copied() ? (label() ? ('{what} copied' | t: { what: label() | t }) : ('Text copied' | t)) : ''
     }}</span>
     @if (blocked()) {
-      <span class="blocked" role="alert">{{ blockedText() }}</span>
+      <span class="blocked" role="alert">{{ blockedText() | t }}</span>
     }
   `,
   styles: `
@@ -63,7 +67,7 @@ export class CopyButton {
   readonly text = input.required<string>();
   /** What is copied, for screen readers ("key", "password"). */
   readonly label = input('');
-  readonly blockedText = input('Copy is blocked here. Select the text and copy it.');
+  readonly blockedText = input(msg('Copy is blocked here. Select the text and copy it.'));
 
   protected readonly copied = signal(false);
   protected readonly blocked = signal(false);

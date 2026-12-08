@@ -11,10 +11,10 @@ playbook of the portfolio's owner.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -59,6 +59,9 @@ if TYPE_CHECKING:
 Who = Scope | Principal
 TradeStatus = Literal["all", "open", "closed"]
 PlanFilter = Literal["followed", "broke", "not_said"]
+#: Columns the trades list sorts on, across every page.
+TradeSort = Literal["pnl", "held", "entered", "r"]
+SortDirection = Literal["asc", "desc"]
 Origin = Literal["strategy", "manual"]
 BreakdownBy = Literal[
     "all",
@@ -445,13 +448,19 @@ class JournalService:
         *,
         limit: int = 50,
         offset: int = 0,
+        sort: TradeSort | None = None,
+        direction: SortDirection = "desc",
     ) -> Page[JournalTradeView]:
-        """One portfolio's legs, open first then newest exit first."""
+        """One portfolio's legs, open first then newest exit first; or by
+        ``sort`` (missing values last either way)."""
         book = self._book(portfolio_id)
         chosen = self._filter(book, filters or TradeFilter())
-        chosen = sorted((t for t in chosen if t.is_open), key=_sort_ts, reverse=True) + sorted(
-            (t for t in chosen if not t.is_open), key=_sort_ts, reverse=True
-        )
+        if sort is not None:
+            chosen = _sorted_by(chosen, sort, direction)
+        else:
+            chosen = sorted((t for t in chosen if t.is_open), key=_sort_ts, reverse=True) + sorted(
+                (t for t in chosen if not t.is_open), key=_sort_ts, reverse=True
+            )
         window = chosen[offset : offset + limit]
         return Page[JournalTradeView](
             items=[self._view(book, t) for t in window],
@@ -921,6 +930,22 @@ class JournalService:
 
 def _sort_ts(t: JournalTrade) -> datetime:
     return t.exit_at or t.entry_at
+
+
+_SORT_KEYS: dict[str, Callable[[JournalTrade], Any]] = {
+    "pnl": lambda t: t.pnl,
+    "held": lambda t: t.holding_days,
+    "entered": lambda t: t.entry_at,
+    "r": lambda t: t.r_multiple,
+}
+
+
+def _sorted_by(trades: Sequence[JournalTrade], sort: str, direction: str) -> list[JournalTrade]:
+    """``trades`` by one column; legs without a value go last either way."""
+    key = _SORT_KEYS[sort]
+    known = [t for t in trades if key(t) is not None]
+    missing = [t for t in trades if key(t) is None]
+    return sorted(known, key=key, reverse=direction == "desc") + missing
 
 
 def _in_base(t: JournalTrade, pnl_base: float) -> JournalTrade:

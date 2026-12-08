@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime
+from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
@@ -25,6 +26,8 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.lab_fairness import fairness_for
+from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.backtest import metrics as bt_metrics
@@ -41,7 +44,8 @@ from stonks.core.types import Portfolio
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.lab.backtesting import run_backtest
-from stonks.lab.dataset import LabDataset, scoring_window
+from stonks.lab.dataset import LabDataset, data_tickers, scoring_window
+from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
 from stonks.lab.heatmap import HeatmapOptions
 from stonks.lab.objectives import (
     describe_objective,
@@ -67,6 +71,7 @@ from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
 from stonks.registry.artifact import update_meta
 from stonks.registry.store import StrategyRegistry
+from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 from stonks.universes.store import UniverseStore
@@ -528,7 +533,11 @@ class LabRunOptions(BaseModel):
     #: in the trial ledger before tuning and in the artifact's ``meta.json``.
     hypothesis: str | None = Field(default=None, max_length=4_000)
     #: How the strategy is expected to fail; recorded like ``hypothesis``.
+    #: A registering run and every sweep need both (REQ-LAB-RUN-12).
     premortem: str | None = Field(default=None, max_length=4_000)
+    #: Admins only: read the lockbox, the last 12 months kept back from
+    #: every run (REQ-LAB-DATA-12). The reason is recorded with who opened it.
+    open_lockbox_reason: str | None = Field(default=None, min_length=1, max_length=1_000)
     #: Run the BL-37 data preflight first; default ``[lab] preflight``.
     preflight: bool | None = None
     #: Treat preflight warnings as errors; default ``[lab] strict_preflight``.
@@ -584,6 +593,16 @@ class LabRunOptions(BaseModel):
             if _LEGACY_TEST_NAMES.get(key, key) == name:
                 options.update(value)
         return options or None
+
+    @model_validator(mode="after")
+    def _hypothesis_before_registering(self) -> Self:
+        """P1 (REQ-LAB-RUN-12): a run that registers a strategy commits to
+        a hypothesis and a premortem first."""
+        if self.registers:
+            problem = hypothesis_problem(self.hypothesis, self.premortem)
+            if problem:
+                raise ValueError(problem)
+        return self
 
     @model_validator(mode="after")
     def _check_tuner_options(self) -> Self:
@@ -1090,6 +1109,13 @@ def _attach_lab_meta(
     update_meta(registry.resolve_artifact_path(rows[0]["artifact_path"]), result.artifact_meta)
 
 
+def _listed_tickers(strategy: Strategy, universe: list[str], benchmark: str) -> tuple[str, ...]:
+    """Every name an API backtest of ``strategy`` reads, through the lab's
+    shared :func:`~stonks.lab.dataset.data_tickers`."""
+    context = SimpleNamespace(universe=universe, benchmark=benchmark)
+    return tuple(data_tickers(context, strategy_data_tickers(strategy)))
+
+
 def backtest_report(
     settings: Any, strategy: Strategy, request: Any, lake: Any
 ) -> tuple[BacktestReport, Interval]:
@@ -1120,6 +1146,7 @@ def backtest_report(
         universe = lake.members_between(universe_id, request.start, request.end)
         if not universe:
             raise ValidationError(f"universe {universe_id!r} has no members in the window")
+    benchmark = lab_benchmark(settings, getattr(request, "benchmark", None))
     config = BacktestConfig(
         start=request.start,
         end=request.end,
@@ -1132,12 +1159,17 @@ def backtest_report(
         # (point in time, P14, BE-07).
         universe_id=universe_id,
         lots=getattr(settings.backtest, "lots", None),
+        # The strategy lists only this run's names (universe, references,
+        # benchmark), as the lab does: a cross-sectional strategy with an
+        # empty universe param never ranks the whole lake (P49). The
+        # 2026-12-08 incident: one API backtest loaded every series.
+        listed_tickers=_listed_tickers(strategy, universe, benchmark) if universe else None,
     )
     report = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config).run()
     report = with_trades(report, broker.fills, reference_price=broker.reference_price)
     curve = benchmark_curve(
         lake,
-        lab_benchmark(settings, getattr(request, "benchmark", None)),
+        benchmark,
         report.equity_dates,
         universe=config.universe,
         interval=interval,
@@ -1228,40 +1260,94 @@ class LabService:
         self._ctx = context
         self._strategies = strategies
         self._runner = runner
-        runner.register(BACKTEST_JOB, self._handle_backtest)
+        # Cooperative: the bar loop checks for a cancel on every bar, and a
+        # cancel interrupts the lake query the backtest is in.
+        runner.register(BACKTEST_JOB, self._handle_backtest, cancellable=True, restart="wait")
         # Cooperative: stops between tuning trials and survival tests.
-        runner.register(LAB_RUN_JOB, self._handle_lab_run, cancellable=True)
+        runner.register(LAB_RUN_JOB, self._handle_lab_run, cancellable=True, restart="wait")
         # Fetching a lab run's missing bars writes the lake: one writer lane.
-        runner.register(LAB_ENSURE_JOB, self._handle_lab_ensure, lock="lake_write", operation=False)
-        runner.register(LAB_SWEEP_JOB, self._handle_sweep)
+        runner.register(
+            LAB_ENSURE_JOB,
+            self._handle_lab_ensure,
+            lock="lake_write",
+            operation=False,
+            restart="wait",
+        )
+        # Cooperative: stops between tasks and inside a task's backtests.
+        runner.register(LAB_SWEEP_JOB, self._handle_sweep, cancellable=True, restart="wait")
+        # The fairness cap (REQ-LAB-PAR-5): a person's third lab job waits.
+        self._fairness = fairness_for(context)
+        runner.set_start_gate(self._fairness.may_start)
+        self.lockbox = LabLockbox(context)
 
     # ---- backtests ---------------------------------------------------------
 
     def check_lab_quota(self, owner_id: str | None) -> None:
         """Open sign-up quotas: lab jobs a day and at once (429
-        ``quota_exceeded``; admins are exempt)."""
+        ``quota_exceeded``), then the fairness cap of lab jobs waiting and
+        running per person (429 ``lab_queue_full``, REQ-LAB-PAR-5). Admins
+        are exempt from both."""
         from stonks.quotas.service import quotas_for
 
         quotas = quotas_for(self._ctx)
         quotas.check(owner_id, "lab_jobs_per_day")
         quotas.check(owner_id, "lab_jobs_running")
+        self._fairness.check_submit(owner_id)
+
+    def check_request_limits(self, request: Any) -> None:
+        """REQ-LAB-PERF-1: refuse, in words and before any job starts, a
+        request over ``[lab.limits]`` (tickers, and window per interval).
+        A stored universe counts its members over the window."""
+        interval = _parse_interval(request.interval)
+        n = len(getattr(request, "universe", None) or [])
+        universe_id = getattr(request, "universe_id", None)
+        if universe_id is not None:
+            self._require_universe(universe_id)
+            with self._ctx.lake() as lake:
+                n = max(n, len(lake.members_between(universe_id, request.start, request.end)))
+        try:
+            check_request_limits(
+                self._ctx.settings.lab.limits,
+                intraday=interval.is_intraday,
+                start=request.start,
+                end=request.end,
+                n_tickers=n,
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from None
+
+    def check_lockbox(self, request: Any, *, owner_id: str | None) -> LockboxOpening | None:
+        """REQ-LAB-DATA-12: a window into the lockbox needs an admin's reason."""
+        return self.lockbox.check(
+            end=request.end,
+            reason=getattr(request, "open_lockbox_reason", None),
+            owner_id=owner_id,
+        )
 
     def submit_backtest(self, request: BacktestRequest, *, owner_id: str | None = None) -> Job:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         self._strategies.resolve(request.strategy)  # validate before queueing
-        if request.universe_id is not None:
-            self._require_universe(request.universe_id)
+        self.check_request_limits(request)
         return self._runner.submit(BACKTEST_JOB, request.model_dump(mode="json"), owner_id=owner_id)
 
-    def run_backtest(self, request: BacktestRequest) -> BacktestResult:
-        return self.run_backtest_strategy(self._strategies.resolve(request.strategy), request)
+    def run_backtest(
+        self, request: BacktestRequest, *, job: JobContext | None = None
+    ) -> BacktestResult:
+        return self.run_backtest_strategy(
+            self._strategies.resolve(request.strategy), request, job=job
+        )
 
-    def run_backtest_strategy(self, strategy: Strategy, request: Any) -> BacktestResult:
+    def run_backtest_strategy(
+        self, strategy: Strategy, request: Any, *, job: JobContext | None = None
+    ) -> BacktestResult:
         """Backtest an already-built strategy (the Studio's code drafts) with
-        a request's window and :class:`BacktestOptions`."""
+        a request's window and :class:`BacktestOptions`. Under a ``job``, a
+        cancel also interrupts the lake query the backtest is in."""
         with self._ctx.lake() as lake:
-            report, interval = backtest_report(self._ctx.settings, strategy, request, lake)
+            interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()
+            with interrupt:
+                report, interval = backtest_report(self._ctx.settings, strategy, request, lake)
         return backtest_result(report, interval, request)
 
     def cost_models(self) -> list[CostModelPreset]:
@@ -1278,8 +1364,8 @@ class LabService:
         cls = self._strategies.strategy_class(request.strategy)
         pinned = pinned_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
-        if request.universe_id is not None:
-            self._require_universe(request.universe_id)
+        self.check_request_limits(request)
+        opening = self.check_lockbox(request, owner_id=owner_id)
         if request.ensure_data:
             self._ctx.build_source(None)  # fail fast when it isn't configured
             from stonks.quotas.service import estimate_credits, quotas_for
@@ -1295,7 +1381,16 @@ class LabService:
             quotas_for(self._ctx).charge(
                 owner_id, "vendor_credits_per_day", estimate_credits(request.interval, tickers)
             )
-        return self._runner.submit(LAB_RUN_JOB, request.model_dump(mode="json"), owner_id=owner_id)
+        job = self._runner.submit(LAB_RUN_JOB, request.model_dump(mode="json"), owner_id=owner_id)
+        if opening is not None:
+            self.lockbox.record(
+                opening,
+                strategy_classes=[class_path_of(cls)],
+                start=request.start,
+                end=request.end,
+                job_id=job.id,
+            )
+        return job
 
     def run_lab(self, request: LabRunRequest, progress: JobContext | None = None) -> LabRunView:
         cls = self._strategies.strategy_class(request.strategy)
@@ -1369,23 +1464,27 @@ class LabService:
         not resolved here) on this context's lake and state. ``family`` and
         ``fixed_params``: see :func:`execute_lab_run`."""
         with self._ctx.lake() as lake, self._ctx.state() as state:
-            execution = execute_lab_run(
-                self._ctx.settings,
-                cls,
-                request,
-                lake=lake,
-                state=state,
-                progress=progress,
-                register=register,
-                fixed_params=fixed_params,
-                family=family,
-            )
+            # a cancel stops the lake query the run is in, not only the
+            # next trial or test (P49)
+            interrupt = progress.interrupting(lake.interrupt) if progress else nullcontext()
+            with interrupt:
+                execution = execute_lab_run(
+                    self._ctx.settings,
+                    cls,
+                    request,
+                    lake=lake,
+                    state=state,
+                    progress=progress,
+                    register=register,
+                    fixed_params=fixed_params,
+                    family=family,
+                )
         return execution.view()
 
     # ---- job handlers ------------------------------------------------------
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> BacktestResult:
-        return self.run_backtest(BacktestRequest.model_validate(params))
+        return self.run_backtest(BacktestRequest.model_validate(params), job=ctx)
 
     def _handle_lab_run(self, params: dict[str, Any], ctx: JobContext) -> LabRunView:
         request = LabRunRequest.model_validate(params)
@@ -1409,27 +1508,51 @@ class LabService:
     def submit_sweep(self, request: Any, *, owner_id: str | None = None) -> Job:
         """Queue a sweep (``app.sweep.SweepRequest``); the typed result is
         ``SweepResultView``."""
+        from stonks.app.sweep import plan_sweep
+
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        self.check_request_limits(request)
+        tickers = list(request.universe)
         if request.universe_id is not None:
-            self._require_universe(request.universe_id)
-        return self._runner.submit(
-            LAB_SWEEP_JOB, request.model_dump(mode="json"), owner_id=owner_id
+            with self._ctx.lake() as lake:
+                tickers = lake.members_between(request.universe_id, request.start, request.end)
+        classes = sorted(
+            {t.class_path for t in plan_sweep(["X"], request.strategies, request.exclude)}
         )
+        try:
+            check_sweep_limits(
+                self._ctx.settings.lab.limits, n_strategies=len(classes), n_tickers=len(tickers)
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from None
+        opening = self.check_lockbox(request, owner_id=owner_id)
+        job = self._runner.submit(LAB_SWEEP_JOB, request.model_dump(mode="json"), owner_id=owner_id)
+        if opening is not None:
+            self.lockbox.record(
+                opening,
+                strategy_classes=classes,
+                start=request.start,
+                end=request.end,
+                job_id=job.id,
+            )
+        return job
 
-    def run_sweep(self, request: Any) -> Any:
+    def run_sweep(self, request: Any, *, job: JobContext | None = None) -> Any:
         from stonks.app.sweep import execute_sweep
 
         with self._ctx.lake() as lake:
+            interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             try:
-                return execute_sweep(self._ctx.settings, request, lake=lake)
+                with interrupt:
+                    return execute_sweep(self._ctx.settings, request, lake=lake)
             except ValueError as exc:  # empty basket, nothing to sweep
                 raise ValidationError(str(exc)) from None
 
     def _handle_sweep(self, params: dict[str, Any], ctx: JobContext) -> Any:
         from stonks.app.sweep import SweepRequest
 
-        return self.run_sweep(SweepRequest.model_validate(params))
+        return self.run_sweep(SweepRequest.model_validate(params), job=ctx)
 
 
 class _CancellableObjective:

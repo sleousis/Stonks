@@ -1,0 +1,223 @@
+import { TestBed } from '@angular/core/testing';
+
+import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
+import { ConfirmService } from '../../../core/confirm/confirm.service';
+import { ToastService } from '../../../core/notify/toast.service';
+import { CHAT_TABS, ChatListStore } from './chat-list-store';
+import { COPY } from './copy';
+import { chat } from './testing';
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+}
+
+describe('ChatListStore', () => {
+  let api: Record<string, ReturnType<typeof vi.fn>>;
+  let toasts: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+  let confirm: { confirm: ReturnType<typeof vi.fn> };
+  let store: ChatListStore;
+  let tabs: EventTarget & { postMessage: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    api = {
+      page: vi.fn(async (offset: number) => ({
+        items:
+          offset === 0
+            ? [chat('a', '2026-12-06T08:00:00Z'), chat('b', '2026-12-05T08:00:00Z')]
+            : [chat('c', '2026-11-01T08:00:00Z')],
+        nextCursor: offset === 0 ? '2' : null,
+      })),
+      update: vi.fn(async (id: string, patch: object) => ({
+        ...chat(id, '2026-12-06T08:00:00Z'),
+        ...patch,
+      })),
+      delete: vi.fn(async () => undefined),
+      restore: vi.fn(async (id: string) => chat(id, '2026-12-06T08:00:00Z')),
+      purge: vi.fn(async () => undefined),
+      search: vi.fn(async () => [
+        {
+          conversationId: 'b',
+          messageId: 4,
+          title: 'B',
+          snippet: 'x sharpe y',
+          matchStart: 2,
+          matchEnd: 8,
+        },
+      ]),
+    };
+    toasts = { success: vi.fn(() => 1), error: vi.fn() };
+    confirm = { confirm: vi.fn(async () => true) };
+    tabs = Object.assign(new EventTarget(), { postMessage: vi.fn() });
+    TestBed.configureTestingModule({
+      providers: [
+        ChatListStore,
+        { provide: AssistantConversationsService, useValue: api },
+        { provide: ToastService, useValue: toasts },
+        { provide: ConfirmService, useValue: confirm },
+        { provide: CHAT_TABS, useValue: tabs },
+      ],
+    });
+    store = TestBed.inject(ChatListStore);
+  });
+
+  it('CHAT-LIST-10: loads in pages, showing loading first and then more on demand', async () => {
+    const done = store.load();
+    expect(store.state()).toBe('loading');
+    await done;
+    expect(store.state()).toBe('ready');
+    expect(store.chats().map((c) => c.id)).toEqual(['a', 'b']);
+    expect(store.hasMore()).toBe(true);
+    await store.loadMore();
+    expect(store.chats().map((c) => c.id)).toEqual(['a', 'b', 'c']);
+    expect(store.hasMore()).toBe(false);
+  });
+
+  it('CHAT-LIST-10: a failed load keeps what was shown and says so with Retry', async () => {
+    await store.load();
+    api['page'].mockRejectedValueOnce(new Error('down'));
+    await store.load();
+    expect(store.state()).toBe('error');
+    expect(store.chats().map((c) => c.id)).toEqual(['a', 'b']);
+  });
+
+  it('CHAT-LIST-2: rename updates the row', async () => {
+    await store.load();
+    await store.rename('a', '  Drawdown review  ');
+    expect(api['update']).toHaveBeenCalledWith('a', { title: 'Drawdown review' });
+    expect(store.chats().find((c) => c.id === 'a')?.title).toBe('Drawdown review');
+  });
+
+  it('CHAT-LIST-2: an empty or overlong name is not sent', async () => {
+    await store.load();
+    expect(await store.rename('a', '   ')).toBe(false);
+    expect(await store.rename('a', 'x'.repeat(81))).toBe(false);
+    expect(api['update']).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-LIST-7: pin and archive', async () => {
+    await store.load();
+    await store.setPinned('a', true);
+    expect(store.chats().find((c) => c.id === 'a')?.pinned).toBe(true);
+    await store.setArchived('b', true);
+    expect(store.chats().find((c) => c.id === 'b')?.archived).toBe(true);
+  });
+
+  it('CHAT-LIST-3: delete removes the row and shows Undo for 10 s; Undo restores it', async () => {
+    await store.load();
+    await store.remove(store.chats()[0]);
+    expect(store.chats().map((c) => c.id)).toEqual(['b']);
+    const [message, , action] = toasts.success.mock.calls[0];
+    expect(message).toBe(COPY['C-LIST-6']);
+    expect(action.label).toBe('Undo');
+    await action.run();
+    await flush();
+    expect(api['restore']).toHaveBeenCalledWith('a');
+    expect(
+      store
+        .chats()
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual(['a', 'b']);
+  });
+
+  it('CHAT-PRIV-3: deleting a chat with a shared review copy says the copy is kept (C-DEL-2)', async () => {
+    await store.load();
+    await store.remove({ ...store.chats()[0], sharedCase: true });
+    expect(toasts.success.mock.calls[0][0]).toBe(`${COPY['C-LIST-6']} ${COPY['C-DEL-2']}`);
+  });
+
+  it('CHAT-GENUI-22: a chat with a pending suggested order asks first, and the answer is sent', async () => {
+    await store.load();
+    const target = { ...store.chats()[0], pendingOrders: 1 };
+    const pending = store.remove(target);
+    expect(store.askDelete()?.chat.id).toBe('a');
+    store.answerDelete('keep');
+    await pending;
+    expect(api['delete']).toHaveBeenCalledWith('a', false);
+  });
+
+  it('CHAT-GENUI-22: Cancel on the question deletes nothing', async () => {
+    await store.load();
+    const pending = store.remove({ ...store.chats()[0], pendingOrders: 1 });
+    store.answerDelete('cancel');
+    await pending;
+    expect(api['delete']).not.toHaveBeenCalled();
+    expect(store.chats()).toHaveLength(2);
+  });
+
+  it('CHAT-LIST-3: a failed delete puts the row back', async () => {
+    await store.load();
+    api['delete'].mockRejectedValueOnce(new Error('x'));
+    await store.remove(store.chats()[0]);
+    expect(store.chats().map((c) => c.id)).toEqual(['a', 'b']);
+  });
+
+  it('CHAT-LIST-3: Recently deleted lists deleted chats and Restore brings one back', async () => {
+    api['page'].mockResolvedValueOnce({
+      items: [chat('z', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' })],
+      nextCursor: null,
+    });
+    await store.loadDeleted();
+    expect(store.deleted().map((c) => c.id)).toEqual(['z']);
+    await store.restore('z');
+    expect(store.deleted()).toEqual([]);
+    expect(store.chats().some((c) => c.id === 'z')).toBe(true);
+  });
+
+  it('CHAT-LIST-14: Delete forever now asks once, then purges at once', async () => {
+    api['page'].mockResolvedValueOnce({
+      items: [
+        chat('y', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' }),
+        chat('z', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' }),
+      ],
+      nextCursor: null,
+    });
+    await store.loadDeleted();
+    confirm.confirm.mockResolvedValueOnce(false);
+    expect(await store.purgeNow(store.deleted()[0])).toBe(false);
+    expect(api['purge']).not.toHaveBeenCalled();
+    expect(store.deleted().map((c) => c.id)).toEqual(['y', 'z']);
+
+    confirm.confirm.mockResolvedValueOnce(true);
+    expect(await store.purgeNow(store.deleted()[0])).toBe(true);
+    expect(confirm.confirm).toHaveBeenCalledTimes(2);
+    expect(confirm.confirm.mock.calls[1][0]).toMatchObject({
+      confirmLabel: COPY['C-LIST-14'],
+      tone: 'danger',
+    });
+    expect(api['purge']).toHaveBeenCalledWith('y');
+    expect(store.deleted().map((c) => c.id)).toEqual(['z']);
+
+    confirm.confirm.mockResolvedValueOnce(true);
+    api['purge'].mockRejectedValueOnce(new Error('x'));
+    expect(await store.purgeNow(store.deleted()[0])).toBe(false);
+    expect(store.deleted().map((c) => c.id)).toEqual(['z']);
+    expect(toasts.error).toHaveBeenCalled();
+  });
+
+  it('CHAT-LIST-6 and CHAT-LIST-13: message search returns hits', async () => {
+    await store.searchMessages('sharpe');
+    expect(store.hits()?.[0].conversationId).toBe('b');
+  });
+
+  it('CHAT-LIST-8: marks follow a refresh', async () => {
+    await store.load();
+    api['page'].mockResolvedValueOnce({
+      items: [chat('a', '2026-12-06T08:00:00Z', { running: true, pendingOrders: 1 })],
+      nextCursor: null,
+    });
+    await store.load();
+    expect(store.chats()[0]).toMatchObject({ running: true, pendingOrders: 1 });
+  });
+
+  it('CHAT-FAIL-30: a delete tells other tabs; a chat deleted in another tab is marked gone', async () => {
+    await store.load();
+    await store.remove(store.chats()[0]);
+    expect(tabs.postMessage).toHaveBeenCalledWith({ kind: 'deleted', id: 'a' });
+    tabs.dispatchEvent(new MessageEvent('message', { data: { kind: 'deleted', id: 'b' } }));
+    expect(store.goneElsewhere()).toBe('b');
+    expect(store.chats()).toEqual([]);
+    await store.restore('b');
+    expect(store.goneElsewhere()).toBeNull();
+  });
+});

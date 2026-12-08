@@ -1,11 +1,11 @@
 <app-page-header
-  [title]="only === 'system' ? 'System settings' : 'Settings'"
+  [title]="only === 'system' ? ('System settings' | t) : ('Settings' | t)"
   [description]="description()"
 >
   @if (section() === 'system') {
     <!-- A rare server read, not the page's main act: a ghost button (F143). -->
     <button actions type="button" class="btn btn-ghost" (click)="reloadConfig()">
-      Reload system settings
+      {{ 'Reload system settings' | t }}
     </button>
   }
 </app-page-header>
@@ -19,7 +19,7 @@
     #tabs
     class="section-list"
     idPrefix="settings"
-    label="Settings sections"
+    [label]="'Settings sections' | t"
     [tabs]="sections()"
     [selected]="section()"
     (selectedChange)="pick($event)"
@@ -33,7 +33,7 @@
         [id]="tabs.panelId('system')"
         [attr.aria-labelledby]="tabs.tabId('system')"
       >
-        <h2 class="visually-hidden">System</h2>
+        <h2 class="visually-hidden">{{ 'System' | t }}</h2>
         <!-- Editable operational settings: shows only when the server offers them. -->
         <app-system-settings />
 
@@ -41,14 +41,15 @@
         @if (assistantOff()) {
           <section class="page-section" aria-labelledby="assistant-title">
             <div class="section-head">
-              <h3 id="assistant-title">AI assistant</h3>
-              <app-status-pill status="disabled" label="Off" />
+              <h3 id="assistant-title">{{ 'AI assistant' | t }}</h3>
+              <app-status-pill status="disabled" [label]="'Off' | t" />
             </div>
             <div class="section-body">
               <p class="prose">
-                The assistant is off, so it is not in anyone's menu. To turn it on, set the address
-                of your model server in the assistant part of the server settings and restart
-                Stonks. It then shows in the menu for everyone.
+                {{
+                  "The assistant is off, so it is not in anyone's menu. To turn it on, set the address of your model server in the assistant part of the server settings and restart Stonks. It then shows in the menu for everyone."
+                    | t
+                }}
               </p>
             </div>
           </section>
@@ -58,44 +59,46 @@
           <!-- Broker ------------------------------------------------------------>
           <section class="page-section" aria-labelledby="broker-title">
             <div class="section-head">
-              <h3 id="broker-title">Broker</h3>
+              <h3 id="broker-title">{{ 'Broker' | t }}</h3>
               @if (broker.hasValue()) {
                 <app-mode-stamp [live]="!broker.value().paper" />
               }
             </div>
             @if (broker.error(); as err) {
               <app-error-state
-                title="Could not load the broker"
+                [title]="'Could not load the broker' | t"
                 [error]="err"
                 (retry)="broker.reload()"
               />
             } @else if (!broker.hasValue()) {
-              <app-loading-state label="Loading broker" [rows]="4" />
+              <app-loading-state [label]="'Loading broker' | t" [rows]="4" />
             } @else {
               <dl class="fact-list words">
                 @for (f of brokerFacts(); track f.label) {
                   <div>
-                    <dt>{{ f.label }}</dt>
+                    <dt>{{ f.label | t }}</dt>
                     <dd>{{ f.value }}</dd>
                   </div>
                 }
               </dl>
               @if (broker.value().kind === 'alpaca') {
                 <div class="sub">
-                  <h4>Alpaca connection</h4>
+                  <h4>{{ 'Alpaca connection' | t }}</h4>
                   @if (alpaca.error(); as err) {
                     <app-error-state
-                      title="Could not check Alpaca"
+                      [title]="'Could not check Alpaca' | t"
                       [error]="err"
                       (retry)="alpaca.reload()"
                     />
                   } @else if (!alpaca.hasValue()) {
-                    <app-loading-state label="Checking Alpaca" [rows]="3" />
+                    <app-loading-state [label]="'Checking Alpaca' | t" [rows]="3" />
                   } @else {
                     <p class="connection">
                       <app-status-pill
                         [status]="alpaca.value().connected ? 'ok' : 'error'"
-                        [label]="alpaca.value().connected ? 'Connected' : 'Not connected'"
+                        [label]="
+                          alpaca.value().connected ? ('Connected' | t) : ('Not connected' | t)
+                        "
                       />
                       @if (alpaca.value().error; as reason) {
                         <span class="muted">{{ reason }}</span>
@@ -105,7 +108,7 @@
                       <dl class="fact-list">
                         @for (f of alpacaFacts(); track f.label) {
                           <div>
-                            <dt>{{ f.label }}</dt>
+                            <dt>{{ f.label | t }}</dt>
                             <dd>{{ f.value }}</dd>
                           </div>
                         }
@@ -121,7 +124,7 @@
           <section class="page-section" aria-labelledby="sources-title">
             <div class="section-head">
               <h3 id="sources-title">
-                Data sources
+                {{ 'Data sources' | t }}
                 @if (sources.hasValue()) {
                   <span class="count num">{{ sources.value().length }}</span>
                 }
@@ -129,17 +132,17 @@
             </div>
             @if (sources.error(); as err) {
               <app-error-state
-                title="Could not load data sources"
+                [title]="'Could not load data sources' | t"
                 [error]="err"
                 (retry)="sources.reload()"
               />
             } @else if (!sources.hasValue()) {
-              <app-loading-state label="Loading data sources" [rows]="3" />
+              <app-loading-state [label]="'Loading data sources' | t" [rows]="3" />
             } @else if (sources.value().length === 0) {
               <app-empty-state
                 compact
-                title="No data sources"
-                message="The server has no data sources set up."
+                [title]="'No data sources' | t"
+                [message]="'The server has no data sources set up.' | t"
               />
             } @else {
               <ul class="row-list">
@@ -148,7 +151,7 @@
                     <div class="row-main">
                       {{ sourceName(s.id) }}
                       @if (s.default) {
-                        <span class="ticker-tag">Default</span>
+                        <span class="ticker-tag">{{ 'Default' | t }}</span>
                       }
                       @if (s.detail) {
                         <span class="row-meta">{{ s.detail }}</span>
@@ -156,7 +159,7 @@
                     </div>
                     <app-status-pill
                       [status]="s.configured ? 'ok' : 'disabled'"
-                      [label]="s.configured ? 'Configured' : 'Not configured'"
+                      [label]="s.configured ? ('Configured' | t) : ('Not configured' | t)"
                     />
                   </li>
                 }
@@ -169,7 +172,7 @@
         <section class="page-section" aria-labelledby="costs-title">
           <div class="section-head">
             <h3 id="costs-title">
-              Cost-model presets
+              {{ 'Cost-model presets' | t }}
               @if (costModels.hasValue()) {
                 <span class="count num">{{ costModels.value().length }}</span>
               }
@@ -177,26 +180,30 @@
           </div>
           @if (costModels.error(); as err) {
             <app-error-state
-              title="Could not load cost models"
+              [title]="'Could not load cost models' | t"
               [error]="err"
               (retry)="costModels.reload()"
             />
           } @else if (!costModels.hasValue()) {
-            <app-loading-state label="Loading cost models" [rows]="4" />
+            <app-loading-state [label]="'Loading cost models' | t" [rows]="4" />
           } @else if (costModels.value().length === 0) {
             <app-empty-state
               compact
-              title="No presets"
-              message="The server has no cost-model presets."
+              [title]="'No presets' | t"
+              [message]="'The server has no cost-model presets.' | t"
             />
           } @else {
             <!-- Lab assumptions, not settings: one line, the tables folded away (F90). -->
             <p class="muted presets-intro">
-              The trading costs the lab assumes in backtests. Costs are in basis points: 1 basis
-              point is 0.01% of the trade.
+              {{
+                'The trading costs the lab assumes in backtests. Costs are in basis points: 1 basis point is 0.01% of the trade.'
+                  | t
+              }}
             </p>
             <details class="presets-fold">
-              <summary>Show the {{ costModels.value().length }} presets</summary>
+              <summary>
+                {{ 'Show the {count} presets' | t: { count: costModels.value().length } }}
+              </summary>
               <div class="presets">
                 @for (preset of costModels.value(); track preset.name) {
                   <div class="preset">
@@ -208,21 +215,26 @@
                       class="table-scroll"
                       tabindex="0"
                       role="region"
-                      [attr.aria-label]="presetName(preset.name) + ' costs'"
+                      [attr.aria-label]="'{name} costs' | t: { name: presetName(preset.name) }"
                     >
                       <table class="table">
                         <caption class="visually-hidden">
                           {{
-                            presetName(preset.name)
+                            '{name} costs by asset class' | t: { name: presetName(preset.name) }
                           }}
-                          costs by asset class
                         </caption>
                         <thead>
                           <tr>
-                            <th scope="col">Scope</th>
-                            <th scope="col" class="end">Fee</th>
-                            <th scope="col" class="end">Half spread</th>
-                            <th scope="col" class="end">Flat fee</th>
+                            <th scope="col">{{ 'Asset class' | t }}</th>
+                            <th scope="col" class="end">
+                              {{ 'Fee' | t }} <span class="th-sub">{{ 'bps' | t }}</span>
+                            </th>
+                            <th scope="col" class="end">
+                              {{ 'Half spread' | t }} <span class="th-sub">{{ 'bps' | t }}</span>
+                            </th>
+                            <th scope="col" class="end">
+                              {{ 'Flat fee' | t }} <span class="th-sub">US$</span>
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
@@ -238,7 +250,7 @@
                       </table>
                     </div>
                     <p class="hint">
-                      Market impact <span class="num">{{ impact(preset) }}</span>.
+                      {{ 'Market impact' | t }} <span class="num">{{ impact(preset) }}</span>.
                     </p>
                   </div>
                 }
@@ -255,17 +267,17 @@
         [id]="tabs.panelId('display')"
         [attr.aria-labelledby]="tabs.tabId('display')"
       >
-        <h2 class="visually-hidden">Display</h2>
+        <h2 class="visually-hidden">{{ 'Display' | t }}</h2>
         <!-- Theme --------------------------------------------------------------->
         <section class="page-section" aria-labelledby="theme-title">
           <div class="section-head">
-            <h3 id="theme-title">Theme</h3>
-            <span class="muted">Now {{ theme.resolved() }}</span>
+            <h3 id="theme-title">{{ 'Theme' | t }}</h3>
+            <span class="muted">{{ 'Now {mode}' | t: { mode: (theme.resolved() | t) } }}</span>
           </div>
           <div class="section-body theme-row">
-            <p class="muted">The chrome bar stays ink in both themes.</p>
+            <p class="muted">{{ 'The top bar stays dark in both themes.' | t }}</p>
             <app-segmented
-              label="Theme"
+              [label]="'Theme' | t"
               [options]="themes"
               [value]="theme.mode()"
               (valueChange)="setTheme($any($event))"
@@ -278,22 +290,25 @@
         <!-- Keyboard ------------------------------------------------------------>
         <section class="page-section" aria-labelledby="keys-title">
           <div class="section-head">
-            <h3 id="keys-title">Keyboard</h3>
+            <h3 id="keys-title">{{ 'Keyboard' | t }}</h3>
           </div>
           <dl class="fact-list keys">
             <div>
-              <dt>Search pages, strategies, tickers and jobs, or run a command</dt>
+              <dt>{{ 'Search pages, strategies, tickers and jobs, or run a command' | t }}</dt>
               <dd>
-                <kbd>Ctrl</kbd> <kbd>K</kbd> <span class="muted">or</span> <kbd>⌘</kbd> <kbd>K</kbd>
+                <kbd>Ctrl</kbd> <kbd>K</kbd> <span class="muted">{{ 'or' | t }}</span> <kbd>⌘</kbd>
+                <kbd>K</kbd>
               </dd>
             </div>
             <div>
-              <dt>Every shortcut</dt>
+              <dt>{{ 'Every shortcut' | t }}</dt>
               <dd><kbd>?</kbd></dd>
             </div>
             <div>
-              <dt>Jump to a page</dt>
-              <dd><kbd>g</kbd> <span class="muted">then a letter</span></dd>
+              <dt>{{ 'Jump to a page' | t }}</dt>
+              <dd>
+                <kbd>g</kbd> <span class="muted">{{ 'then a letter' | t }}</span>
+              </dd>
             </div>
           </dl>
         </section>

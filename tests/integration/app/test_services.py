@@ -384,6 +384,27 @@ def test_ingest_runs_listing_and_trigger(services):
     assert len(series.bars) == 3
 
 
+def test_a_prices_ingest_measures_breadth_again_so_the_next_view_is_warm(services):
+    first = services.market.breadth()
+    assert services.market.breadth_reader.wait_idle(30)
+    measured: list[object] = []
+    real = services.market.compute_breadth
+
+    def counted(*, as_of=None):
+        measured.append(as_of)
+        return real(as_of=as_of)
+
+    services.market.compute_breadth = counted  # the reader calls it through the service
+    job = services.ingest.submit(IngestRequest(kind="prices", tickers=["NEW.US"]))
+    assert services.jobs.wait(job.id, timeout=30).status == "succeeded"
+    assert services.market.breadth_reader.wait_idle(30)
+    assert measured == [None]  # measured in the background after the ingest
+    view = services.market.breadth()
+    assert view.status == "ready" and view.refreshing is False
+    assert measured == [None]  # the view was served warm
+    assert first.status in {"ready", "computing"}
+
+
 def test_ingest_requires_tickers_or_exchange():
     with pytest.raises(ValueError):
         IngestRequest(kind="prices")
@@ -507,6 +528,8 @@ def test_lab_run_job(services):
         budget=2,
         survival_tests=["oos"],
         register_strategy=True,
+        hypothesis="Winners keep winning for months",  # REQ-LAB-RUN-12
+        premortem="Chop",
     )
     job = services.lab.submit_lab_run(req)
     done = services.jobs.wait(job.id, timeout=120)

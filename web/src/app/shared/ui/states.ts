@@ -9,6 +9,8 @@ import {
 
 import { errorMessage } from '../../core/http/api-error';
 import { BrandMark } from './brand-mark';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { msg } from '../../core/i18n/translate';
 
 /**
  * Loading: skeleton rows in the final shape, with a slow shimmer that stops
@@ -19,10 +21,11 @@ import { BrandMark } from './brand-mark';
  */
 @Component({
   selector: 'app-loading-state',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="loading" role="status" [attr.aria-label]="label()">
-      <span class="visually-hidden">{{ label() }}</span>
+    <div class="loading" role="status" [attr.aria-label]="label() | t">
+      <span class="visually-hidden">{{ label() | t }}</span>
       @for (row of rowList(); track $index) {
         <div class="row" aria-hidden="true">
           <span class="bar" [style.width.%]="row"></span>
@@ -90,7 +93,7 @@ import { BrandMark } from './brand-mark';
   `,
 })
 export class LoadingState {
-  readonly label = input('Loading');
+  readonly label = input(msg('Loading'));
   readonly rows = input(3);
   protected readonly rowList = computed(() =>
     Array.from({ length: this.rows() }, (_, i) => [92, 76, 84, 64, 88][i % 5]),
@@ -109,7 +112,7 @@ export class LoadingState {
  */
 @Component({
   selector: 'app-empty-state',
-  imports: [BrandMark],
+  imports: [TranslatePipe, BrandMark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.compact]': 'compact()', '[class.good]': "tone() === 'good'" },
   template: `
@@ -131,9 +134,9 @@ export class LoadingState {
         }
       </div>
       <div class="body">
-        <p class="title">{{ title() }}</p>
+        <p class="title">{{ title() | t }}</p>
         @if (message()) {
-          <p class="message">{{ message() }}</p>
+          <p class="message">{{ message() | t }}</p>
         }
         <div class="action"><ng-content /></div>
       </div>
@@ -267,13 +270,14 @@ export class EmptyState {
  */
 @Component({
   selector: 'app-error-state',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="error" role="alert">
       <div class="body">
-        <p class="title">{{ title() }}</p>
-        <p class="message">{{ message() }}</p>
-        <button type="button" class="btn" (click)="retry.emit()">Try again</button>
+        <p class="title">{{ title() | t }}</p>
+        <p class="message">{{ message() | t }}</p>
+        <button type="button" class="btn" (click)="retry.emit()">{{ 'Try again' | t }}</button>
       </div>
     </div>
   `,
@@ -309,7 +313,7 @@ export class EmptyState {
 })
 export class ErrorState {
   readonly error = input.required<unknown>();
-  readonly title = input('Could not load this');
+  readonly title = input(msg('Could not load this'));
   readonly retry = output<void>();
   protected readonly message = computed(() => errorMessage(this.error()));
 }

@@ -1,0 +1,418 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Router } from '@angular/router';
+
+import { ConfirmService } from '../../../core/confirm/confirm.service';
+import { ANNOUNCER, STATUS_PORT } from '../contracts';
+import { ChatSession } from './chat-session';
+import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
+import { COPY } from './copy';
+import type { EndingAction } from './ending-line';
+import type { FeedbackChoice, MessageAction } from './message-actions';
+import { MessageAnswer } from './message-answer';
+import { UserMessage } from './user-message';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
+
+/**
+ * Alt+Up and Alt+Down move between messages (CHAT-KEY-10). Returns the index
+ * to focus, or null.
+ */
+export function stepMessage(current: number, count: number, key: string): number | null {
+  if (!count) return null;
+  if (key === 'ArrowUp') return current < 0 ? count - 1 : Math.max(0, current - 1);
+  if (key === 'ArrowDown') return current < 0 ? null : Math.min(count - 1, current + 1);
+  return null;
+}
+
+/**
+ * The transcript (spec 9.3, CHAT-A11Y-1, CHAT-A11Y-13, CHAT-STATE-5): a
+ * role="log" region with aria-live off (announcements go through the one
+ * status region), messages each starting with a hidden heading, older pages
+ * loaded from the top with an inline Retry. Off-screen messages skip layout
+ * (content-visibility), so long chats stay fast (CHAT-PERF-10).
+ */
+@Component({
+  selector: 'app-transcript',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe, MessageAnswer, UserMessage],
+  host: { '(keydown)': 'onKey($event)' },
+  template: `
+    <div
+      class="log"
+      role="log"
+      aria-live="off"
+      [attr.aria-label]="'Conversation' | t"
+      aria-relevant="additions"
+    >
+      @if (session.hasMore() || session.loadingOlder() || session.olderError()) {
+        <div class="older">
+          @if (session.olderError(); as e) {
+            <p class="err">{{ e }}</p>
+            <button type="button" class="ghost" (click)="loadOlder()">{{ 'Retry' | t }}</button>
+          } @else if (session.loadingOlder()) {
+            <p class="muted">{{ 'Loading earlier messages' | t }}</p>
+          } @else {
+            <button type="button" class="ghost" (click)="loadOlder()">
+              {{ 'Load earlier messages' | t }}
+            </button>
+          }
+        </div>
+      }
+      @for (m of messages(); track m.key; let i = $index) {
+        <article
+          class="msg"
+          [attr.data-role]="m.role"
+          [attr.data-key]="m.key"
+          [attr.data-message-id]="m.id"
+          tabindex="-1"
+        >
+          @if (m.role === 'user') {
+            <app-user-message
+              [message]="m"
+              [versions]="versionFor(m)"
+              [editing]="editingId() !== null && editingId() === m.id"
+              [editText]="editingId() === m.id ? reopenText() : null"
+              [running]="running()"
+              [busy]="busy"
+              [timeZone]="timeZone()"
+              (startEdit)="startEdit(m)"
+              (cancelEdit)="cancelEdit()"
+              (submitEdit)="submitEdit(m, $event)"
+              (switchVersion)="switchVersion($event)"
+              (retrySend)="retrySend(m)"
+              (editFailed)="editFailed(m)"
+              (cancelHeld)="cancelHeld(m)"
+            />
+          } @else {
+            <app-message-answer
+              [message]="m"
+              [tools]="state().tools"
+              [orders]="state().orders"
+              [running]="running()"
+              [now]="now()"
+              [timeZone]="timeZone()"
+              [isAdmin]="status.isAdmin()"
+              [maxSteps]="status.maxSteps()"
+              [fetchFull]="fetchFull"
+              [versions]="versionFor(m)"
+              (switchVersion)="switchVersion($event)"
+              (versionBlocked)="announceBlocked()"
+              (stop)="stopElsewhere()"
+              (endingAct)="ending(m, $event)"
+              (act)="action(m, $event)"
+              (feedback)="feedback(m, $event)"
+              (discardOrder)="discardOrder.emit($event)"
+              (undo)="undo.emit($event)"
+              (showStep)="showStep($event)"
+            />
+          }
+        </article>
+      }
+    </div>
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .log {
+      min-width: 0;
+    }
+    .msg {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 120px;
+      min-width: 0;
+    }
+    .msg:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+      border-radius: var(--r-tag);
+    }
+    .msg:last-child {
+      content-visibility: visible;
+    }
+    .older {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2);
+      min-height: 44px;
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .older p {
+      margin: 0;
+    }
+    .err {
+      color: var(--down);
+    }
+    .ghost {
+      min-height: 32px;
+      padding: 0 var(--space-3);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-ctl);
+      background: var(--raise);
+      color: var(--ink);
+      font: inherit;
+      font-size: var(--text-sm);
+      cursor: pointer;
+    }
+    .ghost:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    @media (pointer: coarse) {
+      .ghost {
+        min-height: var(--touch-min);
+      }
+    }
+  `,
+})
+export class Transcript {
+  protected readonly session = inject(ChatSession);
+  protected readonly status = inject(STATUS_PORT);
+  private readonly announcer = inject(ANNOUNCER);
+  private readonly confirm = inject(ConfirmService, { optional: true });
+  private readonly router = inject(Router, { optional: true });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  /** Text an edit reopens with after it could not be sent (CHAT-CONV-19). */
+  protected readonly reopenText = signal<string | null>(null);
+
+  readonly now = input(0);
+  readonly timeZone = input('Europe/Berlin');
+  /** The user message open for editing. */
+  readonly editingId = model<number | null>(null);
+  readonly discardOrder = output<string>();
+  readonly undo = output<string>();
+  /** An edit closed or was sent: focus goes back to the composer (CHAT-A11Y-4). */
+  readonly focusComposer = output<void>();
+
+  protected busy = false;
+  protected readonly state = this.session.state;
+  protected readonly messages = this.session.messages;
+  protected readonly versions = this.session.versions;
+  protected readonly running = this.session.isRunning;
+  protected readonly fetchFull = (id: string) => this.session.toolResult(id);
+  private readonly lastUser = computed(
+    () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
+  );
+
+  constructor() {
+    // An edit that was not sent opens again in place with its text (CHAT-CONV-19).
+    effect(() => {
+      const r = this.session.reopenEdit();
+      if (!r) return;
+      untracked(() => {
+        this.session.reopenEdit.set(null);
+        this.reopenText.set(r.text);
+        this.editingId.set(r.messageId);
+      });
+    });
+    effect(() => {
+      if (this.editingId() === null) untracked(() => this.reopenText.set(null));
+    });
+  }
+
+  protected versionFor(m: ChatMessage): VersionInfo | null {
+    return versionOf(m, this.versions());
+  }
+
+  protected announceBlocked(): void {
+    this.announcer.announce(COPY['C-EDIT-3']);
+  }
+
+  async loadOlder(): Promise<void> {
+    await this.session.loadOlder();
+  }
+
+  /** Open a sent message for editing; while a turn runs say why not (CHAT-QUEUE-15). */
+  startEdit(m: ChatMessage): void {
+    if (this.running()) {
+      this.announcer.announce(COPY['C-EDIT-3']);
+      return;
+    }
+    this.editingId.set(m.id);
+    this.announcer.announce(COPY['C-A11Y-17']);
+  }
+
+  /** Up in an empty composer: edit your last message (CHAT-QUEUE-5). */
+  editLast(): void {
+    const m = this.lastUser();
+    if (m) this.startEdit(m);
+  }
+
+  cancelEdit(): void {
+    if (this.editingId() === null) return;
+    this.editingId.set(null);
+    this.announcer.announce(COPY['C-A11Y-18']);
+    this.focusComposer.emit();
+  }
+
+  /**
+   * Send an edit as a new branch (CHAT-QUEUE-6). Pending suggested orders made
+   * after that point are withdrawn only after a confirm (C-ORD-11); changes
+   * already made stay and are said so (C-CONF-6).
+   */
+  async submitEdit(m: ChatMessage, text: string): Promise<void> {
+    if (m.id === null || this.busy) return;
+    this.busy = true;
+    try {
+      const impact = await this.session.branchImpact(m.id);
+      const pending = impact.pendingOrders ?? [];
+      const writes = impact.writes ?? [];
+      const approved = impact.approvedOrders ?? [];
+      if ((pending.length || writes.length || approved.length) && this.confirm) {
+        const lines: string[] = [];
+        if (pending.length) lines.push(COPY['C-ORD-11'](pending.length));
+        if (approved.length) lines.push(COPY['C-ORD-16']);
+        if (writes.length) lines.push(COPY['C-CONF-6'](writes.length));
+        const ok = await this.confirm.confirm({
+          title: pending.length ? COPY['C-ORD-11'](pending.length) : t('Answer again from here?'),
+          message: lines.join(' '),
+          confirmLabel: pending.length ? COPY['C-ORD-11-confirm'] : COPY['C-EDIT-1-send'],
+          cancelLabel: pending.length ? COPY['C-ORD-11-keep'] : COPY['C-EDIT-5'],
+        });
+        if (!ok) return;
+      }
+      this.editingId.set(null);
+      this.focusComposer.emit();
+      await this.session.send({
+        text,
+        attachmentIds: m.attachmentIds,
+        contextRefs: m.contextRefs,
+        editOf: m.id,
+        parentId: m.parentId,
+        withdrawDraftIds: pending
+          .map((o: { draftId?: string; draft_id?: string }) => o.draftId ?? o.draft_id ?? '')
+          .filter(Boolean),
+      });
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async switchVersion(messageId: number): Promise<void> {
+    if (this.running()) {
+      this.announcer.announce(COPY['C-EDIT-3']);
+      return;
+    }
+    // Which arrow was used: focus returns to the same one on the new sibling (CHAT-A11Y-4).
+    const from = Object.values(this.versions()).find((v) => v.siblingIds.includes(messageId));
+    const step = from && from.siblingIds.indexOf(messageId) < from.index - 1 ? 'prev' : 'next';
+    const ok = await this.session.switchVersion(messageId);
+    if (ok) {
+      const v = this.versions()[messageId];
+      if (v) this.announcer.announce(COPY['C-A11Y-12'](v.index, v.count));
+      afterNextRender(() => this.focusArrow(messageId, step), { injector: this.injector });
+    }
+  }
+
+  private focusArrow(messageId: number, step: 'prev' | 'next'): void {
+    const group = this.host.nativeElement.querySelector<HTMLElement>(
+      `[data-version-of="${messageId}"]`,
+    );
+    if (!group) return;
+    const same = group.querySelector<HTMLButtonElement>(`[data-step="${step}"]`);
+    const other = group.querySelector<HTMLButtonElement>(
+      `[data-step="${step === 'prev' ? 'next' : 'prev'}"]`,
+    );
+    (same && !same.disabled ? same : other)?.focus();
+  }
+
+  protected retrySend(m: ChatMessage): void {
+    if (m.clientMessageId) void this.session.retrySend(m.clientMessageId);
+  }
+
+  /** The session hands the text back to the composer once (CHAT-CONV-19). */
+  protected editFailed(m: ChatMessage): void {
+    if (!m.clientMessageId) return;
+    this.session.editFailed(m.clientMessageId);
+  }
+
+  protected cancelHeld(m: ChatMessage): void {
+    if (m.clientMessageId) this.session.cancelHeld(m.clientMessageId);
+  }
+
+  protected stopElsewhere(): void {
+    void this.session.stop('elsewhere');
+  }
+
+  protected async ending(m: ChatMessage, a: Exclude<EndingAction, null>): Promise<void> {
+    switch (a) {
+      case 'retry':
+        await this.session.retryTurn(m);
+        return;
+      case 'continue':
+        await this.session.continueTurn(m);
+        return;
+      case 'keep_going':
+        await this.session.keepGoing(m);
+        return;
+    }
+  }
+
+  protected async action(m: ChatMessage, a: MessageAction): Promise<void> {
+    if (a === 'regenerate') {
+      if (this.running()) {
+        this.announcer.announce(COPY['C-EDIT-3']);
+        return;
+      }
+      const drafts = m.parts
+        .flatMap((p) => (p.kind === 'tools' ? p.ids : []))
+        .flatMap((id) => this.state().tools[id]?.orderIds ?? [])
+        .filter((id) => this.state().orders[id]?.status === 'pending');
+      if (drafts.length && this.confirm) {
+        const ok = await this.confirm.confirm({
+          title: COPY['C-ORD-11'](drafts.length),
+          message: COPY['C-ORD-11'](drafts.length),
+          confirmLabel: COPY['C-ORD-11-confirm'],
+          cancelLabel: COPY['C-ORD-11-keep'],
+        });
+        if (!ok) return;
+      }
+      await this.session.regenerate(m, drafts);
+    } else if (a === 'branch' && m.id !== null) {
+      const id = await this.session.branchToNew(m.id);
+      if (id) void this.router?.navigate(['/assistant'], { queryParams: { c: id } });
+    }
+  }
+
+  protected feedback(m: ChatMessage, f: FeedbackChoice): void {
+    if (m.id !== null) void this.session.feedback(m.id, f.rating, f.note, f.share ?? false);
+  }
+
+  protected showStep(toolCallId: string): void {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(
+      `[data-tool-call="${CSS.escape(toolCallId)}"] button`,
+    );
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus();
+  }
+
+  /** Alt+Up / Alt+Down between messages (CHAT-KEY-10). */
+  protected onKey(e: KeyboardEvent): void {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('article.msg'));
+    const current = items.findIndex((el) => el.contains(document.activeElement));
+    const next = stepMessage(current, items.length, e.key);
+    if (next === null) return;
+    e.preventDefault();
+    items[next].focus();
+  }
+}

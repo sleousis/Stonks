@@ -6,6 +6,7 @@ no lake."""
 from __future__ import annotations
 
 import contextlib
+import threading
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -170,3 +171,64 @@ def test_a_stop_request_wakes_a_wait_for_retries(state):
     report = runner.run()
     assert report.stopped == "stopped"
     assert len(naps) == 1
+
+
+def test_the_heartbeat_beats_while_a_slow_fetch_is_awaited(state, monkeypatch):
+    """Waiting on a fetch thread never goes silent: the runner waits in
+    slices and beats the heartbeat with what it waits for."""
+    from stonks.ingest.backfill import runner as runner_mod
+
+    monkeypatch.setattr(runner_mod, "_BEAT_SECONDS", 0.01)
+    release = threading.Event()
+
+    class _Slow(_Phase):
+        def fetch(self, ctx, unit):
+            assert release.wait(10)
+            return unit.key
+
+    beats: list[str] = []
+
+    def beat(detail: str) -> None:
+        beats.append(detail)
+        if sum("fetching" in b for b in beats) >= 3:
+            release.set()
+
+    runner, bstate = _runner(state, _Slow(["A"]), heartbeat=beat)
+    assert runner.run().stopped == "finished"
+    assert sum("fetching" in b for b in beats) >= 3
+    assert any("storing" in b for b in beats)
+    assert bstate.summary()["edgarish"].done == 1
+
+
+def test_a_stop_request_is_seen_while_a_fetch_hangs(state, monkeypatch):
+    """A fetch that hangs (a vendor call that never answers) cannot hold a
+    pause: past the stop grace the run ends with nothing written."""
+    from stonks.ingest.backfill import runner as runner_mod
+
+    monkeypatch.setattr(runner_mod, "_BEAT_SECONDS", 0.01)
+    monkeypatch.setattr(runner_mod, "_STOP_GRACE_SECONDS", 0.05)
+    hang = threading.Event()
+
+    class _Hangs(_Phase):
+        def fetch(self, ctx, unit):
+            hang.wait(10)
+            return unit.key
+
+    stop = {"now": False}
+
+    def beat(detail: str) -> None:
+        if "fetching" in detail:
+            stop["now"] = True
+
+    phase = _Hangs(["A"])
+    runner, bstate = _runner(state, phase, heartbeat=beat, should_stop=lambda: stop["now"])
+    try:
+        report = runner.run()
+    finally:
+        hang.set()
+    assert report.stopped == "stopped"
+    assert "fetch" in report.detail
+    assert phase.writes == []
+    assert bstate.in_flight("edgarish") == []
+    summary = bstate.summary()["edgarish"]
+    assert (summary.done, summary.failed, summary.retry) == (0, 0, 0)

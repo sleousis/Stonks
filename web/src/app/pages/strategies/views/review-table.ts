@@ -2,9 +2,17 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { LeaderboardRow } from '../../../api/models';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
-import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
-import type { Decision } from '../decision';
+import {
+  DataTable,
+  type SortState,
+  TableCell,
+  type TableColumn,
+} from '../../../shared/ui/data-table/data-table';
+import { StatusPill } from '../../../shared/ui/status-pill';
+import { DECISION_ORDER, type Decision } from '../decision';
 import { DecisionPill } from '../decision-pill';
 
 /** A leaderboard row with its one decision. */
@@ -13,14 +21,14 @@ export interface ReviewRow extends LeaderboardRow {
 }
 
 /**
- * The To review list: the whole row opens the strategy's Review tab, with a
- * chevron as on Strategies (F117). One decision pill and its evidence line
- * per row (F14).
+ * The To review list: the whole row opens the strategy's Review tab
+ * (F117). One decision pill per row (F14), and the evidence behind it as
+ * its own sortable columns: trial days, tests passed, trial return.
  */
 @Component({
   selector: 'app-review-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, DecisionPill],
+  imports: [RouterLink, DataTable, TableCell, DecisionPill, StatusPill, TranslatePipe],
   template: `
     <app-data-table
       class="review-table"
@@ -29,6 +37,8 @@ export interface ReviewRow extends LeaderboardRow {
       [columns]="columns"
       [rowKey]="rowKey"
       [pageSize]="25"
+      [initialSort]="initialSort()"
+      [empty]="emptyState"
     >
       <ng-template appCell="strategy_id" [appCellOf]="rows()" let-r>
         <span class="name-cell">
@@ -42,21 +52,10 @@ export interface ReviewRow extends LeaderboardRow {
         </span>
       </ng-template>
       <ng-template appCell="decision" [appCellOf]="rows()" let-r>
-        <app-decision-pill [decision]="r.decision" evidence />
-      </ng-template>
-      <ng-template appCell="open" [appCellOf]="rows()" let-r>
-        <svg
-          class="chev"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m6 3.5 4.5 4.5L6 12.5" />
-        </svg>
+        <app-decision-pill [decision]="r.decision" />
+        @if (r.review_due) {
+          <app-status-pill status="warn" [label]="'Review due' | t" />
+        }
       </ng-template>
     </app-data-table>
   `,
@@ -66,27 +65,58 @@ export class ReviewTable {
   readonly rows = input.required<readonly ReviewRow[]>();
   readonly caption = input.required<string>();
 
+  /** Lists in their given order (ready first) unless a header is picked. */
+  readonly initialSort = input<SortState | null>(null);
+
   protected readonly columns: TableColumn<ReviewRow>[] = [
-    { key: 'strategy_id', label: 'Strategy', mobile: 'title', sortable: false, help: false },
+    {
+      key: 'strategy_id',
+      label: msg('Strategy'),
+      value: (r) => this.name(r),
+      mobile: 'title',
+      help: false,
+    },
     {
       key: 'decision',
-      label: 'Status',
-      value: (r) => r.decision.label,
-      sortable: false,
+      label: msg('Status'),
+      value: (r) => DECISION_ORDER[r.decision.id],
+      // Every strategy needing more data is news, not a repeat.
+      hoist: 'never',
       mobile: 'inline',
       help: false,
     },
     {
+      key: 'days',
+      label: msg('Trial days'),
+      value: (r) => r.paper.days,
+      format: 'integer',
+      hoist: 'never',
+      help: 'Trial days',
+    },
+    {
+      key: 'tests',
+      label: msg('Tests passed'),
+      value: (r) => (r.survival_total > 0 ? r.survival_passed / r.survival_total : null),
+      display: (r) => `${r.survival_passed} of ${r.survival_total}`,
+      format: 'number',
+      hoist: 'never',
+      help: false,
+    },
+    {
       key: 'return',
-      label: 'Trial return',
+      label: msg('Trial return'),
       value: (r) => (r.paper.days > 0 ? r.paper.total_return : null),
       format: 'signedPercent',
+      digits: 2,
       tone: true,
+      hoist: 'never',
       mobile: 'figure',
     },
-    { key: 'open', label: 'Open', sortable: false, mobile: 'hide', help: false },
   ];
   protected readonly rowKey = (r: ReviewRow) => r.strategy_id;
+  protected get emptyState(): { title: string; message: string } {
+    return { title: t('Nothing here'), message: t('No strategy is in this list.') };
+  }
   protected readonly name = (r: LeaderboardRow) => rowStrategyName(r) ?? r.strategy_id;
   protected readonly kind = strategyKindName;
 }

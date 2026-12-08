@@ -34,18 +34,20 @@ import {
 } from './journal-format';
 import { ValueText } from '../../shared/ui/value-text';
 import { JournalScreenshots } from './journal-screenshots';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type Plan = 'followed' | 'broke' | 'unsaid';
 
 const PLANS: readonly SegmentOption<Plan>[] = [
-  { value: 'followed', label: 'Followed' },
-  { value: 'broke', label: 'Broke it' },
-  { value: 'unsaid', label: 'Not said' },
+  { value: 'followed', label: msg('Followed') },
+  { value: 'broke', label: msg('Broke it') },
+  { value: 'unsaid', label: msg('Not said') },
 ];
 
 const STOP_SOURCES: Record<string, string> = {
-  order_plan: 'the trade plan on the order',
-  protective_stop: 'the protective stop placed after entry',
+  order_plan: msg('the trade plan on the order'),
+  protective_stop: msg('the protective stop placed after entry'),
 };
 
 /**
@@ -58,6 +60,7 @@ const STOP_SOURCES: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     JournalScreenshots,
+    TranslatePipe,
     ValueText,
     PageHeader,
     PermissionNote,
@@ -74,28 +77,32 @@ const STOP_SOURCES: Record<string, string> = {
   template: `
     <app-page-header
       [title]="heading()"
-      description="A trade from entry to exit, and your review."
+      [description]="'A trade from entry to exit, and your review.' | t"
       backPath="/journal"
-      backLabel="Journal"
+      [backLabel]="'Journal' | t"
     />
 
     @if (missing()) {
       <app-empty-state
-        title="This trade is not in your journal"
-        message="The link may be wrong, or the trade belongs to another portfolio."
+        [title]="'This trade is not in your journal' | t"
+        [message]="'The link may be wrong, or the trade belongs to another portfolio.' | t"
       >
-        <a class="btn" routerLink="/journal">Open the journal</a>
+        <a class="btn" routerLink="/journal">{{ 'Open the journal' | t }}</a>
       </app-empty-state>
     } @else if (trade.error(); as err) {
-      <app-error-state title="Could not load this trade" [error]="err" (retry)="trade.reload()" />
+      <app-error-state
+        [title]="'Could not load this trade' | t"
+        [error]="err"
+        (retry)="trade.reload()"
+      />
     } @else if (!trade.hasValue()) {
-      <app-loading-state label="Loading the trade" [rows]="5" />
+      <app-loading-state [label]="'Loading the trade' | t" [rows]="5" />
     } @else {
       @let t = trade.value();
       <div class="trade-layout">
         <section class="panel" aria-labelledby="legs-title">
           <div class="panel-head">
-            <h2 id="legs-title">Entry and exits</h2>
+            <h2 id="legs-title">{{ 'Entry and exits' | t }}</h2>
             <span class="num" [class]="tone(t.pnl)">{{ money(t.pnl, t.legs[0].currency) }}</span>
           </div>
           <ul class="legs">
@@ -105,18 +112,18 @@ const STOP_SOURCES: Record<string, string> = {
                   <strong
                     ><span class="num">{{ l.quantity | num }}</span> {{ t.ticker }}</strong
                   >
-                  <span class="muted">{{ sleeve(t.sleeve, t.sleeve_name) }}, {{ t.side }}</span>
+                  <span class="muted">{{ sleeve(t.sleeve, t.sleeve_name) }}, {{ t.side | t }}</span>
                 </p>
                 <dl class="facts">
                   <div>
-                    <dt>Entered</dt>
+                    <dt>{{ 'Entered' | t }}</dt>
                     <dd class="num">
                       {{ l.entry_price | money: { currency: l.currency } }}
                       <span class="when">{{ l.entry_at | dateTime }}</span>
                     </dd>
                   </div>
                   <div>
-                    <dt>{{ l.is_open ? 'Last close' : 'Exited' }}</dt>
+                    <dt>{{ l.is_open ? ('Last close' | t) : ('Exited' | t) }}</dt>
                     <dd class="num">
                       {{ l.exit_price | money: { currency: l.currency } }}
                       @if (!l.is_open) {
@@ -125,42 +132,50 @@ const STOP_SOURCES: Record<string, string> = {
                     </dd>
                   </div>
                   <div>
-                    <dt>Held</dt>
+                    <dt>{{ 'Held' | t }}</dt>
                     <dd><app-value [text]="holding(l.holding_days)" /></dd>
                   </div>
                   <div>
-                    <dt>P&amp;L</dt>
+                    <dt>{{ 'P&L' | t }}</dt>
                     <dd class="num" [class]="tone(l.pnl)">{{ money(l.pnl, l.currency) }}</dd>
                   </div>
                   <div>
-                    <dt>R multiple</dt>
+                    <dt>{{ 'R multiple' | t }}</dt>
                     <dd class="num"><app-value [text]="r(l.r_multiple)" /></dd>
                   </div>
                   <div>
-                    <dt>Worst move</dt>
+                    <dt>{{ 'Worst move' | t }}</dt>
                     <dd class="num">{{ share(l.mae_pct, true) }}</dd>
                   </div>
                   <div>
-                    <dt>Best move</dt>
+                    <dt>{{ 'Best move' | t }}</dt>
                     <dd class="num">{{ share(l.mfe_pct, true) }}</dd>
                   </div>
                   <div>
-                    <dt>Exit efficiency</dt>
+                    <dt>{{ 'Exit efficiency' | t }}</dt>
                     <dd class="num">{{ share(l.exit_efficiency) }}</dd>
                   </div>
                   <div>
-                    <dt>Exit</dt>
+                    <dt>{{ 'Exit' | t }}</dt>
                     <dd>{{ exit(l) }}</dd>
                   </div>
                 </dl>
                 @if (l.stop_price !== null && l.stop_price !== undefined) {
                   <p class="muted">
-                    First stop {{ l.stop_price | money: { currency: l.currency } }}, from
-                    {{ stopSource(l.stop_source) }}. At risk:
-                    {{ l.risk_amount | money: { currency: l.currency } }}.
+                    {{
+                      'First stop {stop}, from {source}. At risk: {risk}.'
+                        | t
+                          : {
+                              stop: (l.stop_price | money: { currency: l.currency }),
+                              source: stopSource(l.stop_source),
+                              risk: (l.risk_amount | money: { currency: l.currency }),
+                            }
+                    }}
                   </p>
                 } @else {
-                  <p class="muted">No stop is known for this trade, so it has no R multiple.</p>
+                  <p class="muted">
+                    {{ 'No stop is known for this trade, so it has no R multiple.' | t }}
+                  </p>
                 }
               </li>
             }
@@ -169,12 +184,12 @@ const STOP_SOURCES: Record<string, string> = {
 
         <section class="panel review-panel" aria-labelledby="review-title">
           <div class="panel-head">
-            <h2 id="review-title">Review</h2>
+            <h2 id="review-title">{{ 'Review' | t }}</h2>
           </div>
           @if (canWrite()) {
             <form class="review" (submit)="$event.preventDefault(); save()">
               <div class="field">
-                <label for="tags">Tags</label>
+                <label for="tags">{{ 'Tags' | t }}</label>
                 <input
                   id="tags"
                   class="input"
@@ -183,14 +198,14 @@ const STOP_SOURCES: Record<string, string> = {
                   (input)="tags.set($any($event.target).value)"
                 />
                 <p id="tags-hint" class="hint">
-                  Separate with commas.
+                  {{ 'Separate with commas.' | t }}
                   @if (labels.hasValue() && labels.value().tags.length) {
-                    Used before: {{ labels.value().tags.join(', ') }}.
+                    {{ 'Used before: {labels}.' | t: { labels: labels.value().tags.join(', ') } }}
                   }
                 </p>
               </div>
               <div class="field">
-                <label for="mistakes">Mistakes</label>
+                <label for="mistakes">{{ 'Mistakes' | t }}</label>
                 <input
                   id="mistakes"
                   class="input"
@@ -199,21 +214,23 @@ const STOP_SOURCES: Record<string, string> = {
                   (input)="mistakes.set($any($event.target).value)"
                 />
                 <p id="mistakes-hint" class="hint">
-                  Such as late entry or sized too big.
+                  {{ 'Such as late entry or sized too big.' | t }}
                   @if (labels.hasValue() && labels.value().mistakes.length) {
-                    Used before: {{ labels.value().mistakes.join(', ') }}.
+                    {{
+                      'Used before: {labels}.' | t: { labels: labels.value().mistakes.join(', ') }
+                    }}
                   }
                 </p>
               </div>
               <div class="field">
-                <label for="playbook">Playbook</label>
+                <label for="playbook">{{ 'Playbook' | t }}</label>
                 <select
                   id="playbook"
                   class="input"
                   [value]="playbook()"
                   (change)="playbook.set($any($event.target).value)"
                 >
-                  <option value="">None</option>
+                  <option value="">{{ 'None' | t }}</option>
                   @if (playbooks.hasValue()) {
                     @for (p of playbooks.value(); track p.id) {
                       <option [value]="p.id" [selected]="p.id === playbook()">{{ p.name }}</option>
@@ -222,15 +239,15 @@ const STOP_SOURCES: Record<string, string> = {
                 </select>
               </div>
               <div class="field">
-                <span class="label">Did you follow your plan?</span>
+                <span class="label">{{ 'Did you follow your plan?' | t }}</span>
                 <app-segmented
-                  label="Did you follow your plan?"
+                  [label]="'Did you follow your plan?' | t"
                   [options]="plans"
                   [(value)]="plan"
                 />
               </div>
               <div class="field">
-                <label for="review-text">What happened</label>
+                <label for="review-text">{{ 'What happened' | t }}</label>
                 <textarea
                   id="review-text"
                   class="input"
@@ -241,22 +258,22 @@ const STOP_SOURCES: Record<string, string> = {
                 ></textarea>
               </div>
               <button type="submit" class="btn btn-primary" [disabled]="saving()">
-                Save review
+                {{ 'Save review' | t }}
               </button>
             </form>
           } @else {
             <dl class="facts">
               <div>
-                <dt>Tags</dt>
-                <dd>{{ t.tags.join(', ') || 'None' }}</dd>
+                <dt>{{ 'Tags' | t }}</dt>
+                <dd>{{ t.tags.join(', ') || ('None' | t) }}</dd>
               </div>
               <div>
-                <dt>Mistakes</dt>
-                <dd>{{ t.mistakes.join(', ') || 'None' }}</dd>
+                <dt>{{ 'Mistakes' | t }}</dt>
+                <dd>{{ t.mistakes.join(', ') || ('None' | t) }}</dd>
               </div>
               <div>
-                <dt>Playbook</dt>
-                <dd>{{ t.playbook_name ?? 'None' }}</dd>
+                <dt>{{ 'Playbook' | t }}</dt>
+                <dd>{{ t.playbook_name ?? ('None' | t) }}</dd>
               </div>
             </dl>
             <app-permission-note permission="portfolio.manage" />
@@ -307,9 +324,11 @@ export class JournalTradePage {
   });
 
   protected readonly heading = computed(() => {
-    if (!this.trade.hasValue()) return 'Trade';
-    const t = this.trade.value();
-    return `${t.side === 'short' ? 'Short' : 'Long'} ${t.ticker}`;
+    if (!this.trade.hasValue()) return t('Trade');
+    const trade = this.trade.value();
+    return trade.side === 'short'
+      ? t('Short {ticker}', { ticker: trade.ticker })
+      : t('Long {ticker}', { ticker: trade.ticker });
   });
 
   constructor() {
@@ -342,7 +361,7 @@ export class JournalTradePage {
         followed_plan: plan === 'unsaid' ? null : plan === 'followed',
         review: this.text().trim() || null,
       });
-      this.toasts.success('Saved the review.');
+      this.toasts.success(t('Saved the review.'));
       this.trade.reload();
       this.labels.reload();
     } catch {
@@ -381,6 +400,6 @@ export class JournalTradePage {
   }
 
   protected stopSource(source: string | null | undefined): string {
-    return (source && STOP_SOURCES[source]) || 'a stop on record';
+    return t((source && STOP_SOURCES[source]) || 'a stop on record');
   }
 }

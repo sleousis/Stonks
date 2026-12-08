@@ -14,6 +14,7 @@ import {
 import { Router } from '@angular/router';
 
 import { findGlossary, glossaryUrl } from '../../core/help/glossary';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 let nextId = 0;
 
@@ -25,6 +26,12 @@ let nextId = 0;
  *
  *   <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
  *
+ * `text` (with an optional `heading`) gives the help in place instead, for a
+ * label no glossary entry covers (a strategy's own setting); it has no
+ * glossary link.
+ *
+ *   <app-help-tip heading="Base bars" text="Sessions in the base. Searched 15 to 65." />
+ *
  * Opens on click or tap (never on hover alone), closes on Escape, outside
  * click, a second click or when the page scrolls (it would drift away from
  * its button otherwise). Uses the native popover so it sits in the top
@@ -33,6 +40,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-help-tip',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.empty]': '!match()' },
   template: `
@@ -42,7 +50,7 @@ let nextId = 0;
         type="button"
         class="trigger"
         [attr.popovertarget]="id"
-        [attr.aria-label]="'What is ' + m.entry.term + '?'"
+        [attr.aria-label]="'What is {term}?' | t: { term: m.entry.term | t }"
       >
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.3" />
@@ -62,13 +70,17 @@ let nextId = 0;
         popover
         role="dialog"
         [id]="id"
-        [attr.aria-label]="m.entry.term"
+        [attr.aria-label]="m.entry.term | t"
         (toggle)="onToggle($event)"
       >
         @if (open()) {
-          <span class="term">{{ m.entry.term }}</span>
-          <span class="text">{{ m.entry.short }}</span>
-          <a class="more" [href]="href()" (click)="openGlossary($event)">More in the glossary</a>
+          <span class="term">{{ m.entry.term | t }}</span>
+          <span class="text">{{ m.entry.short | t }}</span>
+          @if (m.key) {
+            <a class="more" [href]="href()" (click)="openGlossary($event)">{{
+              'More in the glossary' | t
+            }}</a>
+          }
         }
       </span>
     }
@@ -152,10 +164,21 @@ let nextId = 0;
 export class HelpTip {
   /** Glossary key or visible label. */
   readonly term = input<string | null | undefined>(null);
+  /** The help itself, when no glossary entry fits; wins over `term`. */
+  readonly text = input<string | null | undefined>(null);
+  /** The name the `text` explains. */
+  readonly heading = input<string | null | undefined>(null);
 
-  protected readonly match = computed(() => findGlossary(this.term()));
+  protected readonly match = computed<{
+    key: string | null;
+    entry: { term: string; short: string };
+  } | null>(() => {
+    const text = this.text();
+    if (text) return { key: null, entry: { term: this.heading() ?? '', short: text } };
+    return findGlossary(this.term());
+  });
   protected readonly id = `help-tip-${nextId++}`;
-  protected readonly href = computed(() => glossaryUrl(this.match()?.key));
+  protected readonly href = computed(() => glossaryUrl(this.match()?.key ?? undefined));
 
   protected readonly open = signal(false);
 

@@ -46,6 +46,7 @@ from stonks.scheduling.jobs import (
     job_is_scoped,
     job_universe,
     no_gateways,
+    options_snapshot_body,
     price_source,
     retrain_body,
     universes_outcome,
@@ -73,6 +74,10 @@ class InProcessExecutor(JobExecutor):
     def run_job(self, job: Any, kind: str, result_model: Any) -> tuple[str, str | None, Any, str]:
         """Wait for a submitted job; its result as a plain dict when it succeeded."""
         final = self.services.runner.wait(job.id, timeout=self._timeout)
+        if final.status == "queued" and final.parked:
+            from stonks.scheduling.jobs import JobParkedForRestart
+
+            raise JobParkedForRestart(job.id)
         if final.status not in TERMINAL_JOB_STATUSES:
             raise JobWaitTimeoutError(f"job {job.id} still {final.status} after timeout")
         result = None
@@ -165,6 +170,16 @@ def in_process_ingest_borrow(ctx: RunContext) -> JobOutcome:
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 
 
+@IN_PROCESS_ACTIONS.register("options_chain_snapshot")
+def in_process_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(options_snapshot_body(ctx)))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
 @IN_PROCESS_ACTIONS.register("tick")
 def in_process_tick(ctx: RunContext) -> JobOutcome:
     from stonks.app.ticks import TICK_JOB, TickRequest, TickResultView
@@ -195,6 +210,22 @@ def in_process_health(ctx: RunContext) -> JobOutcome:
         job_universe(ctx, ex.members), actor="service:scheduler"
     )
     return health_view_outcome(ctx, view.model_dump(mode="json"))
+
+
+@IN_PROCESS_ACTIONS.register("offsite_backup")
+def in_process_offsite_backup(ctx: RunContext) -> JobOutcome:
+    """Backup files only: runs here on every backend."""
+    from stonks.scheduling.local import offsite_backup_action
+
+    return offsite_backup_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("restore_drill")
+def in_process_restore_drill(ctx: RunContext) -> JobOutcome:
+    """A scratch restore: runs here on every backend."""
+    from stonks.scheduling.local import restore_drill_action
+
+    return restore_drill_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("report")
@@ -323,6 +354,14 @@ def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
 
 
+@IN_PROCESS_ACTIONS.register("api_housekeeping")
+def in_process_api_housekeeping(ctx: RunContext) -> JobOutcome:
+    """State only: old jobs, idempotency answers, token expiry notices."""
+    from stonks.app.housekeeping import run_api_housekeeping
+
+    return JobOutcome("succeeded", run_api_housekeeping(_executor(ctx).services.context.settings))
+
+
 @IN_PROCESS_ACTIONS.register("screen_alerts")
 def in_process_screen_alerts(ctx: RunContext) -> JobOutcome:
     """Every due screen alert of every person on the day's data."""
@@ -353,6 +392,13 @@ def in_process_briefings(ctx: RunContext) -> JobOutcome:
     kind = str(ctx.params.get("kind", "pre_open"))
     view = anyio.run(services.briefings.run, services.asgi_app, kind, ctx.fire.as_of)
     return briefing_outcome(view.model_dump(mode="json"))
+
+
+@IN_PROCESS_ACTIONS.register("assistant_purge")
+def in_process_assistant_purge(ctx: RunContext) -> JobOutcome:
+    """Purge old and deleted chats in the server (agentic chat 6.10)."""
+    purged = _executor(ctx).services.assistant_chat.purge()
+    return JobOutcome("succeeded", {"purged": purged})
 
 
 @IN_PROCESS_ACTIONS.register("model_retrain")
@@ -489,6 +535,27 @@ def in_process_controls_review(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import controls_review_action
 
     return controls_review_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("lab_stalls")
+def in_process_lab_stalls(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import lab_stalls_action
+
+    return lab_stalls_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("platform_alerts")
+def in_process_platform_alerts(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import platform_alerts_action
+
+    return platform_alerts_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("strategy_reviews")
+def in_process_strategy_reviews(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import strategy_reviews_action
+
+    return strategy_reviews_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("live_submit")

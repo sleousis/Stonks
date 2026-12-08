@@ -1,0 +1,85 @@
+# The assistant chat
+
+The assistant is a chat in the console that answers from your own Stonks
+data. It runs on a model server you host (Ollama by default), reads
+through the same tools as the MCP server, and acts as you. It never places
+an order: at most it suggests one, and you approve it in Approvals.
+
+## What it can do
+
+- Read your portfolios, P&L, positions, prices, strategies, lab runs, halts
+  and alerts, and show them as a chart, a table or a card.
+- Start research work: strategy drafts, lab runs and price alerts. Anything
+  else that changes something asks you first, on a card in the chat.
+- Suggest an order (when an admin turned order drafts on). The card shows
+  the server's price and caps, not the model's words. You approve it in
+  Approvals with a fresh second factor. Until the chat's first soak period
+  ends it suggests orders for paper portfolios only; an admin ends the soak
+  period in Settings with a reason. A suggestion stays in Approvals until
+  it expires, whatever you send next.
+- Follow a skill: named instructions such as `portfolio-review`. Six ship
+  built in. You can write your own or import a `SKILL.md` file.
+- Read files you attach: text, CSV, Markdown, JSON, PDF and images, up to
+  50 MB a file. A PDF is read as text; a scanned PDF is read with OCR when
+  Tesseract is installed, and otherwise the chat says it could not read it.
+  Images help only when the model can see them; the chat says so when it
+  cannot. There is no daily limit: the model runs on your own machine.
+
+## How a turn runs
+
+```mermaid
+flowchart LR
+  You[You send] --> Q{A turn running?}
+  Q -- no --> T[Turn starts on the server]
+  Q -- yes --> W[Waits in the queue]
+  T --> M[Model]
+  M -- tool call --> Tools[Stonks tools as you]
+  Tools --> M
+  M --> A[Answer streams to every open tab]
+  T -- needs you --> C[Card or question]
+```
+
+- The turn runs on the server. Closing the tab or losing the network does
+  not stop it; open the chat again and it catches up.
+- Stop ends a turn at once. What was written so far stays.
+- A second message while one runs waits in the queue and starts by itself.
+  Escape hands queued messages back to the message box. A queued message
+  open for editing waits until you save or cancel, or for 5 minutes at most.
+- One person runs one turn at a time across all chats.
+
+## Never stuck
+
+Every model call has three time limits: to connect, to the first token, and
+between tokens. A turn also has a deadline. When one is hit the chat says
+what happened and offers Retry. A tool that hangs is cut off after
+`tool_timeout_seconds` and the model is told it timed out.
+
+Only one model fits the GPU. While the server switches models, a turn waits
+and the chat shows each step: waiting, "Starting the model" with a timer,
+then "Thinking" and the answer as it streams. Each
+step has its own time limit, a server that does not answer is retried, and a
+failed switch says why in plain words. A slow load is never cut off: on a
+busy disk a large model can take minutes, and the load goes on until it is
+done. See
+[operations.md](operations.md#model-switching) for every failure case.
+
+## Your data
+
+- Chats, skills, attachments and your instructions are yours. Other people,
+  admins included, never see them, unless you share an answer for review.
+- Delete moves a chat to Recently deleted for 7 days, then the daily purge
+  removes it with its files. Delete forever now, in Recently deleted,
+  removes it at once. Chats older than the retention (180 days, or
+  your own setting) are purged too. Pinned chats are kept.
+- Export gives one chat as Markdown or JSON, or everything as a zip.
+  Account-like numbers keep only their last four digits.
+- Chat text never reaches the logs.
+
+## When the model runs elsewhere
+
+If `base_url` is not on this machine or your LAN, or the model name ends in
+`-cloud`, chat text would leave your network. Every turn is refused until
+an admin accepts that host (Admin, Assistant). The status line shows it.
+
+See [design/assistant-chat.md](design/assistant-chat.md) for how it is
+built and [operations.md](operations.md#ai-assistant) for the settings.

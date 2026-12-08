@@ -48,6 +48,7 @@ def world(settings, seeded, fake_source, auth):
         ]
     )
     svc.assistant.model_factory = lambda _cfg: model
+    svc.assistant.slot = None  # no model server: no model slot either
     sent: list = []
     svc.briefings._publish = sent.append
     app = create_app(settings, services=svc)
@@ -82,7 +83,8 @@ def test_a_run_briefs_only_who_asked_with_read_tools_only(world, settings):
     assert (view.people, view.sent, view.failed, view.skipped) == (1, 1, 0, None)
     [event] = sent
     assert event.audience.user_ids == (alice,)
-    assert event.category == "system" and event.dedupe_key == "briefing:pre_open:2026-03-20"
+    # Its own category (REQ-NOTIF-ROUTE-14), so muting it leaves system alerts.
+    assert event.category == "briefing" and event.dedupe_key == "briefing:pre_open:2026-03-20"
     assert event.body.startswith("No halts.")
     # the model saw read tools only; the write it asked for never ran
     _, tools, _ = model.requests[0]

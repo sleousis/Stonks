@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { formatDateTime, formatMoney, formatPercent } from '../../core/format/format';
 import { type FormatPrefs, FormatService, LOCALE_OPTIONS } from '../../core/format/format.service';
 import { PrivacyService } from '../../core/privacy/privacy.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const SAMPLE_TIME = '2026-09-26T14:05:00Z';
 
@@ -12,15 +13,16 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
  */
 @Component({
   selector: 'app-display-prefs',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel" aria-labelledby="display-title">
       <div class="panel-head">
-        <h3 id="display-title">Numbers and dates</h3>
+        <h3 id="display-title">{{ 'Numbers and dates' | t }}</h3>
       </div>
       <div class="panel-body form-grid">
         <div class="field">
-          <label for="pref-locale">Region format</label>
+          <label for="pref-locale">{{ 'Region format' | t }}</label>
           <select
             id="pref-locale"
             class="input"
@@ -28,7 +30,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
             (change)="set('locale', $any($event.target).value)"
           >
             <option value="" [selected]="prefs().locale === null">
-              Browser default ({{ fmt.browser.locale }})
+              {{ 'Browser default ({value})' | t: { value: fmt.browser.locale } }}
             </option>
             @for (o of locales; track o.value) {
               <option [value]="o.value" [selected]="prefs().locale === o.value">
@@ -38,7 +40,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
           </select>
         </div>
         <div class="field">
-          <label for="pref-zone">Time zone</label>
+          <label for="pref-zone">{{ 'Time zone' | t }}</label>
           <select
             id="pref-zone"
             class="input"
@@ -46,7 +48,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
             (change)="set('timeZone', $any($event.target).value)"
           >
             <option value="" [selected]="prefs().timeZone === null">
-              Browser default ({{ fmt.browser.timeZone }})
+              {{ 'Browser default ({value})' | t: { value: fmt.browser.timeZone } }}
             </option>
             @for (z of zones; track z) {
               <option [value]="z" [selected]="prefs().timeZone === z">{{ z }}</option>
@@ -54,7 +56,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
           </select>
         </div>
         <fieldset class="styles">
-          <legend>Dates</legend>
+          <legend>{{ 'Dates' | t }}</legend>
           <label class="check">
             <input
               type="radio"
@@ -73,7 +75,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
               [checked]="prefs().dateStyle === 'locale'"
               (change)="setDateStyle('locale')"
             />
-            Region format
+            {{ 'Region format' | t }}
           </label>
         </fieldset>
         <label class="check">
@@ -83,13 +85,13 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
             [checked]="privacy.hidden()"
             (change)="privacy.set($any($event.target).checked)"
           />
-          Hide money amounts on this device
+          {{ 'Hide money amounts on this device' | t }}
         </label>
         <p id="pref-privacy-hint" class="hint">
-          For sharing a screen. Percentages stay. Press h, or Alt+Shift+H, anywhere.
+          {{ 'For sharing a screen. Percentages stay. Press h, or Alt+Shift+H, anywhere.' | t }}
         </p>
         <p id="pref-sample" class="sample" aria-live="polite">
-          Looks like <span class="num">{{ sample() }}</span>
+          {{ 'Looks like' | t }} <span class="num">{{ sample() }}</span>
         </p>
       </div>
     </section>

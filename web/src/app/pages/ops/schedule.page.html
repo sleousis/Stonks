@@ -1,4 +1,4 @@
-<app-page-header title="Schedule and backups" [description]="standfirst()">
+<app-page-header [title]="'Schedule and backups' | t" [description]="standfirst()">
   <app-updated-ago [at]="auto.updatedAt()" />
   <button
     actions
@@ -8,8 +8,10 @@
     [attr.aria-busy]="schedule.isLoading() || backups.isLoading()"
     (click)="auto.refresh()"
   >
-    {{ schedule.isLoading() || backups.isLoading() ? 'Refreshing…' : 'Refresh' }}
+    {{ schedule.isLoading() || backups.isLoading() ? ('Refreshing…' | t) : ('Refresh' | t) }}
   </button>
+  <!-- Automatic updates on the home PC live next door (REQ-OPS-CD-26). -->
+  <a actions class="btn btn-ghost" routerLink="/ops/deploys">{{ 'Deploys' | t }}</a>
 </app-page-header>
 
 <div class="section-stack">
@@ -17,17 +19,17 @@
   @if (scheduler(); as s) {
     @if (!s.running) {
       <section class="band-warn stopped" role="status" aria-labelledby="stopped-title">
-        <h2 id="stopped-title">Scheduler stopped: no job starts on its own</h2>
+        <h2 id="stopped-title">{{ 'Scheduler stopped: no job starts on its own' | t }}</h2>
         <p>{{ s.text }}</p>
         @if (canRun()) {
-          <p>Start it on the server as a long-running service:</p>
+          <p>{{ 'Start it on the server as a long-running service:' | t }}</p>
           <p class="command">
             <code>{{ startCommand }}</code>
-            <app-copy-button [text]="startCommand" label="command" />
+            <app-copy-button [text]="startCommand" [label]="'command' | t" />
           </p>
-          <a class="text-link" [href]="schedulerDocs" target="_blank" rel="noopener"
-            >How to run the scheduler (opens the docs)</a
-          >
+          <a class="text-link" [href]="schedulerDocs" target="_blank" rel="noopener">{{
+            'How to run the scheduler (opens the docs)' | t
+          }}</a>
         }
       </section>
     }
@@ -35,17 +37,20 @@
 
   <!-- Summary: the jobs, the next run and recent failures -->
   @if (schedule.hasValue()) {
-    <div class="summary-strip" aria-label="Schedule summary" role="group">
-      <app-stat-tile label="Jobs" [value]="jobRows().length + ''" [help]="false" />
+    <div class="summary-strip" [attr.aria-label]="'Schedule summary' | t" role="group">
+      <app-stat-tile [label]="'Jobs' | t" [value]="jobRows().length + ''" [help]="false" />
       <app-stat-tile
-        label="Next run"
-        [value]="nextJob() ? untilNext(nextJob()!.next_run_at) : 'None planned'"
+        [label]="'Next run' | t"
+        [value]="nextJob() ? untilNext(nextJob()!.next_run_at) : ('None planned' | t)"
         [detail]="nextJob() ? jobName(nextJob()!) : null"
         [help]="false"
       />
       <app-stat-tile
-        label="Failed of last runs"
-        [value]="failedRecent() + ' of ' + schedule.value().recent.length"
+        [label]="'Failed of last runs' | t"
+        [value]="
+          '{failed} of {total}'
+            | t: { failed: failedRecent(), total: schedule.value().recent.length }
+        "
         [detailTone]="failedRecent() ? 'loss' : ''"
         [help]="false"
       />
@@ -56,7 +61,7 @@
   <section class="page-section" aria-labelledby="jobs-title">
     <div class="section-head">
       <h2 id="jobs-title">
-        Scheduled jobs
+        {{ 'Scheduled jobs' | t }}
         @if (schedule.hasValue()) {
           <span class="count num">{{ jobRows().length }}</span>
         }
@@ -64,22 +69,22 @@
     </div>
     @if (schedule.error(); as err) {
       <app-error-state
-        title="Could not load the schedule"
+        [title]="'Could not load the schedule' | t"
         [error]="err"
         (retry)="schedule.reload()"
       />
     } @else if (!schedule.hasValue()) {
-      <app-loading-state label="Loading the schedule" [rows]="4" />
+      <app-loading-state [label]="'Loading the schedule' | t" [rows]="4" />
     } @else if (jobRows().length === 0 && offJobs().length === 0) {
       @if (canRun()) {
-        <app-empty-state
-          title="No scheduled jobs"
-          message="The server's schedule lists no jobs, so nothing runs on a timetable. Add the daily jobs (data update, trading run, report, health check) to the scheduler settings on the server and restart it. The Operations guide in the docs lists them."
-        />
+        <app-empty-state [title]="'No scheduled jobs' | t" [message]="noJobsAdmin | t" />
       } @else {
         <app-empty-state
-          title="No scheduled jobs"
-          message="Nothing runs on a timetable yet. An admin sets up the daily jobs: the data update, the trading run, the report and the health check."
+          [title]="'No scheduled jobs' | t"
+          [message]="
+            'Nothing runs on a timetable yet. An admin sets up the daily jobs: the data update, the trading run, the report and the health check.'
+              | t
+          "
         />
       }
     } @else {
@@ -96,7 +101,7 @@
                 [attr.aria-busy]="running() === t.name"
                 (click)="runNow(t)"
               >
-                Run trading now…
+                {{ 'Run trading now…' | t }}
               </button>
               @if (brokerLive(); as live) {
                 <app-mode-stamp [live]="live.live" size="sm" />
@@ -106,7 +111,7 @@
           @if (otherJobs().length) {
             <form class="run-other" (submit)="$event.preventDefault(); runPicked()">
               <div class="field">
-                <label for="run-job">Run another job now</label>
+                <label for="run-job">{{ 'Run another job now' | t }}</label>
                 <select
                   id="run-job"
                   class="input"
@@ -126,14 +131,14 @@
                 [disabled]="!!running()"
                 [attr.aria-busy]="!!running() && running() !== tradingJob()?.name"
               >
-                Run now
+                {{ 'Run now' | t }}
               </button>
             </form>
           }
         </div>
       }
       <app-data-table
-        caption="Scheduled jobs with their next run"
+        [caption]="'Scheduled jobs with their next run' | t"
         [rows]="jobRows()"
         [columns]="jobColumns()"
         [rowKey]="jobKey"
@@ -146,14 +151,14 @@
               <span class="num until">{{ untilNext(j.next_run_at) }}</span>
             </span>
           } @else {
-            <span class="muted">Not scheduled</span>
+            <span class="muted">{{ 'Not scheduled' | t }}</span>
           }
         </ng-template>
         <ng-template appCell="last_status" [appCellOf]="jobRows()" let-j>
           @if (j.last_status) {
             <app-status-pill [status]="j.last_status" [label]="runWord(j.last_status)" />
           } @else {
-            <span class="muted">Never</span>
+            <span class="muted">{{ 'Never' | t }}</span>
           }
         </ng-template>
         <ng-template appCell="name" [appCellOf]="jobRows()" let-j>
@@ -167,15 +172,17 @@
       </app-data-table>
       @if (offJobs().length) {
         <details class="off-jobs">
-          <summary>Not in use yet ({{ offJobs().length }})</summary>
+          <summary>{{ 'Not in use yet ({n})' | t: { n: offJobs().length } }}</summary>
           <p class="muted off-intro">
-            These jobs fire on schedule but skip until there is something for them to do.
+            {{
+              'These jobs fire on schedule but skip until there is something for them to do.' | t
+            }}
           </p>
           <ul>
             @for (j of offJobs(); track j.name) {
               <li>
                 <span class="off-name">{{ jobName(j) }}</span>
-                <span class="muted">{{ offReason(j) }}</span>
+                <span class="muted">{{ offReason(j) | t }}</span>
               </li>
             }
           </ul>
@@ -188,45 +195,49 @@
   <section class="page-section" aria-labelledby="runs-title">
     <div class="section-head">
       <h2 id="runs-title">
-        Recent runs
+        {{ 'Recent runs' | t }}
         @if (schedule.hasValue()) {
           <span class="count num">{{ schedule.value().recent.length }}</span>
         }
       </h2>
     </div>
     @if (schedule.error()) {
-      <p class="muted section-note">Recent runs show once the schedule loads.</p>
+      <p class="muted section-note">{{ 'Recent runs show once the schedule loads.' | t }}</p>
     } @else if (!schedule.hasValue()) {
-      <app-loading-state label="Loading recent runs" [rows]="4" />
+      <app-loading-state [label]="'Loading recent runs' | t" [rows]="4" />
     } @else if (schedule.value().recent.length === 0) {
       <app-empty-state
-        title="No runs yet"
+        [title]="'No runs yet' | t"
         [message]="
           canRun()
-            ? 'Scheduled runs, Run now and trading runs started from Orders show here with how they ended. Use Run now above to try a job.'
-            : 'Scheduled runs and trading runs started by hand show here with how they ended.'
+            ? ('Scheduled runs, Run now and trading runs started from Orders show here with how they ended. Use Run now above to try a job.'
+              | t)
+            : ('Scheduled runs and trading runs started by hand show here with how they ended.' | t)
         "
       />
     } @else {
       @let recent = schedule.value().recent;
       <app-data-table
-        caption="Recent runs: scheduled, Run now and trading runs started by hand"
+        [caption]="'Recent runs: scheduled, Run now and trading runs started by hand' | t"
         [rows]="recent"
         [columns]="runColumns"
         [rowKey]="runKey"
         [initialSort]="{ key: 'started_at', dir: 'desc' }"
       >
-        <ng-template appCell="job_name" [appCellOf]="recent" let-r>
+        <ng-template appCell="started_at" [appCellOf]="recent" let-r>
           @if (tickLink(r); as link) {
-            <a class="cell-link" [routerLink]="link">{{
-              jobName({ action: r.action, name: r.job_name })
-            }}</a>
+            <a class="cell-link num" [routerLink]="link"
+              >{{ when(r.started_at)
+              }}<span class="visually-hidden">
+                ,
+                {{
+                  'open the {job}' | t: { job: jobName({ action: r.action, name: r.job_name }) }
+                }}</span
+              ></a
+            >
           } @else {
-            {{ jobName({ action: r.action, name: r.job_name }) }}
+            <span class="num">{{ when(r.started_at) }}</span>
           }
-        </ng-template>
-        <ng-template appCell="status" [appCellOf]="recent" let-r>
-          <app-status-pill [status]="r.status" [label]="runWord(r.status)" />
         </ng-template>
       </app-data-table>
     }
@@ -236,7 +247,7 @@
   <section class="page-section backups" aria-labelledby="backups-title">
     <div class="section-head">
       <h2 id="backups-title">
-        Backups
+        {{ 'Backups' | t }}
         @if (backups.hasValue()) {
           <span class="count num">{{ backupRows().length }}</span>
         }
@@ -249,16 +260,16 @@
           [attr.aria-busy]="backingUp()"
           (click)="backUpNow()"
         >
-          {{ backingUp() ? 'Backing up…' : 'Back up now' }}
+          {{ backingUp() ? ('Backing up…' | t) : ('Back up now' | t) }}
         </button>
         <app-permission-note permission="operations.run" />
       </div>
     </div>
     @if (backupRun(); as run) {
-      <app-job-progress label="Backup" [handle]="run" [result]="backedUp" />
+      <app-job-progress [label]="'Backup' | t" [handle]="run" [result]="backedUp" />
     }
     @if (restoreRun(); as run) {
-      <app-job-progress label="Restore" [handle]="run" [result]="restored" />
+      <app-job-progress [label]="'Restore' | t" [handle]="run" [result]="restored" />
     }
     @if (verified(); as v) {
       <div
@@ -269,17 +280,21 @@
       >
         @if (v.ok) {
           <p>
-            <strong>The backup from {{ verifiedWhen() }} checks out.</strong> Every file matches its
-            record.
+            <strong>{{
+              'The backup from {when} checks out.' | t: { when: verifiedWhen() }
+            }}</strong>
+            {{ 'Every file matches its record.' | t }}
           </p>
         } @else {
           <p>
-            <strong>The backup from {{ verifiedWhen() }} has problems.</strong> Do not restore from
-            it.
+            <strong>{{
+              'The backup from {when} has problems.' | t: { when: verifiedWhen() }
+            }}</strong>
+            {{ 'Do not restore from it.' | t }}
           </p>
           <ul>
             @for (problem of v.problems; track $index) {
-              <li>{{ problem }}</li>
+              <li>{{ problem | t }}</li>
             }
           </ul>
         }
@@ -288,39 +303,46 @@
     @if (restored.value(); as r) {
       <div class="outcome callout" role="status" data-ok="true" data-tone="gain">
         <p>
-          <strong>Restored the backup from {{ backupWhen(r.backup_id) }} into a new folder.</strong>
-          The live data was not touched.
+          <strong>{{
+            'Restored the backup from {when} into a new folder.'
+              | t: { when: backupWhen(r.backup_id) }
+          }}</strong>
+          {{ 'The live data was not touched.' | t }}
         </p>
         <p>
-          Restored copy: <code>{{ r.data_dir }}</code>
+          {{ 'Restored copy:' | t }} <code>{{ r.data_dir }}</code>
         </p>
         @if (r.next_steps.length) {
-          <p>To switch to it:</p>
+          <p>{{ 'To switch to it:' | t }}</p>
           <ol>
             @for (step of r.next_steps; track $index) {
-              <li>{{ step }}</li>
+              <li>{{ step | t }}</li>
             }
           </ol>
         }
       </div>
     }
     @if (!canBackUp()) {
-      <app-empty-state
-        title="Backups are for admins"
-        message="An admin can list, check and restore the server's backups here."
-      />
+      <app-empty-state [title]="'Backups are for admins' | t" [message]="backupsAdminOnly | t" />
     } @else if (backups.error(); as err) {
-      <app-error-state title="Could not load backups" [error]="err" (retry)="backups.reload()" />
+      <app-error-state
+        [title]="'Could not load backups' | t"
+        [error]="err"
+        (retry)="backups.reload()"
+      />
     } @else if (!backups.hasValue()) {
-      <app-loading-state label="Loading backups" [rows]="3" />
+      <app-loading-state [label]="'Loading backups' | t" [rows]="3" />
     } @else if (backupRows().length === 0) {
       <app-empty-state
-        title="No backups on the server yet"
-        message="Make the first one now with Back up now. After that the nightly backup job adds one each night, and every backup is listed here with its size, Verify and Restore."
+        [title]="'No backups on the server yet' | t"
+        [message]="
+          'Make the first one now with Back up now. After that the nightly backup job adds one each night, and every backup is listed here with its size, Verify and Restore.'
+            | t
+        "
       />
     } @else {
       <app-data-table
-        caption="Backups on the server"
+        [caption]="'Backups on the server' | t"
         [rows]="backupRows()"
         [columns]="backupColumns"
         [rowKey]="backupKey"
@@ -332,19 +354,19 @@
               type="button"
               class="btn"
               [disabled]="busyBackup() !== null"
-              [attr.aria-label]="'Verify the backup from ' + when(b.created_at)"
+              [attr.aria-label]="'Verify the backup from {when}' | t: { when: when(b.created_at) }"
               (click)="verify(b)"
             >
-              Verify
+              {{ 'Verify' | t }}
             </button>
             <button
               type="button"
               class="btn btn-danger"
               [disabled]="busyBackup() !== null || !canRestore()"
-              [attr.aria-label]="'Restore the backup from ' + when(b.created_at)"
+              [attr.aria-label]="'Restore the backup from {when}' | t: { when: when(b.created_at) }"
               (click)="restore(b)"
             >
-              Restore
+              {{ 'Restore' | t }}
             </button>
           </div>
         </ng-template>

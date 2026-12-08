@@ -10,60 +10,81 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { JournalService } from '../../api/journal.service';
+import type { ListJournalTradesData } from '../../api/generated/types.gen';
 import type { JournalTradeView } from '../../api/models';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import {
+  DataTable,
+  type SortState,
+  TableCell,
+  type TableColumn,
+} from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { exitLabel, formatHolding, formatR, planLabel, sleeveLabel } from './journal-format';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export const TRADES_PAGE_SIZE = 25;
 
 type Status = 'all' | 'open' | 'closed';
+type TradeQuery = NonNullable<ListJournalTradesData['query']>;
 
 const STATUSES: readonly SegmentOption<Status>[] = [
-  { value: 'all', label: 'All' },
-  { value: 'open', label: 'Open' },
-  { value: 'closed', label: 'Closed' },
+  { value: 'all', label: msg('All') },
+  { value: 'open', label: msg('Open') },
+  { value: 'closed', label: msg('Closed') },
 ];
 
 /** Every round trip of the picked portfolio: open first, then newest exit first. */
 @Component({
   selector: 'app-journal-trades',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, Segmented, EmptyState, ErrorState, LoadingState],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    DataTable,
+    TableCell,
+    Segmented,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+  ],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section section-flush" aria-labelledby="trips-title">
       <header class="section-head">
         <h2 id="trips-title">
-          Trades
+          {{ 'Trades' | t }}
           @if (latest(); as p) {
             <span class="count num">{{ p.total }}</span>
           }
         </h2>
-        <app-segmented label="Show trades" [options]="statuses" [(value)]="status" />
+        <app-segmented [label]="'Show trades' | t" [options]="statuses" [(value)]="status" />
       </header>
       @let page = latest();
       @if (trades.error(); as err) {
         <app-error-state
-          title="Could not load your trades"
+          [title]="'Could not load your trades' | t"
           [error]="err"
           (retry)="trades.reload()"
         />
       } @else if (!page) {
-        <app-loading-state label="Loading your trades" [rows]="6" />
+        <app-loading-state [label]="'Loading your trades' | t" [rows]="6" />
       } @else if (page.items.length === 0) {
         <app-empty-state
-          title="No trades yet"
-          message="Each trade runs from the fill that opened it to the fill that closed it, and shows here once an order fills. R is the result in the risk you took to your first stop: +2R made twice what you risked."
+          [title]="'No trades yet' | t"
+          [message]="
+            'Each trade runs from the fill that opened it to the fill that closed it, and shows here once an order fills. R is the result in the risk you took to your first stop: +2R made twice what you risked.'
+              | t
+          "
         >
-          <a class="btn" routerLink="/orders">See orders</a>
+          <a class="btn" routerLink="/orders">{{ 'See orders' | t }}</a>
         </app-empty-state>
       } @else {
         <app-data-table
-          caption="Round trips. A partial exit is its own line. Open a trade to see how far it moved for and against you."
+          [caption]="'Your trades. A partial exit is its own line.' | t"
           [rows]="page.items"
           [columns]="columns()"
           [rowKey]="rowKey"
@@ -71,12 +92,14 @@ const STATUSES: readonly SegmentOption<Status>[] = [
           [offset]="page.offset"
           [pageSize]="pageSize"
           [busy]="trades.isLoading()"
+          [serverSort]="true"
+          (sortChange)="sort.set($event)"
           (pageChange)="offset.set($event.offset)"
         >
           <ng-template appCell="ticker" [appCellOf]="page.items" let-t>
             <a class="trade-link" [routerLink]="['/journal/trades', t.trade_id]"
               ><span class="ticker">{{ t.ticker }}</span>
-              <span class="muted">{{ t.side === 'short' ? 'short' : 'long' }}</span></a
+              <span class="muted">{{ t.side === 'short' ? ('short' | t) : ('long' | t) }}</span></a
             >
           </ng-template>
         </app-data-table>
@@ -91,9 +114,11 @@ export class JournalTrades {
   protected readonly statuses = STATUSES;
   protected readonly pageSize = TRADES_PAGE_SIZE;
   readonly status = signal<Status>('all');
-  /** Back to the first page when the portfolio or the filter changes. */
+  /** The server sort: the order holds across every page. */
+  readonly sort = signal<SortState | null>(null);
+  /** Back to the first page when the portfolio, the filter or the sort changes. */
   protected readonly offset = linkedSignal({
-    source: () => [this.ctx.selectedId(), this.status()],
+    source: () => [this.ctx.selectedId(), this.status(), this.sort()],
     computation: () => 0,
   });
 
@@ -102,12 +127,14 @@ export class JournalTrades {
       offset: this.offset(),
       status: this.status(),
       portfolio: this.ctx.selectedId(),
+      sort: this.sort(),
     }),
     loader: ({ params }) =>
       this.journal.trades({
         status: params.status,
         limit: TRADES_PAGE_SIZE,
         offset: params.offset,
+        ...tradeSort(params.sort),
       }),
   });
   protected readonly latest = keepLatest(this.trades);
@@ -122,26 +149,36 @@ export class JournalTrades {
 
 const CLOSED_ONLY = new Set(['r_multiple', 'exit']);
 
+/** Columns the trades API sorts on, across every page (`sort` and `dir`). */
+const SERVER_SORT: Readonly<Record<string, NonNullable<TradeQuery['sort']>>> = {
+  pnl: 'pnl',
+  holding_days: 'held',
+  entry_at: 'entered',
+  r_multiple: 'r',
+};
+
+/** The API sort for a sorted column; a column the API cannot sort keeps the default order. */
+export function tradeSort(sort: SortState | null): Pick<TradeQuery, 'sort' | 'dir'> {
+  const key = sort ? SERVER_SORT[sort.key] : undefined;
+  return key && sort ? { sort: key, dir: sort.dir } : {};
+}
+
+/**
+ * The trade, its result and how long it was held decide; the strategy,
+ * entry and exit support. Plan and tags are often empty, so they sit in
+ * the row detail with the review.
+ */
 const COLUMNS: TableColumn<JournalTradeView>[] = [
-  { key: 'ticker', label: 'Trade', mobile: 'title' },
-  {
-    key: 'sleeve',
-    label: 'Strategy',
-    value: (t) => sleeveLabel(t.sleeve, t.sleeve_name),
-  },
-  { key: 'entry_at', label: 'Entered', format: 'date', mobile: 'hide' },
-  {
-    key: 'holding_days',
-    label: 'Held',
-    value: (t) => t.holding_days,
-    display: (t) => formatHolding(t.holding_days),
-  },
+  { key: 'ticker', label: msg('Trade'), mobile: 'title', priority: 1, hoist: 'never' },
   {
     key: 'pnl',
-    label: 'P&L',
+    label: msg('P&L'),
     format: 'signedMoney',
     tone: true,
     currency: (t) => t.currency,
+    mobile: 'figure',
+    priority: 1,
+    hoist: 'never',
   },
   {
     key: 'r_multiple',
@@ -153,22 +190,37 @@ const COLUMNS: TableColumn<JournalTradeView>[] = [
     display: (t) => formatR(t.r_multiple),
   },
   {
+    key: 'holding_days',
+    label: msg('Held'),
+    priority: 1,
+    value: (t) => t.holding_days,
+    display: (t) => formatHolding(t.holding_days),
+  },
+  {
+    key: 'sleeve',
+    label: msg('Strategy'),
+    value: (t) => sleeveLabel(t.sleeve, t.sleeve_name),
+  },
+  { key: 'entry_at', label: msg('Entered'), format: 'date', mobile: 'hide' },
+  {
     key: 'exit',
-    label: 'Exit',
+    label: msg('Exit'),
     value: (t) => exitLabel(t.exit_trigger, t.is_open),
   },
   {
     key: 'plan',
-    label: 'Plan',
-    mobile: 'hide',
+    label: msg('Plan'),
+    priority: 3,
+    group: msg('Review'),
     value: (t) => planLabel(t.followed_plan),
   },
   {
     key: 'tags',
-    label: 'Tags',
-    mobile: 'hide',
-    sortable: false,
-    wrap: true,
+    label: msg('Tags'),
+    priority: 3,
+    group: msg('Review'),
+    format: 'tags',
+    tags: (t) => [...t.tags, ...t.mistakes],
     value: (t) => [...t.tags, ...t.mistakes].join(', '),
   },
 ];

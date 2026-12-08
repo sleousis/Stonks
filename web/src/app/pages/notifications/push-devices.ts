@@ -15,6 +15,8 @@ import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatDate } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { NotificationPermissionService } from '../../core/pwa/notification-permission.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -45,7 +47,7 @@ export function deviceName(userAgent: string | null | undefined): string | null 
   if (!userAgent) return null;
   const browser = BROWSERS.find(([re]) => re.test(userAgent))?.[1];
   const system = SYSTEMS.find(([re]) => re.test(userAgent))?.[1];
-  if (browser && system) return `${browser} on ${system}`;
+  if (browser && system) return t('{browser} on {system}', { browser, system });
   return browser ?? system ?? null;
 }
 
@@ -71,24 +73,33 @@ export function isThisBrowser(
 @Component({
   selector: 'app-push-devices',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, PermissionNote, LoadingState, EmptyState, ErrorState],
+  imports: [StatusPill, PermissionNote, LoadingState, EmptyState, ErrorState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="devices-title">
       <div class="panel-head">
-        <h3 id="devices-title">Your devices</h3>
+        <h3 id="devices-title">{{ 'Your devices' | t }}</h3>
       </div>
       <p class="lead">
-        These browsers and apps get push notifications. Turn push on in each browser or phone with
-        Push on this device, above.
+        {{
+          'These browsers and apps get push notifications. Turn push on in each browser or phone with Push on this device, above.'
+            | t
+        }}
       </p>
       @if (devices.error(); as err) {
-        <app-error-state title="Could not load devices" [error]="err" (retry)="devices.reload()" />
+        <app-error-state
+          [title]="'Could not load devices' | t"
+          [error]="err"
+          (retry)="devices.reload()"
+        />
       } @else if (!devices.hasValue()) {
-        <app-loading-state label="Loading devices" [rows]="2" />
+        <app-loading-state [label]="'Loading devices' | t" [rows]="2" />
       } @else if (devices.value().length === 0) {
         <app-empty-state
-          title="No devices yet"
-          message="Turn on push above, on each phone or computer you use. Each one shows here once it is set up."
+          [title]="'No devices yet' | t"
+          [message]="
+            'Turn on push above, on each phone or computer you use. Each one shows here once it is set up.'
+              | t
+          "
         />
       } @else {
         <ul class="devices">
@@ -98,19 +109,19 @@ export function isThisBrowser(
                 <p class="name">
                   {{ name(d) }}
                   @if (isThis(d)) {
-                    <span class="this muted">This browser</span>
+                    <span class="this muted">{{ 'This browser' | t }}</span>
                   }
                 </p>
                 <p class="facts muted">
-                  Added {{ day(d.created_at) }}
+                  {{ 'Added {date}' | t: { date: day(d.created_at) } }}
                   @if (d.last_success_at) {
-                    <span> · Last used {{ ago(d.last_success_at) }}</span>
+                    <span> · {{ 'Last used {ago}' | t: { ago: ago(d.last_success_at) } }}</span>
                   } @else {
-                    <span> · Not used yet</span>
+                    <span> · {{ 'Not used yet' | t }}</span>
                   }
                 </p>
                 @if (d.failure_count > 0) {
-                  <app-status-pill status="warning" label="Recent deliveries failed" />
+                  <app-status-pill status="warning" [label]="'Recent deliveries failed' | t" />
                 }
               </div>
               <button
@@ -119,12 +130,12 @@ export function isThisBrowser(
                 [disabled]="removing() === d.id || !canManage()"
                 (click)="remove(d)"
               >
-                Remove<span class="visually-hidden">: {{ name(d) }}</span>
+                {{ 'Remove' | t }}<span class="visually-hidden">: {{ name(d) }}</span>
               </button>
             </li>
           }
         </ul>
-        <div class="note-row"><app-permission-note permission="notifications.manage" /></div>
+        <div class="note-row"><app-permission-note permission="notifications.self" /></div>
       }
     </section>
   `,
@@ -191,7 +202,7 @@ export class PushDevices implements OnInit {
   private readonly swPush = inject(SwPush, { optional: true });
 
   protected readonly devices = resource({ loader: () => this.api.pushDevices() });
-  protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  protected readonly canManage = computed(() => this.session.can('notifications.self'));
   protected readonly removing = signal<string | null>(null);
   /** This browser's push endpoint, when it is subscribed. */
   private readonly endpoint = signal<string | null>(null);
@@ -207,7 +218,7 @@ export class PushDevices implements OnInit {
   }
 
   protected name(d: PushDeviceView): string {
-    return deviceName(d.user_agent) ?? `Device using ${d.endpoint_host}`;
+    return deviceName(d.user_agent) ?? t('Device using {host}', { host: d.endpoint_host });
   }
 
   protected isThis(d: PushDeviceView): boolean {
@@ -226,11 +237,15 @@ export class PushDevices implements OnInit {
     const name = this.name(d);
     const self = this.isThis(d);
     const ok = await this.confirm.confirm({
-      title: `Remove ${name}?`,
+      title: t('Remove {name}?', { name }),
       message: self
-        ? 'This browser stops getting push notifications. You can turn them on again on this page.'
-        : 'That device stops getting push notifications. Everything still shows here in the feed.',
-      confirmLabel: 'Remove device',
+        ? t(
+            'This browser stops getting push notifications. You can turn them on again on this page.',
+          )
+        : t(
+            'That device stops getting push notifications. Everything still shows here in the feed.',
+          ),
+      confirmLabel: t('Remove device'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -247,10 +262,10 @@ export class PushDevices implements OnInit {
       } else {
         await this.api.removePushDevice(d.id);
       }
-      this.toasts.success(`Removed ${name}.`);
+      this.toasts.success(t('Removed {name}.', { name }));
       this.devices.reload();
     } catch (err) {
-      this.toasts.error(err instanceof Error ? err.message : 'Could not remove the device.');
+      this.toasts.error(err instanceof Error ? err.message : t('Could not remove the device.'));
     } finally {
       this.removing.set(null);
     }

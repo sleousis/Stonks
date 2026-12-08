@@ -83,4 +83,6 @@ def test_a_multi_strategy_sweep_draws_no_heatmap():
             start=date(2025, 1, 1),
             end=date(2025, 6, 1),
             heatmap={"grid_size": 3},
+            hypothesis="Momentum persists in this basket",
+            premortem="Chop",
         )

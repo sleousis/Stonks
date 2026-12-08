@@ -33,6 +33,7 @@ from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.accounts.book import tighter_of
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
+from stonks.app.drain_gates import OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
@@ -40,6 +41,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import close_broker
+from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
 from stonks.production.fat_finger import LargeOrder
 from stonks.production.manual import (
@@ -215,6 +217,10 @@ class ManualOrderResult(BaseModel):
     protective_stop: str | None = Field(
         default=None, description="The client id of the stop order placed at the broker."
     )
+    estimated_costs: OrderCostEstimate | None = Field(
+        default=None,
+        description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
+    )
     large_order: LargeOrderView | None = Field(
         default=None, description="Set when the order needs its amount typed to place it."
     )
@@ -241,13 +247,18 @@ class ManualOrdersService:
         self._ctx = context
         self._brokers = brokers
         self._clock = clock or (lambda: datetime.now(UTC))
+        #: Closed while the app prepares to restart: no order is sent then,
+        #: and one being sent holds the restart until its answer is stored
+        #: (docs/design/auto-deploy.md section 12.5). The services share one.
+        self.order_gate = OrderGate()
 
     # ---- entry points --------------------------------------------------------------
 
     def place(
         self, who: Who, body: ManualOrderRequest, *, confirm_live: bool = False
     ) -> ManualOrderResult:
-        return self._place(who, body, preview=False, confirm_live=confirm_live)
+        with self.order_gate.send():
+            return self._place(who, body, preview=False, confirm_live=confirm_live)
 
     def plan(self, who: Who, body: TradePlanRequest) -> TradePlanView:
         """A whole-share size from the chosen risk and the stop. Reads the
@@ -302,6 +313,12 @@ class ManualOrdersService:
         return self._place(who, body, preview=True, confirm_live=True)
 
     def change(
+        self, who: Who, client_id: str, body: ManualOrderChange, *, confirm_live: bool = False
+    ) -> ManualOrderResult:
+        with self.order_gate.send():
+            return self._change(who, client_id, body, confirm_live=confirm_live)
+
+    def _change(
         self, who: Who, client_id: str, body: ManualOrderChange, *, confirm_live: bool = False
     ) -> ManualOrderResult:
         if body.quantity is None and body.limit_price is None:
@@ -545,6 +562,12 @@ class ManualOrdersService:
             target_price=result.target_price,
             reward_risk=result.reward_risk,
             protective_stop=result.protective_stop,
+            estimated_costs=OrderCostEstimator.from_settings(self._ctx.settings).estimate(
+                side=row.get("side") or order.side,
+                quantity=result.quantity,
+                price=(row["limit_price"] if row else order.limit_price) or result.reference_price,
+                ticker=row.get("ticker") or order.ticker,
+            ),
             large_order=_large_view(result.large_order, currency),
         )
 

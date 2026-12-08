@@ -14,10 +14,12 @@ import { UsersService } from '../../api/users.service';
 import type { HaltView, KillSwitchRequest } from '../../api/models';
 import type { Permission } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
-import { formatDateTime } from '../../core/format/format';
+import { formatDateTime, parseInstant } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
@@ -45,10 +47,10 @@ export function actorText(
 ): string {
   const raw = (actor ?? '').trim();
   const person = raw.startsWith('user:') || raw.startsWith('usr_');
-  if (!person) return 'Automatic';
+  if (!person) return t('Automatic');
   const id = raw.replace(/^user:/, '');
-  if (id === meId) return 'You';
-  return names.get(id) ?? 'Another person';
+  if (id === meId) return t('You');
+  return names.get(id) ?? t('Another person');
 }
 
 /** "You, 10 Oct 15:39": who started a halt and when. */
@@ -59,18 +61,25 @@ export function startedText(h: HaltView, meId: string | null, names?: ReadonlyMa
 /** "Automatic, 20 Sep 10:00" or "Expired, ...": who ended a halt and when. */
 export function endedText(h: HaltView, meId: string | null, names?: ReadonlyMap<string, string>) {
   const expired = !h.cleared_by || (h.cleared_by === 'system' && h.clear_reason === 'expired');
-  const who = expired ? 'Expired' : actorText(h.cleared_by, meId, names);
+  const who = expired ? t('Expired') : actorText(h.cleared_by, meId, names);
   return h.cleared_at ? `${who}, ${formatDateTime(h.cleared_at)}` : who;
+}
+
+/** How long a past halt held, in milliseconds; null while it holds. */
+export function haltMs(h: Pick<HaltView, 'tripped_at' | 'cleared_at'>): number | null {
+  const start = parseInstant(h.tripped_at);
+  const end = parseInstant(h.cleared_at);
+  return start && end ? Math.max(0, end.getTime() - start.getTime()) : null;
 }
 
 export type HaltSort = 'newest' | 'oldest' | 'kind' | 'scope' | 'stops';
 
 export const HALT_SORTS: readonly { value: HaltSort; label: string }[] = [
-  { value: 'newest', label: 'Newest first' },
-  { value: 'oldest', label: 'Oldest first' },
-  { value: 'kind', label: 'Kind' },
-  { value: 'scope', label: 'Scope' },
-  { value: 'stops', label: 'What it stops' },
+  { value: 'newest', label: msg('Newest first') },
+  { value: 'oldest', label: msg('Oldest first') },
+  { value: 'kind', label: msg('Kind') },
+  { value: 'scope', label: msg('Scope') },
+  { value: 'stops', label: msg('What it stops') },
 ];
 
 /** Orders halts the way the old sortable table could (old halts table, initialSort tripped_at desc). */
@@ -115,6 +124,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
     ResumeSheet,
     StrategyStopsPanel,
     ControlsReviewCard,
+    TranslatePipe,
   ],
   templateUrl: './halts.page.html',
   styleUrl: './halts.page.scss',
@@ -135,7 +145,7 @@ export class HaltsPage {
    */
   readonly scope = input<string | undefined>();
   private readonly allScopes = computed(() => this.scope() === 'all');
-  protected readonly title = computed(() => (this.allScopes() ? 'Halts' : 'Stop and resume'));
+  protected readonly title = computed(() => (this.allScopes() ? t('Halts') : t('Stop and resume')));
 
   /** Turning the kill switch on (one portfolio). */
   protected readonly canKill = computed(() => this.session.can('killswitch.user'));
@@ -209,7 +219,7 @@ export class HaltsPage {
 
   /** Where the Stop trading sheet starts: the portfolio on screen. */
   protected readonly onScreen = computed(
-    () => this.portfolios.current()?.name ?? 'all your portfolios',
+    () => this.portfolios.current()?.name ?? t('all your portfolios'),
   );
 
   protected readonly kindLabel = HALT_KIND_LABEL;
@@ -226,35 +236,70 @@ export class HaltsPage {
   protected readonly standfirst = computed(() => {
     if (!this.halts.hasValue()) {
       return this.allScopes()
-        ? 'Every halt on the server, for every person and portfolio.'
-        : 'Halts stop new orders before they reach the broker. Stop trading is the one you turn on yourself.';
+        ? t('Every halt on the server, for every person and portfolio.')
+        : t(
+            'Halts stop new orders before they reach the broker. Stop trading is the one you turn on yourself.',
+          );
     }
     const n = this.active().length;
     const past = this.past().length;
     const history =
-      past === 0 ? 'no past halts' : past === 1 ? '1 past halt' : `${past} past halts`;
-    if (this.killOn())
-      return `Trading is stopped. ${n === 1 ? '1 halt' : n + ' halts'} active, ${history}.`;
-    if (n)
-      return `${n === 1 ? '1 halt holds' : n + ' halts hold'} some orders back. ${history[0].toUpperCase()}${history.slice(1)}.`;
-    return `Trading is not halted. ${history[0].toUpperCase()}${history.slice(1)}.`;
+      past === 0
+        ? t('no past halts')
+        : past === 1
+          ? t('1 past halt')
+          : t('{n} past halts', { n: past });
+    const History = history[0].toUpperCase() + history.slice(1);
+    if (this.killOn()) {
+      return n === 1
+        ? t('Trading is stopped. 1 halt active, {history}.', { history })
+        : t('Trading is stopped. {n} halts active, {history}.', { n, history });
+    }
+    if (n) {
+      const held =
+        n === 1
+          ? t('1 halt holds some orders back.')
+          : t('{n} halts hold some orders back.', { n });
+      return `${held} ${History}.`;
+    }
+    return `${t('Trading is not halted.')} ${History}.`;
   });
 
+  /** Kind, when and how long lead; who and why sit in the row's detail. */
   protected readonly pastColumns: TableColumn<HaltView>[] = [
-    { key: 'kind', label: 'Kind', value: (h) => HALT_KIND_LABEL[h.kind], mobile: 'title' },
-    { key: 'scope', label: 'Scope', value: this.scopeText },
-    { key: 'reason', label: 'Reason' },
     {
-      key: 'tripped_at',
-      label: 'Started',
-      display: (h) => startedText(h, this.meId(), this.names()),
+      key: 'kind',
+      label: msg('Kind'),
+      value: (h) => t(HALT_KIND_LABEL[h.kind]),
+      mobile: 'title',
+      facet: true,
+    },
+    { key: 'tripped_at', label: msg('Started'), format: 'datetime', mobile: 'inline' },
+    {
+      key: 'lasted',
+      label: msg('Lasted'),
+      format: 'duration',
+      value: (h) => haltMs(h),
+      duration: (h) => haltMs(h),
+      mobile: 'figure',
+    },
+    { key: 'scope', label: msg('Scope'), value: this.scopeText, facet: true },
+    { key: 'reason', label: msg('Reason'), priority: 3, group: msg('Why') },
+    { key: 'clear_reason', label: msg('Why it ended'), priority: 3, group: msg('Why') },
+    {
+      key: 'started_by',
+      label: msg('Started by'),
+      value: (h) => startedText(h, this.meId(), this.names()),
+      priority: 3,
+      group: msg('Who'),
     },
     {
-      key: 'cleared_at',
-      label: 'Ended',
-      display: (h) => endedText(h, this.meId(), this.names()),
+      key: 'ended_by',
+      label: msg('Ended'),
+      value: (h) => endedText(h, this.meId(), this.names()),
+      priority: 3,
+      group: msg('Who'),
     },
-    { key: 'clear_reason', label: 'Why it ended', mobile: 'hide' },
   ];
 
   constructor() {
@@ -294,10 +339,10 @@ export class HaltsPage {
     const opened = sheet.open({
       live,
       lines: [
-        { label: 'Scope', value: this.scopeText(h) },
-        { label: 'Starts again', value: HALT_STOPS_LABEL[h.halt] },
-        { label: 'Stopped since', value: formatDateTime(h.tripped_at) },
-        { label: 'Why it stopped', value: h.reason || 'None given' },
+        { label: msg('Scope'), value: this.scopeText(h) },
+        { label: msg('Starts again'), value: t(HALT_STOPS_LABEL[h.halt]) },
+        { label: msg('Stopped since'), value: formatDateTime(h.tripped_at) },
+        { label: msg('Why it stopped'), value: h.reason || t('None given') },
       ],
     });
     // Roadmap 23.15: the resume checks show above the typed words. Only the
@@ -314,7 +359,7 @@ export class HaltsPage {
     try {
       // Real money: the code comes first. Paper resumes with the reason only.
       if (!(await this.resumer.resume([h], answer))) return;
-      this.toasts.success('Resumed trading.');
+      this.toasts.success(t('Resumed trading.'));
       await this.reload();
     } catch {
       // The error interceptor already showed the API's message.
@@ -329,17 +374,17 @@ export class HaltsPage {
       action: 'clear',
       live: h.real_money || this.liveFor(h.scope, h.portfolio_id),
       lines: [
-        { label: 'Scope', value: this.scopeText(h) },
-        { label: 'Halt', value: HALT_KIND_LABEL[h.kind] },
-        { label: 'Stopped since', value: formatDateTime(h.tripped_at) },
-        { label: 'Why it stopped', value: h.reason || 'None given' },
+        { label: msg('Scope'), value: this.scopeText(h) },
+        { label: msg('Halt'), value: t(HALT_KIND_LABEL[h.kind]) },
+        { label: msg('Stopped since'), value: formatDateTime(h.tripped_at) },
+        { label: msg('Why it stopped'), value: h.reason || t('None given') },
       ],
     });
     if (!body) return;
     this.busyId.set(h.id);
     try {
       await this.api.clear(h.id, { reason: body.reason ?? '' });
-      this.toasts.success('Cleared the halt.');
+      this.toasts.success(t('Cleared the halt.'));
       await this.reload();
     } catch {
       // The error interceptor already showed the API's message.

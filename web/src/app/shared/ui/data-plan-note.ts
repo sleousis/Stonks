@@ -12,6 +12,8 @@ import { RouterLink } from '@angular/router';
 import { MarketService } from '../../api/market.service';
 import type { DataCoverage } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** The kinds of data that come with a paid plan (`GET /api/market/data-coverage`). */
 export type PaidDataKind = keyof DataCoverage;
@@ -27,24 +29,28 @@ interface PlanCopy {
 
 export const PLAN_COPY: Readonly<Record<PaidDataKind, PlanCopy>> = {
   calendars: {
-    what: 'Earnings, dividend and economic calendars come with a paid data plan, and none are stored yet.',
-    admin: 'Use a data plan that includes calendars, then run the calendar update.',
-    link: { path: '/ops/schedule', label: 'Open the schedule' },
+    what: msg(
+      'Earnings, dividend and economic calendars come with a paid data plan, and none are stored yet.',
+    ),
+    admin: msg('Use a data plan that includes calendars, then run the calendar update.'),
+    link: { path: '/ops/schedule', label: msg('Open the schedule') },
   },
   news: {
-    what: 'News and its mood scores come with a paid data plan, and none are stored yet.',
-    admin: 'Use a data plan that includes news, then update the data.',
-    link: { path: '/data', label: 'Open Data' },
+    what: msg('News and its mood scores come with a paid data plan, and none are stored yet.'),
+    admin: msg('Use a data plan that includes news, then update the data.'),
+    link: { path: '/data', label: msg('Open Data') },
   },
   fundamentals: {
-    what: 'Company numbers such as earnings, sales and debt come with a paid data plan, and none are stored yet. Filters and factors on them match nothing until then.',
-    admin: 'Use a data plan that includes fundamentals, then update the data.',
-    link: { path: '/data', label: 'Open Data' },
+    what: msg(
+      'Company numbers such as earnings, sales and debt come with a paid data plan, and none are stored yet. Filters and factors on them match nothing until then.',
+    ),
+    admin: msg('Use a data plan that includes fundamentals, then update the data.'),
+    link: { path: '/data', label: msg('Open Data') },
   },
   options: {
-    what: 'Option chains need an options data plan, and none are stored yet.',
-    admin: 'Load option chains from a plan that includes them.',
-    link: { path: '/data', label: 'Open Data' },
+    what: msg('Option chains need an options data plan, and none are stored yet.'),
+    admin: msg('Load option chains from a plan that includes them.'),
+    link: { path: '/data', label: msg('Open Data') },
   },
 };
 
@@ -74,7 +80,7 @@ export class DataCoverageService {
 @Component({
   selector: 'app-data-plan-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   template: `
     @if (missing()) {
       @let c = copy();
@@ -82,17 +88,17 @@ export class DataCoverageService {
         class="plan-note callout"
         data-tone="warn"
         role="note"
-        [attr.aria-label]="'Needs a data plan'"
+        [attr.aria-label]="'Needs a data plan' | t"
       >
-        <p class="title callout-title">Needs a data plan</p>
-        <p>{{ c.what }}</p>
+        <p class="title callout-title">{{ 'Needs a data plan' | t }}</p>
+        <p>{{ c.what | t }}</p>
         @if (isAdmin()) {
           <p>
-            {{ c.admin }}
-            <a class="link" [routerLink]="c.link.path">{{ c.link.label }}</a>
+            {{ c.admin | t }}
+            <a class="link" [routerLink]="c.link.path">{{ c.link.label | t }}</a>
           </p>
         } @else {
-          <p>Your admin can add a plan that includes it.</p>
+          <p>{{ 'Your admin can add a plan that includes it.' | t }}</p>
         }
       </div>
     }

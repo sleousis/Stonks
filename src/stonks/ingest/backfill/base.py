@@ -51,6 +51,12 @@ class BackfillContext:
     #: ``ibkr_borrow``, ``defillama``). It raises ``DataSourceError`` when a
     #: source is not set up (EDGAR without a user agent).
     sources: Callable[[str], DataSource] | None = None
+    #: The run's stop request (the runner sets it). A long ``write`` asks it
+    #: between chunks and returns a step (``finished=False`` and a cursor).
+    should_stop: Callable[[], bool] = field(default=lambda: False, repr=False)
+    #: Says what the run is doing now (the runner sets it). A long ``write``
+    #: calls it between chunks, so the host sees the run is alive.
+    heartbeat: Callable[[str], None] = field(default=lambda detail: None, repr=False)
     _built: dict[str, DataSource] = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 

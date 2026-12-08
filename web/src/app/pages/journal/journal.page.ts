@@ -20,17 +20,19 @@ import { JournalCalendar } from './journal-calendar';
 import { JournalPlaybooks } from './journal-playbooks';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export type JournalView = 'trades' | 'calendar' | 'results' | 'playbooks' | 'costs';
 
 const VIEWS: readonly { value: JournalView; label: string }[] = [
-  { value: 'trades', label: 'Trades' },
+  { value: 'trades', label: msg('Trades') },
   // Not "Calendar": the market calendar is a page of its own (F29).
-  { value: 'calendar', label: 'P&L calendar' },
-  { value: 'results', label: 'Results' },
-  { value: 'playbooks', label: 'Playbooks' },
+  { value: 'calendar', label: msg('P&L calendar') },
+  { value: 'results', label: msg('Results') },
+  { value: 'playbooks', label: msg('Playbooks') },
   // What trading cost, folded in from the old Trade costs page (F16).
-  { value: 'costs', label: 'Costs' },
+  { value: 'costs', label: msg('Costs') },
 ];
 
 /** The views as the page's tab row. */
@@ -39,10 +41,10 @@ const VIEW_TABS: readonly PageTab[] = VIEWS.map((v) => ({ id: v.value, label: v.
 const STANDFIRST: Record<JournalView, string> = {
   trades:
     'Every trade from entry to exit, how far it went for and against you, and what you learned.',
-  calendar: 'What each day made or lost, from the trades that closed on it.',
-  results: 'Your results split by plan, tag and mistake.',
-  playbooks: 'The setups you trade, and how each one does.',
-  costs: 'What your orders cost against the price when they were decided.',
+  calendar: msg('What each day made or lost, from the trades that closed on it.'),
+  results: msg('Your results split by plan, tag and mistake.'),
+  playbooks: msg('The setups you trade, and how each one does.'),
+  costs: msg('What your orders cost against the price when they were decided.'),
 };
 
 /**
@@ -55,6 +57,7 @@ const STANDFIRST: Record<JournalView, string> = {
   selector: 'app-journal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     PageHeader,
     PageTabs,
     NoBook,
@@ -74,9 +77,9 @@ const STANDFIRST: Record<JournalView, string> = {
     }
   `,
   template: `
-    <app-page-header title="Journal" [description]="standfirst()">
+    <app-page-header [title]="'Journal' | t" [description]="standfirst()">
       @if (book() === 'ready' && shown() === 'costs') {
-        <app-export-button actions kind="journal" label="Costs CSV" [ghost]="true" />
+        <app-export-button actions kind="journal" [label]="'Costs CSV' | t" [ghost]="true" />
       }
     </app-page-header>
     @switch (book()) {
@@ -84,8 +87,8 @@ const STANDFIRST: Record<JournalView, string> = {
         <app-page-tabs
           #viewBar
           idPrefix="journal"
-          label="Journal view"
-          [tabs]="viewTabs"
+          [label]="'Journal view' | t"
+          [tabs]="viewTabs()"
           [selected]="shown()"
           (selectedChange)="pickView($event)"
         />
@@ -120,10 +123,12 @@ const STANDFIRST: Record<JournalView, string> = {
         </div>
       }
       @case ('none') {
-        <app-no-book message="Your journal fills in once you have a portfolio and it has traded." />
+        <app-no-book
+          [message]="'Your journal fills in once you have a portfolio and it has traded.' | t"
+        />
       }
       @default {
-        <app-loading-state label="Loading your portfolios" [rows]="4" />
+        <app-loading-state [label]="'Loading your portfolios' | t" [rows]="4" />
       }
     }
   `,
@@ -131,7 +136,9 @@ const STANDFIRST: Record<JournalView, string> = {
 export class JournalPage {
   private readonly portfolioCtx = inject(PortfolioContextService);
   protected readonly book = computed(() => bookState(this.portfolioCtx));
-  protected readonly viewTabs = VIEW_TABS;
+  protected readonly viewTabs = computed(() =>
+    VIEW_TABS.map((tab) => ({ ...tab, label: t(tab.label) })),
+  );
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   /** `?tab=` so a view, such as Costs, can be linked to (/trades lands on `tab=costs`). */
@@ -141,7 +148,7 @@ export class JournalPage {
   protected readonly shown = linkedSignal<JournalView>(() =>
     journalView(this.tab() ?? this.view()),
   );
-  protected readonly standfirst = computed(() => STANDFIRST[this.shown()]);
+  protected readonly standfirst = computed(() => t(STANDFIRST[this.shown()]));
 
   protected pickView(id: string | null): void {
     this.setView(journalView(id));

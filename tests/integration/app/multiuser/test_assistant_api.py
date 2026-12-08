@@ -44,6 +44,8 @@ def model(app) -> FakeChatModel:
     services.context.settings.assistant.base_url = BASE_URL
     fake = FakeChatModel()
     services.assistant.model_factory = lambda cfg: fake
+    services.assistant.stop()  # no model server: no model slot either
+    services.assistant.slot = None
     return fake
 
 
@@ -55,7 +57,9 @@ def _conversation(client, headers) -> str:
 
 def _say(client, headers, cid: str, text: str) -> list[dict[str, Any]]:
     resp = client.post(
-        f"/api/assistant/conversations/{cid}/messages", json={"content": text}, headers=headers
+        f"/api/assistant/conversations/{cid}/legacy-messages",
+        json={"content": text},
+        headers=headers,
     )
     assert resp.status_code == 200, resp.text
     assert resp.headers["content-type"].startswith("text/event-stream")
@@ -65,10 +69,10 @@ def _say(client, headers, cid: str, text: str) -> list[dict[str, Any]]:
 def test_off_without_a_model_endpoint(client, people):
     alice = people["alice"]["headers"]
     status = client.get("/api/assistant/status", headers=alice).json()
-    assert status["enabled"] is False and status["model"] is None
+    assert status["configured"] is False and status["model"] is None
     cid = _conversation(client, alice)
     resp = client.post(
-        f"/api/assistant/conversations/{cid}/messages", json={"content": "hi"}, headers=alice
+        f"/api/assistant/conversations/{cid}/legacy-messages", json={"content": "hi"}, headers=alice
     )
     assert resp.status_code == 503
     assert resp.json()["code"] == "not_configured"
@@ -125,7 +129,8 @@ def test_write_tool_waits_for_the_person_and_a_viewer_is_refused(client, people,
     )
     assert resp.status_code == 200, resp.text
     events = _events(resp.text)
-    result = events[0]["data"]
+    assert events[0]["kind"] == "model"  # every turn names its model first
+    result = next(e for e in events if e["kind"] == "tool_result")["data"]
     assert result["ok"] is False and result["error"] == FORBIDDEN_MESSAGE
     again = client.post(
         f"/api/assistant/conversations/{cid}/actions/{confirm['action_id']}",
@@ -150,7 +155,7 @@ def test_trader_approves_the_kill_switch(client, people, model):
         json={"approve": True},
         headers=alice,
     )
-    result = _events(resp.text)[0]["data"]
+    result = next(e for e in _events(resp.text) if e["kind"] == "tool_result")["data"]
     assert result["ok"] is True and result["result"]["applied"] is True
     halts = client.get("/api/halts", headers=alice).json()["items"]
     assert [h["kind"] for h in halts] == ["kill"]
@@ -188,7 +193,9 @@ def test_conversations_are_private(client, people, model):
     cid = _conversation(client, alice)
     assert client.get(f"/api/assistant/conversations/{cid}", headers=bob).status_code == 404
     resp = client.post(
-        f"/api/assistant/conversations/{cid}/messages", json={"content": "x"}, headers=bob
+        f"/api/assistant/conversations/{cid}/messages",
+        json={"clientMessageId": "c-00000001", "text": "x"},
+        headers=bob,
     )
     assert resp.status_code == 404
     assert client.delete(f"/api/assistant/conversations/{cid}", headers=bob).status_code == 404
@@ -196,7 +203,10 @@ def test_conversations_are_private(client, people, model):
     listed = client.get("/api/assistant/conversations", headers=alice).json()
     assert [c["id"] for c in listed["items"]] == [cid]
     assert client.delete(f"/api/assistant/conversations/{cid}", headers=alice).status_code == 204
-    assert client.get(f"/api/assistant/conversations/{cid}", headers=alice).status_code == 404
+    # a deleted chat sits in the trash: readable by its owner only, restorable
+    trashed = client.get(f"/api/assistant/conversations/{cid}", headers=alice).json()
+    assert trashed["deleted"] is True
+    assert client.get("/api/assistant/conversations", headers=alice).json()["total"] == 0
 
 
 def test_unknown_action_is_404(client, people, model):

@@ -11,6 +11,7 @@ import {
 } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
+import { activeFormat, browserFormat } from '../../core/format/format';
 import { SessionService, type SessionStatus } from '../../core/auth/session.service';
 import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
@@ -23,6 +24,24 @@ const SIGNUP_OPEN = {
   captcha: { provider: 'none', site_key: null },
   versions: { terms: 1, privacy: 1, risk: 1 },
   password: { min: 12, max: 256 },
+};
+
+/** Mon 7 Dec 2026: the NYSE trades 14:30 to 21:00 UTC, 15:30 to 22:00 in Berlin. */
+const MARKET = {
+  calendar: 'XNYS',
+  is_open: true,
+  today: {
+    date: '2026-12-07',
+    pre_open: '2026-12-07T14:00:00Z',
+    open: '2026-12-07T14:30:00Z',
+    close: '2026-12-07T21:00:00Z',
+  },
+  next: {
+    date: '2026-12-08',
+    pre_open: '2026-12-08T14:00:00Z',
+    open: '2026-12-08T14:30:00Z',
+    close: '2026-12-08T21:00:00Z',
+  },
 };
 
 describe('LandingPage', () => {
@@ -41,6 +60,7 @@ describe('LandingPage', () => {
 
   afterEach(() => {
     for (const req of controller.match('/api/auth/signup')) req.flush(SIGNUP_OPEN);
+    for (const req of controller.match('/api/schedule/market')) req.flush(MARKET);
     controller.verify();
   });
 
@@ -163,7 +183,66 @@ describe('LandingPage', () => {
     expect(flow.getAttribute('aria-hidden')).toBe('true');
     // The test DOM has no motion support: the page stays as built, settled.
     expect(el.querySelector('canvas')).toBeNull();
-    expect(el.querySelector('.strip .at-now')?.textContent).toMatch(/Now \d\d:\d\d/);
+    // The line is named as a replay, with the sample's own time beside it.
+    expect(el.querySelector('.replay-cap')?.textContent).toMatch(
+      /Replay of a sample day\s+\d\d:\d\d/,
+    );
+  });
+
+  describe('the session strip, on the real clock', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      activeFormat.set(browserFormat());
+    });
+
+    it('shows the real US session and the time now, from the exchange calendar', async () => {
+      vi.setSystemTime(new Date('2026-12-07T17:42:30Z'));
+      const el = render();
+      (await nextRequest(controller, '/api/schedule/market')).flush(MARKET);
+      await settle();
+      const strip = el.querySelector('.strip')!;
+      expect(strip.querySelector('.at-now')?.textContent).toMatch(/Now\s+18:42/);
+      expect(strip.querySelector('.label.at-open')?.textContent).toMatch(/Open\s+15:30/);
+      expect(strip.querySelector('.label.at-close')?.textContent).toMatch(/Close\s+22:00/);
+      expect(strip.querySelector('.market')?.textContent?.trim()).toBe('US market open');
+      expect(strip.querySelector('.market-next')?.textContent?.trim()).toBe('Closes 22:00');
+      expect(strip.querySelector('.rail')?.getAttribute('aria-label')).toBe(
+        'US market open. Closes 22:00. Now 18:42, your time (Europe/Berlin). Today: open 15:30, close 22:00.',
+      );
+      // No made-up time or sample halt sits on the real rail any more.
+      expect(strip.textContent).not.toContain('Sample');
+      expect(strip.querySelector('.halt-tick')).toBeNull();
+    });
+
+    it('says plainly when the market is closed and when it opens', async () => {
+      vi.setSystemTime(new Date('2026-12-05T10:00:00Z')); // Saturday
+      const el = render();
+      (await nextRequest(controller, '/api/schedule/market')).flush({
+        ...MARKET,
+        is_open: false,
+        today: null,
+        next: MARKET.today,
+      });
+      await settle();
+      expect(el.querySelector('.strip .market')?.textContent?.trim()).toBe('US market closed');
+      expect(el.querySelector('.strip .market-next')?.textContent?.trim()).toBe('Opens Mon 15:30');
+    });
+
+    it('keeps the regular hours when the calendar cannot be read', async () => {
+      vi.setSystemTime(new Date('2026-12-07T17:42:00Z'));
+      const el = render();
+      (await nextRequest(controller, '/api/schedule/market')).flush(
+        problem(503, 'market calendar unavailable'),
+        { status: 503, statusText: 'Service Unavailable' },
+      );
+      await settle();
+      expect(el.querySelector('.strip .market')?.textContent?.trim()).toBe('US market open');
+      expect(el.querySelector('.strip .market-next')?.textContent?.trim()).toBe('Closes 22:00');
+    });
   });
 
   it('offers to replay the day', () => {

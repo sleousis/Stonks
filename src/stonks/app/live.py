@@ -12,7 +12,7 @@
   acknowledged, and the broker itself reporting a margin account.
 - **Margin** (19.13): buying power and margin use, read from the broker
   now, with the latest margin check and the pattern day trader state.
-- **Stage** (19.9): ``sim_paper``, ``broker_paper``, ``live_small``,
+- **Stage** (19.9): ``sim_paper``, ``gateway_readonly``, ``broker_paper``, ``live_small``,
   ``live_scale``. A promotion goes one stage up with a passing gate report
   computed now, a typed confirmation and ``live.manage`` (a fresh second
   factor). A demotion goes down with a reason and ``portfolio.trade``.

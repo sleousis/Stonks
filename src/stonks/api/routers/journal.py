@@ -33,7 +33,9 @@ from stonks.app.journal import (
     PlaybookView,
     PnlCalendarView,
     ReviewImageView,
+    SortDirection,
     TradeFilter,
+    TradeSort,
     TradeStatus,
 )
 from stonks.app.pagination import Page, page_of
@@ -75,10 +77,16 @@ def list_journal_trades(
         Literal["paper", "live"] | None,
         Query(description="paper or live: trades entered in that return series"),
     ] = None,
+    sort: Annotated[
+        TradeSort | None,
+        Query(description="pnl, held, entered or r; default: open first, then newest exit"),
+    ] = None,
+    direction: Annotated[SortDirection, Query(alias="dir", description="asc or desc")] = "desc",
 ) -> Page[JournalTradeView]:
     """Your round trips built from fills, open first then newest exit
-    first: P&L, holding time, excursions, R multiple and exit efficiency,
-    with your tags, mistakes and playbook."""
+    first (or by ``sort``, across every page): P&L, holding time,
+    excursions, R multiple and exit efficiency, with your tags, mistakes
+    and playbook."""
     filters = TradeFilter(
         status=status,
         sleeve=sleeve,
@@ -92,7 +100,14 @@ def list_journal_trades(
         plan=plan,
         series=series,
     )
-    return journal.trades(portfolio_id, filters, limit=page.limit, offset=page.offset)
+    return journal.trades(
+        portfolio_id,
+        filters,
+        limit=page.limit,
+        offset=page.offset,
+        sort=sort,
+        direction=direction,
+    )
 
 
 @router.get(

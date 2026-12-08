@@ -24,9 +24,12 @@ from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import finite
+from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.options import is_option_id
+from stonks.insights.flows import flows_or_missing, lake_fx_loader
+from stonks.insights.returns import twr
 from stonks.production.ledger import ledger_filter
 from stonks.production.live.stages import (
     DEFAULT_STAGE,
@@ -35,7 +38,7 @@ from stonks.production.live.stages import (
     stages_enabled,
     trades_real_money,
 )
-from stonks.production.pnl import day_change
+from stonks.production.pnl import day_change, load_pnl
 from stonks.store.bars import prices_relation
 
 #: Reporting currency when the held instruments don't agree on one (or the
@@ -315,12 +318,38 @@ class PortfolioSummaryView(BaseModel):
     initial_cash: float | None
     broker_connection_id: str | None
     trading: Trading
-    #: Where the portfolio stands on the way to real money (``sim_paper``,
+    #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
     #: ``broker_paper``, ``live_small``, ``live_scale``).
     live_stage: LiveStage = "sim_paper"
     created_at: datetime
     #: The portfolio reads use when no ``portfolio_id`` is sent.
     is_default: bool = False
+    value: float | None = Field(
+        default=None,
+        description="The book's value at its latest snapshot, in base_currency; null before "
+        "the first snapshot.",
+    )
+    cash: float | None = Field(
+        default=None, description="Cash at the latest snapshot; null before the first snapshot."
+    )
+    holdings: int | None = Field(
+        default=None,
+        description="Open positions at the latest snapshot; null before the first snapshot.",
+    )
+    day_change_pct: float | None = Field(
+        default=None,
+        description="Change on the latest trading day (0.01 = +1%), the same figure as the "
+        "Portfolio page's day change; null with one day of history.",
+    )
+    total_return: float | None = Field(
+        default=None,
+        description="Time-weighted return since the first snapshot (0.05 = +5%), deposits and "
+        "withdrawals taken out; null with one day of history or a flow with no FX rate.",
+    )
+    following: list[str] = Field(
+        default_factory=list,
+        description="Names of the strategies the book follows (enabled follows that trade it).",
+    )
 
 
 class PortfolioService:
@@ -358,6 +387,8 @@ class PortfolioService:
         with self._ctx.state() as state:
             books = PortfolioRepository(state).list(principal.scope)
             stages = _stages(state, books)
+            figures = {p.id: self._figures(state, p.id) for p in books}
+            following = _following(state, [p.id for p in books])
         modes = {m.portfolio_id: m for m in self._modes(books, stages)}
         open_books = sorted(
             (p for p in books if p.status != "archived"),
@@ -377,9 +408,38 @@ class PortfolioService:
                 live_stage=modes[p.id].live_stage,
                 created_at=datetime.fromisoformat(p.created_at),
                 is_default=p.id == default_id,
+                following=following.get(p.id, []),
+                **figures[p.id],
             )
             for p in books
         ]
+
+    def _figures(self, state: Any, portfolio_id: str) -> dict[str, Any]:
+        """The headline figures of one book from its snapshots (none before
+        the first): no lake reads, so the list stays cheap."""
+        where, params = ledger_filter(state, "portfolio_snapshots", portfolio_id)
+        rows = state.sql(
+            f"SELECT cash, positions_json, total_value FROM portfolio_snapshots WHERE {where}"
+            " ORDER BY id DESC LIMIT 1",
+            params,
+        )
+        if not rows:
+            return {}
+        latest = rows[0]
+        held = json.loads(latest["positions_json"] or "{}")
+        daily = load_pnl(state, portfolio_id=portfolio_id)
+        headline = DayChangeView.of(daily)
+        flows, missing = flows_or_missing(
+            state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
+        )
+        points = [(r.day, r.total_value) for r in daily]
+        return {
+            "value": float(latest["total_value"]),
+            "cash": float(latest["cash"]),
+            "holdings": sum(1 for q in held.values() if abs(float(q)) > 1e-12),
+            "day_change_pct": headline.change_pct if headline else None,
+            "total_return": None if missing else finite(twr(points, flows or [])),
+        }
 
     def create(self, principal: Principal, body: PortfolioCreate) -> PortfolioSummaryView:
         """Open a new paper portfolio owned by the caller. Any role may:
@@ -852,6 +912,23 @@ def _position(
         unrealized_pnl=pnl,
         unrealized_pnl_pct=pnl_pct,
     )
+
+
+def _following(state: Any, portfolio_ids: list[str]) -> dict[str, list[str]]:
+    """Names of the strategies each book follows (enabled, trading follows)."""
+    if not portfolio_ids:
+        return {}
+    marks = ",".join("?" * len(portfolio_ids))
+    rows = state.sql(
+        "SELECT portfolio_id, strategy_id FROM subscriptions"
+        f" WHERE enabled = 1 AND mode != 'notify' AND portfolio_id IN ({marks})",
+        portfolio_ids,
+    )
+    names = strategy_names(state, (str(r["strategy_id"]) for r in rows))
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        out.setdefault(str(r["portfolio_id"]), []).append(names[str(r["strategy_id"])])
+    return {pid: sorted(set(found)) for pid, found in out.items()}
 
 
 def _single(values: set[str | None]) -> str | None:

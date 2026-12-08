@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tools import ci_shards
 
@@ -64,6 +65,66 @@ def test_rejects_a_shard_outside_the_range(tmp_path, index, total):
     root = _tree(tmp_path, {"tests/test_a.py": 1})
     with pytest.raises(ValueError):
         ci_shards.shard(root / "tests", root, index, total)
+
+
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+#: (workflow file, sharded job, shard count variable, the job that reads it)
+SHARDED_JOBS = [
+    ("ci.yml", "test-shard", "CI_SHARDS"),
+    ("python-3-12.yml", "test-python-3-12", "CI_SHARDS"),
+    ("e2e.yml", "e2e-shard", "E2E_SHARDS"),
+]
+
+
+def _shard_count(workflow: str, job: str, var: str) -> tuple[int, list[int] | str]:
+    data = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))
+    spec = data["jobs"][job]
+    env = {**data.get("env", {}), **spec.get("env", {})}
+    return int(env[var]), spec["strategy"]["matrix"]["shard"]
+
+
+@pytest.mark.parametrize(("workflow", "job", "var"), SHARDED_JOBS)
+def test_each_workflow_matrix_matches_its_shard_count(workflow, job, var):
+    """A matrix shorter than the count would silently skip test modules."""
+    count, matrix = _shard_count(workflow, job, var)
+    if workflow != "ci.yml":
+        assert matrix == list(range(1, count + 1))
+        return
+    # In CI the changes job picks the shards: every one of CI_SHARDS for the
+    # whole suite, fewer for a pull request's selection.
+    assert matrix == "${{ fromJSON(needs.changes.outputs.shards) }}"
+    jobs = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"]
+    script = "\n".join(step.get("run", "") for step in jobs["changes"]["steps"])
+    assert '--max-shards "$CI_SHARDS"' in script
+    assert 'seq -s, 1 "$CI_SHARDS"' in script
+
+
+def test_python_3_12_uses_the_ci_split():
+    assert (
+        _shard_count("python-3-12.yml", "test-python-3-12", "CI_SHARDS")[0]
+        == (_shard_count("ci.yml", "test-shard", "CI_SHARDS")[0])
+    )
+
+
+@pytest.mark.parametrize(
+    ("folder", "workflow", "job", "var"),
+    [
+        ("tests", "ci.yml", "test-shard", "CI_SHARDS"),
+        ("tests/e2e", "e2e.yml", "e2e-shard", "E2E_SHARDS"),
+    ],
+)
+def test_the_committed_durations_balance_the_ci_shards(folder, workflow, job, var):
+    """The slowest shard sets the wall time; it stays within 10% of the mean."""
+    count, _ = _shard_count(workflow, job, var)
+    tests = ROOT / folder
+    durations = ci_shards.load_durations(ROOT)
+    cost = ci_shards.weights(ci_shards.find_test_files(tests, ROOT), ROOT, durations, tests=tests)
+    loads = [
+        sum(cost[f] for f in ci_shards.shard(tests, ROOT, k, count, durations))
+        for k in range(1, count + 1)
+    ]
+    assert max(loads) <= 1.1 * (sum(loads) / count)
 
 
 def test_the_repo_suite_splits_into_the_ci_shards():
@@ -190,3 +251,24 @@ def test_the_committed_durations_file_is_valid():
     assert all(k.startswith("tests/") and k.endswith(".py") for k in data)
     assert all(isinstance(v, float | int) and v >= 0 for v in data.values())
     assert list(data) == sorted(data)
+
+
+# ---- A pull request's selection (tools/affected_tests.py) -------------------
+
+
+def test_only_splits_the_selected_modules(tmp_path):
+    files = {f"tests/test_{i}.py": 10 * (i + 1) for i in range(6)}
+    root = _tree(tmp_path, files)
+    only = {"tests/test_1.py", "tests/test_4.py", "tests/test_5.py"}
+    shards = [ci_shards.shard(root / "tests", root, k, 2, {}, only=only) for k in (1, 2)]
+    flat = [f for s in shards for f in s]
+    assert sorted(flat) == sorted(only)
+    assert ["tests/test_5.py"] in shards
+
+
+def test_main_reads_the_selection_from_a_file(tmp_path, capsys, monkeypatch):
+    root = _tree(tmp_path, {"tests/test_a.py": 5, "tests/test_b.py": 3, "tests/test_c.py": 4})
+    (root / "selected.json").write_text('["tests/test_b.py", "tests/test_c.py"]')
+    monkeypatch.chdir(root)
+    assert ci_shards.main(["1", "1", "--only", "selected.json"]) == 0
+    assert capsys.readouterr().out.split() == ["tests/test_b.py", "tests/test_c.py"]

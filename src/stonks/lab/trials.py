@@ -63,6 +63,9 @@ class TrialRecord:
     n_bars: int | None = None
     status: TrialStatus = "ok"
     seed: int | None = None
+    #: Round trips the trial's backtest made; ``None`` when not counted
+    #: (runs recorded before the count existed). Not part of equality.
+    n_trades: int | None = None
 
     def __post_init__(self) -> None:
         if not _finite(self.score) and self.status == "ok":
@@ -223,8 +226,8 @@ class TrialLedger:
         self.state.con.executemany(
             """
             INSERT INTO lab_trials
-                (run_id, trial_index, params_json, score, n_bars, status, seed)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (run_id, trial_index, params_json, score, n_bars, status, seed, n_trades)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 [
@@ -235,6 +238,7 @@ class TrialLedger:
                     t.n_bars,
                     t.status,
                     t.seed,
+                    t.n_trades,
                 ]
                 for t in trials
             ],
@@ -416,6 +420,7 @@ class TrialLedger:
                 n_bars=r["n_bars"],
                 status=r["status"],
                 seed=r["seed"],
+                n_trades=r["n_trades"],
             )
             for r in rows
         ]
@@ -453,12 +458,14 @@ def trials_from_tuning(tuned: Any) -> tuple[list[TrialRecord], TrialMatrix | Non
     for i, (params, score) in enumerate(history):
         outcome = outcomes[i] if outcomes is not None else None
         n_bars = getattr(outcome, "n_bars", None)
+        n_trades = getattr(outcome, "n_trades", None)
         records.append(
             TrialRecord(
                 trial_index=i,
                 params=dict(params),
                 score=float(score),
                 n_bars=int(n_bars) if n_bars is not None else None,
+                n_trades=int(n_trades) if n_trades is not None else None,
             )
         )
     matrix = None

@@ -46,7 +46,10 @@ import {
   timingLabel,
   windowError,
 } from './calendar-view';
+import { CalendarSubscribe } from './calendar-subscribe';
 import { NewsPanel } from './news-panel';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type Tab = 'all' | 'earnings' | 'dividends' | 'economic' | 'filings' | 'news';
 
@@ -56,8 +59,8 @@ export type CalendarLayout = 'agenda' | 'table';
 export const CALENDAR_VIEW_KEY = 'stonks.calendar.view';
 
 const VIEWS: SegmentOption<CalendarLayout>[] = [
-  { value: 'agenda', label: 'Agenda' },
-  { value: 'table', label: 'Table' },
+  { value: 'agenda', label: msg('Agenda') },
+  { value: 'table', label: msg('Table') },
 ];
 
 function storedView(): CalendarLayout {
@@ -80,10 +83,10 @@ function economicFigure(
 const ROW_STEP = 120;
 
 const SCOPES: SegmentOption<CalendarScope>[] = [
-  { value: 'holdings', label: 'Your holdings' },
-  { value: 'watchlists', label: 'My lists' },
-  { value: 'tickers', label: 'Tickers' },
-  { value: 'all', label: 'Everything' },
+  { value: 'holdings', label: msg('Your holdings') },
+  { value: 'watchlists', label: msg('My lists') },
+  { value: 'tickers', label: msg('Tickers') },
+  { value: 'all', label: msg('Everything') },
 ];
 
 /** Days shown by default: the next 30, or the last 30 for filings. */
@@ -107,6 +110,7 @@ interface DayRange {
   selector: 'app-calendar-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     Segmented,
@@ -114,6 +118,7 @@ interface DayRange {
     ErrorState,
     EmptyState,
     NewsPanel,
+    CalendarSubscribe,
     DataPlanNote,
     DataTable,
     TableCell,
@@ -138,8 +143,12 @@ export class CalendarPage implements OnInit {
   protected readonly filtersOpen = signal(false);
   /** What the folded filters are set to, on their one row: "Your holdings, 5 Dec to 4 Jan". */
   protected readonly filterSummary = computed(() => {
-    const who = SCOPES.find((s) => s.value === this.scope())?.label ?? '';
-    return `${who}, ${formatDate(this.start())} to ${formatDate(this.end())}`;
+    const who = t(SCOPES.find((s) => s.value === this.scope())?.label ?? '');
+    return t('{who}, {start} to {end}', {
+      who,
+      start: formatDate(this.start()),
+      end: formatDate(this.end()),
+    });
   });
   protected readonly watchlistId = signal<string | null>(null);
   /** The ticker field's value; `tickers` is what was last shown. */
@@ -220,28 +229,31 @@ export class CalendarPage implements OnInit {
     return [
       {
         value: 'all',
-        label: `All${count(v ? v.earnings.length + v.dividends.length + v.economic.length : undefined)}`,
+        label: `${t('All')}${count(v ? v.earnings.length + v.dividends.length + v.economic.length : undefined)}`,
       },
-      { value: 'earnings', label: `Earnings${count(v?.earnings.length)}` },
-      { value: 'dividends', label: `Ex-dividend${count(v?.dividends.length)}` },
-      { value: 'economic', label: `Economic${count(v?.economic.length)}` },
-      { value: 'filings', label: `Filings${count(this.filingsCalendar.value()?.filings?.length)}` },
-      { value: 'news', label: 'News' },
+      { value: 'earnings', label: `${t('Earnings')}${count(v?.earnings.length)}` },
+      { value: 'dividends', label: `${t('Ex-dividend')}${count(v?.dividends.length)}` },
+      { value: 'economic', label: `${t('Economic')}${count(v?.economic.length)}` },
+      {
+        value: 'filings',
+        label: `${t('Filings')}${count(this.filingsCalendar.value()?.filings?.length)}`,
+      },
+      { value: 'news', label: t('News') },
     ];
   });
 
   protected readonly tabTitle = computed(() => {
     switch (this.tab()) {
       case 'dividends':
-        return 'Ex-dividend dates';
+        return t('Ex-dividend dates');
       case 'economic':
-        return 'Economic releases';
+        return t('Economic releases');
       case 'filings':
-        return 'SEC filings';
+        return t('SEC filings');
       case 'earnings':
-        return 'Earnings reports';
+        return t('Earnings reports');
       default:
-        return 'Coming up';
+        return t('Coming up');
     }
   });
 
@@ -277,22 +289,28 @@ export class CalendarPage implements OnInit {
 
   /** "3 earnings reports, 1 ex-dividend date and 4 releases from 2026-10-12 to 2026-11-11." */
   protected readonly standfirst = computed(() => {
-    const base =
-      'Earnings, ex-dividend dates, economic releases and SEC filings for what you hold or watch.';
+    const base = t(
+      'Earnings, ex-dividend dates, economic releases and SEC filings for what you hold or watch.',
+    );
     if (!this.calendar.hasValue()) return base;
     const v = this.calendar.value();
-    const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    const plural = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
     const parts = [
-      plural(v.earnings.length, 'earnings report', 'earnings reports'),
-      plural(v.dividends.length, 'ex-dividend date', 'ex-dividend dates'),
-      plural(v.economic.length, 'economic release', 'economic releases'),
+      plural(v.earnings.length, msg('{n} earnings report'), msg('{n} earnings reports')),
+      plural(v.dividends.length, msg('{n} ex-dividend date'), msg('{n} ex-dividend dates')),
+      plural(v.economic.length, msg('{n} economic release'), msg('{n} economic releases')),
     ];
     const { start, end } = this.ahead();
-    const range = `from ${formatDate(start)} to ${formatDate(end)}`;
+    const dates = { start: formatDate(start), end: formatDate(end) };
     if (v.earnings.length + v.dividends.length + v.economic.length === 0) {
-      return `No earnings, ex-dividend dates or economic releases ${range}.`;
+      return t('No earnings, ex-dividend dates or economic releases from {start} to {end}.', dates);
     }
-    return `${parts[0]}, ${parts[1]} and ${parts[2]} from ${formatDate(start)} to ${formatDate(end)}.`;
+    return t('{earnings}, {dividends} and {economic} from {start} to {end}.', {
+      earnings: parts[0],
+      dividends: parts[1],
+      economic: parts[2],
+      ...dates,
+    });
   });
 
   /**
@@ -315,16 +333,32 @@ export class CalendarPage implements OnInit {
   }
 
   protected readonly earningsColumns: TableColumn<EarningsEvent>[] = [
-    { key: 'report_date', label: 'Date', format: 'date' },
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'name', label: 'Company', mobile: 'hide' },
-    { key: 'when', label: 'When', value: (e) => timingLabel(e.before_after_market) },
-    { key: 'period_end', label: 'Quarter ending', format: 'date', mobile: 'hide' },
-    { key: 'eps_estimate', label: 'EPS estimate', format: 'money', currency: (e) => e.currency },
-    { key: 'eps_actual', label: 'EPS actual', format: 'money', currency: (e) => e.currency },
+    { key: 'report_date', label: msg('Date'), format: 'date' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'name', label: msg('Company'), mobile: 'hide', wrap: true },
+    {
+      key: 'when',
+      label: msg('When'),
+      value: (e) => timingLabel(e.before_after_market),
+      facet: true,
+    },
+    {
+      key: 'period_end',
+      label: msg('Quarter ending'),
+      format: 'date',
+      priority: 3,
+      group: msg('Report'),
+    },
+    {
+      key: 'eps_estimate',
+      label: msg('EPS estimate'),
+      format: 'money',
+      currency: (e) => e.currency,
+    },
+    { key: 'eps_actual', label: msg('EPS actual'), format: 'money', currency: (e) => e.currency },
     {
       key: 'surprise',
-      label: 'Surprise',
+      label: msg('Surprise'),
       format: 'signedPercent',
       tone: true,
       value: (e) => (typeof e.surprise_percent === 'number' ? e.surprise_percent / 100 : null),
@@ -332,35 +366,40 @@ export class CalendarPage implements OnInit {
     },
   ];
   protected readonly dividendColumns: TableColumn<DividendEvent>[] = [
-    { key: 'ex_date', label: 'Ex-dividend', format: 'date' },
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'name', label: 'Company', mobile: 'hide' },
-    { key: 'amount', label: 'Amount', format: 'money', currency: (d) => d.currency },
-    { key: 'record_date', label: 'Record', format: 'date', mobile: 'hide' },
-    { key: 'pay_date', label: 'Paid', format: 'date' },
+    { key: 'ex_date', label: msg('Ex-dividend'), format: 'date' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'name', label: msg('Company'), mobile: 'hide', wrap: true },
+    { key: 'amount', label: msg('Amount'), format: 'money', currency: (d) => d.currency },
+    { key: 'record_date', label: msg('Record'), format: 'date', priority: 3, group: msg('Dates') },
+    { key: 'pay_date', label: msg('Paid'), format: 'date' },
   ];
   protected readonly economicColumns: TableColumn<EconomicEvent>[] = [
-    { key: 'event_time', label: 'Time', format: 'datetime' },
-    { key: 'event_type', label: 'Release', mobile: 'title', value: (e) => economicRelease(e) },
-    { key: 'country', label: 'Country' },
-    { key: 'importance', label: 'Importance', value: (e) => importanceLabel(e.importance) },
-    { key: 'period', label: 'Period', mobile: 'hide' },
-    economicFigure('actual', 'Actual'),
-    economicFigure('estimate', 'Estimate'),
-    { ...economicFigure('previous', 'Previous'), mobile: 'hide' },
+    { key: 'event_time', label: msg('Time'), format: 'datetime' },
+    { key: 'event_type', label: msg('Release'), mobile: 'title', value: (e) => economicRelease(e) },
+    { key: 'country', label: msg('Country'), facet: true },
+    {
+      key: 'importance',
+      label: msg('Importance'),
+      value: (e) => importanceLabel(e.importance),
+      facet: true,
+    },
+    { key: 'period', label: msg('Period'), priority: 3, group: msg('Release') },
+    economicFigure('actual', msg('Actual')),
+    economicFigure('estimate', msg('Estimate')),
+    { ...economicFigure('previous', msg('Previous')), mobile: 'hide' },
   ];
   protected readonly filingColumns: TableColumn<FilingEvent>[] = [
-    { key: 'accepted_at', label: 'Filed', format: 'datetime' },
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'name', label: 'Company', mobile: 'hide' },
-    { key: 'form', label: 'Form' },
+    { key: 'accepted_at', label: msg('Filed'), format: 'datetime' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'name', label: msg('Company'), mobile: 'hide', wrap: true },
+    // The form opens the document on SEC: no column of the same link text.
+    { key: 'form', label: msg('Form'), facet: true },
     {
       key: 'items',
-      label: 'What it announces',
+      label: msg('What it announces'),
       value: (f) => filingItemsLabel(f),
-      sortable: false,
+      wrap: true,
     },
-    { key: 'url', label: 'Document', sortable: false },
   ];
   protected readonly safeUrl = safeUrl;
   protected readonly filingKey = (f: FilingEvent) => `${f.ticker}|${f.accepted_at}|${f.form}`;
@@ -385,21 +424,21 @@ export class CalendarPage implements OnInit {
   protected readonly emptyMessage = computed(() => {
     switch (this.scope()) {
       case 'holdings':
-        return 'Nothing you hold has one coming. Try more days, or a watchlist.';
+        return t('Nothing you hold has one coming. Try more days, or a watchlist.');
       case 'watchlists':
-        return 'Nothing you watch has one coming. Try more days.';
+        return t('Nothing you watch has one coming. Try more days.');
       case 'tickers':
-        return 'These tickers have none in these days. Try more days.';
+        return t('These tickers have none in these days. Try more days.');
       default:
-        return 'The calendars fill each morning. Try more days.';
+        return t('The calendars fill each morning. Try more days.');
     }
   });
 
   /** Filings are past events, and follow named companies only. */
   protected readonly filingsEmptyMessage = computed(() =>
     this.scope() === 'all'
-      ? 'Filings show for your holdings, a watchlist or the tickers you name.'
-      : 'Filings are past events: pick an earlier From date to see what these companies filed.',
+      ? t('Filings show for your holdings, a watchlist or the tickers you name.')
+      : t('Filings are past events: pick an earlier From date to see what these companies filed.'),
   );
 
   constructor() {

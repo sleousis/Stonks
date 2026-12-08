@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   inject,
   input,
@@ -10,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import type { Role, UserView } from '../../api/models';
 import { UsersService } from '../../api/users.service';
@@ -18,9 +17,13 @@ import { PASSWORD_MAX, PASSWORD_MIN, generatePassword } from '../../core/auth/pa
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatAgo } from '../../core/format/format';
+import { formatAgoFull, formatDate } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type ToastAction, ToastService } from '../../core/notify/toast.service';
 import { CopyButton } from '../../shared/ui/copy-button';
+import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { Sheet } from '../../shared/ui/sheet';
@@ -33,16 +36,30 @@ import { SignupsView } from './signups-view';
 export const ROLES: readonly { value: Role; label: string; help: string }[] = [
   {
     value: 'viewer',
-    label: 'Viewer',
-    help: 'Sees everything and runs paper portfolios. No real money.',
+    label: msg('Viewer'),
+    help: msg('Sees everything and runs paper portfolios. No real money.'),
   },
   {
     value: 'trader',
-    label: 'Trader',
-    help: 'Follows strategies and approves orders on their own portfolios.',
+    label: msg('Trader'),
+    help: msg('Follows strategies and approves orders on their own portfolios.'),
   },
-  { value: 'admin', label: 'Admin', help: 'Everything, including people and settings.' },
+  { value: 'admin', label: msg('Admin'), help: msg('Everything, including people and settings.') },
 ];
+
+/** "2 traders" for the standfirst, one and many per role. */
+const ROLE_COUNTS: Readonly<Record<Role, readonly [string, string]>> = {
+  viewer: [msg('1 viewer'), msg('{n} viewers')],
+  trader: [msg('1 trader'), msg('{n} traders')],
+  admin: [msg('1 admin'), msg('{n} admins')],
+};
+
+/** The role-change question, per role. */
+const MAKE_ROLE: Readonly<Record<Role, string>> = {
+  viewer: msg('Make {name} a viewer?'),
+  trader: msg('Make {name} a trader?'),
+  admin: msg('Make {name} an admin?'),
+};
 
 /** The shortest reason the audit log keeps for a real-money grant. */
 export const MIN_GRANT_REASON = 5;
@@ -64,6 +81,7 @@ export function roleLine(help: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     PageHeader,
     StatusPill,
     LoadingState,
@@ -73,10 +91,14 @@ export function roleLine(help: string): string {
     CopyButton,
     PageTabs,
     SignupsView,
+    DataTable,
+    TableCell,
+    RowDetail,
+    DetailGroups,
+    TranslatePipe,
   ],
   templateUrl: './admin-users.page.html',
   styleUrl: './admin-users.page.scss',
-  host: { '(document:click)': 'closeMenu()' },
 })
 export class AdminUsersPage {
   private readonly api = inject(UsersService);
@@ -98,8 +120,8 @@ export class AdminUsersPage {
     this.view() === 'signups' ? 'signups' : 'everyone',
   );
   protected readonly tabs = computed<PageTab[]>(() => [
-    { id: 'everyone', label: 'Everyone' },
-    { id: 'signups', label: 'New sign-ups', badge: this.pending.count() },
+    { id: 'everyone', label: msg('Everyone') },
+    { id: 'signups', label: msg('New sign-ups'), badge: this.pending.count() },
   ]);
 
   /** Keep the address in step, so a reload or a shared link opens the same view. */
@@ -126,50 +148,106 @@ export class AdminUsersPage {
   /** One sentence from the list: how many people, by role, and who has no authenticator. */
   protected readonly standfirst = computed(() => {
     const list = this.sorted();
-    if (!list.length) return 'People with an account, their role and sign-in status.';
+    if (!list.length) return t('People with an account, their role and sign-in status.');
     const count = (role: Role) => list.filter((u) => u.role === role).length;
-    const parts = ROLES.map((r) => [count(r.value), r.label.toLowerCase()] as const)
+    const parts = ROLES.map((r) => [count(r.value), ROLE_COUNTS[r.value]] as const)
       .filter(([n]) => n > 0)
-      .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`);
-    const people = list.length === 1 ? '1 person' : `${list.length} people`;
+      .map(([n, [one, many]]) => (n === 1 ? t(one) : t(many, { n })));
+    const people = list.length === 1 ? t('1 person') : t('{n} people', { n: list.length });
     const unguarded = list.filter((u) => !u.mfa_enrolled).length;
     const guard =
       unguarded === 0
-        ? 'Everyone has an authenticator app.'
-        : `${unguarded} without an authenticator app.`;
+        ? t('Everyone has an authenticator app.')
+        : t('{n} without an authenticator app.', { n: unguarded });
     return `${people}: ${parts.join(', ')}. ${guard}`;
   });
 
-  // Row actions: one overflow panel open at a time --------------------------
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly menuFor = signal<string | null>(null);
+  protected readonly key = (u: UserView) => u.id;
 
-  protected toggleMenu(id: string, event: Event): void {
-    event.stopPropagation();
-    const opening = this.menuFor() !== id;
-    this.menuFor.set(opening ? id : null);
-    if (opening) {
-      // Move focus into the panel, to its first control.
-      queueMicrotask(() =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(
-            `#actions-${CSS.escape(id)} select, #actions-${CSS.escape(id)} button`,
-          )
-          ?.focus(),
-      );
-    }
+  /**
+   * Who, their role and whether their sign-in needs a look, then when they
+   * were last seen. Role and Status filter the list; the row's detail holds
+   * the account facts and every change.
+   */
+  protected readonly columns: TableColumn<UserView>[] = [
+    {
+      key: 'person',
+      label: msg('Person'),
+      value: (u) => u.display_name,
+      mobile: 'title',
+      priority: 1,
+      hoist: 'never',
+      searchable: true,
+      help: false,
+    },
+    {
+      key: 'email',
+      label: msg('Email'),
+      value: (u) => u.email,
+      priority: 3,
+      group: msg('Account'),
+      searchable: true,
+      help: false,
+    },
+    {
+      key: 'role',
+      label: msg('Role'),
+      value: (u) => this.roleLabel(u.role),
+      facet: true,
+      mobile: 'inline',
+      help: false,
+    },
+    {
+      key: 'status',
+      label: msg('Status'),
+      value: (u) => statusWord(u),
+      facet: true,
+      mobile: 'inline',
+      help: false,
+    },
+    {
+      key: 'last_seen',
+      label: msg('Last seen'),
+      value: (u) => u.last_login_at,
+      format: 'ago',
+      help: false,
+    },
+  ];
+
+  /**
+   * The account facts the row's detail adds, in one untitled group.
+   */
+  protected detailGroups(u: UserView): DetailGroup[] {
+    return [
+      {
+        title: msg('More'),
+        items: [
+          { label: msg('Joined'), text: formatDate(u.created_at), figure: true },
+          { label: msg('Made by'), text: u.origin === 'self' ? t('Signed up') : t('An admin') },
+          {
+            label: msg('Last sign-in'),
+            text: u.last_login_at ? formatAgoFull(u.last_login_at).full : t('Never'),
+            figure: !!u.last_login_at,
+          },
+          {
+            label: msg('Authenticator app'),
+            text: u.mfa_enrolled ? t('Set up') : t('Not set up'),
+          },
+          ...(u.role === 'trader'
+            ? [
+                {
+                  label: msg('Real money'),
+                  text: u.real_money_granted ? t('Allowed') : t('Paper only'),
+                },
+              ]
+            : []),
+        ],
+      },
+    ];
   }
 
-  /** Close the open panel; `refocus` puts focus back on its button (Escape). */
-  protected closeMenu(refocus = false): void {
-    const id = this.menuFor();
-    if (id === null) return;
-    this.menuFor.set(null);
-    if (refocus) {
-      this.host.nativeElement
-        .querySelector<HTMLElement>(`[aria-controls="actions-${CSS.escape(id)}"]`)
-        ?.focus();
-    }
+  protected seen(user: UserView) {
+    return user.last_login_at ? formatAgoFull(user.last_login_at) : null;
   }
 
   protected initials(user: UserView): string {
@@ -222,7 +300,9 @@ export class AdminUsersPage {
       this.showForm.set(false);
       this.users.reload();
       this.toasts.success(
-        `Added ${user.display_name}. Share the password privately. They set up their app at first sign-in.`,
+        t('Added {name}. Share the password privately. They set up their app at first sign-in.', {
+          name: user.display_name,
+        }),
       );
     } catch {
       // The error interceptor already showed the API's message.
@@ -235,30 +315,43 @@ export class AdminUsersPage {
     const select = event.target as HTMLSelectElement;
     const role = select.value as Role;
     if (role === user.role) return;
-    const label = ROLES.find((r) => r.value === role)?.label ?? role;
+    const label = this.roleLabel(role);
     const promote = role === 'admin';
+    const help = ROLES.find((r) => r.value === role)?.help;
     const ok = await this.confirm.confirm({
-      title: `Make ${user.display_name} ${article(label)} ${label.toLowerCase()}?`,
+      title: t(MAKE_ROLE[role] ?? 'Make {name} {role}?', { name: user.display_name, role: label }),
       message: promote
-        ? 'Admins run the system and manage people: they can stop trading for everyone, change system settings and add other admins. Your authenticator code is asked for next.'
-        : (ROLES.find((r) => r.value === role)?.help ?? ''),
-      confirmLabel: promote ? 'Make admin' : 'Change role',
+        ? t(
+            'Admins run the system and manage people: they can stop trading for everyone, change system settings and add other admins. Your authenticator code is asked for next.',
+          )
+        : help
+          ? t(help)
+          : '',
+      confirmLabel: promote ? t('Make admin') : t('Change role'),
       tone: promote ? 'danger' : 'default',
     });
     // The widest change asks for a fresh code before it is sent (F92).
-    const allowed = ok && (!promote || (await this.stepUp.ensure('Make someone an admin')));
+    const allowed = ok && (!promote || (await this.stepUp.ensure(t('Make someone an admin'))));
     const previous = user.role;
     const done =
       allowed &&
-      (await this.apply(user, { role }, `${user.display_name} is now ${label}.`, {
-        label: 'Undo',
-        run: () =>
-          this.apply(
-            user,
-            { role: previous },
-            `${user.display_name} is ${this.roleLabel(previous)} again.`,
-          ),
-      }));
+      (await this.apply(
+        user,
+        { role },
+        t('{name} is now {role}.', { name: user.display_name, role: label }),
+        {
+          label: t('Undo'),
+          run: () =>
+            this.apply(
+              user,
+              { role: previous },
+              t('{name} is {role} again.', {
+                name: user.display_name,
+                role: this.roleLabel(previous),
+              }),
+            ),
+        },
+      ));
     if (!done) select.value = user.role;
   }
 
@@ -267,28 +360,35 @@ export class AdminUsersPage {
     const ok = await this.confirm.confirm(
       disable
         ? {
-            title: `Disable ${user.display_name}?`,
-            message:
+            title: t('Disable {name}?', { name: user.display_name }),
+            message: t(
               'They are signed out everywhere and their API tokens stop working. Any portfolio of theirs that trades on its own (auto) pauses and stays paused until they resume it.',
-            confirmLabel: 'Disable',
+            ),
+            confirmLabel: t('Disable'),
             tone: 'danger',
           }
         : {
-            title: `Enable ${user.display_name}?`,
-            message: 'They can sign in again.',
-            confirmLabel: 'Enable',
+            title: t('Enable {name}?', { name: user.display_name }),
+            message: t('They can sign in again.'),
+            confirmLabel: t('Enable'),
           },
     );
     if (!ok) return;
     await this.apply(
       user,
       { status: disable ? 'disabled' : 'active' },
-      `${user.display_name} is ${disable ? 'disabled' : 'enabled'}.`,
+      disable
+        ? t('{name} is disabled.', { name: user.display_name })
+        : t('{name} is enabled.', { name: user.display_name }),
       disable
         ? {
-            label: 'Undo',
+            label: t('Undo'),
             run: () =>
-              this.apply(user, { status: 'active' }, `${user.display_name} is enabled again.`),
+              this.apply(
+                user,
+                { status: 'active' },
+                t('{name} is enabled again.', { name: user.display_name }),
+              ),
           }
         : undefined,
     );
@@ -296,9 +396,11 @@ export class AdminUsersPage {
 
   protected async resetMfa(user: UserView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Reset the authenticator app for ${user.display_name}?`,
-      message: 'Use this when they lost their phone. They set up a new app at their next sign-in.',
-      confirmLabel: 'Reset authenticator app',
+      title: t('Reset the authenticator app for {name}?', { name: user.display_name }),
+      message: t(
+        'Use this when they lost their phone. They set up a new app at their next sign-in.',
+      ),
+      confirmLabel: t('Reset authenticator app'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -306,7 +408,9 @@ export class AdminUsersPage {
     try {
       await this.api.resetMfa(user.id);
       this.users.reload();
-      this.toasts.success(`${user.display_name} sets up a new app at next sign-in.`);
+      this.toasts.success(
+        t('{name} sets up a new app at next sign-in.', { name: user.display_name }),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -352,7 +456,9 @@ export class AdminUsersPage {
       await this.api.resetPassword(user.id, this.newPassword());
       this.closeReset();
       this.toasts.success(
-        `Reset the password for ${user.display_name}. Share it privately. They were signed out.`,
+        t('Reset the password for {name}. Share it privately. They were signed out.', {
+          name: user.display_name,
+        }),
       );
     } catch {
       // The error interceptor already showed the API's message.
@@ -390,7 +496,8 @@ export class AdminUsersPage {
     const user = this.granting();
     if (!user || !this.canGrant()) return;
     const allow = !user.real_money_granted;
-    if (!(await this.stepUp.ensure(allow ? 'Allow real money' : 'Take back real money'))) return;
+    if (!(await this.stepUp.ensure(allow ? t('Allow real money') : t('Take back real money'))))
+      return;
     this.grantBusy.set(true);
     try {
       await this.api.setRealMoney(user.id, allow, this.grantReason().trim());
@@ -398,8 +505,10 @@ export class AdminUsersPage {
       this.users.reload();
       this.toasts.success(
         allow
-          ? `Real money allowed for ${user.display_name}.`
-          : `Took back real money for ${user.display_name}. Their approve and automatic follows paused.`,
+          ? t('Real money allowed for {name}.', { name: user.display_name })
+          : t('Took back real money for {name}. Their approve and automatic follows paused.', {
+              name: user.display_name,
+            }),
       );
     } catch {
       // The error interceptor already showed the API's message.
@@ -409,11 +518,8 @@ export class AdminUsersPage {
   }
 
   protected roleLabel(role: Role): string {
-    return ROLES.find((r) => r.value === role)?.label ?? role;
-  }
-
-  protected lastSeen(user: UserView): string {
-    return user.last_login_at ? `Last sign-in ${formatAgo(user.last_login_at)}` : 'Never signed in';
+    const label = ROLES.find((r) => r.value === role)?.label;
+    return label ? t(label) : role;
   }
 
   private async apply(
@@ -437,6 +543,8 @@ export class AdminUsersPage {
   }
 }
 
-function article(word: string): string {
-  return /^[aeiou]/i.test(word) ? 'an' : 'a';
+/** The Status column's word: what needs a look, else Active. */
+export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled'>): string {
+  if (u.status !== 'active') return t('Disabled');
+  return u.mfa_enrolled ? t('Active') : t('No authenticator');
 }

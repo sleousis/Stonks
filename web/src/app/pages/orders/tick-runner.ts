@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { JobsApiService } from '../../api/jobs-api.service';
 import type { BrokerInfo, TickResultView } from '../../api/models';
 import { SystemService } from '../../api/system.service';
@@ -49,11 +51,19 @@ import { tickStatusLabel } from './tick-summary';
 @Component({
   selector: 'app-tick-runner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill, ModeStamp, PermissionNote, JobProgress, TickerInput],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    StatusPill,
+    ModeStamp,
+    PermissionNote,
+    JobProgress,
+    TickerInput,
+  ],
   template: `
     <section class="panel runner" aria-labelledby="run-title" id="run">
       <div class="panel-head">
-        <h2 id="run-title">Start a trading run</h2>
+        <h2 id="run-title">{{ 'Start a trading run' | t }}</h2>
         @if (broker.hasValue()) {
           <span class="broker">
             {{ brokerText() }}
@@ -70,39 +80,42 @@ import { tickStatusLabel } from './tick-summary';
             [checked]="dryRun()"
             (change)="dryRun.set($any($event.target).checked)"
           />
-          Dry run
+          {{ 'Dry run' | t }}
         </label>
         <p class="hint">
           @if (dryRun()) {
-            Decides and sizes orders without sending them. Nothing reaches the broker.
+            {{ 'Decides and sizes orders without sending them. Nothing reaches the broker.' | t }}
           } @else {
-            Sends orders to the broker and records the fills.
+            {{ 'Sends orders to the broker and records the fills.' | t }}
           }
         </p>
 
         @if (!dryRun()) {
           <div class="alert callout" data-tone="info" role="note" [class.live]="live()">
             @if (broker.error()) {
-              Could not read the broker. A run is blocked until it loads.
+              {{ 'Could not read the broker. A run is blocked until it loads.' | t }}
             } @else if (broker.hasValue()) {
               @if (live()) {
-                Real-money run on the <strong>{{ brokerText() }}</strong> broker.
+                {{ around(liveRunText)[0] }}<strong>{{ brokerText() }}</strong
+                >{{ around(liveRunText)[1] }}
                 {{ booksLine() }}
               } @else {
-                Paper run on the <strong>{{ brokerText() }}</strong> broker. No real money moves.
+                {{ around(paperRunText)[0] }}<strong>{{ brokerText() }}</strong
+                >{{ around(paperRunText)[1] }}
               }
               @if (live()) {
-                You will be asked to type <strong>{{ brokerText() }}</strong> to confirm.
+                {{ around(typeText)[0] }}<strong>{{ brokerText() }}</strong
+                >{{ around(typeText)[1] }}
               }
             } @else {
-              Loading the broker…
+              {{ 'Loading the broker…' | t }}
             }
           </div>
         }
 
         <div class="form-grid form-grid-2 options">
           <div class="field">
-            <label for="tick-as-of">As of</label>
+            <label for="tick-as-of">{{ 'As of' | t }}</label>
             <input
               id="tick-as-of"
               class="input"
@@ -111,23 +124,25 @@ import { tickStatusLabel } from './tick-summary';
               (change)="asOf.set($any($event.target).value)"
             />
             @if (backdated()) {
-              <span class="hint warn" role="alert"
-                >A real run cannot go behind the last one, on {{ lastRealText() }}. Pick that day or
-                later, clear the date, or turn on dry run.</span
-              >
+              <span class="hint warn" role="alert">{{
+                'A real run cannot go behind the last one, on {day}. Pick that day or later, clear the date, or turn on dry run.'
+                  | t: { day: lastRealText() }
+              }}</span>
             } @else {
-              <span class="hint">Blank uses today. A real run cannot go behind the last one.</span>
+              <span class="hint">{{
+                'Blank uses today. A real run cannot go behind the last one.' | t
+              }}</span>
             }
           </div>
           <app-ticker-input
-            label="Tickers"
+            [label]="'Tickers' | t"
             idPrefix="tick-tickers"
-            placeholder="All in the universe"
-            hint="Optional. Leave empty to run the whole universe."
+            [placeholder]="'All in the universe' | t"
+            [hint]="'Optional. Leave empty to run the whole universe.' | t"
             [tickers]="tickerList()"
             [error]="
               unknownTickers().length
-                ? 'Fix or remove the codes no instrument matches before you start.'
+                ? ('Fix or remove the codes no instrument matches before you start.' | t)
                 : null
             "
             (tickersChange)="tickers.set($event.join(', '))"
@@ -144,14 +159,14 @@ import { tickStatusLabel } from './tick-summary';
             [disabled]="!canRun()"
             [attr.aria-busy]="running()"
           >
-            {{ running() ? 'Running…' : startLabel() }}
+            {{ running() ? ('Running…' | t) : (startLabel() | t) }}
           </button>
           <app-permission-note permission="operations.run" />
         </div>
       </form>
 
       @if (job(); as h) {
-        <app-job-progress label="Trading run" [handle]="h" [result]="resultRead">
+        <app-job-progress [label]="'Trading run' | t" [handle]="h" [result]="resultRead">
           @if (h.status() === 'queued') {
             <button
               jobActions
@@ -160,7 +175,7 @@ import { tickStatusLabel } from './tick-summary';
               [disabled]="cancelling()"
               (click)="cancel(h)"
             >
-              {{ cancelling() ? 'Cancelling…' : 'Cancel' }}
+              {{ cancelling() ? ('Cancelling…' | t) : ('Cancel' | t) }}
             </button>
           }
         </app-job-progress>
@@ -169,30 +184,30 @@ import { tickStatusLabel } from './tick-summary';
       @if (result(); as r) {
         <div class="result" aria-labelledby="result-title">
           <h3 id="result-title">
-            {{ r.dry_run ? 'Dry-run result' : 'Result' }}
+            {{ r.dry_run ? ('Dry-run result' | t) : ('Result' | t) }}
             <app-status-pill [status]="r.status" [label]="statusLabel(r.status)" />
           </h3>
           <dl>
             <div>
-              <dt>Orders</dt>
+              <dt>{{ 'Orders' | t }}</dt>
               <dd class="num">{{ r.orders_placed }}</dd>
             </div>
             <div>
-              <dt>Fills</dt>
+              <dt>{{ 'Fills' | t }}</dt>
               <dd class="num">{{ r.fills }}</dd>
             </div>
             <div class="wide">
-              <dt>Top strategy</dt>
+              <dt>{{ 'Top strategy' | t }}</dt>
               <dd>
                 {{
                   r.winner_strategy_id
                     ? strategyName(r.winner_strategy_id, r.winner_strategy_name)
-                    : 'None'
+                    : ('None' | t)
                 }}
               </dd>
             </div>
           </dl>
-          <a class="btn" [routerLink]="['/orders/ticks', r.tick_id]">Open this run</a>
+          <a class="btn" [routerLink]="['/orders/ticks', r.tick_id]">{{ 'Open this run' | t }}</a>
         </div>
       }
     </section>
@@ -336,9 +351,18 @@ export class TickRunner {
     () => this.broker.hasValue() && isLiveBroker(this.broker.value()),
   );
   protected readonly startLabel = computed(() => {
-    if (this.dryRun()) return 'Start dry run';
-    return this.live() ? 'Start trading run' : 'Start paper run';
+    if (this.dryRun()) return msg('Start dry run');
+    return this.live() ? msg('Start trading run') : msg('Start paper run');
   });
+  // A sentence with the broker label inside, split around it so the label
+  // stays bold wherever the language puts it.
+  protected readonly liveRunText = msg('Real-money run on the {broker} broker.');
+  protected readonly paperRunText = msg('Paper run on the {broker} broker. No real money moves.');
+  protected readonly typeText = msg('You will be asked to type {broker} to confirm.');
+  protected around(text: string): string[] {
+    const [before = '', after = ''] = t(text, { broker: '\u0000' }).split('\u0000');
+    return [before, after];
+  }
   protected readonly strategyName = (id: string, name?: string | null) =>
     strategyDisplayName(id, { name });
   /** Recent runs, to know the last real run's date (admins only start runs). */
@@ -395,7 +419,7 @@ export class TickRunner {
       const handle = this.jobs.track(job.id, this.destroyRef);
       this.job.set(handle);
       this.starting.set(false);
-      this.toasts.info(dryRun ? 'Started a dry run.' : 'Started a trading run.');
+      this.toasts.info(dryRun ? t('Started a dry run.') : t('Started a trading run.'));
 
       const last = await handle.finished;
       this.ticksApi.announceFinished();
@@ -407,14 +431,21 @@ export class TickRunner {
           if (day) this.ranRealOn.set(day);
         }
         if (result) {
+          const counts = {
+            orders:
+              result.orders_placed === 1
+                ? t('1 order')
+                : t('{n} orders', { n: result.orders_placed }),
+            fills: result.fills === 1 ? t('1 fill') : t('{n} fills', { n: result.fills }),
+          };
           this.toasts.success(
-            `Ran the ${result.dry_run ? 'dry run' : 'trading run'}: ` +
-              `${result.orders_placed} order${result.orders_placed === 1 ? '' : 's'}, ` +
-              `${result.fills} fill${result.fills === 1 ? '' : 's'}.`,
+            result.dry_run
+              ? t('Ran the dry run: {orders}, {fills}.', counts)
+              : t('Ran the trading run: {orders}, {fills}.', counts),
           );
         }
       } else if (last?.status === 'cancelled') {
-        this.toasts.info('Cancelled the trading run.');
+        this.toasts.info(t('Cancelled the trading run.'));
       }
       this.finished.emit(result);
     } catch {
@@ -427,10 +458,10 @@ export class TickRunner {
   /** Cancel a run that has not started yet, after asking. */
   protected async cancel(h: JobHandle): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: 'Cancel this trading run?',
-      message: 'It has not started yet and will not run.',
-      confirmLabel: 'Cancel run',
-      cancelLabel: 'Keep it',
+      title: t('Cancel this trading run?'),
+      message: t('It has not started yet and will not run.'),
+      confirmLabel: t('Cancel run'),
+      cancelLabel: t('Keep it'),
       tone: 'danger',
     });
     if (!ok) return;

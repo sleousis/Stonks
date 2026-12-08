@@ -22,6 +22,7 @@ from stonks.app.notifications import (
     QuietHoursUpdate,
     TestNotificationView,
     VapidKeyView,
+    WebhookSecretView,
     WebhookUpdate,
 )
 from stonks.app.pagination import Page, page_of
@@ -57,7 +58,7 @@ def list_push_subscriptions(
     status_code=201,
     response_model=PushDeviceView,
     operation_id="createPushSubscription",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
 )
 def create_push_subscription(
     body: PushSubscriptionRequest, services: ServicesDep, scope: ScopeDep
@@ -71,7 +72,7 @@ def create_push_subscription(
     "/subscriptions",
     status_code=204,
     operation_id="deletePushSubscription",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
 )
 def delete_push_subscription(
     body: PushUnsubscribeRequest, services: ServicesDep, scope: ScopeDep
@@ -85,7 +86,7 @@ def delete_push_subscription(
     "/subscriptions/{device_id}",
     status_code=204,
     operation_id="deletePushDevice",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
 )
 def delete_push_device(
     device_id: Annotated[str, Path(max_length=64)], services: ServicesDep, scope: ScopeDep
@@ -123,13 +124,14 @@ def update_preferences(
     "/quiet-hours",
     response_model=PreferencesView,
     operation_id="setQuietHours",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
 )
 def set_quiet_hours(
     body: QuietHoursUpdate, services: ServicesDep, scope: ScopeDep
 ) -> PreferencesView:
     """Hold low and normal urgency deliveries for a morning digest; high
-    urgency (halts, failed auto orders) always goes."""
+    urgency (halts, rejected orders, drift and failures on a real-money
+    portfolio) always goes. Every role may set its own."""
     return services.notifications.set_quiet_hours(scope, body)
 
 
@@ -140,8 +142,23 @@ def set_quiet_hours(
     dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
 )
 def set_webhook(body: WebhookUpdate, services: ServicesDep, scope: ScopeDep) -> PreferencesView:
-    """Your fallback webhook. Write-only: never shown back in full."""
+    """Your fallback webhook. Write-only: never shown back in full. Setting
+    one makes a new signing secret, shown once in ``webhook_signing_secret``:
+    each request carries ``X-Stonks-Signature-256: sha256=<hex>``, the
+    HMAC-SHA256 of the raw body keyed by it."""
     return services.notifications.set_webhook(scope, body)
+
+
+@router.post(
+    "/webhook/secret",
+    response_model=WebhookSecretView,
+    operation_id="rotateWebhookSecret",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def rotate_webhook_secret(services: ServicesDep, scope: ScopeDep) -> WebhookSecretView:
+    """A new signing secret for your webhook, shown once. The old one stops
+    working at once."""
+    return services.notifications.rotate_webhook_secret(scope)
 
 
 # ---- feed ------------------------------------------------------------------------------
@@ -171,6 +188,19 @@ def mark_read(body: MarkReadRequest, services: ServicesDep, scope: ScopeDep) -> 
     """Mark notifications read (all of yours when ``ids`` is omitted). Only
     touches your own rows, so viewers may do it too."""
     return services.notifications.mark_read(scope, body)
+
+
+@router.post(
+    "/clear",
+    response_model=MarkReadView,
+    operation_id="clearNotifications",
+    dependencies=needs(Permission.READ),
+)
+def clear_notifications(services: ServicesDep, scope: ScopeDep) -> MarkReadView:
+    """Clear your feed: every notification is hidden from you. Stonks keeps
+    its copy for the audit trail until the 180 day retention. Only touches
+    your own rows, so viewers may do it too."""
+    return services.notifications.clear(scope)
 
 
 @router.post(

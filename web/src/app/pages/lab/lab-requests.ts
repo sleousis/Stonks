@@ -7,6 +7,7 @@ import type {
   SurvivalPresetInfo,
   WalkForwardConfig,
 } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 import { type ParamValues, paramErrors, paramPayload } from '../../shared/ui/param-form/param-spec';
 import { SURVIVAL_TESTS, type SurvivalTestName } from '../../shared/lab-results/survival-tests';
 import {
@@ -132,15 +133,18 @@ export interface SuiteInfo {
 export const SUITES: readonly SuiteInfo[] = [
   {
     id: 'quick',
-    label: 'Quick',
-    description: 'The everyday check: does it hold up on unseen data and in each sub-period? Fast.',
+    label: msg('Quick'),
+    description: msg(
+      'The everyday check: does it hold up on unseen data and in each sub-period? Fast.',
+    ),
     tests: ['oos', 'period_stability'],
   },
   {
     id: 'standard',
-    label: 'Standard',
-    description:
+    label: msg('Standard'),
+    description: msg(
       'Adds noisy prices, rolling retests, luck after many tries, higher costs and the signal ranking. A few minutes on a small universe.',
+    ),
     tests: [
       'oos',
       'period_stability',
@@ -153,9 +157,10 @@ export const SUITES: readonly SuiteInfo[] = [
   },
   {
     id: 'promotion',
-    label: 'Full',
-    description:
+    label: msg('Full'),
+    description: msg(
       'Every test the approval check asks for: the luckiest setting, shuffled trades and prices, nearby settings, other tickers, the benchmark, random data and past crises. Slow.',
+    ),
     tests: [
       'oos',
       'walk_forward',
@@ -175,8 +180,8 @@ export const SUITES: readonly SuiteInfo[] = [
   },
   {
     id: 'custom',
-    label: 'Custom',
-    description: 'Pick the tests yourself.',
+    label: msg('Custom'),
+    description: msg('Pick the tests yourself.'),
     tests: [],
   },
 ];
@@ -199,6 +204,26 @@ export function suitesFromPresets(
     const tests = preset.tests.filter((t): t is SurvivalTestName => KNOWN_TESTS.has(t));
     return { ...s, tests };
   });
+}
+
+/** P1 (REQ-LAB-RUN-12): a registering run's and a sweep's hypothesis, at least. */
+export const MIN_HYPOTHESIS_CHARS = 20;
+
+/**
+ * The lockbox (REQ-LAB-DATA-12): the last 12 months before today, which lab
+ * runs and sweeps never read. The server's `[lab.lockbox] months` decides;
+ * this only starts the forms on a window that ends before it.
+ */
+export const LOCKBOX_MONTHS = 12;
+
+/** A lab run's or sweep's starting window: two years ending the day before the lockbox. */
+export function defaultLabWindow(today = new Date()): Pick<WindowForm, 'start' | 'end'> {
+  const end = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+  end.setUTCMonth(end.getUTCMonth() - LOCKBOX_MONTHS);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const start = new Date(end);
+  start.setUTCFullYear(end.getUTCFullYear() - 2);
+  return { start: isoDay(start), end: isoDay(end) };
 }
 
 export function defaultWindow(today = new Date()): Pick<WindowForm, 'start' | 'end'> {
@@ -229,7 +254,7 @@ export function defaultLabRunForm(today?: Date): LabRunForm {
   return {
     classPath: '',
     tickers: '',
-    ...defaultWindow(today),
+    ...defaultLabWindow(today),
     interval: '1d',
     tuner: 'random',
     sampler: 'tpe',
@@ -307,31 +332,31 @@ export type FormErrors = Partial<Record<string, string>>;
  */
 export function withUnresolved<E extends FormErrors>(e: E, unresolved: readonly string[]): E {
   if (!unresolved.length || e['tickers']) return e;
-  const msg =
+  const text =
     unresolved.length === 1
-      ? `${unresolved[0]} matches no instrument. Fix or remove it.`
-      : `${unresolved.length} tickers match no instrument. Fix or remove them.`;
-  return { ...e, tickers: msg };
+      ? t('{ticker} matches no instrument. Fix or remove it.', { ticker: unresolved[0] })
+      : t('{n} tickers match no instrument. Fix or remove them.', { n: unresolved.length });
+  return { ...e, tickers: text };
 }
 
 const TICKER_RE = /^[A-Z0-9^][A-Z0-9.\-^=_]{0,31}$/;
 
 function benchmarkErrors(f: BenchmarkForm): FormErrors {
   if (f.benchmark !== 'ticker') return {};
-  const t = f.benchmarkTicker.trim().toUpperCase();
-  if (!t) return { benchmarkTicker: 'Enter a ticker, e.g. QQQ.US.' };
-  if (!TICKER_RE.test(t)) return { benchmarkTicker: 'One ticker, like QQQ.US.' };
+  const ticker = f.benchmarkTicker.trim().toUpperCase();
+  if (!ticker) return { benchmarkTicker: t('Enter a ticker, e.g. QQQ.US.') };
+  if (!TICKER_RE.test(ticker)) return { benchmarkTicker: t('One ticker, like QQQ.US.') };
   return {};
 }
 
 export function windowErrors(f: WindowForm): FormErrors {
   const e: FormErrors = {};
-  if (!f.classPath) e['strategy'] = 'Pick a strategy.';
-  if (parseTickers(f.tickers).length === 0) e['tickers'] = 'Enter at least one ticker.';
-  if (!f.start) e['start'] = 'Pick a start date.';
-  if (!f.end) e['end'] = 'Pick an end date.';
-  if (f.start && f.end && f.start >= f.end) e['end'] = 'End must be after start.';
-  if (!f.interval) e['interval'] = 'Pick an interval.';
+  if (!f.classPath) e['strategy'] = t('Pick a strategy.');
+  if (parseTickers(f.tickers).length === 0) e['tickers'] = t('Enter at least one ticker.');
+  if (!f.start) e['start'] = t('Pick a start date.');
+  if (!f.end) e['end'] = t('Pick an end date.');
+  if (f.start && f.end && f.start >= f.end) e['end'] = t('End must be after start.');
+  if (!f.interval) e['interval'] = t('Pick an interval.');
   return e;
 }
 
@@ -339,13 +364,13 @@ export function windowErrors(f: WindowForm): FormErrors {
 export function backtestErrors(f: BacktestForm, cls: StrategyClassInfo | null): FormErrors {
   const e = { ...windowErrors(f), ...benchmarkErrors(f) };
   if (cls) {
-    for (const [name, msg] of Object.entries(paramErrors(cls.parameters, f.params))) {
-      e[`param.${name}`] = msg;
+    for (const [name, text] of Object.entries(paramErrors(cls.parameters, f.params))) {
+      e[`param.${name}`] = text;
     }
   }
-  if (!isNum(f.initialCash) || f.initialCash <= 0) e['initialCash'] = 'Enter a positive amount.';
+  if (!isNum(f.initialCash) || f.initialCash <= 0) e['initialCash'] = t('Enter a positive amount.');
   if (!isInt(f.rebalanceEveryBars) || f.rebalanceEveryBars < 1)
-    e['rebalanceEveryBars'] = 'Enter a whole number of at least 1.';
+    e['rebalanceEveryBars'] = t('Enter a whole number of at least 1.');
   return { ...e, ...costErrors(f) };
 }
 
@@ -353,8 +378,8 @@ export function backtestErrors(f: BacktestForm, cls: StrategyClassInfo | null): 
 export function costErrors(f: CostForm): FormErrors {
   const e: FormErrors = {};
   if (f.cost === 'flat') {
-    if (!isNum(f.slippageBps) || f.slippageBps < 0) e['slippageBps'] = 'Enter 0 or more.';
-    if (!isNum(f.feePerTrade) || f.feePerTrade < 0) e['feePerTrade'] = 'Enter 0 or more.';
+    if (!isNum(f.slippageBps) || f.slippageBps < 0) e['slippageBps'] = t('Enter 0 or more.');
+    if (!isNum(f.feePerTrade) || f.feePerTrade < 0) e['feePerTrade'] = t('Enter 0 or more.');
   }
   return e;
 }
@@ -375,8 +400,8 @@ export function costFields(
 
 /** One line under the cost field saying what the choice charges. */
 export function costHint(cost: CostChoice, presets: readonly CostModelPreset[]): string {
-  if (cost === 'configured') return 'The fees and slippage your admin set up for backtests.';
-  if (cost === 'flat') return 'A flat slippage on every fill and a fixed fee per trade.';
+  if (cost === 'configured') return t('The fees and slippage your admin set up for backtests.');
+  if (cost === 'flat') return t('A flat slippage on every fill and a fixed fee per trade.');
   return presets.find((m) => m.name === cost)?.description ?? '';
 }
 
@@ -393,48 +418,57 @@ export function labRunErrors(
   // A stored universe replaces the typed tickers.
   if (f.universeId) delete e['tickers'];
   const tests = suiteTests(f, suites);
-  if (!isInt(f.budget) || f.budget < 1 || f.budget > 1000) e['budget'] = 'Between 1 and 1000.';
-  if (!isInt(f.seed)) e['seed'] = 'Enter a whole number.';
+  if (!isInt(f.budget) || f.budget < 1 || f.budget > 1000) e['budget'] = t('Between 1 and 1000.');
+  if (!isInt(f.seed)) e['seed'] = t('Enter a whole number.');
   if (!isNum(f.trainRatio) || f.trainRatio <= 0 || f.trainRatio >= 1)
-    e['trainRatio'] = 'Between 0 and 1, e.g. 0.7.';
+    e['trainRatio'] = t('Between 0 and 1, e.g. 0.7.');
   if (
     f.embargoBars !== null &&
     (!isInt(f.embargoBars) || f.embargoBars < 0 || f.embargoBars > 10_000)
   )
-    e['embargoBars'] = 'Leave blank or enter 0 to 10000 bars.';
+    e['embargoBars'] = t('Leave blank or enter 0 to 10000 bars.');
   if (f.heatmap) {
     if (
       !isInt(f.heatmapGrid) ||
       f.heatmapGrid < HEATMAP_GRID_MIN ||
       f.heatmapGrid > HEATMAP_GRID_MAX
     )
-      e['heatmapGrid'] = `Between ${HEATMAP_GRID_MIN} and ${HEATMAP_GRID_MAX}.`;
-    if (f.heatmapX && f.heatmapX === f.heatmapY) e['heatmapY'] = 'Pick a different parameter.';
+      e['heatmapGrid'] = t('Between {min} and {max}.', {
+        min: HEATMAP_GRID_MIN,
+        max: HEATMAP_GRID_MAX,
+      });
+    if (f.heatmapX && f.heatmapX === f.heatmapY) e['heatmapY'] = t('Pick a different parameter.');
   }
-  if (tests.length === 0) e['tests'] = 'Pick at least one robustness test.';
+  if (tests.length === 0) e['tests'] = t('Pick at least one robustness test.');
   if (tests.includes('walk_forward')) {
     if (f.wfSplits !== null && (!isInt(f.wfSplits) || f.wfSplits < 2))
-      e['wfSplits'] = 'Leave blank or enter 2 or more.';
+      e['wfSplits'] = t('Leave blank or enter 2 or more.');
     if (f.wfTestDays !== null && (!isInt(f.wfTestDays) || f.wfTestDays < 1))
-      e['wfTestDays'] = 'Leave blank or enter whole days.';
+      e['wfTestDays'] = t('Leave blank or enter whole days.');
     if (f.wfMinWfe !== null && (!isNum(f.wfMinWfe) || f.wfMinWfe < 0 || f.wfMinWfe > 2))
-      e['wfMinWfe'] = 'Leave blank or enter 0 to 2, e.g. 0.5.';
+      e['wfMinWfe'] = t('Leave blank or enter 0 to 2, e.g. 0.5.');
   }
   if (tests.includes('mcpt')) {
     if (
       f.mcptPermutations !== null &&
       (!isInt(f.mcptPermutations) || f.mcptPermutations < 1 || f.mcptPermutations > 1000)
     )
-      e['mcptPermutations'] = 'Leave blank or enter 1 to 1000.';
+      e['mcptPermutations'] = t('Leave blank or enter 1 to 1000.');
     if (f.mcptMaxP !== null && (!isNum(f.mcptMaxP) || f.mcptMaxP <= 0 || f.mcptMaxP > 1))
-      e['mcptMaxP'] = 'Above 0 and at most 1.';
+      e['mcptMaxP'] = t('Above 0 and at most 1.');
   }
-  if (f.register && !f.hypothesis.trim())
-    e['hypothesis'] = 'Say why it should make money before it goes on trial.';
-  if (f.hypothesis.length > 4000) e['hypothesis'] = 'At most 4000 characters.';
-  if (f.premortem.length > 4000) e['premortem'] = 'At most 4000 characters.';
-  for (const [key, msg] of Object.entries(testOptionErrors(tests, f.testOptions, catalog))) {
-    e[`opt.${key}`] = msg;
+  if (f.register && f.hypothesis.trim().length < MIN_HYPOTHESIS_CHARS)
+    e['hypothesis'] = f.hypothesis.trim()
+      ? t('Write at least {count} characters: what edge it exploits and who pays.', {
+          count: MIN_HYPOTHESIS_CHARS,
+        })
+      : t('Say why it should make money before it goes on trial.');
+  if (f.register && !f.premortem.trim())
+    e['premortem'] = t('Say how it could fail before it goes on trial.');
+  if (f.hypothesis.length > 4000) e['hypothesis'] = t('At most 4000 characters.');
+  if (f.premortem.length > 4000) e['premortem'] = t('At most 4000 characters.');
+  for (const [key, text] of Object.entries(testOptionErrors(tests, f.testOptions, catalog))) {
+    e[`opt.${key}`] = text;
   }
   return e;
 }
@@ -546,9 +580,9 @@ const WF_METRICS: readonly WfMetric[] = ['sharpe', 'cagr', 'final_return'];
 
 /** What each Optuna sampler does, for its menu (the names come from the API). */
 export const SAMPLER_TEXT: Readonly<Record<string, string>> = {
-  tpe: 'TPE: the usual Bayesian search',
-  nsga2: 'NSGA-II: balances the parts of the combined score',
-  random: 'Random: no learning',
+  tpe: msg('TPE: the usual Bayesian search'),
+  nsga2: msg('NSGA-II: balances the parts of the combined score'),
+  random: msg('Random: no learning'),
 };
 
 /** A registry name as the API spells it (objectives, tuners, samplers). */
@@ -662,15 +696,15 @@ export function strategyTitle(c: Pick<StrategyClassInfo, 'title' | 'name'>): str
 }
 
 const ASSET_WORDS: Readonly<Record<string, string>> = {
-  equity: 'Stocks',
-  crypto: 'Crypto',
-  commodity: 'Commodities',
-  bond: 'Bonds',
+  equity: msg('Stocks'),
+  crypto: msg('Crypto'),
+  commodity: msg('Commodities'),
+  bond: msg('Bonds'),
 };
 
 /** `['equity', 'crypto']` -> "Stocks, Crypto". */
 export function assetClassWords(classes: readonly string[]): string {
-  return classes.map((c) => ASSET_WORDS[c] ?? c).join(', ');
+  return classes.map((c) => (ASSET_WORDS[c] ? t(ASSET_WORDS[c]) : c)).join(', ');
 }
 
 export function groupStrategies(
@@ -701,18 +735,18 @@ export function groupStrategies(
 
 /** Plain group names for each alpha family. */
 const FAMILY_GROUPS: Readonly<Record<string, string>> = {
-  benchmark: 'Yardsticks',
-  trend: 'Trend following',
-  reversion: 'Buying dips',
-  value: 'Value and quality',
-  quality: 'Value and quality',
-  growth: 'Growth',
-  carry: 'Carry',
-  sentiment: 'Sentiment',
-  data_driven: 'Patterns and models',
+  benchmark: msg('Yardsticks'),
+  trend: msg('Trend following'),
+  reversion: msg('Buying dips'),
+  value: msg('Value and quality'),
+  quality: msg('Value and quality'),
+  growth: msg('Growth'),
+  carry: msg('Carry'),
+  sentiment: msg('Sentiment'),
+  data_driven: msg('Patterns and models'),
 };
-const WRAPPERS = 'Add-ons for another strategy';
-const STUDIO = 'Built in the Studio';
+const WRAPPERS = msg('Add-ons for another strategy');
+const STUDIO = msg('Built in the Studio');
 const GROUP_ORDER: readonly string[] = [
   'Yardsticks',
   'Trend following',
@@ -736,7 +770,7 @@ const GROUP_ORDER: readonly string[] = [
 export function groupLabel(c: StrategyClassInfo): string {
   if (c.is_wrapper) return WRAPPERS;
   if (c.source === 'studio') return STUDIO;
-  if (c.alpha_family) return FAMILY_GROUPS[c.alpha_family] ?? 'Other ideas';
+  if (c.alpha_family) return FAMILY_GROUPS[c.alpha_family] ?? msg('Other ideas');
   const modules = c.class_path.split(':')[0].split('.');
   const i = modules.indexOf('strategies');
   if (i >= 0) {

@@ -15,6 +15,8 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { assetClassLabel, exchangeLabel, instrumentClassLabel } from './data-labels';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type AssetClass = NonNullable<NonNullable<ListInstrumentsData['query']>['asset_class']>;
 
@@ -29,23 +31,23 @@ const PAGE_SIZE = 10;
 @Component({
   selector: 'app-instrument-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, LoadingState, EmptyState, ErrorState, TickerInput],
+  imports: [TranslatePipe, DataTable, TableCell, LoadingState, EmptyState, ErrorState, TickerInput],
   styleUrls: ['./data-shared.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="search-title">
       <div class="section-head">
         <h2 id="search-title">
-          Instruments
+          {{ 'Instruments' | t }}
           @if (page(); as found) {
             <span class="count num"
-              >{{ found.total }} <span class="visually-hidden">found</span></span
+              >{{ found.total }} <span class="visually-hidden">{{ 'found' | t }}</span></span
             >
           }
         </h2>
       </div>
       <div class="filters" role="search">
         <app-ticker-input
-          label="Ticker or name"
+          [label]="'Ticker or name' | t"
           idPrefix="instrument-q"
           [single]="true"
           [allowSave]="false"
@@ -53,14 +55,14 @@ const PAGE_SIZE = 10;
           (tickersChange)="find($event[0] ?? '')"
         />
         <div class="field">
-          <label for="instrument-class">Asset class</label>
+          <label for="instrument-class">{{ 'Asset class' | t }}</label>
           <select
             id="instrument-class"
             class="input"
             [value]="assetClass()"
             (change)="setClass($any($event.target).value)"
           >
-            <option value="">All classes</option>
+            <option value="">{{ 'All classes' | t }}</option>
             @for (c of assetClasses; track c) {
               <option [value]="c">{{ classLabel(c) }}</option>
             }
@@ -70,24 +72,25 @@ const PAGE_SIZE = 10;
       @let p = page();
       @if (list.error(); as err) {
         <app-error-state
-          title="Could not search instruments"
+          [title]="'Could not search instruments' | t"
           [error]="err"
           (retry)="list.reload()"
         />
       } @else if (!p) {
-        <app-loading-state label="Searching instruments" [rows]="5" />
+        <app-loading-state [label]="'Searching instruments' | t" [rows]="5" />
       } @else if (p.items.length === 0) {
         <app-empty-state
-          title="No instruments match"
+          [title]="'No instruments match' | t"
           [message]="
             q() || assetClass()
-              ? 'Try a shorter search or another asset class.'
-              : 'Instruments appear after a data update of company details or daily prices adds them.'
+              ? ('Try a shorter search or another asset class.' | t)
+              : ('Instruments appear after a data update of company details or daily prices adds them.'
+                | t)
           "
         />
       } @else {
         <app-data-table
-          caption="Instruments we hold data for. Choose one to see its coverage and prices"
+          [caption]="'Instruments we hold data for. Choose one to see its coverage and prices' | t"
           [rows]="p.items"
           [columns]="columns"
           [rowKey]="key"
@@ -102,7 +105,7 @@ const PAGE_SIZE = 10;
               type="button"
               class="pick ticker"
               [attr.aria-pressed]="selected() === row.id"
-              [attr.aria-label]="'Show ' + row.id"
+              [attr.aria-label]="'Show {ticker}' | t: { ticker: row.id }"
               (click)="picked.emit(row.id)"
             >
               {{ row.id }}
@@ -144,8 +147,8 @@ export class InstrumentSearch {
   protected readonly page = keepLatest(this.list);
 
   protected readonly columns: TableColumn<InstrumentView>[] = [
-    { key: 'id', label: 'Ticker', mobile: 'title', ticker: true },
-    { key: 'name', label: 'Name', wrap: true, mobile: 'inline' },
+    { key: 'id', label: msg('Ticker'), mobile: 'title', ticker: true },
+    { key: 'name', label: msg('Name'), wrap: true, mobile: 'inline' },
   ];
   /** "Stocks, US": the class and exchange under the name. */
   protected readonly meta = (r: InstrumentView) =>

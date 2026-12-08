@@ -11,6 +11,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { NavState } from './nav';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /**
  * The current workspace's pages as tabs in the chrome bar. The page on
@@ -24,7 +25,7 @@ import { NavState } from './nav';
 @Component({
   selector: 'app-workspace-tabs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   template: `
     @if (state.tabView(); as ws) {
       <nav
@@ -43,7 +44,7 @@ import { NavState } from './nav';
             [attr.aria-label]="state.spoken(item)"
             [attr.title]="state.hint(item) ? 'Shortcut: ' + state.hint(item) : null"
           >
-            {{ item.label }}
+            {{ item.label | t }}
             @if (state.badge(item); as n) {
               <b class="count" aria-hidden="true">{{ n }}</b>
             }

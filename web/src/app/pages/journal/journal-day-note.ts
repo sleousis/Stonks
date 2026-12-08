@@ -15,6 +15,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, isoDay } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
 /**
@@ -25,13 +26,13 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 @Component({
   selector: 'app-journal-day-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote],
+  imports: [PermissionNote, TranslatePipe],
   styleUrl: './journal.scss',
   template: `
     <form class="day-note" (submit)="$event.preventDefault(); save()" novalidate>
-      <h3 class="sub-title">Day note</h3>
+      <h3 class="sub-title">{{ 'Day note' | t }}</h3>
       <div class="field">
-        <label for="note-day">Day</label>
+        <label for="note-day">{{ 'Day' | t }}</label>
         <input
           id="note-day"
           class="input num"
@@ -42,7 +43,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
         />
       </div>
       <div class="field">
-        <label for="note-plan">Plan before the session</label>
+        <label for="note-plan">{{ 'Plan before the session' | t }}</label>
         <textarea
           id="note-plan"
           class="input"
@@ -54,7 +55,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
         ></textarea>
       </div>
       <div class="field">
-        <label for="note-review">Review after it</label>
+        <label for="note-review">{{ 'Review after it' | t }}</label>
         <textarea
           id="note-review"
           class="input"
@@ -72,7 +73,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
           [disabled]="!canWrite() || busy()"
           [attr.aria-busy]="busy()"
         >
-          Save note for {{ dayLabel() }}
+          {{ 'Save note for {day}' | t: { day: dayLabel() } }}
         </button>
         <app-permission-note permission="portfolio.manage" />
       </div>

@@ -1,4 +1,5 @@
 import type { StrategyStatus } from '../../api/models';
+import { msg } from '../../core/i18n/translate';
 import { STATUS_WORDS } from '../../shared/governance-labels';
 import type { VerdictLevel } from '../../shared/strategy-verdict';
 
@@ -14,7 +15,7 @@ export function formatParam(value: unknown): string {
 
 /** The list filters, in the trader's lifecycle words (UX-09). */
 export const STATUS_FILTERS: readonly { value: StrategyStatus | null; label: string }[] = [
-  { value: null, label: 'All' },
+  { value: null, label: msg('All') },
   { value: 'active', label: STATUS_WORDS.active },
   { value: 'shadow', label: STATUS_WORDS.shadow },
   { value: 'retired', label: STATUS_WORDS.retired },

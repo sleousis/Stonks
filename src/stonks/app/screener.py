@@ -218,7 +218,9 @@ class ScreenerService:
         self._cache = ScreenCache(settings.cache_seconds, settings.cache_entries)
         if runner is not None:
             # a read-only research job: general lane, stoppable by its owner
-            runner.register(SCREEN_RUN_JOB, self._handle_run, cancellable=True, operation=False)
+            runner.register(
+                SCREEN_RUN_JOB, self._handle_run, cancellable=True, operation=False, restart="rerun"
+            )
 
     def _today(self) -> date:
         return self._clock().date()
@@ -280,7 +282,24 @@ class ScreenerService:
 
     def _resolve(self, principal: Principal, request: ScreenRunRequest) -> tuple[ScreenSpec, date]:
         spec = request.spec or self.get(principal, request.screen_id or "").spec
+        if spec.base_currency is None:
+            spec = spec.model_copy(update={"base_currency": self.default_currency(principal)})
         return spec, request.as_of or self._today()
+
+    def default_currency(self, principal: Principal) -> str | None:
+        """The person's first portfolio currency, the base money metrics are
+        compared in unless a screen names another (Owner UNIV3). ``None``
+        when the person has no portfolio: each row keeps its own currency.
+        ``created_at`` counts whole seconds, so a same-second tie goes to
+        the row inserted first (``rowid``), not to the random id."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT base_currency FROM portfolios WHERE owner_id = ?"
+                " AND status != 'archived' ORDER BY created_at, rowid LIMIT 1",
+                [principal.user_id],
+            )
+        code = str(rows[0]["base_currency"] or "").strip().upper() if rows else ""
+        return code if len(code) == 3 and code.isalpha() else None
 
     def _handle_run(self, params: dict[str, Any], ctx: JobContext) -> ScreenResult:
         spec = ScreenSpec.model_validate(params["spec"])
@@ -421,9 +440,11 @@ class ScreenerService:
                 description=description,
                 spec={"tickers": tickers},
             )
-        universe = self._universes.create(create)
+        universe = self._universes.create(create, principal)
         job = (
-            self._universes.submit_refresh(universe.id, owner_id=principal.user_id)
+            self._universes.submit_refresh(
+                universe.id, owner_id=principal.user_id, principal=principal
+            )
             if request.refresh
             else None
         )

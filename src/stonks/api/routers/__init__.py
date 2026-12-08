@@ -9,6 +9,8 @@ from stonks.api.routers import (
     account,
     alerts,
     assistant,
+    assistant_chat,
+    audit,
     auth,
     backups,
     brokers,
@@ -20,6 +22,7 @@ from stonks.api.routers import (
     controls_review,
     decisions,
     demo,
+    deploys,
     execution,
     exports,
     factors,
@@ -40,9 +43,11 @@ from stonks.api.routers import (
     model_versions,
     notifications,
     onboarding,
+    ops_drain,
     options,
     order_drafts,
     orders,
+    platform,
     pnl,
     portfolio,
     portfolios,
@@ -106,6 +111,9 @@ API_ROUTERS: list[APIRouter] = [
     shadow.router,
     pnl.router,
     decisions.router,
+    deploys.router,
+    deploys.agent_router,
+    ops_drain.router,
     health.report_router,
     brokers.router,
     alerts.router,
@@ -128,6 +136,7 @@ API_ROUTERS: list[APIRouter] = [
     charts.router,
     exports.router,
     assistant.router,
+    assistant_chat.router,
     telegram.router,
     tax.router,
     tax.fx_router,
@@ -141,10 +150,11 @@ API_ROUTERS: list[APIRouter] = [
     stream.router,
     system_settings.router,
     status.page_router,
+    platform.router,
 ]
 
 #: Routers that always need a principal, even for reads on loopback.
-TOKEN_ROUTERS: list[APIRouter] = [auth.router, status.router, account.router]
+TOKEN_ROUTERS: list[APIRouter] = [auth.router, status.router, account.router, audit.router]
 
 #: Routers that run their own auth dependency instead of :func:`authorize`
 #: (the job event stream also accepts a job-scoped ``?token=``).
@@ -152,9 +162,17 @@ STREAM_ROUTERS: list[APIRouter] = [
     jobs.events_router,
 ]
 
-#: Routers that stay open (liveness and readiness probes, and sign-in, which
-#: checks its own credentials).
-PUBLIC_ROUTERS: list[APIRouter] = [health.router, schedule.probes_router, auth.public_router]
+#: Routers that stay open (liveness and readiness probes, sign-in, which
+#: checks its own credentials, the market hours the landing page shows, and
+#: the calendar feed behind its token).
+PUBLIC_ROUTERS: list[APIRouter] = [
+    health.router,
+    schedule.probes_router,
+    schedule.public_router,
+    auth.public_router,
+    # the iCalendar feed: its path token is the only credential (REQ-UNIV-CAL-17)
+    calendars.feed_router,
+]
 
 #: ``GET /metrics``: the scrape token or a loopback peer (``authorize_metrics``).
 METRICS_ROUTERS: list[APIRouter] = [schedule.metrics_router]

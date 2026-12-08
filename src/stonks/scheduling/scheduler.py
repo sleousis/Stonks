@@ -21,8 +21,13 @@ One process runs every enabled :class:`JobSpec` on its trigger:
   scheduler thread (the lake has a single writer; the tick must follow the
   ingest). A job is never interrupted: shutdown waits for the running job,
   then stops before starting the next one.
-- **Injected time.** ``clock`` and ``wait`` are parameters, so tests drive
-  the loop without sleeping.
+- **Retries.** A job with ``retries`` (the idempotent data jobs) runs again
+  after a failure, waiting ``retry_backoff_seconds`` between tries, while
+  another try can still finish before its deadline. One run row, one
+  alert after the last try (REQ-OPS-SCHED-18). An action that alerted
+  itself is not retried.
+- **Injected time.** ``clock``, ``wait`` and ``sleep`` are parameters, so
+  tests drive the loop without sleeping.
 
 Every run records ``actor = service:scheduler``; the watchdog thread
 (:class:`~stonks.scheduling.deadman.DeadlineWatchdog`) and the heartbeat
@@ -45,7 +50,13 @@ from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.scheduling.config import SchedulerConfig
 from stonks.scheduling.deadman import DeadlineWatchdog, NullPinger, Pinger
-from stonks.scheduling.jobs import JobExecutor, JobOutcome, JobSpec, RunContext
+from stonks.scheduling.jobs import (
+    JobExecutor,
+    JobOutcome,
+    JobParkedForRestart,
+    JobSpec,
+    RunContext,
+)
 from stonks.scheduling.runs import RunStore
 from stonks.scheduling.triggers import Fire
 
@@ -154,10 +165,13 @@ class Scheduler:
         instance_id: str | None = None,
         executor: JobExecutor | None = None,
         settings_provider: Callable[[], Any] | None = None,
+        sleep: Callable[[float], bool] | None = None,
     ) -> None:
         """``settings_provider`` returns the settings each run gets (the
         base with the console overrides as they are now), so ``next_run``
-        overrides apply without a restart; ``settings`` is the fallback."""
+        overrides apply without a restart; ``settings`` is the fallback.
+        ``sleep(seconds)`` waits between retries and returns True when the
+        scheduler is stopping (default: the stop event's wait)."""
         self.specs = list(specs)
         self.store = store
         self.settings = settings
@@ -171,6 +185,12 @@ class Scheduler:
         self._startup: list[DueRun] = []
         self._started = False
         self._stop = threading.Event()
+        #: Set while the app drains for a restart: no new run starts, and
+        #: the fires stay due so the next start catches them up (CD-44).
+        self._held = threading.Event()
+        #: The job a run is executing now (the drain waits for it).
+        self.running: str | None = None
+        self._sleep = sleep or self._stop.wait
         self.pending = 0  # due runs not yet started (queue depth)
         if executor is None:
             from stonks.scheduling.local import LocalExecutor
@@ -208,6 +228,17 @@ class Scheduler:
     @property
     def stopping(self) -> bool:
         return self._stop.is_set()
+
+    def hold(self) -> None:
+        """Start no run until :meth:`release`; due fires stay due."""
+        self._held.set()
+
+    def release(self) -> None:
+        self._held.clear()
+
+    @property
+    def held(self) -> bool:
+        return self._held.is_set()
 
     def stop(self) -> None:
         self.store.mark_stopped(self.instance_id, now=self.clock.now())
@@ -280,6 +311,10 @@ class Scheduler:
         remaining fires due for the next wake-up instead of dropping them
         (the claim keeps the ones that did run from running twice).
         """
+        if self._held.is_set():
+            # Draining for a restart: the cursors do not move, so what falls
+            # due now runs after the drain is lifted or after the start.
+            return []
         now = self.clock.now()
         batch = self.due(now)
         waiting = {d.spec.name for d in batch}
@@ -287,6 +322,9 @@ class Scheduler:
         self.pending = len(batch)
         try:
             for due in batch:
+                if self._held.is_set():
+                    _log.info("scheduler.held_before_run", job=due.spec.name, run_key=due.fire.key)
+                    break
                 if self.stopping:
                     _log.info("scheduler.stop_before_run", job=due.spec.name, run_key=due.fire.key)
                     break
@@ -315,7 +353,13 @@ class Scheduler:
         log.info("scheduler.run_started", scheduled_for=fire.scheduled_for.isoformat())
         if spec.ping_url:
             self.pinger.ping(spec.ping_url, "start", run_id=run_id)
-        outcome = self._execute(spec, fire, run_id, started, log)
+        self.running = spec.name
+        try:
+            outcome, attempts, gave_up = self._execute_with_retries(
+                spec, fire, run_id, started, log
+            )
+        finally:
+            self.running = None
         error = outcome.detail.get("error") if outcome.status == "failed" else None
         self.store.finish(
             run_id, outcome.status, now=self.clock.now(), detail=outcome.detail, error=error
@@ -325,20 +369,70 @@ class Scheduler:
             event = "fail" if outcome.status == "failed" else "success"
             self.pinger.ping(spec.ping_url, event, run_id=run_id, body=str(outcome.detail))
         if outcome.status == "failed" and not outcome.alerted:
+            message = str(error or outcome.detail)
+            if spec.retries:
+                message += f" Failed after {attempts} {'try' if attempts == 1 else 'tries'}."
+            if gave_up == "deadline":
+                message += " Stopped retrying: another try could not finish before the deadline."
             self.notifier.notify(
                 Notification(
                     level="error",
                     title=f"scheduled job {spec.name} failed",
-                    message=str(error or outcome.detail),
+                    message=message,
                     fields={
                         "job": spec.name,
                         "run_id": run_id,
                         "run_key": fire.key,
                         "scheduled_for": fire.scheduled_for.isoformat(),
+                        "attempts": attempts,
                     },
                 )
             )
         return RunResult(spec.name, run_id, fire, outcome.status, catch_up, outcome.detail)
+
+    def _execute_with_retries(
+        self, spec: JobSpec, fire: Fire, run_id: str, now: datetime, log: Any
+    ) -> tuple[JobOutcome, int, str | None]:
+        """Run the action, then retry a failure up to ``spec.retries`` times
+        with backoff (REQ-OPS-SCHED-18). Returns the last outcome, the
+        number of tries and why retrying stopped early (``deadline``,
+        ``stopping``) or None."""
+        attempts = 1
+        begun = now
+        outcome = self._execute(spec, fire, run_id, begun, log)
+        gave_up: str | None = None
+        while outcome.status == "failed" and not outcome.alerted and attempts <= spec.retries:
+            wait = self._backoff(attempts)
+            took = self.clock.now() - begun
+            if spec.deadline is not None:
+                finish = self.clock.now() + timedelta(seconds=wait) + took
+                if finish > fire.scheduled_for + spec.deadline:
+                    gave_up = "deadline"
+                    log.warning("scheduler.retry_past_deadline", attempts=attempts)
+                    break
+            log.warning(
+                "scheduler.run_retrying",
+                attempt=attempts,
+                wait_seconds=wait,
+                error=str(outcome.detail.get("error", "")),
+            )
+            if self._sleep(wait):
+                gave_up = "stopping"
+                log.info("scheduler.retry_stopped", attempts=attempts)
+                break
+            attempts += 1
+            begun = self.clock.now()
+            outcome = self._execute(spec, fire, run_id, begun, log)
+        if spec.retries:
+            outcome = JobOutcome(
+                outcome.status, {**outcome.detail, "attempts": attempts}, outcome.alerted
+            )
+        return outcome, attempts, gave_up
+
+    def _backoff(self, retry: int) -> float:
+        """The wait before retry number ``retry`` (1-based); the last step repeats."""
+        steps = self.config.retry_backoff_seconds
+        return float(steps[min(retry, len(steps)) - 1])
 
     def _execute(
         self, spec: JobSpec, fire: Fire, run_id: str, now: datetime, log: Any
@@ -354,6 +448,12 @@ class Scheduler:
         )
         try:
             return self.executor.execute(ctx)
+        except JobParkedForRestart as exc:
+            log.info("scheduler.run_parked", job_id=exc.job_id)
+            return JobOutcome(
+                "skipped",
+                {"reason": "paused_for_restart", "job_id": exc.job_id, "detail": str(exc)},
+            )
         except Exception as exc:
             log.error("scheduler.run_raised", error=str(exc), error_type=type(exc).__name__)
             return JobOutcome("failed", {"error": f"{type(exc).__name__}: {exc}"})

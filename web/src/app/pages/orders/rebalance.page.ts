@@ -10,6 +10,8 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ExecutionService } from '../../api/execution.service';
 import { PortfolioService } from '../../api/portfolio.service';
 import type {
@@ -34,8 +36,8 @@ type Source = 'targets' | 'strategy';
 type AlgoChoice = 'plain' | 'adaptive' | 'twap' | 'vwap';
 
 const SOURCES: SegmentOption<Source>[] = [
-  { value: 'targets', label: 'My targets' },
-  { value: 'strategy', label: 'A strategy' },
+  { value: 'targets', label: msg('My targets') },
+  { value: 'strategy', label: msg('A strategy') },
 ];
 
 /** One row of the target editor: a ticker and its weight in percent, as typed. */
@@ -57,17 +59,17 @@ export function rowsToTargets(
     const ticker = row.ticker.trim().toUpperCase();
     const text = row.weight.trim();
     if (!ticker && !text) continue;
-    if (!ticker) return 'Pick a ticker for every weight.';
+    if (!ticker) return t('Pick a ticker for every weight.');
     const weight = Number(text);
     if (!text || !Number.isFinite(weight) || weight < 0 || weight > 100) {
-      return `Give ${ticker} a weight from 0 to 100%.`;
+      return t('Give {ticker} a weight from 0 to 100%.', { ticker });
     }
-    if (out.some((t) => t.ticker === ticker)) return `${ticker} is listed twice.`;
+    if (out.some((o) => o.ticker === ticker)) return t('{ticker} is listed twice.', { ticker });
     out.push({ ticker, weight: weight / 100 });
   }
-  if (!out.length) return 'Add at least one ticker and its weight.';
-  const total = out.reduce((sum, t) => sum + t.weight, 0);
-  if (total > 1 + 1e-9) return 'The weights add up to more than 100%.';
+  if (!out.length) return t('Add at least one ticker and its weight.');
+  const total = out.reduce((sum, o) => sum + o.weight, 0);
+  if (total > 1 + 1e-9) return t('The weights add up to more than 100%.');
   return out;
 }
 
@@ -78,21 +80,36 @@ export function totalLine(rows: readonly Pick<TargetRow, 'weight'>[]): string {
     return sum + (r.weight.trim() && Number.isFinite(w) ? w : 0);
   }, 0);
   const shown = (v: number) => `${Math.round(v * 10) / 10}%`;
-  if (total > 100 + 1e-9) return `Targets add up to ${shown(total)}, more than 100%.`;
-  return `Targets add up to ${shown(total)}. ${shown(Math.max(0, 100 - total))} stays in cash.`;
+  if (total > 100 + 1e-9) {
+    return t('Targets add up to {total}, more than 100%.', { total: shown(total) });
+  }
+  return t('Targets add up to {total}. {cash} stays in cash.', {
+    total: shown(total),
+    cash: shown(Math.max(0, 100 - total)),
+  });
 }
 
 /** Plain words for why a line has no trade. */
+/** "Buy 5", "Sell 2.5", or why the line trades nothing. */
+export function tradeText(l: Pick<PlanLineView, 'side' | 'quantity' | 'skipped'>): string {
+  if (!l.side) return skipText(l.skipped);
+  const side = l.side.toLowerCase();
+  const quantity = formatNumber(l.quantity);
+  if (side === 'buy') return t('Buy {quantity}', { quantity });
+  if (side === 'sell') return t('Sell {quantity}', { quantity });
+  return `${side.charAt(0).toUpperCase() + side.slice(1)} ${quantity}`;
+}
+
 export function skipText(reason: string | null | undefined): string {
   switch (reason) {
     case 'no_price':
-      return 'No price';
+      return t('No price');
     case 'below_min_trade':
-      return 'Below the smallest trade';
+      return t('Below the smallest trade');
     case 'below_one_share':
-      return 'Less than one share';
+      return t('Less than one share');
     case 'no_cash':
-      return 'Not enough cash';
+      return t('Not enough cash');
     default:
       return '';
   }
@@ -100,15 +117,22 @@ export function skipText(reason: string | null | undefined): string {
 
 /** A short line naming how an algo setting works the orders. */
 export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | undefined): string {
-  if (!s) return 'Plain limit orders';
+  if (!s) return t('Plain limit orders');
   const p = s.params as Record<string, unknown>;
-  if (s.algo === 'adaptive') return `Adaptive, ${String(p['priority'] ?? 'normal')}`;
+  if (s.algo === 'adaptive') {
+    const priority = String(p['priority'] ?? 'normal');
+    const word =
+      priority === 'patient' || priority === 'normal' || priority === 'urgent'
+        ? t(priority.charAt(0).toUpperCase() + priority.slice(1)).toLowerCase()
+        : priority;
+    return t('Adaptive, {priority}', { priority: word });
+  }
   const start = Number(p['start_minutes'] ?? 0);
   const end = p['end_minutes'];
   const window =
     end == null
-      ? `from ${start} min after the open to the close`
-      : `${start} to ${String(end)} min after the open`;
+      ? t('from {start} min after the open to the close', { start })
+      : t('{start} to {end} min after the open', { start, end: String(end) });
   return `${s.algo.toUpperCase()}, ${window}`;
 }
 
@@ -123,6 +147,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
   selector: 'app-rebalance-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     FormsModule,
     RouterLink,
     Segmented,
@@ -136,26 +161,28 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
   template: `
     <section class="panel plan" aria-labelledby="plan-title">
       <div class="panel-head">
-        <h2 id="plan-title">Plan</h2>
-        <app-segmented label="Plan towards" [options]="sources" [(value)]="source" />
+        <h2 id="plan-title">{{ 'Plan' | t }}</h2>
+        <app-segmented [label]="'Plan towards' | t" [options]="sources" [(value)]="source" />
       </div>
       <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); preview()">
         @if (source() === 'targets') {
           <!-- One row per ticker: the ticker field and its weight (F71). -->
           <fieldset class="wide targets">
-            <legend>Target weights</legend>
+            <legend>{{ 'Target weights' | t }}</legend>
             <ol class="target-rows">
               @for (row of rows(); track row.id; let i = $index) {
                 <li class="target-row">
                   <app-ticker-input
-                    [label]="'Ticker ' + (i + 1)"
+                    [label]="'Ticker {n}' | t: { n: i + 1 }"
                     [idPrefix]="'rb-ticker-' + row.id"
                     [single]="true"
                     [tickers]="row.ticker ? [row.ticker] : []"
                     (tickersChange)="setRow(row.id, { ticker: $event[0] ?? '' })"
                   />
                   <div class="field weight">
-                    <label [for]="'rb-weight-' + row.id">Weight {{ i + 1 }}</label>
+                    <label [for]="'rb-weight-' + row.id">{{
+                      'Weight {n}' | t: { n: i + 1 }
+                    }}</label>
                     <span class="with-unit">
                       <input
                         class="input num"
@@ -175,7 +202,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
                   <button
                     type="button"
                     class="btn btn-ghost btn-icon remove"
-                    [attr.aria-label]="'Remove row ' + (i + 1)"
+                    [attr.aria-label]="'Remove row {n}' | t: { n: i + 1 }"
                     [disabled]="rows().length === 1"
                     (click)="removeRow(row.id)"
                   >
@@ -194,20 +221,22 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
             </ol>
             <p class="total num" aria-live="polite">{{ total() }}</p>
             <div class="row-tools">
-              <button type="button" class="btn btn-compact" (click)="addRow()">Add a ticker</button>
+              <button type="button" class="btn btn-compact" (click)="addRow()">
+                {{ 'Add a ticker' | t }}
+              </button>
               <button
                 type="button"
                 class="btn btn-ghost btn-compact"
                 [disabled]="holdingsBusy()"
                 (click)="fromHoldings()"
               >
-                Start from my holdings
+                {{ 'Start from my holdings' | t }}
               </button>
             </div>
           </fieldset>
         } @else {
           <div class="field wide">
-            <label for="rb-strategy">Strategy id</label>
+            <label for="rb-strategy">{{ 'Strategy id' | t }}</label>
             <input
               id="rb-strategy"
               class="input"
@@ -215,11 +244,13 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
               autocomplete="off"
               [(ngModel)]="strategyId"
             />
-            <small class="hint">The latest weights of its test book are the targets.</small>
+            <small class="hint">{{
+              'The latest weights of its test book are the targets.' | t
+            }}</small>
           </div>
         }
         <div class="field">
-          <label for="rb-min">Smallest trade</label>
+          <label for="rb-min">{{ 'Smallest trade' | t }}</label>
           <input
             id="rb-min"
             class="input num"
@@ -231,12 +262,13 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
         </div>
         <details class="wide tax" [open]="shortRate !== null || longRate !== null">
           <summary>
-            <span class="disclosure-chev" aria-hidden="true"></span>Tax rates for the estimate
+            <span class="disclosure-chev" aria-hidden="true"></span
+            >{{ 'Tax rates for the estimate' | t }}
           </summary>
-          <p class="hint">Optional. Leave them empty to plan without a tax estimate.</p>
+          <p class="hint">{{ 'Optional. Leave them empty to plan without a tax estimate.' | t }}</p>
           <div class="form-grid form-grid-2">
             <div class="field">
-              <label for="rb-short">Tax on short-term gains (%)</label>
+              <label for="rb-short">{{ 'Tax on short-term gains (%)' | t }}</label>
               <input
                 id="rb-short"
                 class="input num"
@@ -248,7 +280,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
               />
             </div>
             <div class="field">
-              <label for="rb-long">Tax on long-term gains (%)</label>
+              <label for="rb-long">{{ 'Tax on long-term gains (%)' | t }}</label>
               <input
                 id="rb-long"
                 class="input num"
@@ -263,7 +295,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
         </details>
         <div class="actions wide">
           <button type="submit" class="btn btn-primary" [disabled]="busy() || !portfolioId()">
-            Preview trades
+            {{ 'Preview trades' | t }}
           </button>
         </div>
       </form>
@@ -273,41 +305,45 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       @if (plan(); as pl) {
         <div class="summary" aria-live="polite">
           <p>
-            <span class="muted">Value</span> <b class="num">{{ money(pl.equity) }}</b>
+            <span class="muted">{{ 'Value' | t }}</span> <b class="num">{{ money(pl.equity) }}</b>
           </p>
           <p>
-            <span class="muted">Turnover</span> <b class="num">{{ pct(pl.turnover) }}</b>
+            <span class="muted">{{ 'Turnover' | t }}</span>
+            <b class="num">{{ pct(pl.turnover) }}</b>
           </p>
           <p>
-            <span class="muted">Costs</span> <b class="num">{{ money(pl.total_cost) }}</b>
+            <span class="muted">{{ 'Costs' | t }}</span>
+            <b class="num">{{ money(pl.total_cost) }}</b>
           </p>
           <p>
-            <span class="muted">Cash after</span> <b class="num">{{ money(pl.cash_after) }}</b>
+            <span class="muted">{{ 'Cash after' | t }}</span>
+            <b class="num">{{ money(pl.cash_after) }}</b>
           </p>
           @if (pl.tax_total !== null) {
             <p>
-              <span class="muted">Estimated tax</span> <b class="num">{{ money(pl.tax_total) }}</b>
+              <span class="muted">{{ 'Estimated tax' | t }}</span>
+              <b class="num">{{ money(pl.tax_total) }}</b>
             </p>
           }
         </div>
         @if (pl.algo) {
-          <p class="note">Worked with {{ algoLine(pl.algo) }}.</p>
+          <p class="note">{{ 'Worked with {algo}.' | t: { algo: algoLine(pl.algo) } }}</p>
         }
         @for (n of pl.notes; track n) {
           <p class="note">{{ n }}</p>
         }
         <app-data-table
-          caption="Planned trades"
+          [caption]="'Planned trades' | t"
           [rows]="pl.lines"
           [columns]="columns"
           [rowKey]="lineKey"
-          emptyMessage="Nothing to trade."
+          [emptyMessage]="'Nothing to trade: the book is already within its targets.' | t"
         />
         <div class="actions body">
           <input
             class="input reason"
-            aria-label="Why you rebalance"
-            placeholder="Why you rebalance"
+            [attr.aria-label]="'Why you rebalance' | t"
+            [placeholder]="'Why you rebalance' | t"
             name="reason"
             [(ngModel)]="reason"
           />
@@ -317,53 +353,59 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
             [disabled]="busy() || trades().length === 0 || !canTrade() || reason.trim().length < 3"
             (click)="write()"
           >
-            Write {{ trades().length }} {{ trades().length === 1 ? 'ticket' : 'tickets' }}
+            {{
+              trades().length === 1
+                ? ('Write 1 ticket' | t)
+                : ('Write {n} tickets' | t: { n: trades().length })
+            }}
           </button>
         </div>
         <p class="note">
-          Tickets wait on <a routerLink="/orders/approvals">Approvals</a> for your code before they
-          are sent.
+          {{ 'Tickets wait on' | t }} <a routerLink="/orders/approvals">{{ 'Approvals' | t }}</a>
+          {{ 'for your code before they are sent.' | t }}
         </p>
         <div class="note-row"><app-permission-note permission="portfolio.trade" /></div>
       }
     </section>
 
     <section class="panel algo" aria-labelledby="algo-title">
-      <div class="panel-head"><h2 id="algo-title">How orders are worked</h2></div>
+      <div class="panel-head">
+        <h2 id="algo-title">{{ 'How orders are worked' | t }}</h2>
+      </div>
       @if (settings.error(); as err) {
         <app-error-state
-          title="Could not load the setting"
+          [title]="'Could not load the setting' | t"
           [error]="err"
           (retry)="settings.reload()"
         />
       } @else if (!settings.hasValue()) {
-        <app-loading-state label="Loading the setting" [rows]="1" />
+        <app-loading-state [label]="'Loading the setting' | t" [rows]="1" />
       } @else {
         <p class="body">
-          Now: <b>{{ algoLine(ownSetting()) }}</b>
+          {{ 'Now:' | t }} <b>{{ algoLine(ownSetting()) }}</b>
         </p>
         <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); saveAlgo()">
           <div class="field">
-            <label for="rb-algo">Algo</label>
+            <label for="rb-algo">{{ 'Algo' | t }}</label>
             <select id="rb-algo" class="input" name="algo" [(ngModel)]="algo">
-              <option value="plain">Plain limit orders</option>
-              <option value="adaptive">Adaptive (IBKR)</option>
-              <option value="twap">TWAP</option>
-              <option value="vwap">VWAP</option>
+              <option value="plain">{{ 'Plain limit orders' | t }}</option>
+              <option value="adaptive">{{ 'Adaptive (IBKR)' | t }}</option>
+              <option value="twap">{{ 'TWAP' | t }}</option>
+              <option value="vwap">{{ 'VWAP' | t }}</option>
             </select>
           </div>
           @if (algo() === 'adaptive') {
             <div class="field">
-              <label for="rb-priority">Priority</label>
+              <label for="rb-priority">{{ 'Priority' | t }}</label>
               <select id="rb-priority" class="input" name="priority" [(ngModel)]="priority">
-                <option value="patient">Patient</option>
-                <option value="normal">Normal</option>
-                <option value="urgent">Urgent</option>
+                <option value="patient">{{ 'Patient' | t }}</option>
+                <option value="normal">{{ 'Normal' | t }}</option>
+                <option value="urgent">{{ 'Urgent' | t }}</option>
               </select>
             </div>
           } @else if (algo() !== 'plain') {
             <div class="field">
-              <label for="rb-end">Minutes after the open to finish</label>
+              <label for="rb-end">{{ 'Minutes after the open to finish' | t }}</label>
               <input
                 id="rb-end"
                 class="input num"
@@ -376,31 +418,33 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           }
           <div class="actions wide">
             <button type="submit" class="btn btn-primary" [disabled]="busy() || !canManage()">
-              Save
+              {{ 'Save' | t }}
             </button>
           </div>
         </form>
         <p class="note">
-          This setting is for the whole portfolio, not only this plan. IBKR runs these itself. At
-          other brokers Stonks sends TWAP and VWAP in smaller parts through the window, and Adaptive
-          goes out as a plain order.
+          {{
+            'This setting is for the whole portfolio, not only this plan. IBKR runs these itself. At other brokers Stonks sends TWAP and VWAP in smaller parts through the window, and Adaptive goes out as a plain order.'
+              | t
+          }}
         </p>
         <div class="note-row"><app-permission-note permission="portfolio.manage" /></div>
       }
       @if (parents.hasValue() && parents.value().items.length > 0) {
-        <h3 class="body">Orders sent in parts</h3>
+        <h3 class="body">{{ 'Orders sent in parts' | t }}</h3>
         <ul class="parents body">
           @for (p of parents.value().items; track p.client_id) {
             <li>
-              {{ p.side }} {{ num(p.quantity) }} {{ p.ticker }} by {{ p.algo.toUpperCase() }}:
-              {{ num(p.filled) }} filled, {{ p.state }}
+              {{ p.side }} {{ num(p.quantity) }} {{ p.ticker }} {{ 'by' | t }}
+              {{ p.algo.toUpperCase() }}: {{ '{n} filled' | t: { n: num(p.filled) } }},
+              {{ p.state }}
             </li>
           }
         </ul>
       } @else if (parents.hasValue()) {
         <app-empty-state
-          title="No orders sent in parts"
-          message="A large order Stonks sends in smaller parts through the day shows here."
+          [title]="'No orders sent in parts' | t"
+          [message]="'A large order Stonks sends in smaller parts through the day shows here.' | t"
         />
       }
     </section>
@@ -654,23 +698,46 @@ export class RebalancePage {
   protected readonly lineKey = (l: PlanLineView) => l.ticker;
 
   protected readonly columns: TableColumn<PlanLineView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title', help: false },
-    { key: 'current_weight', label: 'Now', format: 'percent', help: false },
-    { key: 'target_weight', label: 'Target', format: 'percent', help: false },
+    {
+      key: 'ticker',
+      label: msg('Ticker'),
+      mobile: 'title',
+      help: false,
+      priority: 1,
+      hoist: 'never',
+    },
     {
       key: 'trade',
-      label: 'Trade',
-      value: (l) => (l.side ? `${l.side} ${formatNumber(l.quantity)}` : skipText(l.skipped)),
+      label: msg('Trade'),
+      priority: 1,
+      hoist: 'never',
+      mobile: 'figure',
+      value: (l) => tradeText(l),
       help: false,
     },
-    { key: 'value', label: 'Value', format: 'money', currency: () => this.currency(), help: false },
-    { key: 'cost', label: 'Cost', format: 'money', currency: () => this.currency(), help: false },
-    { key: 'weight_after', label: 'After', format: 'percent', help: false },
+    { key: 'current_weight', label: msg('Now'), format: 'percent', help: false },
+    { key: 'target_weight', label: msg('Target'), format: 'percent', help: false },
+    {
+      key: 'value',
+      label: msg('Value'),
+      format: 'money',
+      currency: () => this.currency(),
+      help: false,
+    },
+    {
+      key: 'cost',
+      label: msg('Cost'),
+      format: 'money',
+      currency: () => this.currency(),
+      help: false,
+    },
+    { key: 'weight_after', label: msg('After'), format: 'percent', help: false },
     {
       key: 'tax',
-      label: 'Gain',
+      label: msg('Gain'),
       value: (l) => l.tax?.gain ?? null,
       format: 'signedMoney',
+      tone: true,
       currency: () => this.currency(),
       help: false,
     },
@@ -678,7 +745,7 @@ export class RebalancePage {
 
   private request(): PlanRequest | string {
     const portfolio = this.portfolioId();
-    if (!portfolio) return 'Pick a portfolio first.';
+    if (!portfolio) return t('Pick a portfolio first.');
     const base = {
       portfolio_id: portfolio,
       min_trade_value: Number(this.minTrade) || 0,
@@ -686,7 +753,7 @@ export class RebalancePage {
       long_term_rate: this.longRate == null ? null : Number(this.longRate) / 100,
     };
     if (this.source() === 'strategy') {
-      if (!this.strategyId.trim()) return 'Name the strategy.';
+      if (!this.strategyId.trim()) return t('Name the strategy.');
       return { ...base, source: 'strategy', strategy_id: this.strategyId.trim() };
     }
     const targets = rowsToTargets(this.rows());
@@ -716,7 +783,7 @@ export class RebalancePage {
       const total = view.cash + view.positions.reduce((sum, p) => sum + worth(p), 0);
       const held = view.positions.filter((p) => p.quantity > 0 && worth(p) > 0);
       if (!held.length || total <= 0) {
-        this.problem.set('This portfolio holds nothing yet. Add the tickers you want.');
+        this.problem.set(t('This portfolio holds nothing yet. Add the tickers you want.'));
         return;
       }
       this.problem.set(null);
@@ -763,18 +830,18 @@ export class RebalancePage {
     if (JSON.stringify(body) !== JSON.stringify(this.planned)) {
       this.plan.set(null);
       this.planned = null;
-      this.problem.set('The form changed since the preview. Preview the plan again.');
+      this.problem.set(t('The form changed since the preview. Preview the plan again.'));
       return;
     }
     const ok = await this.confirmer.confirm({
-      title: `Write ${this.trades().length} order ticket(s)?`,
-      message: 'Each ticket waits on Approvals for your code. Nothing is sent before that.',
-      confirmLabel: 'Write tickets',
+      title: t('Write {n} order ticket(s)?', { n: this.trades().length }),
+      message: t('Each ticket waits on Approvals for your code. Nothing is sent before that.'),
+      confirmLabel: t('Write tickets'),
       ticket: {
         live: this.ctx.live(),
         lines: [
-          { label: 'Turnover', value: formatPercent(pl.turnover) },
-          { label: 'Costs', value: this.money(pl.total_cost) },
+          { label: t('Turnover'), value: formatPercent(pl.turnover) },
+          { label: t('Costs'), value: this.money(pl.total_cost) },
         ],
       },
     });
@@ -784,8 +851,8 @@ export class RebalancePage {
       const done = await this.api.confirm({ ...body, reason: this.reason.trim() });
       this.toasts.success(
         done.written
-          ? `Wrote ${done.written} ticket(s). Approve them on Approvals.`
-          : 'These tickets were written before.',
+          ? t('Wrote {n} ticket(s). Approve them on Approvals.', { n: done.written })
+          : t('These tickets were written before.'),
       );
     } catch (err) {
       this.problem.set(errorMessage(err));
@@ -812,7 +879,7 @@ export class RebalancePage {
               : {};
         await this.api.setAlgo(portfolio, { algo, params });
       }
-      this.toasts.success('Saved how orders are worked.');
+      this.toasts.success(t('Saved how orders are worked.'));
       this.settings.reload();
     } catch (err) {
       this.problem.set(errorMessage(err));

@@ -17,13 +17,23 @@ Checks:
 
 A check that itself crashes (missing table, locked file) is reported as
 failed rather than raised: a health command that dies is not a healthy one.
+
+A check marked ``warning`` is worth fixing but never makes the report
+unhealthy, never fails the health job and never sends an alert.
+
+:func:`notify_health_change` sends the health alert only when the set of
+failing checks changes, reminds at most once a day while it stays the same,
+and sends one "recovered" message when it clears (REQ-OPS-HLT-16, 21). Its
+memory is the one-row ``health_alert_state`` table in the state DB.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from stonks.config import HealthConfig
 from stonks.logging import get_logger
@@ -41,6 +51,8 @@ class HealthCheck:
     name: str
     ok: bool
     detail: str
+    #: Worth fixing, but never unhealthy: no failed job, no alert, no halt.
+    warning: bool = False
 
 
 @dataclass(frozen=True)
@@ -50,11 +62,12 @@ class HealthReport:
 
     @property
     def healthy(self) -> bool:
-        return all(c.ok for c in self.checks)
+        return not self.failures
 
     @property
     def failures(self) -> list[HealthCheck]:
-        return [c for c in self.checks if not c.ok]
+        """Failing checks, warnings left out."""
+        return [c for c in self.checks if not c.ok and not c.warning]
 
 
 def check_health(
@@ -63,7 +76,11 @@ def check_health(
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
+    *,
+    settings: Any | None = None,
 ) -> HealthReport:
+    """Every check. With ``settings`` it also checks the off-machine backup
+    when ``[backup.offsite]`` is on."""
     now = now or datetime.now(UTC)
     checks: list[HealthCheck] = []
     checks.extend(_guard("freshness", lambda: _freshness(lake, universe, config, now)))
@@ -74,6 +91,8 @@ def check_health(
     checks.extend(_guard("lab_queue", lambda: [_lab_queue(state, config, now)]))
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))
     checks.extend(_guard("price_check", lambda: _price_check(state)))
+    if settings is not None and settings.backup.offsite.enabled:
+        checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
     report = HealthReport(checks=checks, checked_at=now)
     _log.info(
         "health.checked",
@@ -83,18 +102,102 @@ def check_health(
     return report
 
 
-def notify_unhealthy(report: HealthReport, notifier: Notifier) -> None:
+def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool = False) -> None:
     if report.healthy:
         return
     failed = [c.name for c in report.failures]
+    fields: dict[str, Any] = {
+        "failed_checks": failed,
+        "checked_at": report.checked_at.isoformat(),
+    }
+    if reminder:
+        fields["reminder"] = True
     notifier.notify(
         Notification(
             level="error",
             title="stonks health check failed",
             message="; ".join(f"{c.name}: {c.detail}" for c in report.failures),
-            fields={"failed_checks": failed, "checked_at": report.checked_at.isoformat()},
+            fields=fields,
         )
     )
+
+
+#: While the same checks keep failing, the alert repeats this often at most.
+HEALTH_ALERT_REMINDER = timedelta(hours=24)
+
+
+def notify_health_change(
+    report: HealthReport, notifier: Notifier, state: SqliteState | None
+) -> bool:
+    """Send the health alert only when it says something new. True when a
+    message went out.
+
+    - A new or changed set of failures (name and detail) alerts at once.
+    - The same set reminds once per :data:`HEALTH_ALERT_REMINDER`.
+    - A clear after an alert sends one "recovered" info message.
+
+    Without a state DB, or when it can't be read, every failure alerts as
+    before: a lost alert is worse than a repeated one."""
+    now = report.checked_at
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    failing = sorted([c.name, c.detail] for c in report.failures)
+    try:
+        last = _last_health_alert(state) if state is not None else None
+        remembered = state is not None
+    except Exception as exc:
+        _log.warning("health.alert_state_unreadable", error=str(exc))
+        last, remembered = None, False
+    if not failing:
+        if last is None:
+            return False
+        notifier.notify(
+            Notification(
+                level="info",
+                title="stonks health check recovered",
+                message="every health check passes again (was: "
+                + ", ".join(name for name, _ in last[0])
+                + ")",
+                fields={"checked_at": now.isoformat()},
+            )
+        )
+        _save_health_alert(state, None, now)
+        return True
+    reminder = False
+    if last is not None and last[0] == failing:
+        if now - last[1] < HEALTH_ALERT_REMINDER:
+            return False
+        reminder = True
+    notify_unhealthy(report, notifier, reminder=reminder)
+    if remembered:
+        _save_health_alert(state, failing, now)
+    return True
+
+
+def _last_health_alert(state: SqliteState) -> tuple[list[list[str]], datetime] | None:
+    rows = state.sql("SELECT failures, alerted_at FROM health_alert_state WHERE id = 1")
+    if not rows:
+        return None
+    return json.loads(rows[0]["failures"]), _parse_iso(rows[0]["alerted_at"])
+
+
+def _save_health_alert(
+    state: SqliteState | None, failing: list[list[str]] | None, now: datetime
+) -> None:
+    if state is None:
+        return
+    try:
+        if failing is None:
+            state.execute("DELETE FROM health_alert_state WHERE id = 1")
+        else:
+            state.execute(
+                "INSERT INTO health_alert_state (id, failures, alerted_at) VALUES (1, ?, ?)"
+                " ON CONFLICT (id) DO UPDATE SET failures = excluded.failures,"
+                " alerted_at = excluded.alerted_at",
+                [json.dumps(failing), now.isoformat()],
+            )
+    except Exception as exc:  # the alert already went out
+        _log.warning("health.alert_state_unwritable", error=str(exc))
 
 
 # ---- individual checks -----------------------------------------------------
@@ -115,6 +218,14 @@ def _price_check(state: SqliteState) -> list[HealthCheck]:
     from stonks.production.price_check import price_check_health
 
     return price_check_health(state)
+
+
+def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
+    """``offsite_backup``: the age of the newest copy in the bucket."""
+    from stonks.ops.offsite.service import offsite_health
+
+    result = offsite_health(settings, now=now)
+    return HealthCheck(name="offsite_backup", ok=result.ok, detail=result.detail)
 
 
 def _guard(name: str, fn: Callable[[], list[HealthCheck]]) -> list[HealthCheck]:

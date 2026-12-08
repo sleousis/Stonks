@@ -56,7 +56,9 @@ describe('why not panel', () => {
   });
 
   it('names the pick that won the book', () => {
-    expect(decisionDetail(row('rank', { winner: 'mom' }))).toBe('mom won the book');
+    expect(decisionDetail(row('rank', { winner: 'mom' }))).toBe('Mom won the book');
+    // the winner's name, never its id
+    expect(decisionDetail(row('rank', { winner: 'bah_aaa' }))).toBe('Bah aaa won the book');
     expect(decisionDetail(row('held', {}))).toBe('');
   });
 });

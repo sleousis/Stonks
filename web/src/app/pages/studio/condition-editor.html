@@ -4,17 +4,17 @@
       <div class="operand">
         <select
           class="input"
-          aria-label="Left side"
+          [attr.aria-label]="'Left side' | t"
           [attr.data-path]="path() + '.left.id'"
           [attr.aria-invalid]="issuesAt('left.id').length > 0"
           (change)="setOperand('left', $any($event.target).value)"
         >
           @for (id of operandOptions(c.left); track id) {
             <option [selected]="operandKey(c.left) === 'i:' + id" [value]="'i:' + id">
-              {{ indicatorLabels()[id] || id || '(no id)' }}
+              {{ indicatorLabels()[id] || id || ('(no id)' | t) }}
             </option>
           }
-          <option [selected]="c.left.type === 'constant'" value="const">Number…</option>
+          <option [selected]="c.left.type === 'constant'" value="const">{{ 'Number…' | t }}</option>
         </select>
         @if (c.left.type === 'constant') {
           <input
@@ -22,7 +22,7 @@
             type="number"
             inputmode="decimal"
             step="any"
-            aria-label="Left number"
+            [attr.aria-label]="'Left number' | t"
             [attr.data-path]="path() + '.left.value'"
             [value]="constantValue(c.left)"
             (change)="setConstant('left', $any($event.target).value)"
@@ -32,30 +32,32 @@
 
       <select
         class="input op"
-        aria-label="Comparison"
+        [attr.aria-label]="'Comparison' | t"
         [attr.data-path]="path() + '.op'"
         [attr.aria-invalid]="issuesAt('op').length > 0"
         (change)="setOp($any($event.target).value)"
       >
         @for (op of ops; track op.value) {
-          <option [selected]="op.value === c.op" [value]="op.value">{{ op.label }}</option>
+          <option [selected]="op.value === c.op" [value]="op.value">{{ op.label | t }}</option>
         }
       </select>
 
       <div class="operand">
         <select
           class="input"
-          aria-label="Right side"
+          [attr.aria-label]="'Right side' | t"
           [attr.data-path]="path() + '.right.id'"
           [attr.aria-invalid]="issuesAt('right.id').length > 0"
           (change)="setOperand('right', $any($event.target).value)"
         >
           @for (id of operandOptions(c.right); track id) {
             <option [selected]="operandKey(c.right) === 'i:' + id" [value]="'i:' + id">
-              {{ indicatorLabels()[id] || id || '(no id)' }}
+              {{ indicatorLabels()[id] || id || ('(no id)' | t) }}
             </option>
           }
-          <option [selected]="c.right.type === 'constant'" value="const">Number…</option>
+          <option [selected]="c.right.type === 'constant'" value="const">
+            {{ 'Number…' | t }}
+          </option>
         </select>
         @if (c.right.type === 'constant') {
           <input
@@ -63,7 +65,7 @@
             type="number"
             inputmode="decimal"
             step="any"
-            aria-label="Right number"
+            [attr.aria-label]="'Right number' | t"
             [attr.data-path]="path() + '.right.value'"
             [value]="constantValue(c.right)"
             (change)="setConstant('right', $any($event.target).value)"
@@ -74,18 +76,18 @@
       <div class="node-actions">
         @if (isRoot()) {
           <button type="button" class="btn btn-tertiary" (click)="addSibling()">
-            Add condition
+            {{ 'Add condition' | t }}
           </button>
         }
         <button type="button" class="btn btn-tertiary" (click)="negate()">
-          Turn into “is not”
+          {{ 'Turn into “is not”' | t }}
         </button>
         @if (removable()) {
           <button
             type="button"
             class="btn btn-tertiary btn-icon remove"
-            aria-label="Remove comparison"
-            title="Remove comparison"
+            [attr.aria-label]="'Remove comparison' | t"
+            [title]="'Remove comparison' | t"
             (click)="remove.emit()"
           >
             <svg
@@ -108,27 +110,29 @@
   </div>
 } @else if (groupNode(); as g) {
   <fieldset class="group" [class.root]="isRoot()" [attr.data-path]="path()">
-    <legend class="visually-hidden">{{ g.type === 'all' ? 'All of' : 'Any of' }} these</legend>
+    <legend class="visually-hidden">
+      {{ g.type === 'all' ? ('All of these' | t) : ('Any of these' | t) }}
+    </legend>
     <div class="group-head">
       <select
         class="input group-type"
-        aria-label="Group match"
+        [attr.aria-label]="'Group match' | t"
         [value]="g.type"
         (change)="setType($any($event.target).value)"
       >
-        <option value="all">All of these are true</option>
-        <option value="any">Any of these is true</option>
+        <option value="all">{{ 'All of these are true' | t }}</option>
+        <option value="any">{{ 'Any of these is true' | t }}</option>
       </select>
       <div class="node-actions">
         <button type="button" class="btn btn-tertiary" (click)="negate()">
-          Turn into “is not”
+          {{ 'Turn into “is not”' | t }}
         </button>
         @if (removable()) {
           <button
             type="button"
             class="btn btn-tertiary btn-icon remove"
-            aria-label="Remove group"
-            title="Remove group"
+            [attr.aria-label]="'Remove group' | t"
+            [title]="'Remove group' | t"
             (click)="remove.emit()"
           >
             <svg
@@ -166,7 +170,7 @@
     </ol>
     <div class="group-foot">
       <button type="button" class="btn" [disabled]="!canAddChild(g)" (click)="addComparison()">
-        + Comparison
+        {{ '+ Comparison' | t }}
       </button>
       <button
         type="button"
@@ -174,18 +178,18 @@
         [disabled]="!canAddChild(g) || !canNest()"
         (click)="addGroup()"
       >
-        + Group
+        {{ '+ Group' | t }}
       </button>
     </div>
   </fieldset>
 } @else if (notNode(); as n) {
   <div class="not" [class.root]="isRoot()">
     <div class="not-head">
-      <span class="not-label">Is not</span>
-      <span class="muted">true when the condition below is false</span>
+      <span class="not-label">{{ 'Is not' | t }}</span>
+      <span class="muted">{{ 'true when the condition below is false' | t }}</span>
       <div class="node-actions">
         <button type="button" class="btn btn-tertiary" (click)="unwrapNot()">
-          Remove “is not”
+          {{ 'Remove “is not”' | t }}
         </button>
       </div>
     </div>
@@ -203,6 +207,6 @@
   </div>
 } @else {
   <p class="issue" role="alert">
-    This condition is not something the builder understands. Fix it in the JSON view.
+    {{ 'This condition is not something the builder understands. Fix it in the JSON view.' | t }}
   </p>
 }
