@@ -73,6 +73,7 @@ def test_default_jobs_build():
         "assistant_purge",
         "controls_review",
         "account_cleanup",
+        "api_housekeeping",
         "offsite_backup",
         "restore_drill",
     }

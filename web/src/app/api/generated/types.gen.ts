@@ -14886,6 +14886,10 @@ export type ProblemDetails = {
      */
     next_step?: string | null;
     /**
+     * Provider
+     */
+    provider?: string | null;
+    /**
      * Risk Adjustments
      */
     risk_adjustments?: Array<{
@@ -21160,7 +21164,7 @@ export type TokenCreateRequest = {
     /**
      * Expires In Days
      */
-    expires_in_days?: number | null;
+    expires_in_days?: number;
     /**
      * Name
      */

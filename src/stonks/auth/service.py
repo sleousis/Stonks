@@ -81,6 +81,13 @@ NextStep = Literal["enrol", "verify"]
 _TOUCH_EVERY = timedelta(seconds=60)
 
 
+#: The longest a personal API token lasts, and its default (REQ-ACCT-TOK-8).
+TOKEN_MAX_DAYS = 365
+
+#: Days before expiry the owner is told (the ``api_housekeeping`` job).
+TOKEN_NOTICE_DAYS = 7
+
+
 def _iso(ts: datetime) -> str:
     return ts.astimezone(UTC).isoformat(timespec="seconds")
 
@@ -873,7 +880,7 @@ class AuthService:
         *,
         name: str,
         scopes: Iterable[ApiScope | str],
-        expires_in_days: int | None = None,
+        expires_in_days: int | None = TOKEN_MAX_DAYS,
         ip: str | None = None,
         toolsets: Iterable[str] | None = None,
     ) -> tuple[ApiTokenInfo, str]:
@@ -899,7 +906,11 @@ class AuthService:
             raise ValidationError("toolsets must name at least one MCP tool group")
         token_id, token = mint_api_token()
         now = self._now()
-        expires = now + timedelta(days=expires_in_days) if expires_in_days else None
+        # Every token expires: 365 days by default and at most (REQ-API-AUTH-9).
+        days = TOKEN_MAX_DAYS if expires_in_days is None else expires_in_days
+        if not 1 <= days <= TOKEN_MAX_DAYS:
+            raise ValidationError(f"a token lasts 1 to {TOKEN_MAX_DAYS} days")
+        expires = now + timedelta(days=days)
         ordered = sorted((s.value for s in wanted), key=[s.value for s in ApiScope].index)
         with self._state() as state, state.transaction():
             state.execute(
@@ -912,7 +923,7 @@ class AuthService:
                     hash_secret(token),
                     json.dumps(ordered),
                     _iso(now),
-                    _iso(expires) if expires else None,
+                    _iso(expires),
                     json.dumps(groups) if groups is not None else None,
                 ],
             )
@@ -923,7 +934,7 @@ class AuthService:
                 token_id,
                 details={
                     "scopes": ordered,
-                    "expires_at": _iso(expires) if expires else None,
+                    "expires_at": _iso(expires),
                     "toolsets": groups,
                 },
                 ip=ip,
