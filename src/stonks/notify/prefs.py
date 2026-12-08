@@ -161,8 +161,21 @@ class PreferenceStore:
             parse_hhmm(end)
         self._upsert(user_id, now, quiet_start=start, quiet_end=end)
 
-    def set_webhook(self, user_id: str, url: str | None, *, now: datetime) -> None:
-        self._upsert(user_id, now, webhook_url=url)
+    def set_webhook(
+        self, user_id: str, url: str | None, *, now: datetime, secret: str | None = None
+    ) -> None:
+        """The webhook and the secret its requests are signed with; clearing
+        the URL clears the secret too."""
+        self._upsert(user_id, now, webhook_url=url, webhook_secret=secret if url else None)
+
+    def set_webhook_secret(self, user_id: str, secret: str, *, now: datetime) -> None:
+        self._upsert(user_id, now, webhook_secret=secret)
+
+    def webhook_signed(self, user_id: str) -> bool:
+        rows = self._state.sql(
+            "SELECT webhook_secret FROM notification_settings WHERE user_id = ?", [user_id]
+        )
+        return bool(rows and rows[0]["webhook_secret"])
 
     def _upsert(self, user_id: str, now: datetime, **values: str | None) -> None:
         cols = ", ".join(values)
