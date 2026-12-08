@@ -40,6 +40,11 @@
     Copy gatus.yaml again and stop there. Gatus reloads the config on
     change, so this is how a new incident or check goes live.
 
+.PARAMETER NoMonitor
+    Keep the Platform parts from the platform monitor (stonks-monitor) off
+    even when STONKS_MONITOR_TOKEN is set. Without the token they are off
+    anyway.
+
 .PARAMETER Rollback
     Put the previous build (gatus.prev.exe) back and restart the page.
 
@@ -54,6 +59,7 @@ param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'StonksStatus'),
     [string]$AppUrl = 'http://127.0.0.1:8001',
     [string]$BoardPath = '/api/status/components',
+    [string]$MonitorUrl = 'http://127.0.0.1:8096',
     [string]$EnvFile = '',
     [ValidateSet(8443, 10000)]
     [int]$HttpsPort = 8443,
@@ -61,6 +67,7 @@ param(
     [switch]$SkipTailscale,
     [switch]$TailnetOnly,
     [switch]$NoOllama,
+    [switch]$NoMonitor,
     [switch]$NoStart,
     [switch]$KeepToolchain,
     [switch]$Rollback
@@ -213,6 +220,8 @@ $settings = [ordered]@{
     route_mode      = $routeMode
     https_port      = $HttpsPort
     ollama_enabled  = -not $NoOllama
+    monitor_url     = $MonitorUrl.TrimEnd('/')
+    monitor_enabled = -not $NoMonitor
     gatus_version   = $installed
 }
 $settings | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Config 'settings.json')

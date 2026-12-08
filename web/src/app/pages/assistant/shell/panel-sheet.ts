@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 
 import { type SheetHandle, SheetStack } from './sheet-stack';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 let nextId = 0;
 
@@ -25,6 +26,7 @@ let nextId = 0;
  *   <app-panel-sheet [open]="open()" title="Tools" (dismiss)="open.set(false)">...</app-panel-sheet>
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-panel-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
@@ -44,7 +46,7 @@ let nextId = 0;
         <header class="panel-head">
           <h2 [id]="titleId">{{ title() }}</h2>
           <button type="button" class="btn btn-ghost panel-close" (click)="dismiss.emit()">
-            Close
+            {{ 'Close' | t }}
           </button>
         </header>
         <div class="panel-body">

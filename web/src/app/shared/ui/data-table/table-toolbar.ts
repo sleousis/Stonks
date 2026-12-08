@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { formatNumber } from '../../../core/format/format';
+import { t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 export interface FacetOption {
   value: string;
@@ -23,17 +25,18 @@ export interface FacetGroup {
  */
 @Component({
   selector: 'app-table-toolbar',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="toolbar">
       @if (search()) {
         <label class="search">
-          <span class="visually-hidden">Filter {{ caption() }}</span>
+          <span class="visually-hidden">{{ 'Filter {name}' | t: { name: caption() | t } }}</span>
           <input
             class="input"
             type="search"
             [value]="query()"
-            [attr.placeholder]="'Filter ' + caption().toLowerCase()"
+            [attr.placeholder]="'Filter {name}' | t: { name: (caption() | t).toLowerCase() }"
             autocomplete="off"
             spellcheck="false"
             (input)="queryChange.emit($any($event.target).value)"
@@ -42,15 +45,15 @@ export interface FacetGroup {
         </label>
       }
       @for (facet of facets(); track facet.key) {
-        <div class="facet filter-pills" role="group" [attr.aria-label]="facet.label">
-          <span class="facet-label" aria-hidden="true">{{ facet.label }}</span>
+        <div class="facet filter-pills" role="group" [attr.aria-label]="facet.label | t">
+          <span class="facet-label" aria-hidden="true">{{ facet.label | t }}</span>
           <button
             type="button"
             class="filter-pill"
             [attr.aria-pressed]="facet.selected === ''"
             (click)="facetChange.emit({ key: facet.key, value: '' })"
           >
-            All
+            {{ 'All' | t }}
           </button>
           @for (opt of facet.options; track opt.value) {
             <button
@@ -59,7 +62,7 @@ export interface FacetGroup {
               [attr.aria-pressed]="facet.selected === opt.value"
               (click)="facetChange.emit({ key: facet.key, value: opt.value })"
             >
-              {{ opt.label }} <span class="count">{{ opt.count }}</span>
+              {{ opt.label | t }} <span class="count">{{ opt.count }}</span>
             </button>
           }
         </div>
@@ -89,6 +92,9 @@ export class TableToolbar {
     const total = this.total();
     // The section title already counts the list: say only what a filter hides.
     if (shown === total) return '';
-    return `Showing ${formatNumber(shown, { digits: 0 })} of ${formatNumber(total, { digits: 0 })}`;
+    return t('Showing {shown} of {total}', {
+      shown: formatNumber(shown, { digits: 0 }),
+      total: formatNumber(total, { digits: 0 }),
+    });
   });
 }

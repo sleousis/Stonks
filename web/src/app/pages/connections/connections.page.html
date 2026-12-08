@@ -1,9 +1,9 @@
 <!-- Part of Going live (F3). One way in per task: connect below, import from a file at the end (F95). -->
 <app-page-header
-  title="Broker connections"
+  [title]="'Broker connections' | t"
   [description]="standfirst()"
   backPath="/going-live"
-  backLabel="Going live"
+  [backLabel]="'Going live' | t"
 />
 
 <div class="section-stack">
@@ -11,7 +11,7 @@
   <section class="page-section" aria-labelledby="connections-title">
     <div class="section-head">
       <h2 id="connections-title">
-        Your connections
+        {{ 'Your connections' | t }}
         @if (connections.hasValue()) {
           <span class="count num">{{ connections.value().length }}</span>
         }
@@ -19,17 +19,20 @@
     </div>
     @if (connections.error(); as err) {
       <app-error-state
-        title="Could not load your connections"
+        [title]="'Could not load your connections' | t"
         [error]="err"
         (retry)="connections.reload()"
       />
     } @else if (!connections.hasValue()) {
-      <app-loading-state label="Loading your connections" [rows]="2" />
+      <app-loading-state [label]="'Loading your connections' | t" [rows]="2" />
     } @else if (connections.value().length === 0) {
       <app-empty-state
-        title="No broker connected yet"
+        [title]="'No broker connected yet' | t"
         compact
-        message="Connect one below to let Stonks read your real positions, cash and activity next to your strategies."
+        [message]="
+          'Connect one below to let Stonks read your real positions, cash and activity next to your strategies.'
+            | t
+        "
       />
     } @else {
       <ul class="connection-list">
@@ -52,20 +55,22 @@
                 </span>
                 <span class="connection-meta">
                   <span
-                    >{{ csv ? 'Last import' : 'Last sync' }}
+                    >{{ csv ? ('Last import' | t) : ('Last sync' | t) }}
                     {{
-                      row.connection.last_sync_at ? (row.connection.last_sync_at | ago) : 'Not yet'
+                      row.connection.last_sync_at
+                        ? (row.connection.last_sync_at | ago)
+                        : ('Not yet' | t)
                     }}</span
                   >
                   <span
                     ><span class="num">{{ row.accounts ?? '–' }}</span>
-                    {{ row.accounts === 1 ? 'account' : 'accounts' }}</span
+                    {{ row.accounts === 1 ? ('account' | t) : ('accounts' | t) }}</span
                   >
                 </span>
               </span>
               <app-status-pill
                 [status]="row.connection.status"
-                [label]="statusLabel[row.connection.status]"
+                [label]="statusLabel[row.connection.status] | t"
               />
               <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.6" />
@@ -81,7 +86,7 @@
   <section class="page-section" aria-labelledby="providers-title">
     <div class="section-head">
       <h2 id="providers-title">
-        Connect a broker
+        {{ 'Connect a broker' | t }}
         @if (providers.hasValue()) {
           <span class="count num">{{ enabled().length }}</span>
         }
@@ -89,28 +94,34 @@
       <app-permission-note permission="connection.manage" />
     </div>
     <p class="when callout">
-      Read-only brokers never get orders. A broker that can trade only gets orders from follows set
-      to <strong>Approve each trade</strong> or <strong>Automatic</strong>.
+      {{
+        'Read-only brokers never get orders. A broker that can trade only gets orders from follows set to'
+          | t
+      }}
+      <strong>{{ 'Approve each trade' | t }}</strong> {{ 'or' | t }}
+      <strong>{{ 'Automatic' | t }}</strong>.
     </p>
     @if (providers.error(); as err) {
       <app-error-state
-        title="Could not load the brokers"
+        [title]="'Could not load the brokers' | t"
         [error]="err"
         (retry)="providers.reload()"
       />
     } @else if (!providers.hasValue()) {
-      <app-loading-state label="Loading brokers" [rows]="2" />
+      <app-loading-state [label]="'Loading brokers' | t" [rows]="2" />
     } @else {
       @if (noneEnabled()) {
         <app-empty-state
-          title="No brokers are turned on yet"
-          message="An admin must turn on a broker before anyone can connect one. Ask your admin."
+          [title]="'No brokers are turned on yet' | t"
+          [message]="
+            'An admin must turn on a broker before anyone can connect one. Ask your admin.' | t
+          "
         />
       }
       @if (turnedOff(); as off) {
         <p class="turned-off muted">
           {{ off }}
-          <a class="touch-link" routerLink="/ops/settings">System settings</a>.
+          <a class="touch-link" routerLink="/ops/settings">{{ 'System settings' | t }}</a>.
         </p>
       }
       <ul class="providers">
@@ -122,7 +133,7 @@
               <p>
                 {{ gives(p) }} {{ reach(p) }}
                 @if (p.has_paper) {
-                  Paper accounts work too.
+                  {{ 'Paper accounts work too.' | t }}
                 }
               </p>
               <p class="muted">{{ flow(p) }}</p>
@@ -137,7 +148,11 @@
                     [attr.aria-busy]="busy() === p.name"
                     (click)="startPortal(p)"
                   >
-                    {{ busy() === p.name ? 'Opening…' : 'Sign in at ' + p.display_name }}
+                    {{
+                      busy() === p.name
+                        ? ('Opening…' | t)
+                        : ('Sign in at {broker}' | t: { broker: p.display_name })
+                    }}
                   </button>
                 } @else {
                   <button
@@ -148,7 +163,7 @@
                     [attr.aria-controls]="'keys-' + p.name"
                     (click)="toggleKeys(p)"
                   >
-                    {{ keysFor() === p.name ? 'Close' : connectLabel(p) }}
+                    {{ keysFor() === p.name ? ('Close' | t) : connectLabel(p) }}
                   </button>
                 }
               </div>
@@ -180,12 +195,12 @@
       novalidate
       (submit)="$event.preventDefault(); connectWithKeys(p)"
     >
-      <h2 id="keys-title">Connect {{ p.display_name }}</h2>
+      <h2 id="keys-title">{{ 'Connect {broker}' | t: { broker: p.display_name } }}</h2>
       <p id="keys-message" class="sheet-message">
-        {{ gives(p) }} The keys are sealed on the server and never shown again.
+        {{ gives(p) }} {{ 'The keys are sealed on the server and never shown again.' | t }}
       </p>
       @if (keyHint(p); as hint) {
-        <p class="callout">{{ hint }}</p>
+        <p class="callout">{{ hint | t }}</p>
       }
       @for (f of p.credential_fields; track f) {
         <div class="field">
@@ -199,13 +214,13 @@
               [attr.aria-describedby]="missing(p, f) ? 'key-' + p.name + '-' + f + '-error' : null"
               (change)="setKey(f, $any($event.target).value)"
             >
-              <option value="">Pick a gateway</option>
+              <option value="">{{ 'Pick a gateway' | t }}</option>
               @for (g of p.gateways ?? []; track g) {
                 <option [value]="g">{{ g }}</option>
               }
             </select>
             @if (!(p.gateways ?? []).length) {
-              <p class="hint">No gateway is set up yet. Ask your admin.</p>
+              <p class="hint">{{ 'No gateway is set up yet. Ask your admin.' | t }}</p>
             }
           } @else {
             <input
@@ -228,7 +243,7 @@
         </div>
       }
       <div class="field">
-        <label [for]="'key-' + p.name + '-label'">Name (optional)</label>
+        <label [for]="'key-' + p.name + '-label'">{{ 'Name (optional)' | t }}</label>
         <input
           class="input"
           type="text"
@@ -237,7 +252,7 @@
           [value]="keyLabel()"
           (input)="keyLabel.set($any($event.target).value)"
         />
-        <p class="hint">Helps you tell two accounts at the same broker apart.</p>
+        <p class="hint">{{ 'Helps you tell two accounts at the same broker apart.' | t }}</p>
       </div>
       @if (offersPaper(p)) {
         <div class="field">
@@ -247,25 +262,25 @@
               [checked]="paper()"
               (change)="paper.set($any($event.target).checked)"
             />
-            These are paper or demo account keys (no real money)
+            {{ 'These are paper or demo account keys (no real money)' | t }}
           </label>
           <p class="hint">
-            Untick only for real-money keys.
+            {{ 'Untick only for real-money keys.' | t }}
             @if (!p.can_trade) {
-              Stonks still only reads until trading is turned on.
+              {{ 'Stonks still only reads until trading is turned on.' | t }}
             }
           </p>
         </div>
       }
       <div class="sheet-actions">
-        <button type="button" class="btn" (click)="closeKeys()">Cancel</button>
+        <button type="button" class="btn" (click)="closeKeys()">{{ 'Cancel' | t }}</button>
         <button
           type="submit"
           class="btn btn-primary"
           [disabled]="busy() === p.name"
           [attr.aria-busy]="busy() === p.name"
         >
-          {{ busy() === p.name ? 'Connecting…' : 'Connect' }}
+          {{ busy() === p.name ? ('Connecting…' | t) : ('Connect' | t) }}
         </button>
       </div>
     </form>

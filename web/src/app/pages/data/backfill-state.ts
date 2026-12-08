@@ -1,18 +1,19 @@
 import type { BackfillPhaseView, BackfillStatusView } from '../../api/models';
 import { formatNumber } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 
 export type BackfillState = BackfillStatusView['state'];
 
 /** The state in one or two words, for the pill. */
 export const BACKFILL_STATE_WORDS: Record<BackfillState, string> = {
-  off: 'Off in the app',
-  idle: 'Not started',
-  running: 'Running',
-  pausing: 'Pausing',
-  paused: 'Paused',
-  finished: 'Finished',
-  stopped: 'Stopped',
-  failed: 'Failed',
+  off: msg('Off in the app'),
+  idle: msg('Not started'),
+  running: msg('Running'),
+  pausing: msg('Pausing'),
+  paused: msg('Paused'),
+  finished: msg('Finished'),
+  stopped: msg('Stopped'),
+  failed: msg('Failed'),
 };
 
 /** The pill's status key: its tone and shape (a turning ring while it works). */
@@ -30,56 +31,71 @@ export const BACKFILL_STATE_PILL: Record<BackfillState, string> = {
 const count = (n: number) => formatNumber(n, { digits: 0 });
 
 function parts(n: number): string {
-  return `${count(n)} ${n === 1 ? 'part' : 'parts'}`;
+  return n === 1 ? t('{n} part', { n: count(n) }) : t('{n} parts', { n: count(n) });
 }
 
 /** What the backfill is doing, in one sentence. */
 export function backfillSentence(v: BackfillStatusView): string {
   switch (v.state) {
     case 'off':
-      return 'The backfill is not set to run inside the app on this server.';
+      return t('The backfill is not set to run inside the app on this server.');
     case 'idle':
-      return 'Not started in the app yet.';
+      return t('Not started in the app yet.');
     case 'running':
-      return `Running. ${parts(v.units_done ?? 0)} stored, ${count(v.units_failed ?? 0)} failed in this run.`;
+      return t('Running. {parts} stored, {failed} failed in this run.', {
+        parts: parts(v.units_done ?? 0),
+        failed: count(v.units_failed ?? 0),
+      });
     case 'pausing':
-      return 'Pausing. It stops once the batch in flight is stored.';
+      return t('Pausing. It stops once the batch in flight is stored.');
     case 'paused':
-      return 'Paused. Resume picks up where it stopped.';
+      return t('Paused. Resume picks up where it stopped.');
     case 'finished':
-      return 'Finished. Every phase it was asked to run is done.';
+      return t('Finished. Every phase it was asked to run is done.');
     case 'stopped':
-      return v.detail ? `Stopped: ${v.detail}` : 'Stopped. Resume picks up where it stopped.';
+      return v.detail
+        ? t('Stopped: {detail}', { detail: v.detail })
+        : t('Stopped. Resume picks up where it stopped.');
     case 'failed':
-      return `Stopped with an error: ${v.error ?? v.detail ?? 'no message recorded.'}`;
+      return t('Stopped with an error: {error}', {
+        error: v.error ?? v.detail ?? t('no message recorded.'),
+      });
   }
 }
 
 /** "1,300 of 5,000 calls today. 3,700 left." */
 export function budgetLine(v: BackfillStatusView): string {
-  return `${count(v.today.calls)} of ${count(v.daily_budget)} calls today. ${count(v.calls_left)} left.`;
+  return t('{calls} of {budget} calls today. {left} left.', {
+    calls: count(v.today.calls),
+    budget: count(v.daily_budget),
+    left: count(v.calls_left),
+  });
 }
 
 /** The vendor's own counter, when it reported one: "1,450 of 100,000". */
 export function vendorLine(v: BackfillStatusView): string | null {
   const { vendor_used: used, vendor_limit: limit } = v.today;
   if (used == null) return null;
-  return limit == null ? count(used) : `${count(used)} of ${count(limit)}`;
+  return limit == null
+    ? count(used)
+    : t('{used} of {limit}', { used: count(used), limit: count(limit) });
 }
 
 /** "About 3 days" at the budget, or null without one. */
 export function etaLine(v: BackfillStatusView): string | null {
   const days = v.eta_days;
   if (days == null || !Number.isFinite(days)) return null;
-  if (days <= 0) return 'Nothing left to fetch';
-  if (days < 1) return 'Less than a day at this budget';
+  if (days <= 0) return t('Nothing left to fetch');
+  if (days < 1) return t('Less than a day at this budget');
   const n = Math.ceil(days);
-  return `About ${n} ${n === 1 ? 'day' : 'days'} at this budget`;
+  return n === 1
+    ? t('About {n} day at this budget', { n })
+    : t('About {n} days at this budget', { n });
 }
 
 /** Units left in a phase, or "Not listed yet" before its units are listed. */
 export function phaseLeft(p: BackfillPhaseView): string {
-  return p.listed ? count(p.remaining) : 'Not listed yet';
+  return p.listed ? count(p.remaining) : t('Not listed yet');
 }
 
 /** "Identifiers" for "Identifiers (ISIN, CUSIP, CIK, FIGI, LEI)": the words before a comma or bracket. */
@@ -109,12 +125,12 @@ export function phaseEtaDays(p: BackfillPhaseView, dailyBudget: number): number 
 /** The phase's time left in words: "About 3 days", "Under a day", "Done". */
 export function phaseEta(p: BackfillPhaseView, dailyBudget: number): string {
   if (!p.listed) return '–';
-  if (p.remaining === 0 && p.retry === 0) return 'Done';
+  if (p.remaining === 0 && p.retry === 0) return t('Done');
   const days = phaseEtaDays(p, dailyBudget);
   if (days == null) return '–';
-  if (days < 1) return 'Under a day';
+  if (days < 1) return t('Under a day');
   const n = Math.ceil(days);
-  return `About ${n} ${n === 1 ? 'day' : 'days'}`;
+  return n === 1 ? t('About {n} day', { n }) : t('About {n} days', { n });
 }
 
 /** Why every phase count is zero, said once above the phases. */
@@ -122,13 +138,13 @@ export function phaseZeroNote(v: Pick<BackfillStatusView, 'state'>): string {
   switch (v.state) {
     case 'off':
       // "Turn it on" above says why; the note does not repeat it.
-      return 'Nothing has run here yet.';
+      return t('Nothing has run here yet.');
     case 'idle':
-      return 'Not started yet: each phase lists its parts when the backfill first runs.';
+      return t('Not started yet: each phase lists its parts when the backfill first runs.');
     case 'running':
     case 'pausing':
-      return 'Starting: each phase lists its parts as the backfill reaches it.';
+      return t('Starting: each phase lists its parts as the backfill reaches it.');
     default:
-      return 'No phase has listed its parts yet.';
+      return t('No phase has listed its parts yet.');
   }
 }

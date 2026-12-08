@@ -12,6 +12,8 @@ import type { RiskLimitsView, RiskPolicy } from '../../api/models';
 import { RiskService } from '../../api/risk.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
@@ -30,26 +32,26 @@ interface LimitField {
 export const LIMIT_FIELDS: readonly LimitField[] = [
   {
     key: 'max_weight_per_ticker',
-    label: 'Largest holding',
-    hint: 'Most of your portfolio one ticker may take, in %.',
+    label: msg('Largest holding'),
+    hint: msg('Most of your portfolio one ticker may take, in %.'),
     unit: 'percent',
   },
   {
     key: 'max_open_positions',
-    label: 'Open positions',
-    hint: 'Most tickers held at once.',
+    label: msg('Open positions'),
+    hint: msg('Most tickers held at once.'),
     unit: 'count',
   },
   {
     key: 'cash_buffer_fraction',
-    label: 'Cash to keep',
-    hint: 'Part of your portfolio that stays in cash after buys, in %.',
+    label: msg('Cash to keep'),
+    hint: msg('Part of your portfolio that stays in cash after buys, in %.'),
     unit: 'percent',
   },
   {
     key: 'min_order_notional',
-    label: 'Smallest order',
-    hint: 'Buys worth less than this are skipped.',
+    label: msg('Smallest order'),
+    hint: msg('Buys worth less than this are skipped.'),
     unit: 'money',
   },
 ];
@@ -77,14 +79,21 @@ export function limitsOf(
     if (!raw) continue;
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) {
-      return { limits: null, error: `${f.label} must be a number of 0 or more.` };
+      return {
+        limits: null,
+        error: t('{name} must be a number of 0 or more.', { name: t(f.label) }),
+      };
     }
     if (f.unit === 'percent') {
-      if (n > 100) return { limits: null, error: `${f.label} is a percent, at most 100.` };
+      if (n > 100)
+        return {
+          limits: null,
+          error: t('{name} is a percent, at most 100.', { name: t(f.label) }),
+        };
       limits[f.key] = n / 100;
     } else if (f.unit === 'count') {
       if (!Number.isInteger(n))
-        return { limits: null, error: `${f.label} must be a whole number.` };
+        return { limits: null, error: t('{name} must be a whole number.', { name: t(f.label) }) };
       limits[f.key] = n;
     } else {
       limits[f.key] = n;
@@ -96,7 +105,7 @@ export function limitsOf(
 /** A policy value for display ("No limit" for none). */
 export function shown(policy: RiskPolicy, f: LimitField): string {
   const v = policy[f.key];
-  if (v === null || v === undefined) return 'No limit';
+  if (v === null || v === undefined) return t('No limit');
   if (f.unit === 'percent') return formatPercent(v as number, { digits: 1 });
   if (f.unit === 'money') return formatMoney(v as number);
   return formatNumber(v as number);
@@ -110,43 +119,45 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
 @Component({
   selector: 'app-risk-limits-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, LoadingState, ErrorState],
+  imports: [PermissionNote, LoadingState, ErrorState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="limits-title">
       <div class="panel-head">
-        <h2 id="limits-title">My limits</h2>
+        <h2 id="limits-title">{{ 'My limits' | t }}</h2>
       </div>
       @if (limits.error(); as err) {
         <app-error-state
-          title="Could not load your limits"
+          [title]="'Could not load your limits' | t"
           [error]="err"
           (retry)="limits.reload()"
         />
       } @else if (!limits.hasValue()) {
-        <app-loading-state label="Loading your limits" [rows]="4" />
+        <app-loading-state [label]="'Loading your limits' | t" [rows]="4" />
       } @else {
         @let v = limits.value();
         <form class="panel-body" (submit)="save($event, v)">
           <p class="lead">
-            Stricter than the System risk policy an admin sets, on every portfolio you own. Leave a
-            field blank to follow the system limit.
+            {{
+              'Stricter than the System risk policy an admin sets, on every portfolio you own. Leave a field blank to follow the system limit.'
+                | t
+            }}
           </p>
           <div class="fields">
             @for (f of fields; track f.key) {
               <div class="field">
-                <label [for]="'limit-' + f.key">{{ f.label }}</label>
+                <label [for]="'limit-' + f.key">{{ f.label | t }}</label>
                 <input
                   class="input num"
                   inputmode="decimal"
                   [id]="'limit-' + f.key"
                   [attr.aria-describedby]="'limit-' + f.key + '-hint'"
                   [disabled]="!canEdit()"
-                  [placeholder]="systemText(v, f) + ' (system)'"
+                  [placeholder]="'{limit} (system)' | t: { limit: systemText(v, f) }"
                   [value]="draft()[f.key]"
                   (input)="patch(f.key, $any($event.target).value)"
                 />
                 <span class="hint" [id]="'limit-' + f.key + '-hint'">
-                  {{ f.hint }} You follow
+                  {{ f.hint | t }} {{ 'You follow' | t }}
                   <span [class.num]="isSet(v.effective, f)">{{ effectiveText(v, f) }}</span>.
                 </span>
               </div>
@@ -160,7 +171,7 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
           }
           <div class="actions">
             <button type="submit" class="btn btn-primary" [disabled]="saving() || !canEdit()">
-              Save limits
+              {{ 'Save limits' | t }}
             </button>
             <app-permission-note permission="portfolio.manage" />
           </div>
@@ -240,9 +251,11 @@ export class RiskLimitsPanel {
   }
 
   protected ignoredText(v: RiskLimitsView): string | null {
-    const names = LIMIT_FIELDS.filter((f) => v.ignored.includes(f.key)).map((f) => f.label);
+    const names = LIMIT_FIELDS.filter((f) => v.ignored.includes(f.key)).map((f) => t(f.label));
     return names.length
-      ? `Looser than the system limit, so it changes nothing: ${names.join(', ')}.`
+      ? t('Looser than the system limit, so it changes nothing: {names}.', {
+          names: names.join(', '),
+        })
       : null;
   }
 
@@ -261,7 +274,7 @@ export class RiskLimitsPanel {
     this.error.set(null);
     try {
       this.limits.set(await this.api.setMyLimits({ ...others, ...parsed.limits }));
-      this.toasts.success('Saved your risk limits.');
+      this.toasts.success(t('Saved your risk limits.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

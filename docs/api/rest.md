@@ -132,6 +132,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/login` | Login | none | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | none |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
+| PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
@@ -2469,7 +2470,7 @@ One thing the drain waits for, holds or parked (CD-59).
 | `deploy_id` | string \| null | no |  |
 | `expiry_s` | integer | no |  |
 | `long_jobs` | "wait" \| "checkpoint" \| null | no |  |
-| `origin` | "deploy" \| "console" \| "cli" \| "script" \| "windows" \| "cutover" \| "restore" | yes |  |
+| `origin` | "deploy" \| "console" \| "cli" \| "script" \| "windows" \| "cutover" \| "restore" \| "signal" | yes |  |
 | `reason` | string | yes |  |
 
 ### DrainStatus
@@ -2486,7 +2487,7 @@ One thing the drain waits for, holds or parked (CD-59).
 | `force` | boolean | no |  |
 | `id` | string | yes |  |
 | `items` | list[[DrainItem](#drainitem)] | no |  |
-| `origin` | "deploy" \| "console" \| "cli" \| "script" \| "windows" \| "cutover" \| "restore" | yes |  |
+| `origin` | "deploy" \| "console" \| "cli" \| "script" \| "windows" \| "cutover" \| "restore" \| "signal" | yes |  |
 | `reason` | string | yes |  |
 | `started_at` | date-time | yes |  |
 | `state` | "draining" \| "drained" \| "cancelled" \| "expired" \| "exiting" \| "exited" \| "refused" | yes |  |
@@ -3943,6 +3944,18 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `status` | "ok" \| "failed" | yes |  |
 | `trial_index` | integer | yes |  |
 
+### LanguageRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `language` | "en" \| "el" \| null | yes |  |
+
+### LanguageView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `language` | "en" \| "el" \| null | yes |  |
+
 ### LargeOrderView
 
 A large opening order (REQ-PORT-PRE-14): type ``notional`` back as ``confirm_amount`` to place it.
@@ -4564,6 +4577,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 |-------|------|----------|-------------|
 | `display_name` | string | yes |  |
 | `email` | string \| null | yes |  |
+| `language` | "en" \| "el" \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
 | `role` | [Role](#role) | yes |  |

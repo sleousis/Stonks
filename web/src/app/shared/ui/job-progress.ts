@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
 
+import { msg } from '../../core/i18n/translate';
 import type { JobHandle } from '../../core/jobs/jobs.service';
 import { LiveProgress, type PlainError, jobText } from './live-progress';
 
@@ -43,7 +44,7 @@ export class JobResult<T> {
       this.valueSignal.set(value);
       return value;
     } catch (err) {
-      this.errorSignal.set(err ?? new Error('The result could not load.'));
+      this.errorSignal.set(err ?? new Error(msg('The result could not load.')));
       return null;
     } finally {
       this.loadingSignal.set(false);
@@ -92,7 +93,7 @@ export class JobResult<T> {
 })
 export class JobProgress {
   readonly handle = input.required<JobHandle>();
-  readonly label = input('Job');
+  readonly label = input(msg('Job'));
   /** The result read after the job, to show a failed read with Try again. */
   readonly result = input<JobResult<unknown> | null>(null);
   /** Open every step from the start. */

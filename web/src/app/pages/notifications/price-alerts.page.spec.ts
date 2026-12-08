@@ -112,7 +112,9 @@ describe('PriceAlertsPage', () => {
   /** The alert rows (not the detail bands under them). */
   const rows = (el: HTMLElement) =>
     [
-      ...el.querySelectorAll<HTMLElement>('app-data-table[caption="Your price alerts"] tbody tr'),
+      ...el.querySelectorAll<HTMLElement>(
+        'section[aria-labelledby="alerts-title"] app-data-table tbody tr',
+      ),
     ].filter((tr) => tr.querySelector('.alert-cell'));
   const button = (row: HTMLElement, text: string) =>
     [...row.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
@@ -122,7 +124,7 @@ describe('PriceAlertsPage', () => {
   function details(el: HTMLElement, row: HTMLElement): HTMLElement {
     row.querySelector<HTMLButtonElement>('button[aria-label^="Details for"]')!.click();
     fixture.detectChanges();
-    return el.querySelector<HTMLElement>('app-data-table[caption="Your price alerts"]')!;
+    return el.querySelector<HTMLElement>('section[aria-labelledby="alerts-title"] app-data-table')!;
   }
 
   it('lists each alert in plain words with the firings below', async () => {
@@ -150,7 +152,7 @@ describe('PriceAlertsPage', () => {
       RULES[1],
     ]);
     const heads = [
-      ...el.querySelectorAll('app-data-table[caption="Your price alerts"] thead th'),
+      ...el.querySelectorAll('section[aria-labelledby="alerts-title"] app-data-table thead th'),
     ].map((th) => th.textContent?.replace(/\s+/g, ' ').trim());
     expect(heads.slice(0, 6)).toEqual([
       'Alert',

@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { GetLeaderboardData, LeaderboardRow, StrategyStatus } from '../../../api/models';
 import { StrategiesService } from '../../../api/strategies.service';
 import { formatDate } from '../../../core/format/format';
@@ -24,22 +26,23 @@ import { DecisionPill } from '../decision-pill';
 type SortKey = NonNullable<NonNullable<GetLeaderboardData['query']>['sort']>;
 
 export const SORTS: readonly { id: SortKey; label: string }[] = [
-  { id: 'sharpe', label: 'Risk-adjusted (Sharpe)' },
-  { id: 'return', label: 'Total return' },
-  { id: 'drawdown', label: 'Smallest drop' },
-  { id: 'trades', label: 'Most trades' },
+  { id: 'sharpe', label: msg('Risk-adjusted (Sharpe)') },
+  { id: 'return', label: msg('Total return') },
+  { id: 'drawdown', label: msg('Smallest drop') },
+  { id: 'trades', label: msg('Most trades') },
 ];
 
 /** On trial, Approved or Retired: the status in the words people read. */
 export function stageLabel(row: Pick<LeaderboardRow, 'status'>): string {
-  return STATUS_WORDS[row.status as StrategyStatus] ?? row.status;
+  const known = STATUS_WORDS[row.status as StrategyStatus];
+  return known ? t(known) : row.status;
 }
 
 /** "Passed", "Failed" or "Not checked" for the approval check (vocabulary status words). */
 export function goliveLabel(passed: boolean | null | undefined): string {
-  if (passed === true) return 'Passed';
-  if (passed === false) return 'Failed';
-  return 'Not checked';
+  if (passed === true) return t('Passed');
+  if (passed === false) return t('Failed');
+  return t('Not checked');
 }
 
 /** A leaderboard row's one decision and its evidence (F14). */
@@ -61,12 +64,16 @@ export function hasTrialResult(r: LeaderboardRow): boolean {
 
 /** "3 ranked by their trial result, 2 with no trial days yet." */
 export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
-  if (!rows.length) return 'No strategies to rank yet.';
+  if (!rows.length) return t('No strategies to rank yet.');
   const ranked = rows.filter(hasTrialResult).length;
   const waiting = rows.length - ranked;
-  if (!ranked) return 'No strategy has a trial result yet, so nothing is ranked.';
-  const head = `${ranked} ranked by their trial result`;
-  return waiting ? `${head}, ${waiting} with no trial days yet.` : `${head}.`;
+  if (!ranked) return t('No strategy has a trial result yet, so nothing is ranked.');
+  return waiting
+    ? t('{ranked} ranked by their trial result, {waiting} with no trial days yet.', {
+        ranked,
+        waiting,
+      })
+    : t('{ranked} ranked by their trial result.', { ranked });
 }
 
 /**
@@ -79,6 +86,7 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
   selector: 'app-ranked-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     DataTable,
     TableCell,
@@ -91,10 +99,10 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
   template: `
     <div class="toolbar">
       <label class="field-inline rank-by">
-        <span class="field-label">Rank by</span>
+        <span class="field-label">{{ 'Rank by' | t }}</span>
         <select class="input" (change)="sort.set($any($event.target).value)">
           @for (s of sorts; track s.id) {
-            <option [value]="s.id" [selected]="sort() === s.id">{{ s.label }}</option>
+            <option [value]="s.id" [selected]="sort() === s.id">{{ s.label | t }}</option>
           }
         </select>
       </label>
@@ -105,38 +113,41 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
           [checked]="retired()"
           (change)="retired.set(!retired())"
         />
-        <span>Show retired</span>
+        <span>{{ 'Show retired' | t }}</span>
       </label>
       <app-updated-ago class="updated" [at]="auto.updatedAt()" />
     </div>
 
     <section class="board" aria-labelledby="board-title">
-      <h2 id="board-title" class="visually-hidden">Ranking</h2>
+      <h2 id="board-title" class="visually-hidden">{{ 'Ranking' | t }}</h2>
       @if (board.error(); as err) {
         <app-error-state
-          title="Could not load the ranking"
+          [title]="'Could not load the ranking' | t"
           [error]="err"
           (retry)="board.reload()"
         />
       } @else if (!board.hasValue()) {
-        <app-loading-state label="Loading the ranking" [rows]="5" />
+        <app-loading-state [label]="'Loading the ranking' | t" [rows]="5" />
       } @else if (rows().length === 0) {
         <app-empty-state
-          title="No strategies yet"
-          message="Strategies show here once they pass their tests in the lab and go on trial."
+          [title]="'No strategies yet' | t"
+          [message]="
+            'Strategies show here once they pass their tests in the lab and go on trial.' | t
+          "
         >
-          <a routerLink="/lab" class="btn">Test in the lab</a>
+          <a routerLink="/lab" class="btn">{{ 'Test in the lab' | t }}</a>
         </app-empty-state>
       } @else {
         @if (asOf(); as d) {
           <p class="as-of">
-            Trial results up to <span class="num">{{ d }}</span>, paper money on each strategy's own
-            test book.
+            {{ 'Trial results up to' | t }} <span class="num">{{ d }}</span>{{
+              ", paper money on each strategy's own test book." | t
+            }}
           </p>
         }
         <app-data-table
           class="ranked-table"
-          caption="Strategies ranked by trial result"
+          [caption]="'Strategies ranked by trial result' | t"
           [rows]="rows()"
           [columns]="columns"
           [rowKey]="rowKey"
@@ -289,10 +300,10 @@ export class RankedView {
   );
 
   protected readonly columns: TableColumn<LeaderboardRow>[] = [
-    { key: 'strategy_id', label: 'Strategy', mobile: 'title', sortable: false, help: false },
+    { key: 'strategy_id', label: msg('Strategy'), mobile: 'title', sortable: false, help: false },
     {
       key: 'decision',
-      label: 'Status',
+      label: msg('Status'),
       value: (r) => DECISION_ORDER[rowDecision(r).id],
       hoist: 'never',
       mobile: 'inline',
@@ -300,7 +311,7 @@ export class RankedView {
     },
     {
       key: 'total_return',
-      label: 'Trial return',
+      label: msg('Trial return'),
       value: (r) => (hasTrialResult(r) ? r.paper.total_return : null),
       format: 'signedPercent',
       digits: 2,
@@ -311,7 +322,7 @@ export class RankedView {
     },
     {
       key: 'max_drawdown',
-      label: 'Worst drop',
+      label: msg('Worst drop'),
       value: (r) => (hasTrialResult(r) ? r.paper.max_drawdown : null),
       format: 'percent',
       digits: 2,
@@ -319,7 +330,7 @@ export class RankedView {
     },
     {
       key: 'sharpe',
-      label: 'Sharpe',
+      label: msg('Sharpe'),
       value: (r) => (hasTrialResult(r) ? r.paper.sharpe : null),
       format: 'number',
       digits: 2,
@@ -327,14 +338,14 @@ export class RankedView {
     },
     {
       key: 'days',
-      label: 'Days on trial',
+      label: msg('Days on trial'),
       value: (r) => r.paper.days,
       format: 'integer',
       help: false,
     },
     {
       key: 'trades',
-      label: 'Trades',
+      label: msg('Trades'),
       value: (r) => r.paper.trades + r.book_trades,
       format: 'integer',
       mobile: 'hide',
@@ -342,7 +353,7 @@ export class RankedView {
     },
     {
       key: 'tests',
-      label: 'Tests passed',
+      label: msg('Tests passed'),
       value: (r) => (r.survival_total ? r.survival_passed / r.survival_total : null),
       display: (r) => `${r.survival_passed} of ${r.survival_total}`,
       format: 'number',
@@ -360,7 +371,7 @@ export class RankedView {
   }
 
   protected rankLabel(r: LeaderboardRow): string {
-    return hasTrialResult(r) ? `Rank ${r.rank}` : 'Not ranked yet';
+    return hasTrialResult(r) ? t('Rank {n}', { n: r.rank }) : t('Not ranked yet');
   }
 
   constructor() {

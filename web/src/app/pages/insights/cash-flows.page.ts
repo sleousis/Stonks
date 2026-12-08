@@ -22,12 +22,14 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type FlowKind = CashFlowView['kind'];
 
 export const FLOW_KINDS: readonly SegmentOption<FlowKind>[] = [
-  { value: 'deposit', label: 'Deposit' },
-  { value: 'withdrawal', label: 'Withdrawal' },
+  { value: 'deposit', label: msg('Deposit') },
+  { value: 'withdrawal', label: msg('Withdrawal') },
 ];
 
 /** A flow as the change it made to the cash: withdrawals negative. */
@@ -46,6 +48,7 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
   selector: 'app-cash-flows-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     PageHeader,
     InsightsNav,
     NoBook,
@@ -57,34 +60,38 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
     ErrorState,
   ],
   template: `
-    <app-page-header title="Cash flows" [description]="standfirst()" />
+    <app-page-header [title]="'Cash flows' | t" [description]="standfirst()" />
     <app-insights-nav />
 
     @if (book() === 'none') {
-      <app-no-book message="Deposits and withdrawals show here once you have a portfolio." />
+      <app-no-book
+        [message]="'Deposits and withdrawals show here once you have a portfolio.' | t"
+      />
     } @else {
       <div class="cols">
         <section class="page-section section-flush" aria-labelledby="flows-title">
           <div class="section-head">
-            <h2 id="flows-title">Deposits and withdrawals</h2>
+            <h2 id="flows-title">{{ 'Deposits and withdrawals' | t }}</h2>
           </div>
           <div class="section-body">
             @if (flows.error(); as err) {
               <app-error-state
-                title="Could not load the cash flows"
+                [title]="'Could not load the cash flows' | t"
                 [error]="err"
                 (retry)="flows.reload()"
               />
             } @else if (!flows.hasValue()) {
-              <app-loading-state label="Loading cash flows" [rows]="4" />
+              <app-loading-state [label]="'Loading cash flows' | t" [rows]="4" />
             } @else if (flows.value().length === 0) {
               <app-empty-state
-                title="No deposits or withdrawals yet"
-                message="Record one here when you add or take out money, so your returns stay right."
+                [title]="'No deposits or withdrawals yet' | t"
+                [message]="
+                  'Record one here when you add or take out money, so your returns stay right.' | t
+                "
               />
             } @else {
               <app-data-table
-                caption="Deposits and withdrawals, newest first"
+                [caption]="'Deposits and withdrawals, newest first' | t"
                 [rows]="newestFirst()"
                 [columns]="columns"
                 [rowKey]="flowKey"
@@ -95,19 +102,23 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
 
         <section class="page-section" aria-labelledby="record-title">
           <div class="section-head">
-            <h2 id="record-title">Record a deposit or withdrawal</h2>
+            <h2 id="record-title">{{ 'Record a deposit or withdrawal' | t }}</h2>
           </div>
           <div class="section-body">
             @if (isBroker()) {
               <p class="muted">
-                This portfolio is at a broker, so its deposits and withdrawals come in with each
-                broker sync.
+                {{
+                  'This portfolio is at a broker, so its deposits and withdrawals come in with each broker sync.'
+                    | t
+                }}
               </p>
             } @else {
               <form class="form-grid" (submit)="$event.preventDefault(); record()" novalidate>
-                <app-segmented label="Kind" [options]="kinds" [(value)]="kind" />
+                <app-segmented [label]="'Kind' | t" [options]="kinds" [(value)]="kind" />
                 <div class="field">
-                  <label for="flow-amount">Amount ({{ currency() }})</label>
+                  <label for="flow-amount">{{
+                    'Amount ({currency})' | t: { currency: currency() }
+                  }}</label>
                   <input
                     id="flow-amount"
                     class="input num"
@@ -124,11 +135,14 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
                   @if (amountError(); as e) {
                     <span id="flow-amount-error" class="error">{{ e }}</span>
                   } @else if (kind() === 'withdrawal' && cashText()) {
-                    <span class="hint">At most {{ cashText() }}, the cash in this portfolio.</span>
+                    <span class="hint">{{
+                      'At most {amount}, the cash in this portfolio.'
+                        | t: { amount: cashText() ?? '' }
+                    }}</span>
                   }
                 </div>
                 <div class="field">
-                  <label for="flow-date">Date</label>
+                  <label for="flow-date">{{ 'Date' | t }}</label>
                   <input
                     id="flow-date"
                     class="input num"
@@ -139,13 +153,13 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
                     [value]="day()"
                     (input)="day.set($any($event.target).value)"
                   />
-                  <span id="flow-date-hint" class="hint"
-                    >Not before the last trading run, and not in the future. Nothing can be recorded
-                    while a trading run is running.</span
-                  >
+                  <span id="flow-date-hint" class="hint">{{
+                    'Not before the last trading run, and not in the future. Nothing can be recorded while a trading run is running.'
+                      | t
+                  }}</span>
                 </div>
                 <div class="field">
-                  <label for="flow-note">Note (optional)</label>
+                  <label for="flow-note">{{ 'Note (optional)' | t }}</label>
                   <input
                     id="flow-note"
                     class="input"
@@ -163,7 +177,7 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
                     [disabled]="!canManage() || busy()"
                     [attr.aria-busy]="busy()"
                   >
-                    {{ kind() === 'deposit' ? 'Record deposit' : 'Record withdrawal' }}
+                    {{ kind() === 'deposit' ? ('Record deposit' | t) : ('Record withdrawal' | t) }}
                   </button>
                   <app-permission-note permission="portfolio.manage" />
                 </div>
@@ -226,14 +240,23 @@ export class CashFlowsPage {
 
   /** "4 deposits and withdrawals, 9,000 in net. Returns leave them out." */
   protected readonly standfirst = computed(() => {
-    const fallback =
-      'Money you put in or took out. Returns leave it out, so a deposit is never profit.';
+    const fallback = t(
+      'Money you put in or took out. Returns leave it out, so a deposit is never profit.',
+    );
     if (!this.flows.hasValue() || !this.insights.hasValue() || !this.flows.value().length) {
       return fallback;
     }
     const n = this.flows.value().length;
-    const what = n === 1 ? '1 deposit or withdrawal' : `${n} deposits and withdrawals`;
-    return `${what}, ${this.netFlows()} in net. Returns leave them out, so a deposit is never profit.`;
+    const net = this.netFlows();
+    return n === 1
+      ? t(
+          '1 deposit or withdrawal, {net} in net. Returns leave them out, so a deposit is never profit.',
+          { net },
+        )
+      : t(
+          '{n} deposits and withdrawals, {net} in net. Returns leave them out, so a deposit is never profit.',
+          { n, net },
+        );
   });
 
   /** The cash a withdrawal may take, from the latest insights. */
@@ -258,7 +281,7 @@ export class CashFlowsPage {
   protected readonly columns: TableColumn<CashFlowView>[] = [
     {
       key: 'flow_date',
-      label: 'Date',
+      label: msg('Date'),
       format: 'date',
       mobile: 'title',
       priority: 1,
@@ -266,7 +289,7 @@ export class CashFlowsPage {
     },
     {
       key: 'amount',
-      label: 'Amount',
+      label: msg('Amount'),
       format: 'signedMoney',
       tone: true,
       mobile: 'figure',
@@ -277,17 +300,23 @@ export class CashFlowsPage {
     },
     {
       key: 'kind',
-      label: 'Kind',
+      label: msg('Kind'),
       facet: true,
-      value: (f) => (f.kind === 'deposit' ? 'Deposit' : 'Withdrawal'),
+      value: (f) => (f.kind === 'deposit' ? t('Deposit') : t('Withdrawal')),
     },
     {
       key: 'source',
-      label: 'From',
-      value: (f) => (f.source === 'broker' ? 'Broker sync' : 'Recorded here'),
+      label: msg('From'),
+      value: (f) => (f.source === 'broker' ? t('Broker sync') : t('Recorded here')),
     },
     // A note can run long: it sits in the row detail.
-    { key: 'note', label: 'Note', priority: 3, group: 'Note', value: (f) => f.note ?? '' },
+    {
+      key: 'note',
+      label: msg('Note'),
+      priority: 3,
+      group: msg('Note'),
+      value: (f) => f.note ?? '',
+    },
   ];
   protected readonly flowKey = (f: CashFlowView) =>
     f.id != null ? `r${f.id}` : `b${f.flow_date}${f.kind}${f.amount}`;
@@ -297,33 +326,37 @@ export class CashFlowsPage {
     if (!p || this.busy()) return;
     const amount = Number(String(this.amount()).trim());
     if (!String(this.amount()).trim() || !Number.isFinite(amount) || amount <= 0) {
-      this.amountError.set('Enter an amount above 0.');
+      this.amountError.set(t('Enter an amount above 0.'));
       return;
     }
     const kind = this.kind();
     const cash = this.cash();
     if (kind === 'withdrawal' && cash != null && amount > cash + 1e-9) {
-      this.amountError.set(`You can withdraw at most ${this.cashText()}, the cash in it.`);
+      this.amountError.set(
+        t('You can withdraw at most {amount}, the cash in it.', { amount: this.cashText() ?? '' }),
+      );
       return;
     }
     this.amountError.set(null);
-    const words = kind === 'deposit' ? 'deposit' : 'withdrawal';
     const money = formatMoney(amount, { currency: this.currency() });
     const day = this.day() || this.today;
     const ok = await this.confirm.confirm({
-      title: `Record a ${words} of ${money}?`,
+      title:
+        kind === 'deposit'
+          ? t('Record a deposit of {amount}?', { amount: money })
+          : t('Record a withdrawal of {amount}?', { amount: money }),
       message:
         kind === 'deposit'
-          ? 'The cash of this paper portfolio goes up by this amount.'
-          : 'The cash of this paper portfolio goes down by this amount.',
-      confirmLabel: kind === 'deposit' ? 'Record deposit' : 'Record withdrawal',
+          ? t('The cash of this paper portfolio goes up by this amount.')
+          : t('The cash of this paper portfolio goes down by this amount.'),
+      confirmLabel: kind === 'deposit' ? t('Record deposit') : t('Record withdrawal'),
       ticket: {
-        kind: kind === 'deposit' ? 'Deposit' : 'Withdrawal',
+        kind: kind === 'deposit' ? t('Deposit') : t('Withdrawal'),
         live: this.ctx.live(),
         lines: [
-          { label: 'Portfolio', value: p.name },
-          { label: 'Amount', value: money },
-          { label: 'Date', value: formatDate(day) },
+          { label: t('Portfolio'), value: p.name },
+          { label: t('Amount'), value: money },
+          { label: t('Date'), value: formatDate(day) },
         ],
       },
     });
@@ -336,7 +369,11 @@ export class CashFlowsPage {
         flow_date: this.day() || null,
         note: this.note().trim() || null,
       });
-      this.toasts.success(`Recorded the ${words} of ${money}.`);
+      this.toasts.success(
+        kind === 'deposit'
+          ? t('Recorded the deposit of {amount}.', { amount: money })
+          : t('Recorded the withdrawal of {amount}.', { amount: money }),
+      );
       this.amount.set('');
       this.note.set('');
       this.day.set('');

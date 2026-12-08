@@ -154,7 +154,7 @@
     wantOpen: null,
     showOlder: false,
   };
-  var defaultSpec = { verdictGroup: 'Status', verdictCheck: 'All systems normal', appGroup: 'Console and API', appParts: ['Web console', 'API'], groups: [], parts: [] };
+  var defaultSpec = { verdictGroup: 'Status', verdictCheck: 'All systems normal', updatingCheck: 'No update in progress', appGroup: 'Console and API', appParts: ['Web console', 'API'], monitorParts: ['Monitoring'], groups: [], parts: [] };
 
   function specPart(name) {
     var parts = (S.spec && S.spec.parts) || [];
@@ -206,16 +206,18 @@
   function split() {
     var spec = S.spec || defaultSpec;
     var verdict = null;
+    var updating = null;
     var parts = [];
     (S.statuses || []).forEach(function (st) {
       if (!st || typeof st.name !== 'string') return;
       if ((st.group || '') === spec.verdictGroup) {
         if (st.name === spec.verdictCheck) verdict = st;
+        if (st.name === spec.updatingCheck) updating = st;
         return;
       }
       parts.push(st);
     });
-    return { verdict: verdict, parts: parts };
+    return { verdict: verdict, updating: updating, parts: parts };
   }
 
   function isAppPart(st) {
@@ -225,6 +227,16 @@
   function appKeys() {
     return split().parts.filter(isAppPart).map(function (st) { return st.key; });
   }
+  // The platform monitor's own check: while it fails, the parts the
+  // monitor reports on (monitor: true) are unknown, not down.
+  function isMonitorProbe(st) {
+    var spec = S.spec || defaultSpec;
+    return (spec.monitorParts || []).indexOf(st.name) >= 0;
+  }
+  function monitorKeys() {
+    return split().parts.filter(isMonitorProbe).map(function (st) { return st.key; });
+  }
+  function fromMonitor(st) { return !!(specPart(st.name) || {}).monitor; }
   // Down intervals [start, end] from a part's events, the open one ending now.
   function downIntervals(events) {
     var evs = (events || []).map(function (e) { return { t: ts(e.timestamp), type: e.type }; })
@@ -241,9 +253,12 @@
   }
   // While the console or API is down, the parts the console's board reports
   // on are unknown, not down: that time never counts as their downtime.
-  function appDownIntervals() {
+  function appDownIntervals() { return sourceDownIntervals(appKeys()); }
+  // The same for the parts the platform monitor reports on.
+  function monitorDownIntervals() { return sourceDownIntervals(monitorKeys()); }
+  function sourceDownIntervals(keys) {
     var all = [];
-    appKeys().forEach(function (k) {
+    keys.forEach(function (k) {
       var h = S.hist[k];
       if (h && h.events) all = all.concat(downIntervals(h.events));
     });
@@ -276,23 +291,37 @@
     var newest = NaN;
     var down = [];
     var appDown = false;
+    var monitorDown = false;
     var any = false;
+    sp.parts.forEach(function (st) {
+      var lr = lastResult(st);
+      if (lr && !lr.ok && isMonitorProbe(st)) monitorDown = true;
+    });
     sp.parts.forEach(function (st) {
       var lr = lastResult(st);
       if (!lr) return;
       any = true;
       if (!(newest >= lr.t)) newest = lr.t;
       if (!lr.ok) {
+        // A silent monitor says nothing about the parts it reports on.
+        if (monitorDown && fromMonitor(st)) return;
         down.push(st);
         if (isAppPart(st)) appDown = true;
       }
     });
     var late = any && now() - newest > LATE_MS;
-    var flags = { appDown: appDown, late: late, newest: newest };
+    // The updating check fails too when the monitor does not answer: only
+    // a monitor that answers can say an update is under way.
+    var ur = lastResult(sp.updating);
+    var updating = !!(ur && !ur.ok && !monitorDown);
+    var flags = { appDown: appDown, monitorDown: monitorDown, updating: updating, late: late, newest: newest };
     function v(o) { for (var k in flags) o[k] = flags[k]; return o; }
     if (!any) return { id: 'loading', tone: 'neutral', line: LINES.rising, title: 'Checking Stonks', sentence: 'The first results arrive within a minute.' };
     if (late) {
       return v({ id: 'late', tone: 'neutral', line: LINES.gap, title: 'Checks are late', sentence: 'The last check ran at ' + time(newest) + '. The parts below show that result.' });
+    }
+    if (appDown && updating) {
+      return v({ id: 'updating', tone: 'warn', line: LINES.step, title: 'Stonks is updating', sentence: 'A new version is being installed, so the console and API are briefly away. Checks continue every minute.' });
     }
     if (appDown) {
       return v({ id: 'app-down', tone: 'down', line: LINES.broken, title: 'Stonks is down', sentence: 'The console and API do not answer, so the parts they report on show no record. Checks continue every minute.' });
@@ -677,8 +706,11 @@
 
   // A part the console's board reports on is unknown while the console or
   // API is down: the board cannot answer, so its failure says nothing.
+  // The same holds for a part the platform monitor reports on while the
+  // monitor itself does not answer.
   function unknownNow(r) {
-    return !!(r.spec && r.spec.board && S.cur && S.cur.appDown);
+    if (!r.spec || !S.cur) return false;
+    return !!((r.spec.board && S.cur.appDown) || (r.spec.monitor && S.cur.monitorDown));
   }
   function updateRowState(r) {
     var lr = lastResult(r.status);
@@ -687,8 +719,9 @@
     if (!lr) r.pillBox.appendChild(pill('none', 'No record'));
     else if (unknownNow(r)) {
       var u = pill('none', 'No record');
-      u.title = 'Unknown while the console is down';
-      u.appendChild(el('span', 'sr-only', ', unknown while the console is down'));
+      var why = r.spec.board ? 'the console is down' : 'monitoring is down';
+      u.title = 'Unknown while ' + why;
+      u.appendChild(el('span', 'sr-only', ', unknown while ' + why));
       r.pillBox.appendChild(u);
     } else if (cur.late) {
       // Stale data must not read as current: neutral, with the time.
@@ -707,7 +740,8 @@
   }
 
   function drawStrip(r, h) {
-    var dc = dayCells(h.events, h.results, r.spec.board ? appDownIntervals() : null);
+    var exclude = r.spec.board ? appDownIntervals() : r.spec.monitor ? monitorDownIntervals() : null;
+    var dc = dayCells(h.events, h.results, exclude);
     h.cells = dc.cells;
     clear(r.strip);
     dc.cells.forEach(function (c) {
@@ -868,11 +902,18 @@
           if (b.spec.board && S.hist[k] && S.hist[k].events) updateRowState(b);
         });
       }
+      // And the monitor's downtime shapes every part it reports on.
+      if (row && monitorKeys().indexOf(key) >= 0) {
+        Object.keys(S.rows).forEach(function (k) {
+          var b = S.rows[k];
+          if (b.spec.monitor && S.hist[k] && S.hist[k].events) updateRowState(b);
+        });
+      }
     });
   }
   function refreshHistories() {
     if (document.hidden) return;
-    var app = appKeys();
+    var app = appKeys().concat(monitorKeys());
     Object.keys(S.rows).forEach(function (k) {
       var r = S.rows[k];
       if (S.near[r.group] || S.open === k || app.indexOf(k) >= 0) loadHistory(k, S.open === k);

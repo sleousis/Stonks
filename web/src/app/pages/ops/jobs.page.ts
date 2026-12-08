@@ -16,6 +16,8 @@ import type { Job } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
 import {
   type ProgressFields,
@@ -67,27 +69,43 @@ interface Row {
 @Component({
   selector: 'app-jobs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, UpdatedAgo, LiveProgress, StatusPill, EmptyState, ErrorState, LoadingState],
+  imports: [
+    PageHeader,
+    UpdatedAgo,
+    LiveProgress,
+    StatusPill,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    TranslatePipe,
+  ],
   template: `
-    <app-page-header title="Jobs" [description]="standfirst()">
+    <app-page-header [title]="'Jobs' | t" [description]="standfirst()">
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
 
     @if (jobs.error() && !jobs.hasValue()) {
-      <app-error-state title="Could not load the jobs" [error]="jobs.error()" (retry)="reload()" />
+      <app-error-state
+        [title]="'Could not load the jobs' | t"
+        [error]="jobs.error()"
+        (retry)="reload()"
+      />
     } @else if (!jobs.hasValue()) {
-      <app-loading-state label="Loading the jobs" [rows]="4" />
+      <app-loading-state [label]="'Loading the jobs' | t" [rows]="4" />
     } @else if (!rows().length) {
       <app-empty-state
-        title="No jobs yet"
-        message="Lab runs, data updates, backups and trading runs show here while they run, and for a while after."
+        [title]="'No jobs yet' | t"
+        [message]="
+          'Lab runs, data updates, backups and trading runs show here while they run, and for a while after.'
+            | t
+        "
       />
     } @else {
       @for (group of groups(); track group.key) {
         @if (group.rows.length) {
           <section class="page-section" [attr.aria-labelledby]="'jobs-' + group.key">
             <div class="section-head">
-              <h2 [id]="'jobs-' + group.key">{{ group.title }}</h2>
+              <h2 [id]="'jobs-' + group.key">{{ group.title | t }}</h2>
               <span class="count num">{{ group.rows.length }}</span>
             </div>
             <ul class="rows" [attr.data-group]="group.key">
@@ -106,10 +124,12 @@ interface Row {
                       <span class="row-label">{{ row.label }}</span>
                       <span class="row-when muted num-text">{{ row.when }}</span>
                       @if (row.active && row.job.status === 'running') {
-                        <span class="row-pct num">{{ pct(row.fraction) }} overall</span>
+                        <span class="row-pct num">{{
+                          '{pct} overall' | t: { pct: pct(row.fraction) }
+                        }}</span>
                       }
                       @if (row.stalled) {
-                        <span class="row-stalled" data-tag="stalled">Stalled</span>
+                        <span class="row-stalled" data-tag="stalled">{{ 'Stalled' | t }}</span>
                       }
                     </span>
                     @if (row.active && row.job.status === 'running') {
@@ -123,7 +143,7 @@ interface Row {
                     @if (row.line || row.eta) {
                       <span class="row-line">
                         @if (row.line) {
-                          <span class="row-step">{{ row.line }}</span>
+                          <span class="row-step">{{ row.line | t }}</span>
                         }
                         @if (row.eta) {
                           <span class="row-eta num-text">{{ row.eta }}</span>
@@ -145,7 +165,9 @@ interface Row {
                               (click)="cancel(row.job)"
                             >
                               {{
-                                cancelling() === row.job.id ? 'Cancelling…' : cancelText(row.job)
+                                cancelling() === row.job.id
+                                  ? ('Cancelling…' | t)
+                                  : cancelText(row.job)
                               }}
                             </button>
                           }
@@ -315,17 +337,32 @@ export class JobsPage {
   });
 
   protected readonly groups = computed(() => [
-    { key: 'active', title: 'Running', rows: this.rows().filter((r) => r.active) },
-    { key: 'finished', title: 'Finished lately', rows: this.rows().filter((r) => !r.active) },
+    { key: 'active', title: msg('Running'), rows: this.rows().filter((r) => r.active) },
+    {
+      key: 'finished',
+      title: msg('Finished lately'),
+      rows: this.rows().filter((r) => !r.active),
+    },
   ]);
 
   protected readonly standfirst = computed(() => {
-    const scope = this.session.isAdmin() ? 'Every background job' : 'Your background jobs';
-    if (!this.jobs.hasValue()) return `${scope}: what runs now and what finished lately.`;
+    const admin = this.session.isAdmin();
+    if (!this.jobs.hasValue()) {
+      return admin
+        ? t('Every background job: what runs now and what finished lately.')
+        : t('Your background jobs: what runs now and what finished lately.');
+    }
     const n = this.groups()[0].rows.length;
     const lead =
-      n === 0 ? 'Nothing runs now.' : n === 1 ? '1 job runs or waits.' : `${n} jobs run or wait.`;
-    return `${lead} ${scope}, running ones first. Open one to see every step.`;
+      n === 0
+        ? t('Nothing runs now.')
+        : n === 1
+          ? t('1 job runs or waits.')
+          : t('{n} jobs run or wait.', { n });
+    const rest = admin
+      ? t('Every background job, running ones first. Open one to see every step.')
+      : t('Your background jobs, running ones first. Open one to see every step.');
+    return `${lead} ${rest}`;
   });
 
   // The open row ------------------------------------------------------------
@@ -371,17 +408,19 @@ export class JobsPage {
       title: `${cancelLabel(job.kind)}?`,
       message:
         job.status === 'queued'
-          ? `${label} has not started yet and will not run.`
-          : `${label} stops after its current step. What it finished so far is kept.`,
+          ? t('{job} has not started yet and will not run.', { job: label })
+          : t('{job} stops after its current step. What it finished so far is kept.', {
+              job: label,
+            }),
       confirmLabel: cancelLabel(job.kind),
-      cancelLabel: 'Keep running',
+      cancelLabel: t('Keep running'),
       tone: 'danger',
     });
     if (!ok) return;
     this.cancelling.set(job.id);
     try {
       await this.api.cancel(job.id);
-      this.toasts.success(`Asked ${label.toLowerCase()} to stop.`);
+      this.toasts.success(t('Asked {job} to stop.', { job: label.toLowerCase() }));
       this.jobs.reload();
     } catch {
       // The error interceptor already showed the API's message.
@@ -412,8 +451,8 @@ function toRow(job: Job, active: boolean): Row {
   const eta = active && !stalled && f.eta_seconds != null ? overallEtaText(f.eta_seconds) : null;
   const started = job.started_at ?? job.created_at;
   const when = active
-    ? `Started ${formatAgo(started)}`
-    : `Ended ${formatAgo(job.finished_at ?? started)}`;
+    ? t('Started {ago}', { ago: formatAgo(started) })
+    : t('Ended {ago}', { ago: formatAgo(job.finished_at ?? started) });
   return {
     job,
     label: jobKindLabel(job.kind),

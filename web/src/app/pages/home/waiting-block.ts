@@ -20,6 +20,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { RejectSheet } from '../tickets/reject-sheet';
 import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from '../tickets/ticket-actions';
 import { HomeStore } from './home-store';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** Today lists this many tickets; the rest are on Approvals. */
@@ -28,10 +29,16 @@ export const WAITING_SHOWN = 3;
 /** "2 orders wait for you", "1 order and 1 suggested order wait for you". */
 export function waitingLine(tickets: number, suggested: number): string {
   const parts: string[] = [];
-  if (tickets) parts.push(`${tickets} ${tickets === 1 ? 'order' : 'orders'}`);
-  if (suggested) parts.push(`${suggested} suggested ${suggested === 1 ? 'order' : 'orders'}`);
-  const total = tickets + suggested;
-  return `${parts.join(' and ')} ${total === 1 ? 'waits' : 'wait'} for you.`;
+  if (tickets) parts.push(tickets === 1 ? t('1 order') : t('{n} orders', { n: tickets }));
+  if (suggested) {
+    parts.push(
+      suggested === 1 ? t('1 suggested order') : t('{n} suggested orders', { n: suggested }),
+    );
+  }
+  const what = parts.join(t(' and '));
+  return tickets + suggested === 1
+    ? t('{what} waits for you.', { what })
+    : t('{what} wait for you.', { what });
 }
 
 /** A run as Today shows it: the whole run, and the rows that fit. */
@@ -76,11 +83,13 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
       <section class="waiting band" aria-labelledby="home-waiting">
         <header class="head">
           <h2 id="home-waiting">
-            Waiting for you <span class="count-badge">{{ count() }}</span>
+            {{ 'Waiting for you' | t }} <span class="count-badge">{{ count() }}</span>
           </h2>
           <a class="text-link" routerLink="/orders/approvals">{{ 'Open Approvals' | t }}</a>
         </header>
-        <p class="line">{{ line() }} Nothing goes to your broker until you approve it.</p>
+        <p class="line">
+          {{ line() }} {{ 'Nothing goes to your broker until you approve it.' | t }}
+        </p>
         @for (r of runs(); track r.run.key) {
           <div class="run" [class.live]="r.run.live">
             <div class="run-head">
@@ -97,8 +106,10 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                   [disabled]="!!busy()"
                   (click)="approveAll(r.run)"
                 >
-                  Approve all {{ r.run.tickets.length
-                  }}<span class="visually-hidden"> orders in {{ r.run.portfolioName }}</span>
+                  {{ 'Approve all {n}' | t: { n: r.run.tickets.length }
+                  }}<span class="visually-hidden">
+                    {{ 'orders in {portfolio}' | t: { portfolio: r.run.portfolioName } }}</span
+                  >
                 </button>
               }
             </div>
@@ -123,7 +134,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                             [disabled]="busy() === t.id || busy() === r.run.key"
                             (click)="reject(t, r.run)"
                           >
-                            Reject<span class="visually-hidden"> {{ what(t) }}</span>
+                            {{ 'Reject' | t }}<span class="visually-hidden"> {{ what(t) }}</span>
                           </button>
                         }
                         @if (canApprove()) {
@@ -135,7 +146,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                             [disabled]="busy() === t.id || busy() === r.run.key"
                             (click)="approve(t)"
                           >
-                            Approve<span class="visually-hidden"> {{ what(t) }}</span>
+                            {{ 'Approve' | t }}<span class="visually-hidden"> {{ what(t) }}</span>
                           </button>
                         }
                       </span>
@@ -147,9 +158,9 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
           </div>
         }
         @if (more() > 0) {
-          <a class="text-link more" routerLink="/orders/approvals"
-            >See all {{ count() }} on Approvals</a
-          >
+          <a class="text-link more" routerLink="/orders/approvals">{{
+            'See all {n} on Approvals' | t: { n: count() }
+          }}</a>
         }
       </section>
       <app-reject-sheet />

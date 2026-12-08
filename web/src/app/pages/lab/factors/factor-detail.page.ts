@@ -17,6 +17,8 @@ import { FactorsService } from '../../../api/factors.service';
 import { UniversesService } from '../../../api/universes.service';
 import { WatchlistsService } from '../../../api/watchlists.service';
 import { PageHeader } from '../../../shared/ui/page-header';
+import { t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
 import { LabNav } from '../lab-nav';
 import { FactorLabRun } from './factor-lab-run';
@@ -43,6 +45,7 @@ import { FormulaEditor } from './formula-editor';
   selector: 'app-factor-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     LabNav,
@@ -58,8 +61,11 @@ import { FormulaEditor } from './formula-editor';
     <app-page-header
       [title]="heading()"
       backPath="/lab/factors"
-      backLabel="Factor library"
-      description="Check a factor on today’s names, test how well it ranked returns, then test it as a strategy."
+      [backLabel]="'Factor library' | t"
+      [description]="
+        'Check a factor on today’s names, test how well it ranked returns, then test it as a strategy.'
+          | t
+      "
     >
       @if (!isFormula() && info.hasValue()) {
         <span class="tag mono id-tag">{{ info.value().id }}</span>
@@ -70,59 +76,69 @@ import { FormulaEditor } from './formula-editor';
     @if (isFormula()) {
       <section class="panel" aria-labelledby="formula-title">
         <div class="panel-head">
-          <h2 id="formula-title">Expression</h2>
+          <h2 id="formula-title">{{ 'Expression' | t }}</h2>
         </div>
         <div class="panel-body">
           <p class="lead">
-            Write a factor in the expression language. It is checked as you type: it must read only
-            the past and compare prices as ratios.
+            {{
+              'Write a factor in the expression language. It is checked as you type: it must read only the past and compare prices as ratios.'
+                | t
+            }}
           </p>
           <app-formula-editor [initial]="expression() ?? ''" (valid)="checked.set($event)" />
         </div>
       </section>
     } @else if (info.error(); as err) {
-      <app-error-state title="Could not load this factor" [error]="err" (retry)="info.reload()" />
+      <app-error-state
+        [title]="'Could not load this factor' | t"
+        [error]="err"
+        (retry)="info.reload()"
+      />
     } @else if (!info.hasValue()) {
-      <app-loading-state label="Loading the factor" [rows]="4" />
+      <app-loading-state [label]="'Loading the factor' | t" [rows]="4" />
     } @else {
       @let f = info.value();
       <section class="panel" aria-labelledby="factor-title">
         <div class="panel-head">
-          <h2 id="factor-title">About this factor</h2>
+          <h2 id="factor-title">{{ 'About this factor' | t }}</h2>
         </div>
         <div class="panel-body">
           <dl class="facts">
             <div>
-              <dt>Why it should work</dt>
-              <dd>{{ f.hypothesis || 'None written' }}</dd>
+              <dt>{{ 'Why it should work' | t }}</dt>
+              <dd>{{ f.hypothesis || ('None written' | t) }}</dd>
             </div>
             <div>
-              <dt>Better when</dt>
+              <dt>{{ 'Better when' | t }}</dt>
               <dd>{{ direction(f.direction) }}</dd>
             </div>
             <div>
-              <dt>Family</dt>
+              <dt>{{ 'Family' | t }}</dt>
               <dd>{{ f.family }}</dd>
             </div>
             <div>
-              <dt>Needs</dt>
+              <dt>{{ 'Needs' | t }}</dt>
               <dd>{{ history(f.lookback_bars) }}</dd>
             </div>
             <div>
-              <dt>Works on</dt>
-              <dd>{{ assets(f.asset_classes) || 'Any asset class' }}</dd>
+              <dt>{{ 'Works on' | t }}</dt>
+              <dd>{{ assets(f.asset_classes) || ('Any asset class' | t) }}</dd>
             </div>
             <div>
-              <dt>Kind</dt>
+              <dt>{{ 'Kind' | t }}</dt>
               <dd>
-                {{ f.kind === 'fundamental' ? 'Fundamentals score' : 'Price and volume formula' }}
+                {{
+                  f.kind === 'fundamental'
+                    ? ('Fundamentals score' | t)
+                    : ('Price and volume formula' | t)
+                }}
               </dd>
             </div>
           </dl>
           @if (f.expression) {
             <details class="formula-fold">
               <summary>
-                <span class="disclosure-chev" aria-hidden="true"></span>Show formula
+                <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Show formula' | t }}
               </summary>
               <div class="formula">
                 <code class="mono">{{ f.expression }}</code>
@@ -130,7 +146,7 @@ import { FormulaEditor } from './formula-editor';
                   class="btn btn-tertiary"
                   [routerLink]="['/lab/factors', formulaRoute]"
                   [queryParams]="{ expression: f.expression }"
-                  >Edit as a formula</a
+                  >{{ 'Edit as a formula' | t }}</a
                 >
               </div>
             </details>
@@ -140,7 +156,7 @@ import { FormulaEditor } from './formula-editor';
     }
 
     @if (subject(); as s) {
-      <section class="panel" aria-label="Tickers to test">
+      <section class="panel" [attr.aria-label]="'Tickers to test' | t">
         <div class="panel-body">
           <app-basket-picker
             idPrefix="fd"
@@ -155,7 +171,7 @@ import { FormulaEditor } from './formula-editor';
 
       <section class="panel" aria-labelledby="values-title">
         <div class="panel-head">
-          <h2 id="values-title">Values on a date</h2>
+          <h2 id="values-title">{{ 'Values on a date' | t }}</h2>
         </div>
         <div class="panel-body">
           <app-factor-values
@@ -169,12 +185,14 @@ import { FormulaEditor } from './formula-editor';
 
       <section class="panel" aria-labelledby="tearsheet-title">
         <div class="panel-head">
-          <h2 id="tearsheet-title">Tear sheet</h2>
+          <h2 id="tearsheet-title">{{ 'Tear sheet' | t }}</h2>
         </div>
         <div class="panel-body">
           <p class="lead">
-            How well the factor ranked the returns that followed, per look-ahead, per bucket and per
-            group. Research only: nothing trades.
+            {{
+              'How well the factor ranked the returns that followed, per look-ahead, per bucket and per group. Research only: nothing trades.'
+                | t
+            }}
           </p>
           <app-factor-tearsheet
             [factor]="s"
@@ -187,13 +205,14 @@ import { FormulaEditor } from './formula-editor';
 
       <section class="panel" aria-labelledby="run-title">
         <div class="panel-head">
-          <h2 id="run-title">Test as a strategy</h2>
+          <h2 id="run-title">{{ 'Test as a strategy' | t }}</h2>
         </div>
         <div class="panel-body">
           <p class="lead">
-            A lab run of the factor strategy: it holds the top slice of the names by this factor,
-            equal weight, rebalanced on month ends. The lab tunes the slice and runs the robustness
-            tests you pick. Nothing goes on trial from here.
+            {{
+              'A lab run of the factor strategy: it holds the top slice of the names by this factor, equal weight, rebalanced on month ends. The lab tunes the slice and runs the robustness tests you pick. Nothing goes on trial from here.'
+                | t
+            }}
           </p>
           <app-factor-lab-run
             [factor]="s"
@@ -206,7 +225,7 @@ import { FormulaEditor } from './formula-editor';
       </section>
     } @else if (isFormula()) {
       <p class="muted waiting">
-        Values, the tear sheet and a lab run open once the formula checks out.
+        {{ 'Values, the tear sheet and a lab run open once the formula checks out.' | t }}
       </p>
     }
   `,
@@ -294,8 +313,8 @@ export class FactorDetailPage {
 
   /** The H1 and the tab title: what the factor measures, "Lab" while it loads. */
   protected readonly heading = computed(() => {
-    if (this.isFormula()) return 'Your formula';
-    if (!this.info.hasValue()) return 'Lab';
+    if (this.isFormula()) return t('Your formula');
+    if (!this.info.hasValue()) return t('Lab');
     const f = this.info.value();
     return factorName(f);
   });

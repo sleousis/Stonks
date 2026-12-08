@@ -9,13 +9,15 @@ import { isAppPath } from '../../../../shared/markdown/sanitize';
 import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
 import { widgetEntry } from './widget-registry';
+import { t } from '../../../../core/i18n/translate';
 
 /** Caption words: as-of, model forecast or backtest labels (CHAT-GENUI-2, CHAT-GRND labels). */
 export function widgetCaption(w: Widget, timeZone: string): string[] {
   const out: string[] = [];
   if (w.caption?.label === 'model_forecast') out.push(COPY['C-GRND-forecast']);
   if (w.caption?.label === 'backtest') out.push(COPY['C-GRND-backtest']);
-  if (w.caption?.asOf) out.push(`As of ${dayMonth(w.caption.asOf, timeZone, 'en-GB', true)}`);
+  if (w.caption?.asOf)
+    out.push(t('As of {time}', { time: dayMonth(w.caption.asOf, timeZone, 'en-GB', true) }));
   if (w.shownRows !== undefined && w.totalRows !== undefined && w.totalRows > w.shownRows) {
     out.push(COPY['C-TOOL-13'](w.shownRows, w.totalRows));
   }

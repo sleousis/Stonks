@@ -1,5 +1,6 @@
 import { COPY } from './copy';
 import type { ChatSummary } from './models';
+import { t } from '../../../core/i18n/translate';
 
 export interface ChatGroup {
   label: string;
@@ -42,8 +43,9 @@ export function groupChats(
   const fmt = formatter(timeZone);
   const today = dayIn(fmt, now);
   const [lToday, lYesterday, lWeek, lOlder] = COPY['C-LIST-1'];
+  const lPinned = t('Pinned');
   const buckets = new Map<string, ChatSummary[]>([
-    ['Pinned', []],
+    [lPinned, []],
     [lToday, []],
     [lYesterday, []],
     [lWeek, []],
@@ -53,7 +55,7 @@ export function groupChats(
   for (const c of sorted) {
     if (c.archived || c.deletedAt) continue;
     if (c.pinned) {
-      buckets.get('Pinned')!.push(c);
+      buckets.get(lPinned)!.push(c);
       continue;
     }
     const at = Date.parse(c.updatedAt);

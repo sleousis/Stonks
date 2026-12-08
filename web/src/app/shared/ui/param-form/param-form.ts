@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, signal } from '@angular/core';
 
 import type { ParameterInfo } from '../../../api/models';
+import { t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import {
   type ParamField,
   type ParamValue,
@@ -23,10 +25,11 @@ import {
  */
 @Component({
   selector: 'app-param-form',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (fields().length === 0) {
-      <p class="muted none">This strategy has no parameters.</p>
+      <p class="muted none">{{ 'This strategy has no parameters.' | t }}</p>
     } @else {
       <div class="grid">
         @for (f of fields(); track f.name) {
@@ -43,16 +46,16 @@ import {
                     [attr.aria-describedby]="f.description ? id + '-hint' : null"
                     (change)="set(f.name, $any($event.target).checked)"
                   />
-                  {{ f.label }}
+                  {{ f.label | t }}
                 </label>
                 @if (f.description) {
-                  <span class="hint" [id]="id + '-hint'">{{ f.description }}</span>
+                  <span class="hint" [id]="id + '-hint'">{{ f.description | t }}</span>
                 }
               </div>
             }
             @case ('choice') {
               <div class="field">
-                <label [for]="id">{{ f.label }}</label>
+                <label [for]="id">{{ f.label | t }}</label>
                 <select
                   class="input"
                   [id]="id"
@@ -69,7 +72,7 @@ import {
             }
             @case ('text') {
               <div class="field">
-                <label [for]="id">{{ f.label }}</label>
+                <label [for]="id">{{ f.label | t }}</label>
                 <input
                   class="input"
                   type="text"
@@ -92,7 +95,7 @@ import {
             @default {
               @if (f.control === 'int' || f.control === 'float') {
                 <div class="field">
-                  <label [for]="id">{{ f.label }}</label>
+                  <label [for]="id">{{ f.label | t }}</label>
                   <input
                     class="input num"
                     type="number"
@@ -158,7 +161,11 @@ export class ParamForm {
   }
 
   protected hint(f: ParamField): string {
-    const parts = [f.description, rangeText(f), f.tunable ? null : 'fixed, not tuned'];
+    const parts = [
+      f.description ? t(f.description) : null,
+      rangeText(f),
+      f.tunable ? null : t('fixed, not tuned'),
+    ];
     return parts.filter(Boolean).join(' · ') || ' ';
   }
 

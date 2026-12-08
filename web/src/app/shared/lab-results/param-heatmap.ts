@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { LabChoices } from '../../api/lab-choices.service';
 import type { HeatmapView } from '../../api/models';
 import { MISSING, formatNumber } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { formatMetric, metricLabel } from '../metrics';
 import { humanize } from '../ui/param-form/param-spec';
 import { StatusPill } from '../ui/status-pill';
@@ -46,7 +48,7 @@ export function heatmapMetricText(
   metric: string,
   objectiveLabel: (name: string) => string | null = () => null,
 ): string {
-  if (metric === FAST_METRIC) return 'Sharpe on the fast path';
+  if (metric === FAST_METRIC) return t('Sharpe on the fast path');
   return objectiveLabel(metric) ?? metricLabel(metric);
 }
 
@@ -92,10 +94,10 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
       const best = same(h.best[h.x], xv) && same(h.best[h.y], yv);
       const plateau = !!h.plateau && within(xv, h.plateau.x_range) && within(yv, h.plateau.y_range);
       const text = na ? MISSING : formatNumber(score, { digits: 2 });
-      const said = na ? 'no score' : text;
+      const said = na ? t('no score') : text;
       const parts = [`${xName} ${axisText(xv)}, ${yName} ${axisText(yv)}: ${said}`];
-      if (best) parts.push('the tuned set');
-      if (plateau) parts.push('in the plateau neighbourhood');
+      if (best) parts.push(t('the tuned set'));
+      if (plateau) parts.push(t('in the plateau neighbourhood'));
       return {
         key: `x${j}`,
         text,
@@ -118,33 +120,37 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
 @Component({
   selector: 'app-param-heatmap',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText, StatusPill],
+  imports: [ValueText, StatusPill, TranslatePipe],
   template: `
     @let h = heatmap();
     <p class="meta">
-      Scored by <strong>{{ metric() }}</strong>{{
-        h.fast ? ', on the fast path' : ', with full backtests'
+      {{ 'Scored by' | t }} <strong>{{ metric() }}</strong>{{
+        h.fast ? (', on the fast path' | t) : (', with full backtests' | t)
       }}.
       @if (fixed()) {
-        <span class="fixed">Held at the tuned values: {{ fixed() }}.</span>
+        <span class="fixed">{{
+          'Held at the tuned values: {values}.' | t: { values: fixed() }
+        }}</span>
       }
     </p>
 
     @if (h.plateau; as p) {
       <div class="plateau" [class.failed]="!p.passed">
         <div class="plateau-head">
-          <span class="plateau-name">Plateau test</span>
+          <span class="plateau-name">{{ 'Plateau test' | t }}</span>
           <app-status-pill [status]="p.passed ? 'pass' : 'fail'" />
         </div>
         <p class="plateau-text">
-          Neighbours within {{ stepText() }} of each range around the tuned set.
+          {{
+            'Neighbours within {step} of each range around the tuned set.' | t: { step: stepText() }
+          }}
           {{ p.notes }}
         </p>
         @if (plateauMetrics().length) {
           <dl class="plateau-metrics">
             @for (m of plateauMetrics(); track m.key) {
               <div>
-                <dt>{{ m.label }}</dt>
+                <dt>{{ m.label | t }}</dt>
                 <dd class="num">{{ m.value }}</dd>
               </div>
             }
@@ -186,7 +192,7 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
                 >
                   <app-value [text]="c.text" />
                   @if (c.best) {
-                    <span class="visually-hidden">, tuned</span>
+                    <span class="visually-hidden">{{ ', tuned' | t }}</span>
                   }
                 </td>
               }
@@ -196,17 +202,21 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
       </table>
     </div>
 
-    <ul class="legend" aria-label="Heatmap legend">
-      <li><span class="swatch low" aria-hidden="true"></span>Lower score</li>
-      <li><span class="swatch high" aria-hidden="true"></span>Higher score</li>
-      <li><span class="swatch tuned" aria-hidden="true"></span>Tuned set</li>
+    <ul class="legend" [attr.aria-label]="'Heatmap legend' | t">
+      <li><span class="swatch low" aria-hidden="true"></span>{{ 'Lower score' | t }}</li>
+      <li><span class="swatch high" aria-hidden="true"></span>{{ 'Higher score' | t }}</li>
+      <li><span class="swatch tuned" aria-hidden="true"></span>{{ 'Tuned set' | t }}</li>
       @if (h.plateau) {
-        <li><span class="swatch hood" aria-hidden="true"></span>Plateau neighbourhood</li>
+        <li>
+          <span class="swatch hood" aria-hidden="true"></span>{{ 'Plateau neighbourhood' | t }}
+        </li>
       }
     </ul>
     <p class="foot">
-      Every cell counts as a setting tried, and the winner is still the tuner's pick. A broad high
-      area is a good sign. A lone bright cell may be luck.
+      {{
+        "Every cell counts as a setting tried, and the winner is still the tuner's pick. A broad high area is a good sign. A lone bright cell may be luck."
+          | t
+      }}
     </p>
   `,
   styles: `
@@ -380,9 +390,12 @@ export class ParamHeatmap {
   protected readonly metric = computed(() =>
     heatmapMetricText(this.heatmap().metric, (name) => this.choices.objectiveLabel(name)),
   );
-  protected readonly caption = computed(
-    () =>
-      `${this.metric()} by ${this.xName()} (across) and ${this.yName()} (down). The tuned set is outlined.`,
+  protected readonly caption = computed(() =>
+    t('{metric} by {x} (across) and {y} (down). The tuned set is outlined.', {
+      metric: this.metric(),
+      x: this.xName(),
+      y: this.yName(),
+    }),
   );
   protected readonly xLabels = computed(() => this.heatmap().x_values.map(axisText));
   protected readonly rows = computed(() => heatmapRows(this.heatmap()));
