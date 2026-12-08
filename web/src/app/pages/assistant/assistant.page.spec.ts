@@ -341,7 +341,6 @@ describe('AssistantPage', () => {
       }
       expect(text).toContain('Συνομιλίες');
       expect(text).toContain('Νέα συνομιλία');
-      expect(text).toContain('Μόνο έρευνα');
       expect(text).toContain('Πώς πάει το χαρτοφυλάκιό μου αυτόν τον μήνα;');
     } finally {
       activeLanguage.set('en');

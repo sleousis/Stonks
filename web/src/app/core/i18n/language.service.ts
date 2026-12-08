@@ -1,6 +1,7 @@
 import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
 
 import { type Language, activeLanguage, browserLanguage, isLanguage } from './language';
+import { loadGreek } from './translate';
 
 export const LANGUAGE_STORAGE_KEY = 'stonks.language';
 
@@ -12,7 +13,8 @@ export const LANGUAGE_STORAGE_KEY = 'stonks.language';
  * readers and hyphenation follow it.
  *
  * Instantiated at startup (app.config) so the choice applies before the
- * first page renders.
+ * first page renders; `ready()` is the Greek catalogue's load, which the
+ * startup waits for so a Greek page never paints in English first.
  */
 @Injectable({ providedIn: 'root' })
 export class LanguageService {
@@ -27,6 +29,11 @@ export class LanguageService {
     this.apply(this.chosen() ?? browserLanguage());
   }
 
+  /** Resolves once the active language's text is loaded (at once for English). */
+  ready(): Promise<void> {
+    return activeLanguage() === 'el' ? loadGreek().catch(() => undefined) : Promise.resolve();
+  }
+
   set(language: Language): void {
     if (!isLanguage(language)) return;
     this.chosen.set(language);
@@ -39,6 +46,8 @@ export class LanguageService {
   }
 
   private apply(language: Language): void {
+    // A failed load leaves the English text in place; the next switch retries.
+    if (language === 'el') void loadGreek().catch(() => undefined);
     activeLanguage.set(language);
     this.document.documentElement.lang = language;
   }

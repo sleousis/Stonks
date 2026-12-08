@@ -399,7 +399,7 @@ export class HealthPage {
   protected readonly strategiesLine = computed(() => {
     if (!this.strategyCounts.hasValue()) return null;
     const { active, shadow } = this.strategyCounts.value();
-    return t('{active} approved, {shadow} on trial', { active, shadow });
+    return t('{active} approved, {onTrial} on trial', { active, onTrial: shadow });
   });
   /** "9 Nov, 26 days ago", late when more than a trading day went by. */
   protected readonly lastRunLine = computed(() =>

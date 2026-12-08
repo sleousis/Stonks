@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { HealthService } from '../../api/health.service';
 import type { PriceCheckItemView, PriceCheckView } from '../../api/models';
 import { formatAgo, formatDateTime } from '../../core/format/format';
-import { msg, t } from '../../core/i18n/translate';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { ErrorState } from '../../shared/ui/states';

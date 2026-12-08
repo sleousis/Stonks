@@ -13,7 +13,7 @@ import { ConnectionsService } from '../../api/connections.service';
 import { LiveService } from '../../api/live.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
-import { msg, t } from '../../core/i18n/translate';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';

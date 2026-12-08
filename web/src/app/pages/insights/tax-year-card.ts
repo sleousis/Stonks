@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, input, resource } from '@an
 import { TaxService } from '../../api/tax.service';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
-import { msg, t } from '../../core/i18n/translate';
+import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**

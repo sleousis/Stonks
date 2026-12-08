@@ -7232,7 +7232,6 @@
   "Yours, same days": "Το δικό σας, ίδιες ημέρες",
   "Z to A": "Ω έως Α",
   "Z-score": "Z-score",
-  "{active} approved, {shadow} on trial": "{active} εγκεκριμένες, {shadow} σε δοκιμή",
   "{alert} by {channel}": "{alert} μέσω {channel}",
   "{articles} over {days}": "{articles} σε {days}",
   "{a} and {b}": "{a} και {b}",
@@ -7728,5 +7727,6 @@
   "There is no page at this address. It may have moved, or the link has a typo.": "Δεν υπάρχει σελίδα σε αυτή τη διεύθυνση. Μπορεί να μετακινήθηκε ή ο σύνδεσμος έχει τυπογραφικό λάθος.",
   "Start again from Today": "Ξεκινήστε ξανά από το Σήμερα",
   "Today holds your portfolio, the strategies you follow and what runs next.": "Το Σήμερα δείχνει το χαρτοφυλάκιό σας, τις στρατηγικές που ακολουθείτε και τι εκτελείται στη συνέχεια.",
-  "to {day}": "έως {day}"
+  "to {day}": "έως {day}",
+  "{active} approved, {onTrial} on trial": "{active} εγκεκριμένες, {onTrial} σε δοκιμή"
 }

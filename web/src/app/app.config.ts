@@ -49,7 +49,7 @@ export const appConfig: ApplicationConfig = {
     // Apply the stored locale / time zone before the first page renders.
     provideAppInitializer(() => void inject(FormatService)),
     // Apply the console language (Profile) before the first page renders.
-    provideAppInitializer(() => void inject(LanguageService)),
+    provideAppInitializer(() => inject(LanguageService).ready()),
     // Caches the app shell only (ngsw-config.json has no data groups: API
     // responses are never cached). Also the Web Push endpoint for SwPush.
     // Registered after load and idle, so its install never delays a page.

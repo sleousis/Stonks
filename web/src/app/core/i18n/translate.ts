@@ -9,17 +9,36 @@
 // sentence with no Greek yet still reads in English. Named values go in
 // braces: t('{count} approved', { count: 4 }). `npm run lint` fails when a
 // marked text has no Greek in el.json (scripts/check-i18n.mjs).
+//
+// The Greek catalogue is its own lazy chunk, so English readers never
+// download it: loadGreek() fetches it, and the app waits for it at startup
+// when the console speaks Greek (LanguageService, app.config).
 
-import EL from './el.json';
+import { signal } from '@angular/core';
+
 import { activeLanguage } from './language';
 
-const GREEK: Readonly<Record<string, string>> = EL;
+const greek = signal<Readonly<Record<string, string>>>({});
+let loading: Promise<void> | null = null;
 
-export type MessageValues = Readonly<Record<string, string | number>>;
+/** Fetches the Greek catalogue once; later calls share the same load. */
+export function loadGreek(): Promise<void> {
+  loading ??= import('./el.json').then(
+    (m) => greek.set(m.default as Record<string, string>),
+    (err: unknown) => {
+      loading = null;
+      throw err;
+    },
+  );
+  return loading;
+}
+
+/** Named values; a missing one (null or undefined) fills in as nothing. */
+export type MessageValues = Readonly<Record<string, string | number | null | undefined>>;
 
 /** The text in the console language, with any {named} values filled in. */
 export function t(text: string, values?: MessageValues): string {
-  const out = activeLanguage() === 'el' ? (GREEK[text] ?? text) : text;
+  const out = activeLanguage() === 'el' ? (greek()[text] ?? text) : text;
   return values ? fill(out, values) : out;
 }
 
@@ -28,13 +47,13 @@ export function msg(text: string): string {
   return text;
 }
 
-/** True when the catalogue has a Greek text for this English text. */
+/** True when the loaded catalogue has a Greek text for this English text. */
 export function hasGreek(text: string): boolean {
-  return Object.prototype.hasOwnProperty.call(GREEK, text);
+  return Object.prototype.hasOwnProperty.call(greek(), text);
 }
 
 function fill(text: string, values: MessageValues): string {
   return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in values ? String(values[name]) : whole,
+    name in values ? String(values[name] ?? '') : whole,
   );
 }
