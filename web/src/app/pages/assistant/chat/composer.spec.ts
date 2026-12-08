@@ -308,7 +308,7 @@ describe('Composer', () => {
     const { f, el, box, type } = setup();
     type('/');
     expect(el.querySelector('app-command-palette [role="listbox"]')).toBeTruthy();
-    expect(el.querySelector('dialog')).toBeNull();
+    expect(el.querySelector('dialog[open]')).toBeNull();
     type('/expo');
     const active = box.getAttribute('aria-activedescendant')!;
     expect(el.querySelector(`#${active}`)?.textContent).toContain('/export');
@@ -456,6 +456,27 @@ describe('Composer', () => {
     );
     f.detectChanges();
     expect(box.value).toBe('park this');
+  });
+
+  it('spec 5.7: Alt+R opens history search, which stays open while you type in it', async () => {
+    const { f, el, box } = setup();
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'r',
+        code: 'KeyR',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    f.detectChanges();
+    await f.whenStable();
+    const search = el.querySelector('app-history-search input') as HTMLInputElement;
+    expect(search).toBeTruthy();
+    search.value = 'd';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    f.detectChanges();
+    expect(el.querySelector('app-history-search input')).toBe(search);
   });
 
   it('spec 5.8: invisible characters are stripped on send, with a notice', async () => {

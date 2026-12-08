@@ -408,6 +408,8 @@ export class AssistantPage {
 
   protected openSheet(which: ChipSheet): void {
     if (which === 'skill') {
+      // From the phone's "This chat" sheet: one sheet at a time.
+      this.sheet.set(null);
       this.skillMenu.openMenu(this.id(), '');
       return;
     }

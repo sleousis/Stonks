@@ -27,7 +27,7 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e.conftest import Visit, serve_stack
 from tests.e2e.stack import Person, Stack
-from tests.e2e.test_chat_shell import chat_person, patch_status
+from tests.e2e.test_chat_shell import chat_person, open_chip, patch_status
 
 pytestmark = pytest.mark.e2e
 
@@ -310,7 +310,7 @@ def test_create_and_use_a_skill(browse, stack, viewport):
     from the "/" menu and shown on the chat."""
     visit = browse(person_for(stack, viewport, "skill"))
     page = open_chat(visit)
-    page.get_by_role("button", name=re.compile("^Skill: ")).click()
+    open_chip(page, viewport, "^Skill: ", "Skill")
     page.get_by_role("button", name="New skill").click()
     page.get_by_label("Name").fill("close-check")
     page.get_by_label("Description").fill("Check the last close")
@@ -326,7 +326,8 @@ def test_create_and_use_a_skill(browse, stack, viewport):
     palette = page.get_by_role("listbox", name="Commands and skills")
     expect(palette).to_contain_text("close-check")
     palette.get_by_role("option", name=re.compile("close-check")).click()
-    expect(page.get_by_role("button", name=re.compile("^Skill: close-check"))).to_be_visible()
+    chip = "^Skill: close-check" if viewport != "phone" else "^Chat settings: .*close-check"
+    expect(page.get_by_role("button", name=re.compile(chip))).to_be_visible()
     shot(page, "07-skill", viewport)
     send(page, "What closed last?")
     wait_idle(page)

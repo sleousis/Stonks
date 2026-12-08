@@ -35,6 +35,9 @@ def wait_idle(page: Page, timeout: int = 30_000) -> None:
 
 
 def open_keys(visit: Visit) -> Page:
+    # Prompt history comes from the backend lane's route; until it is served the
+    # console keeps its own ring and the 404 is expected.
+    visit.guard.expect_refusal(404, r"/api/assistant/prompt-history", "route not served yet")
     page = chat_view(visit)
     composer(page).click()
     return page
@@ -50,7 +53,7 @@ def test_slash_palette_filters_by_word_start_and_sends_a_typo(browse, stack, vie
     palette = page.get_by_role("listbox", name="Commands and skills")
     expect(palette).to_be_visible()
     expect(page.get_by_role("dialog")).to_have_count(0)
-    expect(palette.get_by_role("option", name=re.compile(r"^/new"))).to_be_visible()
+    expect(palette.get_by_role("option").first).to_contain_text("/new")
     box.press_sequentially("expo")
     expect(palette.locator("[role='option'][aria-selected='true']")).to_contain_text("/export")
     box.press_sequentially("x")
@@ -102,6 +105,9 @@ def test_history_search_puts_a_match_in_the_box(browse, stack, viewport):
     page = open_keys(browse(chat_person(stack, viewport, "keys-search")))
     send(page, "Show my drawdown")
     wait_idle(page)
+    # The first answer moves the page to the new chat's address; wait for it.
+    expect(page).to_have_url(re.compile(r"/assistant/cnv_"))
+    page.wait_for_timeout(500)
     composer(page).press("Alt+r")
     search = page.get_by_role("combobox", name="Search what you asked")
     expect(search).to_be_focused()

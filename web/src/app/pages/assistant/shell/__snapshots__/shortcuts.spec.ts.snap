@@ -1,0 +1,63 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`matchPageShortcut > CHAT-KEY-6: the sheet rows for both platforms (snapshot) 1`] = `
+[
+  "Enter = Send, or queue while an answer runs",
+  "Shift+Enter, Alt+Enter, Ctrl+J or \\ then Enter = New line",
+  "Ctrl+Enter = Send, or send now into the running answer",
+  "Esc = Close a list or sheet, cancel an edit, then stop the answer. Queued messages stay.",
+  "Esc Esc = Clear the message box, or open Rewind when it is empty",
+  "Up and Down = Take queued messages back, then walk what you asked before",
+  "Alt+R = Search what you asked",
+  "Alt+S = Stash the message, or bring it back",
+  "Alt+G = Expand the message box",
+  "Shift+Tab or Alt+M = Change what the assistant may do",
+  "Alt+T = Thinking on or off",
+  "Alt+O = Show all steps",
+  "Alt+Shift+T = Show or hide the plan",
+  "Alt+P = Change the model",
+  "/ = Commands and skills, at the start or after a space",
+  "@ = Add an instrument, portfolio, strategy or other item",
+  "? = This list, in an empty message box",
+  "Tab or Right = Accept the highlighted row",
+  "/ = Go to the message box, outside a text field",
+  "Alt+N or Ctrl+Shift+O = New chat",
+  "Ctrl+K = Search your chats",
+  "Ctrl+/ = This list",
+  "Ctrl+Shift+C or Alt+Shift+C = Copy the last answer",
+  "F6 and Shift+F6 = Move between the chat list, the chat and the message box",
+  "Alt+Up and Alt+Down = Move between messages; Enter opens its actions",
+  "Up, Down, Home, End, Page Up, Page Down = Move in an open list. Enter or Tab picks, Esc closes.",
+]
+`;
+
+exports[`matchPageShortcut > CHAT-KEY-6: the sheet rows for both platforms (snapshot) 2`] = `
+[
+  "Enter = Send, or queue while an answer runs",
+  "Shift+Enter, Ctrl+J or \\ then Enter = New line",
+  "Cmd+Enter = Send, or send now into the running answer",
+  "Esc = Close a list or sheet, cancel an edit, then stop the answer. Queued messages stay.",
+  "Esc Esc = Clear the message box, or open Rewind when it is empty",
+  "Up and Down, Ctrl+P and Ctrl+N = Take queued messages back, then walk what you asked before",
+  "Ctrl+R = Search what you asked",
+  "Ctrl+S = Stash the message, or bring it back",
+  "Ctrl+G = Expand the message box",
+  "Shift+Tab or Ctrl+M = Change what the assistant may do",
+  "Ctrl+Shift+T = Thinking on or off",
+  "Ctrl+O = Show all steps",
+  "Ctrl+T = Show or hide the plan",
+  "Ctrl+Shift+P = Change the model",
+  "/ = Commands and skills, at the start or after a space",
+  "@ = Add an instrument, portfolio, strategy or other item",
+  "? = This list, in an empty message box",
+  "Tab or Right = Accept the highlighted row",
+  "/ = Go to the message box, outside a text field",
+  "Alt+N or Cmd+Shift+O = New chat",
+  "Cmd+K = Search your chats",
+  "Cmd+/ = This list",
+  "Cmd+Shift+C or Alt+Shift+C = Copy the last answer",
+  "F6 and Shift+F6 = Move between the chat list, the chat and the message box",
+  "Alt+Up and Alt+Down = Move between messages; Enter opens its actions",
+  "Up, Down, Home, End, Page Up, Page Down = Move in an open list. Enter or Tab picks, Esc closes.",
+]
+`;

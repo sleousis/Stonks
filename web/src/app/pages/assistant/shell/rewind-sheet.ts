@@ -11,7 +11,6 @@ import {
   untracked,
 } from '@angular/core';
 
-import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { COPY, copy } from './copy';
 import { PanelSheet } from './panel-sheet';
 
@@ -38,7 +37,7 @@ export type RewindAction =
 @Component({
   selector: 'app-rewind-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet, TranslatePipe],
+  imports: [PanelSheet],
   template: `
     <app-panel-sheet [open]="open()" [title]="title" (dismiss)="dismiss.emit()">
       @if (!rows().length) {

@@ -245,6 +245,16 @@
       }
       <ul class="sheet-rows">
         <li>
+          <button type="button" class="sheet-row" (click)="openSheet('envelope')">
+            {{ 'What the assistant can do now' | t }}
+          </button>
+        </li>
+        <li>
+          <button type="button" class="sheet-row" (click)="openSheet('skill')">
+            {{ 'Skill' | t }}
+          </button>
+        </li>
+        <li>
           <button type="button" class="sheet-row" (click)="sheet.set('tools')">
             {{ 'Tools' | t }}
           </button>

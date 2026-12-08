@@ -40,7 +40,7 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
         type="button"
         class="pill mode"
         [attr.data-mode]="mode()"
-        [attr.aria-label]="modeName() + ': ' + label()"
+        [attr.aria-label]="modeName + ': ' + label()"
         [attr.aria-describedby]="lockNote() ? id + '-lock' : null"
         (click)="cycle.emit()"
       >
