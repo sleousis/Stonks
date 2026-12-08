@@ -26,6 +26,7 @@ import { HistoryDivider } from './history-divider';
 import { QueuePanel } from './queue-panel';
 import { StaleLine } from './stale-line';
 import { StatusLine } from './status-line';
+import { SwitchStrip } from './switch-strip';
 import { ConfirmCard } from './tools/confirm-card';
 import { type QuestionAnswer, QuestionCard } from './tools/question-card';
 import { Transcript } from './transcript';
@@ -71,6 +72,7 @@ export function recallScroll(key: string): number | null {
     QuestionCard,
     StaleLine,
     StatusLine,
+    SwitchStrip,
     Transcript,
   ],
   providers: [ChatSession],
@@ -129,6 +131,7 @@ export function recallScroll(key: string): number | null {
         @if (follow.showJump()) {
           <button type="button" class="jump" (click)="follow.jump()">Jump to latest</button>
         }
+        <app-switch-strip [now]="now()" />
         <app-status-line [state]="statusInput()" (stop)="session.stop('elsewhere')" />
         <app-queue-panel
           #queue
@@ -259,7 +262,7 @@ export class ChatView {
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
-  readonly settingsChanged = output<{ thinking?: boolean }>();
+  readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();
 
   protected readonly session = inject(ChatSession);
   private readonly status = inject(STATUS_PORT);
@@ -414,6 +417,16 @@ export class ChatView {
         if (t === undefined || t === thinkingSeen) return;
         thinkingSeen = t;
         this.settingsChanged.emit({ thinking: t });
+      });
+    });
+    // The chat's model as the server has it, for the header chip (CHAT-MODEL-9).
+    let modelSeen: string | null | undefined;
+    effect(() => {
+      const m = this.session.state().conversation.model;
+      untracked(() => {
+        if (m === undefined || m === modelSeen) return;
+        modelSeen = m;
+        this.settingsChanged.emit({ model: m });
       });
     });
     const tick = setInterval(() => this.now.set(this.session.now()), 1000);

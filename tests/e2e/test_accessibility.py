@@ -108,12 +108,21 @@ def _expect_live_settings_refusals(visit) -> None:
     visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
 
 
+# Pages that hold an event stream open (the assistant follows the model slot's
+# events, CHAT-MODEL-2), so they never go network idle.
+LIVE_PATHS = ("/assistant",)
+
+
+def _settle(page, path: str) -> None:
+    page.wait_for_load_state("load" if path.startswith(LIVE_PATHS) else "networkidle")
+
+
 def _audit(visit, pages, who: str) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for path in pages:
         page = visit.go(path)
         expect(page.get_by_role("heading", level=1)).to_be_visible()
-        page.wait_for_load_state("networkidle")
+        _settle(page, path)
         violations = new_axe_violations(page, record_axe(page, f"{who} {path}", visit.viewport))
         problems = [f"{v['id']} ({v['impact']})" for v in violations]
         if visit.phone:
@@ -161,7 +170,7 @@ def test_known_axe_violation_is_still_there(browse, stack, viewport, path, rule)
     visit = browse(stack.admin)
     page = visit.go(path)
     expect(page.get_by_role("heading", level=1)).to_be_visible()
-    page.wait_for_load_state("networkidle")
+    _settle(page, path)
     found = [v["id"] for v in record_axe(page, f"admin {path} (known)", viewport)]
     if rule in found:
         pytest.xfail(KNOWN_AXE[(path, rule)])
@@ -187,7 +196,8 @@ def test_assistant_axe_light_and_dark(browse, stack, viewport, scheme):
     seed_chat(visit, "Contrast chat")
     visit.page.emulate_media(color_scheme=scheme)
     page = open_assistant(visit)
-    page.wait_for_load_state("networkidle")
+    _settle(page, "/assistant")
+    expect(page.get_by_text("Contrast chat").first).to_be_attached()
     violations = new_axe_violations(page, record_axe(page, f"assistant {scheme}", viewport))
     assert not violations, [f"{v['id']} ({v['impact']})" for v in violations]
 
@@ -203,7 +213,8 @@ def test_assistant_names_and_forced_colors(browse, stack, viewport):
     assert page.evaluate(ASSISTANT_NAMES) == []
     visit.page.emulate_media(forced_colors="active")
     page.reload()
-    page.wait_for_load_state("networkidle")
+    _settle(page, "/assistant")
+    expect(page.get_by_text("Named chat").first).to_be_attached()
     page.keyboard.press("Tab")
     outline = page.evaluate(
         "() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle + ' ' + s.outlineWidth; }"
