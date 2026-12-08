@@ -32,6 +32,7 @@ import { EarningsWarningLine } from './earnings-warning';
 import { OrderRefusalPanel, type OrderRefusal, refusalOf, tidyMessage } from './order-refusal';
 import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
+import { costsLine } from '../../shared/ui/order-costs';
 
 type Side = 'buy' | 'sell';
 type OrderType = 'market' | 'limit';
@@ -142,6 +143,8 @@ export function orderLines(
     label: t('About'),
     value: formatMoney(r.quantity * (r.limit_price ?? r.reference_price), { currency }),
   });
+  // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
+  lines.push(costsLine(r.estimated_costs?.total ?? null, currency));
   return lines;
 }
 

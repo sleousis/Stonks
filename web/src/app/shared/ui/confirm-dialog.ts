@@ -43,7 +43,11 @@ import { SideTag } from './side-tag';
                 @for (line of t.lines; track line.label) {
                   <div>
                     <dt>{{ line.label | t }}</dt>
-                    <dd [class.num]="!line.text" [class.ticket-text]="line.text">
+                    <dd
+                      [class.num]="!line.text"
+                      [class.ticket-text]="line.text"
+                      [attr.title]="line.title ?? null"
+                    >
                       {{ line.value }}
                     </dd>
                   </div>

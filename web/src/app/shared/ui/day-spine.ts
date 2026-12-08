@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, booleanAttribute, input } from '@angular/core';
 
 import type { MarketSessionsView } from '../../api/models';
-import { formatTime } from '../../core/format/format';
+import { exchangeTime, formatTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -22,6 +22,8 @@ export interface SpineMark {
   kind: 'open' | 'close' | 'run';
   at: number;
   label: string;
+  /** The same moment in the exchange's zone, for the tooltip (REQ-UX-DS-7). */
+  title: string | null;
   /** False when a more important label sits too close. */
   labelled: boolean;
 }
@@ -74,12 +76,14 @@ export function daySpine(
       kind: 'open',
       at: dayFraction(day.open),
       label: t('Open {time}', { time: formatTime(day.open) }),
+      title: exchangeTime(day.open, market.time_zone),
       labelled: true,
     },
     {
       kind: 'close',
       at: dayFraction(day.close),
       label: t('Close {time}', { time: formatTime(day.close) }),
+      title: exchangeTime(day.close, market.time_zone),
       labelled: true,
     },
   ];
@@ -89,6 +93,7 @@ export function daySpine(
       kind: 'run',
       at: dayFraction(runAt!),
       label: t('Run {time}', { time: formatTime(runAt) }),
+      title: exchangeTime(runAt, market.time_zone),
       labelled: true,
     });
   }
@@ -132,9 +137,13 @@ export function daySpine(
         <span class="diamond" [style.left.%]="m.at * 100"></span>
       }
       @if (m.labelled) {
-        <span class="label num" [attr.data-kind]="m.kind" [style.left.%]="m.at * 100">{{
-          m.label
-        }}</span>
+        <span
+          class="label num"
+          [attr.data-kind]="m.kind"
+          [attr.title]="m.title"
+          [style.left.%]="m.at * 100"
+          >{{ m.label }}</span
+        >
       }
     }
     <span class="now" [style.left.%]="s.now * 100"
