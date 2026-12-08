@@ -14,6 +14,7 @@ from stonks.app.account import AccountService
 from stonks.app.alerts import AlertService
 from stonks.app.assistant import AssistantService
 from stonks.app.assistant_chat import AssistantChatService
+from stonks.app.assistant_models import ModelSlotService
 from stonks.app.assistant_research import ResearchService
 from stonks.app.backfill_job import BackfillJobService
 from stonks.app.backfill_topup import BackfillTopupService
@@ -281,6 +282,7 @@ class Services:
     ledger: TrialLedgerService
     assistant: AssistantService
     assistant_chat: AssistantChatService
+    assistant_models: ModelSlotService
     research: ResearchService
     telegram: TelegramService
     factors: FactorService
@@ -349,6 +351,7 @@ class Services:
         auth = _auth_service(context)
         quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
         backfill = BackfillJobService(context, runner)
+        market = MarketDataService(context)
         calendar_feeds = CalendarFeedService(context)
         calendar_push = CalendarPushService(context, calendar_feeds, runner)
         degraded = DegradedService(
@@ -365,7 +368,7 @@ class Services:
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
             lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),
-            market=MarketDataService(context),
+            market=market,
             indices=IndexService(context, runner),
             orders=orders,
             manual_orders=manual_orders,
@@ -375,7 +378,7 @@ class Services:
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context),
             retirement_choices=RetirementChoiceService(context),
-            ingest=IngestService(context, runner),
+            ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
             lab=lab,
             # Roadmap 14.9: the lab queue over the API for remote workers.
@@ -405,6 +408,7 @@ class Services:
             ledger=TrialLedgerService(context),
             assistant=assistant,
             assistant_chat=AssistantChatService(context, assistant),
+            assistant_models=ModelSlotService(context, assistant),
             # Roadmap 22.9: the research loop runs as a job, so it is wired
             # here with the other job kinds. It uses the assistant's model.
             research=ResearchService(
@@ -413,7 +417,7 @@ class Services:
                 strategies,
                 catalog,
                 runner,
-                model_factory=lambda: assistant.model_factory,
+                model_factory=lambda: assistant.scheduled_model_factory,
             ),
             telegram=TelegramService(context),
             briefings=BriefingService(context, assistant),
@@ -450,6 +454,9 @@ class Services:
         settings = self.context.settings
         if settings.api.allow_code_strategies and self._user_finder is None:
             self._user_finder = install(user_strategies_dir(settings))
+        # The model slot reads what the model server holds in the background
+        # and marks switches a previous process left open (CHAT-MODEL-22).
+        self.assistant.start()
 
     def _recover_interrupted_ingest(self) -> None:
         """Close data updates a killed process left ``running`` (this
@@ -466,6 +473,7 @@ class Services:
         # the backfill stores its batch in flight first, through the lane
         self.backfill.stop_hosted()
         self.runner.shutdown(wait=wait)
+        self.assistant.stop()
         if self._user_finder is not None:
             uninstall(self._user_finder)
             self._user_finder = None

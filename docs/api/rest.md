@@ -60,11 +60,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}` | Delete Conversation | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/actions/{action_id}` | Decide Action | `data.read` | [ActionDecision](#actiondecision) | SSE of [AssistantEventView](#assistanteventview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/active-version` | Set Active Version | `data.read` | [ActiveVersionSet](#activeversionset) | [ConversationDetailView](#conversationdetailview) |
+| POST | `/api/assistant/conversations/{conversation_id}/answer-now` | Answer Now | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/branch-impact` | Branch Impact | sign-in |  | [BranchImpactView](#branchimpactview) |
+| PUT | `/api/assistant/conversations/{conversation_id}/choice` | Set Choice | `data.read` | [ConversationChoice](#conversationchoice) | [ConversationChoiceView](#conversationchoiceview) |
 | GET | `/api/assistant/conversations/{conversation_id}/events` | Stream Events | sign-in |  | SSE of object |
 | GET | `/api/assistant/conversations/{conversation_id}/export` | Export Conversation | sign-in |  | object |
 | POST | `/api/assistant/conversations/{conversation_id}/legacy-messages` | Send Message | `data.read` | [MessageCreate](#messagecreate) | SSE of [AssistantEventView](#assistanteventview) |
 | POST | `/api/assistant/conversations/{conversation_id}/messages` | Send Message | `data.read` | [MessageSend](#messagesend) | [SendResult](#sendresult) |
+| POST | `/api/assistant/conversations/{conversation_id}/purge` | Purge Conversation | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/queue` | List Queue | sign-in |  | [QueueSnapshotView](#queuesnapshotview) |
 | POST | `/api/assistant/conversations/{conversation_id}/queue/release` | Release Queue | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/queue/return` | Return Queue | `data.read` |  | list[[QueueItemView](#queueitemview)] |
@@ -82,6 +85,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
 | POST | `/api/assistant/messages/{message_id}/regenerate` | Regenerate | `data.read` | [RegenerateRequest](#regeneraterequest) | [TurnAccepted](#turnaccepted) |
+| GET | `/api/assistant/model` | Model Slot | sign-in |  | [ModelSlotView](#modelslotview) |
+| POST | `/api/assistant/model/admin` | Admin Model | `settings.manage` | [ModelAdminAction](#modeladminaction) | [ModelSlotView](#modelslotview) |
+| GET | `/api/assistant/model/events` | Model Events | sign-in |  | SSE of object |
+| GET | `/api/assistant/model/switches` | List Switches | sign-in |  | [Page_SwitchView_](#page_switchview_) |
+| POST | `/api/assistant/model/switches` | Switch Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) |
+| GET | `/api/assistant/model/switches/{switch_id}` | Get Switch | sign-in |  | [SwitchView](#switchview) |
+| POST | `/api/assistant/model/switches/{switch_id}/cancel` | Cancel Switch | `data.read` |  | [SwitchView](#switchview) |
+| POST | `/api/assistant/model/switches/{switch_id}/retry` | Retry Switch | `data.read` |  | [SwitchView](#switchview) |
+| POST | `/api/assistant/model/warm` | Warm Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) \| null |
 | GET | `/api/assistant/prefs` | Get Prefs | sign-in |  | [PrefsView](#prefsview) |
 | PUT | `/api/assistant/prefs` | Update Prefs | `data.read` | [PrefsUpdate](#prefsupdate) | [PrefsView](#prefsview) |
 | GET | `/api/assistant/research` | List Research | sign-in |  | [Page_ResearchSessionView_](#page_researchsessionview_) |
@@ -826,6 +838,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `approve` | boolean | yes | true runs the action, false drops it. |
+| `model` | string \| null | no | A model id from the status route's models. Null: the default model. |
+| `thinking` | boolean \| null | no | Think before answering (models that support it). Null: the setting, off unless an admin changed it. |
 
 ### ActiveVersionSet
 
@@ -1004,7 +1018,7 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `data` | object | yes |  |
-| `kind` | "text" \| "tool_call" \| "tool_result" \| "confirm_required" \| "grounding" \| "done" \| "error" | yes |  |
+| `kind` | "model" \| "model_switch" \| "model_wait" \| "notice" \| "thinking" \| "text" \| "tool_call" \| "tool_result" \| "confirm_required" \| "grounding" \| "done" \| "error" | yes |  |
 
 ### AssistantHaltView
 
@@ -1035,7 +1049,6 @@ What the chat page needs to know before the first send.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `capabilities` | [CapabilitiesView](#capabilitiesview) | no |  |
-| `caps` | [CapsView](#capsview) | yes |  |
 | `configured` | boolean | yes | True when a model endpoint is configured. |
 | `contextFloorOk` | boolean | no |  |
 | `contextTokens` | integer \| null | no |  |
@@ -1228,6 +1241,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `bars` | list[[BarView](#barview)] | yes |  |
+| `currency` | string \| null | no |  |
 | `interval` | string | yes |  |
 | `ticker` | string | yes |  |
 | `truncated` | boolean | yes |  |
@@ -1377,8 +1391,14 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `breadth` | [Breadth](#breadth) | yes |  |
-| `universe` | string | yes | What was measured, in words. |
+| `age_seconds` | number \| null | yes | Seconds since the value was measured. |
+| `breadth` | [Breadth](#breadth) \| null | yes | Null until the first value is measured. |
+| `error` | string \| null | yes | Why the last measurement failed, when it did. |
+| `expected_seconds` | number | yes | How long a measurement takes: the last one, or an estimate before any. |
+| `refreshing` | boolean | yes | A newer value is being measured. |
+| `running_seconds` | number \| null | yes | Seconds the running measurement has taken so far. |
+| `status` | "ready" \| "computing" \| "failed" | yes | ready: breadth holds a value (maybe refreshing). computing: the first value is being measured. failed: it could not be measured, see error. |
+| `universe` | string \| null | yes | What was measured, in words; null until measured. |
 
 ### BreakdownView
 
@@ -1550,14 +1570,6 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 |-------|------|----------|-------------|
 | `enabled` | boolean | no |  |
 
-### CapsView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `resetsAt` | date-time \| null | no |  |
-| `turnsLeftToday` | integer \| null | no |  |
-| `turnsPerMinute` | integer | yes |  |
-
 ### CaptchaConfigView
 
 | Field | Type | Required | Description |
@@ -1625,6 +1637,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `strategy_id` | string | yes |  |
 | `strategy_name` | string \| null | no | The strategy's plain title (a starter's), or null: the console names it from the id. |
 | `strength` | number \| null | yes |  |
+| `target_weight` | number \| null | no |  |
 
 ### ChartView
 
@@ -1842,6 +1855,25 @@ One quarter's controls review: what to check and whether it was signed off.
 | `signed_off` | [SignOffView](#signoffview) \| null | no |  |
 | `starts` | date | yes |  |
 | `trips` | list[[TripLineView](#triplineview)] | yes |  |
+
+### ConversationChoice
+
+Set a chat's model and thinking without sending (CHAT-THINK-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `model` | string \| null | no | A model id from the status route's models. Null: the default model. |
+| `thinking` | boolean \| null | no | Think before answering (models that support it). Null: the setting, off unless an admin changed it. |
+
+### ConversationChoiceView
+
+A chat's kept model and thinking choice.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `model` | string \| null | yes | The model id this chat chose; null: the default. |
+| `thinking` | boolean | yes | Whether this chat thinks before answering. |
 
 ### ConversationCreate
 
@@ -3010,6 +3042,13 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `stuck_lab_queue_minutes` | integer | no |  |
 | `stuck_tick_minutes` | integer | no |  |
 
+### HealthItemView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | string | yes |  |
+| `message` | string | yes |  |
+
 ### HealthReportView
 
 | Field | Type | Required | Description |
@@ -3639,11 +3678,17 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `best_index` | integer \| null | no |  |
+| `fixed` | object | no | Settings every trial that ran shared and the search did not tune. |
 | `job_id` | string | yes |  |
+| `objective` | string \| null | no | The objective the scores are in. |
+| `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `run_id` | string \| null | no |  |
+| `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
 | `total_planned` | integer \| null | no |  |
 | `trials` | list[[LabTrialView](#labtrialview)] | no |  |
+| `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |
 
 ### LabRunView
 
@@ -3671,6 +3716,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 |-------|------|----------|-------------|
 | `finish_order` | integer \| null | no |  |
 | `n_bars` | integer \| null | no |  |
+| `n_trades` | integer \| null | no | Round trips the trial made in the train window; null when not counted. |
 | `params` | object | yes |  |
 | `score` | number \| null | yes | Objective score, null for a failed trial. |
 | `seed` | integer \| null | no |  |
@@ -3745,6 +3791,7 @@ Counts of one trading run over every book, for admins only.
 | `error` | string \| null | no | Why the run failed, in plain words. Null unless it failed. |
 | `error_detail` | string \| null | no | The raw error of a failed run, for admins only: null for everyone else. |
 | `finished_at` | date-time \| null | yes |  |
+| `fixed` | object | no | Settings every trial that ran shared and the search did not tune. |
 | `hypothesis` | string \| null | yes |  |
 | `id` | string | yes |  |
 | `interval` | string \| null | no |  |
@@ -3752,8 +3799,11 @@ Counts of one trading run over every book, for admins only.
 | `n_trials` | integer | yes | Trials this run evaluated. |
 | `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
 | `objective` | string \| null | yes |  |
+| `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
+| `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
 | `seed` | integer \| null | yes |  |
 | `start` | string \| null | no |  |
 | `started_at` | date-time | yes |  |
@@ -3762,6 +3812,7 @@ Counts of one trading run over every book, for admins only.
 | `trials` | list[[LedgerTrialView](#ledgertrialview)] | yes |  |
 | `trials_errored` | integer | yes | Trials that ended with no score (same as n_failed). |
 | `trials_ran` | integer | yes | Trials that ran to a score. |
+| `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |
 | `tuner` | string \| null | yes |  |
 | `universe_id` | string \| null | no |  |
 | `verdict` | "pass" \| "fail" \| "error" \| null | yes |  |
@@ -3802,6 +3853,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `n_bars` | integer \| null | yes |  |
+| `n_trades` | integer \| null | no | Round trips the trial made in the train window; null when not counted. |
 | `outcome` | "ran" \| "error" | yes | How the trial ran (ran or error); not a robustness verdict. |
 | `params` | object | yes |  |
 | `score` | number \| null | yes | Objective score, null for a failed trial. |
@@ -3845,8 +3897,6 @@ One recorded lab run: what was tested, why, and how it came out.
 | `maxFrames` | integer | yes |  |
 | `maxImageSide` | integer | yes |  |
 | `maxVideoSeconds` | integer | yes |  |
-| `quotaBytes` | integer | yes |  |
-| `usedBytes` | integer | no |  |
 
 ### LinkAccountRequest
 
@@ -4334,6 +4384,8 @@ One thing the @ picker can insert (CHAT-CONV-11).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `content` | string | yes |  |
+| `model` | string \| null | no | A model id from the status route's models. Null: the default model. |
+| `thinking` | boolean \| null | no | Think before answering (models that support it). Null: the setting, off unless an admin changed it. |
 
 ### MessageSend
 
@@ -4417,6 +4469,67 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | `method` | "totp" \| "recovery_code" | yes |  |
 | `recovery_codes` | list[string] \| null | no |  |
 | `recovery_codes_left` | integer | yes |  |
+
+### ModelAdminAction
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "load_default" \| "unload_all" \| "lock" \| "unlock" \| "clear_failures" | yes | load_default: load the default model now. unload_all: free the GPU. lock / unlock: every chat on the default model. clear_failures: lift a pause and let models that failed to load be tried again. |
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### ModelSlotAdminView
+
+The admin's model block (CHAT-MODEL-33).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `down_seconds` | number \| null | yes |  |
+| `gpu_share` | number \| null | yes | vram / size, 1.0 is all on the GPU. |
+| `last_24h` | object | yes | Switches by outcome and failures by reason in the last 24 hours. |
+| `median_turn_seconds` | number | yes |  |
+| `size_bytes` | integer \| null | yes | The loaded model's size in memory. |
+| `stuck` | string \| null | yes |  |
+| `two_models` | boolean | yes |  |
+| `version` | string \| null | yes | The Ollama version. |
+| `vram_bytes` | integer \| null | yes | Of which on the GPU. |
+
+### ModelSlotView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `admin` | [ModelSlotAdminView](#modelslotadminview) \| null | no | Admins only. |
+| `busy` | boolean | yes | Many switches lately: each one makes everyone wait. |
+| `busy_message` | string \| null | yes |  |
+| `health` | list[[HealthItemView](#healthitemview)] | yes |  |
+| `loaded` | string \| null | yes | The catalog id of the loaded model, if known. |
+| `loaded_label` | string \| null | yes |  |
+| `lock_to_default` | boolean | yes |  |
+| `managed` | boolean | yes | The app loads and unloads models (Ollama); false: the server does it. |
+| `models` | list[[ModelStateView](#modelstateview)] | yes |  |
+| `others_using` | boolean | yes | Another chat uses or waits for the model now. |
+| `paused_until` | date-time \| null | yes |  |
+| `placement` | "gpu" \| "partial" \| "cpu" \| null | yes |  |
+| `queue_length` | integer | yes |  |
+| `running_turns` | integer | yes |  |
+| `switching` | [SwitchView](#switchview) \| null | yes | The switch running now. |
+| `thinking_allowed` | boolean | yes |  |
+
+### ModelStateView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `estimate_seconds` | number \| null | yes |  |
+| `failed_until` | date-time \| null | yes |  |
+| `id` | string | yes |  |
+| `label` | string | yes |  |
+| `last_load_seconds` | number \| null | yes |  |
+| `model` | string | yes | The name the model server serves. |
+| `research` | boolean | yes | The research loop can run with it (it has a cutoff). |
+| `state` | "loaded" \| "loadable" \| "first_load" \| "not_installed" \| "load_failed" \| "locked" | yes |  |
+| `state_text` | string | yes | What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42", "Locked by your admin". |
+| `supports_thinking` | boolean | yes |  |
+| `supports_vision` | boolean | yes |  |
+| `thinking_first_answer_seconds` | number \| null | yes | Median seconds to the first answer token with thinking on, from recent turns. |
 
 ### ModelVersionView
 
@@ -4543,6 +4656,7 @@ An objective a lab request can name in ``objective``.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `currency` | string | no |  |
 | `days_to_expiry` | integer \| null | no |  |
 | `expiries` | list[date] | yes |  |
 | `expiry` | date \| null | no |  |
@@ -5245,6 +5359,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_SwitchView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SwitchView](#switchview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_TickRun_
 
 | Field | Type | Required | Description |
@@ -5369,9 +5492,11 @@ The model book's result. Every figure is null without two days.
 | `bounds` | list[any] \| null | no |  |
 | `default` | any | no |  |
 | `description` | string | yes |  |
+| `group` | string \| null | no |  |
 | `kind` | string | yes |  |
 | `name` | string | yes |  |
 | `tunable` | boolean | yes |  |
+| `unit` | "fraction" \| "times" \| "sessions" \| "days" \| null | no |  |
 
 ### ParentOrderList
 
@@ -5705,7 +5830,11 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
 | `broker_connection_id` | string \| null | yes |  |
+| `cash` | number \| null | no | Cash at the latest snapshot; null before the first snapshot. |
 | `created_at` | date-time | yes |  |
+| `day_change_pct` | number \| null | no | Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history. |
+| `following` | list[string] | no | Names of the strategies the book follows (enabled follows that trade it). |
+| `holdings` | integer \| null | no | Open positions at the latest snapshot; null before the first snapshot. |
 | `id` | string | yes |  |
 | `initial_cash` | number \| null | yes |  |
 | `is_default` | boolean | no |  |
@@ -5713,7 +5842,9 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
+| `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
 | `trading` | "paper" \| "live" | yes |  |
+| `value` | number \| null | no | The book's value at its latest snapshot, in base_currency; null before the first snapshot. |
 
 ### PortfolioSyncView
 
@@ -5969,12 +6100,14 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `created_at` | date-time | yes |  |
 | `enabled` | boolean | yes |  |
 | `id` | string | yes |  |
+| `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
 | `level` | number \| null | yes |  |
 | `name` | string \| null | yes |  |
 | `pct` | number \| null | yes |  |
 | `target_kind` | "ticker" \| "watchlist" | yes |  |
 | `ticker` | string \| null | yes |  |
+| `times_fired` | integer | no |  |
 | `updated_at` | date-time | yes |  |
 | `watchlist_id` | string \| null | yes |  |
 | `window_days` | integer \| null | yes |  |
@@ -6483,6 +6616,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | `max_cpu_seconds` | number \| null | no | At most the setting. |
 | `max_proposals` | integer \| null | no | At most the setting. |
 | `max_trials` | integer \| null | no | At most the setting. |
+| `model` | string \| null | no | A model id from the assistant's models; it needs a training cutoff. Null: the default model. |
 | `universe` | list[string] | no |  |
 | `universe_id` | string \| null | no |  |
 
@@ -6826,7 +6960,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `name` | string | yes |  |
 | `next_as_of` | date \| null | yes |  |
 | `next_run_at` | date-time \| null | yes |  |
-| `off_reason` | "engine_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| null | no |  |
+| `off_reason` | "engine_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
 | `trigger` | string | yes |  |
 | `trigger_text` | string | no |  |
 
@@ -7920,6 +8054,47 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `ticker` | string \| null | yes |  |
 | `verdict` | "pass" \| "fail" \| "error" | yes |  |
 
+### SwitchRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `model` | string | yes | A model id from the catalog. |
+
+### SwitchView
+
+One model switch with the time of each phase (CHAT-MODEL-2).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `admin_hint` | string \| null | no | The fix (admins only). |
+| `created_at` | date-time | yes |  |
+| `elapsed_seconds` | number | yes | Since the switch was asked for. |
+| `error` | string \| null | yes | A plain sentence for the chat. |
+| `error_code` | string \| null | yes |  |
+| `error_detail` | string \| null | no | The raw cause (admins only). |
+| `estimate_seconds` | number \| null | yes | Median of the last loads of this model; null before 3 loads. |
+| `finished_at` | date-time \| null | yes |  |
+| `first_loads` | boolean | yes | Too few loads for an estimate: up to a minute. |
+| `from_label` | string \| null | yes |  |
+| `from_model` | string \| null | yes | The catalog id of the model before, if any. |
+| `id` | string | yes |  |
+| `load_elapsed_seconds` | number \| null | yes | Seconds in the loading phase so far (while loading). |
+| `load_seconds` | number \| null | yes | How long the load took (when ready). |
+| `mine` | boolean | yes | You asked for this switch. |
+| `notice` | string \| null | yes | A line beside the phase, e.g. going back. |
+| `phase_started_at` | date-time \| null | yes |  |
+| `phases` | dict[str, date-time] | yes | When each phase started. |
+| `placement` | "gpu" \| "partial" \| "cpu" \| null | yes |  |
+| `queue_position` | integer \| null | yes | Place in the model queue while waiting. |
+| `reason` | "pick" \| "turn" \| "warm" \| "fallback" \| "admin" \| "scheduled" | yes |  |
+| `retry_at` | date-time \| null | yes | When the server retries by itself. |
+| `slow` | boolean | yes | The load passed twice the estimate (at least 30 s). |
+| `status` | "waiting" \| "unloading" \| "loading" \| "warming" \| "ready" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
+| `to_label` | string | yes |  |
+| `to_model` | string \| null | yes | The catalog id of the target; null: none (unload). |
+| `wait_seconds` | number \| null | yes | Estimated wait before it starts. |
+| `waiting_for_other_chat` | boolean | yes | Another chat holds the model now. |
+
 ### SyncResultView
 
 | Field | Type | Required | Description |
@@ -7968,7 +8143,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `applies` | "next_run" \| "restart" | yes | next_run: the next trading run or job uses it. restart: the scheduler picks it up when it restarts. |
 | `choices` | list[string] \| null | no | The allowed values for a choice field (null: free input). For production.universe, the ids of the stored universes; a ticker list is also accepted. |
 | `default` | any | yes | The value from the TOML config and environment. |
-| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "intraday" | yes |  |
+| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" | yes |  |
 | `help` | string | yes |  |
 | `key` | string | yes | Dotted path in the config, e.g. production.risk.max_weight_per_ticker. |
 | `label` | string | yes |  |
@@ -8577,13 +8752,23 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `draft_ids` | list[string] | yes |  |
+| `empty_retry` | boolean | no | The answer was empty and was asked for again without thinking. |
 | `finished_at` | date-time \| null | yes |  |
+| `first_answer_seconds` | number \| null | no | Seconds from the turn's start to the first answer token. |
 | `id` | string | yes |  |
 | `model` | string | yes |  |
+| `model_id` | string \| null | no | The catalog id of the model. |
 | `prompt_version` | string | yes |  |
+| `reasoning` | string | no | The model's thinking, never the answer. |
+| `reasoning_seconds` | number | no |  |
+| `reasoning_tokens` | integer | no | Thinking chunks, about one token each. |
 | `started_at` | date-time | yes |  |
 | `status` | string | yes |  |
 | `steps` | integer | yes |  |
+| `switch_id` | string \| null | no | The model switch this turn waited for. |
+| `think_limit` | boolean | no | Thinking was stopped by its limit or Answer now. |
+| `thinking` | boolean | no | The turn ran with thinking on. |
+| `thought_while_off` | boolean | no | The model thought although thinking was off. |
 | `trace` | list[object] | yes |  |
 
 ### UniverseCreate

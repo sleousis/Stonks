@@ -76,7 +76,7 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
-    #: ``account_cleanup``).
+    #: ``account_cleanup``, ``offsite_backup``, ``restore_drill``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -101,7 +101,9 @@ def default_jobs() -> list[JobConfig]:
     """The daily loop on the NYSE calendar: refresh stored universes and
     fill their recent bars, ingest metadata (splits, dividends) and prices,
     check price alerts, tick, report after the close; health
-    every four hours; a backup every night; due broker syncs every hour.
+    every four hours; a backup every night, its encrypted copy off the
+    machine at 05:45 and a restore drill once a month (both skip while
+    ``[backup.offsite]`` is off); due broker syncs every hour.
     ``universes_refresh`` skips while no universe is stored. The IB Gateway
     jobs (``broker_health`` every 5 minutes, ``ibkr_reauth_reminder`` on
     Sunday at 18:00 New York time, and the reconciliation checks
@@ -212,6 +214,20 @@ def default_jobs() -> list[JobConfig]:
             action="backup",
             trigger=DailyTriggerConfig(at=time(5, 0)),
             deadline_minutes=120,
+        ),
+        # REQ-OPS-BAK-13 and BAK-17: the encrypted copy off the machine after
+        # the nightly backup, and the restore drill (monthly, checked weekly).
+        # Both skip while [backup.offsite] is off.
+        JobConfig(
+            name="offsite_backup",
+            action="offsite_backup",
+            trigger=DailyTriggerConfig(at=time(5, 45)),
+            deadline_minutes=240,
+        ),
+        JobConfig(
+            name="restore_drill",
+            action="restore_drill",
+            trigger=DailyTriggerConfig(at=time(6, 30), weekdays=[6]),
         ),
         JobConfig(
             name="connections_sync",

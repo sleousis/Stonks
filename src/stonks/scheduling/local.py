@@ -16,6 +16,8 @@ The actions call the same services as the CLI:
   when unhealthy;
 - ``report``: the static HTML report written to ``out``;
 - ``backup``: ``run_configured_backup`` (``[backup]`` target and retention);
+- ``offsite_backup``: the newest backup, encrypted, to ``[backup.offsite]``;
+- ``restore_drill``: the monthly restore drill from that bucket;
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
@@ -319,6 +321,7 @@ def health_action(ctx: RunContext) -> JobOutcome:
                 job_universe(ctx, _open_lake_members(lake)),
                 settings.production.health,
                 now=ctx.now,
+                settings=settings,
             )
     finally:
         state.close()
@@ -366,6 +369,46 @@ def backup_action(ctx: RunContext) -> JobOutcome:
 
     result = run_configured_backup(ctx.settings, now=ctx.now)
     return JobOutcome("succeeded", {"backup_id": result.ref.id, "pruned": result.pruned})
+
+
+@register_action("offsite_backup")
+def offsite_backup_action(ctx: RunContext) -> JobOutcome:
+    """Sends the newest local backup, encrypted, to ``[backup.offsite]``
+    and prunes the bucket (REQ-OPS-BAK-13). Reads backup files only, so
+    every backend runs it here."""
+    from stonks.ops.offsite.service import OffsiteError, push_offsite
+
+    if not ctx.settings.backup.offsite.enabled:
+        return JobOutcome("skipped", {"reason": "offsite_off"})
+    try:
+        result = push_offsite(ctx.settings, now=ctx.now)
+    except OffsiteError as exc:
+        return JobOutcome("failed", {"error": str(exc)})
+    return JobOutcome(
+        "succeeded",
+        {"backup_id": result.backup_id, "uploaded": result.uploaded, "pruned": result.pruned},
+    )
+
+
+@register_action("restore_drill")
+def restore_drill_action(ctx: RunContext) -> JobOutcome:
+    """The monthly restore drill from the bucket into a scratch folder,
+    timed against the RTO (REQ-OPS-BAK-17). Fires weekly and skips until
+    the last drill is ``drill_every_days`` old."""
+    from stonks.ops.offsite.service import drill_due, run_restore_drill
+
+    if not ctx.settings.backup.offsite.enabled:
+        return JobOutcome("skipped", {"reason": "offsite_off"})
+    if not drill_due(ctx.settings, now=ctx.now):
+        return JobOutcome("skipped", {"reason": "not_due"})
+    result = run_restore_drill(ctx.settings, now=ctx.now)
+    detail = {
+        "backup_id": result.backup_id,
+        "duration_seconds": result.duration_seconds,
+        "within_rto": result.within_rto,
+        "problems": result.problems[:5],
+    }
+    return JobOutcome("succeeded" if result.ok else "failed", detail)
 
 
 @register_action("price_alerts")

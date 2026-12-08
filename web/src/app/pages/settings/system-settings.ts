@@ -60,7 +60,12 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
     help: 'Who can create an account. There are no per-person limits unless you set one here. Admins have no limits.',
   },
   {
-    id: 'intraday' as SystemSettingView['group'],
+    id: 'assistant',
+    label: 'Assistant',
+    help: 'The local AI model the chat uses by default and whether it thinks first. Each person can switch both in the chat. Changes apply to the next message.',
+  },
+  {
+    id: 'intraday',
     label: 'Intraday and options',
     help: 'Price streams, the intraday engine and real-money options. All start off. Each change asks for a reason and is logged. A restart applies the first two.',
   },
@@ -129,6 +134,7 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     closed: 'Closed: only admins add people',
   },
   'accounts.signup.default_role': { viewer: 'Viewer', trader: 'Trader' },
+  'assistant.thinking_default': { off: 'Off: answer at once', on: 'On: think first' },
   'accounts.signup.disposable_email': { allow: 'Allow', block: 'Refuse' },
   'accounts.signup.captcha': {
     none: 'None',

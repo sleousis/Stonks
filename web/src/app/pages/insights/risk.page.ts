@@ -251,14 +251,29 @@ export class RiskPage {
       help: 'expected_shortfall',
       mobile: 'hide',
     },
-    { key: 'decayed', label: 'Edge', sortable: false, help: 'alpha_decay' },
+    {
+      key: 'decayed',
+      label: 'Edge',
+      help: 'alpha_decay',
+      hoist: 'never',
+      value: (r) => (r.decayed ? 'Fading' : 'Holding up'),
+    },
+    // Why the edge is fading: a sentence, in the row detail.
+    { key: 'decay_reason', label: 'Why it is fading', priority: 3, group: 'Edge' },
   ];
   protected readonly sleeveKey = (r: RiskSnapshotView) => r.strategy_id ?? 'portfolio';
 
   protected readonly historyColumns: TableColumn<RiskSnapshotView>[] = [
-    { key: 'as_of', label: 'Day', format: 'date', mobile: 'title' },
+    { key: 'as_of', label: 'Day', format: 'date', mobile: 'title', priority: 1, hoist: 'never' },
+    {
+      key: 'realized_return',
+      label: 'Return',
+      format: 'signedPercent',
+      tone: true,
+      mobile: 'figure',
+      priority: 1,
+    },
     { key: 'value', label: 'Value', format: 'money', currency: () => this.currency() },
-    { key: 'realized_return', label: 'Return', format: 'signedPercent', tone: true },
     { key: 'var_95', label: 'Likely worst day', format: 'percent', help: 'var' },
     {
       key: 'es_95',
@@ -267,7 +282,7 @@ export class RiskPage {
       help: 'expected_shortfall',
       mobile: 'hide',
     },
-    { key: 'violation_95', label: 'Worse than expected', sortable: false },
+    { key: 'violation_95', label: 'Worse than expected', format: 'yesNo' },
   ];
   protected readonly historyKey = (r: RiskSnapshotView) => `${r.as_of}:${r.strategy_id ?? ''}`;
 }

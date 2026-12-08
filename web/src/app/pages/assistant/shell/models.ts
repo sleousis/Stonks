@@ -27,7 +27,6 @@ export interface AssistantStatus {
     researchWrites: readonly string[];
   };
   halts: readonly StatusHalt[];
-  caps: { turnsPerMinute: number; turnsLeftToday: number | null; resetsAt: string | null };
   limits: AttachmentLimits;
   remoteModel: string | null;
   role: 'viewer' | 'trader' | 'admin' | null;
@@ -35,8 +34,6 @@ export interface AssistantStatus {
   maxSteps: number;
   /** Seconds until the server tries the model again, when offline. */
   retryInS: number | null;
-  /** Rate or daily cap in force right now. */
-  capped: 'rate_limited' | 'daily_cap' | null;
 }
 
 export interface AttachmentLimits {
@@ -44,17 +41,13 @@ export interface AttachmentLimits {
   maxFiles: number;
   maxVideoSeconds: number;
   maxFrames: number;
-  quotaBytes: number;
-  usedBytes: number;
 }
 
 export const DEFAULT_LIMITS: AttachmentLimits = {
-  maxFileBytes: 20 * 1024 * 1024,
+  maxFileBytes: 50 * 1024 * 1024,
   maxFiles: 5,
   maxVideoSeconds: 60,
   maxFrames: 8,
-  quotaBytes: 500 * 1024 * 1024,
-  usedBytes: 0,
 };
 
 export interface ChatSummary {

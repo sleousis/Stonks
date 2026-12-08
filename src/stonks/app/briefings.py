@@ -137,7 +137,7 @@ class BriefingService:
         conv = store.create(user.id, title, research_only=True)
         bridge = self._assistant.bridge_factory(app, principal)
         loop = AgentLoop(
-            self._assistant.model_factory(cfg),
+            self._assistant.scheduled_model_factory(cfg),
             bridge,
             store,
             cfg,

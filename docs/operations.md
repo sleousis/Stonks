@@ -116,6 +116,8 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
 | `health`: checks, and opens or clears the operational halt | every 4 hours | none |
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
+| `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
+| `restore_drill`: restore the newest copy from the bucket into a scratch folder, timed against the RTO; runs when the last drill is 30 days old, skips while off-machine backup is off | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
@@ -345,6 +347,64 @@ Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at le
 
 `stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
 
+### Backups off the machine
+
+A backup on the same disk is lost with the disk. With `[backup.offsite]` on, the `offsite_backup` job sends an encrypted copy of the newest backup to a bucket each night at 05:45 UTC, after the 05:00 backup. Any S3-compatible bucket works: Backblaze B2 or Cloudflare R2 cost cents a month at this size.
+
+**Recovery targets.**
+
+| Target | Value | How Stonks meets it |
+|---|---|---|
+| Recovery point objective (RPO) | 24 hours: at most one day of data is lost | One backup a night, sent off the machine the same night. `stonks health` fails when the newest copy in the bucket is older than 48 hours (`stale_hours`). |
+| Recovery time objective (RTO) | 4 hours: the app runs again within 4 hours of a lost machine | The monthly restore drill times a full download, decrypt, verify, restore and check, and fails when it takes longer than 4 hours. |
+
+```mermaid
+flowchart LR
+  A["backup job<br/>05:00"] --> L[("local backups")]
+  L --> O["offsite_backup job<br/>05:45"]
+  O -->|"tar, AES-GCM with STONKS_BACKUP_KEYS"| B[("bucket<br/>B2 or R2")]
+  B --> D["restore_drill<br/>monthly"]
+  D --> R["drills.jsonl<br/>time against RTO"]
+```
+
+**Set it up.**
+
+1. Make a private bucket, and a key that can read, write, list and delete in that bucket only.
+2. Make the backup key: `uv run stonks backup offsite keygen`. Put the line in `.env` and in your password manager. Without it the copies cannot be opened. Keep `STONKS_SECRET_KEYS` in the password manager too: a restored state database needs it to open broker credentials.
+3. Put the bucket key in `.env` as `STONKS_OFFSITE_ACCESS_KEY_ID` and `STONKS_OFFSITE_SECRET_ACCESS_KEY`. Keys never go in TOML.
+4. Turn it on in your local config:
+
+```toml
+[backup.offsite]
+enabled = true
+endpoint_url = "https://s3.eu-central-003.backblazeb2.com"   # R2: https://<account id>.r2.cloudflarestorage.com
+bucket = "my-stonks-backups"
+region = "eu-central-003"                                     # R2: "auto"
+# retention: 7 daily, 4 weekly, 12 monthly copies, as for local backups
+```
+
+5. Send the first copy now and run a drill: `uv run stonks backup offsite push`, then `uv run stonks backup offsite drill`.
+
+| Task | Command |
+|---|---|
+| Send the newest backup now | `uv run stonks backup offsite push` |
+| What is in the bucket | `uv run stonks backup offsite list` |
+| Age of the newest copy, last drills | `uv run stonks backup offsite status` |
+| Restore drill into a scratch folder | `uv run stonks backup offsite drill [--keep]` |
+| Get a copy back for a real restore | `uv run stonks backup offsite fetch --to D:\restore`, then `uv run stonks backup restore <folder> --data-dir <new folder>` |
+
+How it works:
+
+- A copy is one object `stonks/<backup id>.tar.sbk`: the backup folder as a tar stream, sealed in 4 MiB chunks with AES-GCM under a fresh data key, which the backup key wraps. A chunk that is changed, moved or cut off fails to open. Nothing but the backup time is readable in the bucket.
+- `push` reads only the backups folder, so it runs while the app holds the lake. It checks the local backup again before sending, sends nothing the bucket already has, and prunes the bucket by `[backup.offsite.retention]`. A failed push keeps every local backup and is written to `<backups>/offsite/status.json`.
+- `stonks health` (and the scheduled health job) shows `offsite_backup`: the age of the newest copy against the RPO. It reads the status file, never the network, and never stops trading. The status page shows "Backups off the machine".
+- The `restore_drill` job checks each Sunday and runs when the last drill is 30 days old (`drill_every_days`). It never touches the live data, and appends each result, passed or failed, with its time per step, to `<backups>/offsite/drills.jsonl`. A failed drill fails the job, which alerts.
+- To change the backup key, put the new one first in `STONKS_BACKUP_KEYS` and keep the old one after it until the old copies have aged out of the bucket.
+- On B2, set the bucket's lifecycle to keep only the last version of each file, or deleted copies keep costing space.
+- The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead.
+
+Full restore steps after a lost machine: [runbooks/restore.md](runbooks/restore.md#from-the-bucket-after-a-lost-machine).
+
 ## Upgrading an older lake
 
 `stonks db init` refuses a migration that would drop stored data. A lake from before migration 005 that still holds the old `tickers` columns needs `STONKS_ALLOW_DESTRUCTIVE_MIGRATIONS=1`. Back up first (`uv run python -m stonks.ops backup`).
@@ -559,7 +619,7 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
 1. Run a model server. Ollama is the default and is used natively (`/api/chat`). vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `qwen3.5:9b-q4_K_M`.
-2. Set `[assistant] base_url` and `model` in your local config, for example `base_url = "http://127.0.0.1:11434"` for Ollama. `provider = "auto"` uses native Ollama when `/api/version` answers.
+2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers.
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
 4. Restart `stonks serve`. `GET /api/assistant/status` shows whether the model is reachable and loaded, its GPU share, and any warning with the fix (admins only).
 
@@ -577,13 +637,89 @@ Limits, all under `[assistant]`:
 | `turn_deadline_seconds` | 300 | One whole turn. |
 | `tool_timeout_seconds` | 30 | One tool call. |
 | `max_steps` | 8 | Model calls per turn. |
-| `turns_per_minute`, `max_tokens_per_day` | 6, 1.5M | Per person. |
 | `queue_cap` | 10 | Messages waiting per chat. |
 | `deleted_retention_days`, `retention_days` | 7, 180 | Recently deleted, then old chats. The daily `assistant_purge` job removes them. |
 | `auto_titles` | true | The model names a chat after its first answer. |
-| `[assistant.attachments]` | 20 MB a file, 500 MB a person | Uploads pause below `min_free_disk_mb`. |
+| `[assistant.attachments]` | 50 MB a file | The only chat cap: no limit on turns, tokens or total bytes per person (the model is local). Uploads pause below `min_free_disk_mb`. |
+| `[assistant.attachments] max_pdf_pages`, `ocr` | 50, auto | PDFs are read as text up to this many pages. `auto` reads scanned pages with Tesseract when `tesseract` is on the PATH; without it a scan is refused with a plain reason. |
+| `[assistant.envelope] live_suggestions` | false | Chat drafts go to paper portfolios only until the first soak period ends. An admin ends it in Settings, Assistant, with a reason (audited). |
 
 A model host outside loopback or the LAN, or a model name ending in `-cloud`, refuses every turn until an admin accepts the host: `POST /api/assistant/admin/remote-model/accept`.
+
+### Models and thinking
+
+Stonks knows two local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
+
+| Id | Model | Ollama name | Thinking | Images | Training cutoff |
+|----|-------|-------------|----------|--------|-----------------|
+| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | yes | yes | 2025-01-31 |
+| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | yes | yes | none stated |
+
+The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or an Ollama name. The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
+
+| Setting | Env | Console | Default | Effect |
+|---------|-----|---------|---------|--------|
+| `base_url` | `STONKS_ASSISTANT_BASE_URL` (or `STONKS_AI_BASE_URL`) | yes | unset | The endpoint. Unset: the assistant is off. |
+| `model` | `STONKS_ASSISTANT_MODEL` | yes | `gemma` | The default model, an id or a name. |
+| `thinking_default` | `STONKS_ASSISTANT_THINKING` | yes | `off` | Think first unless the chat says otherwise. |
+| `max_tokens` | `STONKS_ASSISTANT_MAX_TOKENS` | yes | 4096 | Answer tokens per model call. |
+| `reasoning_budget` | | | 4096 | Added to `max_tokens` when thinking is on. |
+| `think_timeout_seconds` | | yes | 60 | Longest a model thinks in one call (legacy loop). |
+| `thinking_allowed` | | yes | true | Off: no chat may think. |
+| `lock_to_default` | | yes | false | Every chat on the default model. |
+| `research.model_cutoff` | `STONKS_ASSISTANT_MODEL_CUTOFF` | yes | unset | Overrides the default model's cutoff. |
+
+Env beats TOML, and a console override beats both. Console changes are admin only, need a reason and land in the audit log. A `base_url` outside this machine or your LAN still needs an admin's acceptance before any chat runs. The model list itself stays in the TOML.
+
+How thinking is switched: the chat talks to Ollama natively (`POST /api/chat`) and sends `"think": true` or `false`. The OpenAI-compatible route (`/v1/chat/completions`, used by briefings, research, the legacy loop and non-Ollama servers) ignores `think` on Ollama 0.40, so Stonks sends `reasoning_effort`: `"none"` when thinking is off and `"medium"` when it is on. Checked on 2026-12-06: Qwen3.5 9B thinks by default and stops with `"none"`.
+
+The thinking comes back apart from the answer (`reasoning` from Ollama, `reasoning_content` from vLLM and llama.cpp). The chat stream sends it as `thinking` events, it is never stored as the answer, and each turn records how long and how much the model thought. The rules:
+
+- Past the reasoning budget or `think_timeout_seconds`, the reasoning stops and the same turn asks for the answer without thinking. The chat says "Thinking stopped at the 60 s limit".
+- **Answer now** (`POST /api/assistant/conversations/{id}/answer-now`) does the same at once.
+- An empty answer is asked for once more without thinking. If that is empty too, the chat says "The model gave no answer" with Retry. There is never an empty bubble.
+
+### Model switching
+
+Only one model fits a 10 GB GPU. A chat that picks the other model makes the server unload one and load the other, which takes about 9 s. The model slot does this work, one step at a time, and every chat sees each step.
+
+```mermaid
+flowchart LR
+  W[Waiting] --> U[Unloading]
+  U --> L[Loading]
+  L --> H[Warming up]
+  H --> R[Ready]
+  W --> F[Failed]
+  U --> F
+  L --> F
+  H --> F
+  W --> C[Cancelled]
+  L --> C
+```
+
+- A switch is a record with an id and the time of each phase. `POST /api/assistant/model/switches` starts one, `GET /api/assistant/model/switches/{id}` reads it, `GET /api/assistant/model/events` streams every phase to every open chat.
+- Every chat turn holds the slot while it calls the model. While a switch runs, the chat streams `status` events with `phase: "loading_model"` and the switch, then answers. A message on the legacy route that names another model waits for its switch and streams `model_switch` events first. If the switch fails, that turn ends with `done.unsent = true`: the message was not stored.
+- Turns from everyone share one first-in, first-out queue. A switch waits for running answers to end. A waiting turn gets `model_wait` events with its place and the wait estimate.
+- "Usually about N s" is the median of the last 10 loads of that model. Before 3 loads the chat says the first loads can take up to a minute. Past twice the estimate (at least 30 s) it says "Taking longer than usual".
+- Cancel (`.../cancel`) stops a load within 2 s. If the old model was already unloaded, it loads back.
+
+Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, load 90 s, warm-up 30 s. What happens when something goes wrong:
+
+| Case | What the person sees | What the slot does |
+|------|---------------------|--------------------|
+| Server not answering | "The model server is not answering. Retrying in 15 s" | Nothing is unloaded. Retries after 5, 15, 30 and 60 s, for 10 minutes. |
+| Server answers but cannot list or load | "The model server is stuck. Your admin has been told" | Admins get one alert. No more loads until `/api/ps` answers. |
+| Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
+| Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
+| Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
+| 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
+| Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
+| Two models loaded | Health: "Two models are loaded" | Unloads the extra one. Check `OLLAMA_MAX_LOADED_MODELS=1`. |
+| Server restarts mid-answer | "The model server restarted during this answer" | The words so far stay. Nothing is resent. |
+| Stonks restarts mid-switch | "The switch was interrupted by a restart" | Reads what is loaded after startup. |
+
+Admins see the model block in `GET /api/assistant/model` (loaded model, GPU share, Ollama version, load times, switches and failures in 24 hours) and act with `POST /api/assistant/model/admin`: load the default, unload all, lock or unlock every chat to the default, clear failed loads. Each action needs a reason and is audited. `GET /metrics` adds `stonks_assistant_model_switches_total`, `stonks_assistant_model_load_seconds` and the queue wait. The slot leaves any server that is not Ollama alone (`[assistant.slot] mode = "auto"`), and `mode = "off"` turns it off.
 
 Read tools run at once, and so do research writes (strategy drafts, lab jobs, price alerts). Any other tool that changes something waits: the chat shows what it will do, and runs it only when the person approves. Actions that need a fresh second factor stay in the web app. Conversations and every turn (model, prompt version, tool calls, drafts) are stored per person in the state database.
 
@@ -1377,6 +1513,8 @@ cron does not know exchange holidays; on those days the tick finds no new bars a
 - [Broker outage](runbooks/broker-outage.md)
 - [Disk full](runbooks/disk-full.md)
 - [Switch to the backfill lake](runbooks/switch-lake.md)
+- [Move the PC app into Compose](runbooks/pc-compose-cutover.md)
+- [Move the PC app back from Compose](runbooks/pc-compose-rollback.md)
 - [Stuck or unknown order](runbooks/stuck-order.md)
 - [Drift between Stonks and the broker](runbooks/reconcile-drift.md)
 - [Gateway login expired](runbooks/gateway-reauth.md)

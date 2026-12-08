@@ -86,6 +86,9 @@ class TrialOutcome:
     #: Named parts of the score, when the objective has several (a
     #: multi-metric objective); a Pareto tuner reads them.
     metrics: Mapping[str, float] | None = None
+    #: Round trips the trial's backtest made, when the objective knows. A
+    #: display figure (why a score is 0), so not part of equality.
+    n_trades: int | None = None
 
     @property
     def n_bars(self) -> int:

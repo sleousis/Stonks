@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -36,7 +35,6 @@ from stonks.app.assistant_views import (
     AssistantStatusView,
     BranchImpactView,
     CapabilitiesView,
-    CapsView,
     ChatError,
     ConversationCreate,
     ConversationDetailView,
@@ -143,10 +141,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             finisher=self._finished,
             on_idle=self._dispatch,
         )
+        self.runtime.gate = self._model_gate
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         self._principals: dict[str, Principal] = {}
-        self._recent: dict[str, deque[float]] = {}
         self._streams: dict[str, int] = {}
         #: Tests put a fake model server here (``httpx2.MockTransport``).
         self.transport: Any = None
@@ -158,7 +156,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     def config(self) -> AssistantConfig:
         cfg = self._ctx.settings.assistant
         chosen = self.chosen_model()
-        return cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model else cfg
+        return (
+            cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
+        )
 
     # ---- lifetime ---------------------------------------------------------------------
 
@@ -167,6 +167,28 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         """Run the turn runtime for the app's lifetime (the API lifespan)."""
         async with self.runtime.serve():
             yield self
+
+    @asynccontextmanager
+    async def _model_gate(
+        self, owner_id: str, emit: Callable[[str, dict[str, Any]], None]
+    ) -> AsyncIterator[None]:
+        """The model slot around one model call: a turn waits while another
+        model loads and sees each phase (CHAT-MODEL-3). Off for a test model
+        or transport, or when no slot manages the server."""
+        slot = getattr(self._legacy, "slot", None)
+        cfg = self.config
+        if (
+            slot is None
+            or not cfg.enabled
+            or self.transport is not None
+            or self._custom_model_factory()
+        ):
+            yield
+            return
+        from stonks.app.assistant import slot_gate
+
+        async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
+            yield
 
     def _custom_model_factory(self) -> bool:
         from stonks.app.assistant import default_model
@@ -201,7 +223,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             prof = cfg.profile(thinking)
             return OllamaChatModel(
                 cfg.base_url or "",
-                cfg.model,
+                cfg.model_name,
                 num_ctx=cfg.num_ctx,
                 keep_alive=cfg.keep_alive,
                 connect_timeout=cfg.connect_timeout_seconds,
@@ -223,7 +245,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         import anyio
 
         with anyio.move_on_after(4):
-            info = await self._probe().info(cfg.model)
+            info = await self._probe().info(cfg.model_name)
             self._info_cache = (info, time.monotonic())
             return info
         return ModelInfo(error="timeout")
@@ -266,26 +288,6 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if live and conv.deleted_at is not None:
             raise _not_found(conversation_id)
         return conv
-
-    def _rate(self, owner_id: str) -> None:
-        """Turns per minute per person (CHAT-SAFE-17)."""
-        limit = self.config.turns_per_minute
-        if not limit:
-            return
-        now = time.monotonic()
-        recent = self._recent.setdefault(owner_id, deque())
-        while recent and now - recent[0] >= 60:
-            recent.popleft()
-        if len(recent) >= limit:
-            wait = int(60 - (now - recent[0])) + 1
-            raise ChatError(
-                f"Too many messages: wait {wait} s.",
-                code="rate_limited",
-                status=429,
-                extensions={"retryAfterSeconds": wait},
-                headers={"Retry-After": str(wait)},
-            )
-        recent.append(now)
 
     # ---- status, starters, tools ------------------------------------------------------
 
@@ -335,7 +337,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 warnings.append(
                     StatusWarningView(
                         code="model_not_found",
-                        admin_fix=f"ollama pull {cfg.model}" if is_admin else None,
+                        admin_fix=f"ollama pull {cfg.model_name}" if is_admin else None,
                     )
                 )
             if info.version and version_tuple(info.version) < version_tuple(cfg.min_ollama_version):
@@ -371,7 +373,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         return AssistantStatusView(
             remote_model=self.remote_model(),
             configured=cfg.enabled,
-            model=cfg.model if cfg.enabled else None,
+            model=cfg.model_name if cfg.enabled else None,
             model_digest=(info.digest if info else None) if is_admin else None,
             reachable=reachable,
             loaded=loaded,
@@ -382,14 +384,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             context_tokens=cfg.num_ctx,
             capabilities=caps,
             envelope=envelope,
-            caps=CapsView(turns_per_minute=cfg.turns_per_minute),
             limits=LimitsView(
                 max_file_bytes=att.max_file_bytes,
                 max_files=att.max_files,
                 max_image_side=att.max_image_side,
                 max_video_seconds=att.max_video_seconds,
                 max_frames=att.max_frames,
-                quota_bytes=att.quota_bytes,
             ),
             role=principal.role.value,
             is_admin=is_admin,
@@ -411,7 +411,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         import anyio
 
         with anyio.move_on_after(cfg.first_byte_timeout_seconds):
-            await self._probe().warm(cfg.model, cfg.keep_alive)
+            await self._probe().warm(cfg.model_name, cfg.keep_alive)
         self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
@@ -819,7 +819,6 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             )
             self.runtime.emit_queue(conv.id)
             return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
-        self._rate(owner)
         kind = "edit" if body.edit_of is not None else "message"
         message, turn_id = self._start_user_turn(
             principal,
@@ -860,7 +859,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             owner,
             kind=kind,
             user_message_id=None,
-            model=self.config.model,
+            model=self.config.model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
             skill_id=conv.skill_id,
@@ -949,7 +948,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 principal.user_id,
                 kind=kind,
                 user_message_id=user_message_id,
-                model=self.config.model,
+                model=self.config.model_name,
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
@@ -1131,7 +1130,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             else None
         )
         meta["info"] = {
-            "model": self.config.model,
+            "model": self.config.model_name,
             "tokensPerSecond": tps,
             "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
             "promptVersion": PROMPT_VERSION,

@@ -36,7 +36,16 @@ def test_the_catalog_covers_risk_schedule_and_notification_defaults(base):
     assert "scheduler.jobs.tick.enabled" in keys
     assert {"accounts.signup.mode", "accounts.quotas.lab_jobs_per_day"} <= keys
     groups = {s.group for s in editable_settings(base)}
-    assert groups == {"risk", "trading", "notifications", "schedule", "accounts", "intraday"}
+    assert groups == {
+        "risk",
+        "trading",
+        "notifications",
+        "schedule",
+        "accounts",
+        "assistant",
+        "intraday",
+    }
+    assert {"assistant.thinking_default", "assistant.lock_to_default"} <= keys
 
 
 def test_no_secret_or_store_path_is_editable(base):

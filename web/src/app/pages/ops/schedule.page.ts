@@ -27,12 +27,19 @@ import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDate, formatDateTime, formatNumber, formatTime } from '../../core/format/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatTime,
+  parseInstant,
+} from '../../core/format/format';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
 
 import { runWord } from '../../core/schedule/run-status';
+import { shortWhen } from './schedule-when';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
@@ -84,6 +91,7 @@ export const OFF_REASONS: Readonly<Record<string, string>> = {
   no_live_portfolio: 'No portfolio trades at a broker.',
   no_connections: 'No broker is connected.',
   no_learning_strategies: 'No strategy learns from data.',
+  offsite_off: 'Backup off the machine is not set up.',
 };
 
 const DAILY_AT = /\bat (\d{2}):(\d{2}) (\S+)$/;
@@ -150,6 +158,15 @@ export function jobRows(jobs: readonly ScheduledJobView[], recent: readonly Sche
     const last = recent.find((r) => r.job_name === j.name);
     return { ...j, last_status: last?.status ?? null, last_run_at: last?.started_at ?? null };
   });
+}
+
+/** How long a finished run took, in milliseconds; null while it runs. */
+export function runLengthMs(
+  r: Pick<ScheduledRunView, 'started_at' | 'finished_at'>,
+): number | null {
+  const start = parseInstant(r.started_at);
+  const end = parseInstant(r.finished_at);
+  return start && end ? Math.max(0, end.getTime() - start.getTime()) : null;
 }
 
 const SECOND_MS = 1_000;
@@ -356,13 +373,28 @@ export class SchedulePage {
   private readonly baseJobColumns: TableColumn<JobRow>[] = [
     { key: 'name', label: 'Job', value: (j) => jobLabel(j), mobile: 'title' },
     {
+      // A few words in the table; the full sentence is in the row's detail.
       key: 'trigger',
       label: 'When',
       sortable: false,
-      value: (j) => localWhen(j),
+      value: (j) => shortWhen(localWhen(j)),
+      priority: 1,
+      hoist: 'never',
     },
-    { key: 'next_run_at', label: 'Next run' },
-    { key: 'last_status', label: 'Last run', value: (j) => runWord(j.last_status) },
+    { key: 'next_run_at', label: 'Next run', mobile: 'inline' },
+    {
+      key: 'last_status',
+      label: 'Last run',
+      value: (j) => (j.last_status ? runWord(j.last_status) : 'Never'),
+    },
+    {
+      key: 'when_full',
+      label: 'Runs',
+      value: (j) => localWhen(j),
+      priority: 3,
+      group: 'When',
+    },
+    { key: 'last_run_at', label: 'Last started', format: 'datetime', priority: 3, group: 'When' },
   ];
   /** Run now sits above the table, grouped (F94), never in every row. */
   protected readonly jobColumns = computed<TableColumn<JobRow>[]>(() => this.baseJobColumns);
@@ -408,35 +440,67 @@ export class SchedulePage {
     });
   }
 
+  /**
+   * A run log, newest first. Started leads and opens the trading run; the
+   * job, status and who started it show once above the table when every
+   * run shares them, and the error text sits in the row's detail.
+   */
   protected readonly runColumns: TableColumn<ScheduledRunView>[] = [
+    { key: 'started_at', label: 'Started', format: 'datetime', mobile: 'title' },
     {
       key: 'job_name',
       label: 'Job',
       value: (r) => jobLabel({ action: r.action, name: r.job_name }),
-      mobile: 'title',
+      priority: 2,
     },
-    { key: 'status', label: 'Status', value: (r) => runWord(r.status) },
+    {
+      key: 'status',
+      label: 'Status',
+      format: 'status',
+      value: (r) => runWord(r.status),
+      status: (r) => ({ word: runWord(r.status), status: r.status }),
+      mobile: 'inline',
+    },
     { key: 'as_of', label: 'For', format: 'date' },
-    { key: 'started_at', label: 'Started', format: 'datetime' },
+    {
+      key: 'took',
+      label: 'Took',
+      format: 'duration',
+      value: (r) => runLengthMs(r),
+      duration: (r) => runLengthMs(r),
+    },
     {
       key: 'origin',
       label: 'Started by',
       value: (r) => (r.catch_up ? 'Schedule, caught up' : RUN_ORIGINS[r.origin ?? 'schedule']),
-      mobile: 'hide',
     },
-    { key: 'error', label: 'Error', sortable: false, value: (r) => r.error ?? '' },
+    {
+      key: 'error',
+      label: 'Error',
+      value: (r) => r.error ?? '',
+      priority: 3,
+      group: 'What went wrong',
+    },
   ];
 
   protected readonly backupColumns: TableColumn<BackupView>[] = [
+    { key: 'created_at', label: 'Backup', format: 'datetime', mobile: 'title' },
     {
-      key: 'created_at',
-      label: 'Backup',
-      value: (b) => formatDateTime(b.created_at),
-      mobile: 'title',
+      key: 'size_bytes',
+      label: 'Size',
+      format: 'number',
+      display: (b) => formatSize(b.size_bytes),
+      mobile: 'figure',
     },
-    { key: 'id', label: 'Name', sortable: false, mobile: 'hide' },
-    { key: 'size_bytes', label: 'Size', value: (b) => formatSize(b.size_bytes) },
-    { key: 'actions', label: 'Actions', sortable: false, value: () => '', mobile: 'inline' },
+    {
+      key: 'actions',
+      label: 'Actions',
+      sortable: false,
+      value: () => '',
+      mobile: 'inline',
+      hoist: 'never',
+    },
+    { key: 'id', label: 'File name', priority: 3, group: 'Backup' },
   ];
 
   /** A job's next run passed: reload once so the list moves on from "due now". */
