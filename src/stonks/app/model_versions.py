@@ -188,7 +188,9 @@ class ModelVersionService:
         self._ctx = context
         self._runner = runner
         if runner is not None:
-            runner.register(RETRAIN_JOB, self._handle, cancellable=True, operation=False)
+            runner.register(
+                RETRAIN_JOB, self._handle, cancellable=True, operation=False, restart="wait"
+            )
 
     # ---- reads -----------------------------------------------------------------
 
