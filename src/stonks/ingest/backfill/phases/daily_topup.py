@@ -72,8 +72,33 @@ class DailyTopupPhase(BackfillPhase):
             if not by_ticker:
                 out[unit.key] = Outcome(note="no ticker needed this day")
                 continue
-            pipeline = ctx.make_pipeline(ReplaySource(ctx.source.source_id, by_ticker))
-            result = pipeline.run_prices(list(by_ticker), since=day, until=day)
-            note = f"{result.tickers_failed} tickers not stored" if result.tickers_failed else None
-            out[unit.key] = Outcome(rows=result.tickers_ok, note=note)
+            out[unit.key] = self._write_day(ctx, unit, day, by_ticker)
         return out
+
+    def _write_day(
+        self, ctx: BackfillContext, unit: Unit, day: date, by_ticker: dict[str, list[Any]]
+    ) -> Outcome:
+        """Store one bulk day in chunks of ``write_chunk_tickers``, in ticker
+        order and after the unit's cursor (where a stopped write got to).
+        Each chunk beats the heartbeat; a stop request ends the unit after
+        the chunk in hand as a step, so a pause never waits for the hours a
+        big exchange takes."""
+        tickers = sorted(t for t in by_ticker if unit.cursor is None or t > unit.cursor)
+        size = ctx.settings.write_chunk_tickers
+        total = len(by_ticker)
+        stored = total - len(tickers)
+        rows = failed = 0
+        for start in range(0, len(tickers), size):
+            if ctx.should_stop():
+                # nothing of this chunk is stored: resume after the last one
+                last = tickers[start - 1] if start else (unit.cursor or "")
+                return Outcome(rows=rows, finished=False, cursor=last)
+            chunk = tickers[start : start + size]
+            replay = ReplaySource(ctx.source.source_id, {t: by_ticker[t] for t in chunk})
+            result = ctx.make_pipeline(replay).run_prices(chunk, since=day, until=day)
+            rows += result.tickers_ok
+            failed += result.tickers_failed
+            stored += len(chunk)
+            ctx.heartbeat(f"storing {unit.key}: {stored:,} of {total:,} tickers")
+        note = f"{failed} tickers not stored" if failed else None
+        return Outcome(rows=rows, note=note)
