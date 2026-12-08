@@ -149,7 +149,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         #: Tests put a fake model server here (``httpx2.MockTransport``).
         self.transport: Any = None
         self._provider_cache: tuple[str, str, float] | None = None
-        self._info_cache: tuple[ModelInfo, float] | None = None
+        self._info_cache: tuple[ModelInfo, float, str] | None = None
         self._warmed_at = 0.0
 
     @property
@@ -159,6 +159,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         return (
             cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
         )
+
+    def config_for(self, conv: ConversationRow | None) -> AssistantConfig:
+        """The config for one chat: its picked model (CHAT-MODEL-9), else the
+        default. A model gone from the catalog falls back to the default, and
+        an admin lock wins (CHAT-MODEL-38)."""
+        cfg = self.config
+        model = conv.model if conv is not None else None
+        if not model or cfg.find(model) is None:
+            return cfg
+        return cfg.for_turn(model)
 
     # ---- lifetime ---------------------------------------------------------------------
 
@@ -170,13 +180,17 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
 
     @asynccontextmanager
     async def _model_gate(
-        self, owner_id: str, emit: Callable[[str, dict[str, Any]], None]
+        self,
+        owner_id: str,
+        emit: Callable[[str, dict[str, Any]], None],
+        conversation_id: str | None = None,
     ) -> AsyncIterator[None]:
-        """The model slot around one model call: a turn waits while another
-        model loads and sees each phase (CHAT-MODEL-3). Off for a test model
-        or transport, or when no slot manages the server."""
+        """The model slot around one model call: a turn waits while its
+        chat's model loads and sees each phase (CHAT-MODEL-3). Off for a test
+        model or transport, or when no slot manages the server."""
         slot = getattr(self._legacy, "slot", None)
-        cfg = self.config
+        conv = self.store.conversation(conversation_id) if conversation_id else None
+        cfg = self.config_for(conv)
         if (
             slot is None
             or not cfg.enabled
@@ -215,8 +229,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     def _probe(self) -> OllamaProbe:
         return OllamaProbe(self.config.base_url or "", transport=self.transport)
 
-    async def _model(self, thinking: bool) -> ChatModel:
-        cfg = self.config
+    async def _model(self, thinking: bool, cfg: AssistantConfig | None = None) -> ChatModel:
+        cfg = cfg or self.config
         if self._custom_model_factory():
             return self._legacy.model_factory(cfg)
         if await self._provider() == "ollama":
@@ -234,19 +248,21 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
 
         return default_model(cfg)
 
-    async def _model_info(self) -> ModelInfo | None:
-        """The model server's state, cached 10 s; None for OpenAI endpoints."""
+    async def _model_info(self, model: str | None = None) -> ModelInfo | None:
+        """The model server's state for a model (the default when None),
+        cached 10 s per model; None for OpenAI endpoints."""
         cfg = self.config
         if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
             return None
+        name = model or cfg.model_name
         cached = self._info_cache
-        if cached is not None and time.monotonic() - cached[1] < 10:
+        if cached is not None and cached[2] == name and time.monotonic() - cached[1] < 10:
             return cached[0]
         import anyio
 
         with anyio.move_on_after(4):
-            info = await self._probe().info(cfg.model_name)
-            self._info_cache = (info, time.monotonic())
+            info = await self._probe().info(name)
+            self._info_cache = (info, time.monotonic(), name)
             return info
         return ModelInfo(error="timeout")
 
@@ -498,6 +514,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             portfolio_id=body.portfolio_id,
             thinking=body.thinking,
         )
+        if body.model is not None:
+            self.store.update(conv.id, model=self._catalog_id(body.model))
+            conv = self.store.get(principal.user_id, conv.id)
         if body.title.strip():
             self.store.update(conv.id, title_source="user")
             conv = self.store.get(principal.user_id, conv.id)
@@ -626,6 +645,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if body.thinking is not None:
             cols["thinking"] = int(body.thinking)
             change["thinking"] = body.thinking
+        if body.clear_model:
+            cols["model"] = None
+            change["model"] = None
+        elif body.model is not None:
+            cols["model"] = self._catalog_id(body.model)
+            change["model"] = cols["model"]
         if body.ask_before_change is not None:
             cols["ask_before_change"] = int(body.ask_before_change)
             change["askBeforeChange"] = body.ask_before_change
@@ -644,6 +669,17 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if change:
             self.events.append(conv.id, ChatEvent("conversation", change))
         return self._view(self.store.get(principal.user_id, conv.id))
+
+    def _catalog_id(self, model: str) -> str:
+        """A model id from the catalog, or a 422 naming the ones there are."""
+        cfg = self.config
+        spec = cfg.find(model)
+        if spec is None:
+            known = ", ".join(m.id for m in cfg.models)
+            raise ChatError(
+                f"Unknown model {model!r}. Pick one of: {known}.", code="invalid", status=422
+            )
+        return spec.id
 
     async def delete(
         self, principal: Principal, conversation_id: str, *, discard_orders: bool
@@ -859,7 +895,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             owner,
             kind=kind,
             user_message_id=None,
-            model=self.config.model_name,
+            model=self.config_for(conv).model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
             skill_id=conv.skill_id,
@@ -948,7 +984,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 principal.user_id,
                 kind=kind,
                 user_message_id=user_message_id,
-                model=self.config.model_name,
+                model=self.config_for(conv).model_name,
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
@@ -1004,17 +1040,23 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         principal = self._current_principal(plan.extra["principal"])
         conv = self.store.conversation(plan.conversation_id)
         assert conv is not None
-        cfg = self.config
+        cfg = self.config_for(conv)
         with self._ctx.state() as state:
             gate = guard.gate_for(
                 state, principal.user_id, cfg.envelope, research_only=conv.research_only
             )
         bridge = self._bridge(principal)
-        info = await self._model_info()
-        thinking = bool(conv.thinking) and (
-            _capable(cfg.thinking, "thinking", info.capabilities)
-            if info is not None and info.installed
-            else cfg.thinking is not False
+        info = await self._model_info(cfg.model_name)
+        spec = cfg.default_spec
+        thinking = (
+            bool(conv.thinking)
+            and cfg.thinking_allowed
+            and (spec.supports_thinking or cfg.find(spec.id) is None)
+            and (
+                _capable(cfg.thinking, "thinking", info.capabilities)
+                if info is not None and info.installed
+                else cfg.thinking is not False
+            )
         )
 
         async def session_check() -> None:
@@ -1092,7 +1134,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
             ),
             store=self.store,
-            model=await self._model(thinking),
+            model=await self._model(thinking, cfg),
             bridge=bridge,
             config=cfg,
             gate=gate,
@@ -1129,8 +1171,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             if state.eval_ms and state.completion_tokens
             else None
         )
+        row = self.store.turn(plan.turn_id)
+        served = row.model if row is not None else self.config.model_name
+        spec = self.config.find(served)
         meta["info"] = {
-            "model": self.config.model_name,
+            "model": served,
+            # The model that answered, shown on the answer (CHAT-MODEL-10).
+            "modelLabel": spec.label if spec is not None else served,
+            "thinking": bool(row.thinking) if row is not None else False,
             "tokensPerSecond": tps,
             "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
             "promptVersion": PROMPT_VERSION,
