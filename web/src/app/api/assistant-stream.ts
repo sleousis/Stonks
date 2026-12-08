@@ -95,7 +95,13 @@ export class FetchAssistantStream implements AssistantStreamPort {
         handlers.ended(failure);
       }
     };
-    const headers: Record<string, string> = { Accept: 'text/event-stream' };
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream',
+      // The service worker's "assistant-chats" data group matches this URL and its
+      // freshness strategy waits for cache.put to read the whole body. A stream
+      // never ends, so the page never got the response (incident 2026-12-08 21:03).
+      'ngsw-bypass': 'true',
+    };
     // Always send the position, 0 included: with none the server sends only events after it
     // subscribed, and a new chat's first turn can run before that (its answer was lost).
     headers['Last-Event-ID'] = String(Math.max(0, Math.floor(lastSeq)));

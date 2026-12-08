@@ -53,6 +53,12 @@ export const CALL_TIMEOUT_MS = 15_000;
 /** Offline holds last 5 minutes (CHAT-CONV-24). */
 export const OFFLINE_HOLD_MS = 5 * 60_000;
 export const PAGE_SIZE = 40;
+/**
+ * P49: while a run shows and no stream event came for this long, read the stored
+ * chat, then again with backoff, so a finished or failed reply shows even when
+ * the stream is lost (CHAT-STREAM-4, incident 2026-12-08 21:03).
+ */
+export const STALL_REFETCH_MS = [5000, 10_000, 20_000, 30_000];
 
 export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -209,6 +215,8 @@ export class ChatSession {
   private offlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private uploadWatch: ReturnType<typeof setInterval> | null = null;
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
+  private stallTimer: ReturnType<typeof setTimeout> | null = null;
+  private stallAttempt = 0;
 
   constructor() {
     const onVisible = () => {
@@ -382,6 +390,35 @@ export class ChatSession {
         };
       });
     }
+    if (this._state().run) this.watchStall(false);
+    else this.clearStall();
+  }
+
+  /**
+   * P49 stall watch: (re)arm the timer that reads the stored chat when no stream
+   * event came for a while. `fresh` means something just arrived: start over.
+   */
+  private watchStall(fresh: boolean): void {
+    if (fresh) this.stallAttempt = 0;
+    if (this.stallTimer) {
+      if (!fresh) return;
+      clearTimeout(this.stallTimer);
+      this.stallTimer = null;
+    }
+    if (this.disposed || !this.conversationId || !this._state().run) return;
+    const delay = STALL_REFETCH_MS[Math.min(this.stallAttempt, STALL_REFETCH_MS.length - 1)];
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null;
+      if (this.disposed || !this._state().run) return;
+      this.stallAttempt++;
+      void this.refetchIfTurnEnded().finally(() => this.watchStall(false));
+    }, delay);
+  }
+
+  private clearStall(): void {
+    if (this.stallTimer) clearTimeout(this.stallTimer);
+    this.stallTimer = null;
+    this.stallAttempt = 0;
   }
 
   private connect(): void {
@@ -442,6 +479,7 @@ export class ChatSession {
 
   private closeStream(): void {
     this.batcher.flush();
+    this.clearStall();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.handle?.close();
@@ -461,6 +499,9 @@ export class ChatSession {
       }
     }
     this._state.set(s);
+    // Any event, a heartbeat included, shows the stream is alive (P49).
+    if (s.run) this.watchStall(true);
+    else this.clearStall();
     if (!s.run || s.run.runId !== this.stoppingRun) this.clearStopping();
     if (s.reset) void this.refetch();
     else if (s.needsRefetch && !s.run) void this.refetch();
@@ -751,6 +792,7 @@ export class ChatSession {
             this.now(),
           ),
         );
+        this.watchStall(true);
       }
     } catch (e) {
       if (isUnauthorized(e)) {

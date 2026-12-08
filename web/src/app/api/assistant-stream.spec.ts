@@ -28,4 +28,15 @@ describe('FetchAssistantStream', () => {
     await Promise.resolve();
     expect(calls[0].headers['Last-Event-ID']).toBe('17');
   });
+
+  it('CHAT-STREAM-4: the stream bypasses the service worker, which would hold it unopened', async () => {
+    // Incident 2026-12-08 21:03: a new chat's first answer never showed. The
+    // ngsw "assistant-chats" data group matches /api/assistant/conversations/**,
+    // events included, and its freshness strategy awaits cache.put on a clone
+    // of the response. A stream never ends, so the page never got the response.
+    const { calls, stream } = capture();
+    stream.open('cnv_1', 0, handlers());
+    await Promise.resolve();
+    expect(calls[0].headers['ngsw-bypass']).toBe('true');
+  });
 });
