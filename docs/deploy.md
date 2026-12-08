@@ -738,7 +738,7 @@ Checks, all passed on 2026-12-08:
 | `docker run --rm hello-world` | Docker 29.10.1, Compose v5.8.1 |
 | `docker run --rm --gpus all ubuntu:24.04 nvidia-smi` | RTX 3080, driver 621.14, 10240 MiB |
 | `timedatectl` | NTP synchronized, Europe/Berlin, under 0.1 s from Windows |
-| 30 minutes with no WSL session at all (keep-alive off) | IDLE_RESULT |
+| 30 minutes with no WSL session at all (keep-alive off) | Distro stayed up the whole time: same boot id, Docker not restarted, a probe container up 31 minutes, VM memory fell from 2.9 GB to 1.7 GB (gradual reclaim works) |
 | No window | `conhost --headless` and `wsl.exe` own no visible window |
 
 To undo the engine (the owner approves first): `Unregister-ScheduledTask 'Stonks WSL keep-alive'`, then `wsl --unregister stonks`, then put the `.wslconfig` backup back.
