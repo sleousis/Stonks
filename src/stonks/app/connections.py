@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from stonks.accounts import AccountsError, NotFound, Role, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, NotFoundError, ValidationError
+from stonks.app.upstream import call_upstream
 from stonks.connections.base import (
     ConnectionsError,
     ProviderAuthError,
@@ -30,6 +31,7 @@ from stonks.connections.models import (
     BrokerAccountRow,
     ConnectionRecord,
     ConnectionStatus,
+    SyncResult,
     SyncStatus,
 )
 from stonks.connections.service import ConnectionService
@@ -334,9 +336,18 @@ class ConnectionsAppService:
         fields = {k: v.get_secret_value() for k, v in request.fields.items()}
         if any(len(v) > CREDENTIAL_MAX for v in fields.values()):
             raise ValidationError(f"credential values must be at most {CREDENTIAL_MAX} characters")
-        with self._service() as svc:
-            record = svc.connect_with_keys(scope, request.provider, fields, label=request.label)
-            return _view(svc, record)
+
+        def connect() -> ConnectionView:
+            with self._service() as svc:
+                record = svc.connect_with_keys(scope, request.provider, fields, label=request.label)
+                return _view(svc, record)
+
+        return self._upstream(request.provider, connect)
+
+    def _upstream[T](self, provider: str, fn: Callable[[], T]) -> T:
+        """``fn`` with the request deadline for broker calls (REQ-API-ERR-12):
+        503 ``upstream_unavailable`` naming ``provider`` after 10 s."""
+        return call_upstream(provider, fn, timeout=self._ctx.settings.api.upstream_timeout_seconds)
 
     def start_portal(self, scope: Scope, request: StartPortalRequest) -> PortalLinkView:
         self._require_real_money(scope)
@@ -379,8 +390,13 @@ class ConnectionsAppService:
         )
 
     def sync(self, scope: Scope, connection_id: str) -> SyncResultView:
-        with self._service() as svc:
-            r = svc.sync(scope, connection_id)
+        provider = self.get(scope, connection_id).provider  # 404 before any call
+
+        def run() -> SyncResult:
+            with self._service() as svc:
+                return svc.sync(scope, connection_id)
+
+        r = self._upstream(provider, run)
         return SyncResultView(
             connection_id=r.connection_id,
             status=r.status,
