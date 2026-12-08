@@ -15,6 +15,8 @@ import { RouterLink } from '@angular/router';
 
 import { type MarketIndex, MarketService } from '../../../api/market.service';
 import { UniversesService } from '../../../api/universes.service';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { WatchlistContextService } from '../../../core/watchlists/watchlist-context.service';
 import { type PageTab, PageTabs } from '../page-tabs';
 import { Sheet } from '../sheet';
@@ -44,9 +46,9 @@ interface Choice {
 }
 
 const TABS: PageTab[] = [
-  { id: 'lists', label: 'My lists' },
-  { id: 'index', label: 'Index' },
-  { id: 'universe', label: 'Universe' },
+  { id: 'lists', label: msg('My lists') },
+  { id: 'index', label: msg('Index') },
+  { id: 'universe', label: msg('Universe') },
 ];
 
 /** Well-known indices shown right after the stored ones. */
@@ -60,7 +62,16 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
 @Component({
   selector: 'app-ticker-source-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, PageTabs, RouterLink, NgTemplateOutlet, LoadingState, ErrorState, EmptyState],
+  imports: [
+    Sheet,
+    PageTabs,
+    RouterLink,
+    NgTemplateOutlet,
+    LoadingState,
+    ErrorState,
+    EmptyState,
+    TranslatePipe,
+  ],
   styleUrl: './ticker-source-picker.scss',
   template: `
     <app-sheet
@@ -74,11 +85,11 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
         (submit)="$event.preventDefault(); $event.stopPropagation(); add()"
       >
         <div class="src-head">
-          <h2 [id]="idPrefix() + '-src-title'">Add tickers from</h2>
+          <h2 [id]="idPrefix() + '-src-title'">{{ 'Add tickers from' | t }}</h2>
           <button
             type="button"
             class="btn btn-ghost btn-icon"
-            aria-label="Close"
+            [attr.aria-label]="'Close' | t"
             (click)="dismiss.emit()"
           >
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -90,7 +101,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
         <app-page-tabs
           #tabs
           [idPrefix]="idPrefix() + '-src'"
-          label="Where the tickers come from"
+          [label]="'Where the tickers come from' | t"
           [tabs]="sourceTabs"
           [selected]="tab()"
           (selectedChange)="setTab($any($event))"
@@ -104,14 +115,16 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
         >
           @if (tab() !== 'lists') {
             <div class="field src-find">
-              <label class="visually-hidden" [for]="idPrefix() + '-src-find'">Find</label>
+              <label class="visually-hidden" [for]="idPrefix() + '-src-find'">{{
+                'Find' | t
+              }}</label>
               <input
                 class="input"
                 type="search"
                 autocomplete="off"
                 spellcheck="false"
                 [id]="idPrefix() + '-src-find'"
-                [placeholder]="tab() === 'index' ? 'Find an index' : 'Find a universe'"
+                [placeholder]="tab() === 'index' ? ('Find an index' | t) : ('Find a universe' | t)"
                 [value]="find()"
                 (input)="find.set($any($event.target).value)"
               />
@@ -121,43 +134,46 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
           @switch (tab()) {
             @case ('lists') {
               @if (lists.state() === 'loading' || lists.state() === 'idle') {
-                <app-loading-state label="Loading your lists" [rows]="3" />
+                <app-loading-state [label]="'Loading your lists' | t" [rows]="3" />
               } @else if (lists.state() === 'failed') {
                 <app-error-state
-                  title="Could not load your lists"
+                  [title]="'Could not load your lists' | t"
                   [error]="null"
                   (retry)="lists.load(true)"
                 />
               } @else if (listChoices().length === 0) {
                 <app-empty-state
                   compact
-                  title="No lists yet"
-                  message="Make a list of your own tickers, then add it here in one step."
+                  [title]="'No lists yet' | t"
+                  [message]="'Make a list of your own tickers, then add it here in one step.' | t"
                 />
               } @else {
                 <ng-container *ngTemplateOutlet="rows; context: { $implicit: listChoices() }" />
               }
               <p class="src-new">
-                <a class="text-link" routerLink="/watchlists" (click)="dismiss.emit()">New list</a>
+                <a class="text-link" routerLink="/watchlists" (click)="dismiss.emit()">{{
+                  'New list' | t
+                }}</a>
               </p>
             }
             @case ('index') {
               @if (indices.error(); as err) {
                 <app-error-state
-                  title="Could not load the indices"
+                  [title]="'Could not load the indices' | t"
                   [error]="err"
                   (retry)="indices.reload()"
                 />
               } @else if (indices.isLoading() && !indices.hasValue()) {
-                <app-loading-state label="Loading indices" [rows]="4" />
+                <app-loading-state [label]="'Loading indices' | t" [rows]="4" />
               } @else if (indexChoices().length === 0) {
                 <app-empty-state
                   compact
-                  [title]="find() ? 'No index matches' : 'No indices yet'"
+                  [title]="find() ? ('No index matches' | t) : ('No indices yet' | t)"
                   [message]="
                     find()
-                      ? 'Try a shorter name.'
-                      : 'Indices appear once their members are stored or a data source can fetch them.'
+                      ? ('Try a shorter name.' | t)
+                      : ('Indices appear once their members are stored or a data source can fetch them.'
+                        | t)
                   "
                 />
               } @else {
@@ -167,18 +183,20 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
             @case ('universe') {
               @if (universes.error(); as err) {
                 <app-error-state
-                  title="Could not load the universes"
+                  [title]="'Could not load the universes' | t"
                   [error]="err"
                   (retry)="universes.reload()"
                 />
               } @else if (universes.isLoading() && !universes.hasValue()) {
-                <app-loading-state label="Loading universes" [rows]="4" />
+                <app-loading-state [label]="'Loading universes' | t" [rows]="4" />
               } @else if (universeChoices().length === 0) {
                 <app-empty-state
                   compact
-                  [title]="find() ? 'No universe matches' : 'No universes yet'"
+                  [title]="find() ? ('No universe matches' | t) : ('No universes yet' | t)"
                   [message]="
-                    find() ? 'Try a shorter name.' : 'Universes are made on the Data page.'
+                    find()
+                      ? ('Try a shorter name.' | t)
+                      : ('Universes are made on the Data page.' | t)
                   "
                 />
               } @else {
@@ -189,7 +207,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
         </div>
 
         <ng-template #rows let-items>
-          <ul class="src-rows" role="radiogroup" [attr.aria-label]="tabLabel()">
+          <ul class="src-rows" role="radiogroup" [attr.aria-label]="tabLabel() | t">
             @for (c of items; track c.kind + c.id) {
               <li role="none">
                 <button
@@ -209,7 +227,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
                     @if (c.count !== null) {
                       {{ countLabel(c.count) }}
                     } @else if (c.fetches) {
-                      Not stored yet
+                      {{ 'Not stored yet' | t }}
                     }
                   </span>
                 </button>
@@ -222,11 +240,16 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
           @if (c.fetches) {
             <p class="callout src-note" data-tone="warn">
               @if (canFetch()) {
-                {{ c.name }} is not stored yet. Adding it fetches the members from the data vendor
-                first, which uses data calls from your plan.
+                {{
+                  '{name} is not stored yet. Adding it fetches the members from the data vendor first, which uses data calls from your plan.'
+                    | t: { name: c.name }
+                }}
               } @else {
-                {{ c.name }} is not stored yet, and fetching it needs lab rights.
-                {{ fetchDenial() || 'Traders and admins only.' }}
+                {{
+                  '{name} is not stored yet, and fetching it needs lab rights.'
+                    | t: { name: c.name }
+                }}
+                {{ fetchDenial() || 'Traders and admins only.' | t }}
               }
             </p>
           }
@@ -236,7 +259,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
         }
 
         <div class="sheet-actions">
-          <button type="button" class="btn" (click)="dismiss.emit()">Cancel</button>
+          <button type="button" class="btn" (click)="dismiss.emit()">{{ 'Cancel' | t }}</button>
           <button
             type="submit"
             class="btn btn-primary"
@@ -244,7 +267,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
             [attr.aria-busy]="busy()"
           >
             @if (busy()) {
-              {{ chosen()?.fetches ? 'Fetching' : 'Reading' }}
+              {{ chosen()?.fetches ? ('Fetching' | t) : ('Reading' | t) }}
             } @else {
               {{ addLabel() }}
             }
@@ -327,14 +350,16 @@ export class TickerSourcePicker {
   });
 
   protected readonly tabLabel = computed(
-    () => TABS.find((t) => t.id === this.tab())?.label ?? 'Sources',
+    () => TABS.find((t) => t.id === this.tab())?.label ?? msg('Sources'),
   );
 
   protected readonly addLabel = computed(() => {
     const c = this.chosen();
-    if (!c) return 'Add tickers';
-    if (c.fetches) return `Fetch and add ${c.name}`;
-    return c.count !== null ? `Add ${countLabel(c.count)}` : `Add ${c.name}`;
+    if (!c) return t('Add tickers');
+    if (c.fetches) return t('Fetch and add {name}', { name: c.name });
+    return c.count !== null
+      ? t('Add {count}', { count: countLabel(c.count) })
+      : t('Add {name}', { name: c.name });
   });
 
   constructor() {
@@ -423,9 +448,13 @@ function matches(find: string, ...fields: string[]): boolean {
 function failureText(err: unknown, c: Choice): string {
   const status = (err as { status?: number } | null)?.status;
   const message = err instanceof Error && err.message ? err.message : null;
-  if (status === 403) return message ?? `You may not fetch ${c.name}. Traders and admins only.`;
-  if (status === 404) return `${c.name} is not known any more. Pick another.`;
+  if (status === 403) {
+    return message ?? t('You may not fetch {name}. Traders and admins only.', { name: c.name });
+  }
+  if (status === 404) return t('{name} is not known any more. Pick another.', { name: c.name });
   if (status === 502)
-    return message ?? `The data vendor did not answer for ${c.name}. Try again later.`;
-  return message ?? `Could not read the members of ${c.name}. Try again.`;
+    return (
+      message ?? t('The data vendor did not answer for {name}. Try again later.', { name: c.name })
+    );
+  return message ?? t('Could not read the members of {name}. Try again.', { name: c.name });
 }

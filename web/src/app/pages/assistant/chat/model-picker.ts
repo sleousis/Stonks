@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ATTACHMENTS_PORT, MODEL_PORT, type ModelChoice, OPEN_PHASES } from '../contracts';
 import { ChatSession } from './chat-session';
 import { MODEL_COPY } from './model-copy';
@@ -63,6 +64,7 @@ export function pickerRows(
  */
 @Component({
   selector: 'app-model-picker',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'onEscape($event)' },
   template: `
@@ -74,7 +76,7 @@ export function pickerRows(
         aria-haspopup="dialog"
         [attr.aria-expanded]="open()"
         [attr.aria-controls]="id"
-        [attr.aria-label]="'Model: ' + triggerText()"
+        [attr.aria-label]="'Model: {name}' | t: { name: triggerText() }"
         (click)="toggle()"
       >
         <span class="name">{{ triggerText() }}</span>

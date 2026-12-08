@@ -24,6 +24,8 @@ import type { EndingAction } from './ending-line';
 import type { FeedbackChoice, MessageAction } from './message-actions';
 import { MessageAnswer } from './message-answer';
 import { UserMessage } from './user-message';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /**
  * Alt+Up and Alt+Down move between messages (CHAT-KEY-10). Returns the index
@@ -46,19 +48,27 @@ export function stepMessage(current: number, count: number, key: string): number
 @Component({
   selector: 'app-transcript',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MessageAnswer, UserMessage],
+  imports: [TranslatePipe, MessageAnswer, UserMessage],
   host: { '(keydown)': 'onKey($event)' },
   template: `
-    <div class="log" role="log" aria-live="off" aria-label="Conversation" aria-relevant="additions">
+    <div
+      class="log"
+      role="log"
+      aria-live="off"
+      [attr.aria-label]="'Conversation' | t"
+      aria-relevant="additions"
+    >
       @if (session.hasMore() || session.loadingOlder() || session.olderError()) {
         <div class="older">
           @if (session.olderError(); as e) {
             <p class="err">{{ e }}</p>
-            <button type="button" class="ghost" (click)="loadOlder()">Retry</button>
+            <button type="button" class="ghost" (click)="loadOlder()">{{ 'Retry' | t }}</button>
           } @else if (session.loadingOlder()) {
-            <p class="muted">Loading earlier messages</p>
+            <p class="muted">{{ 'Loading earlier messages' | t }}</p>
           } @else {
-            <button type="button" class="ghost" (click)="loadOlder()">Load earlier messages</button>
+            <button type="button" class="ghost" (click)="loadOlder()">
+              {{ 'Load earlier messages' | t }}
+            </button>
           }
         </div>
       }
@@ -273,7 +283,7 @@ export class Transcript {
         if (approved.length) lines.push(COPY['C-ORD-16']);
         if (writes.length) lines.push(COPY['C-CONF-6'](writes.length));
         const ok = await this.confirm.confirm({
-          title: pending.length ? COPY['C-ORD-11'](pending.length) : 'Answer again from here?',
+          title: pending.length ? COPY['C-ORD-11'](pending.length) : t('Answer again from here?'),
           message: lines.join(' '),
           confirmLabel: pending.length ? COPY['C-ORD-11-confirm'] : COPY['C-EDIT-1-send'],
           cancelLabel: pending.length ? COPY['C-ORD-11-keep'] : COPY['C-EDIT-5'],

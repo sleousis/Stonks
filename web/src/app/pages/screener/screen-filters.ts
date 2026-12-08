@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, model } from '@ang
 
 import type { MetricView } from '../../api/models';
 import { type FilterRow, MAX_FILTERS, NEEDS_PLAN, filterRow } from './screen-form';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * The metric filter builder: one row per bound (a metric, at least, at
@@ -13,35 +15,38 @@ import { type FilterRow, MAX_FILTERS, NEEDS_PLAN, filterRow } from './screen-for
 @Component({
   selector: 'app-screen-filters',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     @if (filters().length === 0) {
-      <p class="hint">No filters yet. Add one to keep only what passes it.</p>
+      <p class="hint">{{ 'No filters yet. Add one to keep only what passes it.' | t }}</p>
     }
-    <ul class="filters" aria-label="Metric filters">
+    <ul class="filters" [attr.aria-label]="'Metric filters' | t">
       @for (f of filters(); track f.key; let i = $index) {
         <li class="filter">
           <div class="field metric">
-            <label [for]="idPrefix() + '-f-metric-' + f.key">Metric {{ i + 1 }}</label>
+            <label [for]="idPrefix() + '-f-metric-' + f.key">{{
+              'Metric {n}' | t: { n: i + 1 }
+            }}</label>
             <select
               class="input"
               [id]="idPrefix() + '-f-metric-' + f.key"
               [attr.aria-describedby]="idPrefix() + '-f-hint-' + f.key"
               (change)="edit(f.key, { metric: $any($event.target).value })"
             >
-              <option value="" [selected]="!f.metric">Pick a metric</option>
-              <optgroup label="Price">
+              <option value="" [selected]="!f.metric">{{ 'Pick a metric' | t }}</option>
+              <optgroup [label]="'Price' | t">
                 @for (m of priceMetrics(); track m.id) {
                   <option [value]="m.id" [selected]="f.metric === m.id">{{ m.label }}</option>
                 }
               </optgroup>
-              <optgroup label="Fundamentals">
+              <optgroup [label]="'Fundamentals' | t">
                 @for (m of fundamentalMetrics(); track m.id) {
                   <option
                     [value]="m.id"
                     [selected]="f.metric === m.id"
                     [disabled]="fundamentalsMissing() && f.metric !== m.id"
                   >
-                    {{ m.label }}{{ fundamentalsMissing() ? needsPlan : '' }}
+                    {{ m.label }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
                   </option>
                 }
               </optgroup>
@@ -51,7 +56,7 @@ import { type FilterRow, MAX_FILTERS, NEEDS_PLAN, filterRow } from './screen-for
             >
           </div>
           <div class="field bound">
-            <label [for]="idPrefix() + '-f-min-' + f.key">At least</label>
+            <label [for]="idPrefix() + '-f-min-' + f.key">{{ 'At least' | t }}</label>
             <input
               class="input num"
               type="number"
@@ -63,7 +68,7 @@ import { type FilterRow, MAX_FILTERS, NEEDS_PLAN, filterRow } from './screen-for
             />
           </div>
           <div class="field bound">
-            <label [for]="idPrefix() + '-f-max-' + f.key">At most</label>
+            <label [for]="idPrefix() + '-f-max-' + f.key">{{ 'At most' | t }}</label>
             <input
               class="input num"
               type="number"
@@ -77,17 +82,17 @@ import { type FilterRow, MAX_FILTERS, NEEDS_PLAN, filterRow } from './screen-for
           <button
             type="button"
             class="btn btn-ghost btn-compact remove"
-            [attr.aria-label]="'Remove filter ' + (i + 1)"
+            [attr.aria-label]="'Remove filter {n}' | t: { n: i + 1 }"
             (click)="remove(f.key)"
           >
-            Remove
+            {{ 'Remove' | t }}
           </button>
         </li>
       }
     </ul>
     <div>
       <button type="button" class="btn" [disabled]="filters().length >= maxFilters" (click)="add()">
-        Add a filter
+        {{ 'Add a filter' | t }}
       </button>
     </div>
   `,
@@ -186,8 +191,8 @@ export class ScreenFilters {
 
   protected unitHint(id: string): string {
     const unit = this.metric(id)?.unit;
-    if (unit === 'percent') return 'In percent: 8 means 8%.';
-    if (unit === 'money') return 'In the instrument’s currency.';
+    if (unit === 'percent') return t('In percent: 8 means 8%.');
+    if (unit === 'money') return t('In the instrument’s currency.');
     return '';
   }
 }

@@ -111,11 +111,11 @@ def test_the_account_menu_and_palette_switch_and_the_account_remembers(browse, s
     expect(page2.locator("html")).to_have_attribute("lang", "el")
     expect(page2.get_by_role("heading", level=1)).to_have_text("Σήμερα")
 
-    # The command palette offers the way back.
+    # The command palette offers the way back, in the console language.
     page2.keyboard.press("Control+k")
     palette = page2.get_by_role("dialog")
     palette.get_by_role("combobox").fill("english")
-    palette.get_by_role("option", name="Switch to English").click()
+    palette.get_by_role("option", name="Αλλαγή σε αγγλικά").click()
     expect(page2.locator("html")).to_have_attribute("lang", "en")
     expect(page2.get_by_role("heading", level=1)).to_have_text("Today")
     assert other.api("GET", "/api/auth/me").json()["language"] == "en"

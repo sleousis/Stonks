@@ -16,6 +16,8 @@ import type { InstrumentView } from '../../../api/models';
 import { type InstrumentAssetClass, SearchService } from '../../../api/search.service';
 import { WatchlistsService } from '../../../api/watchlists.service';
 import { SessionService } from '../../../core/auth/session.service';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { mapSettledLimit } from '../../../core/http/map-limit';
 import { WatchlistContextService } from '../../../core/watchlists/watchlist-context.service';
 import { type PickedTickers, TickerSourcePicker } from './ticker-source-picker';
@@ -59,27 +61,27 @@ type SaveMode = 'new' | 'existing';
 @Component({
   selector: 'app-ticker-input',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TickerSourcePicker],
+  imports: [TickerSourcePicker, TranslatePipe],
   styleUrl: './ticker-input.scss',
   host: { '[class.has-error]': '!!error()' },
   template: `
     <div class="field ti">
       <div class="ti-label-row">
-        <label [id]="ids().label" [for]="ids().input">{{ label() }}</label>
+        <label [id]="ids().label" [for]="ids().input">{{ label() | t }}</label>
         @if (!single() && value().length) {
           <span class="ti-count num" aria-hidden="true">{{ value().length }}</span>
         }
       </div>
 
       @if (chips().length || unknown().length) {
-        <ul class="ti-chips" [attr.aria-label]="label() + ' added'">
+        <ul class="ti-chips" [attr.aria-label]="'{name} added' | t: { name: label() | t }">
           @for (t of chips(); track t) {
             <li class="ti-chip">
               <span class="ti-chip-id">{{ t }}</span>
               <button
                 type="button"
                 class="ti-chip-x"
-                [attr.aria-label]="'Remove ' + t"
+                [attr.aria-label]="'Remove {ticker}' | t: { ticker: t }"
                 [disabled]="disabled()"
                 (click)="remove(t)"
               >
@@ -92,18 +94,18 @@ type SaveMode = 'new' | 'existing';
           @if (hiddenCount() > 0) {
             <li class="ti-more">
               <button type="button" class="btn-link" (click)="showAll.set(true)">
-                <span class="num">+{{ hiddenCount() }}</span> more. Show all
+                <span class="num">+{{ hiddenCount() }}</span> {{ 'more. Show all' | t }}
               </button>
             </li>
           }
           @for (t of unknown(); track t) {
             <li class="ti-chip ti-chip-unknown">
               <span class="ti-chip-id">{{ t }}</span>
-              <span class="visually-hidden">not found</span>
+              <span class="visually-hidden">{{ 'not found' | t }}</span>
               <button
                 type="button"
                 class="ti-chip-x"
-                [attr.aria-label]="'Remove ' + t + ', not found'"
+                [attr.aria-label]="'Remove {ticker}, not found' | t: { ticker: t }"
                 (click)="dropUnknown(t)"
               >
                 <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
@@ -116,9 +118,13 @@ type SaveMode = 'new' | 'existing';
       }
       @if (unknown().length) {
         <p class="ti-unknown-note">
-          No instrument matches
-          {{ unknown().length === 1 ? unknown()[0] : countLabel(unknown().length, 'code') }}. Fix
-          the spelling or remove {{ unknown().length === 1 ? 'it' : 'them' }}.
+          {{
+            unknown().length === 1
+              ? ('No instrument matches {what}. Fix the spelling or remove it.'
+                | t: { what: unknown()[0] })
+              : ('No instrument matches {what}. Fix the spelling or remove them.'
+                | t: { what: countLabel(unknown().length, 'code') })
+          }}
         </p>
       }
 
@@ -130,8 +136,8 @@ type SaveMode = 'new' | 'existing';
         tabindex="-1"
       >
         <div class="ti-sheet-head">
-          <span class="ti-sheet-title">{{ label() }}</span>
-          <button type="button" class="btn btn-compact" (click)="done()">Done</button>
+          <span class="ti-sheet-title">{{ label() | t }}</span>
+          <button type="button" class="btn btn-compact" (click)="done()">{{ 'Done' | t }}</button>
         </div>
         <input
           #field
@@ -180,10 +186,10 @@ type SaveMode = 'new' | 'existing';
               <span class="ti-opt-meta">
                 {{ s.exchange || '' }}
                 @if (s.is_delisted) {
-                  <span class="ti-delisted">Delisted</span>
+                  <span class="ti-delisted">{{ 'Delisted' | t }}</span>
                 }
                 @if (has(s.id)) {
-                  <span class="ti-in">Added</span>
+                  <span class="ti-in">{{ 'Added' | t }}</span>
                 }
               </span>
             </li>
@@ -192,21 +198,21 @@ type SaveMode = 'new' | 'existing';
         @if (listOpen() && !suggestions().length) {
           <p class="ti-list-note" role="status">
             @if (searching()) {
-              Searching
+              {{ 'Searching' | t }}
             } @else if (searchFailed()) {
-              Could not search. Type again to retry.
+              {{ 'Could not search. Type again to retry.' | t }}
             } @else {
-              No instrument matches {{ text().trim() }}.
+              {{ 'No instrument matches {what}.' | t: { what: text().trim() } }}
             }
           </p>
         }
       </div>
 
       @if (hint(); as h) {
-        <p class="hint" [id]="ids().hint">{{ h }}</p>
+        <p class="hint" [id]="ids().hint">{{ h | t }}</p>
       }
       @if (error(); as e) {
-        <p class="error" [id]="ids().error" role="alert">{{ e }}</p>
+        <p class="error" [id]="ids().error" role="alert">{{ e | t }}</p>
       }
       @if (maxNote(); as m) {
         <p class="hint ti-max" [id]="ids().max">{{ m }}</p>
@@ -221,7 +227,7 @@ type SaveMode = 'new' | 'existing';
             [attr.aria-haspopup]="'dialog'"
             (click)="pickerOpen.set(true)"
           >
-            Add a list or index
+            {{ 'Add a list or index' | t }}
           </button>
           @if (canSave() && value().length >= 2) {
             <button
@@ -231,16 +237,18 @@ type SaveMode = 'new' | 'existing';
               [attr.aria-controls]="ids().save"
               (click)="toggleSave()"
             >
-              Save as list
+              {{ 'Save as list' | t }}
             </button>
           }
           @if (value().length && !disabled()) {
             <button type="button" class="btn btn-compact btn-ghost" (click)="clearAll()">
-              Clear all
+              {{ 'Clear all' | t }}
             </button>
           }
           @if (showAll() && value().length > chipLimit) {
-            <button type="button" class="btn-link" (click)="showAll.set(false)">Show fewer</button>
+            <button type="button" class="btn-link" (click)="showAll.set(false)">
+              {{ 'Show fewer' | t }}
+            </button>
           }
         </div>
       }
@@ -252,7 +260,7 @@ type SaveMode = 'new' | 'existing';
           (submit)="$event.preventDefault(); $event.stopPropagation(); save()"
         >
           <fieldset class="ti-save-mode">
-            <legend class="visually-hidden">Save to</legend>
+            <legend class="visually-hidden">{{ 'Save to' | t }}</legend>
             <label class="check">
               <input
                 type="radio"
@@ -260,7 +268,7 @@ type SaveMode = 'new' | 'existing';
                 [checked]="saveMode() === 'new'"
                 (change)="saveMode.set('new')"
               />
-              A new list
+              {{ 'A new list' | t }}
             </label>
             <label class="check">
               <input
@@ -270,12 +278,12 @@ type SaveMode = 'new' | 'existing';
                 [disabled]="!lists.lists().length"
                 (change)="saveMode.set('existing')"
               />
-              One of my lists
+              {{ 'One of my lists' | t }}
             </label>
           </fieldset>
           @if (saveMode() === 'new') {
             <div class="field">
-              <label [for]="ids().save + '-name'">List name</label>
+              <label [for]="ids().save + '-name'">{{ 'List name' | t }}</label>
               <input
                 class="input"
                 maxlength="80"
@@ -287,7 +295,7 @@ type SaveMode = 'new' | 'existing';
             </div>
           } @else {
             <div class="field">
-              <label [for]="ids().save + '-list'">List</label>
+              <label [for]="ids().save + '-list'">{{ 'List' | t }}</label>
               <select
                 class="input"
                 [id]="ids().save + '-list'"
@@ -305,7 +313,7 @@ type SaveMode = 'new' | 'existing';
           }
           <div class="ti-save-actions">
             <button type="button" class="btn btn-compact" (click)="saveOpen.set(false)">
-              Cancel
+              {{ 'Cancel' | t }}
             </button>
             <button
               type="submit"
@@ -315,10 +323,10 @@ type SaveMode = 'new' | 'existing';
             >
               {{
                 saving()
-                  ? 'Saving'
+                  ? ('Saving' | t)
                   : saveMode() === 'new'
-                    ? 'Save ' + countLabel(value().length)
-                    : 'Add ' + countLabel(value().length)
+                    ? ('Save {count}' | t: { count: countLabel(value().length) })
+                    : ('Add {count}' | t: { count: countLabel(value().length) })
               }}
             </button>
           </div>
@@ -327,11 +335,11 @@ type SaveMode = 'new' | 'existing';
 
       <p class="ti-notice" role="status" aria-live="polite">
         @if (checking()) {
-          Checking {{ countLabel(checking()) }}
+          {{ 'Checking {count}' | t: { count: countLabel(checking()) } }}
         } @else if (notice(); as n) {
           {{ n }}
           @if (undoable()) {
-            <button type="button" class="btn-link" (click)="undo()">Undo</button>
+            <button type="button" class="btn-link" (click)="undo()">{{ 'Undo' | t }}</button>
           }
         }
       </p>
@@ -357,7 +365,7 @@ export class TickerInput {
 
   /** Canonical ids (AAPL.US). */
   readonly tickers = input<readonly string[]>([]);
-  readonly label = input('Tickers');
+  readonly label = input(msg('Tickers'));
   /** Prefix of every element id inside, unique per page. */
   readonly idPrefix = input('tickers');
   /** Narrow suggestions and typed codes to one asset class. */
@@ -435,9 +443,11 @@ export class TickerInput {
 
   protected readonly placeholderText = computed(() => {
     const p = this.placeholder();
-    if (p) return p;
-    if (this.single()) return this.value().length ? 'Type to replace' : 'Ticker or name, e.g. AAPL';
-    return 'Ticker or name, or paste a list';
+    if (p) return t(p);
+    if (this.single()) {
+      return this.value().length ? t('Type to replace') : t('Ticker or name, e.g. AAPL');
+    }
+    return t('Ticker or name, or paste a list');
   });
 
   /** A search for the current text has answered. */
@@ -467,7 +477,9 @@ export class TickerInput {
     if (max == null || this.single()) return null;
     const n = this.value().length;
     return n >= max
-      ? `This field takes at most ${countLabel(max)}. Remove one to add another.`
+      ? t('This field takes at most {count}. Remove one to add another.', {
+          count: countLabel(max),
+        })
       : null;
   });
 
@@ -695,14 +707,11 @@ export class TickerInput {
     this.pickerOpen.set(false);
     const r = mergeTickers(this.value(), p.tickers, this.max());
     if (r.added.length) this.emit(r.tickers);
-    this.report(r, ` from ${p.name}`);
+    this.report(r, p.name);
   }
 
   private report(r: ReturnType<typeof mergeTickers>, from = ''): void {
-    const text = mergeMessage(r, this.max());
-    this.notice.set(
-      from && r.added.length ? text.replace(/^Added (\d+)/, `Added $1${from}`) : text,
-    );
+    this.notice.set(mergeMessage(r, this.max(), from));
   }
 
   protected remove(id: string): void {
@@ -723,14 +732,14 @@ export class TickerInput {
     this.emit([]);
     this.showAll.set(false);
     this.undoValue.set(before);
-    this.notice.set(`Cleared ${countLabel(before.length)}.`);
+    this.notice.set(t('Cleared {count}.', { count: countLabel(before.length) }));
   }
 
   protected undo(): void {
     const before = this.undoValue();
     if (!before) return;
     this.emit(before);
-    this.notice.set(`Put back ${countLabel(before.length)}.`);
+    this.notice.set(t('Put back {count}.', { count: countLabel(before.length) }));
   }
 
   /** Every change goes through here; any change ends the chance to undo a clear. */
@@ -762,7 +771,7 @@ export class TickerInput {
         const name = this.saveName().trim();
         if (!name) return;
         await this.watchlists.create({ name, tickers });
-        this.notice.set(`Saved ${countLabel(tickers.length)} to ${name}.`);
+        this.notice.set(t('Saved {count} to {name}.', { count: countLabel(tickers.length), name }));
         this.saveName.set('');
       } else {
         const target = this.lists.lists().find((w) => w.id === this.saveTarget());
@@ -770,15 +779,25 @@ export class TickerInput {
         const r = mergeTickers(target.tickers, tickers);
         await this.watchlists.update(target.id, { tickers: r.tickers });
         this.notice.set(
-          `Added ${countLabel(r.added.length)} to ${target.name}` +
-            (r.duplicates ? `, ${r.duplicates} already there.` : '.'),
+          r.duplicates
+            ? t('Added {count} to {name}, {n} already there.', {
+                count: countLabel(r.added.length),
+                name: target.name,
+                n: r.duplicates,
+              })
+            : t('Added {count} to {name}.', {
+                count: countLabel(r.added.length),
+                name: target.name,
+              }),
         );
       }
       this.saveOpen.set(false);
       await this.lists.load(true);
     } catch (err) {
       this.saveError.set(
-        err instanceof Error && err.message ? err.message : 'Could not save the list. Try again.',
+        err instanceof Error && err.message
+          ? err.message
+          : t('Could not save the list. Try again.'),
       );
     } finally {
       this.saving.set(false);

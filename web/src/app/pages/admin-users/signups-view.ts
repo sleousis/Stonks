@@ -11,6 +11,8 @@ import { type SignupUserView, UsersService } from '../../api/users.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { formatAgo, formatDateTime } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -30,10 +32,10 @@ export function signupState(u: SignupUserView): {
   label: string;
   status: 'ok' | 'warn' | 'disabled' | 'pending';
 } {
-  if (u.status !== 'active') return { label: 'Disabled', status: 'disabled' };
+  if (u.status !== 'active') return { label: msg('Disabled'), status: 'disabled' };
   if (u.approval === 'pending') return { label: COPY.A1.pending, status: 'warn' };
-  if (!u.email_verified_at) return { label: 'Email not confirmed', status: 'pending' };
-  return { label: 'Active', status: 'ok' };
+  if (!u.email_verified_at) return { label: msg('Email not confirmed'), status: 'pending' };
+  return { label: msg('Active'), status: 'ok' };
 }
 
 /**
@@ -45,7 +47,7 @@ export function signupState(u: SignupUserView): {
 @Component({
   selector: 'app-signups-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, EmptyState, ErrorState, LoadingState],
+  imports: [StatusPill, EmptyState, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './signups-view.html',
   styleUrl: './signups-view.scss',
 })
@@ -74,21 +76,21 @@ export class SignupsView {
   protected async approve(u: SignupUserView): Promise<void> {
     await this.act(u, async () => {
       await this.api.approve(u.id);
-      this.toasts.success(`Approved ${u.display_name}. They can sign in now.`);
+      this.toasts.success(t('Approved {name}. They can sign in now.', { name: u.display_name }));
     });
   }
 
   protected async disable(u: SignupUserView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Disable ${u.display_name}?`,
-      message: 'They are signed out and cannot sign in until an admin enables them.',
-      confirmLabel: COPY.A1.disable,
+      title: t('Disable {name}?', { name: u.display_name }),
+      message: t('They are signed out and cannot sign in until an admin enables them.'),
+      confirmLabel: t(COPY.A1.disable),
       tone: 'danger',
     });
     if (!ok) return;
     await this.act(u, async () => {
       await this.api.update(u.id, { status: 'disabled' });
-      this.toasts.success(`Disabled ${u.display_name}.`);
+      this.toasts.success(t('Disabled {name}.', { name: u.display_name }));
     });
   }
 
@@ -108,18 +110,20 @@ export class SignupsView {
   protected async remove(u: SignupUserView): Promise<void> {
     const pending = this.unused(u);
     const ok = await this.confirm.confirm({
-      title: `Delete ${u.display_name}?`,
+      title: t('Delete {name}?', { name: u.display_name }),
       message: pending
-        ? 'The account is removed. They can sign up again with the same email.'
-        : 'Their email, name, password, follows, alerts, connections and notes are erased. Their orders and fills, alert feed and the security log are kept without their name. This cannot be undone.',
-      confirmLabel: COPY.A1.delete,
+        ? t('The account is removed. They can sign up again with the same email.')
+        : t(
+            'Their email, name, password, follows, alerts, connections and notes are erased. Their orders and fills, alert feed and the security log are kept without their name. This cannot be undone.',
+          ),
+      confirmLabel: t(COPY.A1.delete),
       tone: 'danger',
       ...(pending ? {} : { typedConfirmation: 'DELETE' }),
     });
     if (!ok) return;
     await this.act(u, async () => {
       await this.api.remove(u.id);
-      this.toasts.success(`Deleted ${u.display_name}.`);
+      this.toasts.success(t('Deleted {name}.', { name: u.display_name }));
     });
   }
 
@@ -133,7 +137,7 @@ export class SignupsView {
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         // Deleted meanwhile: say so where the row was (section 9).
-        this.gone.update((g) => ({ ...g, [u.id]: 'This account no longer exists.' }));
+        this.gone.update((g) => ({ ...g, [u.id]: msg('This account no longer exists.') }));
         this.list.reload();
         void this.pending.refresh();
       }

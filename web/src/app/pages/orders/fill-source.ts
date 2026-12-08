@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 
 import type { FillView } from '../../api/models';
 import { formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DetailGroups, type DetailGroup } from '../../shared/ui/data-table/row-detail';
 
 /**
@@ -12,15 +14,17 @@ import { DetailGroups, type DetailGroup } from '../../shared/ui/data-table/row-d
 @Component({
   selector: 'app-fill-source',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DetailGroups],
+  imports: [RouterLink, DetailGroups, TranslatePipe],
   template: `
     <app-detail-groups [groups]="groups()" />
     <p class="links">
-      <a class="cell-link" [routerLink]="['/orders', fill().order_client_id]">Open the order</a>
+      <a class="cell-link" [routerLink]="['/orders', fill().order_client_id]">{{
+        'Open the order' | t
+      }}</a>
       @if (fill().tick_id) {
-        <a class="cell-link" [routerLink]="['/orders/ticks', fill().tick_id]"
-          >Open the trading run</a
-        >
+        <a class="cell-link" [routerLink]="['/orders/ticks', fill().tick_id]">{{
+          'Open the trading run' | t
+        }}</a>
       }
     </p>
   `,
@@ -45,17 +49,17 @@ export class FillSource {
     const f = this.fill();
     return [
       {
-        title: 'Fill',
+        title: t('Fill'),
         items: [
-          { label: 'Quantity', text: formatNumber(f.quantity, { digits: 6 }), figure: true },
-          { label: 'Price', text: formatMoney(f.price), figure: true },
-          { label: 'Fee', text: formatMoney(f.fee), figure: true },
-          { label: 'Filled', text: formatDateTime(f.filled_at), figure: true },
+          { label: t('Quantity'), text: formatNumber(f.quantity, { digits: 6 }), figure: true },
+          { label: t('Price'), text: formatMoney(f.price), figure: true },
+          { label: t('Fee'), text: formatMoney(f.fee), figure: true },
+          { label: t('Filled'), text: formatDateTime(f.filled_at), figure: true },
         ],
       },
       {
-        title: 'Source',
-        items: [{ label: 'Placed by', text: f.tick_id ? 'A trading run' : 'By hand' }],
+        title: t('Source'),
+        items: [{ label: t('Placed by'), text: f.tick_id ? t('A trading run') : t('By hand') }],
       },
     ];
   });

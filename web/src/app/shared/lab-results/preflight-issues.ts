@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { PreflightIssueView, PreflightView } from '../../api/models';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { humanize } from '../ui/param-form/param-spec';
 import { StatusPill } from '../ui/status-pill';
 
@@ -15,7 +17,7 @@ export interface IssueRow {
 function detailText(v: unknown): string {
   if (Array.isArray(v)) {
     const shown = v.slice(0, 8).map(String).join(', ');
-    return v.length > 8 ? `${shown} and ${v.length - 8} more` : shown;
+    return v.length > 8 ? t('{shown} and {n} more', { shown, n: v.length - 8 }) : shown;
   }
   if (v !== null && typeof v === 'object') return JSON.stringify(v);
   return String(v);
@@ -45,17 +47,17 @@ export function issueRows(p: PreflightView | null | undefined): IssueRow[] {
 @Component({
   selector: 'app-preflight-issues',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill],
+  imports: [StatusPill, TranslatePipe],
   template: `
     @let p = preflight();
     <section aria-labelledby="preflight-title">
-      <h3 id="preflight-title">Data checks</h3>
+      <h3 id="preflight-title">{{ 'Data checks' | t }}</h3>
       @if (!p) {
-        <p class="muted note">This result has no data checks.</p>
+        <p class="muted note">{{ 'This result has no data checks.' | t }}</p>
       } @else if (p.skipped) {
-        <p class="muted note">Data checks were skipped for this run.</p>
+        <p class="muted note">{{ 'Data checks were skipped for this run.' | t }}</p>
       } @else if (rows().length === 0) {
-        <p class="note">Data checks passed with no warnings.</p>
+        <p class="note">{{ 'Data checks passed with no warnings.' | t }}</p>
       } @else {
         <ul class="issues">
           @for (i of rows(); track $index) {
@@ -63,7 +65,7 @@ export function issueRows(p: PreflightView | null | undefined): IssueRow[] {
               <div class="issue-head">
                 <app-status-pill
                   [status]="i.severity"
-                  [label]="i.severity === 'error' ? 'Error' : 'Warning'"
+                  [label]="i.severity === 'error' ? ('Error' | t) : ('Warning' | t)"
                 />
                 <span class="code">{{ i.label }}</span>
               </div>

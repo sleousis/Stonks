@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, input, output, signal } from '@angu
 
 import type { ConnectedAccountView } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { portfolioModeNote } from '../../shared/live-stages';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 
@@ -18,7 +20,7 @@ export interface LinkChoice {
 @Component({
   selector: 'app-account-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp],
+  imports: [ModeStamp, TranslatePipe],
   template: `
     <ul class="accounts">
       @for (a of accounts(); track a.external_account_id) {
@@ -27,32 +29,34 @@ export interface LinkChoice {
             <span class="name">{{ a.name }}</span>
             <span class="muted">
               {{ a.institution ?? '' }}{{ a.institution && a.number_mask ? ' · ' : ''
-              }}{{ a.number_mask ? 'ending ' + a.number_mask : '' }}
+              }}{{ a.number_mask ? ('ending {mask}' | t: { mask: a.number_mask }) : '' }}
               {{ a.currency }}
             </span>
           </div>
           <div class="linked">
             @if (a.portfolio_id) {
-              <span>Feeds {{ portfolioName(a.portfolio_id) }}</span>
+              <span>{{ 'Feeds {name}' | t: { name: portfolioName(a.portfolio_id) } }}</span>
               @if (portfolio(a.portfolio_id); as p) {
                 <app-mode-stamp [live]="p.trading === 'live'" [stage]="p.live_stage" />
               }
             } @else {
-              <span class="muted">Not linked to a portfolio</span>
+              <span class="muted">{{ 'Not linked to a portfolio' | t }}</span>
             }
           </div>
           @if (linkable()) {
             <div class="link">
-              <label class="visually-hidden" [for]="'link-' + a.external_account_id"
-                >Portfolio for {{ a.name }}</label
-              >
+              <label class="visually-hidden" [for]="'link-' + a.external_account_id">{{
+                'Portfolio for {name}' | t: { name: a.name }
+              }}</label>
               <select
                 class="input"
                 [id]="'link-' + a.external_account_id"
                 [disabled]="!canLink()"
                 (change)="choose(a, $any($event.target).value)"
               >
-                <option value="" [selected]="!chosen(a)">A new portfolio for this account</option>
+                <option value="" [selected]="!chosen(a)">
+                  {{ 'A new portfolio for this account' | t }}
+                </option>
                 @for (p of portfolios(); track p.id) {
                   <option [value]="p.id" [selected]="chosen(a) === p.id">
                     {{ p.name }}{{ note(p) }}
@@ -66,7 +70,7 @@ export interface LinkChoice {
                 [attr.aria-busy]="busyId() === a.external_account_id"
                 (click)="link.emit({ account: a, portfolioId: chosen(a) })"
               >
-                {{ a.portfolio_id ? 'Link again' : 'Link' }}
+                {{ a.portfolio_id ? ('Link again' | t) : ('Link' | t) }}
               </button>
             </div>
           }
@@ -157,6 +161,6 @@ export class AccountList {
   }
 
   protected portfolioName(id: string): string {
-    return this.portfolio(id)?.name ?? 'a portfolio';
+    return this.portfolio(id)?.name ?? t('a portfolio');
   }
 }

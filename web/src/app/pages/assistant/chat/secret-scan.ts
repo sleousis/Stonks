@@ -1,18 +1,20 @@
+import { msg } from '../../../core/i18n/translate';
+
 /**
  * Text that looks like a secret (CHAT-SAFE-19). The composer asks C-WARN-1
  * before such a message is sent. Returns the kind in words, or null.
  */
 const PATTERNS: { kind: string; re: RegExp }[] = [
   {
-    kind: 'a TOTP seed',
+    kind: msg('a TOTP seed'),
     re: /otpauth:\/\/|\b(?:totp|2fa|mfa)\s*(?:seed|secret|key)?\s*[:=]?\s*[A-Z2-7]{16,}\b/i,
   },
   {
-    kind: 'an API key',
+    kind: msg('an API key'),
     re: /\b(?:sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,})\b|\b(?:api[_-]?key|token|secret)\s*[:=]\s*\S{12,}/i,
   },
-  { kind: 'a password', re: /\b(?:password|passwd|pwd|passwort)\s*(?:is|[:=])\s*\S{4,}/i },
-  { kind: 'an IBAN', re: /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b/ },
+  { kind: msg('a password'), re: /\b(?:password|passwd|pwd|passwort)\s*(?:is|[:=])\s*\S{4,}/i },
+  { kind: msg('an IBAN'), re: /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b/ },
 ];
 
 export function secretKind(text: string): string | null {

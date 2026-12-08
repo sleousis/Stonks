@@ -17,6 +17,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatDateTime, formatNumber, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import {
   CHECK_STATE_WORDS,
@@ -38,18 +40,19 @@ const REASON_MAX = 500;
 export function gateFigures(report: GateReportView): { label: string; value: string }[] {
   const m = report.metrics as Record<string, number | null | undefined>;
   const num = (v: number | null | undefined, digits = 0) =>
-    v == null ? 'None yet' : formatNumber(v, { digits });
+    v == null ? t('None yet') : formatNumber(v, { digits });
   const pct = (v: number | null | undefined) =>
-    v == null ? 'None yet' : formatPercent(v, { digits: 1 });
+    v == null ? t('None yet') : formatPercent(v, { digits: 1 });
   return [
-    { label: 'Sessions', value: num(m['sessions']) },
-    { label: 'Clean in a row', value: num(m['clean_streak']) },
-    { label: 'Rejected', value: pct(m['reject_rate']) },
+    { label: msg('Sessions'), value: num(m['sessions']) },
+    { label: msg('Clean in a row'), value: num(m['clean_streak']) },
+    { label: msg('Rejected'), value: pct(m['reject_rate']) },
     {
-      label: 'Cost gap',
-      value: m['tca_gap_bps'] == null ? 'None yet' : `${num(m['tca_gap_bps'], 1)} bps`,
+      label: msg('Cost gap'),
+      value:
+        m['tca_gap_bps'] == null ? t('None yet') : t('{n} bps', { n: num(m['tca_gap_bps'], 1) }),
     },
-    { label: 'Tracking error', value: pct(m['tracking_error']) },
+    { label: msg('Tracking error'), value: pct(m['tracking_error']) },
   ];
 }
 
@@ -65,7 +68,7 @@ export function gateFigures(report: GateReportView): { label: string; value: str
 @Component({
   selector: 'app-live-stage-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, StatusPill, ErrorState, LoadingState],
+  imports: [PermissionNote, StatusPill, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './live-stage-card.html',
   styleUrl: './live-stage-card.scss',
 })
@@ -120,6 +123,12 @@ export class LiveStageCard {
     this.stage.hasValue() ? [...this.stage.value().days].reverse() : [],
   );
   protected readonly dirty = (day: GateDayView) => dirtyReasons(day);
+  /** Why a session was not clean, in the console language. */
+  protected dirtyText(day: GateDayView): string {
+    return dirtyReasons(day)
+      .map((r) => t(r))
+      .join(', ');
+  }
 
   // ---- moving up ----------------------------------------------------------
 
@@ -128,8 +137,8 @@ export class LiveStageCard {
   protected readonly movingUp = signal(false);
   protected readonly upError = computed(() => {
     const r = this.upReason();
-    if (!r.trim()) return 'Say why now. It is kept with the change.';
-    if (r.length > REASON_MAX) return `At most ${REASON_MAX} characters.`;
+    if (!r.trim()) return t('Say why now. It is kept with the change.');
+    if (r.length > REASON_MAX) return t('At most {n} characters.', { n: REASON_MAX });
     return null;
   });
   protected readonly canMoveUp = computed(
@@ -147,28 +156,33 @@ export class LiveStageCard {
     const report = this.report.value();
     const target = report.target as LiveStage;
     const to = stageWords(target);
+    const label = t(to.label);
+    const name = this.portfolioName();
     const ok = await this.confirm.confirm({
-      title: `Move ${this.portfolioName()} to ${to.label}?`,
+      title: t('Move {name} to {stage}?', { name, stage: label }),
       message: to.live
-        ? 'Real money moves from the next trading run, within the allocation you set.'
-        : "Orders go to the broker's paper account from the next trading run.",
-      confirmLabel: `Move to ${to.label}`,
+        ? t('Real money moves from the next trading run, within the allocation you set.')
+        : t("Orders go to the broker's paper account from the next trading run."),
+      confirmLabel: t('Move to {stage}', { stage: label }),
       tone: to.live ? 'danger' : 'default',
-      typedConfirmation: to.label,
+      typedConfirmation: label,
       ticket: {
-        kind: 'Stage change',
+        kind: t('Stage change'),
         live: to.live,
         lines: [
-          { label: 'Portfolio', value: this.portfolioName() },
-          { label: 'Now', value: stageWords(report.from_stage).label },
-          { label: 'Next', value: to.label },
-          { label: 'Checks', value: `${report.checks.filter((c) => c.passed).length} met` },
-          { label: 'Reason', value: this.upReason().trim(), text: true },
+          { label: t('Portfolio'), value: name },
+          { label: t('Now'), value: t(stageWords(report.from_stage).label) },
+          { label: t('Next'), value: label },
+          {
+            label: t('Checks'),
+            value: t('{n} met', { n: report.checks.filter((c) => c.passed).length }),
+          },
+          { label: t('Reason'), value: this.upReason().trim(), text: true },
         ],
       },
     });
     if (!ok) return;
-    if (!(await this.stepUp.ensure('Move to the next stage'))) return;
+    if (!(await this.stepUp.ensure(t('Move to the next stage')))) return;
     this.movingUp.set(true);
     try {
       const view = await this.live.promote(this.portfolioId(), {
@@ -180,7 +194,7 @@ export class LiveStageCard {
       this.report.reload();
       this.upReason.set('');
       this.upTried.set(false);
-      this.toasts.success(`${this.portfolioName()} is now at ${to.label}.`);
+      this.toasts.success(t('{name} is now at {stage}.', { name, stage: label }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -203,8 +217,8 @@ export class LiveStageCard {
   protected readonly movingDown = signal(false);
   protected readonly downError = computed(() => {
     const r = this.downReason();
-    if (!r.trim()) return 'Say why. It is kept with the change.';
-    if (r.length > REASON_MAX) return `At most ${REASON_MAX} characters.`;
+    if (!r.trim()) return t('Say why. It is kept with the change.');
+    if (r.length > REASON_MAX) return t('At most {n} characters.', { n: REASON_MAX });
     return null;
   });
 
@@ -213,21 +227,23 @@ export class LiveStageCard {
     const target = this.downTo();
     if (!target || this.downError() || this.movingDown() || !this.canTrade()) return;
     const to = stageWords(target);
+    const label = t(to.label);
+    const name = this.portfolioName();
     const ok = await this.confirm.confirm({
-      title: `Move ${this.portfolioName()} down to ${to.label}?`,
+      title: t('Move {name} down to {stage}?', { name, stage: label }),
       message: to.live
-        ? 'It keeps trading real money at the lower stage.'
-        : 'New real-money orders stop. Sales that close positions still go out.',
-      confirmLabel: `Move down to ${to.label}`,
+        ? t('It keeps trading real money at the lower stage.')
+        : t('New real-money orders stop. Sales that close positions still go out.'),
+      confirmLabel: t('Move down to {stage}', { stage: label }),
       ticket: {
-        kind: 'Stage change',
+        kind: t('Stage change'),
         // Real money when the lower stage still trades it (Real money, small).
         live: to.live,
         lines: [
-          { label: 'Portfolio', value: this.portfolioName() },
-          { label: 'Now', value: stageWords(this.current() ?? '').label },
-          { label: 'Next', value: to.label },
-          { label: 'Reason', value: this.downReason().trim(), text: true },
+          { label: t('Portfolio'), value: name },
+          { label: t('Now'), value: t(stageWords(this.current() ?? '').label) },
+          { label: t('Next'), value: label },
+          { label: t('Reason'), value: this.downReason().trim(), text: true },
         ],
       },
     });
@@ -242,7 +258,7 @@ export class LiveStageCard {
       this.report.reload();
       this.downReason.set('');
       this.downTried.set(false);
-      this.toasts.success(`${this.portfolioName()} is now at ${to.label}.`);
+      this.toasts.success(t('{name} is now at {stage}.', { name, stage: label }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

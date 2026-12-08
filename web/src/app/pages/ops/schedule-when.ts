@@ -4,6 +4,8 @@
  * stays in the row's detail.
  */
 
+import { t } from '../../core/i18n/translate';
+
 const UNITS: Readonly<Record<string, string>> = {
   hour: 'h',
   hours: 'h',
@@ -28,8 +30,18 @@ export function shortWhen(text: string): string {
   const session = SESSION.exec(text);
   if (session) {
     const [, n, unit, side, name, edge] = session;
-    const at = `${market(name)} ${edge === 'opens' ? 'open' : 'close'}`;
-    return n ? `${n} ${UNITS[unit]} ${side} ${at}` : `At ${at}`;
+    const m = market(name);
+    const u = t(UNITS[unit]);
+    if (edge === 'opens') {
+      if (!n) return t('At {market} open', { market: m });
+      return side === 'before'
+        ? t('{n} {unit} before {market} open', { n, unit: u, market: m })
+        : t('{n} {unit} after {market} open', { n, unit: u, market: m });
+    }
+    if (!n) return t('At {market} close', { market: m });
+    return side === 'before'
+      ? t('{n} {unit} before {market} close', { n, unit: u, market: m })
+      : t('{n} {unit} after {market} close', { n, unit: u, market: m });
   }
   const daily = DAILY.exec(text);
   if (daily) {
@@ -37,13 +49,18 @@ export function shortWhen(text: string): string {
     // A time in brackets is the server's zone: the time before it is the viewer's.
     const suffix = zone && !zone.startsWith(' (') ? zone : '';
     const when =
-      days === 'Every day' ? 'Daily' : calendar ? `${market(calendar)} trading days` : days;
+      days === 'Every day'
+        ? t('Daily')
+        : calendar
+          ? t('{market} trading days', { market: market(calendar) })
+          : days;
     return `${when} ${time}${suffix}`;
   }
   const every = EVERY.exec(text);
   if (every) {
     const [, n, unit] = every;
-    return n ? `Every ${n} ${UNITS[unit]}` : `Every ${UNITS[unit]}`;
+    const u = t(UNITS[unit]);
+    return n ? t('Every {n} {unit}', { n, unit: u }) : t('Every {unit}', { unit: u });
   }
   return text;
 }

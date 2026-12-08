@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PortfoliosPanel } from './portfolios-panel';
 
@@ -11,11 +12,13 @@ import { PortfoliosPanel } from './portfolios-panel';
 @Component({
   selector: 'app-portfolios-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, PortfoliosPanel],
+  imports: [TranslatePipe, PageHeader, PortfoliosPanel],
   template: `
     <app-page-header
-      title="Portfolios"
-      description="Each portfolio is its own book of cash and holdings. Paper ones trade pretend money."
+      [title]="'Portfolios' | t"
+      [description]="
+        'Each portfolio is its own book of cash and holdings. Paper ones trade pretend money.' | t
+      "
     />
     <app-portfolios-panel />
   `,

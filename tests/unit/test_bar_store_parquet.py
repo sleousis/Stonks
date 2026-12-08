@@ -347,3 +347,34 @@ def test_case_clash_with_a_series_another_store_wrote(tmp_path, con):
     second.upsert(_bars("abc.US", datetime(2024, 1, 1), 1))
     with pytest.raises(ValueError, match="case"):
         first.upsert(_bars("ABC.US", datetime(2024, 1, 1), 1))
+
+
+def test_export_partitions_links_series_in_parallel_with_progress_and_cancel(store, tmp_path):
+    """A backup links millions of files: several series at once, progress
+    after each, and a raise from ``on_progress`` stops the export (P49)."""
+    for i in range(12):
+        store.upsert(_bars(f"T{i:02d}.US", datetime(2022, 12, 30), 400))
+    serial, parallel = tmp_path / "serial", tmp_path / "parallel"
+    store.export_partitions(serial, workers=1)
+    seen: list[tuple[int, int]] = []
+    written = store.export_partitions(
+        parallel, workers=4, on_progress=lambda d, t: seen.append((d, t))
+    )
+    rel = lambda root: sorted(p.relative_to(root).as_posix() for p in root.rglob("*.parquet"))  # noqa: E731
+    assert rel(serial) == rel(parallel)
+    assert written == len(store.files())
+    assert seen[0] == (0, written) and seen[-1] == (written, written)
+
+    class Stop(BaseException):
+        pass
+
+    calls = {"n": 0}
+
+    def stop(done: int, total: int) -> None:
+        calls["n"] += 1
+        if calls["n"] > 2:
+            raise Stop
+
+    with pytest.raises(Stop):
+        store.export_partitions(tmp_path / "cancelled", workers=2, on_progress=stop)
+    assert len(rel(tmp_path / "cancelled")) < written

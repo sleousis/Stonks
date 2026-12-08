@@ -1,5 +1,6 @@
 import type { CompareSeriesView, CompareView } from '../../api/models';
 import { MISSING, formatDate, formatNumber, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 import { CATEGORICAL_LINES, type ChartSeries } from '../../shared/chart/chart-engine';
 
 /** Tickers you can add next to the chart's own (six lines in all). */
@@ -7,9 +8,9 @@ export const MAX_COMPARED = CATEGORICAL_LINES.length - 1;
 
 /** Windows the rolling Sharpe can use, in daily bars. */
 export const SHARPE_WINDOWS = [
-  { bars: 63, label: '3M' },
-  { bars: 126, label: '6M' },
-  { bars: 252, label: '1Y' },
+  { bars: 63, label: msg('3M') },
+  { bars: 126, label: msg('6M') },
+  { bars: 252, label: msg('1Y') },
 ] as const;
 export type SharpeWindow = (typeof SHARPE_WINDOWS)[number]['bars'];
 
@@ -53,7 +54,7 @@ export function performanceSeries(series: CompareSeriesView, window: number): Ch
   return [
     {
       id: 'sharpe',
-      label: `Rolling Sharpe (${window} days)`,
+      label: t('Rolling Sharpe ({window} days)', { window }),
       kind: 'line',
       color: 'primary',
       format: 'number',
@@ -61,7 +62,7 @@ export function performanceSeries(series: CompareSeriesView, window: number): Ch
     },
     {
       id: 'drawdown',
-      label: 'Drawdown',
+      label: t('Drawdown'),
       kind: 'area',
       color: 'loss',
       pane: 1,
@@ -77,23 +78,33 @@ const signed = (v: number | null | undefined) =>
 
 /** One or two sentences with the takeaway, for screen readers. */
 export function compareSummary(view: CompareView): string {
-  if (!view.series.length || !view.start) return 'No prices to compare in this range.';
+  if (!view.series.length || !view.start) return t('No prices to compare in this range.');
   const parts = view.series.map(
-    (s) => `${s.ticker} ${s.total_return == null ? 'not available' : signed(s.total_return)}`,
+    (s) => `${s.ticker} ${s.total_return == null ? t('not available') : signed(s.total_return)}`,
   );
-  const missing = view.missing.length ? ` No prices for ${view.missing.join(', ')}.` : '';
-  return `Rebased to 100 on ${formatDate(view.start)}: ${parts.join(', ')}.${missing}`;
+  const missing = view.missing.length
+    ? ` ${t('No prices for {tickers}.', { tickers: view.missing.join(', ') })}`
+    : '';
+  return (
+    t('Rebased to 100 on {date}: {changes}.', {
+      date: formatDate(view.start),
+      changes: parts.join(', '),
+    }) + missing
+  );
 }
 
 export function performanceSummary(series: CompareSeriesView, window: number): string {
   const sharpe =
     series.sharpe === null || series.sharpe === undefined
-      ? `not enough days yet for a ${window}-day Sharpe`
-      : `rolling Sharpe ${formatNumber(series.sharpe, { digits: 2 })} over ${window} days`;
+      ? t('not enough days yet for a {window}-day Sharpe', { window })
+      : t('rolling Sharpe {sharpe} over {window} days', {
+          sharpe: formatNumber(series.sharpe, { digits: 2 }),
+          window,
+        });
   const worst =
     series.max_drawdown === null || series.max_drawdown === undefined
       ? ''
-      : `, worst drawdown ${formatPercent(series.max_drawdown, { digits: 1 })}`;
+      : `, ${t('worst drawdown {value}', { value: formatPercent(series.max_drawdown, { digits: 1 }) })}`;
   return `${series.ticker}: ${sharpe}${worst}.`;
 }
 

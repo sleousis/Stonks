@@ -12,6 +12,8 @@ import { PriceAlertsService } from '../../api/price-alerts.service';
 import { WatchlistsService } from '../../api/watchlists.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { formatAgoFull, formatDate, formatNumber } from '../../core/format/format';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -51,11 +53,15 @@ import {
     LoadingState,
     EmptyState,
     ErrorState,
+    TranslatePipe,
   ],
   template: `
     <app-page-header
-      title="Price alerts"
-      description="Get told when a price crosses a level or moves fast. Alerts check each closing price in the evening."
+      [title]="'Price alerts' | t"
+      [description]="
+        'Get told when a price crosses a level or moves fast. Alerts check each closing price in the evening.'
+          | t
+      "
     />
     <app-notifications-tabs />
 
@@ -70,24 +76,31 @@ import {
       <section class="page-section" aria-labelledby="alerts-title">
         <header class="section-head">
           <h2 id="alerts-title">
-            Your alerts
+            {{ 'Your alerts' | t }}
             @if (alerts.hasValue()) {
               <span class="count num">{{ alerts.value().length }}</span>
             }
           </h2>
         </header>
         @if (alerts.error(); as err) {
-          <app-error-state title="Could not load alerts" [error]="err" (retry)="alerts.reload()" />
+          <app-error-state
+            [title]="'Could not load alerts' | t"
+            [error]="err"
+            (retry)="alerts.reload()"
+          />
         } @else if (!alerts.hasValue()) {
-          <app-loading-state label="Loading alerts" [rows]="3" />
+          <app-loading-state [label]="'Loading alerts' | t" [rows]="3" />
         } @else if (alerts.value().length === 0) {
           <app-empty-state
-            title="No price alerts yet"
-            message="Make one with the form. It fires into your feed and on the channels you turned on in Settings."
+            [title]="'No price alerts yet' | t"
+            [message]="
+              'Make one with the form. It fires into your feed and on the channels you turned on in Settings.'
+                | t
+            "
           />
         } @else {
           <app-data-table
-            caption="Your price alerts"
+            [caption]="'Your price alerts' | t"
             [rows]="alerts.value()"
             [columns]="columns()"
             [rowKey]="key"
@@ -113,7 +126,7 @@ import {
                   f.text
                 }}</time><span class="visually-hidden">{{ f.label }}</span>
               } @else {
-                <span class="muted words">Never</span>
+                <span class="muted words">{{ 'Never' | t }}</span>
               }
             </ng-template>
             <ng-template appCell="enabled" [appCellOf]="alerts.value()" let-a>
@@ -125,8 +138,8 @@ import {
                   [disabled]="busy() === a.id || !canManage()"
                   (change)="toggle(a, $any($event.target).checked)"
                 />
-                <span aria-hidden="true">{{ a.enabled ? 'On' : 'Off' }}</span>
-                <span class="visually-hidden">{{ title(a) }} on</span>
+                <span aria-hidden="true">{{ a.enabled ? ('On' | t) : ('Off' | t) }}</span>
+                <span class="visually-hidden">{{ '{name} on' | t: { name: title(a) } }}</span>
               </label>
             </ng-template>
             <ng-template appRowDetail [appRowDetailOf]="alerts.value()" let-a>
@@ -137,19 +150,19 @@ import {
                     type="button"
                     class="btn"
                     [disabled]="!canManage()"
-                    [attr.aria-label]="'Change ' + title(a)"
+                    [attr.aria-label]="'Change {name}' | t: { name: title(a) }"
                     (click)="editing.set(a)"
                   >
-                    Change
+                    {{ 'Change' | t }}
                   </button>
                   <button
                     type="button"
                     class="btn btn-danger"
                     [disabled]="busy() === a.id || !canManage()"
-                    [attr.aria-label]="'Delete ' + title(a)"
+                    [attr.aria-label]="'Delete {name}' | t: { name: title(a) }"
                     (click)="remove(a)"
                   >
-                    Delete
+                    {{ 'Delete' | t }}
                   </button>
                 </div>
               </div>
@@ -257,7 +270,7 @@ export class PriceAlertsPage {
   protected readonly columns = computed<TableColumn<PriceAlertView>[]>(() => [
     {
       key: 'alert',
-      label: 'Alert',
+      label: msg('Alert'),
       value: (a) => this.title(a),
       mobile: 'title',
       priority: 1,
@@ -267,7 +280,7 @@ export class PriceAlertsPage {
     },
     {
       key: 'level',
-      label: 'Level',
+      label: msg('Level'),
       value: (a) => (a.condition === 'moves_pct' ? a.pct : a.level),
       display: (a) => levelText(a),
       format: 'number',
@@ -276,32 +289,32 @@ export class PriceAlertsPage {
     },
     {
       key: 'last_price',
-      label: 'Last price',
+      label: msg('Last price'),
       value: (a) => lastPrice(a),
       format: 'number',
       digits: 2,
       mobile: 'figure',
       help: false,
-      missing: 'No price yet',
+      missing: t('No price yet'),
     },
     {
       key: 'distance',
-      label: 'Distance',
-      sub: 'to the level',
+      label: msg('Distance'),
+      sub: t('to the level'),
       value: (a) => distanceToLevel(a),
       format: 'signedPercent',
       help: false,
     },
     {
       key: 'last_fired',
-      label: 'Last fired',
+      label: msg('Last fired'),
       value: (a) => a.last_fired_at ?? null,
       format: 'ago',
       help: false,
     },
     {
       key: 'enabled',
-      label: 'On',
+      label: msg('On'),
       value: (a) => a.enabled,
       format: 'onOff',
       hoist: 'never',
@@ -321,20 +334,23 @@ export class PriceAlertsPage {
     ][];
     return [
       {
-        title: 'More',
+        title: t('More'),
         items: [
-          { label: 'Watches', text: this.target(a) },
-          { label: 'Fires when', text: this.condition(a) },
-          { label: 'Made', text: formatDate(a.created_at), figure: true },
-          { label: 'Times fired', text: formatNumber(a.times_fired ?? 0), figure: true },
+          { label: t('Watches'), text: this.target(a) },
+          { label: t('Fires when'), text: this.condition(a) },
+          { label: t('Made'), text: formatDate(a.created_at), figure: true },
+          { label: t('Times fired'), text: formatNumber(a.times_fired ?? 0), figure: true },
           {
-            label: 'Last fired',
-            text: a.last_fired_at ? formatAgoFull(a.last_fired_at).full : 'Never',
+            label: t('Last fired'),
+            text: a.last_fired_at ? formatAgoFull(a.last_fired_at).full : t('Never'),
             figure: !!a.last_fired_at,
           },
           ...seen.map(([ticker, s]) => ({
-            label: `Last price of ${ticker}`,
-            text: `${formatNumber(s.price ?? null, { digits: 2, fixed: true })} on ${formatDate(s.observed_at ?? null)}`,
+            label: t('Last price of {ticker}', { ticker }),
+            text: t('{price} on {date}', {
+              price: formatNumber(s.price ?? null, { digits: 2, fixed: true }),
+              date: formatDate(s.observed_at ?? null),
+            }),
             figure: true,
           })),
         ],
@@ -368,7 +384,11 @@ export class PriceAlertsPage {
     this.busy.set(a.id);
     try {
       await this.api.update(a.id, { enabled: on });
-      this.toasts.success(on ? `Turned on ${this.title(a)}.` : `Turned off ${this.title(a)}.`);
+      this.toasts.success(
+        on
+          ? t('Turned on {name}.', { name: this.title(a) })
+          : t('Turned off {name}.', { name: this.title(a) }),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -380,16 +400,16 @@ export class PriceAlertsPage {
   protected async remove(a: PriceAlertView): Promise<void> {
     const name = this.title(a);
     const ok = await this.confirm.confirm({
-      title: `Delete the alert ${name}?`,
-      message: 'It stops firing. Its past firings stay in the list below.',
-      confirmLabel: 'Delete alert',
+      title: t('Delete the alert {name}?', { name }),
+      message: t('It stops firing. Its past firings stay in the list below.'),
+      confirmLabel: t('Delete alert'),
       tone: 'danger',
     });
     if (!ok) return;
     this.busy.set(a.id);
     try {
       await this.api.delete(a.id);
-      this.toasts.success(`Deleted the alert ${name}.`);
+      this.toasts.success(t('Deleted the alert {name}.', { name }));
       if (this.editing()?.id === a.id) this.editing.set(null);
       this.alerts.reload();
       this.version.update((v) => v + 1);

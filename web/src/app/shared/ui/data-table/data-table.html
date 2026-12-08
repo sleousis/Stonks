@@ -4,7 +4,7 @@
     <ng-container *ngTemplateOutlet="tpl; context: { $implicit: row }" />
   } @else if (missing(row, col)) {
     @if (missingWord(row, col); as word) {
-      <span class="muted word">{{ word }}</span>
+      <span class="muted word">{{ word | t }}</span>
     } @else {
       <app-value text="" />
     }
@@ -22,9 +22,10 @@
           @if ((c.tags?.length ?? 0) > 3) {
             <span class="tag more" [attr.title]="c.tags!.slice(3).join(', ')">
               <span aria-hidden="true">+{{ c.tags!.length - 3 }}</span>
-              <span class="visually-hidden"
-                >{{ c.tags!.length - 3 }} more: {{ c.tags!.slice(3).join(', ') }}</span
-              >
+              <span class="visually-hidden">{{
+                '{count} more: {list}'
+                  | t: { count: c.tags!.length - 3, list: c.tags!.slice(3).join(', ') }
+              }}</span>
             </span>
           }
         </span>
@@ -48,7 +49,11 @@
 </ng-template>
 
 @if (busy()) {
-  <div class="busy-bar" role="progressbar" [attr.aria-label]="'Loading ' + caption()"></div>
+  <div
+    class="busy-bar"
+    role="progressbar"
+    [attr.aria-label]="'Loading {name}' | t: { name: caption() | t }"
+  ></div>
 }
 
 @if (error(); as err) {
@@ -59,9 +64,9 @@
   @if (!error()) {
     <app-empty-state compact [title]="emptyTitle()" [message]="emptyText()">
       @if (empty()?.link; as link) {
-        <a class="btn" [routerLink]="link">{{ empty()?.action ?? 'Open' }}</a>
+        <a class="btn" [routerLink]="link">{{ empty()?.action ?? 'Open' | t }}</a>
       } @else if (empty()?.action; as action) {
-        <button type="button" class="btn" (click)="emptyAction.emit()">{{ action }}</button>
+        <button type="button" class="btn" (click)="emptyAction.emit()">{{ action | t }}</button>
       }
     </app-empty-state>
   }
@@ -80,12 +85,16 @@
   }
 
   @if (zeroed()) {
-    <p class="zero-note">{{ zeroNote() }}</p>
+    <p class="zero-note">{{ zeroNote() | t }}</p>
   }
 
   @if (hoisted().length && rows().length) {
-    <div class="same" role="note" [attr.aria-label]="'Same for every row in ' + caption()">
-      <span class="same-label">Same for every row:</span>
+    <div
+      class="same"
+      role="note"
+      [attr.aria-label]="'Same for every row in {name}' | t: { name: caption() | t }"
+    >
+      <span class="same-label">{{ 'Same for every row:' | t }}</span>
       <dl>
         @for (col of hoisted(); track col.key) {
           <div>
@@ -110,13 +119,13 @@
     role="region"
     tabindex="0"
     [class.stale]="busy()"
-    [attr.aria-label]="caption() + ', scrollable table'"
+    [attr.aria-label]="'{name}, scrollable table' | t: { name: caption() | t }"
     [attr.aria-busy]="busy() || loading()"
   >
     <table>
       <caption class="visually-hidden">
         {{
-          caption()
+          caption() | t
         }}
       </caption>
       <thead>
@@ -134,18 +143,18 @@
                 @if (sortable(p.col)) {
                   <button type="button" class="sort" (click)="toggleSort(p.col)">
                     <span class="th-label">
-                      <span>{{ p.col.label }}</span>
+                      <span>{{ p.col.label | t }}</span>
                       @if (sub(p.col); as s) {
-                        <span class="th-sub">{{ s }}</span>
+                        <span class="th-sub">{{ s | t }}</span>
                       }
                     </span>
                     <span class="arrow" aria-hidden="true" [attr.data-dir]="ariaSort(p.col)"></span>
                   </button>
                 } @else {
                   <span class="th-label">
-                    <span>{{ p.col.label }}</span>
+                    <span>{{ p.col.label | t }}</span>
                     @if (sub(p.col); as s) {
-                      <span class="th-sub">{{ s }}</span>
+                      <span class="th-sub">{{ s | t }}</span>
                     }
                   </span>
                 }
@@ -155,7 +164,7 @@
           }
           @if (hasToggle()) {
             <th scope="col" class="toggle-col" [class.phone-only]="!fullDetail()">
-              <span class="visually-hidden">Details</span>
+              <span class="visually-hidden">{{ 'Details' | t }}</span>
             </th>
           }
         </tr>
@@ -175,7 +184,9 @@
             </tr>
           }
           <tr class="visually-hidden">
-            <td role="status" [attr.colspan]="colSpan()">Loading {{ caption() }}</td>
+            <td role="status" [attr.colspan]="colSpan()">
+              {{ 'Loading {name}' | t: { name: caption() | t } }}
+            </td>
           </tr>
         } @else {
           @for (row of visibleRows(); track trackRow($index, row); let i = $index) {
@@ -209,10 +220,10 @@
                     [id]="toggleId(i)"
                     [attr.aria-expanded]="open"
                     [attr.aria-controls]="open ? detailId(i) : null"
-                    [attr.aria-label]="'Details for ' + rowName(i)"
+                    [attr.aria-label]="'Details for {name}' | t: { name: rowName(i) }"
                     (click)="toggleDetail(row, i)"
                   >
-                    <span class="toggle-text" aria-hidden="true">Details</span>
+                    <span class="toggle-text" aria-hidden="true">{{ 'Details' | t }}</span>
                     <span class="chevron" aria-hidden="true"></span>
                   </button>
                 </td>
@@ -226,9 +237,9 @@
                   } @else {
                     <div class="detail-groups">
                       @for (group of detailGroups(); track group.title) {
-                        <section class="group" [attr.aria-label]="group.title">
+                        <section class="group" [attr.aria-label]="group.title | t">
                           @if (detailGroups().length > 1 || group.title !== 'More') {
-                            <p class="group-heading">{{ group.title }}</p>
+                            <p class="group-heading">{{ group.title | t }}</p>
                           }
                           <dl>
                             @for (e of group.entries; track e.col.key) {
@@ -266,15 +277,17 @@
               <td [attr.colspan]="colSpan()">
                 @if (filtering()) {
                   <span class="no-match">
-                    Nothing matches{{
-                      query().trim() ? ' "' + query().trim() + '"' : ' these filters'
-                    }}.
+                    {{
+                      query().trim()
+                        ? ('Nothing matches "{query}".' | t: { query: query().trim() })
+                        : ('Nothing matches these filters.' | t)
+                    }}
                   </span>
                   <button type="button" class="btn btn-tertiary" (click)="clearFilters()">
-                    Clear filters
+                    {{ 'Clear filters' | t }}
                   </button>
                 } @else {
-                  {{ emptyText() ?? emptyTitle() }}
+                  {{ emptyText() ?? emptyTitle() | t }}
                 }
               </td>
             </tr>
@@ -285,7 +298,7 @@
   </div>
 
   @if (pageSize() > 0 && pageCount() > 1) {
-    <nav class="pager" [attr.aria-label]="caption() + ' pages'">
+    <nav class="pager" [attr.aria-label]="'{name} pages' | t: { name: caption() | t }">
       <span class="range num">{{ rangeLabel() }}</span>
       <button
         type="button"
@@ -293,7 +306,7 @@
         [disabled]="page() === 0"
         (click)="goTo(page() - 1)"
       >
-        Previous
+        {{ 'Previous' | t }}
       </button>
       <button
         type="button"
@@ -301,7 +314,7 @@
         [disabled]="page() >= pageCount() - 1"
         (click)="goTo(page() + 1)"
       >
-        Next
+        {{ 'Next' | t }}
       </button>
     </nav>
   }

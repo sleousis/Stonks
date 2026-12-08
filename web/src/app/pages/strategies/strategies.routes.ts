@@ -1,11 +1,12 @@
 import type { Routes } from '@angular/router';
 
 import { adminGuard } from '../../core/auth/auth.guards';
+import { msg } from '../../core/i18n/translate';
 
 export default [
   {
     path: '',
-    title: 'Strategies',
+    title: msg('Strategies'),
     loadComponent: () => import('./strategies.page').then((m) => m.StrategiesPage),
   },
   {
@@ -14,17 +15,17 @@ export default [
     path: 'models',
     pathMatch: 'full',
     canActivate: [adminGuard],
-    title: 'Model versions',
+    title: msg('Model versions'),
     loadComponent: () => import('./models.page').then((m) => m.ModelsPage),
   },
   {
     path: ':id/tearsheet',
-    title: 'Tear sheet',
+    title: msg('Tear sheet'),
     loadComponent: () => import('./tearsheet.page').then((m) => m.TearsheetPage),
   },
   {
     path: ':id',
-    title: 'Strategy',
+    title: msg('Strategy'),
     loadComponent: () => import('./strategy-detail.page').then((m) => m.StrategyDetailPage),
   },
 ] satisfies Routes;

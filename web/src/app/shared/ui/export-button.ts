@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angu
 
 import { type CsvFile, type ExportKind, ExportsService } from '../../api/exports.service';
 import { ApiError } from '../../core/http/api-error';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 
 /** Save a blob as a file through a temporary link (no new tab, no artifact viewer). */
@@ -27,6 +29,7 @@ export function saveFile(doc: Document, file: CsvFile): void {
  */
 @Component({
   selector: 'app-export-button',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button
@@ -40,7 +43,7 @@ export function saveFile(doc: Document, file: CsvFile): void {
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10" />
       </svg>
-      {{ busy() ? 'Preparing file' : label() }}
+      {{ busy() ? ('Preparing file' | t) : (label() | t) }}
     </button>
   `,
   styles: `
@@ -63,7 +66,7 @@ export function saveFile(doc: Document, file: CsvFile): void {
 })
 export class ExportButton {
   readonly kind = input.required<ExportKind>();
-  readonly label = input('Download CSV');
+  readonly label = input(msg('Download CSV'));
   readonly runId = input<string | null>(null);
   readonly ghost = input(false);
 
@@ -78,8 +81,8 @@ export class ExportButton {
       const file = await this.exports.download(this.kind(), { runId: this.runId() ?? undefined });
       saveFile(this.doc, file);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'The file could not be made.';
-      this.toasts.error(message, 'Download failed');
+      const message = err instanceof ApiError ? err.message : t('The file could not be made.');
+      this.toasts.error(message, t('Download failed'));
     } finally {
       this.busy.set(false);
     }

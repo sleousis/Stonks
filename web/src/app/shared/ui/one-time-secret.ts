@@ -10,6 +10,8 @@ import {
   signal,
 } from '@angular/core';
 
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { copyText, downloadText } from './copy-button';
 
 /**
@@ -18,14 +20,15 @@ import { copyText, downloadText } from './copy-button';
  */
 @Component({
   selector: 'app-one-time-secret',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="box">
-      <p class="warn">{{ warning() }}</p>
+      <p class="warn">{{ warning() | t }}</p>
       @if (values().length === 1) {
         <code class="single">{{ values()[0] }}</code>
       } @else {
-        <ol class="codes" [attr.aria-label]="label()">
+        <ol class="codes" [attr.aria-label]="label() | t">
           @for (v of values(); track v) {
             <li>
               <code>{{ v }}</code>
@@ -35,16 +38,20 @@ import { copyText, downloadText } from './copy-button';
       }
       <div class="actions">
         <button type="button" class="btn copy" (click)="copy()">
-          {{ copied() ? 'Copied' : 'Copy' }}
+          {{ copied() ? ('Copied' | t) : ('Copy' | t) }}
         </button>
         @if (filename(); as name) {
-          <button type="button" class="btn" (click)="download(name)">Download .txt</button>
+          <button type="button" class="btn" (click)="download(name)">
+            {{ 'Download .txt' | t }}
+          </button>
         }
-        <span class="visually-hidden" role="status">{{ copied() ? label() + ' copied' : '' }}</span>
+        <span class="visually-hidden" role="status">{{
+          copied() ? ('{what} copied' | t: { what: label() | t }) : ''
+        }}</span>
       </div>
       @if (blocked()) {
         <p class="blocked" role="alert">
-          Copy is blocked here. Select and copy, or write them down.
+          {{ 'Copy is blocked here. Select and copy, or write them down.' | t }}
         </p>
       }
     </div>
@@ -100,8 +107,8 @@ import { copyText, downloadText } from './copy-button';
 })
 export class OneTimeSecret {
   readonly values = input.required<readonly string[]>();
-  readonly label = input('Secret');
-  readonly warning = input('Shown once. Save it now.');
+  readonly label = input(msg('Secret'));
+  readonly warning = input(msg('Shown once. Save it now.'));
   /** Offer "Download .txt" under this file name (recovery codes). */
   readonly filename = input<string | null>(null);
   /**

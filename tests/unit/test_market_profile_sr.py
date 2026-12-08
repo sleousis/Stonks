@@ -5,8 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from stonks.core.interval import Interval
 from stonks.features.indicators import atr
 from stonks.features.market_profile import market_profile_levels
+from stonks.store.pit import PitSession
+from stonks.strategies._common import decision_interval
 from stonks.strategies.examples import market_profile_sr as mod
 from stonks.strategies.examples.market_profile_sr import MarketProfileSRStrategy
 from tests.nt888_bars import as_of, bars, seed_lake
@@ -92,3 +95,76 @@ def test_needs_two_lookbacks_of_history(lake):
     s = MarketProfileSRStrategy({"ticker": T, "lookback": L})
     assert s.extract_features(T, as_of(frame, 2 * L - 2), lk).values == {}
     assert s.extract_features(T, as_of(frame, 2 * L - 1), lk).values != {}
+
+
+# ---- reuse across point-in-time decisions (backtests) -----------------------
+
+
+def _split_frame():
+    """The fixture's bars with a 2:1 split at bar 264, just after the climb
+    crosses the ~100 level: raw prices halve there and ``adj_close`` is the
+    continuous series, so a read's back-adjustment changes when its cutoff
+    crosses the split (and the replayed crossing depends on it)."""
+    frame = _frame()
+    continuous = frame["close"].to_numpy()
+    factor = np.where(np.arange(len(frame)) < 264, 1.0, 0.5)
+    for col in ("open", "high", "low", "close"):
+        frame[col] = frame[col].to_numpy() * factor
+    frame["adj_close"] = continuous * 0.5
+    return frame
+
+
+@pytest.fixture
+def split_lake(tmp_path):
+    frame = _split_frame()
+    lk = seed_lake(tmp_path / "split.duckdb", {T: frame})
+    yield lk, frame
+    lk.close()
+
+
+def _features_through_views(strategy, lk, frame, rows):
+    """Features at each row the way the backtester asks: one session per
+    run, one point-in-time view per decision."""
+    session = PitSession(lk)
+    out = {}
+    with decision_interval(Interval.HOUR_1):
+        for i in rows:
+            view = session.at(as_of(frame, i), decision_interval=Interval.HOUR_1)
+            out[i] = strategy.extract_features(T, as_of(frame, i), view).values
+    return out
+
+
+def test_levels_are_reused_across_point_in_time_decisions(lake, monkeypatch):
+    """Each decision reads through a new clamped view; the level cache must
+    still hold across them, so a run computes about one KDE per new bar."""
+    lk, frame = lake
+    calls = []
+    real = mod.market_profile_levels
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(mod, "market_profile_levels", counting)
+    s = MarketProfileSRStrategy({"ticker": T, "lookback": L})
+    rows = range(2 * L - 1, len(frame))
+    _features_through_views(s, lk, frame, rows)
+    # the first decision fills its replay window (lookback + 1 bars), then
+    # every later decision adds only its own new bar
+    assert len(calls) <= (L + 1) + (len(rows) - 1)
+
+
+@pytest.mark.parametrize("fixture", ["lake", "split_lake"])
+def test_reused_levels_match_a_fresh_strategy_per_decision(fixture, request):
+    """Reuse never changes a result: features equal those of a strategy
+    with an empty cache at every decision, across a split, in any order."""
+    lk, frame = request.getfixturevalue(fixture)
+    rows = [*range(2 * L - 1, len(frame), 3), *range(258, 272), 245, 230, 266]
+    shared = _features_through_views(
+        MarketProfileSRStrategy({"ticker": T, "lookback": L}), lk, frame, rows
+    )
+    for i in rows:
+        fresh = _features_through_views(
+            MarketProfileSRStrategy({"ticker": T, "lookback": L}), lk, frame, [i]
+        )[i]
+        np.testing.assert_equal(shared[i], fresh, err_msg=f"row {i}")

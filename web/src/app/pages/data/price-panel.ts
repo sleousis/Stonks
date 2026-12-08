@@ -17,6 +17,8 @@ import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { intervalLabel } from './data-labels';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const INTRADAY = /^\d+(m|h)$/;
 
@@ -36,31 +38,33 @@ export function pointTime(bar: BarView, interval: string): string {
 @Component({
   selector: 'app-price-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TimeSeriesChart, LoadingState, EmptyState, ErrorState, TickerInput],
+  imports: [TranslatePipe, TimeSeriesChart, LoadingState, EmptyState, ErrorState, TickerInput],
   styleUrls: ['./data-shared.scss', './price-panel.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="price-title">
       <div class="section-head">
         <h2 id="price-title">
-          Prices
+          {{ 'Prices' | t }}
           @if (ticker(); as t) {
             <span class="count">{{ t }}, {{ intervalName(interval()) }}</span>
           }
         </h2>
         @if (bars.hasValue() && bars.value().truncated) {
-          <span class="muted count">Showing the latest {{ bars.value().bars.length }} prices</span>
+          <span class="muted count">{{
+            'Showing the latest {n} prices' | t: { n: bars.value().bars.length }
+          }}</span>
         }
       </div>
       <form class="filters" (submit)="$event.preventDefault()">
         <app-ticker-input
-          label="Ticker"
+          [label]="'Ticker' | t"
           idPrefix="price-ticker"
           [single]="true"
           [tickers]="ticker() ? [ticker()!] : []"
           (tickersChange)="ticker.set($event[0] ?? null)"
         />
         <div class="field">
-          <label for="price-interval">Interval</label>
+          <label for="price-interval">{{ 'Interval' | t }}</label>
           <select
             id="price-interval"
             class="input"
@@ -75,7 +79,7 @@ export function pointTime(bar: BarView, interval: string): string {
           </select>
         </div>
         <div class="field">
-          <label for="price-start">From</label>
+          <label for="price-start">{{ 'From' | t }}</label>
           <input
             id="price-start"
             class="input num"
@@ -86,7 +90,7 @@ export function pointTime(bar: BarView, interval: string): string {
           />
         </div>
         <div class="field">
-          <label for="price-end">To</label>
+          <label for="price-end">{{ 'To' | t }}</label>
           <input
             id="price-end"
             class="input num"
@@ -100,46 +104,53 @@ export function pointTime(bar: BarView, interval: string): string {
 
       @if (!ticker()) {
         <app-empty-state
-          title="Choose a ticker"
-          message="Pick one from Instruments or Coverage, or search for it above."
+          [title]="'Choose a ticker' | t"
+          [message]="'Pick one from Instruments or Coverage, or search for it above.' | t"
         />
       } @else if (bars.error(); as err) {
-        <app-error-state title="Could not load prices" [error]="err" (retry)="bars.reload()" />
+        <app-error-state
+          [title]="'Could not load prices' | t"
+          [error]="err"
+          (retry)="bars.reload()"
+        />
       } @else if (!bars.hasValue()) {
-        <app-loading-state label="Loading prices" [rows]="6" />
+        <app-loading-state [label]="'Loading prices' | t" [rows]="6" />
       } @else if (bars.value().bars.length === 0) {
         <app-empty-state
-          [title]="'No ' + interval() + ' prices for ' + ticker() + ' in this range'"
-          message="Widen the dates, choose another interval, or update this ticker's data below."
+          [title]="
+            'No {interval} prices for {ticker} in this range'
+              | t: { interval: interval(), ticker: ticker() ?? '' }
+          "
+          [message]="noPricesHint | t"
         />
       } @else {
         @if (stats(); as s) {
           <dl class="stats">
             <div>
-              <dt>Last close</dt>
+              <dt>{{ 'Last close' | t }}</dt>
               <dd class="num">{{ s.last }}</dd>
             </div>
             <div>
-              <dt>Change</dt>
+              <dt>{{ 'Change' | t }}</dt>
               <dd class="num" [class]="s.changeTone">{{ s.change }}</dd>
             </div>
             <div>
-              <dt>High</dt>
+              <dt>{{ 'High' | t }}</dt>
               <dd class="num">{{ s.high }}</dd>
             </div>
             <div>
-              <dt>Low</dt>
+              <dt>{{ 'Low' | t }}</dt>
               <dd class="num">{{ s.low }}</dd>
             </div>
             <div>
-              <dt>Bars</dt>
+              <dt>{{ 'Bars' | t }}</dt>
               <dd class="num">{{ s.count }}</dd>
             </div>
           </dl>
         }
         <div class="chart">
           <app-time-series-chart
-            [ariaLabel]="ticker() + ' close price, with volume below'"
+            [ariaLabel]="'{ticker} close price, with volume below' | t: { ticker: ticker() ?? '' }"
             [summary]="summary()"
             [series]="series()"
             [height]="340"
@@ -156,6 +167,9 @@ export class PricePanel {
   readonly interval = model('1d');
   readonly intervals = input<readonly string[]>(['1d']);
   protected readonly intervalName = intervalLabel;
+  protected readonly noPricesHint = msg(
+    "Widen the dates, choose another interval, or update this ticker's data below.",
+  );
   /** Bump to refetch (after a data update). */
   readonly refresh = input(0);
 
@@ -191,7 +205,7 @@ export class PricePanel {
     const series: ChartSeries[] = [
       {
         id: 'close',
-        label: 'Close',
+        label: t('Close'),
         kind: 'line',
         color: 'primary',
         format: 'money',
@@ -201,7 +215,7 @@ export class PricePanel {
     if (rows.some((r) => r.volume != null && r.volume > 0)) {
       series.push({
         id: 'volume',
-        label: 'Volume',
+        label: t('Volume'),
         kind: 'area',
         color: 'muted',
         pane: 1,
@@ -236,8 +250,20 @@ export class PricePanel {
     const s = this.stats();
     if (!first || !last || !s) return null;
     return (
-      `${this.ticker()} ${this.interval()} closes from ${first.time.slice(0, 10)} to ${last.time.slice(0, 10)}: ` +
-      `${formatMoney(first.close)} to ${s.last} (${s.change}), high ${s.high}, low ${s.low}, ${s.count} prices.`
+      t('{ticker} {interval} closes from {from} to {to}: ', {
+        ticker: this.ticker() ?? '',
+        interval: this.interval(),
+        from: first.time.slice(0, 10),
+        to: last.time.slice(0, 10),
+      }) +
+      t('{first} to {last} ({change}), high {high}, low {low}, {count} prices.', {
+        first: formatMoney(first.close),
+        last: s.last,
+        change: s.change,
+        high: s.high,
+        low: s.low,
+        count: s.count,
+      })
     );
   });
 }

@@ -1,3 +1,4 @@
+import { msg, t } from '../core/i18n/translate';
 import type { PillTone } from './ui/status-pill';
 
 /**
@@ -18,9 +19,9 @@ export interface CheckTally {
 
 /** The pill word and tone for each state. Failed can be toned warn by its urgency. */
 export const CHECK_STATE_PILL: Readonly<Record<CheckState, { label: string; tone: PillTone }>> = {
-  passed: { label: 'Passed', tone: 'positive' },
-  failed: { label: 'Failed', tone: 'negative' },
-  not_run: { label: 'Not run yet', tone: 'neutral' },
+  passed: { label: msg('Passed'), tone: 'positive' },
+  failed: { label: msg('Failed'), tone: 'negative' },
+  not_run: { label: msg('Not run yet'), tone: 'neutral' },
 };
 
 export function tallyChecks(states: Iterable<CheckState>): CheckTally {
@@ -44,20 +45,33 @@ export function allGood(t: CheckTally): boolean {
  * failed", "10 passed, 2 not run yet", "No checks ran". No full stop, so a
  * heading and a standfirst can both use it.
  */
-export function checkSentence(t: CheckTally): string {
-  if (t.total === 0) return 'No checks ran';
-  const noun = t.total === 1 ? 'check' : 'checks';
-  if (t.failed) {
-    const extra = t.notRun ? `, ${t.notRun} not run yet` : '';
-    return `${t.failed} of ${t.total} ${noun} failed${extra}`;
+export function checkSentence(tally: CheckTally): string {
+  if (tally.total === 0) return t('No checks ran');
+  if (tally.failed) {
+    const values = { failed: tally.failed, total: tally.total, notRun: tally.notRun };
+    if (tally.notRun) {
+      return tally.total === 1
+        ? t('{failed} of {total} check failed, {notRun} not run yet', values)
+        : t('{failed} of {total} checks failed, {notRun} not run yet', values);
+    }
+    return tally.total === 1
+      ? t('{failed} of {total} check failed', values)
+      : t('{failed} of {total} checks failed', values);
   }
-  if (t.notRun) return `${t.passed} passed, ${t.notRun} not run yet`;
-  return t.total === 1 ? 'The check passed' : `All ${t.total} checks passed`;
+  if (tally.notRun) {
+    return t('{passed} passed, {notRun} not run yet', {
+      passed: tally.passed,
+      notRun: tally.notRun,
+    });
+  }
+  return tally.total === 1
+    ? t('The check passed')
+    : t('All {total} checks passed', { total: tally.total });
 }
 
 /** The short verdict beside the sentence, with its pill status and tone. */
-export function checkVerdict(t: CheckTally): { label: string; status: string; tone: PillTone } {
-  if (t.failed) return { label: 'Needs a look', status: 'unhealthy', tone: 'negative' };
-  if (allGood(t)) return { label: 'All good', status: 'pass', tone: 'positive' };
-  return { label: 'Not all checked', status: 'not_yet', tone: 'neutral' };
+export function checkVerdict(tally: CheckTally): { label: string; status: string; tone: PillTone } {
+  if (tally.failed) return { label: t('Needs a look'), status: 'unhealthy', tone: 'negative' };
+  if (allGood(tally)) return { label: t('All good'), status: 'pass', tone: 'positive' };
+  return { label: t('Not all checked'), status: 'not_yet', tone: 'neutral' };
 }
