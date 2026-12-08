@@ -1,0 +1,191 @@
+"""Request limits: the one safety ceiling and the body caps.
+
+- :class:`RateCeiling` counts every request a credential (one session or
+  one token) makes in a sliding minute. Over ``[api]
+  rate_ceiling_per_minute`` (600) it answers 429 ``rate_limited`` with
+  ``Retry-After``. It only stops a runaway script: there are no per-person
+  quotas (REQ-ACCT-SEC-7, REQ-QUAL-SEC-10, REQ-API-WRITE-9).
+- :class:`BodyLimitMiddleware` answers 413 ``too_large`` to a body over
+  ``[api] max_body_bytes`` (10 MB), or ``max_upload_bytes`` (50 MB) for an
+  upload (a multipart body or a route in :data:`UPLOAD_PATHS`), before any
+  route reads it (REQ-API-OPS-3).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from stonks.app.errors import AppError
+
+#: Routes whose body is a file (a CSV statement, an index history): they
+#: take ``max_upload_bytes``, like any multipart body.
+UPLOAD_PATHS = frozenset(
+    {
+        "/api/statement-imports",
+        "/api/statement-imports/preview",
+        "/api/universes/index-history",
+    }
+)
+
+_WINDOW_SECONDS = 60.0
+#: Credentials idle this long are dropped, so the map never grows unbounded.
+_IDLE_SECONDS = 300.0
+
+
+class RateLimited(AppError):
+    """429 ``rate_limited``: the credential went over the safety ceiling."""
+
+    title = "Too Many Requests"
+    http_status = 429
+    code = "rate_limited"
+
+    def __init__(self, retry_after_seconds: float, limit: int) -> None:
+        super().__init__(
+            f"more than {limit} requests a minute from one credential; slow down and retry",
+        )
+        self.headers = {"Retry-After": str(max(1, math.ceil(retry_after_seconds)))}
+
+
+class RateCeiling:
+    """A sliding one-minute window per credential key, in memory.
+
+    One process holds the API (``stonks serve``), so a dict is enough; a
+    restart resets the counts, which only ever lets a script through."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+        self._last_sweep = clock()
+
+    def hit(self, key: str, limit: int) -> None:
+        """Count one request for ``key``; raise :class:`RateLimited` over
+        ``limit`` a minute. ``limit`` 0 turns the ceiling off."""
+        if limit <= 0:
+            return
+        now = self._clock()
+        with self._lock:
+            self._sweep(now)
+            hits = self._hits.setdefault(key, deque())
+            while hits and now - hits[0] >= _WINDOW_SECONDS:
+                hits.popleft()
+            if len(hits) >= limit:
+                raise RateLimited(_WINDOW_SECONDS - (now - hits[0]), limit)
+            hits.append(now)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+    def _sweep(self, now: float) -> None:
+        if now - self._last_sweep < _IDLE_SECONDS:
+            return
+        self._last_sweep = now
+        idle = [k for k, h in self._hits.items() if not h or now - h[-1] >= _IDLE_SECONDS]
+        for key in idle:
+            del self._hits[key]
+
+
+def _too_large(limit: int) -> bytes:
+    return json.dumps(
+        {
+            "type": "about:blank",
+            "title": "Content Too Large",
+            "status": 413,
+            "detail": f"the request body is over {limit // (1024 * 1024)} MB",
+            "code": "too_large",
+        }
+    ).encode()
+
+
+class BodyLimitMiddleware:
+    """413 ``too_large`` for a body over the cap. Checks ``Content-Length``
+    first, then counts a streamed (chunked) body as it arrives. Pure ASGI so
+    streamed responses pass untouched."""
+
+    def __init__(self, app: ASGIApp, *, limits: Callable[[], tuple[int, int]]) -> None:
+        self.app = app
+        #: ``(max_body_bytes, max_upload_bytes)``, read per request so a
+        #: settings change applies without a restart.
+        self._limits = limits
+
+    def _limit(self, scope: Scope) -> int:
+        body, upload = self._limits()
+        content_type = b""
+        for name, value in scope.get("headers", []):
+            if name == b"content-type":
+                content_type = value.lower()
+                break
+        if content_type.startswith(b"multipart/") or scope.get("path") in UPLOAD_PATHS:
+            return upload
+        return body
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("method") in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        limit = self._limit(scope)
+        for name, value in scope.get("headers", []):
+            if name == b"content-length":
+                try:
+                    declared = int(value)
+                except ValueError:
+                    declared = 0
+                if declared > limit:
+                    await _send_413(send, limit)
+                    return
+        received = 0
+        started = False
+
+        async def counting_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise _BodyTooLarge(limit)
+            return message
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counting_receive, tracking_send)
+        except _BodyTooLarge:
+            if not started:
+                await _send_413(send, limit)
+
+
+class _BodyTooLarge(StarletteHTTPException):
+    """Raised while a route reads a streamed body past the cap. An HTTP
+    exception, so the API's handlers answer the usual 413 problem."""
+
+    def __init__(self, limit: int) -> None:
+        super().__init__(413, f"the request body is over {limit // (1024 * 1024)} MB")
+
+
+async def _send_413(send: Send, limit: int) -> None:
+    body = _too_large(limit)
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/problem+json"),
+                (b"content-length", str(len(body)).encode()),
+                (b"connection", b"close"),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})

@@ -28424,6 +28424,17 @@
             ],
             "title": "Next Step"
           },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
           "risk_adjustments": {
             "anyOf": [
               {
@@ -40672,17 +40683,11 @@
       "TokenCreateRequest": {
         "properties": {
           "expires_in_days": {
-            "anyOf": [
-              {
-                "maximum": 365.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires In Days"
+            "default": 365,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Expires In Days",
+            "type": "integer"
           },
           "name": {
             "maxLength": 100,

@@ -152,7 +152,9 @@ def test_deploy_token_is_written_to_a_file_and_never_printed(state_path, monkeyp
     assert not allowed(principal, Permission.TOKENS_MANAGE)
     with SqliteState(state_path) as state:
         (row,) = state.sql("SELECT actor, action FROM audit_log WHERE action = 'auth.token.create'")
+        (tok,) = state.sql("SELECT expires_at FROM api_tokens")
     assert row["actor"] == "service:cli"
+    assert tok["expires_at"]  # every token expires (REQ-API-AUTH-9)
     # Never overwrites a file, never for someone who is not an admin.
     again = _run("deploy-token", "--email", "owner@example.com", "--out", str(out))
     assert again.exit_code == 1 and out.read_text(encoding="utf-8").strip() == token

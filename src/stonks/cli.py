@@ -38,7 +38,7 @@ from stonks.logging import configure_logging, get_logger
 from stonks.notify import notifier_from_settings
 from stonks.ops.commands import app as ops_app
 from stonks.registry.store import StrategyRegistry
-from stonks.store.lake import DuckDBLake
+from stonks.store.lake import DuckDBLake, LakeLocked
 from stonks.store.state import SqliteState
 from stonks.universes.commands import app as universe_app
 
@@ -309,7 +309,26 @@ def ingest_prices(
     settings = _settings()
     source = _build_source(settings, source_id)
 
-    with _open_lake(settings.lake.path) as lake:
+    try:
+        lake_cm = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the ingest as its own job (REQ-API-CLI-10).
+        if not _parse_tickers(tickers) and not exchange:
+            raise
+        from stonks.cli_forward import forward
+
+        body = {
+            "kind": "prices",
+            "source": source_id,
+            "tickers": _parse_tickers(tickers),
+            "exchange": None if _parse_tickers(tickers) else exchange,
+            "since": since,
+            "until": until,
+        }
+        clean = {k: v for k, v in body.items() if v is not None}
+        forward(settings, "/api/ingest/runs", clean, what="price ingest")
+        return
+    with lake_cm as lake:
         lake.migrate()
         ticker_list = _parse_tickers(tickers)
 
@@ -1140,9 +1159,18 @@ def tick(
         asset_class=asset_class,  # type: ignore[arg-type]
         scoped=scoped,
     )
+    try:
+        lake_cm = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the tick as its own job (REQ-API-CLI-10).
+        from stonks.cli_forward import forward
+
+        body = request.model_dump(mode="json", exclude_none=True)
+        forward(settings, "/api/ticks", body, what="trading run")
+        return
     state, registry = _open_registry(settings)
     try:
-        with _open_lake(settings.lake.path) as lake:
+        with lake_cm as lake:
             try:
                 result = execute_tick(settings, state, lake, registry, request)
             except ValidationError as exc:
@@ -1540,7 +1568,7 @@ def users_deploy_token(
     out_file: str = typer.Option(
         ..., "--out", help="new file to write the token to (never printed)"
     ),
-    days: int = typer.Option(0, "--days", help="expire after this many days (0: never)"),
+    days: int = typer.Option(365, "--days", help="expire after this many days (1 to 365)"),
 ) -> None:
     """Make the home PC deployer's token (permission Deployer only) without a
     console session, and write it to a new file for ``install.ps1 -TokenFile``
@@ -1551,7 +1579,7 @@ def users_deploy_token(
         raise typer.Exit(1)
     settings = _settings()
     svc = _auth_service(settings)
-    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days or None))
+    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(token + "\n", encoding="utf-8")
     del token
@@ -2959,5 +2987,30 @@ from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
 
+
+def main() -> None:
+    """The ``stonks`` entry point. A lake held by the running app is one
+    plain sentence and exit code 2, never a DuckDB traceback (REQ-API-CLI-10)."""
+    import duckdb
+
+    from stonks.store.lake import is_lock_conflict
+
+    try:
+        app()
+    except LakeLocked as exc:
+        console.print(str(exc), style="red", markup=False)
+        raise SystemExit(2) from None
+    except duckdb.IOException as exc:
+        if not is_lock_conflict(exc):
+            raise
+        console.print(
+            "the lake is open in another Stonks process (the running app); send this "
+            "through the app instead: the console, the API, or the command's --server option",
+            style="red",
+            markup=False,
+        )
+        raise SystemExit(2) from None
+
+
 if __name__ == "__main__":
-    app()
+    main()

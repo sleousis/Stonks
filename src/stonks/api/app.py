@@ -23,6 +23,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from stonks.api.csp import SecurityHeadersMiddleware
 from stonks.api.deps import (
     CSRF_HEADER,
+    LEGACY_CREDENTIAL_FLAG,
+    LEGACY_WARNING,
     MetricsAccessConfig,
     authorize,
     authorize_metrics,
@@ -31,6 +33,8 @@ from stonks.api.deps import (
     route_permissions,
 )
 from stonks.api.errors import PROBLEM_MEDIA_TYPE, install_error_handlers
+from stonks.api.idempotency import IdempotencyMiddleware
+from stonks.api.limits import BodyLimitMiddleware, RateCeiling
 from stonks.api.routers import (
     API_ROUTERS,
     METRICS_ROUTERS,
@@ -42,6 +46,7 @@ from stonks.api.routers.health import _version
 from stonks.api.routers.jobs import JobEvent
 from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
+from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
 from stonks.config import Settings
 from stonks.logging import get_logger
@@ -112,6 +117,13 @@ def create_app(
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds
     app.state.metrics_access = MetricsAccessConfig()
+    # The one safety ceiling per credential (stonks.api.limits) and the kept
+    # answers of POSTs with an Idempotency-Key (stonks.app.idempotency).
+    app.state.rate_ceiling = RateCeiling()
+    app.state.idempotency = IdempotencyStore(
+        lambda: svc.context.settings.state.path,
+        hours=lambda: svc.context.settings.api.idempotency_hours,
+    )
 
     install_error_handlers(app)
     for router in PUBLIC_ROUTERS:
@@ -130,7 +142,15 @@ def create_app(
 
     # Middleware: last added runs first. Security headers wrap everything,
     # then the host check (DNS-rebinding guard for the open-on-loopback
-    # reads), then CORS, then logging.
+    # reads), then CORS, then logging, then the body cap, then the
+    # Idempotency-Key replay closest to the routes.
+    app.add_middleware(IdempotencyMiddleware)
+
+    def body_limits() -> tuple[int, int]:
+        api = svc.context.settings.api
+        return api.max_body_bytes, api.max_upload_bytes
+
+    app.add_middleware(BodyLimitMiddleware, limits=body_limits)
     app.add_middleware(_RequestLogMiddleware)
     app.add_middleware(_InFlightMiddleware, tracker=svc.requests)
     # Only the Angular dev server's origin ([api].ui_origin) may call the
@@ -289,6 +309,11 @@ class _RequestLogMiddleware:
                 status = message["status"]
                 headers = list(message.get("headers", []))
                 headers.append((b"x-request-id", request_id.encode()))
+                if scope.get("state", {}).get(LEGACY_CREDENTIAL_FLAG):
+                    # The shared STONKS_API_TOKEN goes at the next release
+                    # (REQ-ACCT-TOK-10): every answer to it says so.
+                    headers.append((b"deprecation", b"true"))
+                    headers.append((b"x-stonks-warning", LEGACY_WARNING.encode()))
                 message["headers"] = headers
             await send(message)
 

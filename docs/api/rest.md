@@ -6423,6 +6423,7 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `instance` | string \| null | no |  |
 | `large_order` | object \| null | no |  |
 | `next_step` | string \| null | no |  |
+| `provider` | string \| null | no |  |
 | `risk_adjustments` | list[object] \| null | no |  |
 | `status` | integer | yes |  |
 | `title` | string | yes |  |
@@ -8786,7 +8787,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `expires_in_days` | integer \| null | no |  |
+| `expires_in_days` | integer | no |  |
 | `name` | string | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
 | `toolsets` | list[string] \| null | no |  |
