@@ -153,7 +153,20 @@ export class ChatSession {
 
   readonly messages = computed(() => this._state().messages);
   readonly isRunning = computed(() => this._state().run !== null);
-  private readonly runId = computed(() => this._state().run?.runId ?? null);
+  /**
+   * The running turn's id once its answer exists. A send starts the run before
+   * RUN_STARTED adds the answer (CHAT-STREAM-4), so keying on the run alone
+   * would stamp nothing and never run again for that turn (CHAT-MODEL-10).
+   */
+  private readonly answerRunId = computed(() => {
+    const s = this._state();
+    const run = s.run;
+    if (!run) return null;
+    const has = s.messages.some(
+      (m) => m.key === run.answerKey || (m.role === 'assistant' && m.runId === run.runId),
+    );
+    return has ? run.runId : null;
+  });
   /** The model this chat answers on: its pick, else the default; an admin lock wins (CHAT-MODEL-38). */
   readonly modelId = computed(() => {
     const def = this.model.defaultId();
@@ -232,7 +245,7 @@ export class ChatSession {
     // Each live answer names the model it ran on (CHAT-MODEL-10): the chat's model and
     // Thinking when the run starts, written on the answer as it streams.
     effect(() => {
-      const runId = this.runId();
+      const runId = this.answerRunId();
       if (!runId) return;
       untracked(() => {
         const id = this.modelId();
