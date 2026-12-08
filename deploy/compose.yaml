@@ -132,9 +132,10 @@ services:
     networks:
       - default
       - ibkr
-    # A running tick or ingest is never cut off mid-way. Give it time to
-    # finish on shutdown instead of Docker's default 10 s.
-    stop_grace_period: 5m
+    # docker stop sends SIGTERM and the app drains first, for up to
+    # [api].signal_drain_seconds (9 min). Docker must not kill it before:
+    # keep this above that deadline (docs/operations.md "Stopping the app").
+    stop_grace_period: 12m
     # Readiness (state migrated, lake present), so Caddy and the scheduler
     # start only once the API can serve. The image's own check is liveness.
     healthcheck:

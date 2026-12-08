@@ -4534,7 +4534,7 @@ export type DrainRequest = {
     /**
      * Origin
      */
-    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore';
+    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore' | 'signal';
     /**
      * Reason
      */
@@ -4582,7 +4582,7 @@ export type DrainStatus = {
     /**
      * Origin
      */
-    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore';
+    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore' | 'signal';
     /**
      * Reason
      */
