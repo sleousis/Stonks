@@ -43,6 +43,10 @@ describe('ProfilePage', () => {
   afterEach(() => {
     // Your data reads quotas and exports on its own; answered where a test cares.
     for (const req of controller.match('/api/account/quotas')) req.flush([]);
+    // Signed-in devices reads its own list; tested in profile-sessions.spec.ts.
+    for (const req of controller.match((r) => r.url.startsWith('/api/auth/sessions'))) {
+      req.flush(page([]));
+    }
     for (const req of controller.match(
       (r) => r.method === 'GET' && r.url.split('?')[0] === '/api/auth/passkeys',
     )) {

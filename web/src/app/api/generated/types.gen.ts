@@ -860,6 +860,74 @@ export type AttachmentView = {
 };
 
 /**
+ * AuditEntryView
+ */
+export type AuditEntryView = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Actor Name
+     */
+    actor_name: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Details
+     */
+    details: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string | null;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string | null;
+    /**
+     * Target Id
+     */
+    target_id: string | null;
+    /**
+     * Target Kind
+     */
+    target_kind: string;
+    /**
+     * Target Name
+     */
+    target_name: string | null;
+};
+
+/**
+ * AuditFacetsView
+ */
+export type AuditFacetsView = {
+    /**
+     * Actions
+     */
+    actions: Array<string>;
+    /**
+     * Target Kinds
+     */
+    target_kinds: Array<string>;
+};
+
+/**
  * AuthCheck
  */
 export type AuthCheck = {
@@ -12530,6 +12598,28 @@ export type PageAlertView = {
 };
 
 /**
+ * Page[AuditEntryView]
+ */
+export type PageAuditEntryView = {
+    /**
+     * Items
+     */
+    items: Array<AuditEntryView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[BackupView]
  */
 export type PageBackupView = {
@@ -13329,6 +13419,28 @@ export type PageScreenAlertView = {
      * Items
      */
     items: Array<ScreenAlertView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[SessionView]
+ */
+export type PageSessionView = {
+    /**
+     * Items
+     */
+    items: Array<SessionView>;
     /**
      * Limit
      */
@@ -18803,6 +18915,54 @@ export type SessionTimesView = {
      * Pre Open
      */
     pre_open: string;
+};
+
+/**
+ * SessionView
+ */
+export type SessionView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Current
+     */
+    current: boolean;
+    /**
+     * Device
+     */
+    device: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string;
+    /**
+     * Place
+     */
+    place: string;
+};
+
+/**
+ * SessionsRevokedView
+ */
+export type SessionsRevokedView = {
+    /**
+     * Signed Out
+     */
+    signed_out: number;
 };
 
 /**
@@ -28600,6 +28760,205 @@ export type WarmAssistantModelResponses = {
 
 export type WarmAssistantModelResponse = WarmAssistantModelResponses[keyof WarmAssistantModelResponses];
 
+export type ListAuditLogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * User Id
+         *
+         * the person
+         */
+        user_id?: string | null;
+        /**
+         * Action
+         *
+         * an action, or a prefix ending in '.' (auth.)
+         */
+        action?: string | null;
+        /**
+         * Target Kind
+         */
+        target_kind?: string | null;
+        /**
+         * Target Id
+         */
+        target_id?: string | null;
+        /**
+         * Since
+         *
+         * first day, UTC
+         */
+        since?: string | null;
+        /**
+         * Until
+         *
+         * last day, UTC
+         */
+        until?: string | null;
+    };
+    url: '/api/audit';
+};
+
+export type ListAuditLogErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAuditLogError = ListAuditLogErrors[keyof ListAuditLogErrors];
+
+export type ListAuditLogResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageAuditEntryView;
+};
+
+export type ListAuditLogResponse = ListAuditLogResponses[keyof ListAuditLogResponses];
+
+export type ExportAuditLogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * User Id
+         *
+         * the person
+         */
+        user_id?: string | null;
+        /**
+         * Action
+         *
+         * an action, or a prefix ending in '.' (auth.)
+         */
+        action?: string | null;
+        /**
+         * Target Kind
+         */
+        target_kind?: string | null;
+        /**
+         * Target Id
+         */
+        target_id?: string | null;
+        /**
+         * Since
+         *
+         * first day, UTC
+         */
+        since?: string | null;
+        /**
+         * Until
+         *
+         * last day, UTC
+         */
+        until?: string | null;
+    };
+    url: '/api/audit/export';
+};
+
+export type ExportAuditLogErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportAuditLogError = ExportAuditLogErrors[keyof ExportAuditLogErrors];
+
+export type ExportAuditLogResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportAuditLogResponse = ExportAuditLogResponses[keyof ExportAuditLogResponses];
+
+export type GetAuditFacetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/audit/facets';
+};
+
+export type GetAuditFacetsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAuditFacetsError = GetAuditFacetsErrors[keyof GetAuditFacetsErrors];
+
+export type GetAuditFacetsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuditFacetsView;
+};
+
+export type GetAuditFacetsResponse = GetAuditFacetsResponses[keyof GetAuditFacetsResponses];
+
 export type CheckAuthData = {
     body?: never;
     path?: never;
@@ -29702,6 +30061,169 @@ export type RegenerateRecoveryCodesResponses = {
 };
 
 export type RegenerateRecoveryCodesResponse = RegenerateRecoveryCodesResponses[keyof RegenerateRecoveryCodesResponses];
+
+export type ListSessionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/auth/sessions';
+};
+
+export type ListSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListSessionsError = ListSessionsErrors[keyof ListSessionsErrors];
+
+export type ListSessionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSessionView;
+};
+
+export type ListSessionsResponse = ListSessionsResponses[keyof ListSessionsResponses];
+
+export type SignOutOtherSessionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sessions/sign-out-others';
+};
+
+export type SignOutOtherSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignOutOtherSessionsError = SignOutOtherSessionsErrors[keyof SignOutOtherSessionsErrors];
+
+export type SignOutOtherSessionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionsRevokedView;
+};
+
+export type SignOutOtherSessionsResponse = SignOutOtherSessionsResponses[keyof SignOutOtherSessionsResponses];
+
+export type SignOutSessionData = {
+    body?: never;
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/api/auth/sessions/{session_id}';
+};
+
+export type SignOutSessionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignOutSessionError = SignOutSessionErrors[keyof SignOutSessionErrors];
+
+export type SignOutSessionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SignOutSessionResponse = SignOutSessionResponses[keyof SignOutSessionResponses];
 
 export type GetSignupConfigData = {
     body?: never;

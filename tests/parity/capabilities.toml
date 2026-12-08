@@ -1521,6 +1521,24 @@ cli = "stonks users deploy-token"
 mcp = { limited = "a token must never mint tokens" }
 
 [[capability]]
+id = "auth.sessions"
+domain = "accounts"
+title = "Your signed-in sessions: list, sign out one, sign out every other"
+routes = ["GET /api/auth/sessions", "POST /api/auth/sessions/sign-out-others", "DELETE /api/auth/sessions/{session_id}"]
+console = ["listSessions", "signOutOtherSessions", "signOutSession"]
+cli = { limited = "browser sessions belong to the signed-in person" }
+mcp = { limited = "a token must never end browser sessions" }
+
+[[capability]]
+id = "audit.log"
+domain = "accounts"
+title = "The admin audit log: browse, filter, export as CSV"
+routes = ["GET /api/audit", "GET /api/audit/facets", "GET /api/audit/export"]
+console = ["listAuditLog", "getAuditFacets", "exportAuditLog"]
+cli = { limited = "admins read it in the console or export the CSV" }
+mcp = { limited = "the full audit trail stays out of the assistant" }
+
+[[capability]]
 id = "auth.toolsets"
 domain = "accounts"
 title = "The MCP tool groups a token can be limited to"

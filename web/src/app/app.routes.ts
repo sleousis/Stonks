@@ -81,6 +81,11 @@ export const routes: Routes = withConsent([
     canActivate: [adminGuard],
     loadChildren: () => import('./pages/admin-users/admin-users.routes'),
   },
+  {
+    path: 'admin/audit',
+    canActivate: [adminGuard],
+    loadChildren: () => import('./pages/admin-audit/admin-audit.routes'),
+  },
   // ---------------------------------------------------------------------------
   // Pages that moved in the 2026-12-05 information architecture. Old links,
   // bookmarks and notifications keep working.
