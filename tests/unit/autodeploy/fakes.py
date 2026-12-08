@@ -235,6 +235,9 @@ class FakeApp:
             ],
         )
         self.roster_value = Roster()
+        #: ``False`` under the Compose runner: no launcher starts the app,
+        #: the runner does.
+        self.launcher_enabled = True
         self._unhealthy_after: datetime | None = None
         probe.port_hook = lambda port: self.up
         clock.hooks.append(self.launcher_step)
@@ -247,7 +250,7 @@ class FakeApp:
     def launcher_step(self) -> None:
         if self._unhealthy_after is not None and self.clock.now() >= self._unhealthy_after:
             self.up = False
-        if self.up:
+        if self.up or not self.launcher_enabled:
             return
         if (self.home / STOP_FILE).exists() or (self.home / HOLD_FILE).exists():
             return

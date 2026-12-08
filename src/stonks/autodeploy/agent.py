@@ -56,9 +56,12 @@ from stonks.autodeploy.planner import (
     quiet_over,
 )
 from stonks.autodeploy.rehearsal import Rehearsal
+from stonks.autodeploy.rehearsal_container import ContainerRehearsal
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
+from stonks.autodeploy.release_image import ImageReleaseSource
 from stonks.autodeploy.rollback import Rollback
 from stonks.autodeploy.runner import AppRunner, ScheduledTaskRunner
+from stonks.autodeploy.runner_compose import ComposeRunner, WslDocker
 from stonks.autodeploy.selfupdate import SelfUpdate
 from stonks.autodeploy.settings import DeploySettings, read_env_file
 from stonks.autodeploy.swap import Swapper
@@ -112,8 +115,50 @@ def build_parts(
     env = _env(settings)
     clock, shell, probe = machine.clock, machine.shell, machine.probe
     app = AppClient(http, settings.app_url, env.get(DEPLOY_TOKEN_ENV), settings.app_timeout_seconds)
-    runner = runner or ScheduledTaskRunner(shell, settings.task_name)
     mirror = Mirror(shell, home / MIRROR_DIR, settings.repo_url, settings.branch)
+    docker = WslDocker(shell, settings)
+    if runner is None:
+        if settings.runner == "compose":
+            runner = ComposeRunner(
+                home=home, shell=shell, clock=clock, settings=settings, docker=docker
+            )
+        else:
+            runner = ScheduledTaskRunner(shell, settings.task_name, home)
+    builder: ReleaseBuilder | ImageReleaseSource
+    rehearsal: Rehearsal | ContainerRehearsal
+    if settings.runner == "compose":
+        # Containers plan section 6: images by digest, rehearsed in a
+        # scratch container.
+        builder = ImageReleaseSource(
+            home=home, mirror=mirror, shell=shell, clock=clock, settings=settings, docker=docker
+        )
+        rehearsal = ContainerRehearsal(
+            docker=docker,
+            source=builder,
+            clock=clock,
+            http=http,
+            backups_dir=settings.compose_backups_dir,
+            port=settings.rehearsal_port,
+            timeout_seconds=settings.rehearsal_timeout_seconds,
+        )
+    else:
+        builder = ReleaseBuilder(
+            home=home,
+            mirror=mirror,
+            shell=shell,
+            clock=clock,
+            heavy_lock_path=settings.heavy_lock,
+            heavy_lock_stale_minutes=settings.heavy_lock_stale_minutes,
+        )
+        rehearsal = Rehearsal(
+            shell=shell,
+            clock=clock,
+            http=http,
+            home=home,
+            backups=settings.backups_root(),
+            port=settings.rehearsal_port,
+            timeout_seconds=settings.rehearsal_timeout_seconds,
+        )
     swapper = Swapper(
         home=home,
         app=app,
@@ -145,23 +190,8 @@ def build_parts(
         clock=clock,
         probe=probe,
         mirror=mirror,
-        builder=ReleaseBuilder(
-            home=home,
-            mirror=mirror,
-            shell=shell,
-            clock=clock,
-            heavy_lock_path=settings.heavy_lock,
-            heavy_lock_stale_minutes=settings.heavy_lock_stale_minutes,
-        ),
-        rehearsal=Rehearsal(
-            shell=shell,
-            clock=clock,
-            http=http,
-            home=home,
-            backups=settings.backups_root(),
-            port=settings.rehearsal_port,
-            timeout_seconds=settings.rehearsal_timeout_seconds,
-        ),
+        builder=builder,
+        rehearsal=rehearsal,
         app=app,
         swapper=swapper,
         gate=gate,

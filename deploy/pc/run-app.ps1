@@ -9,6 +9,11 @@
 # - control\hold present (the deployer is swapping): wait, at most 30 min.
 # - control\stop present (failed-down): wait without a limit.
 # - control\launcher.json tells the deployer what the launcher is doing.
+# - control\retired-native present, or deploy.toml says runner = "compose":
+#   the app moved to Docker Compose. Start nothing and exit 0, so the old app
+#   never comes back beside the container (containers plan fix 1). Each
+#   refusal is noted in control\native-refused.txt; launcher.json is left
+#   to the Compose runner.
 # Secrets are read from the env file into this process only, never printed.
 # The keys come from bin\app-env.json "env_keys" (empty: every key in the
 # file, as `load_dotenv` gave the app in the dev checkout), and keys removed
@@ -22,8 +27,32 @@ $control = Join-Path $DeployHome 'control'
 $launcherFile = Join-Path $control 'launcher.json'
 $holdFile = Join-Path $control 'hold'
 $stopFile = Join-Path $control 'stop'
+$retiredFile = Join-Path $control 'retired-native'
+$refusedFile = Join-Path $control 'native-refused.txt'
+$settingsFile = Join-Path $DeployHome 'deploy.toml'
 New-Item -ItemType Directory -Force -Path $control | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+
+function Test-Retired {
+    # The app runs in Compose now: the native app must never start again.
+    if (Test-Path $retiredFile) { return 'control\retired-native is set' }
+    if (Test-Path $settingsFile) {
+        $settings = [System.IO.File]::ReadAllText($settingsFile)
+        if ($settings -match '(?m)^\s*runner\s*=\s*["'']compose["'']') { return 'deploy.toml says runner = "compose"' }
+    }
+    return $null
+}
+
+function Exit-IfRetired {
+    $why = Test-Retired
+    if ($why) {
+        $line = "{0:u} refused to start the native app: {1}`r`n" -f (Get-Date).ToUniversalTime(), $why
+        [System.IO.File]::AppendAllText($refusedFile, $line, $utf8)
+        exit 0
+    }
+}
+
+Exit-IfRetired
 # Logs are cut at this size; one older copy is kept (review finding 23).
 $maxLogBytes = 50MB
 
@@ -117,6 +146,8 @@ while ($true) {
     } else {
         Remove-Item Env:STONKS_DEPLOY_AWAIT_RELEASE -ErrorAction SilentlyContinue
     }
+    # Checked again after every wait: the move may happen while we wait.
+    Exit-IfRetired
     $exe = Join-Path $current.path '.venv\Scripts\stonks.exe'
     Set-Location -Path $current.path
     $count += 1

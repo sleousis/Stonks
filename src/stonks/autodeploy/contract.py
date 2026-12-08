@@ -73,6 +73,15 @@ HOLD_FILE = "control/hold"
 STOP_FILE = "control/stop"
 #: Written by ``run-app.ps1``: what the launcher is doing.
 LAUNCHER_FILE = "control/launcher.json"
+#: Set by the owner at the move to Compose (containers plan fix 1): the
+#: native launcher never starts the app again while it exists, so the old
+#: app cannot come back beside the container (two writers, two bots).
+RETIRED_NATIVE_FILE = "control/retired-native"
+#: Where ``run-app.ps1`` notes each start it refused (it leaves
+#: ``launcher.json`` to the Compose runner).
+NATIVE_REFUSED_FILE = "control/native-refused.txt"
+#: Image records of the Compose runner, one ``<sha>.json`` each.
+IMAGES_DIR = "images"
 #: Non-secret environment for the app, written by the deployer from
 #: ``deploy.toml`` and read by ``run-app.ps1``.
 APP_ENV_FILE = "bin/app-env.json"
@@ -329,10 +338,22 @@ class ReleasePointer(_Model):
     #: until the deployer calls ``/api/ops/drain/release`` (CD-62). Cleared
     #: once the gate passed.
     await_release: str | None = None
+    #: Under the Compose runner: the image repository and the digest it was
+    #: pulled and verified at (``sha256:...``). The container starts from
+    #: ``image@digest`` only, never from a tag that could move.
+    image: str | None = None
+    digest: str | None = None
+
+    def image_ref(self) -> str | None:
+        """``<image>:sha-<sha>@<digest>``, or ``None`` for a release folder."""
+        if not self.image or not self.digest:
+            return None
+        return f"{self.image}:sha-{self.sha}@{self.digest}"
 
 
 class ReleaseInfo(_Model):
-    """``RELEASE.json`` inside a release folder, written after a good build."""
+    """``RELEASE.json`` inside a release folder, written after a good build,
+    or ``images/<sha>.json`` for a pulled and verified image."""
 
     sha: str
     pr: int | None = None
@@ -340,6 +361,8 @@ class ReleaseInfo(_Model):
     built_at: datetime
     migrations: Migrations = Field(default_factory=Migrations)
     console_built: bool = False
+    image: str | None = None
+    digest: str | None = None
 
 
 class DeployerPointer(_Model):

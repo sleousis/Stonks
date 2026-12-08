@@ -14,6 +14,8 @@ from pathlib import Path
 from stonks.autodeploy.contract import RESTORE_PHRASE, ReleasePointer
 from stonks.autodeploy.gate import GateResult, HealthGate
 from stonks.autodeploy.rehearsal import venv_exe
+from stonks.autodeploy.runner import RunnerError
+from stonks.autodeploy.runner_compose import ComposeRunner
 from stonks.autodeploy.snapshot import (
     SnapshotFailed,
     is_state_snapshot,
@@ -95,6 +97,14 @@ class Rollback:
         swapper.stop_on(reason)
         if swapper.app.health():
             return self._stop_failed_release(deploy_id)
+        if not swapper.runner.exits_by_itself:
+            # Compose: Docker's restart policy, not a launcher, restarts a
+            # crashing container, and it ignores ``stop``: stop it.
+            try:
+                swapper.runner.hold_down(reason)
+            except RunnerError as exc:
+                return StopOutcome(False, f"the failed release did not stop: {exc}")
+            return StopOutcome(swapper.wait_port_free(swapper.exit_wait_s), None)
         waited = 0.0
         while waited < swapper.exit_wait_s:
             launcher = swapper.launcher()
@@ -140,6 +150,15 @@ def restore_and_roll_back(
                 )
             except (SnapshotFailed, OSError) as exc:
                 return GateResult(False, f"the restore failed: {exc}")
+        elif isinstance(swapper.runner, ComposeRunner):
+            # The previous image restores into the data volume (``/data``).
+            result = swapper.runner.run_cli(
+                previous,
+                ["backup", "restore", backup_id, "--data-dir", "/data", "--force"],
+                timeout=6 * 3600,
+            )
+            if not result.ok:
+                return GateResult(False, f"the restore failed: {result.stderr.strip()[-300:]}")
         else:
             stonks = venv_exe(Path(previous.path), "stonks")
             result = shell.run(

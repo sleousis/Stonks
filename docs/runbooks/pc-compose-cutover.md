@@ -15,7 +15,7 @@ Every box must be ticked. If one is not, stop: the native app keeps running.
 - [ ] The signal drain is merged: `docker stop` drains the app instead of cutting it off.
 - [ ] Secrets come from files (`*_FILE`), and the inspect test is green.
 - [ ] The path normaliser for Windows paths in old rows is merged.
-- [ ] The native launcher refuses to start while `control\retired-native` exists, and the deployer can be paused.
+- [ ] The native launcher refuses to start while `control\retired-native` exists, and the deployer can be paused. With the deployer's launcher (`deploy/pc/run-app.ps1`) the marker lives in the deploy home, `%LOCALAPPDATA%\StonksDeploy\control\retired-native`, and `runner = "compose"` in `deploy.toml` has the same effect.
 - [ ] The engine is set up: distro `stonks`, docker-ce, NVIDIA toolkit, time sync, keep-alive task, `.wslconfig` from `deploy/pc/wslconfig.example`.
 - [ ] The rehearsal below passed within the last 7 days, on the same image sha the native app runs.
 - [ ] A verified backup from today exists (`stonks backup verify`).

@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import tomllib
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -94,6 +95,26 @@ class DeploySettings(BaseModel):
     gate_stable_seconds: int = 120
     rehearsal_timeout_seconds: int = 60
     backup_timeout_seconds: int = 3600
+    #: How the app runs: ``task`` (the hidden ``Stonks app`` task and
+    #: ``run-app.ps1``) or ``compose`` (Docker Compose in the WSL distro,
+    #: containers plan section 6). Switch only after the cutover runbook.
+    runner: Literal["task", "compose"] = "task"
+    #: The Compose runner: every call is ``wsl.exe -d <distro> --cd <dir> --
+    #: docker ...`` with no window.
+    wsl_distro: str = "stonks"
+    compose_dir: str = "/opt/stonks/deploy"
+    compose_files: list[str] = Field(default_factory=lambda: ["compose.yaml", "compose.pc.yaml"])
+    compose_project: str = "stonks"
+    #: The image CI pushes as ``<image_repo>:sha-<full sha>`` (docs/images.md).
+    image_repo: str = "ghcr.io/sleousis/stonks"
+    #: ``gh``: ``gh attestation verify`` must pass before a pulled image is
+    #: used; ``off`` skips it (a scratch PC without ``gh``).
+    image_attestation: Literal["gh", "off"] = "gh"
+    #: ``compose stop -t``: above the app's 9 minute signal drain, equal to
+    #: the api's ``stop_grace_period: 12m``. Used only after ``drained``.
+    compose_stop_seconds: int = Field(default=720, ge=60)
+    #: The api's data and its backups inside the distro (for the rehearsal).
+    compose_backups_dir: str = "/srv/stonks/data/backups"
     #: A failed build is retried at most this often (section 11).
     build_retry_minutes: int = 15
     #: One deferral notice per blocker at most this often (CD-8).

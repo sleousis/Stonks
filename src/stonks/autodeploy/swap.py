@@ -129,6 +129,9 @@ class Swapper:
         return (self.home / STOP_FILE).exists()
 
     def launcher(self) -> LauncherStatus | None:
+        live = self.runner.live_status()
+        if live is not None:
+            return live
         return read_model(self.home / LAUNCHER_FILE, LauncherStatus)
 
     # ---- drain ----------------------------------------------------------------
@@ -210,6 +213,8 @@ class Swapper:
         own shutdown; the launcher then starts the release still current."""
         requested = self.clock.now()
         self.hold_on()
+        if not self.runner.exits_by_itself:
+            return self._stop_drained(requested)
         try:
             self.app.drain_exit()
         except AppRefused as exc:
@@ -222,6 +227,25 @@ class Swapper:
         return ExitOutcome(
             False,
             f"the app was still running {self.exit_wait_s} s after the exit request",
+            requested,
+        )
+
+    def _stop_drained(self, requested: datetime) -> ExitOutcome:
+        """Compose: never ``drain/exit`` (the restart policy would start the
+        old image again). The runner stops the drained app, which leaves at
+        once on SIGTERM. A stop that fails lifts the drain so the app goes on
+        serving, and the deploy is put off (containers plan fix 6)."""
+        try:
+            self.runner.stop_drained()
+        except RunnerError as exc:
+            self.hold_off()
+            self.undrain("the container did not stop")
+            return ExitOutcome(False, f"the app did not stop: {exc}", requested)
+        if self.wait_port_free(self.exit_wait_s):
+            return ExitOutcome(True, None, requested)
+        return ExitOutcome(
+            False,
+            f"port {self.port} was still in use {self.exit_wait_s} s after the stop",
             requested,
         )
 

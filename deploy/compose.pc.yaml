@@ -41,6 +41,10 @@ services:
       TMPDIR: /data/tmp
       STONKS_DUCKDB_MEMORY_LIMIT: ${STONKS_DUCKDB_MEMORY_LIMIT:-6GB}
       STONKS_DUCKDB_TEMP_DIRECTORY: /data/tmp/duckdb
+      # Set by the deployer's Compose runner while it gates a new image: the
+      # app holds parked work until the gate passed (REQ-OPS-CD-62). Empty
+      # on a start by hand.
+      STONKS_DEPLOY_AWAIT_RELEASE: ${STONKS_DEPLOY_AWAIT_RELEASE:-}
     # A drain waits up to 9 minutes for running work (signal drain). Docker
     # must not kill it before that.
     stop_grace_period: 12m

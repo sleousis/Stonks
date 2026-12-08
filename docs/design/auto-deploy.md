@@ -192,7 +192,7 @@ Old code on a migrated store can corrupt data or crash in ways the gate does not
 
 **Self-update** (CD-35): after a deploy succeeds, if `src/stonks/autodeploy/` or `deploy/pc/` changed between the old and new sha, the deployer runs `python -m stonks.autodeploy self-check` from the new release. If it passes, it writes `deployer.json` and exits with code 3; the supervisor starts the new one. If the new deployer fails its self-check, or crashes 3 times in 10 minutes, the supervisor puts the previous `deployer.json` back and alerts. A changed `deploy/pc/supervisor.ps1` or `run-app.ps1` is not applied by itself: the Deploys view says "installer update waiting" and the owner runs `install.ps1` once.
 
-**App runner seam** (CD-41): `AppRunner` with `start`, `stop`, `status`. Today `ScheduledTaskRunner` (`Start-ScheduledTask`, `Stop-ScheduledTask` on `Stonks app`). The WinSW service of REQ-OPS-DEP-26 becomes a second runner later; it needs admin once to install.
+**App runner seam** (CD-41): `AppRunner` with `start`, `stop`, `status`. Today `ScheduledTaskRunner` (`Start-ScheduledTask`, `Stop-ScheduledTask` on `Stonks app`). The WinSW service of REQ-OPS-DEP-26 becomes a second runner later; it needs admin once to install. The second runner is `ComposeRunner` (`runner_compose.py`, `runner = "compose"`), with `ImageReleaseSource` and `ContainerRehearsal` in place of the release folder and its rehearsal: see [deploy.md](../deploy.md#deploys-under-compose).
 
 ## 10. Cutover from the dev checkout
 

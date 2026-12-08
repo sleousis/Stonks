@@ -43,7 +43,9 @@ from stonks.autodeploy.history import History
 from stonks.autodeploy.journal import Journal, Step
 from stonks.autodeploy.notices import Notifier, notice_text
 from stonks.autodeploy.rehearsal import Rehearsal, RehearsalResult
+from stonks.autodeploy.rehearsal_container import ContainerRehearsal
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
+from stonks.autodeploy.release_image import ImageReleaseSource
 from stonks.autodeploy.rollback import Rollback
 from stonks.autodeploy.selfupdate import SelfUpdate, deployer_changed, installer_changed
 from stonks.autodeploy.settings import DeploySettings
@@ -153,8 +155,8 @@ class Pipeline:
         clock: Clock,
         probe: SystemProbe,
         mirror: Mirror,
-        builder: ReleaseBuilder,
-        rehearsal: Rehearsal,
+        builder: ReleaseBuilder | ImageReleaseSource,
+        rehearsal: Rehearsal | ContainerRehearsal,
         app: AppClient,
         swapper: Swapper,
         gate: HealthGate,
@@ -424,13 +426,25 @@ class Pipeline:
             run,
             release,
             origin="deploy",
-            backup=backup_scope(release.migrations, run.old.migrations if run.old else None),
+            backup=self._scope(
+                backup_scope(release.migrations, run.old.migrations if run.old else None)
+            ),
             manual=req.trigger == "manual",
             long_jobs="checkpoint" if req.force_jobs else s.long_jobs,
         )
         if isinstance(outcome, (Deferred, Done)):
             return outcome
         return self._after_swap(run, release, outcome)
+
+    @property
+    def compose(self) -> bool:
+        return self.s.runner == "compose"
+
+    def _scope(self, scope: BackupScope) -> BackupScope:
+        """Under Compose the state DB sits inside the distro, out of reach of
+        the native state snapshot: a state-only migration takes the app's
+        own backup instead (hard links, so it stays cheap)."""
+        return "full" if self.compose and scope == "state" else scope
 
     def _drain_and_switch(
         self,
@@ -726,7 +740,20 @@ class Pipeline:
             if installer_changed(paths):
                 self.selfupdate.mark_installer_waiting(release.sha)
                 notes.append("installer update waiting: run deploy/pc/install.ps1 once")
-            if mine is not None and mine.sha != release.sha and deployer_changed(paths):
+            if self.compose and compose_files_changed(paths):
+                # The compose files live in the distro's clone (/opt/stonks):
+                # the image does not carry them.
+                notes.append(
+                    "compose files changed: run git pull in the distro's clone, then "
+                    "stonks-deploy restart"
+                )
+            if self.compose and mine is not None and mine.sha != release.sha:
+                # An image has no release folder for the deployer to run
+                # from: the owner updates it with install.ps1.
+                if deployer_changed(paths):
+                    self.selfupdate.mark_installer_waiting(release.sha)
+                    notes.append("deployer update waiting: run deploy/pc/install.ps1 once")
+            elif mine is not None and mine.sha != release.sha and deployer_changed(paths):
                 ok, detail = self.selfupdate.hand_over(release)
                 self_update = ok
                 if not ok:
@@ -785,6 +812,12 @@ class Pipeline:
         checkout ran a version without the drain, so the owner stopped it
         by hand after pausing the backfill. Build, rehearse, an offline
         backup, switch, start, gate. Refused while the app answers."""
+        if self.compose:
+            label = (
+                "The move to Compose follows docs/runbooks/pc-compose-cutover.md; "
+                "this cutover is for the native runner only."
+            )
+            return Deferred([Blocker(kind="config", label=label, hard=True)], label, sha)
         if self.app.health() or not self.swapper.port_free():
             label = "The app still runs; pause the backfill and stop it first (docs/deploy.md)."
             return Deferred([Blocker(kind="app_unavailable", label=label, hard=True)], label, sha)
@@ -1113,6 +1146,15 @@ class Pipeline:
             )
         finally:
             self.lock.release()
+
+
+COMPOSE_PATHS = ("deploy/compose.yaml", "deploy/compose.pc.yaml")
+
+
+def compose_files_changed(paths: list[str] | None) -> bool:
+    """A change to the compose files the Compose runner reads. ``None`` (no
+    diff) counts as unchanged: the note is a reminder, not a gate."""
+    return any(p.replace("\\", "/") in COMPOSE_PATHS for p in paths or [])
 
 
 def deferral_key(outcome: Deferred) -> str:

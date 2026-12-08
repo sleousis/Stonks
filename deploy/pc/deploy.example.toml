@@ -38,6 +38,21 @@ exit_wait_seconds = 60
 health_timeout_seconds = 60
 gate_stable_seconds = 120
 
+# How the app runs: "task" (the hidden "Stonks app" task and run-app.ps1)
+# or "compose" (Docker Compose in the WSL distro "stonks"). Switch to
+# "compose" only at step P5 of docs/runbooks/pc-compose-cutover.md, with the
+# deployer paused. Under "compose" run-app.ps1 refuses to start the native app.
+runner = "task"
+# Used only with runner = "compose" (docs/deploy.md, "Deploys under Compose").
+wsl_distro = "stonks"
+compose_dir = "/opt/stonks/deploy"
+compose_files = ["compose.yaml", "compose.pc.yaml"]
+compose_project = "stonks"
+image_repo = "ghcr.io/sleousis/stonks"
+image_attestation = "gh"
+compose_stop_seconds = 720
+compose_backups_dir = "/srv/stonks/data/backups"
+
 # Non-secret environment for the app (bin\app-env.json).
 [deploy.app_env]
 STONKS_EODHD_PLAN = "all_in_one"

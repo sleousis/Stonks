@@ -712,6 +712,43 @@ sudo ./pc/install-timers.sh "$USER"             # nightly backup, monthly restor
 - The image comes from GHCR as `sha-<full sha>`, public, pinned to the sha the deployer verified.
 - Moving the real data in is the cutover: [runbooks/pc-compose-cutover.md](runbooks/pc-compose-cutover.md). Going back: [runbooks/pc-compose-rollback.md](runbooks/pc-compose-rollback.md).
 
+### Deploys under Compose
+
+After the cutover the pull deployer (the same `stonks-deploy` on Windows) runs Compose instead of the `Stonks app` task. Set `runner = "compose"` in `deploy.toml` only at step P5 of the cutover runbook, with the deployer paused.
+
+```mermaid
+flowchart LR
+  G[main green] --> P[pull sha-&lt;sha&gt;]
+  P --> V[check commit, attestation, keep digest]
+  V --> R[rehearse on a scratch volume, port 8011]
+  R --> D[drain through the API]
+  D --> B[backup when it migrates]
+  B --> S[compose stop -t 720 api]
+  S --> M[compose run --rm migrate]
+  M --> U[compose up --wait api]
+  U --> Q[gate: health, sha, 2 min]
+  Q --> L[drain release]
+```
+
+- Every call is `wsl.exe -d stonks --cd /opt/stonks/deploy --exec docker ...`, hidden, with no shell in between.
+- The image is pulled as `sha-<full sha>`, then named by digest only (`STONKS_IMAGE_TAG=sha-<sha>@sha256:...`). The deployer refuses an image whose `STONKS_GIT_SHA` is another commit, and one whose provenance does not pass `gh attestation verify` (`image_attestation = "off"` skips that on a PC without `gh`).
+- The rehearsal runs the new image on a scratch Docker volume with a copy of the newest backup's state DB, no env file and the backfill off. It never mounts the live data.
+- The deployer never asks the app to exit under Compose: the restart policy would start the old image again. It stops the drained container with `compose stop -t 720 api` (the api's 12 minute grace). If that fails, the drain is lifted, the old app keeps serving and the deploy is put off. Nothing is ever force stopped.
+- A release that only migrates the state DB still takes the app's own backup: the state file is inside the distro.
+- A gate that fails with no migration starts the previous digest. After a migration the container stays stopped and admins are alerted, as with the task runner.
+- `controletired-native` (in the deploy home), or `runner = "compose"` in `deploy.toml`, makes `run-app.ps1` exit without starting anything. Each refusal is noted in `control
+ative-refused.txt`.
+- The compose files come from the clone in the distro, not from the image. When a deploy changes them, its notice says so: run `git pull` in `/opt/stonks`, then `stonks-deploy restart`.
+
+| Setting (`deploy.toml`) | Default |
+|---|---|
+| `runner` | `task` |
+| `wsl_distro`, `compose_dir`, `compose_project` | `stonks`, `/opt/stonks/deploy`, `stonks` |
+| `compose_files` | `compose.yaml`, `compose.pc.yaml` |
+| `image_repo`, `image_attestation` | `ghcr.io/sleousis/stonks`, `gh` |
+| `compose_stop_seconds` | 720 |
+| `compose_backups_dir` | `/srv/stonks/data/backups` |
+
 ### Backups on the PC
 
 - The app's nightly backup lands in `/srv/stonks/data/backups`, on the same ext4 disk, because it hard-links bar partitions.

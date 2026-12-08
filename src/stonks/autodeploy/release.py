@@ -130,6 +130,12 @@ class Mirror:
         out = self._git("diff", "--name-only", old, new)
         return [line.strip() for line in out.splitlines() if line.strip()]
 
+    def list_files(self, sha: str, folder: str) -> list[str]:
+        """File paths under ``folder`` at ``sha`` (for an image release,
+        which has no folder to look into)."""
+        out = self._git("ls-tree", "--name-only", f"{sha}:{folder.rstrip('/')}")
+        return [f"{folder.rstrip('/')}/{line.strip()}" for line in out.splitlines() if line.strip()]
+
     def between(self, old: str | None, new: str, limit: int = 20) -> list[str]:
         """Commits of ``main`` after ``old`` up to ``new``, newest first."""
         spec = [f"{old}..{new}"] if old and self.has(old) else [new]
