@@ -77482,6 +77482,78 @@
         ]
       }
     },
+    "/api/schedule/market": {
+      "get": {
+        "description": "Today's and the next US market session (pre-open, open, close, from\nthe exchange calendar with its holidays and early closes). Public: the\nsigned-out landing page shows the real session from it. Calendar data\nonly, cacheable for five minutes.",
+        "operationId": "getMarketHours",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketSessionsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Market Hours",
+        "tags": [
+          "schedule"
+        ]
+      }
+    },
     "/api/schedule/{job}/run-now": {
       "post": {
         "description": "Run a scheduled job now (a ``manual:`` run, audited). It runs in the\nbackground; its row shows up in ``GET /api/schedule``.",
