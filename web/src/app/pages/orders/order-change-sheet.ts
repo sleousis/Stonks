@@ -4,6 +4,8 @@ import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderResult, OrderView } from '../../api/models';
 import { formatNumber } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { Sheet } from '../../shared/ui/sheet';
 import { SideTag } from '../../shared/ui/side-tag';
@@ -26,7 +28,7 @@ interface Open {
 @Component({
   selector: 'app-order-change-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, SideTag, ModeStamp, OrderRefusalPanel],
+  imports: [Sheet, SideTag, ModeStamp, OrderRefusalPanel, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!current()"
@@ -36,17 +38,19 @@ interface Open {
     >
       @if (current(); as c) {
         <form class="sheet-form" novalidate (submit)="$event.preventDefault(); submit()">
-          <h2 id="change-order-title">Change the order for {{ c.order.ticker }}</h2>
+          <h2 id="change-order-title">
+            {{ 'Change the order for {ticker}' | t: { ticker: c.order.ticker } }}
+          </h2>
           <p class="line">
             <app-side-tag [side]="c.order.side" />
             <span class="num">{{ num(c.order.quantity) }} {{ c.order.ticker }}</span>
             <app-mode-stamp [live]="c.live" />
           </p>
           <p id="change-order-message" class="sheet-message">
-            The working order is cancelled and a new one is placed through every check.
+            {{ 'The working order is cancelled and a new one is placed through every check.' | t }}
           </p>
           <div class="field">
-            <label for="co-qty">New quantity</label>
+            <label for="co-qty">{{ 'New quantity' | t }}</label>
             <input
               id="co-qty"
               class="input num"
@@ -60,7 +64,7 @@ interface Open {
           </div>
           @if (c.order.order_type === 'limit') {
             <div class="field">
-              <label for="co-limit">New limit price</label>
+              <label for="co-limit">{{ 'New limit price' | t }}</label>
               <input
                 id="co-limit"
                 class="input num"
@@ -74,7 +78,7 @@ interface Open {
             </div>
           }
           <div class="field">
-            <label for="co-reason">Why change it</label>
+            <label for="co-reason">{{ 'Why change it' | t }}</label>
             <textarea
               id="co-reason"
               class="input"
@@ -85,18 +89,18 @@ interface Open {
               (input)="reason.set($any($event.target).value)"
             ></textarea>
             <span id="co-reason-hint" class="hint" [class.error]="tried() && !valid()">
-              {{ tried() && !valid() ? problem() : 'Kept with the order.' }}
+              {{ tried() && !valid() ? (problem() | t) : ('Kept with the order.' | t) }}
             </span>
           </div>
           @if (refusal(); as r) {
             <app-order-refusal [refusal]="r" [(allowReduce)]="allowReduce" />
           }
           @if (failure(); as f) {
-            <p class="failure callout" data-tone="loss" role="alert">{{ f }}</p>
+            <p class="failure callout" data-tone="loss" role="alert">{{ f | t }}</p>
           }
           <div class="sheet-actions">
             <button type="button" class="btn" [disabled]="busy()" (click)="close(null)">
-              Keep the order
+              {{ 'Keep the order' | t }}
             </button>
             <button
               type="submit"
@@ -105,7 +109,7 @@ interface Open {
               [class.btn-primary]="!c.live"
               [disabled]="busy()"
             >
-              Change order
+              {{ 'Change order' | t }}
             </button>
           </div>
         </form>
@@ -139,11 +143,11 @@ export class OrderChangeSheet {
 
   protected readonly problem = computed(() => {
     const c = this.current();
-    if (!(Number(this.quantity()) > 0)) return 'Enter a quantity above zero.';
+    if (!(Number(this.quantity()) > 0)) return msg('Enter a quantity above zero.');
     if (c?.order.order_type === 'limit' && !(Number(this.limit()) > 0)) {
-      return 'Enter a limit price above zero.';
+      return msg('Enter a limit price above zero.');
     }
-    if (!this.reason().trim()) return 'Say why, in a few words.';
+    if (!this.reason().trim()) return msg('Say why, in a few words.');
     return null;
   });
   protected readonly valid = computed(() => this.problem() === null);
@@ -192,7 +196,7 @@ export class OrderChangeSheet {
       if (!refused) {
         this.failure.set(
           err instanceof ApiError && err.code === 'step_up_required'
-            ? 'Not changed. A real-money order needs a fresh code from your app.'
+            ? msg('Not changed. A real-money order needs a fresh code from your app.')
             : errorMessage(err),
         );
       }

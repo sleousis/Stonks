@@ -9,6 +9,7 @@ import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
 import { COPY } from './copy';
 import type { ChatSummary, SearchHit } from './models';
+import { t } from '../../../core/i18n/translate';
 
 export type DeleteAnswer = 'discard' | 'keep' | 'cancel';
 
@@ -197,12 +198,12 @@ export class ChatListStore {
       await this.api.delete(c.id, discard);
     } catch (err) {
       this.rows.set(before);
-      this.toasts.error(errorMessage(err), 'Could not delete the chat');
+      this.toasts.error(errorMessage(err), t('Could not delete the chat'));
       return false;
     }
     this.tell('deleted', c.id);
     const text = c.sharedCase ? `${COPY['C-LIST-6']} ${COPY['C-DEL-2']}` : COPY['C-LIST-6'];
-    this.toasts.success(text, undefined, { label: 'Undo', run: () => this.restore(c.id) });
+    this.toasts.success(text, undefined, { label: t('Undo'), run: () => this.restore(c.id) });
     return true;
   }
 
@@ -219,7 +220,7 @@ export class ChatListStore {
       this.upsert(back);
       return back;
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not restore the chat');
+      this.toasts.error(errorMessage(err), t('Could not restore the chat'));
       return null;
     }
   }
@@ -230,7 +231,7 @@ export class ChatListStore {
    */
   async purgeNow(c: ChatSummary): Promise<boolean> {
     const ok = await this.confirm.confirm({
-      title: `Delete "${c.title || 'Untitled chat'}" forever?`,
+      title: t('Delete "{title}" forever?', { title: c.title || t('Untitled chat') }),
       message: COPY['C-LIST-14-ASK'],
       confirmLabel: COPY['C-LIST-14'],
       tone: 'danger',
@@ -239,7 +240,7 @@ export class ChatListStore {
     try {
       await this.api.purge(c.id);
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not delete the chat forever');
+      this.toasts.error(errorMessage(err), t('Could not delete the chat forever'));
       return false;
     }
     this.deleted.update((list) => list.filter((d) => d.id !== c.id));

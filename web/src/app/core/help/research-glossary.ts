@@ -4,6 +4,8 @@
 // page. Same rules: one plain sentence (two at most), 140 characters or
 // fewer, ending with a full stop.
 
+import { msg } from '../i18n/translate';
+
 export const RESEARCH_KEYS = [
   // The Lab
   'backtest',
@@ -51,21 +53,24 @@ export type ResearchKey = (typeof RESEARCH_KEYS)[number];
 
 export const RESEARCH_GLOSSARY = {
   backtest: {
-    term: 'Backtest',
-    short:
+    term: msg('Backtest'),
+    short: msg(
       'A replay of a strategy over past prices, costs included, to see what it would have done. A first look, not proof.',
+    ),
     aliases: ['Backtests'],
   },
   lab_run: {
-    term: 'Lab run',
-    short:
+    term: msg('Lab run'),
+    short: msg(
       'A search for good settings on part of the past, then robustness tests on the winner with data the search never saw.',
+    ),
     aliases: ['Lab runs', 'Test a strategy'],
   },
   robustness_tests: {
-    term: 'Robustness tests',
-    short:
+    term: msg('Robustness tests'),
+    short: msg(
       'Checks after a backtest, each asking whether the result could be luck or fitted to the past. Also called survival tests.',
+    ),
     aliases: [
       'Robustness',
       'Robustness test',
@@ -75,178 +80,206 @@ export const RESEARCH_GLOSSARY = {
     ],
   },
   lab_verdict: {
-    term: 'Lab verdict',
-    short:
+    term: msg('Lab verdict'),
+    short: msg(
       'Passed only when every robustness test passed on the best settings. Settings tried are not tests passed.',
+    ),
     aliases: ['Robustness verdict'],
   },
   trial_ledger: {
-    term: 'Lab history',
-    short:
+    term: msg('Lab history'),
+    short: msg(
       'The record of every lab run and every setting it tried. The more tries, the stricter the tests get.',
+    ),
     aliases: ['Ledger', 'Trial ledger'],
   },
   objective: {
-    term: 'Pick the best by',
-    short: 'The score that decides which settings win the search, such as Sharpe or CAGR.',
+    term: msg('Pick the best by'),
+    short: msg('The score that decides which settings win the search, such as Sharpe or CAGR.'),
     aliases: ['Objective'],
   },
   tuning_share: {
-    term: 'Share used for tuning',
-    short:
+    term: msg('Share used for tuning'),
+    short: msg(
       'The part of the window the search learns from, such as 0.7. The rest is kept aside to test the winner.',
+    ),
     aliases: ['Training share', 'Tuning share', 'train_ratio'],
   },
   purged_folds: {
-    term: 'Purged folds',
-    short:
+    term: msg('Purged folds'),
+    short: msg(
       'Slices of the past with the days next to each test slice dropped, so the search cannot peek at the test.',
+    ),
     aliases: ['Purged fold', 'Purged CV'],
   },
   cpcv: {
-    term: 'Many splits (CPCV)',
-    short:
+    term: msg('Many splits (CPCV)'),
+    short: msg(
       'Tests the strategy on many train and test splits it never saw, so one lucky split cannot carry it.',
+    ),
     aliases: ['CPCV', 'Combinatorial purged CV', 'Many splits'],
   },
   crisis: {
-    term: 'Past crises',
-    short:
+    term: msg('Past crises'),
+    short: msg(
       "Checks the strategy's drop in each past crash it has data for stays within 1.5 times the benchmark's.",
+    ),
     aliases: ['Crisis periods', 'Crisis'],
   },
   event_study: {
-    term: 'After each signal',
-    short:
+    term: msg('After each signal'),
+    short: msg(
       "Checks that prices really moved the right way after the strategy's entries, beyond their usual drift.",
+    ),
     aliases: ['Event study'],
   },
   vs_random: {
-    term: 'Beats random data',
-    short:
+    term: msg('Beats random data'),
+    short: msg(
       'Runs the same search on random prices shaped like the real ones. The real result must beat what noise finds.',
+    ),
     aliases: ['Versus random', 'Beats random entries'],
   },
   stress: {
-    term: 'Rough conditions',
-    short:
+    term: msg('Rough conditions'),
+    short: msg(
       'Simulates many test periods. Even the bad ones must keep a Sharpe above -0.5 and drawdowns within the limit.',
+    ),
     aliases: ['Stress', 'Stress test'],
   },
   pool_correlation: {
-    term: 'Adds something new',
-    short: "Checks the strategy's returns do not just copy the strategies already approved.",
+    term: msg('Adds something new'),
+    short: msg("Checks the strategy's returns do not just copy the strategies already approved."),
     aliases: ['Pool correlation'],
   },
   signal_ic: {
-    term: 'Signal IC',
-    short:
+    term: msg('Signal IC'),
+    short: msg(
       "How well a strategy's scores ranked the moves that followed, measured as the IC. For information only.",
+    ),
     aliases: ['Signal ranking (IC)', 'Signal ranking'],
   },
   factor: {
-    term: 'Factor',
-    short:
+    term: msg('Factor'),
+    short: msg(
       'A number per company per day that should rank the returns that follow, such as past return or cheapness.',
+    ),
     aliases: ['Factors'],
   },
   tear_sheet: {
-    term: 'Tear sheet',
-    short: 'A one-page report of how a factor or strategy did, with its key figures and charts.',
+    term: msg('Tear sheet'),
+    short: msg(
+      'A one-page report of how a factor or strategy did, with its key figures and charts.',
+    ),
     aliases: ['Tearsheet', 'Tear sheets'],
   },
   icir: {
-    term: 'ICIR',
-    short:
+    term: msg('ICIR'),
+    short: msg(
       'The average IC divided by how much it swings. Above 0.5 means a steady signal, not a few lucky months.',
+    ),
     aliases: ['IC IR'],
   },
   quantile_buckets: {
-    term: 'Buckets',
-    short:
+    term: msg('Buckets'),
+    short: msg(
       'Groups of names split by factor value, lowest first. A good factor shows returns rising step by step.',
+    ),
     aliases: ['Quantiles', 'Return per bucket'],
   },
   warm_up: {
-    term: 'Warm-up',
-    short: 'How many bars of history a factor or strategy needs before its first value.',
+    term: msg('Warm-up'),
+    short: msg('How many bars of history a factor or strategy needs before its first value.'),
     aliases: ['Warmup'],
   },
   screener: {
-    term: 'Screener',
-    short:
+    term: msg('Screener'),
+    short: msg(
       'Finds instruments by price, trading volume and company numbers, on the data known on a date you pick.',
+    ),
     aliases: ['Screen', 'Saved screen'],
   },
   point_in_time: {
-    term: 'Point in time',
-    short:
+    term: msg('Point in time'),
+    short: msg(
       'Using only what was known on each past date, so a test never peeks at later prices or restated numbers.',
+    ),
     aliases: ['Point-in-time'],
   },
   survivorship_bias: {
-    term: 'Survivorship bias',
-    short:
+    term: msg('Survivorship bias'),
+    short: msg(
       'Testing only on names that exist today, which leaves out the failures and makes the past look better.',
+    ),
     aliases: ['Survivorship'],
   },
   dollar_volume: {
-    term: 'Daily dollar volume',
-    short:
+    term: msg('Daily dollar volume'),
+    short: msg(
       'The average money traded in a name each day. Low values mean your trades move the price and cost more.',
+    ),
     aliases: ['Dollar volume', 'Lowest daily dollar volume', 'Average daily traded value'],
   },
   eps: {
-    term: 'EPS',
-    short: "Earnings per share: the company's profit for the period divided by its shares.",
+    term: msg('EPS'),
+    short: msg("Earnings per share: the company's profit for the period divided by its shares."),
     aliases: ['EPS estimate', 'EPS actual', 'Earnings per share'],
   },
   earnings_surprise: {
-    term: 'Surprise',
-    short: "How far the actual earnings per share came in above or below the analysts' estimate.",
+    term: msg('Surprise'),
+    short: msg(
+      "How far the actual earnings per share came in above or below the analysts' estimate.",
+    ),
     aliases: ['Earnings surprise'],
   },
   ex_dividend: {
-    term: 'Ex-dividend date',
-    short:
+    term: msg('Ex-dividend date'),
+    short: msg(
       'The first day a buyer no longer gets the next dividend. The price often drops by about the dividend.',
+    ),
     aliases: ['Ex-dividend', 'Ex date'],
   },
   sentiment_score: {
-    term: 'Sentiment score',
-    short:
+    term: msg('Sentiment score'),
+    short: msg(
       "The data vendor's mood score for news about a ticker, from negative to positive. A rough guide, not a signal.",
+    ),
     aliases: ['Sentiment', 'Mood'],
   },
   implied_volatility: {
-    term: 'Implied volatility (IV)',
-    short: "How much movement an option's price expects over a year. Higher means pricier options.",
+    term: msg('Implied volatility (IV)'),
+    short: msg(
+      "How much movement an option's price expects over a year. Higher means pricier options.",
+    ),
     aliases: ['IV', 'Call IV', 'Put IV', 'Implied volatility'],
   },
   delta: {
-    term: 'Delta',
-    short:
+    term: msg('Delta'),
+    short: msg(
       'How much the option price moves when the stock moves 1. Also a rough chance of ending in the money.',
+    ),
     aliases: ['Call delta', 'Put delta'],
   },
   gamma: {
-    term: 'Gamma',
-    short: "How fast an option's delta changes as the stock moves.",
+    term: msg('Gamma'),
+    short: msg("How fast an option's delta changes as the stock moves."),
     aliases: ['Call gamma', 'Put gamma'],
   },
   theta: {
-    term: 'Theta',
-    short: 'Money an option loses per share each day as time passes, all else equal.',
+    term: msg('Theta'),
+    short: msg('Money an option loses per share each day as time passes, all else equal.'),
     aliases: ['Call theta', 'Put theta'],
   },
   vega: {
-    term: 'Vega',
-    short: 'Money an option gains or loses per share for one point of change in volatility.',
+    term: msg('Vega'),
+    short: msg('Money an option gains or loses per share for one point of change in volatility.'),
     aliases: ['Call vega', 'Put vega'],
   },
   open_interest: {
-    term: 'Open interest',
-    short: 'How many option contracts are open. More open contracts usually mean easier trading.',
+    term: msg('Open interest'),
+    short: msg(
+      'How many option contracts are open. More open contracts usually mean easier trading.',
+    ),
     aliases: ['OI', 'Call open interest', 'Put open interest'],
   },
 } satisfies Record<ResearchKey, { term: string; short: string; aliases?: readonly string[] }>;

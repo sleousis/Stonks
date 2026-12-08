@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { TRIAL_DAYS_TARGET } from './days-ring';
 
 /** Ticks on the meter, whatever the target: each stands for a share of it. */
@@ -14,6 +15,7 @@ export const METER_TICKS = 20;
  */
 @Component({
   selector: 'app-trial-meter',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span class="ticks" aria-hidden="true">
@@ -21,8 +23,10 @@ export const METER_TICKS = 20;
         <span class="tick" [class.on]="on"></span>
       }
     </span>
-    <span class="num-text words">{{ days() }} of {{ target() }}</span>
-    <span class="visually-hidden">trial days</span>
+    <span class="num-text words">{{
+      '{days} of {target}' | t: { days: days(), target: target() }
+    }}</span>
+    <span class="visually-hidden">{{ 'trial days' | t }}</span>
   `,
   styles: `
     :host {

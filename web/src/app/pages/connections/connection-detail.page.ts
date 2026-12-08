@@ -14,6 +14,8 @@ import { ConnectionsService } from '../../api/connections.service';
 import type { SyncResultView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { AgoPipe, DateTimePipe } from '../../shared/format.pipes';
@@ -29,8 +31,9 @@ import {
   withTestLabels,
 } from './connection-labels';
 
-const READS =
-  "Stonks reads this broker's positions, cash and activity into the portfolios you link.";
+const READS = msg(
+  "Stonks reads this broker's positions, cash and activity into the portfolios you link.",
+);
 
 /**
  * One broker connection: its accounts and the portfolios they feed, Link,
@@ -49,6 +52,7 @@ const READS =
     AccountList,
     AgoPipe,
     DateTimePipe,
+    TranslatePipe,
   ],
   templateUrl: './connection-detail.page.html',
   styleUrl: './connection-detail.page.scss',
@@ -76,21 +80,20 @@ export class ConnectionDetailPage implements OnInit {
   });
 
   protected readonly name = computed(() => {
-    if (!this.connection.hasValue()) return 'Broker connection';
+    if (!this.connection.hasValue()) return t('Broker connection');
     const providers = this.providers.hasValue() ? this.providers.value() : undefined;
     return providerName(providers, this.connection.value().provider);
   });
 
   /** What Stonks does with this broker: reads only, or also trades when allowed (F53). */
   protected readonly description = computed(() => {
-    if (!this.connection.hasValue() || !this.providers.hasValue()) return READS;
+    if (!this.connection.hasValue() || !this.providers.hasValue()) return t(READS);
     const name = this.connection.value().provider;
     const provider = this.providers.value().find((p) => p.name === name);
-    if (!provider?.can_trade) return `${READS} It never places an order there.`;
-    return (
-      `${READS} It places orders there only for Approve each trade and Automatic follows, ` +
-      "and for orders you place or approve, at the linked portfolio's stage."
-    );
+    if (!provider?.can_trade) return `${t(READS)} ${t('It never places an order there.')}`;
+    return `${t(READS)} ${t(
+      "It places orders there only for Approve each trade and Automatic follows, and for orders you place or approve, at the linked portfolio's stage.",
+    )}`;
   });
 
   protected readonly statusLabel = CONNECTION_STATUS_LABEL;
@@ -108,15 +111,19 @@ export class ConnectionDetailPage implements OnInit {
   }
 
   protected portfolioName(id: string): string {
-    return this.portfolios.options().find((p) => p.id === id)?.name ?? 'a portfolio';
+    return this.portfolios.options().find((p) => p.id === id)?.name ?? t('a portfolio');
   }
 
   async link(choice: LinkChoice): Promise<void> {
-    const target = choice.portfolioId ? this.portfolioName(choice.portfolioId) : 'a new portfolio';
+    const target = choice.portfolioId
+      ? this.portfolioName(choice.portfolioId)
+      : t('a new portfolio');
     const ok = await this.confirm.confirm({
-      title: `Link ${choice.account.name}?`,
-      message: `Each sync copies its positions and cash into ${target}. Nothing is traded.`,
-      confirmLabel: 'Link',
+      title: t('Link {account}?', { account: choice.account.name }),
+      message: t('Each sync copies its positions and cash into {target}. Nothing is traded.', {
+        target,
+      }),
+      confirmLabel: t('Link'),
     });
     if (!ok) return;
     this.linkingId.set(choice.account.external_account_id);
@@ -125,7 +132,9 @@ export class ConnectionDetailPage implements OnInit {
         external_account_id: choice.account.external_account_id,
         portfolio_id: choice.portfolioId,
       });
-      this.toasts.success(`Linked ${choice.account.name} to ${target}.`);
+      this.toasts.success(
+        t('Linked {account} to {target}.', { account: choice.account.name, target }),
+      );
       this.accounts.reload();
       void this.portfolios.load(true);
     } catch {
@@ -139,9 +148,9 @@ export class ConnectionDetailPage implements OnInit {
     if (this.syncing()) return;
     const name = this.name();
     const ok = await this.confirm.confirm({
-      title: `Sync ${name} now?`,
-      message: 'Reads positions, cash and activity from the broker into the linked portfolios.',
-      confirmLabel: 'Sync now',
+      title: t('Sync {name} now?', { name }),
+      message: t('Reads positions, cash and activity from the broker into the linked portfolios.'),
+      confirmLabel: t('Sync now'),
     });
     if (!ok) return;
     this.syncing.set(true);
@@ -149,9 +158,12 @@ export class ConnectionDetailPage implements OnInit {
       const result = await this.api.sync(this.id());
       this.syncResult.set(result);
       if (result.status === 'error') {
-        this.toasts.error(result.error ?? 'The broker did not answer.', `Could not sync ${name}`);
+        this.toasts.error(
+          result.error ?? t('The broker did not answer.'),
+          t('Could not sync {name}', { name }),
+        );
       } else {
-        this.toasts.success(`Synced ${name}.`);
+        this.toasts.success(t('Synced {name}.', { name }));
       }
       this.connection.reload();
       this.accounts.reload();
@@ -172,12 +184,18 @@ export class ConnectionDetailPage implements OnInit {
       // The accounts did not load: the links are not known, so never say
       // none is archived, and ask as for real money.
       return {
-        title: `Disconnect ${name}?`,
-        message: `Stonks stops reading from ${name}. The linked accounts could not be read, and every portfolio linked to ${name} is archived. Your account at ${name} is not touched. You may be asked for a fresh code.`,
-        confirmLabel: `Disconnect ${name}`,
+        title: t('Disconnect {name}?', { name }),
+        message: t(
+          'Stonks stops reading from {name}. The linked accounts could not be read, and every portfolio linked to {name} is archived. Your account at {name} is not touched. You may be asked for a fresh code.',
+          { name },
+        ),
+        confirmLabel: t('Disconnect {name}', { name }),
         tone: 'danger',
         typedConfirmation: name,
-        ticket: { live: true, lines: [{ label: 'Linked portfolios', value: 'Not known' }] },
+        ticket: {
+          live: true,
+          lines: [{ label: t('Linked portfolios'), value: t('Not known') }],
+        },
       };
     }
     const accounts = this.accounts.value();
@@ -187,14 +205,19 @@ export class ConnectionDetailPage implements OnInit {
       portfolio: this.portfolios.options().find((p) => p.id === a.portfolio_id),
     }));
     const live = books.some((b) => b.portfolio?.trading === 'live');
-    const names = [...new Set(books.map((b) => b.portfolio?.name ?? 'a portfolio'))];
+    const names = [...new Set(books.map((b) => b.portfolio?.name ?? t('a portfolio')))];
     const archived = names.length
-      ? `It archives ${names.length === 1 ? 'the portfolio' : 'the portfolios'} ${names.join(', ')}.`
-      : 'No portfolio is linked, so none is archived.';
+      ? names.length === 1
+        ? t('It archives the portfolio {names}.', { names: names.join(', ') })
+        : t('It archives the portfolios {names}.', { names: names.join(', ') })
+      : t('No portfolio is linked, so none is archived.');
     return {
-      title: `Disconnect ${name}?`,
-      message: `Stonks stops reading from ${name}. ${archived} Your account at ${name} is not touched. You may be asked for a fresh code.`,
-      confirmLabel: `Disconnect ${name}`,
+      title: t('Disconnect {name}?', { name }),
+      message: t(
+        'Stonks stops reading from {name}. {archived} Your account at {name} is not touched. You may be asked for a fresh code.',
+        { name, archived },
+      ),
+      confirmLabel: t('Disconnect {name}', { name }),
       tone: 'danger',
       typedConfirmation: name,
       ticket: {
@@ -203,10 +226,10 @@ export class ConnectionDetailPage implements OnInit {
           ? books.map((b) => ({
               label: b.account,
               value: b.portfolio
-                ? `${b.portfolio.name} (${b.portfolio.trading === 'live' ? 'live' : 'paper'})`
-                : 'A portfolio',
+                ? `${b.portfolio.name} (${b.portfolio.trading === 'live' ? t('live') : t('paper')})`
+                : t('A portfolio'),
             }))
-          : [{ label: 'Linked portfolios', value: 'None' }],
+          : [{ label: t('Linked portfolios'), value: t('None') }],
       },
     };
   }
@@ -221,10 +244,13 @@ export class ConnectionDetailPage implements OnInit {
       // A stale second factor comes back as 403 step_up_required: the session
       // interceptor prompts for a code and retries once.
       const result = await this.api.remove(this.id());
-      this.toasts.success(`Disconnected ${name}.`);
+      this.toasts.success(t('Disconnected {name}.', { name }));
       if (result.remote_removed === false) {
         this.toasts.info(
-          `${name} did not confirm the removal on its side. You can revoke access in your ${name} account.`,
+          t(
+            '{name} did not confirm the removal on its side. You can revoke access in your {name} account.',
+            { name },
+          ),
         );
       }
       await this.router.navigate(['/connections']);

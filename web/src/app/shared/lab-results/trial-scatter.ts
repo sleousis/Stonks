@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import type { ParameterInfo } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
   type TrialRow,
   rangePosition,
@@ -48,7 +50,7 @@ export function scatterPanels(
   trials: readonly TrialRow[],
   columns: readonly ScatterColumn[],
   best: number | null,
-  many = 'trials',
+  many = msg('trials'),
 ): { panels: ScatterPanel[]; top: string; bottom: string } {
   const ran = trials.filter(
     (t): t is TrialRow & { score: number } =>
@@ -78,11 +80,17 @@ export function scatterPanels(
     const low = settingText(bounds[0], c.param);
     const high = settingText(bounds[1], c.param);
     const bestTrial = ran.find((t) => t.trial_index === best);
-    const bestText = bestTrial ? `, best at ${settingText(bestTrial.params[c.name], c.param)}` : '';
+    const label = c.label || settingLabel(c.name);
+    const values = { setting: label.toLowerCase(), n: dots.length, many: t(many) };
     panels.push({
       name: c.name,
-      title: `${c.label || settingLabel(c.name)}, searched ${low} to ${high}`,
-      summary: `Score against ${(c.label || settingLabel(c.name)).toLowerCase()}, ${dots.length} ${many}${bestText}.`,
+      title: t('{setting}, searched {low} to {high}', { setting: label, low, high }),
+      summary: bestTrial
+        ? t('Score against {setting}, {n} {many}, best at {best}.', {
+            ...values,
+            best: settingText(bestTrial.params[c.name], c.param),
+          })
+        : t('Score against {setting}, {n} {many}.', values),
       low,
       high,
       // the best dot last, so it draws on top
@@ -105,6 +113,7 @@ export function scatterPanels(
 @Component({
   selector: 'app-trial-scatter',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     <div class="grid">
       @for (p of view().panels; track p.name) {
@@ -127,7 +136,7 @@ export function scatterPanels(
                   [attr.y]="d.y < 22 ? d.y + 10 : d.y - 5"
                   [attr.text-anchor]="d.x > 190 ? 'end' : 'start'"
                 >
-                  Best
+                  {{ 'Best' | t }}
                 </text>
               } @else {
                 <circle class="dot" [attr.cx]="d.x" [attr.cy]="d.y" r="2.4" />
@@ -138,10 +147,13 @@ export function scatterPanels(
       }
     </div>
     <p class="foot">
-      <span class="muted"
-        >Each dot is one of the {{ many() }}. Up is a higher {{ scoreName() }}.</span
-      >
-      <button type="button" class="btn btn-ghost" (click)="showTable.emit()">Show as table</button>
+      <span class="muted">{{
+        'Each dot is one of the {many}. Up is a higher {score}.'
+          | t: { many: many() | t, score: scoreName() | t }
+      }}</span>
+      <button type="button" class="btn btn-ghost" (click)="showTable.emit()">
+        {{ 'Show as table' | t }}
+      </button>
     </p>
   `,
   styles: `
@@ -229,11 +241,11 @@ export class TrialScatter {
   readonly best = input<number | null>(null);
   readonly objectiveLabel = input<string | null>(null);
   /** What the dots are, after a count: "trials", "settings tried". */
-  readonly many = input('trials');
+  readonly many = input(msg('trials'));
   readonly showTable = output<void>();
 
   protected readonly view = computed(() =>
     scatterPanels(this.trials(), this.columns(), this.best(), this.many()),
   );
-  protected readonly scoreName = computed(() => this.objectiveLabel() ?? 'score');
+  protected readonly scoreName = computed(() => this.objectiveLabel() ?? msg('score'));
 }

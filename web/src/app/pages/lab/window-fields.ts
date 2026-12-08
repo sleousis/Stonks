@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import type { IntervalInfo } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { type FormErrors, type WindowForm, parseTickers } from './lab-requests';
 
@@ -8,11 +10,11 @@ import { type FormErrors, type WindowForm, parseTickers } from './lab-requests';
 export const COMMON_INTERVALS: readonly string[] = ['1d', '1w', '1h', '15m', '5m'];
 
 const UNIT_WORDS: Readonly<Record<string, [string, string]>> = {
-  m: ['Every minute', 'Every {n} minutes'],
-  h: ['Hourly', 'Every {n} hours'],
-  d: ['Daily', 'Every {n} days'],
-  w: ['Weekly', 'Every {n} weeks'],
-  mo: ['Monthly', 'Every {n} months'],
+  m: [msg('Every minute'), msg('Every {n} minutes')],
+  h: [msg('Hourly'), msg('Every {n} hours')],
+  d: [msg('Daily'), msg('Every {n} days')],
+  w: [msg('Weekly'), msg('Every {n} weeks')],
+  mo: [msg('Monthly'), msg('Every {n} months')],
 };
 
 /** A bar size in words (F60): "1d" reads "Daily", "15m" "Every 15 minutes". */
@@ -21,39 +23,40 @@ export function intervalWords(code: string): string {
   if (!m) return code;
   const n = Number(m[1]);
   const [one, many] = UNIT_WORDS[m[2]];
-  return n === 1 ? one : many.replace('{n}', String(n));
+  return n === 1 ? t(one) : t(many, { n });
 }
 
 const UNIT_NAMES: Readonly<Record<string, string>> = {
-  m: 'minutes',
-  h: 'hours',
-  d: 'days',
-  w: 'weeks',
-  mo: 'months',
+  m: msg('minutes'),
+  h: msg('hours'),
+  d: msg('days'),
+  w: msg('weeks'),
+  mo: msg('months'),
 };
 
 /** What one step of a bar size is called, for "Look ahead (days)". */
 export function barUnit(code: string): string {
   const m = /^(\d+)(mo|m|h|d|w)$/.exec(code);
-  if (!m) return 'bars';
-  return m[1] === '1' ? UNIT_NAMES[m[2]] : `bars of ${intervalWords(code).replace('Every ', '')}`;
+  if (!m) return t('bars');
+  const unit = t(UNIT_NAMES[m[2]]);
+  return m[1] === '1' ? unit : t('bars of {n} {unit}', { n: m[1], unit });
 }
 
 /** Tickers, date window and bar interval: the inputs both lab forms share. */
 @Component({
   selector: 'app-window-fields',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TickerInput],
+  imports: [TickerInput, TranslatePipe],
   template: `
     @let p = idPrefix();
     @if (showTickers()) {
       <app-ticker-input
         class="tickers"
         [idPrefix]="p + '-tickers'"
-        [label]="tickersLabel()"
+        [label]="tickersLabel() | t"
         [tickers]="tickerList()"
         [error]="errors()['tickers'] ?? null"
-        [hint]="errors()['tickers'] ? null : tickersHint()"
+        [hint]="errors()['tickers'] ? null : (tickersHint() | t)"
         (tickersChange)="patch.emit({ tickers: $event.join(', ') })"
         (unresolvedChange)="unresolved.emit($event)"
       />
@@ -61,7 +64,7 @@ export function barUnit(code: string): string {
     @if (showWindow()) {
       <div class="row" [class.two]="!showInterval()">
         <div class="field">
-          <label [for]="p + '-start'">Start</label>
+          <label [for]="p + '-start'">{{ 'Start' | t }}</label>
           <input
             class="input num"
             type="date"
@@ -75,7 +78,7 @@ export function barUnit(code: string): string {
           }
         </div>
         <div class="field">
-          <label [for]="p + '-end'">End</label>
+          <label [for]="p + '-end'">{{ 'End' | t }}</label>
           <input
             class="input num"
             type="date"
@@ -91,7 +94,7 @@ export function barUnit(code: string): string {
         </div>
         @if (showInterval()) {
           <div class="field">
-            <label [for]="p + '-interval'">Price bars</label>
+            <label [for]="p + '-interval'">{{ 'Price bars' | t }}</label>
             <select
               class="input"
               [id]="p + '-interval'"
@@ -160,9 +163,9 @@ export class WindowFields {
   /** Offer only the common bar sizes (Sweep, Signal check). */
   readonly commonIntervals = input(false);
   /** The tickers field's label: "Tickers to test" on every lab form. */
-  readonly tickersLabel = input('Tickers to test');
+  readonly tickersLabel = input(msg('Tickers to test'));
   readonly tickersHint = input(
-    'Type a ticker or name, or paste a list. Each needs price history in our data.',
+    msg('Type a ticker or name, or paste a list. Each needs price history in our data.'),
   );
   readonly patch = output<Partial<WindowForm>>();
   /** Typed codes no instrument matched: the form holds its submit while any are left. */

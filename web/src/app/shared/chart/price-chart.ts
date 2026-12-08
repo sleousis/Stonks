@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 
 import { formatMoney, formatNumber } from '../../core/format/format';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
   CHART_ENGINE,
@@ -36,6 +37,7 @@ import { readChartTheme } from './chart-theme';
  */
 @Component({
   selector: 'app-price-chart',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--chart-h.px]': 'height()' },
   template: `
@@ -60,20 +62,20 @@ import { readChartTheme } from './chart-theme';
         @for (o of overlays(); track o.id) {
           <span class="item">
             <span class="swatch" [attr.data-color]="o.color" aria-hidden="true"></span>
-            {{ o.label }} <strong class="num">{{ o.value }}</strong>
+            {{ o.label | t }} <strong class="num">{{ o.value }}</strong>
           </span>
         }
       </figcaption>
       @if (failed()) {
         <div class="failed" role="alert">
           @if (summary()) {
-            <p>{{ summary() }}</p>
+            <p>{{ summary() | t }}</p>
           }
-          <p class="muted">The chart could not load. Reload the page.</p>
+          <p class="muted">{{ 'The chart could not load. Reload the page.' | t }}</p>
         </div>
       }
       <div class="plot-wrap" [class.gone]="failed()">
-        <div #plot class="plot" role="img" [attr.aria-label]="ariaLabel()"></div>
+        <div #plot class="plot" role="img" [attr.aria-label]="ariaLabel() | t"></div>
         <!-- The figures under the pointer, beside it (F65). The legend above
              says the same for screen readers and phones. -->
         @if (pointer(); as p) {
@@ -98,7 +100,7 @@ import { readChartTheme } from './chart-theme';
         }
       </div>
       @if (summary() && !failed()) {
-        <p class="visually-hidden">{{ summary() }}</p>
+        <p class="visually-hidden">{{ summary() | t }}</p>
       }
     </figure>
   `,

@@ -1,9 +1,10 @@
 import type { OrderCostEstimate } from '../../api/models';
 import type { TicketLine } from '../../core/confirm/confirm.service';
 import { formatMoney } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 
 /** The label of the cost line on every order ticket (docs/design/vocabulary.md). */
-export const COSTS_LABEL = 'Costs and fees';
+export const COSTS_LABEL = msg('Costs and fees');
 
 /**
  * The cost model's estimate summed over orders: null when none of them has
@@ -24,6 +25,9 @@ export function totalCosts(
 export function costsLine(total: number | null, currency?: string): TicketLine {
   return {
     label: COSTS_LABEL,
-    value: total === null ? 'Not known' : `about ${formatMoney(total, { currency })}`,
+    value:
+      total === null
+        ? t('Not known')
+        : t('about {amount}', { amount: formatMoney(total, { currency }) }),
   };
 }

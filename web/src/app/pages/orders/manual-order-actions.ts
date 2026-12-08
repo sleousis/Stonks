@@ -11,6 +11,7 @@ import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { OrderView } from '../../api/models';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { formatNumber } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
@@ -66,7 +67,12 @@ export class ManualOrderActions {
 
   async change(order: OrderView): Promise<void> {
     const live = this.ctx.live();
-    if (live && !(await this.stepUp.ensure(`Change your real-money order for ${order.ticker}.`))) {
+    if (
+      live &&
+      !(await this.stepUp.ensure(
+        t('Change your real-money order for {ticker}.', { ticker: order.ticker }),
+      ))
+    ) {
       return;
     }
     const result = await this.sheet().open(order, live);
@@ -76,25 +82,34 @@ export class ManualOrderActions {
     if (!result) return;
     if (result.status === 'rejected') {
       this.toasts.error(
-        `The new order for ${order.ticker} was rejected: ${result.reason ?? 'no reason given'}.`,
-        'Order rejected',
+        t('The new order for {ticker} was rejected: {reason}.', {
+          ticker: order.ticker,
+          reason: result.reason ?? t('no reason given'),
+        }),
+        t('Order rejected'),
       );
       return;
     }
     this.toasts.success(
-      `Changed the order for ${order.ticker}: ${formatNumber(result.quantity)} now.`,
+      t('Changed the order for {ticker}: {quantity} now.', {
+        ticker: order.ticker,
+        quantity: formatNumber(result.quantity),
+      }),
     );
   }
 
   async cancel(order: OrderView): Promise<void> {
     const body = await this.dialog().open({
-      title: `Cancel the order for ${formatNumber(order.quantity)} ${order.ticker}?`,
-      message: 'What has filled stays filled. The rest of the order stops.',
-      confirmLabel: 'Cancel order',
+      title: t('Cancel the order for {quantity} {ticker}?', {
+        quantity: formatNumber(order.quantity),
+        ticker: order.ticker,
+      }),
+      message: t('What has filled stays filled. The rest of the order stops.'),
+      confirmLabel: t('Cancel order'),
       // Red only for real money (the vocabulary's one rule).
       tone: this.ctx.live() ? 'danger' : 'default',
       minReason: 1,
-      reasonHint: 'Kept with the order.',
+      reasonHint: t('Kept with the order.'),
     });
     if (!body) return;
     this.busy.set(order.client_id);
@@ -103,15 +118,20 @@ export class ManualOrderActions {
       // `cancelled` says the broker took the request; the status says what
       // the order is now. Only a cancelled status means it cannot fill.
       if (result.status === 'cancelled') {
-        this.toasts.success(`Cancelled the order for ${order.ticker}.`);
+        this.toasts.success(t('Cancelled the order for {ticker}.', { ticker: order.ticker }));
       } else if (isWorking({ status: result.status as OrderView['status'] })) {
         this.toasts.info(
           result.cancelled
-            ? `Asked your broker to cancel the order for ${order.ticker}. It can still fill until the broker confirms.`
-            : `Your broker did not take the cancel. The order for ${order.ticker} is still working.`,
+            ? t(
+                'Asked your broker to cancel the order for {ticker}. It can still fill until the broker confirms.',
+                { ticker: order.ticker },
+              )
+            : t('Your broker did not take the cancel. The order for {ticker} is still working.', {
+                ticker: order.ticker,
+              }),
         );
       } else {
-        this.toasts.info(`The order for ${order.ticker} had already ended.`);
+        this.toasts.info(t('The order for {ticker} had already ended.', { ticker: order.ticker }));
       }
       this.changed.emit();
     } catch {

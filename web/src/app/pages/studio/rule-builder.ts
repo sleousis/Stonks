@@ -2,10 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, input, model, signal } fr
 
 import type { InstrumentAssetClass } from '../../api/search.service';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ConditionEditor } from './condition-editor';
 import {
   type ConditionNode,
   INTERVALS,
+  PRICE_WORDS,
   type IndicatorDef,
   type IndicatorKind,
   type IssueMap,
@@ -32,7 +35,7 @@ const MAX_INDICATORS = 32;
 @Component({
   selector: 'app-rule-builder',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ConditionEditor, TickerInput],
+  imports: [ConditionEditor, TickerInput, TranslatePipe],
   templateUrl: './rule-builder.html',
   styleUrl: './rule-builder.scss',
 })
@@ -56,7 +59,8 @@ export class RuleBuilder {
     return assetClassWords([ac]);
   }
   protected sourceWord(src: string): string {
-    return src.charAt(0).toUpperCase() + src.slice(1);
+    const word = t(PRICE_WORDS[src as PriceField] ?? src);
+    return word.charAt(0).toUpperCase() + word.slice(1);
   }
   protected readonly canAddIndicator = computed(
     () => this.spec().indicators.length < MAX_INDICATORS,

@@ -10,6 +10,8 @@ import {
 import type { DeployCommand, DeploysView, HistoryRecord } from '../../api/models';
 import { type DeployAction, DeploysService } from '../../api/deploys.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
@@ -59,42 +61,50 @@ const MIN_REASON = 3;
     LoadingState,
     EmptyState,
     ErrorState,
+    TranslatePipe,
   ],
   template: `
-    <app-page-header title="Deploys" [description]="standfirst()">
+    <app-page-header [title]="'Deploys' | t" [description]="standfirst()">
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
 
     @if (view.error(); as err) {
-      <app-error-state title="Could not load deploys" [error]="err" (retry)="view.reload()" />
+      <app-error-state
+        [title]="'Could not load deploys' | t"
+        [error]="err"
+        (retry)="view.reload()"
+      />
     } @else if (!view.hasValue()) {
-      <app-loading-state label="Loading deploys" [rows]="4" />
+      <app-loading-state [label]="'Loading deploys' | t" [rows]="4" />
     } @else {
       @let v = view.value();
       @if (!v.enabled) {
-        <app-empty-state title="Automatic updates are off" [message]="v.note">
-          <a class="btn" [href]="docs" target="_blank" rel="noopener">How to turn them on</a>
+        <app-empty-state [title]="'Automatic updates are off' | t" [message]="v.note">
+          <a class="btn" [href]="docs" target="_blank" rel="noopener">{{
+            'How to turn them on' | t
+          }}</a>
         </app-empty-state>
       } @else {
         <div class="bands">
           @if (v.state?.phase === 'failed_down') {
             <div class="callout" data-tone="error" role="alert">
-              <p class="callout-title">Stonks is stopped after a failed update.</p>
+              <p class="callout-title">{{ 'Stonks is stopped after a failed update.' | t }}</p>
               <p>
-                Nothing trades until this is fixed. Merge a fix (it installs by itself), or restore
-                the backup taken before the update on the PC.
+                {{
+                  'Nothing trades until this is fixed. Merge a fix (it installs by itself), or restore the backup taken before the update on the PC.'
+                    | t
+                }}
               </p>
             </div>
           }
           @if (v.deployer_stale) {
             <p class="callout" data-tone="warn" role="status">
-              The deployer has not reported {{ staleWords() }}. Updates are not being installed.
+              {{ staleWords() }}
             </p>
           }
           @if (v.state?.paused; as p) {
             <p class="callout" role="status">
-              Automatic updates are paused{{ p.by ? ' by ' + p.by : ''
-              }}{{ p.reason ? ': "' + p.reason + '"' : '' }}.
+              {{ pausedWords(p) }}
             </p>
           }
           @if (v.state?.github_problem; as g) {
@@ -102,63 +112,72 @@ const MIN_REASON = 3;
           }
           @if (v.state?.installer_update_waiting) {
             <p class="callout" role="status">
-              This version changes the installer. Run install.ps1 once on the PC to finish.
+              {{
+                'This version changes the installer. Run {script} once on the PC to finish.'
+                  | t: { script: 'install.ps1' }
+              }}
             </p>
           }
         </div>
 
         <section class="page-section" aria-labelledby="now-title">
-          <div class="section-head"><h2 id="now-title">Now</h2></div>
+          <div class="section-head">
+            <h2 id="now-title">{{ 'Now' | t }}</h2>
+          </div>
           <div class="summary-strip">
             <app-stat-tile
-              label="Running"
+              [label]="'Running' | t"
               [value]="release(v.running)"
-              [detail]="v.running?.since ? 'since ' + when(v.running.since) : null"
+              [detail]="
+                v.running?.since ? ('since {when}' | t: { when: when(v.running.since) }) : null
+              "
             />
             <div class="phase-tile">
-              <span class="label">Deployer</span>
+              <span class="label">{{ 'Deployer' | t }}</span>
               <app-status-pill
                 [status]="v.state?.phase ?? 'unknown'"
                 [tone]="tone(v.state?.phase)"
                 [label]="phase(v.state?.phase)"
               />
             </div>
-            <app-stat-tile label="Next version" [value]="release(v.state?.target)" />
+            <app-stat-tile [label]="'Next version' | t" [value]="release(v.state?.target)" />
           </div>
           @let blockers = v.state?.blockers ?? [];
           @if (blockers.length) {
-            <ul class="blockers" aria-label="What the update waits for">
+            <ul class="blockers" [attr.aria-label]="'What the update waits for' | t">
               @for (b of blockers; track b.kind + b.label) {
-                <li>Waiting: {{ b.label }}{{ b.since ? ' (since ' + when(b.since) + ')' : '' }}</li>
+                <li>{{ blockerWords(b) }}</li>
               }
             </ul>
           }
         </section>
 
         <section class="page-section" aria-labelledby="control-title">
-          <div class="section-head"><h2 id="control-title">Control</h2></div>
+          <div class="section-head">
+            <h2 id="control-title">{{ 'Control' | t }}</h2>
+          </div>
           <div class="control">
             <div class="field">
-              <label for="deploy-reason">Reason</label>
+              <label for="deploy-reason">{{ 'Reason' | t }}</label>
               <input
                 id="deploy-reason"
                 class="input"
                 maxlength="500"
                 autocomplete="off"
-                placeholder="Why, for the audit log"
+                [placeholder]="'Why, for the audit log' | t"
                 [value]="reason()"
                 (input)="reason.set($any($event.target).value)"
               />
-              <p class="hint">Every button needs a reason of at least 3 characters.</p>
+              <p class="hint">{{ 'Every button needs a reason of at least 3 characters.' | t }}</p>
             </div>
             <div class="actions">
               @if (v.state?.paused) {
                 <button type="button" class="btn" [disabled]="!canSend()" (click)="send('resume')">
-                  Resume updates
+                  {{ 'Resume updates' | t }}
                 </button>
               } @else {
                 <button type="button" class="btn" [disabled]="!canSend()" (click)="send('pause')">
-                  Pause updates
+                  {{ 'Pause updates' | t }}
                 </button>
               }
               <button
@@ -167,7 +186,7 @@ const MIN_REASON = 3;
                 [disabled]="!canSend() || busy(v)"
                 (click)="send('deploy_now')"
               >
-                Deploy now
+                {{ 'Deploy now' | t }}
               </button>
               <button
                 type="button"
@@ -176,17 +195,19 @@ const MIN_REASON = 3;
                 [attr.aria-describedby]="v.rollback.available ? null : 'rollback-why'"
                 (click)="rollback(v)"
               >
-                Roll back
+                {{ 'Roll back' | t }}
               </button>
             </div>
             @if (!v.rollback.available && v.rollback.reason) {
               <p id="rollback-why" class="hint">{{ v.rollback.reason }}</p>
             } @else if (v.rollback.target) {
-              <p class="hint">Roll back returns to {{ release(v.rollback.target) }}.</p>
+              <p class="hint">
+                {{ 'Roll back returns to {version}.' | t: { version: release(v.rollback.target) } }}
+              </p>
             }
           </div>
           @if (v.commands.length) {
-            <ul class="commands" aria-label="Recent commands">
+            <ul class="commands" [attr.aria-label]="'Recent commands' | t">
               @for (c of v.commands; track c.id) {
                 <li>
                   <app-status-pill
@@ -195,8 +216,11 @@ const MIN_REASON = 3;
                     [label]="commandOutcome(c)"
                   />
                   <span
-                    ><strong>{{ commandWord(c.action) }}</strong> by {{ c.actor }},
-                    {{ when(c.at) }}: "{{ c.reason }}"</span
+                    ><strong>{{ commandWord(c.action) }}</strong>
+                    {{
+                      'by {actor}, {when}: "{reason}"'
+                        | t: { actor: c.actor, when: when(c.at), reason: c.reason }
+                    }}</span
                   >
                   @if (c.detail) {
                     <span class="muted">{{ c.detail }}</span>
@@ -209,31 +233,31 @@ const MIN_REASON = 3;
 
         <section class="page-section" aria-labelledby="dora-title">
           <div class="section-head">
-            <h2 id="dora-title">Last {{ v.dora.window_days }} days</h2>
+            <h2 id="dora-title">{{ 'Last {n} days' | t: { n: v.dora.window_days } }}</h2>
           </div>
           <div class="summary-strip">
             <app-stat-tile
-              label="Deploys"
+              [label]="'Deploys' | t"
               [value]="'' + v.dora.deploys"
-              [detail]="v.dora.deploys_per_week + ' a week'"
+              [detail]="'{n} a week' | t: { n: v.dora.deploys_per_week }"
               [help]="false"
             />
             <app-stat-tile
-              label="Merge to running"
+              [label]="'Merge to running' | t"
               [value]="seconds(v.dora.lead_time_median_s)"
-              detail="median"
+              [detail]="'median' | t"
               [help]="false"
             />
             <app-stat-tile
-              label="Failed changes"
+              [label]="'Failed changes' | t"
               [value]="pct(v.dora.change_failure_rate)"
-              detail="rolled back or stopped"
+              [detail]="'rolled back or stopped' | t"
               [help]="false"
             />
             <app-stat-tile
-              label="Time to restore"
+              [label]="'Time to restore' | t"
               [value]="seconds(v.dora.time_to_restore_median_s)"
-              detail="median"
+              [detail]="'median' | t"
               [help]="false"
             />
           </div>
@@ -242,18 +266,21 @@ const MIN_REASON = 3;
         <section class="page-section" aria-labelledby="history-title">
           <div class="section-head">
             <h2 id="history-title">
-              History <span class="count num">{{ v.history.length }}</span>
+              {{ 'History' | t }} <span class="count num">{{ v.history.length }}</span>
             </h2>
           </div>
           @if (v.history.length === 0) {
             <app-empty-state
               compact
-              title="No updates yet"
-              message="Automatic updates are on. The first update installs after the next green change on main."
+              [title]="'No updates yet' | t"
+              [message]="
+                'Automatic updates are on. The first update installs after the next green change on main.'
+                  | t
+              "
             />
           } @else {
             <app-data-table
-              caption="The last 50 deploys, newest first"
+              [caption]="'The last 50 deploys, newest first' | t"
               [rows]="v.history"
               [columns]="columns"
               [rowKey]="recordKey"
@@ -345,48 +372,54 @@ export class DeploysPage {
   );
 
   protected readonly standfirst = computed(() => {
-    if (!this.view.hasValue()) return 'Automatic updates of Stonks on the home PC.';
+    if (!this.view.hasValue()) return t('Automatic updates of Stonks on the home PC.');
     const v = this.view.value();
-    if (!v.enabled) return 'Automatic updates of Stonks on the home PC are off.';
-    const running = v.running ? `Running ${releaseText(v.running)}.` : '';
-    return `New versions on main install by themselves after their checks pass. ${running}`.trim();
+    if (!v.enabled) return t('Automatic updates of Stonks on the home PC are off.');
+    const lead = t('New versions on main install by themselves after their checks pass.');
+    return v.running
+      ? `${lead} ${t('Running {version}.', { version: releaseText(v.running) })}`
+      : lead;
   });
 
   protected readonly staleWords = computed(() => {
     const age = this.view.hasValue() ? this.view.value().deployer_age_s : null;
-    return age == null ? 'yet' : `for ${secondsText(age)}`;
+    return age == null
+      ? t('The deployer has not reported yet. Updates are not being installed.')
+      : t('The deployer has not reported for {age}. Updates are not being installed.', {
+          age: secondsText(age),
+        });
   });
 
   protected readonly columns: TableColumn<HistoryRecord>[] = [
-    { key: 'ended_at', label: 'When', format: 'datetime', mobile: 'inline' },
+    { key: 'ended_at', label: msg('When'), format: 'datetime', mobile: 'inline' },
     {
       key: 'sha',
-      label: 'Version',
+      label: msg('Version'),
       value: (r) => {
         const kind = KIND_WORDS[r.kind ?? 'deploy'];
-        return kind ? `${kind}: ${releaseText(r)}` : releaseText(r);
+        return kind ? `${t(kind)}: ${releaseText(r)}` : releaseText(r);
       },
       mobile: 'title',
     },
-    { key: 'result', label: 'Result' },
+    { key: 'result', label: msg('Result') },
     {
       key: 'trigger',
-      label: 'Started by',
-      value: (r) => (r.trigger === 'manual' ? r.actor || 'An admin' : 'Automatic'),
+      label: msg('Started by'),
+      value: (r) => (r.trigger === 'manual' ? r.actor || t('An admin') : t('Automatic')),
     },
     {
       key: 'duration_s',
-      label: 'Took',
+      label: msg('Took'),
       value: (r) => secondsText(r.duration_s),
       mobile: 'hide',
     },
     {
       key: 'downtime_s',
-      label: 'Down for',
+      label: msg('Down for'),
       value: (r) => secondsText(r.downtime_s),
       mobile: 'hide',
     },
-    { key: 'reason', label: 'Why', value: (r) => r.reason ?? '', sortable: false, wrap: true },
+    { key: 'reason', label: msg('Why'), value: (r) => r.reason ?? '', sortable: false, wrap: true },
   ];
 
   protected readonly recordKey = (r: HistoryRecord) => r.id;
@@ -410,13 +443,28 @@ export class DeploysPage {
   }
 
   protected commandWord(action: string): string {
-    return COMMAND_WORDS[action] ?? action;
+    const words = COMMAND_WORDS[action];
+    return words ? t(words) : action;
   }
 
   protected commandOutcome(c: DeployCommand): string {
-    if (c.outcome === 'pending') return 'Waiting for the deployer';
-    if (c.outcome === 'done') return 'Done';
-    return c.outcome === 'refused' ? 'Refused' : 'Failed';
+    if (c.outcome === 'pending') return t('Waiting for the deployer');
+    if (c.outcome === 'done') return t('Done');
+    return c.outcome === 'refused' ? t('Refused') : t('Failed');
+  }
+
+  protected pausedWords(p: { by?: string | null; reason?: string | null }): string {
+    if (p.by && p.reason)
+      return t('Automatic updates are paused by {by}: "{reason}".', { by: p.by, reason: p.reason });
+    if (p.by) return t('Automatic updates are paused by {by}.', { by: p.by });
+    if (p.reason) return t('Automatic updates are paused: "{reason}".', { reason: p.reason });
+    return t('Automatic updates are paused.');
+  }
+
+  protected blockerWords(b: { label: string; since?: string | null }): string {
+    return b.since
+      ? t('Waiting: {what} (since {when})', { what: b.label, when: this.when(b.since) })
+      : t('Waiting: {what}', { what: b.label });
   }
 
   protected commandTone(c: DeployCommand) {
@@ -429,43 +477,50 @@ export class DeploysPage {
     const reason = this.reason().trim();
     const text = {
       pause: {
-        title: 'Pause automatic updates?',
-        message: 'New versions wait until an admin resumes. The deployer keeps watching main.',
-        confirmLabel: 'Pause updates',
+        title: t('Pause automatic updates?'),
+        message: t('New versions wait until an admin resumes. The deployer keeps watching main.'),
+        confirmLabel: t('Pause updates'),
       },
       resume: {
-        title: 'Resume automatic updates?',
-        message: 'The newest green version installs at the next quiet moment.',
-        confirmLabel: 'Resume updates',
+        title: t('Resume automatic updates?'),
+        message: t('The newest green version installs at the next quiet moment.'),
+        confirmLabel: t('Resume updates'),
       },
       deploy_now: {
-        title: 'Deploy the newest version now?',
-        message:
+        title: t('Deploy the newest version now?'),
+        message: t(
           'It skips the wait for more merges, but still waits for lab runs and trading, and restarts only once running work is parked safely.',
-        confirmLabel: 'Deploy now',
+        ),
+        confirmLabel: t('Deploy now'),
       },
     }[action];
     if (!(await this.confirm.confirm(text))) return;
-    await this.run(() => this.api.command(action, reason), `${COMMAND_WORDS[action]} sent.`);
+    await this.run(
+      () => this.api.command(action, reason),
+      t('{command} sent.', { command: t(COMMAND_WORDS[action]) }),
+    );
   }
 
   protected async rollback(v: DeploysView): Promise<void> {
     const target = releaseText(v.rollback.target);
     const ok = await this.confirm.confirm({
-      title: 'Roll back to the previous version?',
-      message: `Stonks restarts on ${target} once running work is parked safely. You will be asked for a code.`,
-      confirmLabel: 'Roll back',
+      title: t('Roll back to the previous version?'),
+      message: t(
+        'Stonks restarts on {target} once running work is parked safely. You will be asked for a code.',
+        { target },
+      ),
+      confirmLabel: t('Roll back'),
       tone: 'danger',
     });
     if (!ok) return;
-    await this.run(() => this.api.rollback(this.reason().trim()), 'Roll back sent.');
+    await this.run(() => this.api.rollback(this.reason().trim()), t('Roll back sent.'));
   }
 
   private async run(call: () => Promise<unknown>, done: string): Promise<void> {
     this.sending.set(true);
     try {
       await call();
-      this.toasts.success(`${done} The deployer picks it up within a minute.`);
+      this.toasts.success(`${done} ${t('The deployer picks it up within a minute.')}`);
       this.reason.set('');
       this.view.reload();
     } catch {

@@ -4,6 +4,7 @@ import { AssistantService } from '../../../api/assistant.service';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import type { AssistantMetrics } from '../shell/models';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /** "12.5%", or a dash when there is nothing to divide. */
 export function pct(v: number | null): string {
@@ -23,35 +24,43 @@ export function secs(v: number | null): string {
 @Component({
   selector: 'app-assistant-metrics-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadingState, ErrorState, EmptyState],
+  imports: [TranslatePipe, PageHeader, LoadingState, ErrorState, EmptyState],
   template: `
     <app-page-header
-      title="Assistant quality"
+      [title]="'Assistant quality' | t"
       backPath="/assistant"
-      backLabel="Assistant"
-      description="Speed and use next to how often answers were marked wrong or unchecked. No chat text is shown."
+      [backLabel]="'Assistant' | t"
+      [description]="
+        'Speed and use next to how often answers were marked wrong or unchecked. No chat text is shown.'
+          | t
+      "
     />
     @if (error(); as err) {
-      <app-error-state title="Could not load the figures" [error]="err" (retry)="load()" />
+      <app-error-state [title]="'Could not load the figures' | t" [error]="err" (retry)="load()" />
     } @else if (!metrics()) {
-      <app-loading-state label="Loading the figures" [rows]="4" />
+      <app-loading-state [label]="'Loading the figures' | t" [rows]="4" />
     } @else if (!metrics()!.rows.length) {
-      <app-empty-state title="No answers yet" message="Figures appear after the first answers." />
+      <app-empty-state
+        [title]="'No answers yet' | t"
+        [message]="'Figures appear after the first answers.' | t"
+      />
     } @else {
       <div class="table-wrap">
         <table class="table">
           <caption class="visually-hidden">
-            Assistant figures by model and prompt version
+            {{
+              'Assistant figures by model and prompt version' | t
+            }}
           </caption>
           <thead>
             <tr>
-              <th scope="col">Model</th>
-              <th scope="col">Prompt</th>
-              <th scope="col" class="num">Answers</th>
-              <th scope="col" class="num">First words</th>
-              <th scope="col" class="num">Words per second</th>
-              <th scope="col" class="num">Thumbs down</th>
-              <th scope="col" class="num">Unverified</th>
+              <th scope="col">{{ 'Model' | t }}</th>
+              <th scope="col">{{ 'Prompt' | t }}</th>
+              <th scope="col" class="num">{{ 'Answers' | t }}</th>
+              <th scope="col" class="num">{{ 'First words' | t }}</th>
+              <th scope="col" class="num">{{ 'Words per second' | t }}</th>
+              <th scope="col" class="num">{{ 'Thumbs down' | t }}</th>
+              <th scope="col" class="num">{{ 'Unverified' | t }}</th>
             </tr>
           </thead>
           <tbody>

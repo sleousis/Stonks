@@ -42,8 +42,8 @@ def test_a_trader_researches_options(browse, stack, viewport):
     v.check_page("options")
 
     show = page.get_by_role("radiogroup", name="Show calls, puts or both")
-    show.get_by_role("radio", name="Puts").click()
-    expect(show.get_by_role("radio", name="Puts")).to_have_attribute("aria-checked", "true")
+    show.get_by_role("radio", name="Put options").click()
+    expect(show.get_by_role("radio", name="Put options")).to_have_attribute("aria-checked", "true")
 
     page.get_by_label("Structure").select_option(label="Bull call spread")
     page.get_by_label("Days to expiry").fill("30")

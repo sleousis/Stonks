@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { BrandMark } from '../../../shared/ui/brand-mark';
 import { COPY } from './copy';
 import type { Starter } from './models';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /**
  * An empty chat (spec 9.9, flows "Empty chat"): the rising-line mark, the
@@ -17,7 +19,7 @@ import type { Starter } from './models';
 @Component({
   selector: 'app-empty-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrandMark],
+  imports: [TranslatePipe, BrandMark],
   template: `
     <div class="empty">
       @if (firstVisit()) {
@@ -35,7 +37,7 @@ import type { Starter } from './models';
         }
       </div>
       @if (starters().length) {
-        <ul class="starters" aria-label="Starter questions">
+        <ul class="starters" [attr.aria-label]="'Starter questions' | t">
           @for (s of starters(); track s.id) {
             <li>
               <button
@@ -43,9 +45,9 @@ import type { Starter } from './models';
                 class="starter"
                 [disabled]="!!disabledReason()"
                 [attr.aria-describedby]="disabledReason() ? 'starter-reason' : null"
-                (click)="pick.emit(s.text)"
+                (click)="pick.emit(starterText(s))"
               >
-                {{ s.text }}
+                {{ starterText(s) }}
               </button>
             </li>
           }
@@ -141,4 +143,13 @@ export class EmptyChat {
   protected readonly firstTitle = COPY['C-FIRST-1-TITLE'];
   protected readonly firstBody = COPY['C-FIRST-1-BODY'];
   protected readonly gotIt = COPY['C-FIRST-1-BUTTON'];
+
+  /**
+   * A starter in the console language. The server's starters are English
+   * catalogue texts; the shown text is the one sent, so a Greek desk asks
+   * in Greek (REQ-QUAL-I18N-9).
+   */
+  protected starterText(s: Starter): string {
+    return t(s.text);
+  }
 }

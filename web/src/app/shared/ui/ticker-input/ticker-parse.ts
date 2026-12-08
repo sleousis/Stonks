@@ -1,8 +1,17 @@
 /**
  * Pure helpers behind `<app-ticker-input>`: splitting typed or pasted
  * lists, merging with dedupe and a cap, and the plain sentences the field
- * reports. No Angular, so the rules are tested on their own.
+ * reports, in the console language. No components, so the rules are
+ * tested on their own.
  */
+
+import { msg, t } from '../../../core/i18n/translate';
+
+/** The counted words in the console language. */
+const COUNT_WORDS: Readonly<Record<string, readonly [string, string]>> = {
+  ticker: [msg('{n} ticker'), msg('{n} tickers')],
+  code: [msg('{n} code'), msg('{n} codes')],
+};
 
 /** What separates tickers in pasted or typed text. */
 const SEPARATORS = /[\s,;]+/;
@@ -107,14 +116,19 @@ export function mergeTickers(
 export function mergeMessage(
   r: Pick<MergeResult, 'added' | 'duplicates' | 'overMax'>,
   max: number | null,
+  from = '',
 ): string {
   const parts: string[] = [];
   const n = r.added.length;
-  parts.push(n === 0 ? 'Nothing new added' : `Added ${n}`);
-  if (r.duplicates) parts.push(`${r.duplicates} already in the list`);
+  if (n === 0) parts.push(t('Nothing new added'));
+  else parts.push(from ? t('Added {n} from {name}', { n, name: from }) : t('Added {n}', { n }));
+  if (r.duplicates) parts.push(t('{n} already in the list', { n: r.duplicates }));
   let text = parts.join(', ') + '.';
   if (r.overMax) {
-    text += ` ${r.overMax} left out: this field takes at most ${max} ${plural(max ?? 0, 'ticker')}.`;
+    text += ` ${t('{over} left out: this field takes at most {count}.', {
+      over: r.overMax,
+      count: countLabel(max ?? 0),
+    })}`;
   }
   return text;
 }
@@ -126,5 +140,7 @@ export function plural(n: number, word: string): string {
 
 /** "12 tickers" with the number. */
 export function countLabel(n: number, word = 'ticker'): string {
+  const forms = COUNT_WORDS[word];
+  if (forms) return t(n === 1 ? forms[0] : forms[1], { n });
   return `${n} ${plural(n, word)}`;
 }

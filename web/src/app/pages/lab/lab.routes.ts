@@ -1,49 +1,51 @@
 import type { Routes } from '@angular/router';
 
+import { msg } from '../../core/i18n/translate';
+
 export default [
   {
     path: '',
-    title: 'Lab',
+    title: msg('Lab'),
     loadComponent: () => import('./lab.page').then((m) => m.LabPage),
   },
   {
     path: 'sweeps',
-    title: 'Lab sweep',
+    title: msg('Lab sweep'),
     loadComponent: () => import('./sweeps.page').then((m) => m.SweepsPage),
   },
   {
     path: 'signal-ic',
-    title: 'Lab signal IC',
+    title: msg('Lab signal IC'),
     loadComponent: () => import('./signal-ic.page').then((m) => m.SignalIcPage),
   },
   {
     path: 'ledger',
-    title: 'Lab trial ledger',
+    title: msg('Lab trial ledger'),
     loadComponent: () => import('./ledger.page').then((m) => m.LedgerPage),
   },
   {
     path: 'ledger/:runId',
-    title: 'Lab run in the ledger',
+    title: msg('Lab run in the ledger'),
     loadComponent: () => import('./ledger-run.page').then((m) => m.LedgerRunPage),
   },
   {
     path: 'factors',
-    title: 'Lab factors',
+    title: msg('Lab factors'),
     loadComponent: () => import('./factors/factors.page').then((m) => m.FactorsPage),
   },
   {
     path: 'factors/:factorId',
-    title: 'Lab factor',
+    title: msg('Lab factor'),
     loadComponent: () => import('./factors/factor-detail.page').then((m) => m.FactorDetailPage),
   },
   {
     path: 'research',
-    title: 'Lab research sessions',
+    title: msg('Lab research sessions'),
     loadComponent: () => import('./research/research.page').then((m) => m.ResearchPage),
   },
   {
     path: 'research/:sessionId',
-    title: 'Lab research session',
+    title: msg('Lab research session'),
     loadComponent: () =>
       import('./research/research-session.page').then((m) => m.ResearchSessionPage),
   },

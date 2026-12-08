@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
 
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
  * Marks where older messages stop being sent to the model (CHAT-MEM-7), with
  * Show for the summary that replaced them (CHAT-MEM-6, CHAT-A11Y-8).
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-history-divider',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -19,7 +21,7 @@ import { COPY } from './copy';
           [attr.aria-expanded]="open()"
           (click)="open.set(!open())"
         >
-          {{ open() ? 'Hide' : 'Show' }}
+          {{ open() ? ('Hide' | t) : ('Show' | t) }}
         </button>
       }
     </div>

@@ -19,6 +19,7 @@ import {
   moneyHidden,
   toneClass,
 } from '../../../core/format/format';
+import { t } from '../../../core/i18n/translate';
 import { PILL_WORDS, type PillTone } from '../status-pill';
 import type { CellFormat, CellValue, TableColumn } from './table-types';
 
@@ -203,9 +204,9 @@ export function formatCell<T>(
     case 'duration':
       return { text: formatMs(duration ?? num) };
     case 'onOff':
-      return { text: value ? 'On' : 'Off' };
+      return { text: value ? t('On') : t('Off') };
     case 'yesNo':
-      return { text: value ? 'Yes' : 'No' };
+      return { text: value ? t('Yes') : t('No') };
     case 'tags': {
       const tags = (col.tags ? col.tags(row) : String(value).split(','))
         .map((t) => humanizeTag(t))
@@ -220,6 +221,9 @@ export function formatCell<T>(
       return { text: word, pill: { tone: mapped?.tone ?? null, status: mapped?.status ?? raw } };
     }
     default:
-      return { text: typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value), tone };
+      return {
+        text: typeof value === 'boolean' ? (value ? t('Yes') : t('No')) : String(value),
+        tone,
+      };
   }
 }

@@ -17,6 +17,7 @@ import {
 import type { QueueItem, QueueSnapshot } from '../../../api/assistant-events';
 import { ChatSession } from './chat-session';
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 export const MAX_QUEUE = 10;
 
@@ -44,11 +45,12 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
  * Send now for a held queue, and the 10-row limit said plainly.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-queue-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (items().length) {
-      <section class="queue" aria-label="Queued messages">
+      <section class="queue" [attr.aria-label]="'Queued messages' | t">
         <header class="head">
           <span class="title"
             >{{ queuedWord }} <span class="num">{{ items().length }}</span></span
@@ -59,7 +61,9 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
           @for (q of items(); track q.id) {
             <li class="row" [attr.data-state]="q.state" [attr.data-id]="q.id">
               @if (editingId() === q.id) {
-                <label class="visually-hidden" [for]="'q-edit-' + q.id">Edit queued message</label>
+                <label class="visually-hidden" [for]="'q-edit-' + q.id">{{
+                  'Edit queued message' | t
+                }}</label>
                 <textarea
                   class="edit"
                   [id]="'q-edit-' + q.id"
@@ -70,8 +74,10 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
                   (keydown)="onEditKey($event, q)"
                 ></textarea>
                 <div class="acts">
-                  <button type="button" class="ghost" (click)="save(q)">Save</button>
-                  <button type="button" class="ghost" (click)="cancel(q)">Cancel</button>
+                  <button type="button" class="ghost" (click)="save(q)">{{ 'Save' | t }}</button>
+                  <button type="button" class="ghost" (click)="cancel(q)">
+                    {{ 'Cancel' | t }}
+                  </button>
                 </div>
               } @else {
                 <p
@@ -80,7 +86,7 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
                   [id]="'q-text-' + q.id"
                   [class.clamped]="isLong(q) && !open().has(q.id)"
                 >
-                  {{ q.text || '(attachments only)' }}
+                  {{ q.text || ('(attachments only)' | t) }}
                 </p>
                 @if (isLong(q)) {
                   <button
@@ -90,7 +96,7 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
                     [attr.aria-controls]="'q-text-' + q.id"
                     (click)="toggleOpen(q.id)"
                   >
-                    {{ open().has(q.id) ? 'Show less' : 'Show all' }}
+                    {{ open().has(q.id) ? ('Show less' | t) : ('Show all' | t) }}
                   </button>
                 }
                 @if (note(q); as n) {
@@ -100,18 +106,18 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
                   <button
                     type="button"
                     class="ghost edit-btn"
-                    [attr.aria-label]="'Edit queued message ' + ($index + 1)"
+                    [attr.aria-label]="'Edit queued message {n}' | t: { n: $index + 1 }"
                     (click)="startEdit(q)"
                   >
-                    Edit
+                    {{ 'Edit' | t }}
                   </button>
                   <button
                     type="button"
                     class="ghost"
-                    [attr.aria-label]="'Remove queued message ' + ($index + 1)"
+                    [attr.aria-label]="'Remove queued message {n}' | t: { n: $index + 1 }"
                     (click)="remove(q)"
                   >
-                    Remove
+                    {{ 'Remove' | t }}
                   </button>
                 </div>
               }

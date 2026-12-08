@@ -21,6 +21,8 @@ import { PASSWORD_MAX, PASSWORD_MIN, passwordPolicy } from '../../core/auth/pass
 import { LegalSheet } from '../legal/legal-sheet';
 import { CaptchaWidget } from './captcha-widget';
 import { PublicSheet } from './public-sheet';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { COPY, fieldCodes, fieldMessage, formMessage, problemCode } from './signup-copy';
 import { SignupState } from './signup-state';
 
@@ -49,7 +51,7 @@ const IDS: Record<Field, string> = {
 @Component({
   selector: 'app-signup-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, PublicSheet, LegalSheet, CaptchaWidget],
+  imports: [ReactiveFormsModule, RouterLink, PublicSheet, LegalSheet, CaptchaWidget, TranslatePipe],
   templateUrl: './signup.page.html',
   styleUrl: './signup.page.scss',
 })
@@ -61,6 +63,7 @@ export class SignupPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly copy = COPY;
+  protected readonly closedTitle = msg('Sign-up is closed');
   protected readonly ids = IDS;
 
   protected readonly config = resource({ loader: () => this.auth.signupConfig() });
@@ -118,16 +121,20 @@ export class SignupPage {
     if (!c.touched || c.valid) return null;
     switch (name) {
       case 'email':
-        return COPY.D5;
+        return t(COPY.D5);
       case 'display_name':
-        return c.hasError('maxlength') ? 'Use at most 80 characters.' : 'Enter your name.';
+        return c.hasError('maxlength')
+          ? t('Use at most {n} characters.', { n: 80 })
+          : t('Enter your name.');
       case 'password': {
         const problem = c.getError('password');
-        if (problem === 'too_long') return `Use at most ${this.limits().max} characters.`;
-        return `Use at least ${this.limits().min} characters.`;
+        if (problem === 'too_long') {
+          return t('Use at most {n} characters.', { n: this.limits().max });
+        }
+        return t('Use at least {n} characters.', { n: this.limits().min });
       }
       default:
-        return COPY.D10;
+        return t(COPY.D10);
     }
   }
 

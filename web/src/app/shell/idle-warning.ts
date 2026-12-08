@@ -13,6 +13,7 @@ import {
 
 import { IdleService } from '../core/auth/idle.service';
 import { SessionService } from '../core/auth/session.service';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { Sheet } from '../shared/ui/sheet';
 
 /** "1:59", "0:05". */
@@ -30,7 +31,7 @@ export function minutesSeconds(seconds: number): string {
 @Component({
   selector: 'app-idle-warning',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [Sheet, TranslatePipe],
   template: `
     <app-sheet
       [open]="idle.warning()"
@@ -40,17 +41,21 @@ export function minutesSeconds(seconds: number): string {
     >
       @if (idle.warning()) {
         <form class="sheet-form" (submit)="$event.preventDefault(); stay()">
-          <h2 id="idle-title">Still there?</h2>
+          <h2 id="idle-title">{{ 'Still there?' | t }}</h2>
           <p id="idle-message" class="sheet-message">
-            You have been away a while, so Stonks signs you out in 2 minutes to keep your account
-            safe.
+            {{
+              'You have been away a while, so Stonks signs you out in 2 minutes to keep your account safe.'
+                | t
+            }}
           </p>
           <p class="left" aria-hidden="true">
-            Signing out in <span class="num">{{ left() }}</span>
+            {{ 'Signing out in' | t }} <span class="num">{{ left() }}</span>
           </p>
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="signOut()">Sign out</button>
-            <button #stayButton type="submit" class="btn btn-primary">Stay signed in</button>
+            <button type="button" class="btn" (click)="signOut()">{{ 'Sign out' | t }}</button>
+            <button #stayButton type="submit" class="btn btn-primary">
+              {{ 'Stay signed in' | t }}
+            </button>
           </div>
         </form>
       }

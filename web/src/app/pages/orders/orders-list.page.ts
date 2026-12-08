@@ -15,6 +15,8 @@ import { OrdersService } from '../../api/orders.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { TcaService } from '../../api/tca.service';
 import { SessionService } from '../../core/auth/session.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
@@ -31,9 +33,9 @@ const COSTS_LIMIT = 200;
 
 /** Who placed an order: every order, the trading runs', or yours by hand. */
 export const ORIGIN_OPTIONS = [
-  { value: '', label: 'Anyone' },
-  { value: 'strategy', label: 'Trading runs' },
-  { value: 'manual', label: 'By hand' },
+  { value: '', label: msg('Anyone') },
+  { value: 'strategy', label: msg('Trading runs') },
+  { value: 'manual', label: msg('By hand') },
 ] as const;
 
 /** The day (YYYY-MM-DD) of the oldest order on a page, for the costs read. */
@@ -56,19 +58,27 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
 @Component({
   selector: 'app-orders-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [OrdersTable, ManualOrderActions, LoadingState, EmptyState, ErrorState, TickerInput],
+  imports: [
+    OrdersTable,
+    ManualOrderActions,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    TickerInput,
+    TranslatePipe,
+  ],
   template: `
     <section class="page-section section-flush" aria-labelledby="orders-title">
       <!-- Status as filter pills, the other filters on the right. -->
       <div class="toolbar">
-        <div class="filter-pills" role="group" aria-label="Show orders by status">
+        <div class="filter-pills" role="group" [attr.aria-label]="'Show orders by status' | t">
           <button
             type="button"
             class="filter-pill"
             [attr.aria-pressed]="!status()"
             (click)="setFilter('status', '')"
           >
-            All
+            {{ 'All' | t }}
           </button>
           @for (s of statusOptions; track s.value) {
             <button
@@ -77,7 +87,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
               [attr.aria-pressed]="s.value === status()"
               (click)="setFilter('status', s.value === status() ? '' : s.value)"
             >
-              {{ s.label }}
+              {{ s.label | t }}
             </button>
           }
         </div>
@@ -97,7 +107,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
           >
             <path d="M2.5 4h11M4.5 8h7M6.5 12h3" />
           </svg>
-          Filter
+          {{ 'Filter' | t }}
           @if (filterCount()) {
             <span class="count-badge">{{ filterCount() }}</span>
           }
@@ -106,19 +116,19 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
           id="orders-filters"
           class="filters"
           role="search"
-          aria-label="Filter orders"
+          [attr.aria-label]="'Filter orders' | t"
           [class.open]="filtersOpen()"
           (submit)="$event.preventDefault()"
         >
           <app-ticker-input
-            label="Ticker"
+            [label]="'Ticker' | t"
             idPrefix="f-ticker"
             [single]="true"
             [tickers]="ticker() ? [ticker()!] : []"
             (tickersChange)="setFilter('ticker', $event[0] ?? '')"
           />
           <div class="field">
-            <label for="f-origin">Placed by</label>
+            <label for="f-origin">{{ 'Placed by' | t }}</label>
             <select
               id="f-origin"
               class="input"
@@ -127,20 +137,20 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
             >
               @for (o of originOptions; track o.value) {
                 <option [value]="o.value" [selected]="o.value === (origin() ?? '')">
-                  {{ o.label }}
+                  {{ o.label | t }}
                 </option>
               }
             </select>
           </div>
           <div class="field">
-            <label for="f-strategy">Strategy</label>
+            <label for="f-strategy">{{ 'Strategy' | t }}</label>
             <select
               id="f-strategy"
               class="input"
               [value]="strategy() ?? ''"
               (change)="setFilter('strategy', $any($event.target).value)"
             >
-              <option value="">Any strategy</option>
+              <option value="">{{ 'Any strategy' | t }}</option>
               @for (s of strategyOptions(); track s.value) {
                 <option [value]="s.value" [selected]="s.value === strategy()">{{ s.label }}</option>
               }
@@ -148,7 +158,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
           </div>
           @if (hasFilters()) {
             <button type="button" class="btn btn-ghost clear" (click)="clearFilters()">
-              Clear filters
+              {{ 'Clear filters' | t }}
             </button>
           }
         </form>
@@ -156,18 +166,18 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
 
       <header class="section-head">
         <h2 id="orders-title">
-          {{ origin() === 'manual' ? 'Your orders by hand' : 'Orders' }}
+          {{ origin() === 'manual' ? ('Your orders by hand' | t) : ('Orders' | t) }}
           @if (page(); as p) {
-            <span class="count">{{ p.total }} matching</span>
+            <span class="count">{{ '{count} matching' | t: { count: p.total } }}</span>
           }
         </h2>
         @if (tick()) {
           <span class="chip">
-            One trading run
+            {{ 'One trading run' | t }}
             <button
               type="button"
               class="chip-clear"
-              aria-label="Show orders from every run"
+              [attr.aria-label]="'Show orders from every run' | t"
               (click)="setFilter('tick', '')"
             >
               <svg
@@ -187,21 +197,30 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
       <div class="section-body">
         @let p = page();
         @if (orders.error(); as err) {
-          <app-error-state title="Could not load orders" [error]="err" (retry)="orders.reload()" />
+          <app-error-state
+            [title]="'Could not load orders' | t"
+            [error]="err"
+            (retry)="orders.reload()"
+          />
         } @else if (!p) {
-          <app-loading-state label="Loading orders" [rows]="6" />
+          <app-loading-state [label]="'Loading orders' | t" [rows]="6" />
         } @else if (p.items.length === 0) {
           @if (hasFilters()) {
             <app-empty-state
-              title="No orders match these filters"
-              message="Clear a filter or widen the search."
+              [title]="'No orders match these filters' | t"
+              [message]="'Clear a filter or widen the search.' | t"
             >
-              <button type="button" class="btn" (click)="clearFilters()">Clear filters</button>
+              <button type="button" class="btn" (click)="clearFilters()">
+                {{ 'Clear filters' | t }}
+              </button>
             </app-empty-state>
           } @else {
             <app-empty-state
-              title="No orders yet"
-              message="Orders appear here after a trading run, or when you place one by hand with New order."
+              [title]="'No orders yet' | t"
+              [message]="
+                'Orders appear here after a trading run, or when you place one by hand with New order.'
+                  | t
+              "
             />
           }
         } @else {

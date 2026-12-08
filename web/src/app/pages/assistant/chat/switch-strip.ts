@@ -8,6 +8,7 @@ import {
   untracked,
 } from '@angular/core';
 
+import { t } from '../../../core/i18n/translate';
 import { ANNOUNCER, MODEL_PORT, type ModelSwitch, OPEN_PHASES } from '../contracts';
 import { MODEL_COPY, failureReason } from './model-copy';
 
@@ -70,7 +71,7 @@ export function stripView(
       return {
         state: 'unloading',
         tone: 'progress',
-        text: MODEL_COPY.unloading(sw.fromLabel ?? loadedLabel ?? 'the model'),
+        text: MODEL_COPY.unloading(sw.fromLabel ?? loadedLabel ?? t('the model')),
         elapsedS: null,
         after: null,
         note: sw.notice,

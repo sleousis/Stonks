@@ -9,6 +9,8 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
   type ModelVersionView,
   ModelVersionsService,
@@ -47,6 +49,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
   selector: 'app-model-versions-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     DataTable,
     TableCell,
     PermissionNote,
@@ -60,29 +63,31 @@ import { StatusPill } from '../../shared/ui/status-pill';
   template: `
     <section class="panel" aria-labelledby="versions-title">
       <div class="panel-head">
-        <h2 id="versions-title">Model versions</h2>
+        <h2 id="versions-title">{{ 'Model versions' | t }}</h2>
         @if (versions.hasValue()) {
           <span class="muted num">{{ versions.value().length }}</span>
         }
       </div>
       <p class="lead panel-body">
-        A strategy that learns from data refits its model every week. Each new fit runs on its own
-        test book next to the model in use. It trades only after someone swaps it in.
+        {{
+          'A strategy that learns from data refits its model every week. Each new fit runs on its own test book next to the model in use. It trades only after someone swaps it in.'
+            | t
+        }}
       </p>
 
       @if (versions.error(); as err) {
         <app-error-state
-          title="Could not load the model versions"
+          [title]="'Could not load the model versions' | t"
           [error]="err"
           (retry)="versions.reload()"
         />
       } @else if (!versions.hasValue()) {
-        <app-loading-state label="Loading model versions" [rows]="3" />
+        <app-loading-state [label]="'Loading model versions' | t" [rows]="3" />
       } @else {
         @if (candidate(); as c) {
           <article class="candidate" aria-labelledby="candidate-title">
             <div class="candidate-head">
-              <h3 id="candidate-title">Candidate v{{ c.version }}</h3>
+              <h3 id="candidate-title">{{ 'Candidate v{version}' | t: { version: c.version } }}</h3>
               <app-status-pill
                 [status]="c.status"
                 [label]="look(c.status).label"
@@ -90,31 +95,38 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 [form]="look(c.status).form"
               />
             </div>
-            <p class="muted">Trained on {{ window(c) }}. Fitted {{ dateTime(c.created_at) }}.</p>
+            <p class="muted">
+              {{
+                'Trained on {window}. Fitted {when}.'
+                  | t: { window: window(c), when: dateTime(c.created_at) }
+              }}
+            </p>
 
             @if (check.error(); as err) {
               <app-error-state
-                title="Could not load the swap check"
+                [title]="'Could not load the swap check' | t"
                 [error]="err"
                 (retry)="check.reload()"
               />
             } @else if (!check.hasValue()) {
-              <app-loading-state label="Loading the swap check" [rows]="2" />
+              <app-loading-state [label]="'Loading the swap check' | t" [rows]="2" />
             } @else {
               @let r = check.value();
               @let b = comparison()!;
               <div class="books" role="group" aria-labelledby="books-title">
-                <h4 id="books-title">Test book against the model in use</h4>
+                <h4 id="books-title">{{ 'Test book against the model in use' | t }}</h4>
                 @if (b.days === 0) {
                   <p class="muted">
-                    No test book days yet. Both get a value after the next trading run.
+                    {{ 'No test book days yet. Both get a value after the next trading run.' | t }}
                   </p>
                 } @else {
-                  <p class="muted">Over the same {{ b.days }} days, from the same cash.</p>
+                  <p class="muted">
+                    {{ 'Over the same {n} days, from the same cash.' | t: { n: b.days } }}
+                  </p>
                 }
                 <dl class="bars">
                   <div class="bar-row">
-                    <dt>Candidate v{{ r.version }}</dt>
+                    <dt>{{ 'Candidate v{version}' | t: { version: r.version } }}</dt>
                     <dd>
                       <span
                         class="bar cand"
@@ -126,7 +138,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
                     </dd>
                   </div>
                   <div class="bar-row">
-                    <dt>In use v{{ r.live_version }}</dt>
+                    <dt>{{ 'In use v{version}' | t: { version: r.live_version } }}</dt>
                     <dd>
                       <span
                         class="bar live"
@@ -140,17 +152,17 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 </dl>
                 <dl class="facts">
                   <div>
-                    <dt>Difference</dt>
+                    <dt>{{ 'Difference' | t }}</dt>
                     <dd class="num" [class.gain]="(b.gap ?? 0) > 0" [class.loss]="(b.gap ?? 0) < 0">
                       {{ pct(b.gap, true) }}
                     </dd>
                   </div>
                   <div>
-                    <dt>Candidate drawdown</dt>
+                    <dt>{{ 'Candidate drawdown' | t }}</dt>
                     <dd class="num">{{ pct(b.drawdown) }}</dd>
                   </div>
                   <div>
-                    <dt>Days</dt>
+                    <dt>{{ 'Days' | t }}</dt>
                     <dd class="num">{{ b.days }}</dd>
                   </div>
                 </dl>
@@ -160,13 +172,16 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 <p class="check-head">
                   <app-status-pill
                     [status]="r.passed ? 'pass' : 'fail'"
-                    [label]="r.passed ? 'Swap check passed' : 'Swap check failed'"
+                    [label]="r.passed ? ('Swap check passed' | t) : ('Swap check failed' | t)"
                   />
                   <span class="muted">
-                    {{ passedCount() }} of {{ r.checks.length }} checks passed.
+                    {{
+                      '{passed} of {total} checks passed.'
+                        | t: { passed: passedCount(), total: r.checks.length }
+                    }}
                   </span>
                 </p>
-                <ul class="checks" aria-label="Swap checks">
+                <ul class="checks" [attr.aria-label]="'Swap checks' | t">
                   @for (row of checkRows(); track row.name) {
                     <li [class.failed]="!row.passed">
                       <app-status-pill [status]="row.passed ? 'pass' : 'fail'" />
@@ -181,12 +196,14 @@ import { StatusPill } from '../../shared/ui/status-pill';
 
               @if (calibrationRows().length) {
                 <div class="calibration" aria-labelledby="calibration-title">
-                  <h4 id="calibration-title">Forecast calibration</h4>
+                  <h4 id="calibration-title">{{ 'Forecast calibration' | t }}</h4>
                   <p class="muted">
-                    How well each model's win probabilities matched what happened. A lower Brier
-                    score is better. Skill above 0 beats always guessing the base rate.
+                    {{
+                      "How well each model's win probabilities matched what happened. A lower Brier score is better. Skill above 0 beats always guessing the base rate."
+                        | t
+                    }}
                   </p>
-                  <ul class="checks" aria-label="Forecast calibration">
+                  <ul class="checks" [attr.aria-label]="'Forecast calibration' | t">
                     @for (row of calibrationRows(); track row.version) {
                       <li>
                         <app-status-pill
@@ -199,11 +216,20 @@ import { StatusPill } from '../../shared/ui/status-pill';
                           "
                           [label]="'v' + row.version"
                         />
-                        <span class="check-label">{{ row.resolved }} resolved</span>
-                        <span class="num-text check-value">Brier {{ row.brier }}</span>
-                        <span class="num-text muted">base rate {{ row.baseRate }}</span>
+                        <span class="check-label">{{
+                          '{n} resolved' | t: { n: row.resolved }
+                        }}</span>
+                        <span class="num-text check-value">{{
+                          'Brier {value}' | t: { value: row.brier }
+                        }}</span>
+                        <span class="num-text muted">{{
+                          'base rate {value}' | t: { value: row.baseRate }
+                        }}</span>
                         <span class="check-detail">
-                          Skill {{ row.skill }}, calibration error {{ row.ece }}
+                          {{
+                            'Skill {skill}, calibration error {ece}'
+                              | t: { skill: row.skill, ece: row.ece }
+                          }}
                         </span>
                       </li>
                     }
@@ -219,7 +245,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
                   [attr.aria-busy]="busy() === 'reject'"
                   (click)="reject(c)"
                 >
-                  {{ busy() === 'reject' ? 'Working…' : 'Reject' }}
+                  {{ busy() === 'reject' ? ('Working…' | t) : ('Reject' | t) }}
                 </button>
                 <button
                   type="button"
@@ -229,7 +255,11 @@ import { StatusPill } from '../../shared/ui/status-pill';
                   (click)="swap(c, r)"
                 >
                   {{
-                    busy() === 'swap' ? 'Working…' : r.passed ? 'Swap in' : 'Override and swap in…'
+                    busy() === 'swap'
+                      ? ('Working…' | t)
+                      : r.passed
+                        ? ('Swap in' | t)
+                        : ('Override and swap in…' | t)
                   }}
                 </button>
               </div>
@@ -242,12 +272,12 @@ import { StatusPill } from '../../shared/ui/status-pill';
 
         @if (versions.value().length === 0) {
           <app-empty-state
-            title="No model versions"
-            message="This strategy keeps no model of its own, so it never refits."
+            [title]="'No model versions' | t"
+            [message]="'This strategy keeps no model of its own, so it never refits.' | t"
           />
         } @else {
           <app-data-table
-            caption="Every fit of this strategy's model, oldest first"
+            [caption]="versionsCaption | t"
             [rows]="versions.value()"
             [columns]="columns"
             [rowKey]="versionKey"
@@ -268,10 +298,12 @@ import { StatusPill } from '../../shared/ui/status-pill';
       }
 
       <details class="retrain-box">
-        <summary>Retrain this strategy now</summary>
+        <summary>{{ 'Retrain this strategy now' | t }}</summary>
         <p class="muted">
-          Fits the model on the latest data. The new fit waits here as a candidate. Nothing trades
-          until a swap.
+          {{
+            'Fits the model on the latest data. The new fit waits here as a candidate. Nothing trades until a swap.'
+              | t
+          }}
         </p>
         <app-retrain-job [strategyId]="strategyId()" (finished)="reloadAll()" />
       </details>
@@ -279,23 +311,23 @@ import { StatusPill } from '../../shared/ui/status-pill';
 
     <section class="panel" aria-labelledby="version-log-title">
       <div class="panel-head">
-        <h2 id="version-log-title">Version log</h2>
+        <h2 id="version-log-title">{{ 'Version log' | t }}</h2>
       </div>
       @if (history.error(); as err) {
         <app-error-state
-          title="Could not load the version log"
+          [title]="'Could not load the version log' | t"
           [error]="err"
           (retry)="history.reload()"
         />
       } @else if (!history.hasValue()) {
-        <app-loading-state label="Loading the version log" [rows]="3" />
+        <app-loading-state [label]="'Loading the version log' | t" [rows]="3" />
       } @else if (log().length === 0) {
         <app-empty-state
-          title="Nothing logged yet"
-          message="Every fit, swap and rejection is kept here with who did it and why."
+          [title]="'Nothing logged yet' | t"
+          [message]="'Every fit, swap and rejection is kept here with who did it and why.' | t"
         />
       } @else {
-        <ol class="timeline" aria-label="Version log, newest first">
+        <ol class="timeline" [attr.aria-label]="'Version log, newest first' | t">
           @for (e of log(); track e.id) {
             <li [class.override]="e.override">
               <p class="entry-head">
@@ -309,15 +341,15 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 <p class="reason">{{ e.reason }}</p>
               }
               <p class="entry-meta">
-                <span>By {{ e.actor }}</span>
+                <span>{{ 'By {actor}' | t: { actor: e.actor } }}</span>
                 @if (e.check_passed !== null) {
                   <app-status-pill
                     [status]="e.check_passed ? 'pass' : 'fail'"
-                    [label]="e.check_passed ? 'Check passed' : 'Check failed'"
+                    [label]="e.check_passed ? ('Check passed' | t) : ('Check failed' | t)"
                   />
                 }
                 @if (e.override) {
-                  <app-status-pill status="warn" label="Check overridden" />
+                  <app-status-pill status="warn" [label]="'Check overridden' | t" />
                 }
               </p>
             </li>
@@ -591,14 +623,15 @@ export class ModelVersionsPanel {
   });
 
   protected readonly canPromote = computed(() => this.session.can('strategy.promote'));
+  protected readonly versionsCaption = msg("Every fit of this strategy's model, oldest first");
   protected readonly busy = signal<'swap' | 'reject' | null>(null);
 
   protected readonly columns: readonly TableColumn<ModelVersionView>[] = [
-    { key: 'version', label: 'Version', mobile: 'title', value: (v) => v.version },
-    { key: 'status', label: 'Status', value: (v) => versionLook(v.status).label },
-    { key: 'train', label: 'Trained on', value: (v) => trainWindow(v), sortable: false },
-    { key: 'created_at', label: 'Fitted', format: 'date' },
-    { key: 'created_by', label: 'By' },
+    { key: 'version', label: msg('Version'), mobile: 'title', value: (v) => v.version },
+    { key: 'status', label: msg('Status'), value: (v) => versionLook(v.status).label },
+    { key: 'train', label: msg('Trained on'), value: (v) => trainWindow(v), sortable: false },
+    { key: 'created_at', label: msg('Fitted'), format: 'date' },
+    { key: 'created_by', label: msg('By') },
   ];
   protected readonly versionKey = (v: ModelVersionView) => `v${v.version}`;
   protected readonly look = versionLook;
@@ -620,36 +653,49 @@ export class ModelVersionsPanel {
     const passed = report.passed;
     const body = await this.dialog().open({
       title: passed
-        ? `Swap in model v${c.version} of ${name}?`
-        : `Override the swap check for v${c.version}?`,
+        ? t('Swap in model v{version} of {name}?', { version: c.version, name })
+        : t('Override the swap check for v{version}?', { version: c.version }),
       message: passed
-        ? 'The next trading run trades the new model. The model in use is archived.'
-        : 'The swap check did not pass. The override and your reason go into the version log. The next trading run trades the new model.',
-      confirmLabel: passed ? 'Swap in' : 'Override and swap in',
+        ? t('The next trading run trades the new model. The model in use is archived.')
+        : t(
+            'The swap check did not pass. The override and your reason go into the version log. The next trading run trades the new model.',
+          ),
+      confirmLabel: passed ? t('Swap in') : t('Override and swap in'),
       minReason: passed ? 1 : SWAP_OVERRIDE_MIN_REASON,
       override: !passed,
-      reasonHint: 'Kept in the version log so others can see why.',
+      reasonHint: t('Kept in the version log so others can see why.'),
       ticket: {
-        kind: 'Model swap',
+        kind: t('Model swap'),
         live: null,
         lines: [
-          { label: 'Strategy', value: name },
-          { label: 'From', value: `In use v${report.live_version}` },
-          { label: 'To', value: `Candidate v${c.version}` },
-          { label: 'Trained on', value: trainWindow(c) },
-          { label: 'Test book days', value: String(report.days) },
+          { label: t('Strategy'), value: name },
+          { label: t('From'), value: t('In use v{version}', { version: report.live_version }) },
+          { label: t('To'), value: t('Candidate v{version}', { version: c.version }) },
+          { label: t('Trained on'), value: trainWindow(c) },
+          { label: t('Test book days'), value: String(report.days) },
         ],
       },
     });
     if (!body) return;
-    if (!(await this.stepUp.ensure(`Swap in model v${c.version} of ${name}.`))) return;
+    if (
+      !(await this.stepUp.ensure(
+        t('Swap in model v{version} of {name}.', { version: c.version, name }),
+      ))
+    ) {
+      return;
+    }
     this.busy.set('swap');
     try {
       await this.api.swap(c.strategy_id, c.version, {
         reason: body.reason,
         override: !!body.override,
       });
-      this.toasts.success(`Model v${c.version} of ${name} is in use from the next trading run.`);
+      this.toasts.success(
+        t('Model v{version} of {name} is in use from the next trading run.', {
+          version: c.version,
+          name,
+        }),
+      );
       this.reloadAll();
     } catch {
       // The error interceptor showed the API's message (a failing check, a retired strategy).
@@ -663,18 +709,20 @@ export class ModelVersionsPanel {
     if (this.busy() || !this.canPromote()) return;
     const name = strategyDisplayName(c.strategy_id);
     const body = await this.dialog().open({
-      title: `Reject model v${c.version} of ${name}?`,
-      message: 'Its test book stops. The model in use keeps trading.',
-      confirmLabel: 'Reject',
+      title: t('Reject model v{version} of {name}?', { version: c.version, name }),
+      message: t('Its test book stops. The model in use keeps trading.'),
+      confirmLabel: t('Reject'),
       tone: 'danger',
       minReason: 1,
-      reasonHint: 'Kept in the version log so others can see why.',
+      reasonHint: t('Kept in the version log so others can see why.'),
     });
     if (!body) return;
     this.busy.set('reject');
     try {
       await this.api.reject(c.strategy_id, c.version, body.reason ?? '');
-      this.toasts.success(`Model v${c.version} of ${name} is rejected.`);
+      this.toasts.success(
+        t('Model v{version} of {name} is rejected.', { version: c.version, name }),
+      );
       this.reloadAll();
     } catch {
       // The error interceptor showed the API's message.

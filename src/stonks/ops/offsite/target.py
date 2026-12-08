@@ -23,6 +23,7 @@ from stonks.ops.backup import (
     BackupError,
     BackupRef,
     BackupTarget,
+    Cancel,
     read_manifest,
 )
 from stonks.ops.offsite.store import ObjectStore, ObjectStoreError
@@ -140,7 +141,7 @@ class OffsiteTarget(BackupTarget):
             shutil.rmtree(staging, ignore_errors=True)
         return dest
 
-    def delete(self, backup_id: str) -> None:
+    def delete(self, backup_id: str, *, cancel: Cancel | None = None) -> None:
         try:
             self.store.delete(self._key(backup_id))
         except ObjectStoreError as exc:

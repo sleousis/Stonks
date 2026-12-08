@@ -8,6 +8,7 @@ import {
 } from '../../../api/assistant-models.service';
 import type { ModelSlotView, SwitchView } from '../../../api/generated/types.gen';
 import { ApiError } from '../../../core/http/api-error';
+import { t } from '../../../core/i18n/translate';
 import {
   type ModelChoice,
   type ModelPort,
@@ -290,7 +291,7 @@ export class ModelSlotStore implements ModelPort {
         waitingForOtherChat: false,
         placement: null,
         errorCode: e instanceof ApiError ? e.code : null,
-        error: e instanceof ApiError ? e.message : 'Could not switch the model. Try again.',
+        error: e instanceof ApiError ? e.message : t('Could not switch the model. Try again.'),
         notice: null,
         retryAt: null,
         adminHint: null,

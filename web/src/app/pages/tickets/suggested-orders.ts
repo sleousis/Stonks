@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -30,27 +32,28 @@ import { TaxPreviewPanel, type TaxQuestion } from '../orders/tax-preview';
 type DraftStatus = OrderDraftView['status'];
 
 const STATUS: Record<DraftStatus, { label: string; tone: PillTone }> = {
-  pending: { label: 'Waiting for you', tone: 'progress' },
-  placed: { label: 'Placed', tone: 'positive' },
-  rejected: { label: 'Rejected', tone: 'negative' },
-  expired: { label: 'Expired', tone: 'neutral' },
-  cancelled: { label: 'Cancelled', tone: 'neutral' },
+  pending: { label: msg('Waiting for you'), tone: 'progress' },
+  placed: { label: msg('Placed'), tone: 'positive' },
+  rejected: { label: msg('Rejected'), tone: 'negative' },
+  expired: { label: msg('Expired'), tone: 'neutral' },
+  cancelled: { label: msg('Cancelled'), tone: 'neutral' },
 };
 
 const SOURCES: Record<OrderDraftView['source'], string> = {
-  assistant: 'the assistant',
-  console: 'you, in the console',
-  mcp: 'an agent tool',
+  assistant: msg('the assistant'),
+  console: msg('you, in the console'),
+  mcp: msg('an agent tool'),
 };
 
 /** A suggested order's status in trader words, with its pill tone. */
 export function draftStatus(status: DraftStatus): { label: string; tone: PillTone } {
-  return STATUS[status] ?? { label: status, tone: 'neutral' };
+  const known = STATUS[status];
+  return known ? { ...known, label: t(known.label) } : { label: status, tone: 'neutral' };
 }
 
 /** Who suggested the order, in lower case to sit inside a sentence. */
 export function draftSource(source: OrderDraftView['source']): string {
-  return SOURCES[source] ?? source;
+  return SOURCES[source] ? t(SOURCES[source]) : source;
 }
 
 /**
@@ -59,7 +62,9 @@ export function draftSource(source: OrderDraftView['source']): string {
  * order the person drafted in the console.
  */
 export function draftSourceLine(source: OrderDraftView['source']): string {
-  return source === 'console' ? 'Added by you' : `Suggested by ${draftSource(source)}`;
+  return source === 'console'
+    ? t('Added by you')
+    : t('Suggested by {source}', { source: draftSource(source) });
 }
 
 /**
@@ -105,7 +110,10 @@ export function assistantSourceLine(d: OrderDraftView, timeZone?: string): strin
   if (d.source !== 'assistant' || !o.quote) return draftSourceLine(d.source);
   const quote = o.quote.length > 140 ? `${o.quote.slice(0, 139)}…` : o.quote;
   const at = o.at ?? d.created_at;
-  return `Suggested by the assistant from your message at ${hhmm(at, timeZone)}: "${quote}"`;
+  return t('Suggested by the assistant from your message at {time}: "{quote}"', {
+    time: hhmm(at, timeZone),
+    quote,
+  });
 }
 
 /**
@@ -120,8 +128,8 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     const n = Number.isFinite(pct) ? Math.abs(pct).toFixed(1) : null;
     return {
       text: n
-        ? `The price moved ${n}% since this was suggested.`
-        : 'The price moved since this was suggested.',
+        ? t('The price moved {pct}% since this was suggested.', { pct: n })
+        : t('The price moved since this was suggested.'),
       recheck: true,
     };
   }
@@ -129,8 +137,8 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     const why =
       typeof err.problem['voided_reason'] === 'string'
         ? err.problem['voided_reason']
-        : 'a corporate action';
-    return { text: `Voided: ${why} since this was suggested.`, recheck: false };
+        : t('a corporate action');
+    return { text: t('Voided: {why} since this was suggested.', { why }), recheck: false };
   }
   return null;
 }
@@ -146,7 +154,15 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
 @Component({
   selector: 'app-suggested-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SideTag, ModeStamp, StatusPill, StatusChangeDialog, TaxPreviewPanel],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    SideTag,
+    ModeStamp,
+    StatusPill,
+    StatusChangeDialog,
+    TaxPreviewPanel,
+  ],
   template: `
     <ul class="tickets">
       @for (d of drafts(); track d.id) {
@@ -155,7 +171,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
             <p class="ticket-head">
               <app-side-tag [side]="d.side" />
               <span class="ticket-kind" [id]="'draft-' + d.id">
-                <span class="verb">{{ d.side === 'buy' ? 'Buy' : 'Sell' }}</span>
+                <span class="verb">{{ d.side === 'buy' ? ('Buy' | t) : ('Sell' | t) }}</span>
                 <span class="num">{{ num(d.quantity) }}</span>
                 <strong class="ticker">{{ d.ticker }}</strong>
               </span>
@@ -165,13 +181,14 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
             @if (d.source === 'assistant') {
               @if (originOf(d); as o) {
                 @if (o.deleted) {
-                  <p class="chat-link muted">Conversation deleted</p>
+                  <p class="chat-link muted">{{ 'Conversation deleted' | t }}</p>
                 } @else {
                   <a
                     class="chat-link"
                     [routerLink]="['/assistant', d.conversation_id]"
                     [queryParams]="o.messageId ? { m: o.messageId } : {}"
-                    >Open the chat<span class="visually-hidden"> this order came from</span></a
+                    >{{ 'Open the chat' | t
+                    }}<span class="visually-hidden"> {{ 'this order came from' | t }}</span></a
                   >
                 }
               }
@@ -179,12 +196,14 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
             <dl class="ticket-lines">
               @for (line of lines(d); track line.label) {
                 <div>
-                  <dt>{{ line.label }}</dt>
+                  <dt>{{ line.label | t }}</dt>
                   <dd class="num">{{ line.value }}</dd>
                 </div>
               }
             </dl>
-            <p class="why"><span class="muted">Why:</span> {{ d.reason }}</p>
+            <p class="why">
+              <span class="muted">{{ 'Why:' | t }}</span> {{ d.reason }}
+            </p>
             @if (d.status === 'pending') {
               <app-tax-preview [question]="taxOf(d)" />
             }
@@ -197,7 +216,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
               <span class="muted">
                 {{ ago(d.created_at) }}.
                 @if (d.status === 'pending') {
-                  Expires {{ when(d.expires_at) }}.
+                  {{ 'Expires {when}.' | t: { when: when(d.expires_at) } }}
                 } @else if (d.decision_note) {
                   {{ d.decision_note }}
                 }
@@ -208,13 +227,15 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                 {{ p }}
                 @if (recheck()[d.id]) {
                   <button type="button" class="btn btn-compact" (click)="recheckPrice(d)">
-                    Re-check price
+                    {{ 'Re-check price' | t }}
                   </button>
                 }
               </p>
             }
             @if (d.client_id) {
-              <a class="btn btn-ghost" [routerLink]="['/orders', d.client_id]">Open the order</a>
+              <a class="btn btn-ghost" [routerLink]="['/orders', d.client_id]">{{
+                'Open the order' | t
+              }}</a>
             }
             @if (d.status === 'pending') {
               <div class="actions">
@@ -224,7 +245,10 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                   [disabled]="busy() === d.id || !canReject()"
                   (click)="reject(d)"
                 >
-                  Reject<span class="visually-hidden"> the suggested order for {{ d.ticker }}</span>
+                  {{ 'Reject' | t
+                  }}<span class="visually-hidden">
+                    {{ 'the suggested order for {ticker}' | t: { ticker: d.ticker } }}</span
+                  >
                 </button>
                 <button
                   type="button"
@@ -232,8 +256,9 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                   [disabled]="busy() === d.id || !canApprove()"
                   (click)="approve(d)"
                 >
-                  Approve<span class="visually-hidden">
-                    the suggested order for {{ d.ticker }}</span
+                  {{ 'Approve' | t
+                  }}<span class="visually-hidden">
+                    {{ 'the suggested order for {ticker}' | t: { ticker: d.ticker } }}</span
                   >
                 </button>
               </div>
@@ -379,7 +404,7 @@ export class SuggestedOrders {
   }
 
   private portfolioName(d: OrderDraftView): string {
-    return this.ctx.options().find((p) => p.id === d.portfolio_id)?.name ?? 'Your portfolio';
+    return this.ctx.options().find((p) => p.id === d.portfolio_id)?.name ?? t('Your portfolio');
   }
 
   private currency(d: OrderDraftView): string {
@@ -389,16 +414,16 @@ export class SuggestedOrders {
   protected lines(d: OrderDraftView): TicketLine[] {
     const currency = this.currency(d);
     return [
-      { label: 'Portfolio', value: this.portfolioName(d) },
+      { label: t('Portfolio'), value: this.portfolioName(d) },
       {
-        label: 'Type',
+        label: t('Type'),
         value:
           d.order_type === 'limit'
-            ? `Limit at ${formatMoney(d.limit_price, { currency })}`
-            : 'Market',
+            ? t('Limit at {price}', { price: formatMoney(d.limit_price, { currency }) })
+            : t('Market'),
       },
-      { label: 'Last close', value: formatMoney(d.reference_price, { currency }) },
-      { label: 'About', value: formatMoney(d.notional, { currency }) },
+      { label: t('Last close'), value: formatMoney(d.reference_price, { currency }) },
+      { label: t('About'), value: formatMoney(d.notional, { currency }) },
       costsLine(d.estimated_costs?.total ?? null, currency),
     ];
   }
@@ -417,20 +442,28 @@ export class SuggestedOrders {
     // money: ask as for real money rather than confirm it as paper.
     const known = this.ctx.options().some((p) => p.id === d.portfolio_id);
     const live = known ? this.isLive(d) : true;
-    const ok = await this.stepUp.ensure(`Approve the order for ${d.ticker}.`);
+    const ok = await this.stepUp.ensure(t('Approve the order for {ticker}.', { ticker: d.ticker }));
     if (!ok) return;
     const confirmed = await this.confirm.confirm({
-      title: `${d.side === 'buy' ? 'Buy' : 'Sell'} ${formatNumber(d.quantity)} ${d.ticker}?`,
+      title:
+        d.side === 'buy'
+          ? t('Buy {quantity} {ticker}?', { quantity: formatNumber(d.quantity), ticker: d.ticker })
+          : t('Sell {quantity} {ticker}?', {
+              quantity: formatNumber(d.quantity),
+              ticker: d.ticker,
+            }),
       message: live
-        ? 'Approving places this order at your broker with real money, through every check.'
-        : 'Approving places this order in your paper portfolio, through every check. No real money moves.',
-      confirmLabel: 'Approve and place',
+        ? t('Approving places this order at your broker with real money, through every check.')
+        : t(
+            'Approving places this order in your paper portfolio, through every check. No real money moves.',
+          ),
+      confirmLabel: t('Approve and place'),
       tone: live ? 'danger' : 'default',
       typedConfirmation: live ? d.ticker : undefined,
       ticket: {
         side: d.side,
         live,
-        lines: [{ label: 'Quantity', value: formatNumber(d.quantity) }, ...this.lines(d)],
+        lines: [{ label: t('Quantity'), value: formatNumber(d.quantity) }, ...this.lines(d)],
       },
     });
     if (!confirmed) return;
@@ -440,13 +473,23 @@ export class SuggestedOrders {
       const { order } = await this.api.approve(d.id);
       if (order.status === 'rejected') {
         // Approved, but the order did not trade (cash, a broker rejection).
-        this.setProblem(d.id, `Not placed: ${order.reason ?? 'the order was rejected'}.`);
+        this.setProblem(
+          d.id,
+          t('Not placed: {reason}.', { reason: order.reason ?? t('the order was rejected') }),
+        );
         return;
       }
       this.toasts.success(
         order.status === 'filled'
-          ? `Placed and filled: ${order.side} ${formatNumber(order.quantity)} ${order.ticker}.`
-          : `Placed the order for ${formatNumber(order.quantity)} ${order.ticker}.`,
+          ? t('Placed and filled: {side} {quantity} {ticker}.', {
+              side: order.side,
+              quantity: formatNumber(order.quantity),
+              ticker: order.ticker,
+            })
+          : t('Placed the order for {quantity} {ticker}.', {
+              quantity: formatNumber(order.quantity),
+              ticker: order.ticker,
+            }),
       );
     } catch (err) {
       const special = draftRefusalText(err);
@@ -455,7 +498,7 @@ export class SuggestedOrders {
         this.setProblem(d.id, special.text);
         this.recheck.update((all) => ({ ...all, [d.id]: special.recheck }));
       } else if (refused) {
-        this.setProblem(d.id, `Not placed: ${refused.message}`);
+        this.setProblem(d.id, `${t('Not placed:')} ${refused.message}`);
       } else if (!(err instanceof ApiError && err.code === 'step_up_required')) {
         this.setProblem(d.id, errorMessage(err));
       }
@@ -467,18 +510,18 @@ export class SuggestedOrders {
 
   protected async reject(d: OrderDraftView): Promise<void> {
     const body = await this.dialog().open({
-      title: `Reject the suggested order for ${d.ticker}?`,
-      message: 'Nothing is placed. The assistant sees that you said no.',
-      confirmLabel: 'Reject',
+      title: t('Reject the suggested order for {ticker}?', { ticker: d.ticker }),
+      message: t('Nothing is placed. The assistant sees that you said no.'),
+      confirmLabel: t('Reject'),
       tone: this.isLive(d) ? 'danger' : 'default',
       minReason: 0,
-      reasonHint: 'Optional. Kept with the suggested order.',
+      reasonHint: t('Optional. Kept with the suggested order.'),
     });
     if (!body) return;
     this.busy.set(d.id);
     try {
       await this.api.reject(d.id, body.reason || undefined);
-      this.toasts.success(`Rejected the suggested order for ${d.ticker}.`);
+      this.toasts.success(t('Rejected the suggested order for {ticker}.', { ticker: d.ticker }));
       this.changed.emit();
     } catch {
       // The error interceptor already showed the API's message.

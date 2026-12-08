@@ -42,7 +42,7 @@ export interface SegmentOption<T extends string = string> {
     <div
       class="segmented"
       role="radiogroup"
-      [attr.aria-label]="label()"
+      [attr.aria-label]="label() | t"
       [attr.data-emphasis]="emphasis()"
       [attr.data-many]="wraps() ? '' : null"
     >
@@ -56,7 +56,7 @@ export interface SegmentOption<T extends string = string> {
           (click)="pick(i)"
           (keydown)="onKey($event, i)"
         >
-          {{ o.label | t }}
+          {{ translate() ? (o.label | t) : o.label }}
         </button>
       }
     </div>
@@ -144,6 +144,8 @@ export class Segmented<T extends string = string> {
   /** The group's accessible name ("Group by", "Show"). */
   readonly label = input.required<string>();
   readonly options = input.required<readonly SegmentOption<T>[]>();
+  /** Off for labels that stay as written in every language (language names). */
+  readonly translate = input(true);
   readonly value = model.required<T>();
   /** `subtle` (default): a raised chip. `strong`: a solid block. */
   readonly emphasis = input<'subtle' | 'strong'>('subtle');

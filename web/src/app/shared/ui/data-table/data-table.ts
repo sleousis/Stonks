@@ -45,6 +45,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { HelpTip } from '../help-tip';
 import { ModeStamp } from '../mode-stamp';
 import { SideTag } from '../side-tag';
@@ -190,6 +192,7 @@ function readStored(key: string | null): Stored {
     EmptyState,
     ErrorState,
     TableToolbar,
+    TranslatePipe,
   ],
   templateUrl: './data-table.html',
   styleUrl: './data-table.scss',
@@ -236,7 +239,7 @@ export class DataTable<T extends object> {
   readonly busy = input(false);
   /** A failed load: the error band with Try again (`retry`). */
   readonly error = input<unknown>(null);
-  readonly errorTitle = input('Could not load this');
+  readonly errorTitle = input(msg('Could not load this'));
   /** Shown, with the measure columns hidden, when every measure is zero. */
   readonly zeroNote = input<string | null>(null);
   /** Show "Same for every row" and drop empty columns (client mode, 3 rows or more). */
@@ -486,11 +489,11 @@ export class DataTable<T extends object> {
   protected readonly rangeLabel = computed(() => {
     const total = this.totalRows();
     const size = this.pageSize();
-    if (total === 0) return 'None';
-    if (size <= 0) return `${total} in all`;
+    if (total === 0) return t('None');
+    if (size <= 0) return t('{total} in all', { total });
     const start = this.page() * size + 1;
     const end = Math.min(total, start + size - 1);
-    return `${start}–${end} of ${total}`;
+    return t('{start}–{end} of {total}', { start, end, total });
   });
 
   /** Nothing at all to show (before any filter). */
@@ -498,7 +501,7 @@ export class DataTable<T extends object> {
     () =>
       !this.loading() && this.totalRows() === 0 && !this.filtering() && this.rows().length === 0,
   );
-  protected readonly emptyTitle = computed(() => this.empty()?.title ?? 'Nothing here yet');
+  protected readonly emptyTitle = computed(() => this.empty()?.title ?? msg('Nothing here yet'));
   protected readonly emptyText = computed(
     () => this.empty()?.message ?? (this.emptyMessage() || null),
   );
@@ -532,7 +535,7 @@ export class DataTable<T extends object> {
       return parts.filter(Boolean).join(', ');
     });
     return names.map((name, i) =>
-      names.filter((n) => n === name).length > 1 ? `${name}, row ${i + 1}` : name,
+      names.filter((n) => n === name).length > 1 ? t('{name}, row {n}', { name, n: i + 1 }) : name,
     );
   });
 
@@ -612,7 +615,7 @@ export class DataTable<T extends object> {
   /** The label a phone card shows (the header, with its unit, is hidden there). */
   protected cardLabel(col: TableColumn<T>): string {
     const ccy = this.colCtx().get(col.key)?.headerCurrency;
-    return ccy ? `${col.label} (${currencyLabel(ccy)})` : col.label;
+    return ccy ? `${t(col.label)} (${currencyLabel(ccy)})` : t(col.label);
   }
 
   protected sortable(col: TableColumn<T>): boolean {
@@ -639,7 +642,9 @@ export class DataTable<T extends object> {
     const next = { key: col.key, dir };
     this.sort.set(next);
     if (this.serverMode()) this.sortChange.emit(next);
-    this.liveMessage.set(`Sorted by ${col.label}, ${sortWords(col, dir)}`);
+    this.liveMessage.set(
+      t('Sorted by {column}, {order}', { column: t(col.label), order: t(sortWords(col, dir)) }),
+    );
   }
 
   protected setQuery(query: string): void {
@@ -746,11 +751,12 @@ export class DataTable<T extends object> {
 }
 
 function sortWords<T>(col: TableColumn<T>, dir: SortState['dir']): string {
-  if (TIME_FORMATS.has(col.format ?? '')) return dir === 'desc' ? 'newest first' : 'oldest first';
+  if (TIME_FORMATS.has(col.format ?? ''))
+    return dir === 'desc' ? msg('newest first') : msg('oldest first');
   if (isNumericFormat(col.format) || col.format === 'duration') {
-    return dir === 'desc' ? 'high to low' : 'low to high';
+    return dir === 'desc' ? msg('high to low') : msg('low to high');
   }
-  return dir === 'asc' ? 'A to Z' : 'Z to A';
+  return dir === 'asc' ? msg('A to Z') : msg('Z to A');
 }
 
 /** `factor` is 1 for ascending, -1 for descending. Missing values go last either way. */

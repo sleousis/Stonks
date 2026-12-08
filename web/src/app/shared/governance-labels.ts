@@ -1,6 +1,6 @@
 import type { StrategyStatus } from '../api/models';
 import type { SubscriptionMode } from '../api/subscriptions.service';
-import { msg } from '../core/i18n/translate';
+import { msg, t } from '../core/i18n/translate';
 
 /**
  * One vocabulary for a strategy's status, used by Studio, Strategies and
@@ -24,22 +24,23 @@ export const LIFECYCLE: Readonly<Record<LifecycleAction, LifecycleWords>> = {
   paper: {
     label: msg('Put on trial'),
     target: 'shadow',
-    done: (name) => `${name} is on trial. Its test book starts with the next trading run.`,
+    done: (name) =>
+      t('{name} is on trial. Its test book starts with the next trading run.', { name }),
   },
   live: {
     label: msg('Approve'),
     target: 'active',
-    done: (name) => `${name} is approved. People can follow it.`,
+    done: (name) => t('{name} is approved. People can follow it.', { name }),
   },
   pause: {
     label: msg('Back on trial'),
     target: 'shadow',
-    done: (name) => `${name} is back on trial.`,
+    done: (name) => t('{name} is back on trial.', { name }),
   },
   stop: {
     label: msg('Retire'),
     target: 'retired',
-    done: (name) => `Retired ${name}. It no longer decides.`,
+    done: (name) => t('Retired {name}. It no longer decides.', { name }),
   },
 };
 
@@ -149,5 +150,6 @@ export const MODES: readonly ModeOption[] = [
 
 /** The words for a mode, or the raw value for one this console does not know. */
 export function modeLabel(mode: string): string {
-  return MODES.find((m) => m.value === mode)?.label ?? mode;
+  const known = MODES.find((m) => m.value === mode);
+  return known ? t(known.label) : mode;
 }

@@ -1,10 +1,10 @@
 <section class="panel" aria-labelledby="margin-title">
   <div class="panel-head">
-    <h2 id="margin-title">Buying power and margin</h2>
+    <h2 id="margin-title">{{ 'Buying power and margin' | t }}</h2>
     @if (isMargin()) {
       <app-status-pill
         [status]="view()?.account?.level ?? 'none'"
-        [label]="level().label"
+        [label]="level().label | t"
         [tone]="level().tone"
         form="lamp"
       />
@@ -13,33 +13,33 @@
   <div class="panel-body stack">
     @if (margin.error(); as err) {
       <app-error-state
-        title="Could not load buying power"
+        [title]="'Could not load buying power' | t"
         [error]="err"
         (retry)="margin.reload()"
       />
     } @else if (!view()) {
-      <app-loading-state label="Reading the account from the broker" [rows]="3" />
+      <app-loading-state [label]="'Reading the account from the broker' | t" [rows]="3" />
     } @else {
       @let v = view()!;
       @if (v.account; as a) {
-        <dl class="figures" aria-label="The account as the broker reports it now">
+        <dl class="figures" [attr.aria-label]="'The account as the broker reports it now' | t">
           <div>
-            <dt>Equity</dt>
+            <dt>{{ 'Account equity' | t }}</dt>
             <dd class="num">{{ money(a.equity, { currency: a.currency }) }}</dd>
           </div>
           <div>
-            <dt>Buying power</dt>
+            <dt>{{ 'Buying power' | t }}</dt>
             <dd class="num" data-testid="buying-power">
               {{ money(a.buying_power, { currency: a.currency }) }}
             </dd>
           </div>
           <div>
-            <dt>Available funds</dt>
+            <dt>{{ 'Available funds' | t }}</dt>
             <dd class="num">{{ money(a.available_funds, { currency: a.currency }) }}</dd>
           </div>
           @if (isMargin()) {
             <div>
-              <dt>New margin allowed</dt>
+              <dt>{{ 'New margin allowed' | t }}</dt>
               <dd class="num" data-testid="margin-room">
                 {{ money(a.margin_room, { currency: a.currency }) }}
               </dd>
@@ -50,7 +50,7 @@
         @if (isMargin()) {
           <div class="meter-block">
             <div class="meter-head">
-              <span id="margin-use-label">Margin use</span>
+              <span id="margin-use-label">{{ 'Margin use' | t }}</span>
               <span class="num" data-testid="margin-use">{{
                 pct(a.margin_use, { digits: 0 })
               }}</span>
@@ -62,14 +62,18 @@
               aria-valuemin="0"
               aria-valuemax="100"
               [attr.aria-valuenow]="(meter() * 100).toFixed(0)"
-              [attr.aria-valuetext]="pct(a.margin_use, { digits: 0 }) + ' of equity'"
+              [attr.aria-valuetext]="
+                '{pct} of equity' | t: { pct: pct(a.margin_use, { digits: 0 }) }
+              "
               [attr.data-level]="a.level"
             >
               <span class="meter-fill" [style.width.%]="meter() * 100"></span>
             </div>
             <p class="muted">
-              The maintenance margin the broker holds, as a share of equity. Cushion before a margin
-              call:
+              {{
+                'The maintenance margin the broker holds, as a share of equity. Cushion before a margin call:'
+                  | t
+              }}
               <span class="num" data-testid="cushion">{{ pct(a.cushion, { digits: 0 }) }}</span>.
             </p>
           </div>
@@ -85,57 +89,72 @@
             "
             role="status"
           >
-            {{ level().effect }}
+            {{ level().effect | t }}
           </p>
-          <ul class="notes" aria-label="How Stonks guards the margin">
+          <ul class="notes" [attr.aria-label]="'How Stonks guards the margin' | t">
             <li>
-              Each new order must leave
-              <span class="num">{{ pct(v.buffer, { digits: 0 }) }}</span> of equity unused, as the
-              broker's own margin check works it out.
+              {{
+                "Each new order must leave {pct} of equity unused, as the broker's own margin check works it out."
+                  | t: { pct: pct(v.buffer, { digits: 0 }) }
+              }}
             </li>
             <li>
-              Below a cushion of
-              <span class="num">{{ pct(v.warn_cushion, { digits: 0 }) }}</span> you get an alert.
-              Below <span class="num">{{ pct(v.reduce_cushion, { digits: 0 }) }}</span>
-              Stonks sells until it is back at
-              <span class="num">{{ pct(v.restore_cushion, { digits: 0 }) }}</span>, before the
-              broker does.
+              {{
+                'Below a cushion of {warn} you get an alert. Below {reduce} Stonks sells until it is back at {restore}, before the broker does.'
+                  | t
+                    : {
+                        warn: pct(v.warn_cushion, { digits: 0 }),
+                        reduce: pct(v.reduce_cushion, { digits: 0 }),
+                        restore: pct(v.restore_cushion, { digits: 0 }),
+                      }
+              }}
             </li>
             @if (pdt(); as p) {
-              <li data-testid="pdt">Pattern day trader rule: {{ p }}</li>
+              <li data-testid="pdt">{{ 'Pattern day trader rule: {rule}' | t: { rule: p } }}</li>
             }
           </ul>
           @if (a.reported_type !== 'margin') {
             <p class="warn-text callout" data-tone="warn">
-              The broker does not report this as a margin account, so nothing new opens on margin.
+              {{
+                'The broker does not report this as a margin account, so nothing new opens on margin.'
+                  | t
+              }}
             </p>
           }
         } @else {
           <p class="muted">
-            A cash account borrows nothing: buys use settled cash only, and there are no short
-            sales.
+            {{
+              'A cash account borrows nothing: buys use settled cash only, and there are no short sales.'
+                | t
+            }}
           </p>
         }
       } @else {
         <p class="warn-text callout" data-tone="warn" data-testid="margin-read-error">
-          Could not read the account from the broker: {{ v.read_error ?? 'no broker linked' }}.
+          {{
+            'Could not read the account from the broker: {why}.'
+              | t: { why: v.read_error ?? ('no broker linked' | t) }
+          }}
         </p>
       }
 
       @if (v.latest_check; as c) {
         <p class="muted">
-          Last margin check <span class="num">{{ dateTime(c.checked_at) }}</span> ({{
-            c.source === 'tick' ? 'trading run' : 'during the session'
+          {{ 'Last margin check' | t }} <span class="num">{{ dateTime(c.checked_at) }}</span> ({{
+            c.source === 'tick' ? ('trading run' | t) : ('during the session' | t)
           }}).
         </p>
       }
       @if (v.profile_type === 'margin' && !v.margin_accounts_on) {
         <p class="warn-text callout" data-tone="warn">
-          Margin accounts are off, so this account opens nothing new. Your admin turns them on.
+          {{
+            'Margin accounts are off, so this account opens nothing new. Your admin turns them on.'
+              | t
+          }}
         </p>
       }
       <div class="actions">
-        <button type="button" class="btn" (click)="margin.reload()">Read again</button>
+        <button type="button" class="btn" (click)="margin.reload()">{{ 'Read again' | t }}</button>
       </div>
     }
   </div>

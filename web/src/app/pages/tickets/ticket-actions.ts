@@ -5,6 +5,7 @@ import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { exchangeTime, formatDateTime, formatMoney } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
 import { costsLine, totalCosts } from '../../shared/ui/order-costs';
 import { ToastService } from '../../core/notify/toast.service';
 
@@ -61,9 +62,12 @@ export function ticketRuns(
 
 /** "Buy AAPL.US", or "3 orders in Main" for a whole run. */
 export function ticketsWhat(tickets: readonly TicketView[], portfolioName: string): string {
-  return tickets.length === 1
-    ? `${tickets[0].side === 'buy' ? 'Buy' : 'Sell'} ${tickets[0].ticker}`
-    : `${tickets.length} orders in ${portfolioName}`;
+  if (tickets.length === 1) {
+    return tickets[0].side === 'buy'
+      ? t('Buy {ticker}', { ticker: tickets[0].ticker })
+      : t('Sell {ticker}', { ticker: tickets[0].ticker });
+  }
+  return t('{n} orders in {portfolio}', { n: tickets.length, portfolio: portfolioName });
 }
 
 /**
@@ -90,23 +94,23 @@ export class TicketActions {
   async approveRun(run: TicketRun): Promise<TicketView[] | 'declined' | null> {
     const n = run.tickets.length;
     const ok = await this.confirm.confirm({
-      title: `Approve ${n} orders in ${run.portfolioName}?`,
-      message:
-        'Each order goes to your broker in the window before the next open. ' +
-        'You can still stop trading from any page until then.',
-      confirmLabel: `Approve ${n}`,
-      cancelLabel: 'Not now',
+      title: t('Approve {n} orders in {portfolio}?', { n, portfolio: run.portfolioName }),
+      message: t(
+        'Each order goes to your broker in the window before the next open. You can still stop trading from any page until then.',
+      ),
+      confirmLabel: t('Approve {n}', { n }),
+      cancelLabel: t('Not now'),
       ticket: {
-        kind: 'Approve a trading run',
+        kind: t('Approve a trading run'),
         orders: true,
         live: run.live,
         lines: [
-          { label: 'Portfolio', value: run.portfolioName },
-          { label: 'Orders', value: String(n) },
-          { label: 'About', value: formatMoney(run.notional, { currency: run.currency }) },
-          costsLine(totalCosts(run.tickets.map((t) => t.estimated_costs)), run.currency),
+          { label: t('Portfolio'), value: run.portfolioName },
+          { label: t('Orders'), value: String(n) },
+          { label: t('About'), value: formatMoney(run.notional, { currency: run.currency }) },
+          costsLine(totalCosts(run.tickets.map((tk) => tk.estimated_costs)), run.currency),
           {
-            label: 'Send by',
+            label: t('Send by'),
             value: formatDateTime(run.expiresAt),
             title: exchangeTime(run.expiresAt, run.tickets[0]?.exchange_time_zone),
           },
@@ -122,13 +126,13 @@ export class TicketActions {
     portfolioName: string,
   ): Promise<TicketView[] | 'declined' | null> {
     const what = ticketsWhat(tickets, portfolioName);
-    if (!(await this.stepUp.ensure(`Approve ${what}.`))) return 'declined';
+    if (!(await this.stepUp.ensure(t('Approve {what}.', { what })))) return 'declined';
     try {
-      const done = await this.api.approve(tickets.map((t) => t.id));
+      const done = await this.api.approve(tickets.map((ticket) => ticket.id));
       this.toasts.success(
         tickets.length === 1
-          ? `${what} is approved. It goes to your broker before the open.`
-          : `${what} are approved. They go to your broker before the open.`,
+          ? t('{what} is approved. It goes to your broker before the open.', { what })
+          : t('{what} are approved. They go to your broker before the open.', { what }),
       );
       return done.items;
     } catch {
@@ -141,7 +145,7 @@ export class TicketActions {
     const what = ticketsWhat([ticket], '');
     try {
       const done = await this.api.reject(ticket.id, reason);
-      this.toasts.success(`${what} is rejected. Nothing goes to your broker for it.`);
+      this.toasts.success(t('{what} is rejected. Nothing goes to your broker for it.', { what }));
       return done;
     } catch {
       return null;
