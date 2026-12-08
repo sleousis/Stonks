@@ -7,6 +7,8 @@ import { ANNOUNCER, ATTACHMENTS_PORT, SESSION_PORT } from '../contracts';
 import { CHAT_FRAME_SCHEDULER, ChatSession, OFFLINE_HOLD_MS } from './chat-session';
 import { answerText } from './chat-state';
 import { COPY } from './copy';
+import { endingView } from './ending-line';
+import { statusLine } from './status-line';
 import { FakeStream, T0, answerScript, ev, fakeAttachments, resetSeq } from './testing';
 
 function detail(partial: Record<string, unknown> = {}) {
@@ -127,6 +129,129 @@ describe('ChatSession', () => {
     expect(session.messages().map((m) => m.text)).toEqual(['How is AAPL?']);
     expect(session.messages()[0].local).toBe('sending');
     release();
+  });
+
+  /** The status line's input as stk-chat-view builds it from the session. */
+  function statusNow(now: number) {
+    const s = session.state();
+    const answer = s.run ? s.messages.find((m) => m.key === s.run!.answerKey) : null;
+    return statusLine({
+      status: s.status,
+      running: s.run !== null,
+      sending: s.messages.some((m) => m.local === 'sending'),
+      hasText: !!answer?.parts.some((p) => p.kind === 'text' && p.text.length > 0),
+      connection: session.connection(),
+      maxSteps: 8,
+      runStartedAt: s.run?.startedAt ?? null,
+      now,
+      stopping: session.stopping(),
+      stopError: session.stopError(),
+      modelLoadingSince: null,
+    });
+  }
+
+  it('CHAT-STREAM-4: a waiting indicator with Stop shows within 1 s of send, before any stream event', async () => {
+    // Incident 2026-12-08: "Test" sent from a phone, answer stored after 21 s,
+    // and the console showed nothing at all while it waited.
+    await session.open('cnv_1', 'cnv_1');
+    const t = performance.now();
+    const sending = session.send({ text: 'Test', attachmentIds: [], contextRefs: [] });
+    await Promise.resolve();
+    expect(statusNow(Date.now())?.text.length).toBeGreaterThan(0);
+    await sending;
+    const v = statusNow(Date.now())!;
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(stream.current.handlers).toBeDefined();
+    expect(session.isRunning()).toBe(true);
+    expect(v.text).toBe(COPY['C-STAT-start']);
+    expect(v.action).toBe('stop');
+    // Still shown while no event comes for a long while (a slow model load)
+    expect(statusNow(Date.now() + 20_000)?.text.length).toBeGreaterThan(0);
+  });
+
+  it('CHAT-STREAM-4: the reply renders when the turn stream ends, without a reload', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    await session.send({ text: 'Test', attachmentIds: [], contextRefs: [] });
+    stream.emit(...answerScript('trn_1', 1, 2, ['Hello ', 'there.']));
+    session.flush();
+    stream.end(null);
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answerText(answer)).toBe('Hello there.');
+    expect(answer.ending).toBe('answered');
+    expect(session.isRunning()).toBe(false);
+  });
+
+  it('CHAT-STREAM-4: a stream that ends mid-turn with no events still shows the stored reply, without a reload', async () => {
+    // The stream closed while the turn ran and none of its events reached the
+    // page (a proxy that buffers, a phone that slept): the stored reply must
+    // still show, from the detail, without waiting for a manual reload.
+    await session.open('cnv_1', 'cnv_1');
+    await session.send({ text: 'Test', attachmentIds: [], contextRefs: [] });
+    expect(session.isRunning()).toBe(true);
+    api['detail'].mockResolvedValue(
+      detail({
+        lastSeq: 9,
+        messages: [
+          {
+            id: 1,
+            role: 'user',
+            content: 'Test',
+            createdAt: '2026-12-08T11:06:54Z',
+            turnId: 'trn_1',
+          },
+          {
+            id: 2,
+            role: 'assistant',
+            content: 'Test received.',
+            createdAt: '2026-12-08T11:07:15Z',
+            turnId: 'trn_1',
+          },
+        ],
+      }),
+    );
+    stream.end(null);
+    await vi.waitFor(() => expect(session.isRunning()).toBe(false), { timeout: 900 });
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answerText(answer)).toBe('Test received.');
+  });
+
+  it('CHAT-STREAM-4: a turn stored as failed shows its error, not an empty chat', async () => {
+    // Owner incident 2026-12-08: message 13 stored with status failed and
+    // meta.error "Something went wrong while answering.", and the console
+    // showed nothing.
+    await session.open('cnv_1', 'cnv_1');
+    await session.send({ text: 'Test', attachmentIds: [], contextRefs: [] });
+    api['detail'].mockResolvedValue(
+      detail({
+        lastSeq: 9,
+        messages: [
+          {
+            id: 12,
+            role: 'user',
+            content: 'Test',
+            createdAt: '2026-12-08T11:06:54Z',
+            turnId: 'trn_1',
+          },
+          {
+            id: 13,
+            role: 'assistant',
+            content: '',
+            status: 'failed',
+            createdAt: '2026-12-08T11:07:15Z',
+            turnId: 'trn_1',
+            meta: { error: { code: 'internal', message: 'Something went wrong while answering.' } },
+          },
+        ],
+      }),
+    );
+    stream.end(null);
+    await vi.waitFor(() => expect(session.isRunning()).toBe(false), { timeout: 900 });
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answer.error?.message).toBe('Something went wrong while answering.');
+    const view = endingView(answer.ending, answer.error, answer.outcome, 8, false)!;
+    expect(view.failure).toBe(true);
+    expect(view.text).toBe('Something went wrong while answering.');
+    expect(view.action).toBe('retry');
   });
 
   it('CHAT-CONV-19: a failed send marks the bubble Not sent and keeps text and chips for Retry with the same id', async () => {
@@ -288,6 +413,10 @@ describe('ChatSession', () => {
     await session.open('cnv_1', 'cnv_1');
     stream.emit(...answerScript('trn_1', 1, 2, ['Hal']).slice(0, 4));
     const seq = session.state().lastSeq;
+    // The turn still runs on the server: the live text stays as it is.
+    api['detail'].mockResolvedValue(
+      detail({ lastSeq: 1, runningTurn: { id: 'trn_1', startedAt: '', kind: 'message' } }),
+    );
     stream.end('network');
     expect(session.connection()).toBe('reconnecting');
     expect(said).toContain(COPY['C-A11Y-13']);
@@ -297,6 +426,8 @@ describe('ChatSession', () => {
     expect(stream.opens).toHaveLength(2);
     expect(stream.current.lastSeq).toBe(seq);
     expect(api['stop']).not.toHaveBeenCalled();
+    expect(answerText(session.messages().find((m) => m.role === 'assistant')!)).toBe('Hal');
+    expect(session.isRunning()).toBe(true);
   });
 
   it('CHAT-FAIL-26: after an expired session the stream signs in again, reattaches and the result shows', async () => {

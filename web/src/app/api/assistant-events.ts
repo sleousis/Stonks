@@ -173,6 +173,16 @@ export interface StatusValue {
   toolLabel?: string;
   sinceMs?: number; // idle_wait
   contextPct?: number;
+  switch?: StatusSwitch; // loading_model: the model slot's switch, phase by phase
+}
+
+/** The part of a model switch the status line reads (snake case, as the slot sends it). */
+export interface StatusSwitch {
+  status?: string; // waiting | unloading | loading | warming | ready | failed ...
+  estimate_seconds?: number | null;
+  slow?: boolean;
+  first_loads?: boolean;
+  to_label?: string;
 }
 
 export type ToolStatus =

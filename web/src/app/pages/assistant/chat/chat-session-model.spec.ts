@@ -5,7 +5,15 @@ import { ASSISTANT_STREAM } from '../../../api/assistant-stream';
 import { ANNOUNCER, ATTACHMENTS_PORT, MODEL_PORT, SESSION_PORT } from '../contracts';
 import { CHAT_FRAME_SCHEDULER, ChatSession } from './chat-session';
 import { localLine } from './user-message';
-import { FakeStream, T0, aSwitch, fakeAttachments, fakeModels, resetSeq } from './testing';
+import {
+  FakeStream,
+  T0,
+  aSwitch,
+  answerScript,
+  fakeAttachments,
+  fakeModels,
+  resetSeq,
+} from './testing';
 
 function detail(partial: Record<string, unknown> = {}) {
   return {
@@ -63,6 +71,43 @@ describe('ChatSession: the chat model', () => {
   });
 
   afterEach(() => session.dispose());
+
+  it('CHAT-MODEL-10: an answer sent from this page names its model, though the run starts before RUN_STARTED', async () => {
+    // The send starts the run at once (CHAT-STREAM-4); the answer it then
+    // streams must still carry the model label (e2e pick during an answer).
+    const stream = TestBed.inject(ASSISTANT_STREAM) as unknown as FakeStream;
+    await session.send({ text: 'hello', attachmentIds: [], contextRefs: [] });
+    TestBed.tick();
+    const script = answerScript('trn_1', 1, 2, ['Hi.']);
+    // RUN_STARTED arrives on its own, as a long answer streams over seconds
+    stream.emit(script[0]);
+    session.flush();
+    TestBed.tick();
+    stream.emit(...script.slice(1));
+    session.flush();
+    TestBed.tick();
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answer.info?.modelLabel).toBe('Qwen3.5 9B');
+  });
+
+  it('CHAT-MODEL-10: a pick made before RUN_STARTED does not rename the answer already running', async () => {
+    // e2e test_pick_during_a_streaming_answer: the run starts at send, the
+    // person picks another model, then RUN_STARTED adds the answer.
+    const stream = TestBed.inject(ASSISTANT_STREAM) as unknown as FakeStream;
+    await session.send({ text: 'hello', attachmentIds: [], contextRefs: [] });
+    TestBed.tick();
+    await session.setModel('gemma');
+    TestBed.tick();
+    const script = answerScript('trn_1', 1, 2, ['Hi.']);
+    stream.emit(script[0]);
+    session.flush();
+    TestBed.tick();
+    stream.emit(...script.slice(1));
+    session.flush();
+    TestBed.tick();
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answer.info?.modelLabel).toBe('Qwen3.5 9B');
+  });
 
   it('CHAT-MODEL-9: the chat answers on its picked model, the default when none', () => {
     expect(session.modelId()).toBe('qwen');

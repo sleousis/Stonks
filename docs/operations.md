@@ -763,11 +763,12 @@ flowchart LR
 - "Usually about N s" is the median of the last 10 loads of that model. Before 3 loads the chat says the first loads can take up to a minute. Past twice the estimate (at least 30 s) it says "Taking longer than usual".
 - Cancel (`.../cancel`) stops a load within 2 s. If the old model was already unloaded, it loads back.
 
-Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, load 90 s, warm-up 30 s. What happens when something goes wrong:
+Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, load 240 s, warm-up 30 s. The load limit only ends the wait: Ollama aborts a load when its caller hangs up, so Stonks keeps the load running in the background (up to 30 minutes) and the next turn picks it up. What happens when something goes wrong:
 
 | Case | What the person sees | What the slot does |
 |------|---------------------|--------------------|
 | Server not answering | "The model server is not answering. Retrying in 15 s" | Nothing is unloaded. Retries after 5, 15, 30 and 60 s, for 10 minutes. |
+| Load slower than 240 s (busy disk) | "Gemma 4 12B is still loading on the server (a busy disk is slow). Try again in a minute" | The load goes on. No stuck alert. The next turn joins it. |
 | Server answers but cannot list or load | "The model server is stuck. Your admin has been told" | Admins get one alert. No more loads until `/api/ps` answers. |
 | Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
 | Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |

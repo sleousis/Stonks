@@ -1119,6 +1119,8 @@ What the chat page needs to know before the first send.
 | `isAdmin` | boolean | no |  |
 | `limits` | [LimitsView](#limitsview) | yes |  |
 | `loaded` | boolean | no |  |
+| `loading` | boolean | no | A load of the model runs now (a warm-up or a switch); it is never cut short. |
+| `loadingSince` | date-time \| null | no | When the running load started; null when none runs. |
 | `maxSteps` | integer | no |  |
 | `model` | string \| null | no |  |
 | `modelDigest` | string \| null | no | Admins only. |

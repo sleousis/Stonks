@@ -147,6 +147,13 @@ class AssistantStatusView(Camel):
     model_digest: str | None = Field(default=None, description="Admins only.")
     reachable: bool = False
     loaded: bool = False
+    loading: bool = Field(
+        default=False,
+        description="A load of the model runs now (a warm-up or a switch); it is never cut short.",
+    )
+    loading_since: datetime | None = Field(
+        default=None, description="When the running load started; null when none runs."
+    )
     gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
     context_tokens: int | None = None
     context_floor_ok: bool = True

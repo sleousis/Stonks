@@ -775,6 +775,18 @@ export type AssistantStatusView = {
      */
     loaded?: boolean;
     /**
+     * Loading
+     *
+     * A load of the model runs now (a warm-up or a switch); it is never cut short.
+     */
+    loading?: boolean;
+    /**
+     * Loadingsince
+     *
+     * When the running load started; null when none runs.
+     */
+    loadingSince?: string | null;
+    /**
      * Maxsteps
      */
     maxSteps?: number;

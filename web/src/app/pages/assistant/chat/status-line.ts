@@ -37,6 +37,8 @@ export interface StatusInput {
   stopping?: boolean;
   /** The last stop failed (CHAT-CONV-3). */
   stopError?: string | null;
+  /** A model load runs on the server since then (the status check), or null. */
+  modelLoadingSince?: number | null;
 }
 
 export interface StatusLineView {
@@ -73,19 +75,37 @@ export function statusLine(i: StatusInput): StatusLineView | null {
     !i.hasText && i.runStartedAt !== null && i.now - i.runStartedAt > SLOW_FIRST_TOKEN_MS;
   switch (s?.phase) {
     case 'queued':
+      if (!s.ahead && i.modelLoadingSince != null)
+        return {
+          text: COPY['C-STAT-loading'](null, false),
+          phase: 'loading_model',
+          elapsedFrom: Math.min(i.modelLoadingSince, from ?? i.modelLoadingSince),
+          action: 'stop',
+        };
       return {
         text: COPY['C-STAT-1'](s.ahead ?? 0),
         phase: 'queued',
         elapsedFrom: from,
         action: 'cancel',
       };
-    case 'loading_model':
+    case 'loading_model': {
+      // A load is progress, never "still waiting": a cold 7 GB model on a busy
+      // disk takes minutes (incident 2026-12-08). The timer counts from the start.
+      const sw = s.switch;
+      if (sw?.status === 'warming')
+        return {
+          text: COPY['C-STAT-warming'],
+          phase: 'loading_model:warming',
+          elapsedFrom: from,
+          action: 'stop',
+        };
       return {
-        text: slow ? COPY['C-STAT-6'] : COPY['C-STAT-2'],
-        phase: 'loading_model',
+        text: COPY['C-STAT-loading'](sw?.estimate_seconds ?? null, !!sw?.slow),
+        phase: sw?.slow ? 'loading_model:slow' : 'loading_model',
         elapsedFrom: from,
-        action: slow ? 'cancel' : 'stop',
+        action: 'stop',
       };
+    }
     case 'thinking':
       return { text: COPY['C-STAT-3'], phase: 'thinking', elapsedFrom: from, action: 'stop' };
     case 'tool':
@@ -107,9 +127,16 @@ export function statusLine(i: StatusInput): StatusLineView | null {
     case 'writing':
       return { text: COPY['C-STAT-5'], phase: 'writing', elapsedFrom: null, action: 'stop' };
     default:
+      if (!s && i.modelLoadingSince != null)
+        return {
+          text: COPY['C-STAT-loading'](null, false),
+          phase: 'loading_model',
+          elapsedFrom: i.modelLoadingSince,
+          action: 'stop',
+        };
       return slow
         ? { text: COPY['C-STAT-6'], phase: 'slow', elapsedFrom: from, action: 'cancel' }
-        : { text: COPY['C-STAT-2'], phase: 'waiting', elapsedFrom: from, action: 'stop' };
+        : { text: COPY['C-STAT-start'], phase: 'waiting', elapsedFrom: from, action: 'stop' };
   }
 }
 

@@ -56,6 +56,8 @@ export interface StatusPort {
   envelopeResearchOnly: Signal<boolean>;
   prefs: Signal<ChatPrefs>;
   isAdmin: Signal<boolean>;
+  /** A model load runs on the server since this time (ms), or null (the status check). */
+  modelLoadingSince?: Signal<number | null>;
 }
 
 export interface SkillPort {
