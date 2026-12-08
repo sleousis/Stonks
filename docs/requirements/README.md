@@ -40,8 +40,8 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [OPS](ops.md) | Operations | 228 | 148 | 73 | 7 | 116 | 36 | 76 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 79 | 58 | 28 | 0 |
 | [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 45 | 63 | 43 | 0 |
-| [CHAT](assistant-chat.md) | Assistant chat | 436 | 257 | 157 | 22 | 0 | 0 | 0 | 436 |
-| **Total** | | **2885** | **1972** | **796** | **117** | **1359** | **602** | **488** | **436** |
+| [CHAT](assistant-chat.md) | Assistant chat | 438 | 259 | 157 | 22 | 0 | 0 | 0 | 438 |
+| **Total** | | **2887** | **1974** | **796** | **117** | **1359** | **602** | **488** | **438** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

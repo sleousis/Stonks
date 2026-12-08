@@ -70,6 +70,8 @@ export function toStatus(v: AssistantStatusView): AssistantStatus {
     isAdmin: v.isAdmin ?? role === 'admin',
     maxSteps: v.maxSteps ?? 8,
     retryInS: null,
+    loading: v.loading ?? false,
+    loadingSince: v.loadingSince ?? null,
   };
 }
 

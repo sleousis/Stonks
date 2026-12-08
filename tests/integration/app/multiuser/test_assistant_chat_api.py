@@ -369,6 +369,48 @@ def test_warm_loads_the_model_once_a_minute(app, client, people, ollama):
     assert generates == ["/api/generate"]
 
 
+def test_a_slow_warm_answers_at_once_and_the_load_goes_on(app, client, people, ollama):
+    """Incident 2026-12-08: the warm route held the request 90 s, then closed
+    the connection and Ollama aborted the load. Now it answers within about a
+    second, the status says loading, and the load is never cut short."""
+    import threading
+    import time as _time
+
+    import anyio
+    import httpx2
+
+    release, aborted, finished = threading.Event(), [], []
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path != "/api/generate":
+            return ollama.handle(request)
+        try:
+            while not release.is_set():  # noqa: ASYNC110 - the fake stands in for a slow disk
+                await anyio.sleep(0.02)
+        except BaseException:
+            aborted.append(True)
+            raise
+        finished.append(True)
+        return ollama.handle(request)
+
+    app.state.services.assistant_chat.transport = httpx2.MockTransport(handler)
+    alice = people["alice"]["headers"]
+    started = _time.monotonic()
+    assert client.post("/api/assistant/warm", headers=alice).status_code == 204
+    assert _time.monotonic() - started < 5
+    status = client.get("/api/assistant/status", headers=alice).json()
+    assert status["loading"] is True and status["loadingSince"] is not None
+    assert status["loaded"] is False
+    release.set()
+    deadline = _time.monotonic() + 5
+    while not finished and _time.monotonic() < deadline:
+        client.get("/api/assistant/starters", headers=alice)  # lets the app's loop run
+        _time.sleep(0.02)
+    assert finished and not aborted
+    status = client.get("/api/assistant/status", headers=alice).json()
+    assert status["loading"] is False
+
+
 def test_a_turn_through_native_ollama(app, client, people, ollama):
     from tests.fakes.ollama_server import fixture
 
