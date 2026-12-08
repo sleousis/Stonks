@@ -172,6 +172,42 @@ def test_trader_puts_own_draft_on_trial_but_not_another_traders(app, settings, a
         assert approve.status_code == 403, approve.text
 
 
+def test_any_trader_may_write_a_code_draft_once_code_strategies_are_on(app, settings, auth):
+    """REQ-STRAT-CODE-2: code runs in the sandbox, so a trader may add a code
+    draft (still 403 while the server keeps code strategies off), and
+    another trader's code draft stays out of reach. A viewer may not."""
+    from tests.integration.app.test_studio import GOOD_CODE
+
+    owner = _token(
+        auth,
+        add_user(settings.state.path, "coder@example.com", Role.TRADER),
+        Role.TRADER,
+        ["read", "trade", "lab"],
+    )
+    other = _token(
+        auth,
+        add_user(settings.state.path, "other-coder@example.com", Role.TRADER),
+        Role.TRADER,
+        ["read", "trade", "lab"],
+    )
+    body = {"name": "My code", "kind": "code", "source_code": GOOD_CODE, "spec": {}}
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        assert c.post("/api/studio/drafts", json=body, headers=owner).status_code == 403
+        settings.api.allow_code_strategies = True
+        created = c.post("/api/studio/drafts", json=body, headers=owner)
+        assert created.status_code == 201, created.text
+        draft_id = created.json()["id"]
+        assert created.json()["source_code"] == GOOD_CODE
+        assert c.get(f"/api/studio/drafts/{draft_id}", headers=other).status_code == 404
+
+
+def test_viewer_may_not_write_a_code_draft(settings):
+    from stonks.auth.policy import Permission, allowed
+
+    assert not allowed(session_principal("v", Role.VIEWER), Permission.CODE_STRATEGIES)
+    assert allowed(session_principal("t", Role.TRADER), Permission.CODE_STRATEGIES)
+
+
 def test_lab_only_token_cannot_trade_or_run_ticks(app, settings, auth):
     uid = add_user(settings.state.path, "lab@example.com", Role.TRADER)
     headers = _token(auth, uid, Role.TRADER, ["lab"])
