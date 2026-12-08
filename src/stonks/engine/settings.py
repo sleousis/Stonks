@@ -47,6 +47,11 @@ class EngineBookSettings(BaseModel):
     initial_cash: float = Field(default=100_000.0, gt=0)
     construction: ConstructionSettings = Field(default_factory=ConstructionSettings)
     sessions: SessionRules = Field(default_factory=SessionRules)
+    #: The tickers this book owns in its portfolio (its sleeve, ADV10).
+    #: Empty: every ticker of the engine universe, allowed only while no
+    #: daily follow trades the same portfolio. When one does, the daily
+    #: trading run leaves these tickers to the engine book.
+    tickers: list[str] = Field(default_factory=list)
 
 
 class EngineSettings(BaseModel):
@@ -69,6 +74,10 @@ class EngineSettings(BaseModel):
     stop_after_close_minutes: int = Field(default=10, ge=0)
     #: No new entries on a ticker whose last bar is older than this.
     stale_after_seconds: float | None = Field(default=180.0, gt=0)
+    #: Read exchange halts (LULD pauses, regulatory halts) from the broker's
+    #: feed on every bar close when a book trades at IBKR (ADV8). The
+    #: stale-data gate above stays the second guard.
+    halt_feed: bool = True
     #: Score threshold of the decision step.
     threshold: float = 0.0
     #: Control files (lock, stop request, log). Default: ``engine`` next

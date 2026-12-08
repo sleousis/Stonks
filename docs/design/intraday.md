@@ -482,7 +482,14 @@ The trade-off for paper accounts:
 | `accept_delayed_quotes = true` | Bar closes, signals and exits on a paper account. Useful to test the wiring end to end. Signals need the REST backfill on. | Decisions lag the market by about 15 minutes, and signals lag by the backfill cadence too, so paper results look better or worse than live. New entries still need `stale_after_seconds` above the lag. |
 | A market data subscription | Live quotes, no trade-off. | The subscription fee. |
 
-Never set `accept_delayed_quotes` for a live book. Treat paper results built on delayed bars as a test of the wiring, not as evidence that a strategy works.
+The engine refuses to start when `accept_delayed_quotes = true` and any book trades a real-money portfolio (stage `live_small` or `live_scale`, or a real-money broker). Paper books run, and the monitor and each engine book carry the label "Delayed data" (ADV5, REQ-ADV-IRISK-8). Treat paper results built on delayed bars as a test of the wiring, not as evidence that a strategy works.
+
+## 17a. Decisions of 2026-12-06
+
+- **Exchange halts (ADV8).** A live engine reads the IBKR halt status of its tickers after each bar close (`engine/halt_feed.py`, `[engine] halt_feed`). A halted ticker goes into the `HaltTable` with reason `exchange` or `luld` and gets no orders. When the feed says it trades again, the halt ends. A feed error changes nothing, and the stale data gate stays as the second guard.
+- **Engine and daily run on one portfolio (ADV10).** An engine book on a portfolio the daily trading run also trades must list `tickers`. The engine owns those tickers: the daily run drops their signals and orders and treats the positions as outside its book. With no tickers the engine refuses to start, so no position is left without an owner (`engine/book_checks.py`, `production/ownership.without_sleeve`).
+- **Trader view of engine books (ADV4).** `GET /api/stream/engine-books` lists the engine books on the person's own portfolios (all of them for an admin) with the day's P&L, open orders, halts and the delayed data label. `POST /api/stream/engine-books/{id}/stop` is Stop trading on that book's portfolio, for its owner or an admin. The console shows these books as the Intraday engine books card on Portfolio > Portfolios, with Stop this engine book (a reason is required) and a link to resume trading.
+- **Switches (ADV11).** `streaming.enabled`, `engine.enabled` and `production.options.live` are console settings under "Intraday and options": admin only, a fresh second factor, a reason, and an `audit_log` row with the old and new value.
 
 ## 18. Work packages
 

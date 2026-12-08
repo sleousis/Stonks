@@ -17,7 +17,7 @@ book bought. The book trades only its own:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 
 from stonks.core.corporate_actions import CorporateActions, Split
@@ -133,6 +133,15 @@ def strip_holdings(
         if abs(rest) > _EPS:
             managed[ticker] = rest
     return Portfolio(cash=account.cash, positions=managed), taken
+
+
+def without_sleeve(scores: Mapping[str, float], sleeve: Collection[str] | None) -> dict[str, float]:
+    """``scores`` without the tickers another sleeve owns (an intraday
+    engine book's tickers in a portfolio it shares with the daily trading
+    run, owner decision ADV10)."""
+    if not sleeve:
+        return dict(scores)
+    return {t: s for t, s in scores.items() if t not in sleeve}
 
 
 def merge_holdings(managed: Portfolio, holdings: Mapping[str, float]) -> Portfolio:

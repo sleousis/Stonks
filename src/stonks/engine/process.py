@@ -56,7 +56,7 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
@@ -93,6 +93,7 @@ if TYPE_CHECKING:
     from stonks.backtest.costs import CostModel
     from stonks.backtest.fills import MinuteFillSettings
     from stonks.config import Settings
+    from stonks.engine.halt_feed import HaltFeed
     from stonks.engine.status import EngineStatusStore
     from stonks.production.intraday_halts import EventVerdict
     from stonks.production.intraday_pnl import IntradayPnlTracker
@@ -221,6 +222,7 @@ class EngineProcess:
         notify_halts: bool = True,
         accept_delayed: bool = False,
         delayed_lag: timedelta = timedelta(minutes=15),
+        halt_feed: HaltFeed | None = None,
     ) -> None:
         if (source is None) == (runner is None):
             raise ValueError("give the engine either a source (replay) or a runner (live)")
@@ -237,6 +239,9 @@ class EngineProcess:
         self.control = control
         self.stop_at = stop_at
         self.halts = halts
+        #: Exchange halts from the broker (ADV8). ``None``: the stale-data
+        #: gate is the only guard.
+        self.halt_feed = halt_feed
         self.bar_store = bar_store
         self.stats = EngineStats()
         self.runs = EngineRuns(state, clock=clock)
@@ -275,6 +280,16 @@ class EngineProcess:
             health=getattr(runner, "health", None),
             store=status,
             publish_seconds=publish_seconds,
+            delayed_data=accept_delayed,
+            books=[
+                {
+                    "id": b.id,
+                    "portfolio_id": b.portfolio_id,
+                    "simulated": b.simulated,
+                    "tickers": sorted(b.spec.tickers) if b.spec.tickers is not None else None,
+                }
+                for b in self.books
+            ],
         )
         self.monitor.attach()
         self.step = DecisionStep(
@@ -317,12 +332,17 @@ class EngineProcess:
         exits or flattens a holding that is not its own."""
         account = self._brokers[book_id].fetch_portfolio()
         book = next(b for b in self.books if b.id == book_id)
-        if book.simulated:
-            return account
-        from stonks.production.ownership import managed_view, owned_positions
+        if not book.simulated:
+            from stonks.production.ownership import managed_view, owned_positions
 
-        managed, _ = managed_view(account, owned_positions(self.state, book.portfolio_id))
-        return managed
+            account, _ = managed_view(account, owned_positions(self.state, book.portfolio_id))
+        sleeve = book.spec.tickers
+        if sleeve is None:
+            return account
+        # a portfolio shared with the daily trading run (ADV10): the book
+        # sees only the positions of its own tickers
+        positions = {t: q for t, q in account.positions.items() if t in sleeve}
+        return Portfolio(cash=account.cash, positions=positions)
 
     def start(self) -> StartReport:
         """Recover, reconcile, then open the routers. Raises
@@ -449,6 +469,7 @@ class EngineProcess:
             self._routers[book.id].on_bar_close(event)
             self._learn_fills(book)
         self._after_marks(event)
+        self._poll_halt_feed(event)
         try:
             decisions = self.step.on_bar_close(event)
         except Exception as exc:
@@ -477,6 +498,19 @@ class EngineProcess:
         return routed
 
     # ---- internals --------------------------------------------------------------------
+
+    def _poll_halt_feed(self, event: BarClose) -> None:
+        """Exchange halts from the broker's feed into the halt table (ADV8),
+        before the step decides on this bar."""
+        if self.halt_feed is None:
+            return
+        from stonks.engine.halt_feed import poll_feed
+
+        at = event.at.astimezone(UTC)
+        table = poll_feed(self.halt_feed, self.halts, self.universe, at)
+        if table is not self.halts:
+            self.halts = table
+            self.step.halts = table
 
     def _run_replay(self, source: StreamingSource) -> None:
         for event in source.stream(self.universe):
@@ -838,9 +872,13 @@ def build_engine(
 ) -> EngineProcess:
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
     shared by every book (each book trades its own listed strategies)."""
+    from stonks.engine.book_checks import check_delayed_quotes, check_sleeves
+
     cfg = settings.engine
     if not cfg.books:
         raise ValueError("[engine] has no books: add [[engine.books]]")
+    # every ticker has one owner when a portfolio is shared (ADV10)
+    sleeves = check_sleeves(state, cfg.books)
     interval = Interval.parse(cfg.interval)
     universe = cfg.universe or settings.streaming.tickers
     if not universe:
@@ -862,9 +900,19 @@ def build_engine(
             risk=settings.production.risk,
             strategy_weights=weights,
             sessions=b.sessions,
+            tickers=sleeves.get(b.portfolio_id) or (frozenset(b.tickers) if b.tickers else None),
         )
         broker = None if b.broker == "simulated" else factories[b.broker](settings, b.portfolio_id)
         books.append(EngineBook(spec=spec, broker=broker, initial_cash=b.initial_cash))
+    # delayed quotes never reach a real-money book (ADV5)
+    delayed = check_delayed_quotes(
+        settings.streaming.accept_delayed_quotes,
+        state,
+        cfg.books,
+        real_money_brokers=[
+            b.id for b in books if b.broker is not None and getattr(b.broker, "real_money", False)
+        ],
+    )
     window = session_window(cfg.calendar, session)
     stop_at = window[1] + timedelta(minutes=cfg.stop_after_close_minutes) if window else None
     live = runner is not None
@@ -909,6 +957,19 @@ def build_engine(
         calendar=cfg.calendar,
         publish_seconds=settings.streaming.monitor.publish_seconds,
         pnl=pnl,
-        accept_delayed=settings.streaming.accept_delayed_quotes,
+        accept_delayed=delayed,
         delayed_lag=timedelta(seconds=settings.streaming.delayed_lag_seconds),
+        halt_feed=broker_halt_feed(books) if live and cfg.halt_feed else None,
     )
+
+
+def broker_halt_feed(books: Sequence[EngineBook]) -> HaltFeed | None:
+    """The exchange halt feed of the first book whose broker has one (an
+    IBKR gateway: ``halted``), or ``None`` (ADV8)."""
+    from stonks.engine.halt_feed import IbkrHaltFeed
+
+    for book in books:
+        read = getattr(book.broker, "halted", None)
+        if callable(read):
+            return IbkrHaltFeed(cast("Callable[[Sequence[str]], Mapping[str, float | None]]", read))
+    return None

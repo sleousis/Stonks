@@ -257,6 +257,9 @@ class IbSnapshot:
     ask: float | None
     time: datetime
     market_data_type: int = 1
+    #: IBKR's halted tick (type 49): 0 trading, 1 a general halt, 2 a
+    #: volatility pause. ``None`` when IBKR sent none.
+    halted: float | None = None
 
 
 @dataclass(frozen=True)

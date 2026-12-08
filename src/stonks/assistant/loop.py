@@ -63,6 +63,7 @@ from stonks.assistant.prompt import PROMPT_VERSION, system_prompt
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.store import ConversationStore, PendingAction, ThinkingRecord, WriteCheck
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
+from stonks.features.forecasters.runtime import mark_assistant_active
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.assistant.loop")
@@ -271,6 +272,8 @@ class AgentLoop:
 
     async def _steps(self, conversation_id: str, deadline: float) -> AsyncIterator[AssistantEvent]:
         cfg = self._config
+        # the assistant has the GPU first: forecasters use the CPU meanwhile (ADV6)
+        mark_assistant_active()
         try:
             all_infos = {i.name: i for i in await self._bridge.tools()}
         except Exception as exc:
