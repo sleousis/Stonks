@@ -2220,14 +2220,14 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `run_ingest`
 
 Queue a market-data ingest into the lake from the configured vendor,
-or from ``source``. ``borrow`` pulls daily stock borrow rates. Returns
+or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns
 the job; use wait_for_job for the outcome.
 
 Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" | yes |  |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" | yes |  |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
 | `exchange` | string \| null | no | `null` | ingest a whole exchange |

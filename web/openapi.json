@@ -9400,6 +9400,206 @@
         "title": "EmailRequest",
         "type": "object"
       },
+      "EngineBookView": {
+        "properties": {
+          "broker": {
+            "title": "Broker",
+            "type": "string"
+          },
+          "day_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Return"
+          },
+          "delayed_data": {
+            "title": "Delayed Data",
+            "type": "boolean"
+          },
+          "halts": {
+            "items": {
+              "$ref": "#/components/schemas/EngineHaltView"
+            },
+            "title": "Halts",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "open_orders": {
+            "items": {
+              "$ref": "#/components/schemas/EngineOrderView"
+            },
+            "title": "Open Orders",
+            "type": "array"
+          },
+          "pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl"
+          },
+          "pnl_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl At"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          },
+          "strategies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
+          "tickers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tickers"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "strategies",
+          "broker",
+          "running",
+          "delayed_data",
+          "stopped"
+        ],
+        "title": "EngineBookView",
+        "type": "object"
+      },
+      "EngineBooksView": {
+        "properties": {
+          "engine_enabled": {
+            "title": "Engine Enabled",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EngineBookView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "engine_enabled",
+          "items"
+        ],
+        "title": "EngineBooksView",
+        "type": "object"
+      },
+      "EngineHaltView": {
+        "properties": {
+          "halt": {
+            "title": "Halt",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "halt",
+          "scope",
+          "reason"
+        ],
+        "title": "EngineHaltView",
+        "type": "object"
+      },
+      "EngineOrderView": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "ticker",
+          "side",
+          "quantity",
+          "status",
+          "created_at"
+        ],
+        "title": "EngineOrderView",
+        "type": "object"
+      },
       "EngineView": {
         "properties": {
           "bar_closes": {
@@ -9423,6 +9623,11 @@
             ],
             "title": "Deadman",
             "type": "string"
+          },
+          "delayed_data": {
+            "default": false,
+            "title": "Delayed Data",
+            "type": "boolean"
           },
           "dispatch_lag": {
             "$ref": "#/components/schemas/LatencyView"
@@ -13450,7 +13655,8 @@
               "intraday",
               "fundamentals",
               "metadata",
-              "borrow"
+              "borrow",
+              "options"
             ],
             "title": "Kind",
             "type": "string"
@@ -37409,6 +37615,21 @@
         "title": "StopCooldownSettings",
         "type": "object"
       },
+      "StopEngineBookRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "StopEngineBookRequest",
+        "type": "object"
+      },
       "StopGuardSettings": {
         "additionalProperties": false,
         "properties": {
@@ -39802,7 +40023,8 @@
               "notifications",
               "schedule",
               "accounts",
-              "assistant"
+              "assistant",
+              "intraday"
             ],
             "title": "Group",
             "type": "string"
@@ -88100,6 +88322,204 @@
           "model-versions"
         ],
         "x-permission": "strategy.go_live"
+      }
+    },
+    "/api/stream/engine-books": {
+      "get": {
+        "description": "The intraday engine books on your portfolios (an admin sees every\nbook): whether the engine runs, delayed data, today's intraday P&L,\nopen orders and the halts in force. ``portfolio_id``: only that one.",
+        "operationId": "listEngineBooks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineBooksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Engine Books",
+        "tags": [
+          "stream"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/stream/engine-books/{book_id}/stop": {
+      "post": {
+        "description": "Stop one engine book: Stop trading on its portfolio, so the engine\ncancels its working orders and sends nothing new. Your own book, or any\nbook for an admin. Resume it from Halts.",
+        "operationId": "stopEngineBook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopEngineBookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineBookView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Engine Book",
+        "tags": [
+          "stream"
+        ],
+        "x-permission": "killswitch.user"
       }
     },
     "/api/stream/status": {

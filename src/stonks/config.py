@@ -29,6 +29,7 @@ from stonks.core.types import AssetClass
 from stonks.engine.settings import EngineSettings
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
+from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
@@ -767,6 +768,8 @@ class Settings(BaseSettings):
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     # ``[factors]``: the factor panel cache (roadmap 22.2).
     factors: FactorSettings = FactorSettings()
+    # ``[forecast]``: device and per-batch time budget of forecasting models (ADV6).
+    forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).

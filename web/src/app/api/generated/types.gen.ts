@@ -4954,6 +4954,134 @@ export type EmailRequest = {
 };
 
 /**
+ * EngineBookView
+ */
+export type EngineBookView = {
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Day Return
+     */
+    day_return?: number | null;
+    /**
+     * Delayed Data
+     */
+    delayed_data: boolean;
+    /**
+     * Halts
+     */
+    halts?: Array<EngineHaltView>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Open Orders
+     */
+    open_orders?: Array<EngineOrderView>;
+    /**
+     * Pnl
+     */
+    pnl?: number | null;
+    /**
+     * Pnl At
+     */
+    pnl_at?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Running
+     */
+    running: boolean;
+    /**
+     * Stopped
+     */
+    stopped: boolean;
+    /**
+     * Strategies
+     */
+    strategies: Array<string>;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string> | null;
+};
+
+/**
+ * EngineBooksView
+ */
+export type EngineBooksView = {
+    /**
+     * Engine Enabled
+     */
+    engine_enabled: boolean;
+    /**
+     * Items
+     */
+    items: Array<EngineBookView>;
+};
+
+/**
+ * EngineHaltView
+ */
+export type EngineHaltView = {
+    /**
+     * Halt
+     */
+    halt: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Scope
+     */
+    scope: string;
+};
+
+/**
+ * EngineOrderView
+ */
+export type EngineOrderView = {
+    /**
+     * Client Id
+     */
+    client_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Side
+     */
+    side: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * EngineView
  */
 export type EngineView = {
@@ -4973,6 +5101,10 @@ export type EngineView = {
      * Deadman
      */
     deadman: 'ok' | 'silent' | 'closed' | 'stopped';
+    /**
+     * Delayed Data
+     */
+    delayed_data?: boolean;
     dispatch_lag: LatencyView;
     /**
      * Engine Id
@@ -7250,7 +7382,7 @@ export type IngestRequest = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options';
     /**
      * Markets
      */
@@ -20246,6 +20378,16 @@ export type StopCooldownSettings = {
 };
 
 /**
+ * StopEngineBookRequest
+ */
+export type StopEngineBookRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * StopGuardSettings
  */
 export type StopGuardSettings = {
@@ -21541,7 +21683,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday';
     /**
      * Help
      */
@@ -45338,6 +45480,98 @@ export type SwapModelVersionResponses = {
 };
 
 export type SwapModelVersionResponse = SwapModelVersionResponses[keyof SwapModelVersionResponses];
+
+export type ListEngineBooksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/stream/engine-books';
+};
+
+export type ListEngineBooksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListEngineBooksError = ListEngineBooksErrors[keyof ListEngineBooksErrors];
+
+export type ListEngineBooksResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineBooksView;
+};
+
+export type ListEngineBooksResponse = ListEngineBooksResponses[keyof ListEngineBooksResponses];
+
+export type StopEngineBookData = {
+    body: StopEngineBookRequest;
+    path: {
+        /**
+         * Book Id
+         */
+        book_id: string;
+    };
+    query?: never;
+    url: '/api/stream/engine-books/{book_id}/stop';
+};
+
+export type StopEngineBookErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopEngineBookError = StopEngineBookErrors[keyof StopEngineBookErrors];
+
+export type StopEngineBookResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineBookView;
+};
+
+export type StopEngineBookResponse = StopEngineBookResponses[keyof StopEngineBookResponses];
 
 export type GetStreamStatusData = {
     body?: never;

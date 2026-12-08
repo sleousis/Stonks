@@ -13,6 +13,7 @@ from stonks.accounts.models import Portfolio as AccountPortfolio
 from stonks.config import Settings
 from stonks.core.protocols import Broker
 from stonks.core.types import Portfolio
+from stonks.engine.book_checks import engine_sleeves
 from stonks.execution.brokers import SimulatedCosts, broker_mode, make_broker
 from stonks.lab.parallel import default_max_workers
 from stonks.notify import Notifier, notifier_from_settings
@@ -131,6 +132,7 @@ def build_tick_settings(
         paper_fills=p.paper_fills,
         execution=settings.backtest.execution,
         lots=settings.backtest.lots,
+        engine_sleeves=engine_sleeves(settings.engine),
     )
 
 
