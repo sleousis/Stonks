@@ -45,6 +45,9 @@ class FakeOllama(ModelServer):
         #: loads are never cut short, stonks.assistant.model_load)
         self.load_goes_on = False
         self._loading: dict[str, float] = {}
+        #: another client is loading this model: ``/api/ps`` answers only
+        #: when that load ends, as Ollama's does (model, monotonic end)
+        self.outside_load: tuple[str, float] | None = None
 
     async def version(self, *, bound: float) -> str:
         self.calls.append(("version", ""))
@@ -71,10 +74,23 @@ class FakeOllama(ModelServer):
         if self.ps_hangs:
             await asyncio.sleep(bound)
             raise ServerTimeout(f"no answer within {bound} s")
+        if self.outside_load is not None:
+            model, ends = self.outside_load
+            left = ends - time.monotonic()
+            if left > bound:
+                await asyncio.sleep(bound)
+                raise ServerTimeout(f"no answer within {bound} s")
+            await asyncio.sleep(max(0.0, left))
+            self.outside_load = None
+            self.holds(*[m.name for m in self.loaded_models], model)
         return list(self.loaded_models)
 
     def loading_since(self, model: str) -> float | None:
         return self._loading.get(model) if self.load_goes_on else None
+
+    def load_outside(self, model: str, seconds: float) -> None:
+        """Another client (a warm-up) loads ``model`` for ``seconds``."""
+        self.outside_load = (model, time.monotonic() + seconds)
 
     async def load(self, model: str, *, bound: float) -> None:
         self.calls.append(("load", model))
