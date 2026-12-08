@@ -12,13 +12,6 @@
   background: var(--bg);
   color: var(--ink);
 
-  // Sample session: 14:30 pre-open to 22:45 next run (495 minutes).
-  --at-open: 12.12%;
-  --at-halt: 18.99%;
-  --at-now: 50.91%;
-  --at-close: 90.91%;
-  // The replay clock: where Now stands. Script moves it; settled without motion.
-  --at-day: 0%;
   --ticket-w: clamp(300px, 32vw, 452px);
   --flow-band: 116px;
   // Motion grammar from the logo: step, pause, climb, square last print.
@@ -27,10 +20,6 @@
 
   @include bp.from-tablet {
     --flow-band: 150px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    --at-day: var(--at-now);
   }
 }
 

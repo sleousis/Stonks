@@ -216,7 +216,7 @@ describe('ProfilePage', () => {
     expect(req.request.body).toEqual({
       name: 'ci',
       scopes: ['read'],
-      expires_in_days: 90,
+      expires_in_days: 365,
       toolsets: null,
     });
     req.flush({ token: 'stk_new_secret', info: { ...TOKEN, id: 'tok_2', name: 'ci' } });

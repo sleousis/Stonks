@@ -40,6 +40,14 @@ _bearer = HTTPBearer(
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
+#: Set on ``request.state`` when the shared ``STONKS_API_TOKEN`` was used;
+#: the answer then carries ``Deprecation: true`` and this warning.
+LEGACY_CREDENTIAL_FLAG = "legacy_credential"
+LEGACY_WARNING = (
+    "STONKS_API_TOKEN is deprecated and stops working at the next release; "
+    "use a personal API token (docs/security.md)"
+)
+
 
 def get_services(request: Request) -> Services:
     return request.app.state.services
@@ -137,7 +145,20 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
     else:
         raise NotAuthenticated()
     request.state.principal = principal
+    if principal.via == "legacy":
+        setattr(request.state, LEGACY_CREDENTIAL_FLAG, True)
+    _count(request, principal)
     return principal
+
+
+def _count(request: Request, principal: Principal) -> None:
+    """One request against the credential's safety ceiling (429 over it).
+    Keyed per credential: one session, one token, the legacy token."""
+    ceiling = getattr(request.app.state, "rate_ceiling", None)
+    if ceiling is None:
+        return
+    key = f"{principal.via}:{principal.credential_id or principal.user_id}"
+    ceiling.hit(key, get_api_config(request).rate_ceiling_per_minute)
 
 
 def _reads_open(request: Request) -> bool:

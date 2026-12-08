@@ -1694,7 +1694,15 @@ which admins also see without a single recipient.
   from navigation handling.
 - Offline, the shell swaps the page for `app-offline-page` (nothing stale is
   shown) and brings the page back, freshly loaded, when the connection
-  returns. A newly deployed version shows a "reload" toast once.
+  returns.
+- New versions: `AppUpdateService` asks the service worker for one on start,
+  on window focus and every 5 minutes. When it is ready a toast says so and
+  the console reloads 10 seconds later (or at once from the toast), but
+  never while a form is dirty (`.ng-dirty`, `[data-unsaved]`) or a field has
+  focus: then it retries every 30 seconds and when the tab is hidden. A
+  broken app cache (`SwUpdate.unrecoverable`) reloads the same way. The
+  server sends `index.html`, `ngsw.json` and `ngsw-worker.js` with
+  `Cache-Control: no-cache`, so no load reuses an old `index.html`.
 - Notifications are opt-in from **Notifications, Alert settings, Push on this device** (and the setup guide); the browser
   prompt appears only after the button is pressed. On iPhone and iPad the
   panel explains Add to Home Screen first (iOS delivers Web Push only to
@@ -1716,6 +1724,14 @@ which admins also see without a single recipient.
 - `stonks serve` sends `ngsw-worker.js` and `ngsw.json` with
   `Cache-Control: no-cache` so updates are picked up, and
   `manifest.webmanifest` as `application/manifest+json`.
+- The worker registers after the page's `load`, 4 s more and an idle
+  moment (`core/pwa/sw-registration.ts`). Its first install fetches every
+  chunk; registered earlier it held the landing page's own requests back by
+  about 1.5 s.
+- `stonks serve` gzips text files once per file version (in memory) for a
+  client that accepts gzip, and sends the hashed bundles (`main-<hash>.js`,
+  `chunk-<hash>.js`, `styles-<hash>.css`) with a one-year `immutable` cache
+  (`api/static.py`).
 
 ### Tests
 

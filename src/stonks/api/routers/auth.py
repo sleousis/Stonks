@@ -49,7 +49,7 @@ from stonks.auth import (
     Permission,
     UserAuthInfo,
 )
-from stonks.auth.service import SessionListing
+from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
@@ -135,7 +135,9 @@ class RecoveryCodesView(BaseModel):
 class TokenCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     scopes: list[ApiScope] = Field(min_length=1)
-    expires_in_days: int | None = Field(default=None, ge=1, le=365)
+    #: Days until the token stops working: 365 by default and at most; a
+    #: token that never expires is not allowed (REQ-API-AUTH-9).
+    expires_in_days: int = Field(default=TOKEN_MAX_DAYS, ge=1, le=TOKEN_MAX_DAYS)
     #: MCP tool groups the token may use (``GET /api/auth/toolsets``); null
     #: means every group.
     toolsets: list[str] | None = Field(default=None, min_length=1, max_length=64)

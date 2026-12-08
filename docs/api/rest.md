@@ -459,12 +459,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/notifications` | List Notifications | sign-in |  | [FeedView](#feedview) |
+| POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
-| PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.manage` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
+| PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
 | PUT | `/api/notifications/webhook` | Set Webhook | `notifications.manage` | [WebhookUpdate](#webhookupdate) | [PreferencesView](#preferencesview) |
+| POST | `/api/notifications/webhook/secret` | Rotate Webhook Secret | `notifications.manage` |  | [WebhookSecretView](#webhooksecretview) |
 
 ## onboarding endpoints
 
@@ -547,9 +549,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/push/subscriptions` | List Push Subscriptions | sign-in |  | [Page_PushDeviceView_](#page_pushdeviceview_) |
-| POST | `/api/push/subscriptions` | Create Push Subscription | `notifications.manage` | [PushSubscriptionRequest](#pushsubscriptionrequest) | [PushDeviceView](#pushdeviceview) |
-| DELETE | `/api/push/subscriptions` | Delete Push Subscription | `notifications.manage` | [PushUnsubscribeRequest](#pushunsubscriberequest) |  |
-| DELETE | `/api/push/subscriptions/{device_id}` | Delete Push Device | `notifications.manage` |  |  |
+| POST | `/api/push/subscriptions` | Create Push Subscription | `notifications.self` | [PushSubscriptionRequest](#pushsubscriptionrequest) | [PushDeviceView](#pushdeviceview) |
+| DELETE | `/api/push/subscriptions` | Delete Push Subscription | `notifications.self` | [PushUnsubscribeRequest](#pushunsubscriberequest) |  |
+| DELETE | `/api/push/subscriptions/{device_id}` | Delete Push Device | `notifications.self` |  |  |
 | GET | `/api/push/vapid-key` | Vapid Key | sign-in |  | [VapidKeyView](#vapidkeyview) |
 
 ## reconcile endpoints
@@ -582,6 +584,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/schedule` | Get Schedule | sign-in |  | [ScheduleView](#scheduleview) |
+| GET | `/api/schedule/market` | Market Hours | none |  | [MarketSessionsView](#marketsessionsview) |
 | POST | `/api/schedule/{job}/run-now` | Run Now | `operations.run` | [RunNowRequest](#runnowrequest) | [RunNowView](#runnowview) |
 
 ## screener endpoints
@@ -737,8 +740,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/telegram/link` | Get Link | sign-in |  | [TelegramLinkView](#telegramlinkview) |
-| DELETE | `/api/telegram/link` | Delete Link | `notifications.manage` |  |  |
-| POST | `/api/telegram/link-code` | Create Link Code | `notifications.manage` |  | [TelegramLinkCodeView](#telegramlinkcodeview) |
+| DELETE | `/api/telegram/link` | Delete Link | `notifications.self` |  |  |
+| POST | `/api/telegram/link-code` | Create Link Code | `notifications.self` |  | [TelegramLinkCodeView](#telegramlinkcodeview) |
 
 ## ticks endpoints
 
@@ -5924,7 +5927,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" | yes |  |
+| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" \| "briefing" \| "fill" | yes |  |
 | `channel` | string | yes |  |
 | `enabled` | boolean | yes |  |
 | `strategy_id` | string \| null | no |  |
@@ -5952,6 +5955,8 @@ Only what is given changes.
 | `quiet_start` | string \| null | yes |  |
 | `timezone` | string | yes |  |
 | `webhook` | string \| null | yes |  |
+| `webhook_signed` | boolean | no |  |
+| `webhook_signing_secret` | string \| null | no |  |
 
 ### PreflightIssueView
 
@@ -6047,11 +6052,14 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
+| `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
 | `enabled` | boolean | no |  |
+| `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
 | `ticker` | string \| null | no |  |
+| `trigger_mode` | "once" \| "every" | no | once (the default) turns the alert off after it fires; every fires on each crossing after a cooldown. |
 | `watchlist_id` | string \| null | no |  |
 | `window_days` | integer \| null | no | Calendar days the move is measured over. |
 
@@ -6079,6 +6087,8 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
 | `checked` | integer | yes |  |
+| `cooled_down` | integer | no |  |
+| `expired` | integer | no |  |
 | `fired` | integer | yes |  |
 | `published` | integer | yes |  |
 | `rules` | integer | yes |  |
@@ -6086,14 +6096,17 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 
 ### PriceAlertUpdate
 
-Change the name, the thresholds or switch the rule on or off. The target and the condition stay (make a new rule for another one).
+Change the name, the thresholds, how often it fires, its end date or switch the rule on or off. The target and the condition stay (make a new rule for another one).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
 | `enabled` | boolean \| null | no |  |
+| `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
+| `trigger_mode` | "once" \| "every" \| null | no |  |
 | `window_days` | integer \| null | no | Calendar days the move is measured over. |
 
 ### PriceAlertView
@@ -6101,8 +6114,10 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
+| `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |
 | `enabled` | boolean | yes |  |
+| `expires_on` | date \| null | no |  |
 | `id` | string | yes |  |
 | `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
@@ -6112,6 +6127,7 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `target_kind` | "ticker" \| "watchlist" | yes |  |
 | `ticker` | string \| null | yes |  |
 | `times_fired` | integer | no |  |
+| `trigger_mode` | "once" \| "every" | no |  |
 | `updated_at` | date-time | yes |  |
 | `watchlist_id` | string \| null | yes |  |
 | `window_days` | integer \| null | yes |  |
@@ -6188,6 +6204,7 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `instance` | string \| null | no |  |
 | `large_order` | object \| null | no |  |
 | `next_step` | string \| null | no |  |
+| `provider` | string \| null | no |  |
 | `risk_adjustments` | list[object] \| null | no |  |
 | `status` | integer | yes |  |
 | `title` | string | yes |  |
@@ -8485,7 +8502,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `expires_in_days` | integer \| null | no |  |
+| `expires_in_days` | integer | no |  |
 | `name` | string | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
 | `toolsets` | list[string] \| null | no |  |
@@ -9068,6 +9085,14 @@ Rename, replace the tickers, or both. Unset fields stay.
 | `name` | string | yes |  |
 | `tickers` | list[string] | yes |  |
 | `updated_at` | date-time | yes |  |
+
+### WebhookSecretView
+
+A new webhook signing secret, shown this once.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `secret` | string | yes |  |
 
 ### WebhookUpdate
 
