@@ -4,6 +4,8 @@ import type { Grounding } from '../../../../api/assistant-events';
 import type { AnswerInfo as AnswerFacts } from '../chat-state';
 import { COPY } from '../copy';
 import { dayMonth, shortTime } from '../message-time';
+import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
+import { t } from '../../../../core/i18n/translate';
 
 export interface AnswerInfoView {
   lines: string[];
@@ -15,16 +17,22 @@ export interface AnswerInfoView {
 export function shapedBy(f: AnswerFacts | null): string[] {
   if (!f) return [];
   const lines: string[] = [];
-  if (f.model) lines.push(`Model: ${f.model}`);
+  if (f.model) lines.push(t('Model: {model}', { model: f.model }));
   if (f.skill)
-    lines.push(`Skill: ${f.skill}${f.skillVersion ? `, version ${f.skillVersion}` : ''}`);
-  if (f.instructionsVersion) lines.push(`Your instructions, version ${f.instructionsVersion}`);
-  if (f.attachments?.length) lines.push(`Attachments: ${f.attachments.join(', ')}`);
-  if (f.tools?.length) lines.push(`Tools: ${f.tools.join(', ')}`);
+    lines.push(
+      f.skillVersion
+        ? t('Skill: {name}, version {v}', { name: f.skill, v: f.skillVersion })
+        : t('Skill: {name}', { name: f.skill }),
+    );
+  if (f.instructionsVersion)
+    lines.push(t('Your instructions, version {v}', { v: f.instructionsVersion }));
+  if (f.attachments?.length)
+    lines.push(t('Attachments: {names}', { names: f.attachments.join(', ') }));
+  if (f.tools?.length) lines.push(t('Tools: {names}', { names: f.tools.join(', ') }));
   const speed: string[] = [];
-  if (f.tokensPerSecond) speed.push(`${Math.round(f.tokensPerSecond)} tok/s`);
-  if (f.firstTokenMs) speed.push(`first token ${(f.firstTokenMs / 1000).toFixed(1)} s`);
-  if (f.totalTokens) speed.push(`${f.totalTokens.toLocaleString('en-GB')} tokens`);
+  if (f.tokensPerSecond) speed.push(t('{n} tok/s', { n: Math.round(f.tokensPerSecond) }));
+  if (f.firstTokenMs) speed.push(t('first token {s} s', { s: (f.firstTokenMs / 1000).toFixed(1) }));
+  if (f.totalTokens) speed.push(t('{n} tokens', { n: f.totalTokens.toLocaleString('en-GB') }));
   if (speed.length) lines.push(speed.join(', '));
   return lines;
 }
@@ -43,7 +51,12 @@ export function answerInfo(
     );
   const verified = g.figures.filter((f) => f.status === 'verified').length;
   if (g.figures.length)
-    lines.push(`${verified} of ${g.figures.length} figures checked against Stonks data`);
+    lines.push(
+      t('{verified} of {total} figures checked against Stonks data', {
+        verified,
+        total: g.figures.length,
+      }),
+    );
   for (const n of g.notChecked) lines.push(COPY['C-GRND-5'](n.what, n.reason));
   if (g.memoryClaims.length)
     lines.push(`${COPY['C-GRND-14']}: ${g.memoryClaims.map((m) => m.text).join(', ')}`);
@@ -54,7 +67,7 @@ export function answerInfo(
     const mins = Math.max(1, Math.round((now - g.stale.at) / 60000));
     stale = COPY['C-GRND-13'](
       shortTime(g.stale.at, timeZone),
-      mins < 90 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`,
+      mins < 90 ? t('{n} min ago', { n: mins }) : t('{n} h ago', { n: Math.round(mins / 60) }),
     );
   }
   return { lines, stale };
@@ -62,6 +75,7 @@ export function answerInfo(
 
 /** The answer's "i" button with its sources and limits (spec 9.4 grounding). */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-answer-info',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -72,7 +86,7 @@ export function answerInfo(
       type="button"
       class="info"
       [attr.aria-expanded]="open()"
-      aria-label="About this answer"
+      [attr.aria-label]="'About this answer' | t"
       (click)="open.set(!open())"
     >
       <span aria-hidden="true">i</span>
@@ -82,7 +96,7 @@ export function answerInfo(
         @for (l of view().lines; track $index) {
           <li>{{ l }}</li>
         } @empty {
-          <li>No figures in this answer.</li>
+          <li>{{ 'No figures in this answer.' | t }}</li>
         }
       </ul>
     }

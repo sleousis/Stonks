@@ -95,9 +95,10 @@ def test_an_approve_book_writes_tickets_and_sends_nothing(world):
     assert live.summary["tickets"] == {"written": 1, "awaiting_approval": 1, "approved": 0}
     assert live.orders_placed == 0
 
-    # a high-urgency push with no amounts or tickers
+    # a normal-urgency push with no amounts or tickers: only halts, rejections,
+    # drift and failures bypass quiet hours (owner decision NOTIF8)
     [push] = world.state.sql("SELECT * FROM notification_outbox WHERE category = 'order'")
-    assert push["user_id"] == world.bob.user_id and push["urgency"] == "high"
+    assert push["user_id"] == world.bob.user_id and push["urgency"] == "normal"
     assert "1 order waits for approval" in push["body"] and "UP.US" not in push["body"]
     [run] = list_runs(world.state, world.live)
     assert run.mode == "auto" and run.auto_subscriptions == (world.bob_auto,)

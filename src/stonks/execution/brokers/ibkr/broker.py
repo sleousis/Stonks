@@ -836,6 +836,25 @@ class IbkrBroker:
             )
         return out
 
+    def halted(self, tickers: Sequence[str]) -> Mapping[str, float | None]:
+        """IBKR's halted tick per ticker (0 trading, 1 halted, 2 a LULD
+        pause; ``None`` when IBKR sent none), for the engine's halt feed
+        (ADV8). Tickers IBKR cannot name are left out."""
+        self.ensure_ready()
+        contracts: dict[int, str] = {}
+        wanted: list[IbContract] = []
+        for ticker in tickers:
+            try:
+                resolved = self.resolver.resolve(ticker)
+            except UnsupportedTickerError:
+                continue
+            contracts[resolved.con_id] = ticker
+            wanted.append(resolved.contract)
+        if not wanted:
+            return {}
+        snaps = self._guard("halt status", lambda: self.client.snapshots(wanted))
+        return {contracts[s.con_id]: s.halted for s in snaps if s.con_id in contracts}
+
     # ---- internals ------------------------------------------------------------------
 
     def _open_trades(self) -> Sequence[IbTrade]:

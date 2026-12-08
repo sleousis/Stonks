@@ -18,6 +18,7 @@ from stonks.auth.errors import (
     StepUpRequired,
     TooManyAttempts,
 )
+from stonks.auth.passkeys import PasskeyError, PasskeyFactor, RelyingParty, WebAuthnPasskeys
 from stonks.auth.passwords import PasswordHasher, PasswordPolicyError
 from stonks.auth.policy import POLICY, Permission, Rule, allowed, require
 from stonks.auth.principal import ROLE_SCOPES, WRITE_SCOPES, ApiScope, Principal
@@ -28,11 +29,12 @@ from stonks.auth.service import (
     LoginResult,
     MfaResult,
     NewSession,
+    PasskeyInfo,
     SessionInfo,
     UserAuthInfo,
 )
 from stonks.auth.settings import AuthSettings
-from stonks.auth.totp import SecondFactor, Totp
+from stonks.auth.totp import CodeFactor, SecondFactor, Totp
 
 __all__ = [
     "POLICY",
@@ -44,6 +46,7 @@ __all__ = [
     "AuthNotConfigured",
     "AuthService",
     "AuthSettings",
+    "CodeFactor",
     "CsrfFailed",
     "EnrolStart",
     "InvalidCredentials",
@@ -52,11 +55,15 @@ __all__ = [
     "MfaResult",
     "NewSession",
     "NotAuthenticated",
+    "PasskeyError",
+    "PasskeyFactor",
+    "PasskeyInfo",
     "PasswordHasher",
     "PasswordPolicyError",
     "Permission",
     "PermissionDenied",
     "Principal",
+    "RelyingParty",
     "Rule",
     "SecondFactor",
     "SessionInfo",
@@ -64,6 +71,7 @@ __all__ = [
     "TooManyAttempts",
     "Totp",
     "UserAuthInfo",
+    "WebAuthnPasskeys",
     "allowed",
     "require",
 ]

@@ -53,6 +53,10 @@ def test_you_see_only_your_own_tickets(client, settings, people):
     first = body["items"][0]
     assert first["portfolio_name"] == "Growth" and first["hold"] == "approve_mode"
     assert first["notional"] == 100.0 and first["reference_price"] == 20.0
+    # The cost model's estimate rides on every ticket (REQ-UX-MONEY-8).
+    assert first["estimated_costs"]["total"] >= 0
+    # Send-by shows in your zone with the exchange's zone in its tooltip (REQ-UX-DS-7).
+    assert first["exchange_time_zone"] == "America/New_York"
     assert first["status"] == "awaiting_approval"
 
     bob = client.get("/api/tickets", headers=people["bob"]["headers"]).json()

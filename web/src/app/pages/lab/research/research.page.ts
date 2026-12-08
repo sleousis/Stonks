@@ -16,6 +16,8 @@ import { UniversesService } from '../../../api/universes.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { formatDateTime } from '../../../core/format/format';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ApiError } from '../../../core/http/api-error';
 import { type JobHandle, JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
@@ -57,16 +59,17 @@ export function defaultResearchForm(): ResearchForm {
 export function researchErrors(f: ResearchForm): Partial<Record<string, string>> {
   const e: Partial<Record<string, string>> = {};
   if (f.goal.trim().length < MIN_GOAL)
-    e['goal'] = `Say what to look for in ${MIN_GOAL} characters or more.`;
-  if (f.goal.length > 4000) e['goal'] = 'At most 4000 characters.';
+    e['goal'] = t('Say what to look for in {n} characters or more.', { n: MIN_GOAL });
+  if (f.goal.length > 4000) e['goal'] = t('At most 4000 characters.');
   if (!f.universeId && parseTickers(f.tickers).length === 0)
-    e['tickers'] = 'Enter at least one ticker, or pick a universe.';
+    e['tickers'] = t('Enter at least one ticker, or pick a universe.');
   const positive = (v: number | null) => v === null || (Number.isInteger(v) && v >= 1);
-  if (!positive(f.maxTrials)) e['maxTrials'] = 'Leave blank or enter a whole number of 1 or more.';
+  if (!positive(f.maxTrials))
+    e['maxTrials'] = t('Leave blank or enter a whole number of 1 or more.');
   if (!positive(f.maxProposals))
-    e['maxProposals'] = 'Leave blank or enter a whole number of 1 or more.';
+    e['maxProposals'] = t('Leave blank or enter a whole number of 1 or more.');
   if (f.maxMinutes !== null && !(Number.isFinite(f.maxMinutes) && f.maxMinutes > 0))
-    e['maxMinutes'] = 'Leave blank or enter minutes above 0.';
+    e['maxMinutes'] = t('Leave blank or enter minutes above 0.');
   return e;
 }
 
@@ -89,6 +92,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
   selector: 'app-research-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     LabNav,
@@ -104,20 +108,20 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
   ],
   template: `
     <app-page-header
-      title="Lab"
-      description="Let the assistant propose and run lab tests for a goal, under a budget."
+      [title]="'Lab' | t"
+      [description]="'Let the assistant propose and run lab tests for a goal, under a budget.' | t"
     />
     <app-lab-nav />
 
     <div class="layout">
       <section class="panel" aria-labelledby="start-title">
         <div class="panel-head">
-          <h2 id="start-title">Start a session</h2>
+          <h2 id="start-title">{{ 'Start a session' | t }}</h2>
         </div>
         <div class="panel-body">
           <form class="stack" novalidate (submit)="$event.preventDefault(); submit()">
             <div class="field">
-              <label for="rs-goal">What to look for</label>
+              <label for="rs-goal">{{ 'What to look for' | t }}</label>
               <textarea
                 id="rs-goal"
                 class="input"
@@ -131,15 +135,17 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                 <span class="error" id="rs-goal-hint">{{ e }}</span>
               } @else {
                 <span class="hint" id="rs-goal-hint">
-                  For example: a trend rule that holds up on large tech stocks after costs.
+                  {{
+                    'For example: a trend rule that holds up on large tech stocks after costs.' | t
+                  }}
                 </span>
               }
             </div>
 
             <fieldset class="basket">
-              <legend>Tickers to test</legend>
+              <legend>{{ 'Tickers to test' | t }}</legend>
               @if (universeList().length) {
-                <div class="kinds" role="radiogroup" aria-label="Test it on">
+                <div class="kinds" role="radiogroup" [attr.aria-label]="'Test it on' | t">
                   <label class="kind">
                     <input
                       type="radio"
@@ -147,7 +153,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                       [checked]="!form().universeId"
                       (change)="patch({ universeId: '' })"
                     />
-                    Tickers
+                    {{ 'Tickers' | t }}
                   </label>
                   <label class="kind">
                     <input
@@ -156,13 +162,13 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                       [checked]="!!form().universeId"
                       (change)="patch({ universeId: universeList()[0].id })"
                     />
-                    A universe
+                    {{ 'A universe' | t }}
                   </label>
                 </div>
               }
               @if (form().universeId) {
                 <div class="field">
-                  <label for="rs-universe">Universe</label>
+                  <label for="rs-universe">{{ 'Universe' | t }}</label>
                   <select
                     id="rs-universe"
                     class="input"
@@ -178,8 +184,8 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
               } @else {
                 <app-ticker-input
                   idPrefix="rs-tickers"
-                  label="Tickers"
-                  hint="Type a ticker or name, or paste a list. Or use Add a list or index."
+                  [label]="'Tickers' | t"
+                  [hint]="'Type a ticker or name, or paste a list. Or use Add a list or index.' | t"
                   [tickers]="tickerList()"
                   [error]="errors()['tickers'] ?? null"
                   (tickersChange)="patch({ tickers: $event.join(', ') })"
@@ -189,14 +195,18 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
             </fieldset>
 
             <fieldset class="budgets">
-              <legend>Budget <span class="muted">(optional)</span></legend>
+              <legend>
+                {{ 'Budget' | t }} <span class="muted">{{ '(optional)' | t }}</span>
+              </legend>
               <p class="hint budget-hint" id="rs-budget-hint">
-                Blank uses the server's limit, by default 200 settings tried, 10 proposals and 60
-                minutes. You can only set a lower number.
+                {{
+                  "Blank uses the server's limit, by default 200 settings tried, 10 proposals and 60 minutes. You can only set a lower number."
+                    | t
+                }}
               </p>
               <div class="budget-grid">
                 <div class="field">
-                  <label for="rs-trials">Most settings tried</label>
+                  <label for="rs-trials">{{ 'Most settings tried' | t }}</label>
                   <input
                     id="rs-trials"
                     class="input num"
@@ -204,7 +214,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                     inputmode="numeric"
                     min="1"
                     step="1"
-                    placeholder="Server limit"
+                    [placeholder]="'Server limit' | t"
                     [attr.aria-invalid]="!!errors()['maxTrials']"
                     [attr.aria-describedby]="errors()['maxTrials'] ? 'rs-trials-err' : null"
                     [value]="form().maxTrials ?? ''"
@@ -215,7 +225,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                   }
                 </div>
                 <div class="field">
-                  <label for="rs-proposals">Most proposals</label>
+                  <label for="rs-proposals">{{ 'Most proposals' | t }}</label>
                   <input
                     id="rs-proposals"
                     class="input num"
@@ -223,7 +233,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                     inputmode="numeric"
                     min="1"
                     step="1"
-                    placeholder="Server limit"
+                    [placeholder]="'Server limit' | t"
                     [attr.aria-invalid]="!!errors()['maxProposals']"
                     [attr.aria-describedby]="errors()['maxProposals'] ? 'rs-proposals-err' : null"
                     [value]="form().maxProposals ?? ''"
@@ -234,7 +244,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                   }
                 </div>
                 <div class="field">
-                  <label for="rs-minutes">Most compute (minutes)</label>
+                  <label for="rs-minutes">{{ 'Most compute (minutes)' | t }}</label>
                   <input
                     id="rs-minutes"
                     class="input num"
@@ -242,7 +252,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                     inputmode="decimal"
                     min="1"
                     step="1"
-                    placeholder="Server limit"
+                    [placeholder]="'Server limit' | t"
                     [attr.aria-invalid]="!!errors()['maxMinutes']"
                     [attr.aria-describedby]="errors()['maxMinutes'] ? 'rs-minutes-err' : null"
                     [value]="form().maxMinutes ?? ''"
@@ -262,7 +272,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
                 [disabled]="starting() || !canRun()"
                 [attr.aria-busy]="starting()"
               >
-                {{ starting() ? 'Starting…' : 'Start research' }}
+                {{ starting() ? ('Starting…' | t) : ('Start research' | t) }}
               </button>
               <app-permission-note permission="lab.run" />
             </div>
@@ -270,16 +280,20 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
 
           @if (offNote()) {
             <p class="off-note callout" data-tone="loss" role="status">
-              Research needs the assistant switched on, with a model and its training cutoff date
-              set. Ask your admin to set both.
+              {{
+                'Research needs the assistant switched on, with a model and its training cutoff date set. Ask your admin to set both.'
+                  | t
+              }}
             </p>
           }
 
           @if (job(); as h) {
             <div class="job">
-              <app-job-progress label="Research session" [handle]="h" />
+              <app-job-progress [label]="'Research session' | t" [handle]="h" />
               @if (startedId(); as id) {
-                <a class="cell-link" [routerLink]="['/lab/research', id]">Open the session</a>
+                <a class="cell-link" [routerLink]="['/lab/research', id]">{{
+                  'Open the session' | t
+                }}</a>
               }
             </div>
           }
@@ -288,12 +302,12 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
       <section class="panel" aria-labelledby="sessions-title">
         <div class="panel-head">
           <h2 id="sessions-title">
-            Research sessions
+            {{ 'Research sessions' | t }}
             @if (page(); as p) {
               <span class="count num"
                 >{{ p.total }}
                 <span class="visually-hidden">{{
-                  p.total === 1 ? 'session' : 'sessions'
+                  p.total === 1 ? ('session' | t) : ('sessions' | t)
                 }}</span></span
               >
             }
@@ -301,25 +315,29 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
         </div>
         <div class="panel-body">
           <p class="lead">
-            The assistant writes down every proposal with its hypothesis before it runs. Tests only
-            count data after the model's training cutoff, because a model may remember older prices.
-            A session never puts a strategy on trial and never trades. You decide that yourself.
+            {{
+              "The assistant writes down every proposal with its hypothesis before it runs. Tests only count data after the model's training cutoff, because a model may remember older prices. A session never puts a strategy on trial and never trades. You decide that yourself."
+                | t
+            }}
           </p>
           @if (sessions.error(); as err) {
             <app-error-state
-              title="Could not load the research sessions"
+              [title]="'Could not load the research sessions' | t"
               [error]="err"
               (retry)="sessions.reload()"
             />
           } @else if (page(); as p) {
             @if (p.items.length === 0) {
               <app-empty-state
-                title="No research sessions yet"
-                message="Start one with the form here, or ask the assistant in the chat to research a goal."
+                [title]="'No research sessions yet' | t"
+                [message]="
+                  'Start one with the form here, or ask the assistant in the chat to research a goal.'
+                    | t
+                "
               />
             } @else {
               <app-data-table
-                caption="Your research sessions"
+                [caption]="'Your research sessions' | t"
                 [rows]="p.items"
                 [columns]="columns"
                 [rowKey]="key"
@@ -340,7 +358,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
               </app-data-table>
             }
           } @else {
-            <app-loading-state label="Loading the research sessions" [rows]="5" />
+            <app-loading-state [label]="'Loading the research sessions' | t" [rows]="5" />
           }
         </div>
       </section>
@@ -455,24 +473,28 @@ export class ResearchPage {
   );
 
   protected readonly columns: TableColumn<ResearchSessionView>[] = [
-    { key: 'created_at', label: 'Started', sortable: false, mobile: 'title' },
-    { key: 'goal', label: 'Goal', sortable: false, wrap: true },
-    { key: 'status', label: 'Status', format: 'status', sortable: false, mobile: 'inline' },
+    { key: 'created_at', label: msg('Started'), sortable: false, mobile: 'title' },
+    { key: 'goal', label: msg('Goal'), sortable: false, wrap: true },
+    { key: 'status', label: msg('Status'), format: 'status', sortable: false, mobile: 'inline' },
     {
       key: 'trials',
-      label: 'Settings tried',
+      label: msg('Settings tried'),
       sortable: false,
       help: 'trials',
       value: (s) => usedOf(s.trials_used, s.max_trials),
     },
     {
       key: 'compute',
-      label: 'Compute used',
+      label: msg('Compute used'),
       sortable: false,
       mobile: 'hide',
-      value: (s) => `${minutesText(s.cpu_seconds_used)} of ${minutesText(s.max_cpu_seconds)}`,
+      value: (s) =>
+        t('{n} of {total}', {
+          n: minutesText(s.cpu_seconds_used),
+          total: minutesText(s.max_cpu_seconds),
+        }),
     },
-    { key: 'model', label: 'Model', sortable: false, priority: 3, group: 'Run' },
+    { key: 'model', label: msg('Model'), sortable: false, priority: 3, group: msg('Run') },
   ];
 
   protected readonly form = signal<ResearchForm>(defaultResearchForm());
@@ -506,12 +528,15 @@ export class ResearchPage {
     if (Object.keys(this.allErrors()).length) return;
     const body = buildResearchStart(this.form());
     const on = body.universe_id
-      ? `the ${body.universe_id} universe`
-      : `${body.universe?.length ?? 0} tickers`;
+      ? t('the {id} universe', { id: body.universe_id })
+      : t('{n} tickers', { n: body.universe?.length ?? 0 });
     const ok = await this.confirm.confirm({
-      title: 'Start a research session?',
-      message: `The assistant proposes lab runs on ${on} and the lab runs them in the background, within the budget. Nothing trades.`,
-      confirmLabel: 'Start research',
+      title: t('Start a research session?'),
+      message: t(
+        'The assistant proposes lab runs on {basket} and the lab runs them in the background, within the budget. Nothing trades.',
+        { basket: on },
+      ),
+      confirmLabel: t('Start research'),
     });
     if (!ok) return;
     this.starting.set(true);
@@ -529,7 +554,7 @@ export class ResearchPage {
     } finally {
       this.starting.set(false);
     }
-    this.toasts.success('Started the research session.');
+    this.toasts.success(t('Started the research session.'));
     this.form.set(defaultResearchForm());
     this.tried.set(false);
     this.offset.set(0);

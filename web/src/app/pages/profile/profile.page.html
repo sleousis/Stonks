@@ -1,5 +1,7 @@
-<app-page-header title="Profile" [description]="standfirst()">
-  <button actions type="button" class="btn btn-ghost" (click)="signOut()">Sign out</button>
+<app-page-header [title]="'Profile' | t" [description]="standfirst()">
+  <button actions type="button" class="btn btn-ghost" (click)="signOut()">
+    {{ 'Sign out' | t }}
+  </button>
 </app-page-header>
 
 <!--
@@ -7,7 +9,7 @@
   above the content on smaller screens. Every section stays on the page.
 -->
 <div class="profile-layout">
-  <nav class="section-list" aria-label="Profile sections">
+  <nav class="section-list" [attr.aria-label]="'Profile sections' | t">
     @for (s of sections(); track s.id) {
       <a
         class="section-link"
@@ -15,7 +17,7 @@
         [class.active]="active() === s.id"
         [attr.aria-current]="active() === s.id ? 'true' : null"
         (click)="jump($event, s.id)"
-        >{{ s.label }}</a
+        >{{ s.label | t }}</a
       >
     }
   </nav>
@@ -24,27 +26,30 @@
     <!-- Account --------------------------------------------------------------->
     <section id="account" class="page-section" aria-labelledby="account-title">
       <div class="section-head">
-        <h2 id="account-title">Account</h2>
+        <h2 id="account-title">{{ 'Account' | t }}</h2>
       </div>
       @if (me(); as m) {
         <div class="identity">
           <span class="avatar" aria-hidden="true">{{ initials() }}</span>
           <div class="who">
             <p class="name">{{ m.display_name }}</p>
-            <p class="muted">{{ m.email ?? 'No email' }}</p>
+            <p class="muted">{{ m.email ?? ('No email' | t) }}</p>
           </div>
           <span class="role-chip">{{ roleLabel() }}</span>
         </div>
         <!-- Name, email and role are in the row above; only the sign-in adds a fact (F109). -->
         <dl class="fact-list words">
           <div>
-            <dt>Signed in with</dt>
-            <dd>{{ m.via === 'session' ? 'Password and code' : 'API token' }}</dd>
+            <dt>{{ 'Signed in with' | t }}</dt>
+            <dd>{{ m.via === 'session' ? ('Password and code' | t) : ('API token' | t) }}</dd>
           </div>
         </dl>
       } @else {
-        <app-empty-state title="Not signed in" message="Sign in to see and change your account.">
-          <a class="btn btn-primary" routerLink="/login">Sign in</a>
+        <app-empty-state
+          [title]="'Not signed in' | t"
+          [message]="'Sign in to see and change your account.' | t"
+        >
+          <a class="btn btn-primary" routerLink="/login">{{ 'Sign in' | t }}</a>
         </app-empty-state>
       }
     </section>
@@ -53,27 +58,34 @@
     @if (me(); as m) {
       <section id="security" class="page-section" aria-labelledby="security-title">
         <div class="section-head">
-          <h2 id="security-title">Security</h2>
+          <h2 id="security-title">{{ 'Security' | t }}</h2>
         </div>
 
         <div class="setting-row">
           <div class="setting-text">
-            <h3>Authenticator app</h3>
-            <p class="muted">A code from your phone confirms sign-in and every sensitive change.</p>
+            <h3>{{ 'Authenticator app' | t }}</h3>
+            <p class="muted">
+              {{ 'A code from your phone confirms sign-in and every sensitive change.' | t }}
+            </p>
           </div>
           <div class="setting-control end">
             <app-status-pill
               [status]="m.mfa_enrolled ? 'ok' : 'warn'"
-              [label]="m.mfa_enrolled ? 'Set up' : 'Not set up'"
+              [label]="m.mfa_enrolled ? ('Set up' | t) : ('Not set up' | t)"
             />
           </div>
         </div>
 
         @if (viaSession()) {
+          @if (m.mfa_enrolled) {
+            <app-profile-passkeys />
+          }
           <div class="setting-row" aria-labelledby="password-title" role="group">
             <div class="setting-text">
-              <h3 id="password-title">Password</h3>
-              <p class="muted">Asks for a code from your app. Your other devices are signed out.</p>
+              <h3 id="password-title">{{ 'Password' | t }}</h3>
+              <p class="muted">
+                {{ 'Asks for a code from your app. Your other devices are signed out.' | t }}
+              </p>
             </div>
             <!-- Each form opens from a secondary button; its primary sits inside (F48). -->
             @if (!passwordOpen()) {
@@ -85,7 +97,7 @@
                   aria-expanded="false"
                   (click)="passwordOpen.set(true)"
                 >
-                  Change password…
+                  {{ 'Change password…' | t }}
                 </button>
               </div>
             } @else {
@@ -97,7 +109,7 @@
                 novalidate
               >
                 <div class="field">
-                  <label for="pw-current">Current password</label>
+                  <label for="pw-current">{{ 'Current password' | t }}</label>
                   <input
                     id="pw-current"
                     class="input"
@@ -108,12 +120,14 @@
                     [attr.aria-describedby]="currentInvalid() ? 'pw-current-error' : null"
                   />
                   @if (currentInvalid()) {
-                    <span id="pw-current-error" class="error">Enter your current password.</span>
+                    <span id="pw-current-error" class="error">{{
+                      'Enter your current password.' | t
+                    }}</span>
                   }
                 </div>
                 <div class="pair">
                   <div class="field">
-                    <label for="pw-next">New password</label>
+                    <label for="pw-next">{{ 'New password' | t }}</label>
                     <input
                       id="pw-next"
                       class="input"
@@ -124,17 +138,17 @@
                       [attr.aria-describedby]="nextInvalid() ? 'pw-next-error' : 'pw-next-hint'"
                     />
                     @if (nextInvalid()) {
-                      <span id="pw-next-error" class="error"
-                        >Use at least {{ passwordMin }} characters.</span
-                      >
+                      <span id="pw-next-error" class="error">{{
+                        'Use at least {n} characters.' | t: { n: passwordMin }
+                      }}</span>
                     } @else {
-                      <span id="pw-next-hint" class="hint"
-                        >At least {{ passwordMin }} characters. A long phrase works well.</span
-                      >
+                      <span id="pw-next-hint" class="hint">{{
+                        'At least {n} characters. A long phrase works well.' | t: { n: passwordMin }
+                      }}</span>
                     }
                   </div>
                   <div class="field">
-                    <label for="pw-repeat">New password again</label>
+                    <label for="pw-repeat">{{ 'New password again' | t }}</label>
                     <input
                       id="pw-repeat"
                       class="input"
@@ -145,7 +159,9 @@
                       [attr.aria-describedby]="repeatInvalid() ? 'pw-repeat-error' : null"
                     />
                     @if (repeatInvalid()) {
-                      <span id="pw-repeat-error" class="error">The two passwords differ.</span>
+                      <span id="pw-repeat-error" class="error">{{
+                        'The two passwords differ.' | t
+                      }}</span>
                     }
                   </div>
                 </div>
@@ -156,10 +172,10 @@
                     [disabled]="savingPassword()"
                     [attr.aria-busy]="savingPassword()"
                   >
-                    {{ savingPassword() ? 'Saving…' : 'Change password' }}
+                    {{ savingPassword() ? ('Saving…' | t) : ('Change password' | t) }}
                   </button>
                   <button type="button" class="btn btn-ghost" (click)="closePassword()">
-                    Cancel
+                    {{ 'Cancel' | t }}
                   </button>
                 </div>
               </form>
@@ -169,10 +185,12 @@
           <!-- Recovery codes ----------------------------------------------------->
           <div class="setting-row" aria-labelledby="codes-title" role="group">
             <div class="setting-text">
-              <h3 id="codes-title">Recovery codes</h3>
+              <h3 id="codes-title">{{ 'Recovery codes' | t }}</h3>
               <p class="muted">
-                Each code signs you in once if you lose your phone. Making new ones stops the old
-                ones.
+                {{
+                  'Each code signs you in once if you lose your phone. Making new ones stops the old ones.'
+                    | t
+                }}
               </p>
             </div>
             <div class="setting-control codes">
@@ -182,21 +200,31 @@
                 [disabled]="makingCodes()"
                 (click)="makeRecoveryCodes()"
               >
-                Make new codes
+                {{ 'Make new codes' | t }}
               </button>
               @if (newCodes(); as codes) {
                 <div class="callout secret">
                   <app-one-time-secret
                     [values]="codes"
-                    label="Recovery codes"
+                    [label]="'Recovery codes' | t"
                     filename="stonks-recovery-codes.txt"
-                    warning="Shown once. You cannot see these again."
+                    [warning]="'Shown once. You cannot see these again.' | t"
                   />
                 </div>
               }
             </div>
           </div>
         }
+      </section>
+    }
+
+    <!-- Signed-in devices (REQ-UX-SEC-3): security alerts link here. -->
+    @if (me() && viaSession()) {
+      <section id="sessions" class="page-section" aria-labelledby="sessions-title">
+        <div class="section-head">
+          <h2 id="sessions-title">{{ 'Signed-in devices' | t }}</h2>
+        </div>
+        <app-profile-sessions />
       </section>
     }
 
@@ -207,7 +235,7 @@
     <section id="tokens" class="page-section" aria-labelledby="tokens-title">
       <div class="section-head">
         <h2 id="tokens-title">
-          API tokens
+          {{ 'API tokens' | t }}
           @if (tokens.hasValue()) {
             <span class="count num">{{ activeTokens().length }}</span>
           }
@@ -216,25 +244,31 @@
 
       @if (tokens.error(); as err) {
         <app-error-state
-          title="Could not load your tokens"
+          [title]="'Could not load your tokens' | t"
           [error]="err"
           (retry)="tokens.reload()"
         />
       } @else if (!tokens.hasValue()) {
         @if (me()) {
-          <app-loading-state label="Loading your tokens" [rows]="2" />
+          <app-loading-state [label]="'Loading your tokens' | t" [rows]="2" />
         }
       } @else if (activeTokens().length === 0) {
-        <app-empty-state compact title="No tokens" message="Tokens you create show here." />
+        <app-empty-state
+          compact
+          [title]="'No tokens' | t"
+          [message]="'Tokens you create show here.' | t"
+        />
       } @else {
-        <ul class="row-list tokens" aria-label="Your tokens">
+        <ul class="row-list tokens" [attr.aria-label]="'Your tokens' | t">
           @for (t of activeTokens(); track t.id) {
             <li>
               <div class="row-main">
                 {{ t.name }}
                 <span class="row-meta">{{ scopeLabel(t) }}</span>
                 @if (t.toolsets) {
-                  <span class="row-meta">Tool groups: {{ t.toolsets.join(', ') }}</span>
+                  <span class="row-meta">{{
+                    'Tool groups: {groups}' | t: { groups: t.toolsets.join(', ') }
+                  }}</span>
                 }
                 <span class="row-meta dates">{{ tokenDates(t) }}</span>
               </div>
@@ -242,10 +276,10 @@
                 type="button"
                 class="btn btn-danger btn-compact"
                 [disabled]="revoking() === t.id"
-                [attr.aria-label]="'Revoke ' + t.name"
+                [attr.aria-label]="'Revoke {name}' | t: { name: t.name }"
                 (click)="revoke(t)"
               >
-                Revoke
+                {{ 'Revoke' | t }}
               </button>
             </li>
           }
@@ -254,16 +288,18 @@
 
       <div class="setting-row new-token" aria-labelledby="new-token-title" role="group">
         <div class="setting-text">
-          <h3 id="new-token-title">New token</h3>
-          <p class="muted">For scripts and assistant tools. A token can do only what you can do.</p>
+          <h3 id="new-token-title">{{ 'New token' | t }}</h3>
+          <p class="muted">
+            {{ 'For scripts and assistant tools. A token can do only what you can do.' | t }}
+          </p>
         </div>
         <div class="setting-control">
           @if (createdToken(); as token) {
             <div class="callout secret">
               <app-one-time-secret
                 [values]="[token]"
-                label="API token"
-                warning="Shown once. Copy it now."
+                [label]="'API token' | t"
+                [warning]="'Shown once. Copy it now.' | t"
                 reveal
               />
             </div>
@@ -278,7 +314,7 @@
                 aria-expanded="false"
                 (click)="tokenOpen.set(true)"
               >
-                New token…
+                {{ 'New token…' | t }}
               </button>
             </div>
           } @else if (viaSession()) {
@@ -291,33 +327,33 @@
             >
               <div class="pair">
                 <div class="field">
-                  <label for="token-name">Name</label>
+                  <label for="token-name">{{ 'Name' | t }}</label>
                   <input
                     id="token-name"
                     class="input"
                     formControlName="name"
                     autocomplete="off"
-                    placeholder="My laptop script"
+                    [placeholder]="'My laptop script' | t"
                   />
                 </div>
                 <div class="field">
-                  <label for="token-expiry">Ends after</label>
+                  <label for="token-expiry">{{ 'Ends after' | t }}</label>
                   <select id="token-expiry" class="input" formControlName="expires">
                     @for (e of expiry; track e.label) {
-                      <option [value]="e.days ?? 'never'">{{ e.label }}</option>
+                      <option [value]="e.days">{{ e.label | t }}</option>
                     }
                   </select>
                 </div>
               </div>
               <!-- Read and Trade up front; Lab and the admin scopes under More permissions (F44). -->
               <fieldset class="scopes">
-                <legend>What it may do</legend>
+                <legend>{{ 'What it may do' | t }}</legend>
                 @for (s of mainScopes(); track s.value) {
                   <label class="check">
                     <input type="checkbox" [formControlName]="s.value" />
                     <span class="scope">
-                      <strong>{{ s.label }}</strong>
-                      <span class="muted">{{ s.help }}</span>
+                      <strong>{{ s.label | t }}</strong>
+                      <span class="muted">{{ s.help | t }}</span>
                     </span>
                   </label>
                 }
@@ -325,14 +361,14 @@
                   <details class="more-scopes">
                     <summary>
                       <span class="disclosure-chev" aria-hidden="true"></span>
-                      More permissions
+                      {{ 'More permissions' | t }}
                     </summary>
                     @for (s of moreScopes(); track s.value) {
                       <label class="check">
                         <input type="checkbox" [formControlName]="s.value" />
                         <span class="scope">
-                          <strong>{{ s.label }}</strong>
-                          <span class="muted">{{ s.help }}</span>
+                          <strong>{{ s.label | t }}</strong>
+                          <span class="muted">{{ s.help | t }}</span>
                         </span>
                       </label>
                     }
@@ -342,11 +378,13 @@
               <details class="toolsets" (toggle)="loadToolsets($any($event.target).open)">
                 <summary>
                   <span class="disclosure-chev" aria-hidden="true"></span>
-                  Limit its tool groups (optional)
+                  {{ 'Limit its tool groups (optional)' | t }}
                 </summary>
                 <p class="muted">
-                  Pick the tool groups a tool server or the assistant may use with this token. None
-                  picked: every group.
+                  {{
+                    'Pick the tool groups a tool server or the assistant may use with this token. None picked: every group.'
+                      | t
+                  }}
                 </p>
                 @if (toolsetOptions(); as groups) {
                   @for (g of groups; track g.name) {
@@ -357,13 +395,13 @@
                         (change)="pickToolset(g.name, $any($event.target).checked)"
                       />
                       <span class="scope">
-                        <strong>{{ toolsetLabel(g) }}</strong>
-                        <span class="muted">{{ toolsetSentence(g) }}</span>
+                        <strong>{{ toolsetLabel(g) | t }}</strong>
+                        <span class="muted">{{ toolsetSentence(g) | t }}</span>
                       </span>
                     </label>
                   }
                 } @else {
-                  <p class="muted">Loading the tool groups…</p>
+                  <p class="muted">{{ 'Loading the tool groups…' | t }}</p>
                 }
               </details>
               @if (tokenError(); as err) {
@@ -376,15 +414,15 @@
                   [disabled]="creatingToken()"
                   [attr.aria-busy]="creatingToken()"
                 >
-                  {{ creatingToken() ? 'Creating…' : 'Create token' }}
+                  {{ creatingToken() ? ('Creating…' | t) : ('Create token' | t) }}
                 </button>
                 <button type="button" class="btn btn-ghost" (click)="tokenOpen.set(false)">
-                  Cancel
+                  {{ 'Cancel' | t }}
                 </button>
               </div>
             </form>
           } @else {
-            <p class="callout">Sign in with your password to create tokens.</p>
+            <p class="callout">{{ 'Sign in with your password to create tokens.' | t }}</p>
           }
         </div>
       </div>
@@ -394,7 +432,7 @@
     @if (me() && viaSession()) {
       <section id="data" class="page-section" aria-labelledby="data-title">
         <div class="section-head">
-          <h2 id="data-title">Your data</h2>
+          <h2 id="data-title">{{ 'Your data' | t }}</h2>
         </div>
         <app-your-data />
       </section>

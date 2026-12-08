@@ -136,6 +136,9 @@ _RS_BARS = 253
 #: Context evaluations (RS ranks, regimes, sectors) kept per run: about
 #: four kinds for each day a replay window spans, oldest dropped first.
 _CONTEXT_MEMO = 4096
+#: Distinct universe tuples kept for sharing across context keys (a run
+#: has one universe, or one per membership change).
+_INTERNED_UNIVERSES = 64
 #: KDJ (9, 3, 3), Bollinger (20, 2), the correction high and the 20
 #: session high of the rebound branch, and the ATR of the range stop.
 _KDJ_N, _BAND_N, _BAND_K = 9, 20, 2.0
@@ -609,6 +612,9 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
         self._context: weakref.WeakKeyDictionary[Any, dict[tuple[Any, ...], Any]] = (
             weakref.WeakKeyDictionary()
         )
+        #: One shared tuple per distinct universe in the context keys, so
+        #: 4096 keys do not each hold a copy of a large universe.
+        self._universes: dict[tuple[Any, ...], tuple[Any, ...]] = {}
         self._last: _Evaluation | None = None
         self._warned_index = False
         #: Breakout setups by their bars' values (see ``_breakout_setup``).
@@ -1307,10 +1313,21 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
         except TypeError:  # a lake that can't be weakly referenced
             return compute()
         if key not in slot:
+            key = tuple(self._interned(k) if isinstance(k, tuple) else k for k in key)
             while len(slot) >= _CONTEXT_MEMO:
                 del slot[next(iter(slot))]
             slot[key] = compute()
         return slot[key]
+
+    def _interned(self, universe: tuple[Any, ...]) -> tuple[Any, ...]:
+        """The shared copy of ``universe`` (the 2026-12-08 memory incident:
+        each context key held its own copy of a whole-lake universe)."""
+        shared = self._universes.get(universe)
+        if shared is None:
+            if len(self._universes) >= _INTERNED_UNIVERSES:
+                self._universes.clear()
+            shared = self._universes[universe] = universe
+        return shared
 
     def _ranks_at(self, lake: Any, universe: Sequence[str], as_of: Any) -> dict[str, float]:
         """RS ranks (0 to 100) of the universe at a decision on ``as_of``,

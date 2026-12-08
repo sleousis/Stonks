@@ -42,7 +42,7 @@ import copy
 import dataclasses
 import math
 import weakref
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date, datetime, timedelta
@@ -294,20 +294,54 @@ class BarCache:
         # pinning its lake alive when it is stored under that lake as a key.
         self._lake: Any = weakref.ref(lake) if weak else (lambda: lake)
         self._series: dict[tuple[str, str], _Series] = {}
-        #: A point-in-time view that bounds every read (BL-49), or ``None``.
-        self._cap: Any = None
+        #: The bar cutoff of a point-in-time view that bounds every read
+        #: (BL-49), or ``None``.
+        self._cap: Callable[[Interval], datetime] | None = None
+        #: The unclamped cache this one was clamped from, or ``None``.
+        self._root: BarCache | None = None
 
     def clamped(self, view: Any) -> BarCache:
         """This cache seen through a point-in-time view: the same series
-        (read once), but no read ever goes past ``view.bar_cutoff``."""
+        (read once), but no read ever goes past ``view.bar_cutoff``.
+
+        The clamped cache keeps the view's cutoff, never the view itself:
+        :class:`LakeBarCaches` stores it under the view as a weak key, and a
+        strong reference back would keep every decision view of a run (and
+        every memo keyed by one) alive until the job ends."""
         out = copy.copy(self)
-        out._cap = view
+        cutoffs: Any = getattr(view, "bar_cutoffs", None)
+        cap: Callable[[Interval], datetime] = (
+            view.bar_cutoffs() if cutoffs is not None else view.bar_cutoff
+        )
+        out._cap = cap
+        out._root = self.unclamped
         return out
+
+    @property
+    def unclamped(self) -> BarCache:
+        """The cache every clamped view of one run shares (itself when not
+        clamped). A memo of values stamped by bar keys on this, so it holds
+        across decisions; each value must depend only on bars at or before
+        its own stamp (see :func:`memo_scope`)."""
+        return self if self._root is None else self._root
+
+    def price_factor(self, ticker: str, interval: Interval, as_of: Any) -> float:
+        """The back-adjustment factor of the last bar an adjusted read at
+        ``as_of`` returns (1.0 without one). Adjusted rows are the raw rows
+        times ``factor(row) / price_factor``, so two reads with the same
+        value return bit-identical adjusted values for the bars they share:
+        a memo of adjusted values keys on it to stay exact across splits."""
+        series = self._get(ticker, interval)
+        price = series.adjustment.price
+        end = self._limit(series, series.visible_end(as_of))
+        if price is None or end <= 0:
+            return 1.0
+        return float(price[end - 1])
 
     def _limit(self, series: _Series, end: int) -> int:
         if self._cap is None:
             return end
-        return min(end, series.end_index(self._cap.bar_cutoff(series.interval)))
+        return min(end, series.end_index(self._cap(series.interval)))
 
     def _get(self, ticker: str, interval: Interval) -> _Series:
         key = (ticker, interval.code)

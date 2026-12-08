@@ -10,6 +10,8 @@ import {
   output,
 } from '@angular/core';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 export interface PickableColumn {
   key: string;
   label: string;
@@ -53,6 +55,7 @@ export function visibleColumns<T extends { key: string }>(
  */
 @Component({
   selector: 'app-columns-picker',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:click)': 'onDocumentClick($event)' },
   template: `
@@ -69,15 +72,17 @@ export function visibleColumns<T extends { key: string }>(
           <path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11" />
           <path d="M6 2v3M10 6.5v3M5 11v3" />
         </svg>
-        Columns
+        {{ 'Columns' | t }}
         @if (hiddenCount()) {
-          <span class="count-badge" [attr.aria-label]="hiddenCount() + ' hidden'">{{
-            hiddenCount()
-          }}</span>
+          <span
+            class="count-badge"
+            [attr.aria-label]="'{count} hidden' | t: { count: hiddenCount() }"
+            >{{ hiddenCount() }}</span
+          >
         }
       </summary>
       <fieldset class="menu">
-        <legend class="visually-hidden">Columns to show</legend>
+        <legend class="visually-hidden">{{ 'Columns to show' | t }}</legend>
         @for (c of offered(); track c.key) {
           <label class="check">
             <input
@@ -85,7 +90,7 @@ export function visibleColumns<T extends { key: string }>(
               [checked]="!hidden().includes(c.key)"
               (change)="toggle(c.key, $any($event.target).checked)"
             />
-            {{ c.label }}
+            {{ c.label | t }}
           </label>
         }
       </fieldset>

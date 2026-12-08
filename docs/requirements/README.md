@@ -26,22 +26,22 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 160 | 109 | 43 | 8 | 90 | 47 | 23 | 0 |
-| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 147 | 93 | 49 | 5 | 85 | 33 | 29 | 0 |
-| [LAB](lab.md) | Research lab | 164 | 121 | 37 | 6 | 105 | 25 | 34 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 191 | 132 | 49 | 10 | 103 | 45 | 43 | 0 |
+| [DATA](data.md) | Data | 161 | 110 | 43 | 8 | 91 | 47 | 23 | 0 |
+| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 147 | 93 | 49 | 5 | 86 | 33 | 28 | 0 |
+| [LAB](lab.md) | Research lab | 165 | 122 | 37 | 6 | 113 | 23 | 29 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 191 | 132 | 49 | 10 | 105 | 44 | 42 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 108 | 32 | 17 | 0 |
-| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 114 | 44 | 14 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 107 | 40 | 32 | 0 |
-| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 86 | 26 | 51 | 0 |
+| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 115 | 44 | 13 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 111 | 39 | 29 | 0 |
+| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 93 | 25 | 45 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 87 | 46 | 58 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 106 | 48 | 38 | 0 |
-| [UX](ux.md) | Console experience | 186 | 137 | 46 | 3 | 89 | 68 | 29 | 0 |
-| [OPS](ops.md) | Operations | 144 | 84 | 53 | 7 | 84 | 27 | 33 | 0 |
-| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 74 | 61 | 30 | 0 |
-| [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 44 | 62 | 45 | 0 |
-| [CHAT](assistant-chat.md) | Assistant chat | 431 | 252 | 157 | 22 | 0 | 0 | 0 | 431 |
-| **Total** | | **2793** | **1901** | **775** | **117** | **1282** | **604** | **476** | **431** |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 115 | 45 | 32 | 0 |
+| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 98 | 65 | 25 | 0 |
+| [OPS](ops.md) | Operations | 231 | 150 | 74 | 7 | 120 | 36 | 75 | 0 |
+| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 79 | 58 | 28 | 0 |
+| [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 45 | 63 | 43 | 0 |
+| [CHAT](assistant-chat.md) | Assistant chat | 438 | 259 | 157 | 22 | 0 | 0 | 0 | 438 |
+| **Total** | | **2891** | **1977** | **797** | **117** | **1366** | **600** | **487** | **438** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

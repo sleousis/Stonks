@@ -35,6 +35,7 @@ from stonks.assistant.suggested import stamp
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
 from stonks.production.order_drafts import (
     Draft,
@@ -106,6 +107,10 @@ class OrderDraftView(BaseModel):
     decided_at: datetime | None
     decided_by: str | None
     decision_note: str | None
+    estimated_costs: OrderCostEstimate | None = Field(
+        default=None,
+        description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
+    )
     #: Assistant drafts: the person's request, clipped, and where it is.
     user_quote: str | None = None
     user_message_at: datetime | None = None
@@ -119,7 +124,7 @@ class OrderDraftApproval(BaseModel):
     order: ManualOrderResult
 
 
-def draft_view(d: Draft) -> OrderDraftView:
+def draft_view(d: Draft, costs: OrderCostEstimator | None = None) -> OrderDraftView:
     return OrderDraftView(
         id=d.id,
         portfolio_id=d.portfolio_id,
@@ -140,6 +145,14 @@ def draft_view(d: Draft) -> OrderDraftView:
         decided_at=datetime.fromisoformat(d.decided_at) if d.decided_at else None,
         decided_by=d.decided_by,
         decision_note=d.decision_note,
+        estimated_costs=costs.estimate(
+            side=d.side,  # type: ignore[arg-type]
+            quantity=d.quantity,
+            price=d.limit_price or d.reference_price,
+            ticker=d.ticker,
+        )
+        if costs is not None
+        else None,
     )
 
 
@@ -316,13 +329,14 @@ class OrderDraftService:
                     )
                 except DraftRefused as exc:
                     raise ConflictError(str(exc)) from None
-        return draft_view(draft)
+        return draft_view(draft, self._costs())
 
     def list(self, principal: Principal, *, status: str | None = None) -> list[OrderDraftView]:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
+            costs = self._costs()
             views = [
-                draft_view(d)
+                draft_view(d, costs)
                 for d in list_drafts(state, principal.user_id, status=status, now=self._clock())
             ]
             return _with_chat(state, views)
@@ -372,7 +386,7 @@ class OrderDraftService:
                 )
             placed = get_draft(state, principal.user_id, draft.id)
         self._changed(placed.id, placed.status, placed.decision_note)
-        return OrderDraftApproval(draft=draft_view(placed), order=order)
+        return OrderDraftApproval(draft=draft_view(placed, self._costs()), order=order)
 
     def reject(
         self, principal: Principal, draft_id: str, body: OrderDraftDecision
@@ -394,9 +408,13 @@ class OrderDraftService:
             except DraftRefused as exc:
                 raise ConflictError(str(exc)) from None
         self._changed(draft.id, draft.status, body.note)
-        return draft_view(draft)
+        return draft_view(draft, self._costs())
 
     # ---- helpers -----------------------------------------------------------------
+
+    def _costs(self) -> OrderCostEstimator:
+        """The cost model the drafts' estimates come from."""
+        return OrderCostEstimator.from_settings(self._ctx.settings)
 
     def _paper_until_soak(self, state: Any, portfolio_id: str) -> None:
         """CHAT-SAFE-32: until the chat's first soak period ends (an admin

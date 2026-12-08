@@ -5,6 +5,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
  * specs: the same inputs, outputs and content slots, and a plain composer
  * textarea, so the page, its sheets, states and keys are tested without the
  * event stream. The chat view has its own specs under chat/.
+ *
+ * check-i18n: skip file (a spec stand-in, never shown to people).
  */
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector -- stands in for stk-chat-view
@@ -67,5 +69,5 @@ export class ChatViewSlot {
   readonly focusMessageId = input<number | null>(null);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
-  readonly settingsChanged = output<{ thinking?: boolean }>();
+  readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();
 }

@@ -1,0 +1,118 @@
+"""Looks at the data that count as trials (P2).
+
+Looking at a signal's IC and then tuning, or reading many factor tear
+sheets one by one, is a search too. So each such look is recorded in the
+trial ledger as a one-trial run:
+
+- a signal IC run (owner LAB6, REQ-LAB-SIG-6) under its strategy class,
+  so the class's trial count (deflated Sharpe, PBO) includes it;
+- a factor tear sheet (owner UNIV4, REQ-UNIV-FAC-12) in the factor bench's
+  family, so the bench's FDR count includes it.
+
+The run carries the job id, so the person who ran it is the job's owner.
+The trial's score is the IC at the look's main horizon; a look with no IC
+(``n/a``) is a failed trial and still counts. The verdict records how the
+look ended: ``pass`` when it produced an IC, ``error`` when it did not.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from stonks.factors.bench import BENCH_FAMILY
+from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
+
+__all__ = [
+    "SIGNAL_IC_TUNER",
+    "TEARSHEET_CLASS",
+    "TEARSHEET_TUNER",
+    "record_factor_tearsheet",
+    "record_signal_ic",
+]
+
+#: The ledger's ``tuner`` of a signal IC look.
+SIGNAL_IC_TUNER = "signal_ic"
+#: The ledger's ``tuner`` and strategy class of a factor tear sheet.
+TEARSHEET_TUNER = "factor_tearsheet"
+TEARSHEET_CLASS = "stonks.factors.tearsheet:FactorTearSheet"
+
+
+def _score(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def record_signal_ic(
+    ledger: TrialLedger,
+    strategy_class: str,
+    result: Mapping[str, Any],
+    *,
+    params: Mapping[str, Any] | None = None,
+    interval: str = "1d",
+    job_id: str | None = None,
+) -> str:
+    """One trial in ``strategy_class``'s ledger for a signal IC result
+    (:meth:`SignalICResult.to_dict`). Returns the ledger run id."""
+    horizon = result.get("ic_horizon")
+    spec = LabRunSpec(
+        strategy_class=strategy_class,
+        tuner=SIGNAL_IC_TUNER,
+        objective=f"ic_h{horizon}" if horizon else "ic",
+        budget=1,
+        dataset={
+            "window": list(result.get("window") or []),
+            "interval": interval,
+            "n_tickers": result.get("n_tickers"),
+            "every_bars": result.get("every_bars"),
+        },
+        job_id=job_id,
+    )
+    trial = TrialRecord(
+        trial_index=0,
+        params=dict(params or {}),
+        score=_score(result.get("ic_estimate")),
+        n_bars=result.get("n_dates"),
+    )
+    verdict = "pass" if result.get("status") == "ok" and trial.status == "ok" else "error"
+    return ledger.record_run(spec, [trial], verdict=verdict)
+
+
+def record_factor_tearsheet(
+    ledger: TrialLedger, sheet: Mapping[str, Any], *, job_id: str | None = None
+) -> str:
+    """One trial in the factor bench's family for a tear sheet
+    (:meth:`FactorTearSheet.to_dict`). The score is the IC at the sheet's
+    main horizon, turned by the factor's direction. Returns the run id."""
+    factor = dict(sheet.get("factor") or {})
+    horizon = sheet.get("ic_horizon")
+    mean_ic = next(
+        (h.get("mean_ic") for h in sheet.get("horizons") or [] if h.get("horizon") == horizon),
+        None,
+    )
+    direction = factor.get("direction") or 1
+    spec = LabRunSpec(
+        strategy_class=TEARSHEET_CLASS,
+        hypothesis=factor.get("hypothesis") or None,
+        tuner=TEARSHEET_TUNER,
+        objective=f"ic_h{horizon}" if horizon else "ic",
+        budget=1,
+        dataset={
+            "window": list(sheet.get("window") or []),
+            "interval": sheet.get("interval"),
+            "universe_id": sheet.get("universe_id"),
+            "n_tickers": sheet.get("n_tickers"),
+        },
+        family=BENCH_FAMILY,
+        job_id=job_id,
+    )
+    trial = TrialRecord(
+        trial_index=0,
+        params={"factor": factor.get("id"), "expression": factor.get("expression")},
+        score=_score(mean_ic) * float(direction),
+        n_bars=sheet.get("n_dates"),
+    )
+    verdict = "pass" if sheet.get("status") == "ok" and trial.status == "ok" else "error"
+    return ledger.record_run(spec, [trial], verdict=verdict)

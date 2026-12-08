@@ -33,6 +33,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         <app-segmented
           [label]="'Language' | t"
           [options]="languages"
+          [translate]="false"
           [value]="language.language()"
           (valueChange)="language.set($any($event))"
         />

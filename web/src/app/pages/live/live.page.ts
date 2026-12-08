@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { EngineView } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { StreamService } from '../../api/stream.service';
@@ -43,6 +45,7 @@ export const LIVE_REFRESH_MS = 15_000;
   selector: 'app-live-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     StatusPill,
@@ -110,27 +113,31 @@ export class LivePage {
 
   /** One sentence from the data under the title. */
   protected readonly standfirst = computed(() => {
-    if (!this.status.hasValue()) return 'Its price stream and how fast it decides.';
+    if (!this.status.hasValue()) return t('Its price stream and how fast it decides.');
     const list = this.engines();
     if (!list.length) {
       return this.status.value().streaming_enabled
-        ? 'Minute prices are on. No engine has reported yet.'
-        : 'No engine runs. Intraday trading is off.';
+        ? t('Minute prices are on. No engine has reported yet.')
+        : t('No engine runs. Intraday trading is off.');
     }
     const trouble = this.troubled();
     const lead =
       list.length === 1
-        ? '1 engine reports.'
-        : `${formatNumber(list.length, { digits: 0 })} engines report.`;
-    if (trouble) return `${lead} ${trouble === 1 ? 'One needs' : `${trouble} need`} a look.`;
+        ? t('1 engine reports.')
+        : t('{n} engines report.', { n: formatNumber(list.length, { digits: 0 }) });
+    if (trouble) {
+      return `${lead} ${
+        trouble === 1 ? t('One needs a look.') : t('{n} need a look.', { n: trouble })
+      }`;
+    }
     const last = list
       .map((e) => e.last_dispatch_at)
       .filter((v): v is string => !!v)
       .sort()
       .at(-1);
     return last
-      ? `${lead} The last minute was processed ${formatAgo(last)}.`
-      : `${lead} No minute has been processed yet.`;
+      ? `${lead} ${t('The last minute was processed {ago}.', { ago: formatAgo(last) })}`
+      : `${lead} ${t('No minute has been processed yet.')}`;
   });
 
   /** P&L today per portfolio as bars either side of zero, scaled to the largest. */
@@ -145,14 +152,14 @@ export class LivePage {
   });
   protected readonly chartSummary = computed(
     () =>
-      'P&L today by portfolio: ' +
+      `${t('P&L today by portfolio:')} ` +
       this.chart()
         .map((b) => `${b.name} ${this.money(b.value)}`)
         .join(', '),
   );
 
   protected ago(at: string | null | undefined): string {
-    return at ? formatAgo(at) : 'Never';
+    return at ? formatAgo(at) : t('Never');
   }
 
   protected at(at: string | null | undefined): string {
@@ -160,7 +167,7 @@ export class LivePage {
   }
 
   protected when(at: string | null | undefined): string {
-    return at ? `${formatAgo(at)}, ${formatDateTime(at)}` : 'Never';
+    return at ? `${formatAgo(at)}, ${formatDateTime(at)}` : t('Never');
   }
 
   protected refresh(): void {
@@ -171,7 +178,7 @@ export class LivePage {
   private async loadPnl(list: readonly PortfolioRef[]): Promise<PnlLine[]> {
     const targets = list.length
       ? list.map((p) => ({ id: p.id, name: p.name, query: p.id }))
-      : [{ id: 'default', name: 'Your portfolio', query: undefined }];
+      : [{ id: 'default', name: t('Your portfolio'), query: undefined }];
     return Promise.all(
       targets.map(async (t) => {
         try {

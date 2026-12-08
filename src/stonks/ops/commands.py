@@ -40,12 +40,11 @@ _FORCE = typer.Option(
 
 
 def _settings(config: Path | None):
-    from dotenv import load_dotenv
-
     from stonks.config import load_settings
+    from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
 
-    load_dotenv(override=False)
+    load_env()
     settings = load_settings(config)
     configure_logging(level=settings.logging.level)
     return settings
@@ -71,7 +70,7 @@ _SERVER = typer.Option(
     None,
     "--server",
     help="ask the running API at this URL to take the backup (it holds the lake); "
-    "uses STONKS_API_TOKEN",
+    "uses STONKS_CLI_TOKEN (STONKS_API_TOKEN until the next release)",
 )
 
 
@@ -82,13 +81,12 @@ def _server_client(url: str, token: str | None):
 
 
 def _server_backup(url: str) -> None:
-    import os
-
+    from stonks.auth.client_token import client_token
     from stonks.ops.server_backup import request_server_backup
 
-    token = os.environ.get("STONKS_API_TOKEN") or None
+    token = client_token()
     if token is None:
-        _fail("backup failed: --server needs STONKS_API_TOKEN (an admin token)")
+        _fail("backup failed: --server needs STONKS_CLI_TOKEN (an admin's personal API token)")
     try:
         client = _server_client(url, token)
     except ValueError as exc:

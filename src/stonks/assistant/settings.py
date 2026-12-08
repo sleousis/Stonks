@@ -48,6 +48,8 @@ class AssistantModelSpec(BaseModel):
     #: The official training cutoff, or None when the maker states none.
     #: The research loop runs only with a cutoff.
     cutoff: date | None = None
+    #: One line the model picker shows under the name (from the 2026-12-06 eval).
+    hint: str = Field(default="", max_length=120)
 
 
 def _default_models() -> list[AssistantModelSpec]:
@@ -60,6 +62,7 @@ def _default_models() -> list[AssistantModelSpec]:
             supports_vision=True,
             # The Gemma 4 model card: pre-training data up to January 2025.
             cutoff=date(2025, 1, 31),
+            hint="Quickest to answer and best at reading charts",
         ),
         AssistantModelSpec(
             id="qwen",
@@ -68,6 +71,7 @@ def _default_models() -> list[AssistantModelSpec]:
             supports_thinking=True,
             supports_vision=True,
             cutoff=None,  # Qwen states no official cutoff
+            hint="Lighter on the GPU and writes faster once it starts",
         ),
     ]
 
@@ -139,7 +143,10 @@ class ModelSlotSettings(BaseModel):
     #: Bounds of each step of a switch (CHAT-MODEL-6).
     probe_timeout_seconds: float = Field(default=3.0, gt=0, le=60)
     unload_timeout_seconds: float = Field(default=15.0, gt=0, le=300)
-    load_timeout_seconds: float = Field(default=90.0, gt=0, le=900)
+    #: How long a switch waits for the load. Past it the switch fails, but the
+    #: load itself goes on (Ollama would abort it if the connection closed), so
+    #: the next turn joins it (stonks.assistant.model_load).
+    load_timeout_seconds: float = Field(default=240.0, gt=0, le=900)
     warmup_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     #: Picks of one person within this time merge into the last (CHAT-MODEL-10).
     debounce_seconds: float = Field(default=1.0, ge=0, le=10)
@@ -412,6 +419,7 @@ class AssistantConfig(BaseModel):
             supports_thinking=False,
             supports_vision=False,
             cutoff=None,
+            hint="",
         )
 
     @property

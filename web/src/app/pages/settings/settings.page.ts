@@ -18,6 +18,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { FeatureFlagsService } from '../../core/features/feature-flags.service';
 import { formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
 import { type ThemeMode, ThemeService } from '../../core/theme/theme.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
 import { SystemSettings } from './system-settings';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -47,14 +49,14 @@ interface CostRow {
 export type SettingsSection = 'display' | 'system';
 
 const SECTION_WORDS: Record<SettingsSection, string> = {
-  display: 'Theme, numbers and dates, and keyboard shortcuts.',
-  system: 'How the server is set up. Only admins see this.',
+  display: msg('Theme, numbers and dates, and keyboard shortcuts.'),
+  system: msg('How the server is set up. Only admins see this.'),
 };
 
 const THEME_WORDS: Record<ThemeMode, string> = {
-  system: 'The theme follows your system',
-  light: 'The theme is light',
-  dark: 'The theme is dark',
+  system: msg('The theme follows your system'),
+  light: msg('The theme is light'),
+  dark: msg('The theme is dark'),
 };
 
 /**
@@ -77,6 +79,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
     LoadingState,
     ErrorState,
     EmptyState,
+    TranslatePipe,
   ],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
@@ -97,11 +100,11 @@ export class SettingsPage {
 
   // Sections ------------------------------------------------------------------
   protected readonly sections = computed<PageTab[]>(() =>
-    this.only === 'system' ? [{ id: 'system', label: 'System' }] : this.allSections(),
+    this.only === 'system' ? [{ id: 'system', label: msg('System') }] : this.allSections(),
   );
   private readonly allSections = computed<PageTab[]>(() => [
-    { id: 'display', label: 'Display' },
-    ...(this.showSystem() ? [{ id: 'system', label: 'System' }] : []),
+    { id: 'display', label: msg('Display') },
+    ...(this.showSystem() ? [{ id: 'system', label: msg('System') }] : []),
   ]);
   private readonly tabParam = toSignal(
     this.route.queryParamMap.pipe(map((params) => params.get('tab'))),
@@ -117,16 +120,25 @@ export class SettingsPage {
   protected readonly description = computed(() => {
     const section = this.section();
     if (section === 'display') {
-      return `${THEME_WORDS[this.theme.mode()]}. Numbers, dates and shortcuts are below.`;
+      return t('{theme}. Numbers, dates and shortcuts are below.', {
+        theme: t(THEME_WORDS[this.theme.mode()]),
+      });
     }
     if (section === 'system' && this.broker.hasValue() && this.sources.hasValue()) {
       const b = this.broker.value();
-      const kind = b.kind === 'alpaca' ? 'Alpaca' : 'Simulated';
       const list = this.sources.value();
       const ready = list.filter((s) => s.configured).length;
-      return `${kind} broker on a ${b.paper ? 'paper' : 'live'} account. ${ready} of ${list.length} data sources set up.`;
+      const values = { ready, total: list.length };
+      if (b.kind === 'alpaca') {
+        return b.paper
+          ? t('Alpaca broker on a paper account. {ready} of {total} data sources set up.', values)
+          : t('Alpaca broker on a live account. {ready} of {total} data sources set up.', values);
+      }
+      return b.paper
+        ? t('Simulated broker on a paper account. {ready} of {total} data sources set up.', values)
+        : t('Simulated broker on a live account. {ready} of {total} data sources set up.', values);
     }
-    return SECTION_WORDS[section];
+    return t(SECTION_WORDS[section]);
   });
 
   protected pick(id: string | null): void {
@@ -144,9 +156,9 @@ export class SettingsPage {
   protected readonly assistantOff = inject(FeatureFlagsService).assistantOff;
 
   protected readonly themes: readonly { value: ThemeMode; label: string }[] = [
-    { value: 'system', label: 'System' },
-    { value: 'light', label: 'Light' },
-    { value: 'dark', label: 'Dark' },
+    { value: 'system', label: msg('System') },
+    { value: 'light', label: msg('Light') },
+    { value: 'dark', label: msg('Dark') },
   ];
 
   // System (admins only) ---------------------------------------------------
@@ -187,10 +199,13 @@ export class SettingsPage {
     if (!this.broker.hasValue()) return [];
     const b = this.broker.value();
     return [
-      { label: 'Kind', value: b.kind === 'alpaca' ? 'Alpaca' : 'Simulated' },
-      { label: 'Account', value: b.paper ? 'Paper' : 'Live' },
-      { label: 'Credentials', value: b.credentials_configured ? 'Configured' : 'Not configured' },
-      { label: 'Live trading', value: b.allow_live ? 'Allowed' : 'Not allowed' },
+      { label: msg('Kind'), value: b.kind === 'alpaca' ? 'Alpaca' : t('Simulated') },
+      { label: msg('Account'), value: b.paper ? t('Paper') : t('Live') },
+      {
+        label: msg('Credentials'),
+        value: b.credentials_configured ? t('Configured') : t('Not configured'),
+      },
+      { label: msg('Live trading'), value: b.allow_live ? t('Allowed') : t('Not allowed') },
     ];
   });
 
@@ -200,26 +215,27 @@ export class SettingsPage {
     const facts: Fact[] = [];
     if (account) {
       facts.push(
-        { label: 'Account status', value: account.status },
-        { label: 'Equity', value: formatMoney(account.equity) },
-        { label: 'Cash', value: formatMoney(account.cash) },
-        { label: 'Buying power', value: formatMoney(account.buying_power) },
+        { label: msg('Account status'), value: account.status },
+        // 'Equity' alone is the asset class in Greek, so the account's equity says so.
+        { label: msg('Account equity'), value: formatMoney(account.equity) },
+        { label: msg('Cash'), value: formatMoney(account.cash) },
+        { label: msg('Buying power'), value: formatMoney(account.buying_power) },
         {
-          label: 'Trading',
+          label: msg('Trading'),
           value: account.trading_blocked
-            ? 'Blocked'
+            ? t('Blocked')
             : account.can_trade
-              ? 'Allowed'
-              : 'Not allowed',
+              ? t('Allowed')
+              : t('Not allowed'),
         },
       );
     }
     if (clock) {
       facts.push({
-        label: 'Market',
+        label: msg('Market'),
         value: clock.is_open
-          ? `Open, closes ${formatDateTime(clock.next_close)}`
-          : `Closed, opens ${formatDateTime(clock.next_open)}`,
+          ? t('Open, closes {at}', { at: formatDateTime(clock.next_close) })
+          : t('Closed, opens {at}', { at: formatDateTime(clock.next_open) }),
       });
     }
     return facts;
@@ -227,15 +243,17 @@ export class SettingsPage {
 
   protected costRows(preset: CostModelPreset): CostRow[] {
     const s = preset.settings;
-    const rows: CostRow[] = [costRow('Default', s.default)];
+    const rows: CostRow[] = [costRow(t('Default'), s.default)];
     for (const [cls, costs] of Object.entries(s.asset_classes ?? {})) {
-      rows.push(costRow(capitalize(cls), costs));
+      rows.push(
+        costRow(ASSET_CLASS_WORDS[cls] ? t(ASSET_CLASS_WORDS[cls]) : capitalize(cls), costs),
+      );
     }
     // The same costs everywhere read once, not once per asset class.
     const same = rows.every(
       (r) => r.fee === rows[0].fee && r.spread === rows[0].spread && r.flat === rows[0].flat,
     );
-    return same && rows.length > 1 ? [{ ...rows[0], scope: 'Every asset class' }] : rows;
+    return same && rows.length > 1 ? [{ ...rows[0], scope: t('Every asset class') }] : rows;
   }
 
   /** "ibkr_tiered" reads "IBKR tiered", "realistic" reads "Realistic". */
@@ -246,7 +264,10 @@ export class SettingsPage {
 
   protected impact(preset: CostModelPreset): string {
     const s = preset.settings;
-    return `${formatNumber(s.impact_bps ?? 0)} bps, capped at ${formatNumber(s.max_impact_bps ?? 500)} bps`;
+    return t('{impact} bps, capped at {cap} bps', {
+      impact: formatNumber(s.impact_bps ?? 0),
+      cap: formatNumber(s.max_impact_bps ?? 500),
+    });
   }
 
   // Actions -----------------------------------------------------------------
@@ -261,6 +282,14 @@ export class SettingsPage {
     this.costModels.reload();
   }
 }
+
+/** Asset classes as the cost table names them. */
+const ASSET_CLASS_WORDS: Record<string, string> = {
+  equity: msg('Equity'),
+  crypto: msg('Crypto'),
+  commodity: msg('Commodity'),
+  bond: msg('Bond'),
+};
 
 /** Display names for the data sources the server knows. */
 const SOURCE_NAMES: Record<string, string> = {

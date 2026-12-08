@@ -9,6 +9,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { LeaderboardRow } from '../../../api/models';
 import { StrategiesService } from '../../../api/strategies.service';
 import { SystemService } from '../../../api/system.service';
@@ -36,11 +38,11 @@ export function reviewOrder(rows: readonly LeaderboardRow[]): ReviewRow[] {
 /** The standfirst, from the queue: "2 ready to approve, 5 on trial." */
 export function reviewStandfirst(rows: readonly ReviewRow[]): string {
   const onTrial = rows.filter((r) => r.status === 'shadow').length;
-  if (!onTrial) return 'Nothing is on trial. Test a strategy in the lab and put it on trial.';
+  if (!onTrial) return t('Nothing is on trial. Test a strategy in the lab and put it on trial.');
   const ready = rows.filter((r) => r.decision.id === 'ready').length;
   return ready
-    ? `${ready} ready to approve, ${onTrial} on trial. Open one to approve it.`
-    : `${onTrial} on trial, none ready to approve yet.`;
+    ? t('{ready} ready to approve, {onTrial} on trial. Open one to approve it.', { ready, onTrial })
+    : t('{onTrial} on trial, none ready to approve yet.', { onTrial });
 }
 
 /**
@@ -53,7 +55,16 @@ export function reviewStandfirst(rows: readonly ReviewRow[]): string {
 @Component({
   selector: 'app-review-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ReviewTable, ModeStamp, UpdatedAgo, LoadingState, EmptyState, ErrorState],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    ReviewTable,
+    ModeStamp,
+    UpdatedAgo,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+  ],
   templateUrl: './review-view.html',
   styleUrl: './review-view.scss',
 })
@@ -77,6 +88,10 @@ export class ReviewView {
   protected readonly queue = computed(() => this.rows().filter((r) => r.status === 'shadow'));
   /** Approved: folded below the queue. */
   protected readonly approved = computed(() => this.rows().filter((r) => r.status === 'active'));
+  /** Approved strategies past their periodic review open the group (REQ-STRAT-MON-4). */
+  protected readonly reviewsDue = computed(
+    () => this.approved().filter((r) => r.review_due).length,
+  );
 
   protected readonly realMoney = isRealMoneyBroker;
   protected readonly brokerName = brokerName;

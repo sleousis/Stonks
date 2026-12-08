@@ -1,0 +1,61 @@
+name: Console cache
+
+# Builds web/ on every push to main that changes it and saves web/dist in
+# the cache the E2E "console" job reads. A pull request can only read
+# caches saved on main, and E2E runs on main are often cancelled while
+# they wait (a newer push replaces the pending run), so they rarely got as
+# far as saving it. This small job has no concurrency group, so no run is
+# replaced, and it skips the build when the key is already saved. The
+# daily run saves the key again if GitHub evicted it (unused for 7 days).
+#
+# The key must match the one in e2e.yml exactly: the Node major and a hash
+# of web/ without node_modules and dist, taken before anything is built.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/console-cache.yml"
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  console-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache key
+        id: key
+        run: echo "key=console-dist-${{ runner.os }}-node24-${{ hashFiles('web/**', '!web/node_modules/**', '!web/dist/**') }}" >> "$GITHUB_OUTPUT"
+      - name: Is it saved already?
+        id: dist
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/dist
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.dist.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The same build as the E2E "console" job (route preload and CSP checks).
+      - name: Build the console
+        if: steps.dist.outputs.cache-hit != 'true'
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Save the built console
+        if: steps.dist.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/dist
+          key: ${{ steps.key.outputs.key }}

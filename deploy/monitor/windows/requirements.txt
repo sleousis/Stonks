@@ -1,0 +1,10 @@
+# stonks-monitor's own small venv (install.ps1). Pinned to the versions in
+# uv.lock, so the monitor runs what CI tested. Nothing else: the monitor must
+# not import the app's heavy libraries (a test enforces it).
+psutil==7.2.2
+pydantic==2.14.4
+pydantic-core==2.50.5
+annotated-types==0.7.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+nvidia-ml-py==13.615.71

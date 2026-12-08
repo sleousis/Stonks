@@ -10,6 +10,8 @@ import { SessionService } from '../core/auth/session.service';
 import { CommandRegistry, commandScore } from '../core/commands/command-registry';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
+import { activeLanguage } from '../core/i18n/language';
+import { LANGUAGE_STORAGE_KEY } from '../core/i18n/language.service';
 import { StopTradingService } from '../core/halts/stop-trading.service';
 import { ADMIN, TRADER } from '../../testing/auth-fixtures';
 import { registerShellCommands } from './shell-commands';
@@ -167,5 +169,32 @@ describe('registerShellCommands', () => {
     const stop = registry.available().find((c) => c.label === 'Stop trading')!;
     await stop.run();
     expect(TestBed.inject(StopTradingService).open()).toBe(true);
+  });
+
+  it('offers the switch to the other language, and switches in place (I18N-9)', async () => {
+    try {
+      activeLanguage.set('en');
+      expect(best('greek')).toBe('Switch to Greek');
+      expect(best('γλώσσα')).toBe('Switch to Greek');
+      expect(labels()).not.toContain('Switch to English');
+      await registry
+        .available()
+        .find((c) => c.id === 'action.language.el')!
+        .run();
+      expect(activeLanguage()).toBe('el');
+      expect(document.documentElement.lang).toBe('el');
+      expect(labels()).toContain('Switch to English');
+      expect(labels()).not.toContain('Switch to Greek');
+      expect(best('english')).toBe('Switch to English');
+      await registry
+        .available()
+        .find((c) => c.id === 'action.language.en')!
+        .run();
+      expect(activeLanguage()).toBe('en');
+    } finally {
+      localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+      activeLanguage.set('en');
+      document.documentElement.lang = 'en';
+    }
   });
 });

@@ -180,8 +180,16 @@ class _Session:
         self.exc = exc
         self.calls: list[dict] = []
 
-    def post(self, url, json=None, timeout=None, headers=None, allow_redirects=True):
-        self.calls.append({"url": url, "json": json, "allow_redirects": allow_redirects})
+    def post(self, url, json=None, timeout=None, headers=None, allow_redirects=True, data=None):
+        self.calls.append(
+            {
+                "url": url,
+                "json": json,
+                "data": data,
+                "headers": dict(headers or {}),
+                "allow_redirects": allow_redirects,
+            }
+        )
         if self.exc:
             raise self.exc
         return _Resp(self.status)
@@ -266,3 +274,42 @@ def test_settings_read_env_and_hide_secrets(monkeypatch):
     assert s.smtp.sender == "stonks@example.com"
     assert "SECRET" not in repr(s)
     assert set(s.secrets()) == {"priv-SECRET", "pw-SECRET"}
+
+
+def test_deploy_notices_have_their_own_category():
+    """REQ-OPS-CD-29: update notices are a category an admin can route."""
+    assert "deploy" in CATEGORIES
+    assert _event(category="deploy").ttl_seconds == 24 * 3600
+    assert _event(category="deploy").urgency == "normal"
+    assert _event(category="deploy", level="error").urgency == "high"
+
+
+def test_webhook_channel_signs_the_exact_body_with_the_persons_secret():
+    """REQ-NOTIF-MAIL-5: an HMAC-SHA256 of the raw body, keyed by the
+    person's signing secret, so the receiver can prove it came from Stonks."""
+    import hashlib
+    import hmac
+    import json as jsonlib
+
+    from stonks.notify.webhook import SIGNATURE_HEADER, WebhookTarget, sign_body
+
+    session = _Session()
+    target = WebhookTarget(url=URL, secret="whsec_test")
+    result = WebhookChannel(session=session, resolver=PUBLIC).send(_message(), target)
+    assert result.outcome == "sent"
+    [call] = session.calls
+    raw = call["data"]
+    assert isinstance(raw, bytes) and call["json"] is None
+    expected = "sha256=" + hmac.new(b"whsec_test", raw, hashlib.sha256).hexdigest()
+    assert call["headers"][SIGNATURE_HEADER] == expected == sign_body("whsec_test", raw)
+    assert call["headers"]["Content-Type"] == "application/json"
+    assert jsonlib.loads(raw)["title"] == "Order rejected"
+    # The secret itself never travels.
+    assert "whsec_test" not in raw.decode() and "whsec_test" not in str(call["headers"])
+
+
+def test_webhook_target_never_shows_its_secret():
+    from stonks.notify.webhook import WebhookTarget
+
+    text = repr(WebhookTarget(url=URL, secret="whsec_test"))
+    assert "whsec_test" not in text and "SECRET" not in text

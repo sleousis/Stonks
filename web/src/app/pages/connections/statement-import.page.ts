@@ -21,6 +21,8 @@ import { StatementImportsService } from '../../api/statement-imports.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -41,14 +43,14 @@ import {
 type Target = 'new' | 'existing';
 
 const TARGETS: SegmentOption<Target>[] = [
-  { value: 'new', label: 'A new portfolio' },
-  { value: 'existing', label: 'An earlier import' },
+  { value: 'new', label: msg('A new portfolio') },
+  { value: 'existing', label: msg('An earlier import') },
 ];
 
 const STATUS_LABELS: Record<string, string> = {
-  new: 'New',
-  duplicate: 'Already imported',
-  skipped: 'Skipped',
+  new: msg('New'),
+  duplicate: msg('Already imported'),
+  skipped: msg('Skipped'),
 };
 
 const STATUS_TONES: Record<string, 'positive' | 'neutral' | 'warn'> = {
@@ -57,11 +59,31 @@ const STATUS_TONES: Record<string, 'positive' | 'neutral' | 'warn'> = {
   skipped: 'warn',
 };
 
+/** The row kinds the importer writes, in words. */
+const KIND_WORDS: Record<string, string> = {
+  trade: msg('Trade'),
+  dividend: msg('Dividend'),
+  interest: msg('Interest'),
+  fee: msg('Fee'),
+  deposit: msg('Deposit'),
+  withdrawal: msg('Withdrawal'),
+  split: msg('Split'),
+  other: msg('Other'),
+  cash_in: msg('Cash in'),
+  cash_out: msg('Cash out'),
+};
+
 /** "dividend" reads "Dividend", "cash_in" reads "Cash in". */
 function kindLabel(kind: string | null | undefined): string | null {
   if (!kind) return null;
+  if (KIND_WORDS[kind]) return t(KIND_WORDS[kind]);
   const words = kind.replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A row's status in words. */
+function statusWord(status: string): string {
+  return STATUS_LABELS[status] ? t(STATUS_LABELS[status]) : status;
 }
 
 /**
@@ -69,48 +91,61 @@ function kindLabel(kind: string | null | undefined): string | null {
  * filter a long file; why a row was skipped sits in its detail.
  */
 const ROW_COLUMNS: TableColumn<StatementRowView>[] = [
-  { key: 'line', label: 'Line', format: 'integer', mobile: 'title', hoist: 'never', help: false },
+  {
+    key: 'line',
+    label: msg('Line'),
+    format: 'integer',
+    mobile: 'title',
+    hoist: 'never',
+    help: false,
+  },
   {
     key: 'status',
-    label: 'Status',
+    label: msg('Status'),
     format: 'status',
-    value: (r) => STATUS_LABELS[r.status] ?? r.status,
-    status: (r) => ({ word: STATUS_LABELS[r.status] ?? r.status, tone: STATUS_TONES[r.status] }),
+    value: (r) => statusWord(r.status),
+    status: (r) => ({ word: statusWord(r.status), tone: STATUS_TONES[r.status] }),
     facet: true,
     mobile: 'inline',
     help: false,
   },
-  { key: 'kind', label: 'Kind', value: (r) => kindLabel(r.kind), facet: true, help: false },
-  { key: 'day', label: 'Date', format: 'date', help: false },
+  { key: 'kind', label: msg('Kind'), value: (r) => kindLabel(r.kind), facet: true, help: false },
+  { key: 'day', label: msg('Date'), format: 'date', help: false },
   {
     key: 'symbol',
-    label: 'Symbol',
+    label: msg('Symbol'),
     ticker: true,
     value: (r) => r.ticker ?? r.symbol ?? null,
     help: false,
   },
-  { key: 'quantity', label: 'Quantity', format: 'number', help: false },
+  { key: 'quantity', label: msg('Quantity'), format: 'number', help: false },
   {
     key: 'amount',
-    label: 'Amount',
+    label: msg('Amount'),
     format: 'signedMoney',
     currency: (r) => r.currency,
     tone: true,
     mobile: 'figure',
     help: false,
   },
-  { key: 'reason', label: 'Why skipped', priority: 3, group: 'Why', help: false },
+  {
+    key: 'reason',
+    label: msg('Why skipped'),
+    priority: 3,
+    group: msg('Why'),
+    help: false,
+  },
 ];
 
 /** The file's language, as the preview names it. */
 const LOCALE_NAMES: Record<string, string> = {
-  en: 'English',
-  nl: 'Dutch',
-  de: 'German',
-  fr: 'French',
-  es: 'Spanish',
-  it: 'Italian',
-  pt: 'Portuguese',
+  en: msg('English'),
+  nl: msg('Dutch'),
+  de: msg('German'),
+  fr: msg('French'),
+  es: msg('Spanish'),
+  it: msg('Italian'),
+  pt: msg('Portuguese'),
 };
 
 /** Find the broker export from the headers (else guess a column mapping). */
@@ -125,7 +160,7 @@ interface Choice {
 
 /** Date formats shown as an example date (31 December 2025). */
 const DATE_FORMATS: Choice[] = [
-  { value: '', label: 'Find it out' },
+  { value: '', label: msg('Find it out') },
   { value: '%d/%m/%Y', label: '31/12/2025' },
   { value: '%m/%d/%Y', label: '12/31/2025' },
   { value: '%Y-%m-%d', label: '2025-12-31' },
@@ -135,13 +170,13 @@ const DATE_FORMATS: Choice[] = [
 
 /** Exchanges a plain symbol can trade on, as the symbol mapping knows them. */
 const EXCHANGES: Choice[] = [
-  { value: '', label: 'Not set: dollar trades count as US' },
-  { value: 'US', label: 'United States' },
-  { value: 'LSE', label: 'London' },
-  { value: 'XETRA', label: 'Germany (Xetra)' },
-  { value: 'TSX', label: 'Toronto' },
+  { value: '', label: msg('Not set: dollar trades count as US') },
+  { value: 'US', label: msg('United States') },
+  { value: 'LSE', label: msg('London') },
+  { value: 'XETRA', label: msg('Germany (Xetra)') },
+  { value: 'TSX', label: msg('Toronto') },
   { value: 'TSXV', label: 'TSX Venture' },
-  { value: 'ASX', label: 'Australia' },
+  { value: 'ASX', label: msg('Australia') },
 ];
 
 /** The choices, plus the current value when a guess set one that is not listed. */
@@ -173,20 +208,26 @@ const MAX_FILE_BYTES = 5_000_000;
     ErrorState,
     LoadingState,
     ExportSteps,
+    TranslatePipe,
   ],
   template: `
     <app-page-header
-      title="Import a CSV statement"
-      description="Bring trades, dividends and cash flows in from the CSV file your broker exports. DEGIRO files need no mapping."
+      [title]="'Import a CSV statement' | t"
+      [description]="
+        'Bring trades, dividends and cash flows in from the CSV file your broker exports. DEGIRO files need no mapping.'
+          | t
+      "
       backPath="/connections"
-      backLabel="Broker connections"
+      [backLabel]="'Broker connections' | t"
     />
 
     <section class="panel" aria-labelledby="file-title">
-      <div class="panel-head"><h2 id="file-title">1. The file</h2></div>
+      <div class="panel-head">
+        <h2 id="file-title">{{ '1. The file' | t }}</h2>
+      </div>
       <div class="panel-body form form-narrow">
         <div class="field">
-          <label for="imp-file">CSV file</label>
+          <label for="imp-file">{{ 'CSV file' | t }}</label>
           <!-- A drop zone (F140): the real file input covers it, so a click, a
                keyboard press or a dropped file all reach the input itself. -->
           <div class="drop" [class.over]="dragOver()" [class.picked]="!!filename()">
@@ -209,10 +250,14 @@ const MAX_FILE_BYTES = 5_000_000;
             <span class="drop-text" aria-hidden="true">
               @if (filename(); as name) {
                 <strong>{{ name }}</strong>
-                <span>{{ lineCount() }} lines. Drop or choose another file to replace it.</span>
+                <span>{{
+                  '{n} lines. Drop or choose another file to replace it.' | t: { n: lineCount() }
+                }}</span>
               } @else {
-                <strong>Drop the CSV file here</strong>
-                <span>or choose one. It stays in your browser until you preview it.</span>
+                <strong>{{ 'Drop the CSV file here' | t }}</strong>
+                <span>{{
+                  'or choose one. It stays in your browser until you preview it.' | t
+                }}</span>
               }
             </span>
             <input
@@ -229,28 +274,30 @@ const MAX_FILE_BYTES = 5_000_000;
           </div>
           <span id="imp-file-hint" class="visually-hidden">
             @if (filename()) {
-              {{ filename() }}, {{ lineCount() }} lines.
+              {{ filename() }}, {{ '{n} lines.' | t: { n: lineCount() } }}
             } @else {
-              The file stays in your browser until you preview it.
+              {{ 'The file stays in your browser until you preview it.' | t }}
             }
           </span>
         </div>
         <div class="field">
-          <label for="imp-preset">What file is it?</label>
+          <label for="imp-preset">{{ 'What file is it?' | t }}</label>
           <select
             id="imp-preset"
             class="input"
             aria-describedby="imp-preset-hint"
             (change)="choosePreset($any($event.target).value)"
           >
-            <option [value]="auto" [selected]="choice() === auto">Find out from the headers</option>
+            <option [value]="auto" [selected]="choice() === auto">
+              {{ 'Find out from the headers' | t }}
+            </option>
             @for (p of presetList(); track p.id) {
               <option [value]="p.id" [selected]="choice() === p.id">
-                {{ p.broker }} {{ p.label }}
+                {{ p.broker }} {{ p.label | t }}
               </option>
             }
             <option [value]="none" [selected]="choice() === none">
-              Another broker: I map the columns
+              {{ 'Another broker: I map the columns' | t }}
             </option>
           </select>
           @if (exportSteps(); as e) {
@@ -262,12 +309,12 @@ const MAX_FILE_BYTES = 5_000_000;
               [current]="choice()"
             />
           } @else {
-            <span id="imp-preset-hint" class="hint">{{ presetHint() }}</span>
+            <span id="imp-preset-hint" class="hint">{{ presetHint() | t }}</span>
           }
         </div>
         @if (holdings()) {
           <div class="field">
-            <label for="imp-asof">Day of the export</label>
+            <label for="imp-asof">{{ 'Day of the export' | t }}</label>
             <input
               id="imp-asof"
               class="input"
@@ -276,15 +323,15 @@ const MAX_FILE_BYTES = 5_000_000;
               [value]="asOf()"
               (input)="asOf.set($any($event.target).value)"
             />
-            <span id="imp-asof-hint" class="hint"
-              >The holdings and cash are as of this day. Empty means today.</span
-            >
+            <span id="imp-asof-hint" class="hint">{{
+              'The holdings and cash are as of this day. Empty means today.' | t
+            }}</span>
           </div>
         }
         <div class="field">
-          <span class="label" aria-hidden="true">Import into</span>
+          <span class="label" aria-hidden="true">{{ 'Import into' | t }}</span>
           <app-segmented
-            label="Import into"
+            [label]="'Import into' | t"
             [options]="targets"
             [value]="target()"
             (valueChange)="target.set($event)"
@@ -293,18 +340,18 @@ const MAX_FILE_BYTES = 5_000_000;
         @if (target() === 'new') {
           <div class="grid-2">
             <div class="field">
-              <label for="imp-name">Portfolio name</label>
+              <label for="imp-name">{{ 'Portfolio name' | t }}</label>
               <input
                 id="imp-name"
                 class="input"
                 maxlength="80"
-                placeholder="e.g. Old broker"
+                [placeholder]="'e.g. Old broker' | t"
                 [value]="newName()"
                 (input)="newName.set($any($event.target).value)"
               />
             </div>
             <div class="field">
-              <label for="imp-ccy">Currency</label>
+              <label for="imp-ccy">{{ 'Currency' | t }}</label>
               <select id="imp-ccy" class="input" (change)="currency.set($any($event.target).value)">
                 @for (c of currencies(); track c.code) {
                   <option [value]="c.code" [selected]="c.code === currency()">
@@ -316,19 +363,21 @@ const MAX_FILE_BYTES = 5_000_000;
           </div>
         } @else {
           <div class="field">
-            <label for="imp-portfolio">Portfolio</label>
+            <label for="imp-portfolio">{{ 'Portfolio' | t }}</label>
             <select
               id="imp-portfolio"
               class="input"
               (change)="portfolioId.set($any($event.target).value)"
             >
-              <option value="" [selected]="!portfolioId()">Choose one</option>
+              <option value="" [selected]="!portfolioId()">{{ 'Choose one' | t }}</option>
               @for (p of csvPortfolios(); track p.id) {
                 <option [value]="p.id" [selected]="portfolioId() === p.id">{{ p.name }}</option>
               }
             </select>
             @if (csvPortfolios().length === 0) {
-              <span class="hint">No earlier imports yet. Start with a new portfolio.</span>
+              <span class="hint">{{
+                'No earlier imports yet. Start with a new portfolio.' | t
+              }}</span>
             }
           </div>
         }
@@ -338,23 +387,25 @@ const MAX_FILE_BYTES = 5_000_000;
     @if (headers().length) {
       <section class="panel" aria-labelledby="map-title">
         <div class="panel-head">
-          <h2 id="map-title">2. Which column is which</h2>
+          <h2 id="map-title">{{ '2. Which column is which' | t }}</h2>
           @if (guessed()) {
-            <span class="hint">A first guess from the headers. Check it.</span>
+            <span class="hint">{{ 'A first guess from the headers. Check it.' | t }}</span>
           }
         </div>
         <div class="panel-body form">
           <div class="grid-3">
             @for (f of fields; track f.key) {
               <div class="field">
-                <label [for]="'imp-col-' + f.key">{{ f.label }}</label>
+                <label [for]="'imp-col-' + f.key">{{ f.label | t }}</label>
                 <select
                   class="input"
                   [id]="'imp-col-' + f.key"
                   (change)="setColumn(f.key, $any($event.target).value)"
                 >
                   @if (!f.required) {
-                    <option value="" [selected]="!column(f.key)">Not in the file</option>
+                    <option value="" [selected]="!column(f.key)">
+                      {{ 'Not in the file' | t }}
+                    </option>
                   }
                   @for (h of headers(); track h) {
                     <option [value]="h" [selected]="column(f.key) === h">{{ h }}</option>
@@ -364,10 +415,10 @@ const MAX_FILE_BYTES = 5_000_000;
             }
           </div>
           <details class="more" [open]="moreOpen()">
-            <summary>More options</summary>
+            <summary>{{ 'More options' | t }}</summary>
             <div class="grid-2">
               <div class="field">
-                <label for="imp-types">Type values</label>
+                <label for="imp-types">{{ 'Type values' | t }}</label>
                 <input
                   id="imp-types"
                   class="input"
@@ -375,13 +426,13 @@ const MAX_FILE_BYTES = 5_000_000;
                   [value]="typesText()"
                   (input)="typesText.set($any($event.target).value)"
                 />
-                <span id="imp-types-hint" class="hint"
-                  >What each value in the type column means, for example BUY=trade, DIV=dividend.
-                  Kinds: trade, dividend, interest, fee, deposit, withdrawal, split, other.</span
-                >
+                <span id="imp-types-hint" class="hint">{{
+                  'What each value in the type column means, for example BUY=trade, DIV=dividend. Kinds: trade, dividend, interest, fee, deposit, withdrawal, split, other.'
+                    | t
+                }}</span>
               </div>
               <div class="field">
-                <label for="imp-sells">Values that mean a sale</label>
+                <label for="imp-sells">{{ 'Values that mean a sale' | t }}</label>
                 <input
                   id="imp-sells"
                   class="input"
@@ -391,7 +442,7 @@ const MAX_FILE_BYTES = 5_000_000;
                 />
               </div>
               <div class="field">
-                <label for="imp-datefmt">How dates look</label>
+                <label for="imp-datefmt">{{ 'How dates look' | t }}</label>
                 <select
                   id="imp-datefmt"
                   class="input"
@@ -399,13 +450,13 @@ const MAX_FILE_BYTES = 5_000_000;
                 >
                   @for (d of dateFormats(); track d.value) {
                     <option [value]="d.value" [selected]="dateFormat() === d.value">
-                      {{ d.label }}
+                      {{ d.label | t }}
                     </option>
                   }
                 </select>
               </div>
               <div class="field">
-                <label for="imp-exchange">Where your symbols trade</label>
+                <label for="imp-exchange">{{ 'Where your symbols trade' | t }}</label>
                 <select
                   id="imp-exchange"
                   class="input"
@@ -413,7 +464,7 @@ const MAX_FILE_BYTES = 5_000_000;
                 >
                   @for (x of exchanges(); track x.value) {
                     <option [value]="x.value" [selected]="exchange() === x.value">
-                      {{ x.label }}
+                      {{ x.label | t }}
                     </option>
                   }
                 </select>
@@ -422,7 +473,7 @@ const MAX_FILE_BYTES = 5_000_000;
           </details>
           @if (badTypes().length) {
             <p class="error callout" data-tone="loss" role="alert">
-              Not understood: {{ badTypes().join(', ') }}
+              {{ 'Not understood: {values}' | t: { values: badTypes().join(', ') } }}
             </p>
           }
         </div>
@@ -439,7 +490,13 @@ const MAX_FILE_BYTES = 5_000_000;
         [attr.aria-describedby]="previewWhy() ? 'imp-preview-why' : null"
         (click)="preview()"
       >
-        {{ busy() === 'preview' ? 'Reading…' : result() ? 'Preview again' : 'Preview' }}
+        {{
+          busy() === 'preview'
+            ? ('Reading…' | t)
+            : result()
+              ? ('Preview again' | t)
+              : ('Preview' | t)
+        }}
       </button>
       @if (ready) {
         <button
@@ -448,7 +505,11 @@ const MAX_FILE_BYTES = 5_000_000;
           [disabled]="!!busy() || !canImport()"
           (click)="commit()"
         >
-          {{ busy() === 'commit' ? 'Importing…' : 'Import ' + rowsText(ready) }}
+          {{
+            busy() === 'commit'
+              ? ('Importing…' | t)
+              : ('Import {rows}' | t: { rows: rowsText(ready) })
+          }}
         </button>
       }
       @if (previewWhy(); as why) {
@@ -464,7 +525,7 @@ const MAX_FILE_BYTES = 5_000_000;
     @if (result(); as r) {
       <section class="panel" aria-labelledby="preview-title">
         <div class="panel-head">
-          <h2 id="preview-title">3. Preview</h2>
+          <h2 id="preview-title">{{ '3. Preview' | t }}</h2>
           <span class="hint" role="status">{{ summary(r) }}</span>
         </div>
         @if (duplicateText(r) || r.unmapped.length || r.notes?.length) {
@@ -474,20 +535,22 @@ const MAX_FILE_BYTES = 5_000_000;
             }
             @if (r.unmapped.length) {
               <p class="note callout" data-tone="neutral">
-                Not covered, kept by symbol: {{ r.unmapped.join(', ') }}
+                {{
+                  'Not covered, kept by symbol: {symbols}' | t: { symbols: r.unmapped.join(', ') }
+                }}
               </p>
             }
             @if (r.notes?.length) {
               <ul class="notes callout" data-tone="neutral">
                 @for (n of r.notes; track n) {
-                  <li class="note">{{ n }}</li>
+                  <li class="note">{{ n | t }}</li>
                 }
               </ul>
             }
           </div>
         }
         <app-data-table
-          caption="Rows of the statement"
+          [caption]="'Rows of the statement' | t"
           [rows]="r.rows"
           [columns]="rowColumns"
           [rowKey]="rowKey"
@@ -497,19 +560,21 @@ const MAX_FILE_BYTES = 5_000_000;
     }
 
     <section class="panel history" aria-labelledby="done-title">
-      <div class="panel-head"><h2 id="done-title">Your imports</h2></div>
+      <div class="panel-head">
+        <h2 id="done-title">{{ 'Your imports' | t }}</h2>
+      </div>
       @if (imports.error(); as err) {
         <app-error-state
-          title="Could not load your imports"
+          [title]="'Could not load your imports' | t"
           [error]="err"
           (retry)="imports.reload()"
         />
       } @else if (!imports.hasValue()) {
-        <app-loading-state label="Loading your imports" [rows]="2" />
+        <app-loading-state [label]="'Loading your imports' | t" [rows]="2" />
       } @else if (imports.value().length === 0) {
         <app-empty-state
-          title="No imports yet"
-          message="Each import shows here, and you can undo it."
+          [title]="'No imports yet' | t"
+          [message]="'Each import shows here, and you can undo it.' | t"
         />
       } @else {
         <ul class="panel-body imports">
@@ -518,10 +583,18 @@ const MAX_FILE_BYTES = 5_000_000;
               <div class="import-text">
                 <span class="import-name">{{ i.filename || i.id }}</span>
                 <span class="hint">
-                  {{ i.portfolio_name || i.portfolio_id }}: {{ i.rows_added }} added,
-                  {{ i.rows_duplicate }} already there, {{ i.rows_skipped }} skipped.
+                  {{
+                    '{portfolio}: {added} added, {duplicate} already there, {skipped} skipped.'
+                      | t
+                        : {
+                            portfolio: i.portfolio_name || i.portfolio_id,
+                            added: i.rows_added,
+                            duplicate: i.rows_duplicate,
+                            skipped: i.rows_skipped,
+                          }
+                  }}
                   @if (i.undone_at) {
-                    Undone {{ day(i.undone_at) }}.
+                    {{ 'Undone {date}.' | t: { date: day(i.undone_at) } }}
                   }
                 </span>
               </div>
@@ -529,11 +602,11 @@ const MAX_FILE_BYTES = 5_000_000;
                 <button
                   type="button"
                   class="btn btn-ghost"
-                  [attr.aria-label]="'Undo the import of ' + (i.filename || i.id)"
+                  [attr.aria-label]="'Undo the import of {file}' | t: { file: i.filename || i.id }"
                   [disabled]="!canImport() || !!busy()"
                   (click)="undo(i)"
                 >
-                  Undo
+                  {{ 'Undo' | t }}
                 </button>
               }
             </li>
@@ -788,8 +861,10 @@ export class StatementImportPage {
   protected readonly presetHint = computed(() => {
     const p = this.chosenPreset();
     if (p) return p.how_to_export;
-    if (this.choice() === NO_PRESET) return 'You say which column is which after the preview.';
-    return 'A known broker export (DEGIRO) is found from its headers. Any other file gets a first guess at its columns.';
+    if (this.choice() === NO_PRESET) return msg('You say which column is which after the preview.');
+    return msg(
+      'A known broker export (DEGIRO) is found from its headers. Any other file gets a first guess at its columns.',
+    );
   });
 
   protected readonly lineCount = computed(
@@ -808,10 +883,10 @@ export class StatementImportPage {
   /** What Preview still needs, said beside it while it is off (F140). */
   protected readonly previewWhy = computed(() => {
     if (!this.canImport()) return null; // The permission note says why.
-    if (!this.content()) return 'Pick a CSV file first.';
-    if (this.target() === 'new' && !this.newName().trim()) return 'Name the new portfolio.';
+    if (!this.content()) return t('Pick a CSV file first.');
+    if (this.target() === 'new' && !this.newName().trim()) return t('Name the new portfolio.');
     if (this.target() === 'existing' && !this.portfolioId())
-      return 'Choose the portfolio to add to.';
+      return t('Choose the portfolio to add to.');
     return null;
   });
   /** The picked broker export's files in order, when the file is one of them. */
@@ -821,29 +896,44 @@ export class StatementImportPage {
   });
 
   protected localeName(code: string): string {
-    return LOCALE_NAMES[code] ?? code;
+    return LOCALE_NAMES[code] ? t(LOCALE_NAMES[code]) : code;
   }
 
   protected rowsText(n: number): string {
-    return `${n} new ${n === 1 ? 'row' : 'rows'}`;
+    return n === 1 ? t('1 new row') : t('{n} new rows', { n });
   }
 
   /** "Read as DEGIRO Transactions, Dutch. 4 new, 0 already imported, 1 skipped, 5 Jan to 9 Jan." */
   protected summary(r: StatementPreview): string {
     const read = r.preset_label
-      ? `Read as ${r.preset_label}${r.locale ? ', ' + this.localeName(r.locale) : ''}. `
+      ? `${t('Read as {preset}', { preset: t(r.preset_label) })}${r.locale ? ', ' + this.localeName(r.locale) : ''}. `
       : '';
-    const range = r.first_date ? `, ${this.day(r.first_date)} to ${this.day(r.last_date)}` : '';
-    return `${read}${r.new} new, ${r.duplicate} already imported, ${r.skipped} skipped${range}.`;
+    const range = r.first_date
+      ? t(', {from} to {to}', { from: this.day(r.first_date), to: this.day(r.last_date) })
+      : '';
+    const counts = t('{new} new, {duplicate} already imported, {skipped} skipped', {
+      new: r.new,
+      duplicate: r.duplicate,
+      skipped: r.skipped,
+    });
+    return `${read}${counts}${range}.`;
   }
 
   /** Where the duplicate rows already are, and what to do about it. */
   protected duplicateText(r: StatementPreview): string | null {
     const src = r.duplicates_in;
     if (!r.duplicate || !src) return null;
-    const where = `${src.portfolio_name ?? src.portfolio_id} (imported ${this.day(src.imported_on)})`;
-    if (r.new) return `${r.duplicate} rows are already in ${where} and are left out.`;
-    return `These rows are already in ${where}. Pick An earlier import to add to it, or undo that import first.`;
+    const where = t('{portfolio} (imported {date})', {
+      portfolio: src.portfolio_name ?? src.portfolio_id,
+      date: this.day(src.imported_on),
+    });
+    if (r.new) {
+      return t('{n} rows are already in {where} and are left out.', { n: r.duplicate, where });
+    }
+    return t(
+      'These rows are already in {where}. Pick An earlier import to add to it, or undo that import first.',
+      { where },
+    );
   }
 
   protected choosePreset(value: string): void {
@@ -873,7 +963,7 @@ export class StatementImportPage {
     this.error.set(null);
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) {
-      this.error.set('That file is over 5 MB. Split it into smaller statements.');
+      this.error.set(t('That file is over 5 MB. Split it into smaller statements.'));
       return;
     }
     this.filename.set(file.name);
@@ -926,7 +1016,7 @@ export class StatementImportPage {
       this.result.set(out);
       this.previewed = JSON.stringify(this.body());
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'Could not read the statement.');
+      this.error.set(e instanceof Error ? e.message : t('Could not read the statement.'));
     } finally {
       this.busy.set(null);
     }
@@ -938,7 +1028,7 @@ export class StatementImportPage {
     // what would be imported, or into which portfolio.
     if (JSON.stringify(body) !== this.previewed) {
       this.result.set(null);
-      this.error.set('The settings changed since the preview. Preview again.');
+      this.error.set(t('The settings changed since the preview. Preview again.'));
       return;
     }
     this.busy.set('commit');
@@ -946,15 +1036,18 @@ export class StatementImportPage {
     try {
       const done = await this.api.commit(body);
       this.toasts.success(
-        `${done.rows_added} rows imported into ${done.portfolio_name ?? done.portfolio_id}.`,
-        'Statement imported',
+        t('{n} rows imported into {portfolio}.', {
+          n: done.rows_added,
+          portfolio: done.portfolio_name ?? done.portfolio_id,
+        }),
+        t('Statement imported'),
       );
       this.target.set('existing');
       this.portfolioId.set(done.portfolio_id);
       this.result.set(null);
       this.imports.reload();
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'Could not import the statement.');
+      this.error.set(e instanceof Error ? e.message : t('Could not import the statement.'));
     } finally {
       this.busy.set(null);
     }
@@ -962,9 +1055,12 @@ export class StatementImportPage {
 
   protected async undo(i: StatementImportView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Undo the import of ${i.filename || i.id}?`,
-      message: `The ${i.rows_added} rows it added go, and the holdings are worked out again. You can import the file again later.`,
-      confirmLabel: 'Undo import',
+      title: t('Undo the import of {file}?', { file: i.filename || i.id }),
+      message: t(
+        'The {n} rows it added go, and the holdings are worked out again. You can import the file again later.',
+        { n: i.rows_added },
+      ),
+      confirmLabel: t('Undo import'),
       tone: 'danger',
     });
     if (!ok) return;

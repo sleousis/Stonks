@@ -12,6 +12,8 @@ import { RouterLink } from '@angular/router';
 
 import type { PriceAlertEventView, PriceAlertView, WatchlistView } from '../../api/models';
 import { PriceAlertsService } from '../../api/price-alerts.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -26,15 +28,15 @@ const PAGE_SIZE = 25;
 @Component({
   selector: 'app-price-alert-events',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, LoadingState, EmptyState, ErrorState],
+  imports: [RouterLink, DataTable, TableCell, LoadingState, EmptyState, ErrorState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="alert-events-title">
       <div class="panel-head">
-        <h2 id="alert-events-title">When they fired</h2>
+        <h2 id="alert-events-title">{{ 'When they fired' | t }}</h2>
         <div class="field filter">
-          <label for="pa-events-rule" class="visually-hidden">Show firings of</label>
+          <label for="pa-events-rule" class="visually-hidden">{{ 'Show firings of' | t }}</label>
           <select id="pa-events-rule" class="input" (change)="rule.set($any($event.target).value)">
-            <option value="" [selected]="!rule()">Every alert</option>
+            <option value="" [selected]="!rule()">{{ 'Every alert' | t }}</option>
             @for (a of alerts(); track a.id) {
               <option [value]="a.id" [selected]="a.id === rule()">{{ title(a) }}</option>
             }
@@ -43,18 +45,19 @@ const PAGE_SIZE = 25;
       </div>
       @let p = page();
       @if (events.error(); as err) {
-        <app-error-state title="Could not load firings" [error]="err" (retry)="events.reload()" />
-      } @else if (!p) {
-        <app-loading-state label="Loading firings" [rows]="3" />
-      } @else if (p.items.length === 0) {
-        <app-empty-state
-          title="No firings yet"
-          message="Alerts are checked after each day's prices arrive. A firing shows here and in your feed."
+        <app-error-state
+          [title]="'Could not load firings' | t"
+          [error]="err"
+          (retry)="events.reload()"
         />
+      } @else if (!p) {
+        <app-loading-state [label]="'Loading firings' | t" [rows]="3" />
+      } @else if (p.items.length === 0) {
+        <app-empty-state [title]="'No firings yet' | t" [message]="emptyMessage | t" />
       } @else {
         @for (k of [rule()]; track k) {
           <app-data-table
-            caption="Price alert firings, newest first"
+            [caption]="'Price alert firings, newest first' | t"
             [rows]="p.items"
             [columns]="columns"
             [rowKey]="key"
@@ -95,6 +98,9 @@ export class PriceAlertEvents {
   readonly refresh = input(0);
 
   protected readonly pageSize = PAGE_SIZE;
+  protected readonly emptyMessage = msg(
+    "Alerts are checked after each day's prices arrive. A firing shows here and in your feed.",
+  );
   protected readonly rule = signal('');
   protected readonly offset = linkedSignal({
     source: () => [this.rule(), this.refresh()],
@@ -119,17 +125,17 @@ export class PriceAlertEvents {
   });
 
   protected readonly columns: TableColumn<PriceAlertEventView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'price', label: 'Price', format: 'number' },
-    { key: 'detail', label: 'What happened' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'price', label: msg('Price'), format: 'number' },
+    { key: 'detail', label: msg('What happened'), value: (e) => t(e.detail) },
     {
       key: 'rule_id',
-      label: 'Alert',
-      value: (e) => this.names().get(e.rule_id) ?? 'A deleted alert',
+      label: msg('Alert'),
+      value: (e) => this.names().get(e.rule_id) ?? t('A deleted alert'),
       mobile: 'hide',
     },
-    { key: 'observed_at', label: 'Price of', format: 'date' },
-    { key: 'created_at', label: 'Fired', format: 'ago', mobile: 'hide' },
+    { key: 'observed_at', label: msg('Price of'), format: 'date' },
+    { key: 'created_at', label: msg('Fired'), format: 'ago', mobile: 'hide' },
   ];
   protected readonly key = (e: PriceAlertEventView) => String(e.id);
   protected title(a: PriceAlertView): string {

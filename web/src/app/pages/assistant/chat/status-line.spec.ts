@@ -46,6 +46,42 @@ describe('statusLine', () => {
     expect(statusLine(s({ now: T + SLOW_FIRST_TOKEN_MS + 1, hasText: true }))!.action).toBe('stop');
   });
 
+  it('CHAT-STREAM-6: a model load says Starting the model with its timer, never a stall', () => {
+    const sw = { status: 'loading', estimate_seconds: 42, slow: false };
+    const v = statusLine(
+      s({
+        status: { phase: 'loading_model', startedAt: T, switch: sw },
+        now: T + SLOW_FIRST_TOKEN_MS * 9,
+      }),
+    )!;
+    expect(v.text).toBe('Starting the model, usually about 42 s');
+    expect(v.elapsedFrom).toBe(T);
+    expect(v.action).toBe('stop');
+    const slow = statusLine(
+      s({ status: { phase: 'loading_model', startedAt: T, switch: { ...sw, slow: true } } }),
+    )!;
+    expect(slow.text).toBe(COPY['C-STAT-loading'](42, true));
+    expect(slow.text).toContain('slower than usual');
+    const warm = statusLine(
+      s({ status: { phase: 'loading_model', startedAt: T, switch: { status: 'warming' } } }),
+    )!;
+    expect(warm.text).toBe(COPY['C-STAT-warming']);
+    expect(warm.phase).not.toBe(v.phase);
+  });
+
+  it('CHAT-STREAM-6: a load the status check reports shows before any turn event', () => {
+    const v = statusLine(s({ status: null, modelLoadingSince: T - 5000, now: T + 20_000 }))!;
+    expect(v.text).toBe(COPY['C-STAT-loading'](null, false));
+    expect(v.elapsedFrom).toBe(T - 5000);
+    expect(v.action).toBe('stop');
+  });
+
+  it('CHAT-STREAM-4: a started turn with no event yet says it is starting, with Stop', () => {
+    const v = statusLine(s({ status: null }))!;
+    expect(v.text).toBe(COPY['C-STAT-start']);
+    expect(v.action).toBe('stop');
+  });
+
   it('CHAT-A11Y-15: the timer sits outside every live region and the words do not tick', () => {
     const f = TestBed.createComponent(StatusLine);
     f.componentRef.setInput('state', s({ now: T + 3000 }));

@@ -23,6 +23,7 @@ from typing import Any, ClassVar
 
 from stonks.accounts.audit import AuditLog
 from stonks.app.errors import AppError, NotFoundError, ValidationError
+from stonks.lab.governance import LAB_JOB_KINDS
 from stonks.quotas.settings import DAILY_KINDS, QUOTA_KINDS, QuotaSettings
 from stonks.signup.limits import next_utc_midnight
 from stonks.store.state import SqliteState
@@ -30,15 +31,6 @@ from stonks.store.state import SqliteState
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
 Clock = Callable[[], datetime]
 
-#: Job kinds that count as lab work (backtests, lab runs, sweeps).
-LAB_JOB_KINDS = (
-    "backtest",
-    "lab_run",
-    "lab_sweep",
-    "studio_backtest",
-    "studio_lab_run",
-    "options_backtest",
-)
 
 #: Plain names for the quota message (copy deck D23).
 LABELS: dict[str, str] = {

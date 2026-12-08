@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/c
 import type { GoLiveReport, StatusChangeRequest } from '../../api/models';
 import type { TicketLine } from '../../core/confirm/confirm.service';
 import { type CheckRow, checkRow } from '../golive-checks';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { HoldButton } from './sheet-hold-button';
@@ -72,7 +74,7 @@ let nextId = 0;
 @Component({
   selector: 'app-status-change-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ModeStamp, Sheet, TypedConfirm, HoldButton],
+  imports: [StatusPill, ModeStamp, Sheet, TypedConfirm, HoldButton, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!current()"
@@ -83,16 +85,16 @@ let nextId = 0;
     >
       @if (current(); as req) {
         <form class="sheet-form" (submit)="$event.preventDefault(); answer(true)">
-          <h2 [id]="id + '-title'">{{ req.title }}</h2>
+          <h2 [id]="id + '-title'">{{ req.title | t }}</h2>
           @if (req.ticket; as t) {
             <div
               class="ticket"
               [class.live]="t.live === true"
-              [attr.aria-label]="t.kind ?? 'Approval ticket'"
+              [attr.aria-label]="t.kind ?? 'Approval ticket' | t"
               role="group"
             >
               <p class="ticket-head">
-                <span class="ticket-kind">{{ t.kind ?? 'Approval ticket' }}</span>
+                <span class="ticket-kind">{{ t.kind ?? 'Approval ticket' | t }}</span>
                 @if (t.live !== null) {
                   <app-mode-stamp [live]="t.live" />
                 }
@@ -100,49 +102,54 @@ let nextId = 0;
               <dl class="ticket-lines">
                 @for (line of t.lines; track line.label) {
                   <div>
-                    <dt>{{ line.label }}</dt>
+                    <dt>{{ line.label | t }}</dt>
                     <dd class="num">{{ line.value }}</dd>
                   </div>
                 }
               </dl>
             </div>
           }
-          <p [id]="id + '-message'" class="sheet-message">{{ req.message }}</p>
+          <p [id]="id + '-message'" class="sheet-message">{{ req.message | t }}</p>
 
           @if (req.golive; as g) {
             <div class="golive" [class.failed]="!g.passed" role="status">
               <p class="golive-head">
                 <app-status-pill
                   [status]="g.passed ? 'pass' : 'fail'"
-                  [label]="g.passed ? 'Approval check passed' : 'Approval check failed'"
+                  [label]="g.passed ? ('Approval check passed' | t) : ('Approval check failed' | t)"
                 />
                 <span class="golive-count">
                   @if (g.passed) {
-                    All {{ g.checks.length }} checks passed.
+                    {{ 'All {count} checks passed.' | t: { count: g.checks.length } }}
                   } @else {
-                    {{ failing().length }} of {{ g.checks.length }} checks failed.
+                    {{
+                      '{failed} of {count} checks failed.'
+                        | t: { failed: failing().length, count: g.checks.length }
+                    }}
                   }
                 </span>
               </p>
               @if (failing().length) {
                 <!-- A short list first, so the reason and the confirm button
                      stay in view (m13); the rest fold under "Show all". -->
-                <ul class="failing" aria-label="Failing approval checks">
+                <ul class="failing" [attr.aria-label]="'Failing approval checks' | t">
                   @for (c of failingFirst(); track c.name) {
                     <li>
-                      <span class="check-label">{{ c.label }}</span>
-                      <span class="check-detail">{{ c.detail }}</span>
+                      <span class="check-label">{{ c.label | t }}</span>
+                      <span class="check-detail">{{ c.detail | t }}</span>
                     </li>
                   }
                 </ul>
                 @if (failingRest().length) {
                   <details class="more-checks">
-                    <summary>Show all {{ failing().length }} failed checks</summary>
-                    <ul class="failing" aria-label="More failing approval checks">
+                    <summary>
+                      {{ 'Show all {count} failed checks' | t: { count: failing().length } }}
+                    </summary>
+                    <ul class="failing" [attr.aria-label]="'More failing approval checks' | t">
                       @for (c of failingRest(); track c.name) {
                         <li>
-                          <span class="check-label">{{ c.label }}</span>
-                          <span class="check-detail">{{ c.detail }}</span>
+                          <span class="check-label">{{ c.label | t }}</span>
+                          <span class="check-detail">{{ c.detail | t }}</span>
                         </li>
                       }
                     </ul>
@@ -151,12 +158,12 @@ let nextId = 0;
               }
             </div>
           } @else if (req.goliveNote) {
-            <p class="note">{{ req.goliveNote }}</p>
+            <p class="note">{{ req.goliveNote | t }}</p>
           }
 
           <div class="field">
             <label [for]="id + '-reason'">
-              {{ req.override ? 'Why override the gate?' : 'Reason' }}
+              {{ req.override ? ('Why override the gate?' | t) : ('Reason' | t) }}
             </label>
             <textarea
               class="input reason"
@@ -187,10 +194,10 @@ let nextId = 0;
           }
 
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="answer(false)">Cancel</button>
+            <button type="button" class="btn" (click)="answer(false)">{{ 'Cancel' | t }}</button>
             @if (holdMode()) {
               <app-hold-button
-                [label]="req.confirmLabel"
+                [label]="req.confirmLabel | t"
                 [tone]="req.tone ?? 'default'"
                 [disabled]="!canConfirm()"
                 (confirmed)="answer(true, true)"
@@ -203,7 +210,7 @@ let nextId = 0;
                 [class.btn-primary]="req.tone !== 'danger'"
                 [disabled]="!canConfirm()"
               >
-                {{ req.confirmLabel }}
+                {{ req.confirmLabel | t }}
               </button>
             }
           </div>
@@ -300,11 +307,16 @@ export class StatusChangeDialog {
     if (min > 1) {
       const left = Math.max(0, min - this.reasonLength());
       return left
-        ? `At least ${min} characters, ${left} more to go. It is kept in the audit history.`
-        : 'Kept in the audit history with your override.';
+        ? t('At least {min} characters, {left} more to go. It is kept in the audit history.', {
+            min,
+            left,
+          })
+        : t('Kept in the audit history with your override.');
     }
-    if (this.showReasonError()) return 'Enter a reason to continue.';
-    return req.reasonHint ?? 'Kept in the status history so others can see why.';
+    if (this.showReasonError()) return t('Enter a reason to continue.');
+    return req.reasonHint
+      ? t(req.reasonHint)
+      : t('Kept in the status history so others can see why.');
   });
 
   protected readonly canConfirm = computed(() => {

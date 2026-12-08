@@ -1,4 +1,5 @@
 import type { TicketStatus, TicketView } from '../../api/tickets.service';
+import { msg, t } from '../../core/i18n/translate';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
 
 /** A ticket's status in trader words, with the pill it shows as. */
@@ -9,32 +10,37 @@ export interface TicketStatusLook {
 }
 
 const LOOKS: Record<TicketStatus, TicketStatusLook> = {
-  awaiting_approval: { label: 'Waiting for you', tone: 'warn', form: 'lamp' },
-  approved: { label: 'Approved', tone: 'info', form: 'lamp' },
-  rejected: { label: 'Rejected', tone: 'neutral', form: 'receipt' },
-  expired: { label: 'Expired', tone: 'neutral', form: 'receipt' },
-  submitted: { label: 'Sent', tone: 'progress', form: 'working' },
-  filled: { label: 'Filled', tone: 'positive', form: 'receipt' },
-  unfilled: { label: 'Not filled', tone: 'neutral', form: 'receipt' },
-  cancelled: { label: 'Cancelled', tone: 'neutral', form: 'receipt' },
-  failed: { label: 'Refused by the broker', tone: 'negative', form: 'receipt' },
+  awaiting_approval: { label: msg('Waiting for you'), tone: 'warn', form: 'lamp' },
+  approved: { label: msg('Approved'), tone: 'info', form: 'lamp' },
+  rejected: { label: msg('Rejected'), tone: 'neutral', form: 'receipt' },
+  expired: { label: msg('Expired'), tone: 'neutral', form: 'receipt' },
+  submitted: { label: msg('Sent'), tone: 'progress', form: 'working' },
+  filled: { label: msg('Filled'), tone: 'positive', form: 'receipt' },
+  unfilled: { label: msg('Not filled'), tone: 'neutral', form: 'receipt' },
+  cancelled: { label: msg('Cancelled'), tone: 'neutral', form: 'receipt' },
+  failed: { label: msg('Refused by the broker'), tone: 'negative', form: 'receipt' },
 };
 
 export function ticketStatusLook(status: string): TicketStatusLook {
-  return LOOKS[status as TicketStatus] ?? { label: status, tone: 'neutral', form: 'lamp' };
+  const look = LOOKS[status as TicketStatus];
+  return look
+    ? { ...look, label: t(look.label) }
+    : { label: status, tone: 'neutral', form: 'lamp' };
 }
 
 /** Why a ticket waits for a person, in one plain sentence. */
 export function holdWords(hold: TicketView['hold']): string | null {
-  if (hold === 'approve_mode') return 'You approve each trade of this strategy.';
+  if (hold === 'approve_mode') return t('You approve each trade of this strategy.');
   if (hold === 'runaway') {
-    return 'Held for you: this run tried to close more positions than the limit allows.';
+    return t('Held for you: this run tried to close more positions than the limit allows.');
   }
   if (hold === 'hard_to_borrow') {
-    return 'Held for you: this short sale is hard to borrow, so its borrow fee is high.';
+    return t('Held for you: this short sale is hard to borrow, so its borrow fee is high.');
   }
   if (hold === 'options') {
-    return 'Held for you: every option order waits for your approval. Its limit sits at the mid.';
+    return t(
+      'Held for you: every option order waits for your approval. Its limit sits at the mid.',
+    );
   }
   return null;
 }
@@ -42,8 +48,8 @@ export function holdWords(hold: TicketView['hold']): string | null {
 /** Who decided, in trader words: the system for auto books, else the person. */
 export function deciderWords(actor: string | null | undefined): string {
   if (!actor) return '–';
-  if (actor.startsWith('service:')) return 'Automatic';
-  return 'You';
+  if (actor.startsWith('service:')) return t('Automatic');
+  return t('You');
 }
 
 /** The rules that changed or checked the order, as short lines. */

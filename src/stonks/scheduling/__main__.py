@@ -46,13 +46,12 @@ class _Loaded:
 
 
 def _load(config_path: Path | None, transport: Any = None) -> _Loaded:
-    from dotenv import load_dotenv
-
     from stonks.config import load_settings
+    from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
     from stonks.scheduling.backends import build_executor
 
-    load_dotenv(override=False)
+    load_env()
     from stonks.config_overrides import with_overrides
 
     # the scheduler runs the tick: never on the looser code defaults

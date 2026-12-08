@@ -14,6 +14,8 @@ import {
 } from '@angular/core';
 import { type IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /** One tab: a page of its own (`path`), or a section of this page (`id`). */
 export interface PageTab {
   label: string;
@@ -52,7 +54,7 @@ export interface PageTab {
 @Component({
   selector: 'app-page-tabs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, TranslatePipe],
   host: { '[attr.data-variant]': 'variant()' },
   template: `
     @if (asLinks()) {
@@ -61,7 +63,7 @@ export interface PageTab {
         class="tabs"
         [class.fade-start]="edges().start"
         [class.fade-end]="edges().end"
-        [attr.aria-label]="label()"
+        [attr.aria-label]="label() | t"
         (scroll)="measure()"
       >
         @for (t of tabs(); track linkKey(t)) {
@@ -72,7 +74,7 @@ export interface PageTab {
             routerLinkActive="active"
             ariaCurrentWhenActive="page"
             [routerLinkActiveOptions]="matchOptions(t)"
-            >{{ t.label }}
+            >{{ t.label | t }}
             @if (t.badge) {
               <span class="badge num">{{ t.badge }}</span>
             }
@@ -86,7 +88,7 @@ export interface PageTab {
         role="tablist"
         [class.fade-start]="edges().start"
         [class.fade-end]="edges().end"
-        [attr.aria-label]="label()"
+        [attr.aria-label]="label() | t"
         (scroll)="measure()"
       >
         @for (t of tabs(); track t.id; let i = $index) {
@@ -103,7 +105,7 @@ export interface PageTab {
             (click)="selected.set(t.id!)"
             (keydown)="onKey($event, i)"
           >
-            {{ t.label }}
+            {{ t.label | t }}
             @if (t.badge) {
               <span class="badge num">{{ t.badge }}</span>
             }

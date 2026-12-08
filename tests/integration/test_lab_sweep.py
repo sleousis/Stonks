@@ -87,7 +87,7 @@ def _request(**extra) -> LabRunRequest:
         end=date(2026, 4, 1),
         budget=2,
         survival_tests=["oos"],
-        **extra,
+        **({"hypothesis": "Momentum persists in this basket", "premortem": "Chop"} | extra),
     )
 
 
@@ -169,6 +169,10 @@ def test_cli_sweep_writes_csv_and_json(tmp_path, monkeypatch, lake_trending):
             "oos",
             "--workers",
             "1",
+            "--hypothesis",
+            "Momentum persists in this basket",
+            "--premortem",
+            "Chop",
             "--csv-out",
             str(csv_path),
             "--json-out",

@@ -16,6 +16,8 @@ import type {
   WatchlistView,
 } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import {
   type LabRunForm,
@@ -67,13 +69,13 @@ export function simpleTestRequest(f: SimpleTestForm, today?: Date, idea = ''): L
 /** "Quick tests on the last 12 months, daily." */
 export function defaultsSentence(suite: SuitePreset, window: MemoryWindow): string {
   const label = SUITES.find((s) => s.id === suite)?.label ?? 'Quick';
-  return `${label} tests on ${windowWords(window)}, daily.`;
+  return t('{suite} tests on {window}, daily.', { suite: t(label), window: windowWords(window) });
 }
 
 /** How long a suite usually takes, said only where it holds. */
 export function timeEstimate(suite: string | null | undefined): string | null {
-  if (suite === 'quick') return 'usually under a minute';
-  if (suite === 'promotion') return 'usually a few minutes';
+  if (suite === 'quick') return t('usually under a minute');
+  if (suite === 'promotion') return t('usually a few minutes');
   return null;
 }
 
@@ -88,8 +90,8 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
   const all = labRunErrors({ ...defaultLabRunForm(), ...f, suite: SIMPLE_SUITE });
   const out: Record<string, string> = {};
   for (const key of ['strategy', 'tickers', 'start', 'end'] as const) {
-    const msg = all[key];
-    if (msg) out[key] = msg;
+    const text = all[key];
+    if (text) out[key] = text;
   }
   return out;
 }
@@ -105,7 +107,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
 @Component({
   selector: 'app-simple-test-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StrategyPicker, WindowFields, PermissionNote],
+  imports: [StrategyPicker, WindowFields, PermissionNote, TranslatePipe],
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
       <app-strategy-picker
@@ -118,9 +120,9 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
       />
 
       <fieldset class="group">
-        <legend>Test it on</legend>
+        <legend>{{ 'Test it on' | t }}</legend>
         @if (universes().length) {
-          <div class="kinds" role="radiogroup" aria-label="Test it on">
+          <div class="kinds" role="radiogroup" [attr.aria-label]="'Test it on' | t">
             <label class="kind">
               <input
                 type="radio"
@@ -129,7 +131,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
                 [checked]="!universeId()"
                 (change)="pickBasket('')"
               />
-              Tickers I type
+              {{ 'Tickers I type' | t }}
             </label>
             <label class="kind">
               <input
@@ -139,13 +141,13 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
                 [checked]="!!universeId()"
                 (change)="pickBasket(universes()[0].id)"
               />
-              A universe
+              {{ 'A universe' | t }}
             </label>
           </div>
         }
         @if (universeId()) {
           <div class="field">
-            <label for="st-universe">Universe</label>
+            <label for="st-universe">{{ 'Universe' | t }}</label>
             <select
               id="st-universe"
               class="input"
@@ -159,8 +161,10 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
               }
             </select>
             <span class="hint" id="st-universe-hint">
-              Point in time: names that were members then, even ones that later left. Missing prices
-              are fetched first.
+              {{
+                'Point in time: names that were members then, even ones that later left. Missing prices are fetched first.'
+                  | t
+              }}
             </span>
           </div>
         }
@@ -171,8 +175,8 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
           [showTickers]="!universeId()"
           [showInterval]="false"
           [showWindow]="false"
-          tickersLabel="Tickers"
-          tickersHint="Type a ticker or name, or paste a list. Or use Add a list or index."
+          [tickersLabel]="'Tickers' | t"
+          [tickersHint]="'Type a ticker or name, or paste a list. Or use Add a list or index.' | t"
           (patch)="patch($event)"
           (unresolved)="unresolved.set($event)"
         />
@@ -185,10 +189,10 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
             @if (estimate(); as e) {
               {{ capital(e) }}.
             }
-            Nothing trades and nothing goes on trial.
+            {{ 'Nothing trades and nothing goes on trial.' | t }}
           </p>
           @if (windowError(); as e) {
-            <p class="error">{{ e }} Change the dates under Advanced.</p>
+            <p class="error">{{ e }} {{ 'Change the dates under Advanced.' | t }}</p>
           }
         </div>
         <button
@@ -197,7 +201,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
           [disabled]="busy() || !canRun()"
           [attr.aria-busy]="busy()"
         >
-          {{ busy() ? 'Starting…' : 'Test it' }}
+          {{ busy() ? ('Starting…' | t) : ('Test it' | t) }}
         </button>
         <app-permission-note permission="lab.run" />
       </div>

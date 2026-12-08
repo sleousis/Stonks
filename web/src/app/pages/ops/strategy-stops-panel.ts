@@ -15,6 +15,8 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDateTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -50,32 +52,36 @@ export function stoppableStrategies(
 @Component({
   selector: 'app-strategy-stops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, PermissionNote],
+  imports: [ModeStamp, PermissionNote, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="stops-title">
       <div class="section-head">
         <h2 id="stops-title">
-          Stopped strategies
+          {{ 'Stopped strategies' | t }}
           @if (active().length) {
             <span class="count num">{{ active().length }}</span>
           }
         </h2>
       </div>
       <p class="intro">
-        Stop one strategy in your own portfolios. It opens nothing new there; its exits and the
-        positions it holds go on. Stopping a strategy for everyone is Retire, for admins.
+        {{
+          'Stop one strategy in your own portfolios. It opens nothing new there; its exits and the positions it holds go on. Stopping a strategy for everyone is Retire, for admins.'
+            | t
+        }}
       </p>
       @if (active().length) {
-        <ul class="stop-list" aria-label="Stopped strategies">
+        <ul class="stop-list" [attr.aria-label]="'Stopped strategies' | t">
           @for (s of active(); track s.id) {
             <li class="stop">
               <div class="stop-text">
                 <p class="stop-title">
                   <strong>{{ strategyName(s.strategy_id) }}</strong>
-                  <span class="muted">in {{ portfolioName(s.portfolio_id) }}</span>
+                  <span class="muted">{{
+                    'in {portfolio}' | t: { portfolio: portfolioName(s.portfolio_id) }
+                  }}</span>
                   <app-mode-stamp [live]="!!s.real_money" />
                 </p>
-                <p class="muted stop-facts">{{ s.reason }} · {{ when(s.stopped_at) }}</p>
+                <p class="muted stop-facts">{{ s.reason | t }} · {{ when(s.stopped_at) }}</p>
               </div>
               <button
                 type="button"
@@ -84,7 +90,7 @@ export function stoppableStrategies(
                 [disabled]="busy()"
                 (click)="resume(s)"
               >
-                Resume
+                {{ 'Resume' | t }}
               </button>
             </li>
           }
@@ -93,7 +99,7 @@ export function stoppableStrategies(
       @if (strategies().length) {
         <form class="stop-form" novalidate (submit)="$event.preventDefault(); stop()">
           <div class="field">
-            <label for="stop-strategy">Strategy</label>
+            <label for="stop-strategy">{{ 'Strategy' | t }}</label>
             <select
               id="stop-strategy"
               class="input"
@@ -106,21 +112,21 @@ export function stoppableStrategies(
             </select>
           </div>
           <div class="field">
-            <label for="stop-where">Where</label>
+            <label for="stop-where">{{ 'Where' | t }}</label>
             <select
               id="stop-where"
               class="input"
               [value]="where()"
               (change)="where.set($any($event.target).value)"
             >
-              <option [value]="every">Every portfolio of mine that follows it</option>
+              <option [value]="every">{{ 'Every portfolio of mine that follows it' | t }}</option>
               @for (p of pickedPortfolios(); track p) {
                 <option [value]="p" [selected]="p === where()">{{ portfolioName(p) }}</option>
               }
             </select>
           </div>
           <div class="field">
-            <label for="stop-reason">Reason</label>
+            <label for="stop-reason">{{ 'Reason' | t }}</label>
             <input
               id="stop-reason"
               class="input"
@@ -136,13 +142,13 @@ export function stoppableStrategies(
               class="btn btn-danger"
               [disabled]="busy() || !session.can('killswitch.user')"
             >
-              Stop this strategy
+              {{ 'Stop this strategy' | t }}
             </button>
             <app-permission-note permission="killswitch.user" />
           </div>
         </form>
       } @else if (!active().length) {
-        <p class="quiet-line">You follow no strategy that places orders.</p>
+        <p class="quiet-line">{{ 'You follow no strategy that places orders.' | t }}</p>
       }
     </section>
   `,
@@ -239,7 +245,7 @@ export class StrategyStopsPanel {
   }
 
   protected portfolioName(id: string): string {
-    return this.portfolios.options().find((p) => p.id === id)?.name ?? 'a portfolio of yours';
+    return this.portfolios.options().find((p) => p.id === id)?.name ?? t('a portfolio of yours');
   }
 
   protected when(iso: string): string {
@@ -253,11 +259,11 @@ export class StrategyStopsPanel {
     if (!strategy || !reason || this.busy()) return;
     const where = this.where();
     const ok = await this.confirm.confirm({
-      title: `Stop ${this.strategyName(strategy)}?`,
-      message: `It opens nothing new in ${
-        where ? this.portfolioName(where) : 'every portfolio of yours that follows it'
-      }. Its exits and the positions it holds go on.`,
-      confirmLabel: 'Stop this strategy',
+      title: t('Stop {name}?', { name: this.strategyName(strategy) }),
+      message: t('It opens nothing new in {where}. Its exits and the positions it holds go on.', {
+        where: where ? this.portfolioName(where) : t('every portfolio of yours that follows it'),
+      }),
+      confirmLabel: t('Stop this strategy'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -269,24 +275,26 @@ export class StrategyStopsPanel {
       });
       this.reason.set('');
       this.tried.set(false);
-      this.toasts.success(`Stopped ${this.strategyName(strategy)}.`);
+      this.toasts.success(t('Stopped {name}.', { name: this.strategyName(strategy) }));
     });
   }
 
   async resume(s: StrategyStopView): Promise<void> {
     if (this.busy()) return;
     const reason = await this.confirm.confirmWithReason({
-      title: `Resume ${this.strategyName(s.strategy_id)}?`,
-      message: `It opens orders again in ${this.portfolioName(s.portfolio_id)} from the next trading run.${
-        s.real_money ? ' Real money: your authenticator code is asked for next.' : ''
-      }`,
-      confirmLabel: 'Resume',
+      title: t('Resume {name}?', { name: this.strategyName(s.strategy_id) }),
+      message:
+        t('It opens orders again in {portfolio} from the next trading run.', {
+          portfolio: this.portfolioName(s.portfolio_id),
+        }) +
+        (s.real_money ? ` ${t('Real money: your authenticator code is asked for next.')}` : ''),
+      confirmLabel: t('Resume'),
     });
     if (reason === null) return;
-    if (s.real_money && !(await this.stepUp.ensure('Resume a strategy'))) return;
+    if (s.real_money && !(await this.stepUp.ensure(t('Resume a strategy')))) return;
     await this.run(async () => {
       await this.api.resumeStrategy(s.id, { reason });
-      this.toasts.success(`Resumed ${this.strategyName(s.strategy_id)}.`);
+      this.toasts.success(t('Resumed {name}.', { name: this.strategyName(s.strategy_id) }));
     });
   }
 

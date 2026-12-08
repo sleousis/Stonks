@@ -52,10 +52,12 @@ import {
   fromSpec,
   toSpec,
 } from './screen-form';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const ORDER: SegmentOption<'desc' | 'asc'>[] = [
-  { value: 'desc', label: 'Highest first' },
-  { value: 'asc', label: 'Lowest first' },
+  { value: 'desc', label: msg('Highest first') },
+  { value: 'asc', label: msg('Lowest first') },
 ];
 
 /** The screen that is open: saved (with its id) or new. */
@@ -75,6 +77,7 @@ interface OpenScreen {
   selector: 'app-screener-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     PermissionNote,
@@ -159,12 +162,12 @@ export class ScreenerPage {
   protected readonly columns = computed<TableColumn<ScreenRow>[]>(() => {
     const r = this.result();
     const cols: TableColumn<ScreenRow>[] = [
-      { key: 'ticker', label: 'Ticker', mobile: 'title' },
-      { key: 'name', label: 'Name', wrap: true },
-      { key: 'sector', label: 'Sector', mobile: 'hide' },
+      { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+      { key: 'name', label: msg('Name'), wrap: true },
+      { key: 'sector', label: msg('Sector'), mobile: 'hide' },
       {
         key: 'exchange',
-        label: 'Exchange',
+        label: msg('Exchange'),
         value: (row) => exchangeLabel(row.exchange),
         mobile: 'hide',
       },
@@ -191,37 +194,50 @@ export class ScreenerPage {
   protected readonly capMessage = computed(() => {
     const z = this.size();
     if (!z?.over_cap) return '';
-    return (
-      `This screen starts from ${formatNumber(z.candidates)} candidates, more than the ` +
-      `limit of ${formatNumber(z.max_candidates)}. Narrow it: start from a universe, or ` +
-      'pick asset classes, sectors, exchanges, a minimum price or a minimum dollar volume.'
+    return t(
+      'This screen starts from {candidates} candidates, more than the limit of {max}. Narrow it: start from a universe, or pick asset classes, sectors, exchanges, a minimum price or a minimum dollar volume.',
+      { candidates: formatNumber(z.candidates), max: formatNumber(z.max_candidates) },
     );
   });
 
   protected readonly jobNote = computed(() => {
     const z = this.size();
     return z?.use_job
-      ? `A large screen: ${formatNumber(z.candidates)} candidates. It runs in the background.`
+      ? t('A large screen: {n} candidates. It runs in the background.', {
+          n: formatNumber(z.candidates),
+        })
       : '';
   });
 
   protected readonly resultSummary = computed(() => {
     const r = this.result();
     if (!r) return '';
-    const matched = r.matched === 1 ? '1 match' : `${formatNumber(r.matched)} matches`;
-    return `${matched} out of ${formatNumber(r.candidates)}, on ${formatDate(r.as_of)}.`;
+    const matched =
+      r.matched === 1 ? t('1 match') : t('{n} matches', { n: formatNumber(r.matched) });
+    return t('{matched} out of {candidates}, on {date}.', {
+      matched,
+      candidates: formatNumber(r.candidates),
+      date: formatDate(r.as_of),
+    });
   });
 
   /** "2 saved screens. The last run found 37 matches out of 4,812." */
   protected readonly standfirst = computed(() => {
     const r = this.result();
     if (r) {
-      const matched = r.matched === 1 ? '1 match' : `${formatNumber(r.matched)} matches`;
-      return `The last run found ${matched} out of ${formatNumber(r.candidates)} on ${formatDate(r.as_of)}.`;
+      const matched =
+        r.matched === 1 ? t('1 match') : t('{n} matches', { n: formatNumber(r.matched) });
+      return t('The last run found {matched} out of {candidates} on {date}.', {
+        matched,
+        candidates: formatNumber(r.candidates),
+        date: formatDate(r.as_of),
+      });
     }
     const n = this.screens.hasValue() ? this.screens.value().length : 0;
-    const lead = n ? `${n} saved ${n === 1 ? 'screen' : 'screens'}. ` : '';
-    return `${lead}Filter on price and company numbers as they were on any date.`;
+    const lead = n
+      ? `${n === 1 ? t('{n} saved screen.', { n }) : t('{n} saved screens.', { n })} `
+      : '';
+    return `${lead}${t('Filter on price and company numbers as they were on any date.')}`;
   });
 
   // ---- the form ---------------------------------------------------------------------
@@ -327,10 +343,10 @@ export class ScreenerPage {
       this.load(fresh);
       this.result.set(null);
       this.savedUniverse.set(null);
-      this.toasts.info(`Opened ${fresh.name}. Run it to see today's matches.`);
+      this.toasts.info(t("Opened {name}. Run it to see today's matches.", { name: fresh.name }));
     } catch (err) {
       // A read: the error interceptor does not toast it, so say so here.
-      this.toasts.error(errorMessage(err), `Could not open ${s.name}`);
+      this.toasts.error(errorMessage(err), t('Could not open {name}', { name: s.name }));
     }
   }
 
@@ -351,7 +367,7 @@ export class ScreenerPage {
     const name = this.screenName().trim();
     if (errors.length) return;
     if (!name) {
-      this.toasts.info('Name the screen first.');
+      this.toasts.info(t('Name the screen first.'));
       return;
     }
     const open = asNew ? null : this.open();
@@ -362,7 +378,11 @@ export class ScreenerPage {
         : await this.api.create({ name, spec });
       this.load(saved);
       this.screens.reload();
-      this.toasts.success(open ? `Saved the changes to ${saved.name}.` : `Saved ${saved.name}.`);
+      this.toasts.success(
+        open
+          ? t('Saved the changes to {name}.', { name: saved.name })
+          : t('Saved {name}.', { name: saved.name }),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -372,9 +392,9 @@ export class ScreenerPage {
 
   async remove(s: SavedScreenView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Delete ${s.name}?`,
-      message: 'The screen goes. Universes made from it stay.',
-      confirmLabel: 'Delete screen',
+      title: t('Delete {name}?', { name: s.name }),
+      message: t('The screen goes. Universes made from it stay.'),
+      confirmLabel: t('Delete screen'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -382,7 +402,7 @@ export class ScreenerPage {
       await this.api.delete(s.id);
       if (this.open()?.id === s.id) this.open.set(null);
       this.screens.reload();
-      this.toasts.success(`Deleted ${s.name}.`);
+      this.toasts.success(t('Deleted {name}.', { name: s.name }));
     } catch {
       // The error interceptor already showed the API's message.
     }
@@ -399,12 +419,14 @@ export class ScreenerPage {
     const saved = await this.sheet().open(
       spec as ScreenSpec,
       screenId,
-      this.screenName() || 'My screen',
+      this.screenName() || t('My screen'),
     );
     if (!saved) return;
     this.savedUniverse.set(saved);
     this.toasts.success(
-      `Saved the universe ${saved.universe.name ?? saved.universe.id}. Its members appear when the refresh ends.`,
+      t('Saved the universe {name}. Its members appear when the refresh ends.', {
+        name: saved.universe.name ?? saved.universe.id,
+      }),
     );
   }
 }

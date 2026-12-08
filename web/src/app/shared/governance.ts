@@ -1,6 +1,7 @@
 import type { BrokerInfo, GoLiveReport, StatusChangeRequest } from '../api/models';
 import { ApiError, errorMessage } from '../core/http/api-error';
 import type { ToastService } from '../core/notify/toast.service';
+import { msg, t } from '../core/i18n/translate';
 import { LIFECYCLE } from './governance-labels';
 import {
   OVERRIDE_MIN_REASON,
@@ -26,9 +27,9 @@ function realBooks(report: GoLiveReport | null): number {
 
 /** The broker as a trader reads it on a ticket. */
 export function brokerName(broker: BrokerInfo): string {
-  if (broker.kind === 'simulated') return 'Simulated, paper money';
+  if (broker.kind === 'simulated') return t('Simulated, paper money');
   const name = broker.kind.charAt(0).toUpperCase() + broker.kind.slice(1);
-  return `${name} ${broker.paper ? 'paper account' : 'live account'}`;
+  return broker.paper ? t('{name} paper account', { name }) : t('{name} live account', { name });
 }
 
 /**
@@ -43,27 +44,27 @@ export function goLiveTicket(
   realMoneyBooks = 0,
 ): StatusChangeTicket {
   return {
-    kind: 'Approval ticket',
+    kind: t('Approval ticket'),
     // A follower at a real-money stage trades real money through its own
     // broker, whatever the system broker is (the go-live report counts them).
     live: realMoneyBooks > 0 ? true : broker ? isRealMoneyBroker(broker) : null,
     lines: [
-      { label: 'Strategy', value: name },
+      { label: t('Strategy'), value: name },
       {
-        label: 'Portfolios',
+        label: t('Portfolios'),
         value:
           portfolios === null
-            ? 'Could not be read'
+            ? t('Could not be read')
             : portfolios.length
               ? portfolios.join(', ')
-              : 'The default portfolio',
+              : t('The default portfolio'),
       },
-      { label: 'Broker', value: broker ? brokerName(broker) : 'Could not be read' },
+      { label: t('Broker'), value: broker ? brokerName(broker) : t('Could not be read') },
       // Approval subscribes the default portfolio on paper (accounts/default_book.py):
       // the side effect is said before the person confirms (ux-ease flow 5).
-      { label: 'After approval', value: 'Default follows it, Paper' },
+      { label: t('After approval'), value: t('Default follows it, Paper') },
       ...(realMoneyBooks > 0
-        ? [{ label: 'Real-money portfolios', value: String(realMoneyBooks) }]
+        ? [{ label: t('Real-money portfolios'), value: String(realMoneyBooks) }]
         : []),
     ],
   };
@@ -75,16 +76,24 @@ export function goLiveTicket(
  */
 export function moneyLine(broker: BrokerInfo | null, realMoneyBooks = 0): string {
   if (realMoneyBooks > 0) {
-    const who =
-      realMoneyBooks === 1
-        ? '1 portfolio that follows it is at a real-money stage'
-        : `${realMoneyBooks} portfolios that follow it are at a real-money stage`;
-    return `Real money: ${who} and sends real orders to its broker from the next trading run.`;
+    return realMoneyBooks === 1
+      ? t(
+          'Real money: 1 portfolio that follows it is at a real-money stage and sends real orders to its broker from the next trading run.',
+        )
+      : t(
+          'Real money: {count} portfolios that follow it are at a real-money stage and send real orders to their brokers from the next trading run.',
+          { count: realMoneyBooks },
+        );
   }
-  if (!broker) return 'The broker could not be read. Check it on the Strategy review page first.';
+  if (!broker)
+    return t('The broker could not be read. Check it on the Strategy review page first.');
   return isRealMoneyBroker(broker)
-    ? 'Real money: portfolios that follow it send real orders to your broker from the next trading run.'
-    : 'Portfolios that follow it place paper orders from the next trading run. No real money moves.';
+    ? t(
+        'Real money: portfolios that follow it send real orders to your broker from the next trading run.',
+      )
+    : t(
+        'Portfolios that follow it place paper orders from the next trading run. No real money moves.',
+      );
 }
 
 export interface PromotionSteps<T> {
@@ -146,9 +155,10 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
     ]);
     if (gate.status === 'fulfilled') report = gate.value;
     else {
-      note =
-        `Could not run the approval check first (${errorMessage(gate.reason)}). ` +
-        'The server still applies it when you approve it.';
+      note = t(
+        'Could not run the approval check first ({error}). The server still applies it when you approve it.',
+        { error: errorMessage(gate.reason) },
+      );
     }
     if (steps.broker) {
       broker = brokerRead.status === 'fulfilled' ? brokerRead.value : null;
@@ -169,7 +179,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
       message,
       confirmLabel: steps.confirmLabel,
       minReason: 1,
-      reasonHint: 'Why now? Kept in the status history.',
+      reasonHint: t('Why now? Kept in the status history.'),
       hold: true,
       typedConfirmation: realMoney ? name : undefined,
       golive: report,
@@ -194,14 +204,15 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
 
   const override = await dialog.open({
     title: steps.overrideFirst
-      ? `Approve ${name} without passing the check?`
-      : `The approval check refused ${name}`,
+      ? t('Approve {name} without passing the check?', { name })
+      : t('The approval check refused {name}', { name }),
     message:
-      `${refusal ? `${refusal} ` : ''}Approving anyway lets people follow it without the ` +
-      'evidence the check asks for. ' +
+      `${refusal ? `${refusal} ` : ''}` +
+      t('Approving anyway lets people follow it without the evidence the check asks for.') +
+      ' ' +
       (ticket ? `${money} ` : '') +
-      'The override and your reason are recorded.',
-    confirmLabel: 'Override and approve',
+      t('The override and your reason are recorded.'),
+    confirmLabel: t('Override and approve'),
     // Red only when real money moves (B2): a paper override is a quiet choice.
     tone: realMoney ? 'danger' : 'default',
     minReason: OVERRIDE_MIN_REASON,
@@ -225,7 +236,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
 }
 
 /** What happens to positions when a strategy steps back: one plain line (UX-24). */
-export const HELD_POSITIONS_LINE = 'Positions it already holds are not closed.';
+export const HELD_POSITIONS_LINE = msg('Positions it already holds are not closed.');
 
 /**
  * The dialog for Back on trial (`pause`) and Retire (`stop`), shared by the
@@ -235,20 +246,20 @@ export const HELD_POSITIONS_LINE = 'Positions it already holds are not closed.';
 export function demoteOptions(action: 'pause' | 'stop', name: string): StatusChangeOptions {
   if (action === 'stop') {
     return {
-      title: `Retire ${name}?`,
-      message:
-        `It no longer decides from the next trading run: no orders for its followers and no test ` +
-        `book. ${HELD_POSITIONS_LINE} Its reports and history stay.`,
-      confirmLabel: LIFECYCLE.stop.label,
+      title: t('Retire {name}?', { name }),
+      message: t(
+        'It no longer decides from the next trading run: no orders for its followers and no test book. Positions it already holds are not closed. Its reports and history stay.',
+      ),
+      confirmLabel: t(LIFECYCLE.stop.label),
       minReason: 1,
     };
   }
   return {
-    title: `Put ${name} back on trial?`,
-    message:
-      'People can no longer follow it for trades. Its test book keeps deciding on every run. ' +
-      HELD_POSITIONS_LINE,
-    confirmLabel: LIFECYCLE.pause.label,
+    title: t('Put {name} back on trial?', { name }),
+    message: t(
+      'People can no longer follow it for trades. Its test book keeps deciding on every run. Positions it already holds are not closed.',
+    ),
+    confirmLabel: t(LIFECYCLE.pause.label),
     minReason: 1,
   };
 }

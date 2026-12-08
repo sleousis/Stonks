@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
+import { t } from '../../core/i18n/translate';
 import { NotificationFeedService } from '../../core/notify/notification-feed.service';
 
 /**
@@ -91,7 +92,7 @@ export class NotificationBell implements OnInit {
   protected readonly count = this.feed.unread;
   protected readonly badge = computed(() => (this.count() > 99 ? '99+' : String(this.count())));
   protected readonly label = computed(() =>
-    this.count() > 0 ? `Notifications, ${this.count()} unread` : 'Notifications',
+    this.count() > 0 ? t('Notifications, {n} unread', { n: this.count() }) : t('Notifications'),
   );
 
   ngOnInit(): void {

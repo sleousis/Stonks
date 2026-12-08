@@ -29,8 +29,10 @@ INGEST_JOB = "ingest"
 
 #: ``borrow``: IBKR's public short stock files into ``borrow_rates`` (the
 #: ``ingest_borrow`` job, roadmap 19.14). It reads ``markets``, never
-#: ``source`` or ``tickers``.
-IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow"]
+#: ``source`` or ``tickers``. ``options``: end-of-day option chains of
+#: ``tickers`` (the underlyings) into the lake; with no tickers, of every
+#: held and watched underlying (the ``options_chain_snapshot`` job, ADV3).
+IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options"]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
 SourceId = Literal["eodhd", "yahoo", "defillama"]
 
@@ -60,7 +62,7 @@ class IngestRequest(BaseModel):
             return self
         if self.markets:
             raise ValueError("markets is only supported for kind='borrow'")
-        if not self.tickers and not self.exchange:
+        if not self.tickers and not self.exchange and self.kind != "options":
             raise ValueError("provide tickers or exchange")
         if self.exchange and self.kind != "prices":
             raise ValueError("exchange discovery is only supported for kind='prices'")
@@ -124,7 +126,7 @@ class IngestService:
         #: measures again in the background, so its next view is warm).
         self._after_prices = after_prices
         # DuckDB write-write conflicts: one lake writer at a time.
-        runner.register(INGEST_JOB, self._handle, lock="lake_write")
+        runner.register(INGEST_JOB, self._handle, lock="lake_write", restart="checkpoint")
 
     def runs(
         self,
@@ -162,26 +164,46 @@ class IngestService:
         self._validate(request)
         if request.kind == "borrow":
             return self._run_borrow(request)
+        if request.kind == "options":
+            return self._run_options(request)
         source = self._ctx.build_source(request.source)
+        cursor = _IngestCursor.of(progress.resume if progress is not None else None)
         with self._ctx.lake() as lake:
             pipeline = build_ingest_pipeline(self._ctx.settings, source, lake)
             tickers = list(request.tickers)
-            if not tickers and request.exchange:
+            if cursor is not None:
+                # Parked for a restart: only the tickers it had not fetched.
+                tickers = list(cursor.tickers_left)
+            elif not tickers and request.exchange:
                 plan([("list", "Listing tickers", 1), ("fetch", "Fetching", 9)])
                 with step("list", "Listing tickers", weight=1) as listing:
                     tickers = source.list_tickers(request.exchange)
                     listing.detail(f"{len(tickers)} tickers on {request.exchange}")
-            # the pipeline reports "Fetching", one ticker at a time
-            result = self._dispatch(pipeline, request, tickers)
-        if request.kind == "prices" and result.tickers_ok and self._after_prices is not None:
+            done = cursor or _IngestCursor(tickers_left=[])
+            if progress is None:
+                # the pipeline reports "Fetching", one ticker at a time
+                view = _view(self._dispatch(pipeline, request, tickers), done)
+            else:
+                # A safe point between batches: a drain for a restart parks
+                # the job here with the tickers left (REQ-OPS-CD-48).
+                result: IngestRunResult | None = None
+                for start in range(0, len(tickers), CHECKPOINT_BATCH):
+                    if start:
+                        rest = tickers[start:]
+                        progress.check_park(
+                            lambda rest=rest, done=done: done.left(rest).model_dump()
+                        )
+                    result = self._dispatch(
+                        pipeline, request, tickers[start : start + CHECKPOINT_BATCH]
+                    )
+                    done = done.add(result)
+                if result is None:
+                    result = self._dispatch(pipeline, request, [])
+                    done = done.add(result)
+                view = _view(result, done)
+        if request.kind == "prices" and view.tickers_ok and self._after_prices is not None:
             self._after_prices()
-        return IngestResultView(
-            run_id=result.run_id,
-            kind=result.kind,
-            status=result.status,
-            tickers_ok=result.tickers_ok,
-            tickers_failed=result.tickers_failed,
-        )
+        return view
 
     def _run_borrow(self, request: IngestRequest) -> IngestResultView:
         from stonks.ingest.sources.ibkr_borrow import IbkrBorrowDataSource, resolve_markets
@@ -199,6 +221,42 @@ class IngestService:
             status=result.status,
             tickers_ok=result.tickers_ok,
             tickers_failed=result.tickers_failed,
+        )
+
+    def _run_options(self, request: IngestRequest) -> IngestResultView:
+        """End-of-day option chains (forward only, ADV2) of the named
+        underlyings, or of every held and watched one (ADV3). One
+        ``ingest_runs`` row with the underlyings that loaded and failed."""
+        from stonks.options.ingest import ingest_option_quotes
+        from stonks.options.snapshot import snapshot_underlyings
+
+        tickers = list(request.tickers)
+        if not tickers:
+            with self._ctx.state() as state:
+                tickers = snapshot_underlyings(state)
+        source = self._ctx.build_source(request.source)
+        with self._ctx.lake() as lake:
+            if not tickers:
+                run_id = lake.open_ingest_run(source.source_id, "options")
+                lake.close_ingest_run(run_id, 0, 0, "ok")
+                return IngestResultView(
+                    run_id=run_id, kind="options", status="ok", tickers_ok=0, tickers_failed=0
+                )
+            result = ingest_option_quotes(
+                source,
+                lake,
+                tickers,
+                since=request.since,
+                until=request.until,
+                max_expiry_days=365,
+                strike_band=0.3,
+            )
+        return IngestResultView(
+            run_id=result.run_id,
+            kind="options",
+            status=result.status,
+            tickers_ok=len(result.ok),
+            tickers_failed=len(result.failed),
         )
 
     def sources(self) -> list[DataSourceInfo]:
@@ -247,6 +305,56 @@ class IngestService:
 
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> IngestResultView:
         return self.run(IngestRequest.model_validate(params), progress=ctx)
+
+
+#: Tickers per pipeline run when an ingest runs as a job: between two
+#: batches the job can park for a restart and resume with the rest.
+CHECKPOINT_BATCH = 200
+
+
+class _IngestCursor(BaseModel):
+    """Where a parked ingest stopped: the tickers still to fetch and the
+    counts of the batches already stored."""
+
+    tickers_left: list[str]
+    tickers_ok: int = 0
+    tickers_failed: int = 0
+    run_ids: list[int] = []
+
+    @classmethod
+    def of(cls, data: Any) -> _IngestCursor | None:
+        if not isinstance(data, dict):
+            return None
+        try:
+            return cls.model_validate(data)
+        except Exception:
+            return None
+
+    def left(self, tickers: list[str]) -> _IngestCursor:
+        return self.model_copy(update={"tickers_left": list(tickers)})
+
+    def add(self, result: IngestRunResult) -> _IngestCursor:
+        return self.model_copy(
+            update={
+                "tickers_ok": self.tickers_ok + result.tickers_ok,
+                "tickers_failed": self.tickers_failed + result.tickers_failed,
+                "run_ids": [*self.run_ids, result.run_id],
+            }
+        )
+
+
+def _view(result: IngestRunResult, done: _IngestCursor) -> IngestResultView:
+    """One answer for the whole job: the last run's id and status, the
+    counts of every batch (a resumed job includes the batches before)."""
+    ok = done.tickers_ok if done.run_ids else result.tickers_ok
+    failed = done.tickers_failed if done.run_ids else result.tickers_failed
+    return IngestResultView(
+        run_id=result.run_id,
+        kind=result.kind,
+        status=result.status,
+        tickers_ok=ok,
+        tickers_failed=failed,
+    )
 
 
 def _clean(record: dict[str, Any]) -> dict[str, Any]:

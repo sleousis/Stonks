@@ -1,5 +1,6 @@
 import type { ParameterInfo } from '../../api/models';
 import { MISSING, activeFormat, formatNumber } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 
 /**
  * Pure helpers for the lab's trials view (docs/design/live-progress.md,
@@ -53,24 +54,45 @@ export interface TrialWords {
   outcome: string;
 }
 
+/** In the console language: each word is read through t() when it is used. */
 export const TRIAL_WORDS: TrialWords = {
-  head: 'Trial',
-  name: (n) => `Trial ${n}`,
-  ref: (n) => `trial ${n}`,
-  self: 'this trial',
-  every: 'every trial',
-  many: 'trials',
-  outcome: 'Outcome',
+  get head() {
+    return t('Trial');
+  },
+  name: (n) => t('Trial {n}', { n }),
+  ref: (n) => t('trial {n}', { n }),
+  get self() {
+    return t('this trial');
+  },
+  get every() {
+    return t('every trial');
+  },
+  get many() {
+    return t('trials');
+  },
+  get outcome() {
+    return t('Outcome');
+  },
 };
 
 export const TRIED_WORDS: TrialWords = {
-  head: 'No.',
-  name: (n) => `No. ${n}`,
-  ref: (n) => `No. ${n}`,
-  self: 'this setting',
-  every: 'every setting tried',
-  many: 'settings tried',
-  outcome: 'Ran',
+  get head() {
+    return t('No.');
+  },
+  name: (n) => t('No. {n}', { n }),
+  ref: (n) => t('No. {n}', { n }),
+  get self() {
+    return t('this setting');
+  },
+  get every() {
+    return t('every setting tried');
+  },
+  get many() {
+    return t('settings tried');
+  },
+  get outcome() {
+    return t('Ran');
+  },
 };
 
 function capital(text: string): string {
@@ -142,7 +164,7 @@ export function formatSetting(
   digits = BASE_DIGITS,
 ): SettingText {
   if (value === null || value === undefined || value === '') return { text: MISSING, empty: true };
-  if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' };
+  if (typeof value === 'boolean') return { text: value ? t('On') : t('Off') };
   if (typeof value === 'number') return { text: numberText(value, param, digits) };
   if (typeof value === 'string') {
     const parts = value
@@ -247,9 +269,9 @@ export function rangePosition(
 /** The position in words, by thirds, for screen readers. */
 export function rangeWords(position: number | null): string {
   if (position === null) return '';
-  if (position < 1 / 3) return 'near the low end';
-  if (position > 2 / 3) return 'near the high end';
-  return 'mid range';
+  if (position < 1 / 3) return t('near the low end');
+  if (position > 2 / 3) return t('near the high end');
+  return t('mid range');
 }
 
 /** "Searched 15 to 65 sessions", or '' when the setting has no numeric range. */
@@ -257,8 +279,10 @@ export function searchedText(param?: ParameterInfo | null): string {
   const bounds = numericBounds(param);
   if (!param || !bounds) return '';
   const [lo, hi] = bounds.map((b) => settingText(b, param));
-  const unit = param.unit === 'sessions' || param.unit === 'days' ? ` ${param.unit}` : '';
-  return `Searched ${lo} to ${hi}${unit}.`;
+  if (param.unit === 'sessions')
+    return t('Searched {low} to {high} sessions.', { low: lo, high: hi });
+  if (param.unit === 'days') return t('Searched {low} to {high} days.', { low: lo, high: hi });
+  return t('Searched {low} to {high}.', { low: lo, high: hi });
 }
 
 // ---- groups -------------------------------------------------------------------------
@@ -268,7 +292,7 @@ export interface SettingGroup {
   names: string[];
 }
 
-const NO_GROUP = 'Settings';
+const NO_GROUP = msg('Settings');
 
 /**
  * `names` by area, in the order the strategy declares its settings; names
@@ -359,27 +383,36 @@ export function scoreNoteText(
     case 'no_trades':
       return {
         tone: 'warn',
-        text:
-          `No trades in the train window, so ${words.every} scored 0. The entry rules never ` +
-          'fired on these tickers and dates. Try more tickers, a longer window, or looser ' +
-          'entry settings.',
+        text: t(
+          'No trades in the train window, so {every} scored 0. The entry rules never fired on these tickers and dates. Try more tickers, a longer window, or looser entry settings.',
+          { every: words.every },
+        ),
       };
     case 'some_no_trades': {
       const none = ran.filter((t) => t.n_trades === 0).length;
       return {
         tone: 'neutral',
-        text: `${none} of ${ran.length} ${words.many} made no trades and scored 0.`,
+        text: t('{none} of {n} {many} made no trades and scored 0.', {
+          none,
+          n: ran.length,
+          many: words.many,
+        }),
       };
     }
     case 'all_zero':
       return {
         tone: 'neutral',
-        text: `${capital(words.every)} scored 0. That usually means no trades in the train window.`,
+        text: t('{every} scored 0. That usually means no trades in the train window.', {
+          every: capital(words.every),
+        }),
       };
     case 'all_equal':
       return {
         tone: 'neutral',
-        text: `${capital(words.every)} scored ${scoreText(ran[0]?.score)}. The settings tried did not change the result.`,
+        text: t('{every} scored {score}. The settings tried did not change the result.', {
+          every: capital(words.every),
+          score: scoreText(ran[0]?.score),
+        }),
       };
     default:
       return null;

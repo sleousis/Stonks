@@ -1,16 +1,16 @@
 @if (!ready()) {
-  <p class="muted" role="status">Loading the definition…</p>
+  <p class="muted" role="status">{{ 'Loading the definition…' | t }}</p>
 } @else {
   <form novalidate (submit)="$event.preventDefault(); save()">
     @let f = form();
     <div class="form-grid form-grid-2">
       <div class="field">
-        <label for="u-name">Name</label>
+        <label for="u-name">{{ 'Name' | t }}</label>
         <input
           id="u-name"
           class="input"
           maxlength="120"
-          placeholder="e.g. US large caps"
+          [placeholder]="'e.g. US large caps' | t"
           [attr.aria-invalid]="submitted() && !!errors().name"
           [value]="f.name"
           (input)="setName($any($event.target).value)"
@@ -20,7 +20,7 @@
         }
       </div>
       <div class="field">
-        <label for="u-kind">Kind</label>
+        <label for="u-kind">{{ 'Kind' | t }}</label>
         <select
           id="u-kind"
           class="input"
@@ -29,13 +29,13 @@
           (change)="setKind($any($event.target).value)"
         >
           @for (k of kinds; track k) {
-            <option [value]="k" [selected]="k === f.kind">{{ kindLabel[k] }}</option>
+            <option [value]="k" [selected]="k === f.kind">{{ kindLabel[k] | t }}</option>
           }
         </select>
-        <p id="u-kind-hint" class="hint">{{ kindHint[f.kind] }}</p>
+        <p id="u-kind-hint" class="hint">{{ kindHint[f.kind] | t }}</p>
       </div>
       <div class="field">
-        <label for="u-description">Description (optional)</label>
+        <label for="u-description">{{ 'Description (optional)' | t }}</label>
         <input
           id="u-description"
           class="input"
@@ -46,7 +46,7 @@
 
       @if (f.kind === 'list' && f.source !== 'json') {
         <fieldset class="span-all source">
-          <legend>Members from</legend>
+          <legend>{{ 'Members from' | t }}</legend>
           <label class="check">
             <input
               type="radio"
@@ -54,7 +54,7 @@
               [checked]="f.source !== 'csv'"
               (change)="setSource('fields')"
             />
-            Tickers
+            {{ 'Tickers' | t }}
           </label>
           <label class="check">
             <input
@@ -63,14 +63,14 @@
               [checked]="f.source === 'csv'"
               (change)="setSource('csv')"
             />
-            A CSV file
+            {{ 'A CSV file' | t }}
           </label>
         </fieldset>
       }
 
       @if (f.source === 'csv') {
         <div class="field span-all">
-          <label for="u-csv">CSV file</label>
+          <label for="u-csv">{{ 'CSV file' | t }}</label>
           <input
             #csvInput
             id="u-csv"
@@ -82,9 +82,11 @@
             (change)="pickCsv(csvInput)"
           />
           <p id="u-csv-hint" class="hint">
-            A ticker column, and optional start_date and end_date columns for dated spans.
+            {{
+              'A ticker column, and optional start_date and end_date columns for dated spans.' | t
+            }}
             @if (csvName(); as n) {
-              Chosen: {{ n }}.
+              {{ 'Chosen: {name}.' | t: { name: n } }}
             }
           </p>
           @if (submitted() && errors().csv; as e) {
@@ -93,7 +95,7 @@
         </div>
       } @else if (f.source === 'json') {
         <div class="field span-all">
-          <label for="u-spec">Definition (JSON)</label>
+          <label for="u-spec">{{ 'Definition (JSON)' | t }}</label>
           <textarea
             id="u-spec"
             class="input code"
@@ -105,13 +107,13 @@
             (input)="patch({ specText: $any($event.target).value })"
           ></textarea>
           <p id="u-spec-hint" class="hint">
-            For settings the form does not show. See the universes guide for every key.
+            {{ 'For settings the form does not show. See the universes guide for every key.' | t }}
           </p>
           @if (submitted() && errors().spec; as e) {
             <p class="error">{{ e }}</p>
           }
           <button type="button" class="btn btn-tertiary json-toggle" (click)="setSource('fields')">
-            Back to the form
+            {{ 'Back to the form' | t }}
           </button>
         </div>
       } @else {
@@ -121,15 +123,15 @@
             <app-ticker-input
               class="span-all"
               idPrefix="u-tickers"
-              label="Tickers"
-              placeholder="Ticker or name, e.g. AAPL, or paste a list"
+              [label]="'Tickers' | t"
+              [placeholder]="'Ticker or name, e.g. AAPL, or paste a list' | t"
               [tickers]="listTickers()"
               [error]="submitted() ? (errors().tickers ?? null) : null"
               (tickersChange)="patchFields({ tickers: $event.join(', ') })"
               (unresolvedChange)="unresolved.set($event)"
             />
             <div class="field">
-              <label for="u-start-date">Members since</label>
+              <label for="u-start-date">{{ 'Members since' | t }}</label>
               <input
                 id="u-start-date"
                 class="input"
@@ -141,11 +143,11 @@
           }
           @case ('exchange') {
             <div class="field">
-              <label for="u-exchange">Exchange</label>
+              <label for="u-exchange">{{ 'Exchange' | t }}</label>
               <input
                 id="u-exchange"
                 class="input"
-                placeholder="e.g. US"
+                [placeholder]="'e.g. US' | t"
                 autocapitalize="characters"
                 spellcheck="false"
                 list="u-exchange-options"
@@ -163,10 +165,12 @@
               </datalist>
               <p id="u-exchange-hint" class="hint">
                 @if (exchanges.hasValue() && exchanges.value().length) {
-                  In our data: {{ exchanges.value().length }} exchanges. Type another code the
-                  source lists if yours is missing.
+                  {{
+                    'In our data: {n} exchanges. Type another code the source lists if yours is missing.'
+                      | t: { n: exchanges.value().length }
+                  }}
                 } @else {
-                  The source's exchange code, like US or LSE.
+                  {{ exchangeCodeHint | t }}
                 }
               </p>
               @if (submitted() && errors().exchange; as e) {
@@ -175,7 +179,7 @@
             </div>
             @if (advanced()) {
               <div class="field">
-                <label for="u-data-source">Source</label>
+                <label for="u-data-source">{{ 'Source' | t }}</label>
                 <select
                   id="u-data-source"
                   class="input"
@@ -183,13 +187,15 @@
                   (change)="patchFields({ dataSource: $any($event.target).value })"
                 >
                   @for (s of dataSources; track s[0]) {
-                    <option [value]="s[0]" [selected]="s[0] === k.dataSource">{{ s[1] }}</option>
+                    <option [value]="s[0]" [selected]="s[0] === k.dataSource">
+                      {{ s[1] | t }}
+                    </option>
                   }
                 </select>
               </div>
             }
             <div class="field">
-              <label for="u-start-date">Members since</label>
+              <label for="u-start-date">{{ 'Members since' | t }}</label>
               <input
                 id="u-start-date"
                 class="input"
@@ -205,13 +211,13 @@
                 [checked]="k.includeDelisted"
                 (change)="patchFields({ includeDelisted: $any($event.target).checked })"
               />
-              Include delisted names, so tests count the companies that failed
+              {{ 'Include delisted names, so tests count the companies that failed' | t }}
             </label>
           }
           @case ('rule') {
             @let s = k.screen;
             <div class="field">
-              <label for="u-rule-start">From</label>
+              <label for="u-rule-start">{{ 'From' | t }}</label>
               <input
                 id="u-rule-start"
                 class="input"
@@ -222,7 +228,7 @@
               />
             </div>
             <div class="field">
-              <label for="u-rule-end">To (optional)</label>
+              <label for="u-rule-end">{{ 'To (optional)' | t }}</label>
               <input
                 id="u-rule-end"
                 class="input"
@@ -236,7 +242,7 @@
               }
             </div>
             <div class="field">
-              <label for="u-rebalance">Run the screen</label>
+              <label for="u-rebalance">{{ 'Run the screen' | t }}</label>
               <select
                 id="u-rebalance"
                 class="input"
@@ -244,18 +250,20 @@
                 (change)="patchFields({ rebalance: $any($event.target).value })"
               >
                 @for (r of rebalances; track r[0]) {
-                  <option [value]="r[0]" [selected]="r[0] === k.rebalance">{{ r[1] }}</option>
+                  <option [value]="r[0]" [selected]="r[0] === k.rebalance">{{ r[1] | t }}</option>
                 }
               </select>
             </div>
             <div class="field">
-              <label for="u-rule-universe">Start from</label>
+              <label for="u-rule-universe">{{ 'Start from' | t }}</label>
               <select
                 id="u-rule-universe"
                 class="input"
                 (change)="patchScreen({ universeId: $any($event.target).value })"
               >
-                <option value="" [selected]="!s.universeId">Every listed instrument</option>
+                <option value="" [selected]="!s.universeId">
+                  {{ 'Every listed instrument' | t }}
+                </option>
                 @for (u of startFrom(); track u.id) {
                   <option [value]="u.id" [selected]="s.universeId === u.id">
                     {{ u.name || u.id }}
@@ -265,8 +273,8 @@
             </div>
 
             <fieldset class="span-all group">
-              <legend>Where to look</legend>
-              <div class="checks" role="group" aria-label="Asset classes">
+              <legend>{{ 'Where to look' | t }}</legend>
+              <div class="checks" role="group" [attr.aria-label]="'Asset classes' | t">
                 @for (c of assetClasses; track c.value) {
                   <label class="check">
                     <input
@@ -274,33 +282,33 @@
                       [checked]="s.assetClasses.includes(c.value)"
                       (change)="toggleAssetClass(c.value, $any($event.target).checked)"
                     />
-                    {{ c.label }}
+                    {{ c.label | t }}
                   </label>
                 }
               </div>
               <div class="form-grid form-grid-2">
                 <div class="field">
-                  <label for="u-sectors">Sectors</label>
+                  <label for="u-sectors">{{ 'Sectors' | t }}</label>
                   <input
                     id="u-sectors"
                     class="input"
-                    placeholder="Technology, Health Care"
+                    [placeholder]="'Technology, Health Care' | t"
                     [value]="s.sectors"
                     (input)="patchScreen({ sectors: $any($event.target).value })"
                   />
                 </div>
                 <div class="field">
-                  <label for="u-exclude">Leave out sectors</label>
+                  <label for="u-exclude">{{ 'Leave out sectors' | t }}</label>
                   <input
                     id="u-exclude"
                     class="input"
-                    placeholder="Utilities"
+                    [placeholder]="'Utilities' | t"
                     [value]="s.excludeSectors"
                     (input)="patchScreen({ excludeSectors: $any($event.target).value })"
                   />
                 </div>
                 <div class="field">
-                  <label for="u-exchanges">Exchanges</label>
+                  <label for="u-exchanges">{{ 'Exchanges' | t }}</label>
                   <input
                     id="u-exchanges"
                     class="input"
@@ -311,7 +319,7 @@
                   />
                 </div>
                 <div class="field">
-                  <label for="u-min-price">Lowest price</label>
+                  <label for="u-min-price">{{ 'Lowest price' | t }}</label>
                   <input
                     id="u-min-price"
                     class="input num"
@@ -321,7 +329,7 @@
                   />
                 </div>
                 <div class="field">
-                  <label for="u-min-adv">Lowest daily dollar volume</label>
+                  <label for="u-min-adv">{{ 'Lowest daily dollar volume' | t }}</label>
                   <input
                     id="u-min-adv"
                     class="input num"
@@ -334,9 +342,11 @@
             </fieldset>
 
             <fieldset class="span-all group">
-              <legend>Filters</legend>
+              <legend>{{ 'Filters' | t }}</legend>
               @if (metrics.error()) {
-                <p class="error">Could not load the metrics. Filters wait until they load.</p>
+                <p class="error">
+                  {{ 'Could not load the metrics. Filters wait until they load.' | t }}
+                </p>
               }
               <app-screen-filters
                 idPrefix="u"
@@ -348,16 +358,16 @@
             </fieldset>
 
             <fieldset class="span-all group">
-              <legend>Top names only (optional)</legend>
+              <legend>{{ 'Top names only (optional)' | t }}</legend>
               <div class="form-grid form-grid-2">
                 <div class="field">
-                  <label for="u-sort">Sort by</label>
+                  <label for="u-sort">{{ 'Sort by' | t }}</label>
                   <select
                     id="u-sort"
                     class="input"
                     (change)="patchScreen({ sortBy: $any($event.target).value })"
                   >
-                    <option value="" [selected]="!s.sortBy">No order</option>
+                    <option value="" [selected]="!s.sortBy">{{ 'No order' | t }}</option>
                     @for (m of sortMetrics(); track m.id) {
                       <option [value]="m.id" [selected]="s.sortBy === m.id">{{ m.label }}</option>
                     }
@@ -365,19 +375,23 @@
                 </div>
                 @if (s.sortBy) {
                   <div class="field">
-                    <label for="u-order">Order</label>
+                    <label for="u-order">{{ 'Sort order' | t }}</label>
                     <select
                       id="u-order"
                       class="input"
                       (change)="patchScreen({ descending: $any($event.target).value === 'desc' })"
                     >
-                      <option value="desc" [selected]="s.descending">Highest first</option>
-                      <option value="asc" [selected]="!s.descending">Lowest first</option>
+                      <option value="desc" [selected]="s.descending">
+                        {{ 'Highest first' | t }}
+                      </option>
+                      <option value="asc" [selected]="!s.descending">
+                        {{ 'Lowest first' | t }}
+                      </option>
                     </select>
                   </div>
                 }
                 <div class="field">
-                  <label for="u-limit">Keep the top</label>
+                  <label for="u-limit">{{ 'Keep the top' | t }}</label>
                   <input
                     id="u-limit"
                     class="input num"
@@ -386,7 +400,9 @@
                     [value]="s.limit"
                     (input)="patchScreen({ limit: $any($event.target).value })"
                   />
-                  <p id="u-limit-hint" class="hint">Empty keeps every name that passes.</p>
+                  <p id="u-limit-hint" class="hint">
+                    {{ 'Empty keeps every name that passes.' | t }}
+                  </p>
                 </div>
               </div>
             </fieldset>
@@ -396,11 +412,11 @@
           }
           @case ('index') {
             <div class="field">
-              <label for="u-index-id">Index</label>
+              <label for="u-index-id">{{ 'Index' | t }}</label>
               <input
                 id="u-index-id"
                 class="input"
-                placeholder="e.g. sp500"
+                [placeholder]="'e.g. sp500' | t"
                 spellcheck="false"
                 autocapitalize="off"
                 [attr.aria-invalid]="submitted() && !!errors().indexId"
@@ -412,7 +428,7 @@
               }
             </div>
             <div class="field">
-              <label for="u-index-source">History from</label>
+              <label for="u-index-source">{{ 'History from' | t }}</label>
               <input
                 id="u-index-source"
                 class="input"
@@ -423,11 +439,13 @@
                 (input)="patchFields({ indexSource: $any($event.target).value })"
               />
               <p id="u-index-source-hint" class="hint">
-                Where the member changes come from: eodhd, or stored for imported history.
+                {{
+                  'Where the member changes come from: eodhd, or stored for imported history.' | t
+                }}
               </p>
             </div>
             <div class="field">
-              <label for="u-start-date">Members since</label>
+              <label for="u-start-date">{{ 'Members since' | t }}</label>
               <input
                 id="u-start-date"
                 class="input"
@@ -440,10 +458,12 @@
         }
         @if (advanced()) {
           <details class="span-all advanced">
-            <summary><span class="disclosure-chev" aria-hidden="true"></span>Advanced</summary>
+            <summary>
+              <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Advanced' | t }}
+            </summary>
             @if (f.kind === 'index') {
               <div class="field">
-                <label for="u-index-file">History file (optional)</label>
+                <label for="u-index-file">{{ 'History file (optional)' | t }}</label>
                 <input
                   #indexInput
                   id="u-index-file"
@@ -454,19 +474,21 @@
                   (change)="pickIndexFile(indexInput)"
                 />
                 <p id="u-index-file-hint" class="hint">
-                  CSV columns date, ticker, action (member, add or remove), or JSON. Imported for
-                  this index before the save.
+                  {{
+                    'CSV columns date, ticker, action (member, add or remove), or JSON. Imported for this index before the save.'
+                      | t
+                  }}
                   @if (indexFile(); as n) {
-                    Chosen: {{ n }}.
+                    {{ 'Chosen: {name}.' | t: { name: n } }}
                   }
                 </p>
               </div>
             }
             <div>
               <button type="button" class="btn btn-tertiary json-toggle" (click)="editAsJson()">
-                Edit as JSON
+                {{ 'Edit as JSON' | t }}
               </button>
-              <span class="hint">Every setting the definition takes.</span>
+              <span class="hint">{{ 'Every setting the definition takes.' | t }}</span>
             </div>
           </details>
         }
@@ -480,12 +502,14 @@
         [attr.aria-busy]="saving()"
       >
         @if (mode() === 'edit') {
-          {{ saving() ? 'Saving…' : 'Save changes' }}
+          {{ saving() ? ('Saving…' | t) : ('Save changes' | t) }}
         } @else {
-          {{ saving() ? 'Creating…' : 'Create universe' }}
+          {{ saving() ? ('Creating…' | t) : ('Create universe' | t) }}
         }
       </button>
-      <button type="button" class="btn btn-tertiary" (click)="cancelled.emit()">Cancel</button>
+      <button type="button" class="btn btn-tertiary" (click)="cancelled.emit()">
+        {{ 'Cancel' | t }}
+      </button>
     </div>
   </form>
 }

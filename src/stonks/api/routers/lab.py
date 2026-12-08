@@ -25,6 +25,7 @@ from stonks.app.lab import (
     survival_test_catalog,
     tuner_catalog,
 )
+from stonks.app.lab_lockbox import LockboxView
 from stonks.app.lab_trials import LabRunTrials, lab_run_trials
 from stonks.app.sweep import SweepRequest, SweepResultView
 from stonks.auth import Permission, require
@@ -166,3 +167,21 @@ def get_lab_ensure_result(
 def list_cost_models(services: ServicesDep) -> list[CostModelPreset]:
     """Transaction-cost presets a backtest request can name in ``cost_model``."""
     return services.lab.cost_models()
+
+
+@router.get(
+    "/lockbox",
+    response_model=LockboxView,
+    operation_id="getLabLockbox",
+    dependencies=needs(Permission.READ),
+)
+def get_lockbox(services: ServicesDep) -> LockboxView:
+    """The lockbox (REQ-LAB-DATA-12): the last ``[lab.lockbox] months``
+    before today, which lab runs and sweeps never read, and every time an
+    admin opened it, newest first. ``start`` is null when it is off."""
+    lockbox = services.lab.lockbox
+    return LockboxView(
+        months=services.context.settings.lab.lockbox.months,
+        start=lockbox.start(),
+        openings=lockbox.openings(),
+    )

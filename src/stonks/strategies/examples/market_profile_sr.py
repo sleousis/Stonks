@@ -25,11 +25,15 @@ Deliberate deviations from the original:
   are a pure function of a fixed window. That makes them safe to cache and
   identical however the history was fetched.
 - The state machine is replayed over the trailing ``lookback`` bars on every
-  call (state starts flat at the replay start). Levels are cached per
-  ``(lake, ticker, interval, bar timestamp)`` on the instance, so a backtest
-  computes one KDE per new bar instead of ``lookback`` of them. The cache
-  only ever holds values derived from bars at or before their own
-  timestamp, so it cannot leak future data.
+  call (state starts flat at the replay start). Levels are cached on the
+  instance per run (the unclamped :class:`BarCache` every point-in-time
+  view of a backtest shares) and per ``(ticker, interval, bar timestamp,
+  price factor)``, so a backtest computes one KDE per new bar instead of
+  ``lookback`` of them. The cache only ever holds values derived from bars
+  at or before their own timestamp, so it cannot leak future data. The
+  price factor is the read's back-adjustment basis: a decision after a
+  split sees the window on a new basis and computes its levels afresh, so
+  a cached level is bit for bit what the decision would compute.
 - ``estimate_return`` while long is ``close / level_crossed - 1`` (floored at
   a tiny positive value): the distance above the level that triggered.
 """
@@ -115,11 +119,14 @@ class MarketProfileSRStrategy(SingleTickerLongFlat):
     # ---- levels -------------------------------------------------------------
 
     def _level_cache(self, cache: BarCache) -> dict[tuple, list[float]]:
+        # the unclamped cache outlives one decision's view, so levels hold
+        # across the decisions of a run (each new view is a new clamped cache)
+        root = cache.unclamped
         try:
-            store = self._levels.get(cache)
+            store = self._levels.get(root)
             if store is None:
                 store = {}
-                self._levels[cache] = store
+                self._levels[root] = store
         except TypeError:
             return {}
         return store
@@ -144,10 +151,17 @@ class MarketProfileSRStrategy(SingleTickerLongFlat):
         )
 
     def _levels_at(
-        self, store: dict[tuple, list[float]], df: pd.DataFrame, j: int, ticker: str
+        self,
+        store: dict[tuple, list[float]],
+        df: pd.DataFrame,
+        j: int,
+        ticker: str,
+        factor: float,
     ) -> list[float]:
+        """Levels at row ``j`` of ``df``, a read whose adjustment basis is
+        ``factor`` (:meth:`BarCache.price_factor`)."""
         span = 2 * int(self.params["lookback"])
-        key = (ticker, self.params["interval"], pd.Timestamp(df["timestamp"].iloc[j]))
+        key = (ticker, self.params["interval"], pd.Timestamp(df["timestamp"].iloc[j]), factor)
         levels = store.get(key)
         if levels is None:
             levels = self._levels_for(df.iloc[j - span + 1 : j + 1])
@@ -161,7 +175,8 @@ class MarketProfileSRStrategy(SingleTickerLongFlat):
         df = cache.last_n_bars(ticker, self.interval, as_of, span)
         if len(df) < span:
             return []
-        return self._levels_at(self._level_cache(cache), df, len(df) - 1, ticker)
+        factor = cache.price_factor(ticker, self.interval, as_of)
+        return self._levels_at(self._level_cache(cache), df, len(df) - 1, ticker, factor)
 
     # ---- signal -------------------------------------------------------------
 
@@ -172,13 +187,14 @@ class MarketProfileSRStrategy(SingleTickerLongFlat):
         if len(df) < span:
             return None
         store = self._level_cache(cache)
+        factor = cache.price_factor(ticker, self.interval, as_of)
         closes = df["close"].to_numpy(dtype=float)
         start = max(span - 1, len(df) - 1 - lookback)
 
         state, entry_level = 0, float("nan")
         levels: list[float] = []
         for j in range(start, len(df)):
-            levels = self._levels_at(store, df, j, ticker)
+            levels = self._levels_at(store, df, j, ticker, factor)
             prev_c, cur_c = closes[j - 1], closes[j]
             for level in levels:
                 if prev_c <= level < cur_c:

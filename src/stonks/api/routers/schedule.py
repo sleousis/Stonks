@@ -13,6 +13,7 @@ from stonks.api.deps import ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, problem
 from stonks.app.schedule import (
     RECENT_RUNS_MAX,
+    MarketSessionsView,
     ProbeView,
     RunNowRequest,
     RunNowView,
@@ -24,6 +25,8 @@ from stonks.scheduling.metrics import CONTENT_TYPE
 router = APIRouter(prefix="/api/schedule", tags=["schedule"], responses=PROBLEM_RESPONSES)
 #: Public probes for orchestrators: status and check names, no details.
 probes_router = APIRouter(prefix="/api/health", tags=["health"])
+#: Public market hours for the signed-out landing page: calendar data, no user data.
+public_router = APIRouter(prefix="/api/schedule", tags=["schedule"], responses=PROBLEM_RESPONSES)
 #: ``GET /metrics``, mounted behind :func:`~stonks.api.deps.authorize_metrics`.
 metrics_router = APIRouter()
 
@@ -37,6 +40,30 @@ def get_schedule(
 ) -> ScheduleView:
     """Scheduled jobs with their next fire, and the most recent runs."""
     return services.schedule.overview(limit=limit)
+
+
+#: How long a browser or proxy may reuse the public market hours.
+MARKET_HOURS_MAX_AGE = 300
+
+
+@public_router.get(
+    "/market",
+    response_model=MarketSessionsView,
+    responses={503: PROBLEM_RESPONSES[503]},
+    operation_id="getMarketHours",
+)
+def market_hours(
+    request: Request, response: Response, services: ServicesDep
+) -> MarketSessionsView | JSONResponse:
+    """Today's and the next US market session (pre-open, open, close, from
+    the exchange calendar with its holidays and early closes). Public: the
+    signed-out landing page shows the real session from it. Calendar data
+    only, cacheable for five minutes."""
+    view = services.schedule.market_sessions()
+    if view is None:
+        return problem(request, 503, detail="market calendar unavailable")
+    response.headers["Cache-Control"] = f"public, max-age={MARKET_HOURS_MAX_AGE}"
+    return view
 
 
 @router.post(

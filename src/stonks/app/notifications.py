@@ -183,6 +183,10 @@ class PreferencesView(BaseModel):
     event_alerts: list[EventAlertSwitchView] = Field(default_factory=list)
     #: Countries and importance threshold of economic release alerts.
     economic_alerts: EconomicAlertsView | None = None
+    #: Each webhook request carries an HMAC signature (REQ-NOTIF-MAIL-5).
+    webhook_signed: bool = False
+    #: The signing secret, only in the answer that set the webhook. Shown once.
+    webhook_signing_secret: str | None = None
 
 
 class FeedItemView(BaseModel):
@@ -199,6 +203,12 @@ class FeedItemView(BaseModel):
 class FeedView(BaseModel):
     items: list[FeedItemView]
     unread_count: int
+
+
+class WebhookSecretView(BaseModel):
+    """A new webhook signing secret, shown this once."""
+
+    secret: str
 
 
 class MarkReadView(BaseModel):
@@ -262,6 +272,8 @@ def _prefs(p: notify.NotificationPreferences) -> PreferencesView:
             for e in p.event_alerts
         ],
         economic_alerts=_economic(p.economic_alerts),
+        webhook_signed=p.webhook_signed,
+        webhook_signing_secret=p.new_webhook_secret,
     )
 
 
@@ -377,6 +389,10 @@ class NotificationsAppService:
         with self._state() as state:
             return _prefs(notify.set_webhook(state, scope, url))
 
+    def rotate_webhook_secret(self, scope: Scope) -> WebhookSecretView:
+        with self._state() as state:
+            return WebhookSecretView(secret=notify.rotate_webhook_secret(state, scope))
+
     # ---- feed ----------------------------------------------------------------------
 
     def feed(
@@ -441,6 +457,13 @@ class NotificationsAppService:
             deliveries=result.deliveries,
             channels=sorted(channels),
         )
+
+    def clear(self, scope: Scope) -> MarkReadView:
+        """Clear the caller's feed (hidden for them, kept for the audit trail)."""
+        with self._state() as state:
+            cleared = notify.clear_feed(state, scope)
+            unread = notify.unread_count(state, scope)
+        return MarkReadView(updated=cleared, unread_count=unread)
 
     def mark_read(self, scope: Scope, request: MarkReadRequest) -> MarkReadView:
         with self._state() as state:

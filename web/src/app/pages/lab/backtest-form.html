@@ -10,7 +10,7 @@
   @if (selected(); as cls) {
     <fieldset class="group">
       <legend>
-        Parameters
+        {{ 'Parameters' | t }}
         <span class="legend-note">{{ cls.name }}</span>
       </legend>
       <app-param-form
@@ -22,14 +22,14 @@
       />
       @if (cls.parameters.length) {
         <button type="button" class="btn btn-tertiary reset" (click)="resetParams()">
-          Reset to defaults
+          {{ 'Reset to defaults' | t }}
         </button>
       }
     </fieldset>
   }
 
   <fieldset class="group">
-    <legend>Data</legend>
+    <legend>{{ 'Data' | t }}</legend>
     <app-window-fields
       idPrefix="bt"
       [value]="form()"
@@ -49,10 +49,10 @@
   </fieldset>
 
   <fieldset class="group">
-    <legend>Capital and costs</legend>
+    <legend>{{ 'Capital and costs' | t }}</legend>
     <div class="grid-2">
       <div class="field">
-        <label for="bt-cash">Initial cash</label>
+        <label for="bt-cash">{{ 'Initial cash' | t }}</label>
         <input
           id="bt-cash"
           class="input num"
@@ -69,7 +69,7 @@
         }
       </div>
       <div class="field">
-        <label for="bt-rebalance">Rebalance every</label>
+        <label for="bt-rebalance">{{ 'Rebalance every' | t }}</label>
         <input
           id="bt-rebalance"
           class="input num"
@@ -85,7 +85,7 @@
         @if (errors()['rebalanceEveryBars']; as e) {
           <span class="error" id="bt-rebalance-hint">{{ e }}</span>
         } @else {
-          <span class="hint" id="bt-rebalance-hint">Bars between rebalances.</span>
+          <span class="hint" id="bt-rebalance-hint">{{ 'Bars between rebalances.' | t }}</span>
         }
       </div>
       <app-cost-field
@@ -101,7 +101,11 @@
   <div class="form-actions">
     @if (errorCount(); as n) {
       <p class="error summary" role="alert">
-        Fix {{ n === 1 ? 'the highlighted field' : 'the ' + n + ' highlighted fields' }} to run it.
+        {{
+          n === 1
+            ? ('Fix the highlighted field to run it.' | t)
+            : ('Fix the {n} highlighted fields to run it.' | t: { n })
+        }}
       </p>
     }
     <button
@@ -110,7 +114,7 @@
       [disabled]="busy() || !canRun()"
       [attr.aria-busy]="busy()"
     >
-      {{ busy() ? 'Starting…' : 'Run backtest' }}
+      {{ busy() ? ('Starting…' | t) : ('Run backtest' | t) }}
     </button>
     <app-permission-note permission="lab.run" />
   </div>

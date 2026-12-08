@@ -1,4 +1,4 @@
-<app-page-header title="Universes" [description]="standfirst()">
+<app-page-header [title]="'Universes' | t" [description]="standfirst()">
   @if (canEdit()) {
     <button
       actions
@@ -8,11 +8,11 @@
       aria-controls="create-panel"
       (click)="creating.set(!creating())"
     >
-      {{ creating() ? 'Close form' : 'New universe' }}
+      {{ creating() ? ('Close form' | t) : ('New universe' | t) }}
     </button>
   } @else {
     <ng-container actions>
-      <button type="button" class="btn btn-primary" disabled>New universe</button>
+      <button type="button" class="btn btn-primary" disabled>{{ 'New universe' | t }}</button>
       <app-permission-note permission="lab.run" />
     </ng-container>
   }
@@ -21,7 +21,7 @@
 <div class="section-stack">
   @if (creating() && canEdit()) {
     <section id="create-panel" class="sheet-box create" aria-labelledby="create-title">
-      <h2 id="create-title" class="create-title">New universe</h2>
+      <h2 id="create-title" class="create-title">{{ 'New universe' | t }}</h2>
       <app-universe-editor
         mode="create"
         [universes]="universes.hasValue() ? universes.value() : []"
@@ -35,27 +35,27 @@
   @if (universes.hasValue() && universes.value().length) {
     @let s = summary();
     <div class="summary-strip">
-      <app-stat-tile label="Stored" [value]="'' + s.count" />
-      <app-stat-tile label="Members in all" [value]="s.members | num" />
+      <app-stat-tile [label]="'Stored' | t" [value]="'' + s.count" />
+      <app-stat-tile [label]="'Members in all' | t" [value]="s.members | num" />
       <app-stat-tile
-        label="Need a refresh"
+        [label]="'Need a refresh' | t"
         [value]="'' + s.behind"
-        [detail]="s.behind ? 'changed or never filled' : 'all up to date'"
+        [detail]="s.behind ? ('changed or never filled' | t) : ('all up to date' | t)"
       />
-      <app-stat-tile label="Last refresh" [value]="s.last" />
+      <app-stat-tile [label]="'Last refresh' | t" [value]="s.last" />
     </div>
   }
 
   <section class="page-section section-flush" aria-labelledby="list-title">
     <header class="section-head">
       <h2 id="list-title">
-        Stored universes
+        {{ 'Stored universes' | t }}
         @if (universes.hasValue()) {
           <span class="count num">{{ universes.value().length }}</span>
         }
       </h2>
       @if (universes.hasValue() && universes.value().length) {
-        <div class="filter-pills" role="group" aria-label="Show universes of kind">
+        <div class="filter-pills" role="group" [attr.aria-label]="'Show universes of kind' | t">
           @for (k of kinds(); track k.value) {
             <button
               type="button"
@@ -73,21 +73,23 @@
     <div class="section-body">
       @if (universes.error(); as err) {
         <app-error-state
-          title="Could not load universes"
+          [title]="'Could not load universes' | t"
           [error]="err"
           (retry)="universes.reload()"
         />
       } @else if (!universes.hasValue()) {
-        <app-loading-state label="Loading universes" [rows]="4" />
+        <app-loading-state [label]="'Loading universes' | t" [rows]="4" />
       } @else if (universes.value().length === 0) {
         <app-empty-state
-          title="No universes yet"
-          message="Create one with New universe. Lab runs and the daily trading run can then use it."
+          [title]="'No universes yet' | t"
+          [message]="
+            'Create one with New universe. Lab runs and the daily trading run can then use it.' | t
+          "
         />
       } @else {
         @let rows = shown();
         <app-data-table
-          caption="Stored universes"
+          [caption]="'Stored universes' | t"
           [rows]="rows"
           [columns]="columns"
           [rowKey]="universeKey"
@@ -100,15 +102,15 @@
             <span class="name-meta num">{{ u.id }}</span>
           </ng-template>
           <ng-template appCell="kind" [appCellOf]="rows" let-u>
-            <span class="kind-chip" [attr.data-kind]="u.kind">{{ kindLabel[u.kind] }}</span>
+            <span class="kind-chip" [attr.data-kind]="u.kind">{{ kindLabel[u.kind] | t }}</span>
           </ng-template>
           <ng-template appCell="refreshed_at" [appCellOf]="rows" let-u>
             @if (!u.refreshed_at) {
-              <span class="muted">Never</span>
+              <span class="muted">{{ 'Never' | t }}</span>
             } @else {
               <span class="num">{{ u.refreshed_at | dateTime }}</span>
               @if (stale(u)) {
-                <span class="stale">Changed since</span>
+                <span class="stale">{{ 'Changed since' | t }}</span>
               }
             }
           </ng-template>
@@ -123,17 +125,19 @@
     <details class="page-section advanced" aria-labelledby="index-title">
       <summary class="section-head">
         <span class="disclosure-chev" aria-hidden="true"></span>
-        <h2 id="index-title">Index history</h2>
-        <span class="muted">Advanced, for index universes</span>
+        <h2 id="index-title">{{ 'Index history' | t }}</h2>
+        <span class="muted">{{ 'Advanced, for index universes' | t }}</span>
       </summary>
       <form class="section-body" novalidate (submit)="$event.preventDefault(); importHistory()">
         <p class="muted intro">
-          A member snapshot plus dated additions and removals. CSV columns: date, ticker, action
-          (member, add or remove).
+          {{
+            'A member snapshot plus dated additions and removals. CSV columns: date, ticker, action (member, add or remove).'
+              | t
+          }}
         </p>
         <div class="form-grid form-grid-2">
           <div class="field">
-            <label for="ix-id">Index id</label>
+            <label for="ix-id">{{ 'Index id' | t }}</label>
             <input
               id="ix-id"
               class="input"
@@ -149,7 +153,7 @@
             }
           </div>
           <div class="field">
-            <label for="ix-format">Format</label>
+            <label for="ix-format">{{ 'Format' | t }}</label>
             <select
               id="ix-format"
               class="input"
@@ -161,7 +165,7 @@
             </select>
           </div>
           <div class="field span-all">
-            <label for="ix-file">File</label>
+            <label for="ix-file">{{ 'File' | t }}</label>
             <input
               #indexInput
               id="ix-file"
@@ -171,11 +175,11 @@
               (change)="pickIndexFile(indexInput)"
             />
             @if (indexFile(); as n) {
-              <p class="hint">Chosen: {{ n }}.</p>
+              <p class="hint">{{ 'Chosen: {name}.' | t: { name: n } }}</p>
             }
           </div>
           <div class="field span-all">
-            <label for="ix-content">Or paste the history</label>
+            <label for="ix-content">{{ 'Or paste the history' | t }}</label>
             <textarea
               id="ix-content"
               class="input code"
@@ -198,7 +202,7 @@
             [disabled]="importing() || !canEdit()"
             [attr.aria-busy]="importing()"
           >
-            {{ importing() ? 'Importing…' : 'Import history' }}
+            {{ importing() ? ('Importing…' | t) : ('Import history' | t) }}
           </button>
         </div>
       </form>

@@ -34,6 +34,10 @@ export interface AssistantStatus {
   maxSteps: number;
   /** Seconds until the server tries the model again, when offline. */
   retryInS: number | null;
+  /** A load of the model runs on the server now (it is never cut short). */
+  loading?: boolean;
+  /** When that load started (ISO time). */
+  loadingSince?: string | null;
 }
 
 export interface AttachmentLimits {
@@ -69,6 +73,8 @@ export interface ChatSummary {
   /** A copy shared for review exists (C-DEL-2). */
   sharedCase: boolean;
   thinking: boolean;
+  /** The chat's picked model (catalog id); null: the default (CHAT-MODEL-9). */
+  model?: string | null;
   askBeforeChange: boolean;
   toolCategories: readonly string[] | null;
   contextPct: number | null;

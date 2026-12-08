@@ -12,7 +12,9 @@ For each portfolio with tickets due:
    answered, nothing material drifted, no order is still ``unknown``).
 3. The halts in force now: a halt of new orders holds every ticket, a halt
    of buys holds the tickets that open or grow a position. A held ticket
-   stays approved until the deadline.
+   stays approved until the deadline. An option ticket that only closes
+   (a whole closing combo) goes out under any halt (ADV9): a short option
+   left open can be assigned.
 4. The pre-open gap check (roadmap 19.14, ``production/live/gap.py``): an
    opening ticket whose latest pre-open quote moved beyond the portfolio's
    ``price_band`` since the decision is held, and the owner is alerted.
@@ -226,13 +228,19 @@ def _submit_portfolio(
         portfolio_id=portfolio_id,
         user_id=owner["owner_id"] if owner else None,
     )
-    stop_all = any(h.halt == "all" for h in halts) or not _book_running(state, portfolio_id)
+    book_running = _book_running(state, portfolio_id)
+    stop_all = any(h.halt == "all" for h in halts) or not book_running
     stop_buys = any(h.halt == "buys" for h in halts)
     running = _running_strategies(state, portfolio_id)
 
     sendable: list[Ticket] = []
     held = 0
     for ticket in tickets:
+        if book_running and _option_close(ticket):
+            # ADV9: a halt stops every option open, but a close still goes
+            # out: a short option left open can be assigned (P40)
+            sendable.append(ticket)
+            continue
         stopped = ticket.strategy_id is not None and ticket.strategy_id not in running
         if stop_all or stopped or (stop_buys and not _reduces(ticket)):
             held += 1
@@ -383,6 +391,16 @@ def _reduces(ticket: Ticket) -> bool:
     from stonks.production.tick import _reduces as reduces
 
     return reduces(ticket.order)
+
+
+def _option_close(ticket: Ticket) -> bool:
+    """An option ticket that only closes: its order and its whole combo
+    close positions (owner decision ADV9, REQ-ADV-OPTLIVE-15)."""
+    order = ticket.order
+    if not is_option_id(ticket.ticker) or order.position_effect != "close":
+        return False
+    effect = (order.decision_context or {}).get("combo_effect")
+    return effect in (None, "close")
 
 
 SendOutcome = Literal["sent", "failed", "known"]
