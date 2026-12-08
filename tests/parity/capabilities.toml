@@ -1242,6 +1242,15 @@ cli = { limited = "a console notice only" }
 mcp = { limited = "a console notice only" }
 
 [[capability]]
+id = "ops.platform"
+domain = "ops"
+title = "The platform monitor's detail for admins: host, GPU, clock skew, containers, sparklines and redacted log tails"
+routes = ["GET /api/platform", "GET /api/platform/history", "GET /api/platform/logs"]
+console = ["getPlatform", "getPlatformHistory", "getPlatformLogs"]
+cli = { limited = "the monitor itself on the PC (python -m stonks.platform_monitor) and its tailnet fallback page" }
+mcp = { limited = "admins in a signed-in browser only (platform.read is session only)" }
+
+[[capability]]
 id = "status.components"
 domain = "ops"
 title = "Every component's coarse health, read by the public status page outside the app"

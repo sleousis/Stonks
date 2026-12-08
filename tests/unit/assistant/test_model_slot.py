@@ -218,6 +218,24 @@ def test_a_load_past_its_bound_ends_as_stuck_and_stops_further_loads(rig: Rig) -
     assert ok.status == "ready" and slot.snapshot()["stuck"] is None
 
 
+def test_a_slow_load_that_goes_on_is_not_a_stuck_server(rig: Rig) -> None:
+    """Incident 2026-12-08: a slow disk took over 90 s to load the model.
+    Past the bound the load goes on in the background (it is never cut
+    short), so the switch says the model is still loading, raises no stuck
+    alert, and the next switch joins the load."""
+    slot = rig.start(GEMMA)
+    rig.server.load_seconds = 5.0  # past the 1 s bound
+    rig.server.load_goes_on = True
+    rec = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    assert rec.status == "failed" and rec.error_code == "load_slow"
+    assert rec.error is not None and "still loading" in rec.error
+    assert "stuck" not in rig.notified and slot.snapshot()["stuck"] is None
+    rig.server.load_seconds = 0.05
+    rig.server.load_goes_on = False
+    ok = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    assert ok.status == "ready"
+
+
 def test_cancel_stops_a_load_and_loads_the_previous_model_back(rig: Rig) -> None:
     """CHAT-MODEL-7: Cancel ends the switch within 2 s, and the unloaded
     model comes back with a going-back message."""

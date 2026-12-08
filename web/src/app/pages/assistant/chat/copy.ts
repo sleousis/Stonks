@@ -69,6 +69,14 @@ const EN = {
   'C-STAT-11': msg('Thinking took too long. Answering without it.'),
   'C-STAT-12': msg('Not sent: offline for 5 minutes. Your message is back in the box.'),
   'C-STAT-sending': msg('Sending'),
+  'C-STAT-start': msg('Starting the answer'),
+  'C-STAT-loading': (estimateSeconds: number | null, slow: boolean) =>
+    slow
+      ? t('Starting the model. This load is slower than usual, the server is busy')
+      : estimateSeconds
+        ? t('Starting the model, usually about {n} s', { n: Math.round(estimateSeconds) })
+        : t('Starting the model'),
+  'C-STAT-warming': msg('Starting the model, almost ready'),
 
   // Endings and errors
   'C-END-1': msg('Cut off at the length limit.'),

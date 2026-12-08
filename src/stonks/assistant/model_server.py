@@ -15,6 +15,11 @@ Only :class:`stonks.assistant.slot.ModelSlot` calls this (CHAT-MODEL-1).
 Every call is bounded by the timeout it is given, and every failure is one
 of the :class:`ServerProblem` subclasses with a code, never a raw
 transport error. Checked against Ollama 0.40.21 on 2026-12-06.
+
+A load is the exception to the bound: Ollama aborts a load whose client
+closes the connection, so the load runs in :mod:`stonks.assistant.model_load`
+with no read timeout, and the bound only limits how long the caller
+waits. Past it the load goes on and :class:`ServerTimeout` says so.
 """
 
 from __future__ import annotations
@@ -24,6 +29,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx2
+
+from stonks.assistant.model_load import LOADS, LoadCeiling, ModelLoads
 
 #: Raw error text kept for admins (``error_detail``).
 _MAX_DETAIL = 500
@@ -125,6 +132,11 @@ class ModelServer(ABC):
     @abstractmethod
     async def warm(self, model: str, *, bound: float) -> None: ...
 
+    def loading_since(self, model: str) -> float | None:
+        """Epoch seconds a load of ``model`` that outlived its caller
+        started, while it still runs; None when none runs."""
+        return None
+
 
 def server_root(base_url: str) -> str:
     """``http://host:11434/v1`` -> ``http://host:11434``."""
@@ -146,16 +158,29 @@ class OllamaServer(ModelServer):
         *,
         api_key: str | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
+        loads: ModelLoads | None = None,
     ) -> None:
         self.root = server_root(base_url)
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._transport = transport
+        self._loads = loads if loads is not None else LOADS
 
     async def _call(
-        self, method: str, path: str, *, bound: float, body: dict[str, Any] | None = None
+        self,
+        method: str,
+        path: str,
+        *,
+        bound: float | None,
+        body: dict[str, Any] | None = None,
     ) -> Any:
+        # bound None: no read timeout (a load, which must never be cut short)
+        timeout = (
+            httpx2.Timeout(bound)
+            if bound is not None
+            else httpx2.Timeout(connect=10.0, read=None, write=30.0, pool=5.0)
+        )
         try:
-            async with httpx2.AsyncClient(timeout=bound, transport=self._transport) as http:
+            async with httpx2.AsyncClient(timeout=timeout, transport=self._transport) as http:
                 resp = await http.request(
                     method, f"{self.root}{path}", json=body, headers=self._headers
                 )
@@ -209,7 +234,25 @@ class OllamaServer(ModelServer):
         ]
 
     async def load(self, model: str, *, bound: float) -> None:
-        await self._call("POST", "/api/generate", bound=bound, body={"model": model})
+        """Load ``model``, waiting at most ``bound`` seconds. The load runs
+        on past the bound (and past a cancelled caller): Ollama would abort
+        it if the connection closed."""
+
+        async def go() -> Any:
+            return await self._call("POST", "/api/generate", bound=None, body={"model": model})
+
+        try:
+            await self._loads.wait(self.root, model, go, bound)
+        except LoadCeiling as exc:
+            raise ServerTimeout(f"POST /api/generate: {exc}") from exc
+        except TimeoutError as exc:
+            raise ServerTimeout(
+                f"POST /api/generate: still loading after {bound:g} s; the load goes on"
+            ) from exc
+
+    def loading_since(self, model: str) -> float | None:
+        """Epoch seconds a load of ``model`` started, while it runs."""
+        return self._loads.since(self.root, model)
 
     async def unload(self, model: str, *, bound: float) -> None:
         try:

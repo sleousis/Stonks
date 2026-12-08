@@ -33,6 +33,7 @@ import {
   reduce,
   removeLocal,
   setLocal,
+  startSentRun,
   stampAnswerModel,
 } from './chat-state';
 import { COPY } from './copy';
@@ -153,7 +154,23 @@ export class ChatSession {
 
   readonly messages = computed(() => this._state().messages);
   readonly isRunning = computed(() => this._state().run !== null);
+  /**
+   * The running turn's id once its answer exists. A send starts the run before
+   * RUN_STARTED adds the answer (CHAT-STREAM-4), so keying on the run alone
+   * would stamp nothing and never run again for that turn (CHAT-MODEL-10).
+   */
   private readonly runId = computed(() => this._state().run?.runId ?? null);
+  /** The chat's model when the running turn started (CHAT-MODEL-10). */
+  private runModel: { runId: string; model: string | null } | null = null;
+  private readonly answerRunId = computed(() => {
+    const s = this._state();
+    const run = s.run;
+    if (!run) return null;
+    const has = s.messages.some(
+      (m) => m.key === run.answerKey || (m.role === 'assistant' && m.runId === run.runId),
+    );
+    return has ? run.runId : null;
+  });
   /** The model this chat answers on: its pick, else the default; an admin lock wins (CHAT-MODEL-38). */
   readonly modelId = computed(() => {
     const def = this.model.defaultId();
@@ -231,11 +248,20 @@ export class ChatSession {
     });
     // Each live answer names the model it ran on (CHAT-MODEL-10): the chat's model and
     // Thinking when the run starts, written on the answer as it streams.
+    // The model is read when the run starts, so a pick made before RUN_STARTED
+    // adds the answer does not rename it (e2e pick during an answer).
     effect(() => {
       const runId = this.runId();
       if (!runId) return;
       untracked(() => {
-        const id = this.modelId();
+        if (this.runModel?.runId !== runId) this.runModel = { runId, model: this.modelId() };
+      });
+    });
+    effect(() => {
+      const runId = this.answerRunId();
+      if (!runId) return;
+      untracked(() => {
+        const id = this.runModel?.runId === runId ? this.runModel.model : this.modelId();
         const spec = this.model.models().find((m) => m.id === id);
         if (!spec) return;
         const thinking =
@@ -389,6 +415,11 @@ export class ChatSession {
       });
       return;
     }
+    // A stream that ends while a turn runs may have lost that turn's events (a
+    // buffering proxy, a phone that slept). Read the stored state now, so a
+    // reply that is already saved shows without a reload (CHAT-STREAM-4,
+    // incident 2026-12-08); the reconnect below then resumes after lastSeq.
+    if (this._state().run) void this.refetchIfTurnEnded();
     if (this.attempt === 0) this.announcer.announce(COPY['C-A11Y-13']);
     const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)];
     this.attempt++;
@@ -450,6 +481,25 @@ export class ChatSession {
       if (this.conversationId === id) this.applyDetail(detail);
     } catch {
       // The live state stays; the next event or reconnect tries again.
+    }
+  }
+
+  /**
+   * After a stream ends mid-turn: apply the stored detail only when the turn
+   * has ended on the server. While it still runs the live state (with text
+   * streamed so far) stays and the reconnect replays what was missed.
+   */
+  private async refetchIfTurnEnded(): Promise<void> {
+    const id = this.conversationId;
+    const runId = this._state().run?.runId;
+    if (!id || !runId) return;
+    try {
+      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }));
+      if (this.conversationId !== id || this._state().run?.runId !== runId) return;
+      if (detail.runningTurn?.id === runId) return;
+      this.applyDetail(detail);
+    } catch {
+      // The reconnect tries again.
     }
   }
 
@@ -692,7 +742,15 @@ export class ChatSession {
           };
         });
       } else {
-        this._state.update((s) => setLocal(s, clientMessageId, null, result.message?.id));
+        // The turn shows at once, before its first stream event (CHAT-STREAM-4).
+        this._state.update((s) =>
+          startSentRun(
+            setLocal(s, clientMessageId, null, result.message?.id),
+            result.turn,
+            result.message?.id,
+            this.now(),
+          ),
+        );
       }
     } catch (e) {
       if (isUnauthorized(e)) {

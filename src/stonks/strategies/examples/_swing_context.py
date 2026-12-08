@@ -32,7 +32,7 @@ date that moved is seen at its final place (an assumption, a small bias).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -332,27 +332,59 @@ def _label(sector: Any, gic_sector: Any) -> str | None:
     return None
 
 
-def _versioned_sectors(lake: Any, names: list[str], day: date) -> dict[str, str | None]:
-    """The label of each name with sector versions, known on ``day``. The
-    first version also counts before it was seen (the oldest label there
-    is, as in :func:`stonks.factors.style.sector_labels`)."""
+def _session_read(view: Any, key: tuple[Any, ...], load: Callable[[], Any]) -> Any:
+    """``load()`` once per run behind a point-in-time view (its session's
+    ``cached``: one backtest or tick sees the lake as first read), on every
+    call for a raw lake. The sector tables are profile data with no
+    decision stamp, so a backtest that asks on every bar reads them once."""
+    session = getattr(view, "pit_session", None)
+    cached = getattr(session, "cached", None)
+    return cached(key, load) if callable(cached) else load()
+
+
+#: One name's sector versions: the days first seen, oldest first, and labels.
+_History = tuple[np.ndarray, list[str | None]]
+
+
+def _sector_histories(lake: Any, names: list[str]) -> dict[str, _History] | None:
+    """Each name's sector versions, ``None`` when the lake has none to read."""
     reader = getattr(lake, "instrument_sector_versions", None)
     if not callable(reader):
-        return {}
+        return None
     try:
         rows = pd.DataFrame(reader(names))
     except Exception as exc:  # a lake from before migration 022
         _warn_once("sector_versions_failed", error=str(exc))
-        return {}
-    out: dict[str, str | None] = {}
+        return None
+    out: dict[str, _History] = {}
     if rows.empty:
         return out
     rows = rows.assign(_day=pd.to_datetime(rows["known_at"]).dt.normalize())
-    stamp = pd.Timestamp(day)
     for ticker, group in rows.sort_values("_day", kind="stable").groupby("id", sort=False):
-        seen = group.loc[(group["_day"] <= stamp).to_numpy()]
-        row = (seen if not seen.empty else group.iloc[:1]).iloc[-1]
-        out[str(ticker)] = _label(row["sector"], row.get("gic_sector"))
+        gic = group["gic_sector"] if "gic_sector" in group else [None] * len(group)
+        labels = [_label(s, g) for s, g in zip(group["sector"], gic, strict=True)]
+        out[str(ticker)] = (group["_day"].to_numpy(dtype="datetime64[ns]"), labels)
+    return out
+
+
+def _versioned_sectors(view: Any, names: list[str], day: date) -> dict[str, str | None]:
+    """The label of each name with sector versions, known on ``day``. The
+    first version also counts before it was seen (the oldest label there
+    is, as in :func:`stonks.factors.style.sector_labels`). The versions are
+    read from the lake behind ``view``, once per run (:func:`_session_read`)."""
+    histories = _session_read(
+        view,
+        ("swing_sector_versions", tuple(names)),
+        lambda: _sector_histories(_base_lake(view), names),
+    )
+    if not histories:
+        return {}
+    stamp = np.datetime64(day, "ns")
+    out: dict[str, str | None] = {}
+    for ticker, (days, labels) in histories.items():
+        # the last version seen by ``day`` (the latest of a day's), else the first
+        at = max(int(np.searchsorted(days, stamp, side="right")) - 1, 0)
+        out[ticker] = labels[at]
     return out
 
 
@@ -365,7 +397,7 @@ def ticker_sectors(lake: Any, tickers: Iterable[str], as_of: Any) -> dict[str, s
     if not names:
         return {}
     day = as_datetime(as_of).date()
-    versioned = _versioned_sectors(_base_lake(lake), names, day)
+    versioned = _versioned_sectors(lake, names, day)
     out = {t: s for t, s in versioned.items() if s}
     rest = [t for t in names if t not in out]  # no versions, or only empty labels
     if rest:
@@ -374,7 +406,9 @@ def ticker_sectors(lake: Any, tickers: Iterable[str], as_of: Any) -> dict[str, s
             _warn_once("sectors_unavailable")
             return out
         try:
-            rows = pd.DataFrame(reader(rest))
+            rows = _session_read(
+                lake, ("swing_static_sectors", tuple(rest)), lambda: pd.DataFrame(reader(rest))
+            )
         except Exception as exc:
             _warn_once("sectors_failed", error=str(exc))
             return out

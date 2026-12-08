@@ -43,6 +43,7 @@ import { allGood, checkSentence, tallyChecks } from '../../shared/check-status';
 import { kindLabel } from '../data/data-labels';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { GatewayPanel } from './gateway-panel';
+import { HealthTabs } from './health-tabs';
 import {
   CHECK_ACTIONS,
   type FreshnessRow,
@@ -102,6 +103,7 @@ const RECENT_FAILURES = 10;
     TickerInput,
     CheckList,
     FlapFigure,
+    HealthTabs,
     TranslatePipe,
   ],
   templateUrl: './health.page.html',

@@ -48,6 +48,10 @@ When `TMPDIR` is set, the app creates that folder at start. Python ignores a `TM
 
 `STONKS_AI_BASE_URL` sets `[assistant] base_url` and wins over the TOML value (`STONKS_ASSISTANT_BASE_URL` wins over both, see [assistant.md](assistant.md)) (an admin's console override still lays over both). Examples: `http://model-server:11434/v1` with the Compose `ai` profile, `http://host.docker.internal:11434/v1` for Ollama on the host.
 
+## The platform monitor
+
+The console's Platform tab reads the native platform monitor ([monitoring.md](monitoring.md#the-console-platform-tab)). Give the app `STONKS_MONITOR_TOKEN` (or `STONKS_MONITOR_TOKEN_FILE`), the monitor's own token. In a container, `STONKS_MONITOR_URL` points at the monitor on the host's loopback (`http://127.0.0.1:8096` with mirrored networking).
+
 ## Stored paths across Windows and Linux
 
 Rows written on Windows may hold `C:\...\artifacts\mom_1` or `mom_1\versions\v2`. On Linux neither is a usable path. The registry reads both spellings on both systems (`resolve_stored_path` in `src/stonks/core/paths.py`):

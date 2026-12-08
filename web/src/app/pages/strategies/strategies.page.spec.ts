@@ -404,6 +404,12 @@ describe('StrategiesPage', () => {
     expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('Ranked');
     for (const req of controller.match(isBoard)) req.flush({ ...BOARD, rows: [] });
     await settle();
+    // The ranked view sits in an @defer block whose chunk loads on idle, which
+    // a busy CI runner can delay past one settle(); wait for it, bounded.
+    for (let i = 0; i < 50 && !el.querySelector('app-ranked-view'); i++) {
+      await tick(20);
+      await settle();
+    }
     expect(el.querySelector('app-ranked-view')).not.toBeNull();
     // A slow runner can send the ranked board's request after settle() ends;
     // answer late ones so verify() sees no open request.

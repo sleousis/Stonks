@@ -43,6 +43,7 @@ from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.platform_alerts.settings import PlatformAlertsSettings
+from stonks.platform_view.settings import PlatformSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.production.decay import DecaySettings
@@ -793,6 +794,9 @@ class Settings(BaseSettings):
     # ``[platform_alerts]``: the platform monitor's warnings sent to admins
     # (docs/monitoring.md "Alerts"). The monitor token is env only.
     platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)
+    # ``[platform]``: where the console's Platform tab reads the native
+    # platform monitor. Its token is env only (STONKS_MONITOR_TOKEN).
+    platform: PlatformSettings = Field(default_factory=PlatformSettings)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -973,7 +977,10 @@ def _overlay_env(data: dict) -> None:
 
     monitor_url = os.environ.get("STONKS_MONITOR_URL")
     if monitor_url is not None and monitor_url.strip():
+        # one address for the alerts job and the console's Platform tab (a
+        # container reaches the native monitor through the host's loopback)
         data.setdefault("platform_alerts", {})["monitor_url"] = monitor_url.strip()
+        data.setdefault("platform", {})["monitor_url"] = monitor_url.strip()
 
     executor = os.environ.get("STONKS_LAB_EXECUTOR")
     if executor is not None and executor.strip():

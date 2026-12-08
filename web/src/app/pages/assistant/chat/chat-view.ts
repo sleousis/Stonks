@@ -324,6 +324,7 @@ export class ChatView {
       now: this.now(),
       stopping: this.session.stopping(),
       stopError: this.session.stopError(),
+      modelLoadingSince: this.status.modelLoadingSince?.() ?? null,
     };
   });
 

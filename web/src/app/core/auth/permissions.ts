@@ -83,6 +83,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'deploy.manage': { roles: ADMINS, scopes: ['admin'] },
   'deploy.rollback': { roles: ADMINS, scopes: ['admin'] },
   'app.restart': { roles: ADMINS, scopes: ['admin', 'deploy_agent'] },
+  // The Platform tab: host, GPU, containers and redacted log tails.
+  'platform.read': { roles: ADMINS, scopes: ['admin'], sessionOnly: true },
 };
 
 /** True when `me` holds `permission` (false when nobody is signed in). */

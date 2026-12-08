@@ -29,6 +29,8 @@ export type ErrorCode =
   | 'model_idle_timeout'
   | 'model_not_found'
   | 'model_oom'
+  | 'model_low_memory'
+  | 'model_load_failed'
   | 'model_overloaded'
   | 'gpu_busy'
   | 'invalid_history'
@@ -171,6 +173,16 @@ export interface StatusValue {
   toolLabel?: string;
   sinceMs?: number; // idle_wait
   contextPct?: number;
+  switch?: StatusSwitch; // loading_model: the model slot's switch, phase by phase
+}
+
+/** The part of a model switch the status line reads (snake case, as the slot sends it). */
+export interface StatusSwitch {
+  status?: string; // waiting | unloading | loading | warming | ready | failed ...
+  estimate_seconds?: number | null;
+  slow?: boolean;
+  first_loads?: boolean;
+  to_label?: string;
 }
 
 export type ToolStatus =
