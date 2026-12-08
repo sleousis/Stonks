@@ -175,6 +175,6 @@ describe('PlatformPage', () => {
     await load(view());
     const words = [...el.querySelectorAll('button')].map((b) => b.textContent!.trim());
     // "Starts in 24 h" is a column to sort by, not an action.
-    expect(words.filter((w) => /^(Restart|Stop|Start|Kill)/.test(w))).toEqual([]);
+    expect(words.filter((w) => /^(Restart|Stop|Start|Kill)b/.test(w))).toEqual([]);
   });
 });
