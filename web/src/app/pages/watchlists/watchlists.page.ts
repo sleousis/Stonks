@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { WatchlistView } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { mapSettledLimit } from '../../core/http/map-limit';
@@ -56,7 +58,11 @@ export function quoteFrom(
 /** The message that holds a save while typed codes match no instrument. */
 export function unknownProblem(codes: readonly string[]): string | null {
   if (!codes.length) return null;
-  return `No instrument matches ${codes.join(', ')}. Fix the spelling or remove ${codes.length === 1 ? 'it' : 'them'}.`;
+  return codes.length === 1
+    ? t('No instrument matches {codes}. Fix the spelling or remove it.', { codes: codes[0] })
+    : t('No instrument matches {codes}. Fix the spelling or remove them.', {
+        codes: codes.join(', '),
+      });
 }
 
 /** `/lab?tickers=A,B`: the lab forms start from these tickers. */
@@ -83,6 +89,7 @@ export const LIST_MAX = 5000;
   selector: 'app-watchlists-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     PageTabs,
@@ -163,10 +170,10 @@ export class WatchlistsPage {
   );
   protected readonly quoteKey = (q: TickerQuote) => q.ticker;
   protected readonly quoteColumns: TableColumn<TickerQuote>[] = [
-    { key: 'ticker', label: 'Ticker', format: 'ticker', mobile: 'title', help: false },
+    { key: 'ticker', label: msg('Ticker'), format: 'ticker', mobile: 'title', help: false },
     {
       key: 'last',
-      label: 'Last',
+      label: msg('Last'),
       format: 'money',
       currency: (q) => q.currency,
       mobile: 'figure',
@@ -177,7 +184,7 @@ export class WatchlistsPage {
     },
     {
       key: 'change',
-      label: 'Day',
+      label: msg('Day'),
       format: 'signedPercent',
       digits: 2,
       tone: true,
@@ -187,7 +194,7 @@ export class WatchlistsPage {
     },
     {
       key: 'spark',
-      label: 'Last 60 days',
+      label: msg('Last 60 days'),
       // Sorts by the change over the line it draws.
       value: (q) =>
         q.closes.length > 1 && q.closes[0] ? q.closes[q.closes.length - 1] / q.closes[0] - 1 : null,
@@ -203,7 +210,7 @@ export class WatchlistsPage {
    */
   protected missingPrice(q: TickerQuote): string | null {
     if (!this.quotes.hasValue()) return null;
-    return this.quotes.value().has(q.ticker) ? 'No price' : 'Not loaded';
+    return this.quotes.value().has(q.ticker) ? t('No price') : t('Not loaded');
   }
 
   protected quote(ticker: string): TickerQuote | null {
@@ -212,18 +219,25 @@ export class WatchlistsPage {
 
   /** "3 lists, 24 tickers. Tech rose most today at +1.20%." */
   protected readonly standfirst = computed(() => {
-    if (!this.lists.hasValue()) return 'Your own ticker lists, to chart, test and filter Today.';
+    if (!this.lists.hasValue()) return t('Your own ticker lists, to chart, test and filter Today.');
     const lists = this.lists.value();
-    if (!lists.length)
-      return 'Save the tickers you follow, then chart them or test them in the lab.';
+    if (!lists.length) {
+      return t('Save the tickers you follow, then chart them or test them in the lab.');
+    }
     const tickers = new Set(lists.flatMap((l) => l.tickers)).size;
-    const head = `${lists.length} ${lists.length === 1 ? 'list' : 'lists'}, ${tickers} ${tickers === 1 ? 'ticker' : 'tickers'}.`;
+    const head = `${lists.length === 1 ? t('1 list') : t('{n} lists', { n: lists.length })}, ${
+      tickers === 1 ? t('1 ticker') : t('{n} tickers', { n: tickers })
+    }.`;
     const list = this.selected();
-    if (!list || !this.quotes.hasValue()) return `${head} Pick a list to see its day.`;
+    if (!list || !this.quotes.hasValue()) return `${head} ${t('Pick a list to see its day.')}`;
     const moves = [...this.quotes.value().values()].filter((q) => q.change != null);
-    if (!moves.length) return `${head} No prices yet for ${list.name}.`;
+    if (!moves.length) return `${head} ${t('No prices yet for {name}.', { name: list.name })}`;
     const up = moves.filter((q) => (q.change ?? 0) > 0).length;
-    return `${head} In ${list.name}, ${up} of ${moves.length} rose in the last session.`;
+    return `${head} ${t('In {name}, {up} of {total} rose in the last session.', {
+      name: list.name,
+      up,
+      total: moves.length,
+    })}`;
   });
 
   protected readonly newName = signal('');
@@ -249,7 +263,7 @@ export class WatchlistsPage {
     await settleTickerFields(this.tickerFields());
     const name = this.newName().trim();
     const tickers = this.newTickers();
-    if (!name) return this.newError.set('Give the list a name.');
+    if (!name) return this.newError.set(t('Give the list a name.'));
     const unknown = unknownProblem(this.newUnknown());
     if (unknown) return this.newError.set(unknown);
     this.creating.set(true);
@@ -258,7 +272,7 @@ export class WatchlistsPage {
       const made = await this.api.create({ name, tickers });
       this.newName.set('');
       this.newTickers.set([]);
-      this.toasts.success(`Saved ${made.name}.`);
+      this.toasts.success(t('Saved {name}.', { name: made.name }));
       this.refresh();
     } catch (err) {
       if (err instanceof ApiError) this.newError.set(err.message);
@@ -283,7 +297,7 @@ export class WatchlistsPage {
     const e = this.editing();
     if (!e) return;
     const name = e.name.trim();
-    if (!name) return this.editError.set('Give the list a name.');
+    if (!name) return this.editError.set(t('Give the list a name.'));
     const unknown = unknownProblem(this.editUnknown());
     if (unknown) return this.editError.set(unknown);
     this.saving.set(true);
@@ -291,7 +305,7 @@ export class WatchlistsPage {
     try {
       const saved = await this.api.update(e.id, { name, tickers: e.tickers });
       this.editing.set(null);
-      this.toasts.success(`Saved ${saved.name}.`);
+      this.toasts.success(t('Saved {name}.', { name: saved.name }));
       this.refresh();
     } catch (err) {
       if (err instanceof ApiError) this.editError.set(err.message);
@@ -302,16 +316,16 @@ export class WatchlistsPage {
 
   protected async remove(w: WatchlistView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Delete ${w.name}?`,
-      message: 'The list goes for good. Your trades and strategies do not change.',
-      confirmLabel: 'Delete list',
+      title: t('Delete {name}?', { name: w.name }),
+      message: t('The list goes for good. Your trades and strategies do not change.'),
+      confirmLabel: t('Delete list'),
       tone: 'danger',
     });
     if (!ok) return;
     try {
       await this.api.delete(w.id);
       if (this.ctx.selectedId() === w.id) this.ctx.select(null);
-      this.toasts.success(`Deleted ${w.name}.`);
+      this.toasts.success(t('Deleted {name}.', { name: w.name }));
       this.refresh();
     } catch {
       // The error interceptor already showed the API's message.

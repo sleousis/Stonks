@@ -1,11 +1,12 @@
 import type { ConnectionView, ProviderView, SyncResultView } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 
 /** What each read capability gives, in a trader's words. */
 const CAPABILITY_WORDS: Record<string, string> = {
-  read_positions: 'positions',
-  read_balances: 'cash',
-  read_activity: 'activity',
-  read_orders: 'orders',
+  read_positions: msg('positions'),
+  read_balances: msg('cash'),
+  read_activity: msg('activity'),
+  read_orders: msg('orders'),
 };
 
 /** "Reads positions, cash and activity." from the provider's capabilities. */
@@ -13,9 +14,9 @@ export function providerGives(provider: ProviderView): string {
   // In a fixed order, whatever order the server lists them in.
   const words = Object.entries(CAPABILITY_WORDS)
     .filter(([capability]) => provider.capabilities.includes(capability))
-    .map(([, word]) => word);
-  if (words.length === 0) return 'Reads your account.';
-  return `Reads ${joinWords(words)}.`;
+    .map(([, word]) => t(word));
+  if (words.length === 0) return t('Reads your account.');
+  return t('Reads {what}.', { what: joinWords(words) });
 }
 
 /**
@@ -25,24 +26,27 @@ export function providerGives(provider: ProviderView): string {
  */
 export function providerReach(provider: Pick<ProviderView, 'can_trade'>): string {
   return provider.can_trade
-    ? 'Reads, and places orders when you allow it.'
-    : 'Reads only. It never places an order there.';
+    ? t('Reads, and places orders when you allow it.')
+    : t('Reads only. It never places an order there.');
 }
 
 /** How the trader connects: typing keys here, or signing in on the provider's site. */
 export function providerFlow(provider: ProviderView): string {
   if (provider.needs_gateway) {
-    return 'Runs through an IB Gateway on the server. Pick the gateway your admin set up.';
+    return t('Runs through an IB Gateway on the server. Pick the gateway your admin set up.');
   }
   return provider.auth_flow === 'portal'
-    ? `You sign in on the ${provider.display_name} site. Stonks never sees your password.`
-    : `You paste API keys from your ${provider.display_name} account.`;
+    ? t('You sign in on the {broker} site. Stonks never sees your password.', {
+        broker: provider.display_name,
+      })
+    : t('You paste API keys from your {broker} account.', { broker: provider.display_name });
 }
 
 /** Where to find the keys, for providers where that is not obvious. */
 export const KEY_HINTS: Record<string, string> = {
-  etoro:
+  etoro: msg(
     'In eToro open Settings, then Trading, then API keys. Create a key pair for your demo or real account.',
+  ),
 };
 
 /** Brokers with a paper endpoint take an extra `paper` field (Alpaca). */
@@ -51,16 +55,16 @@ export function offersPaper(provider: ProviderView): boolean {
 }
 
 const FIELD_WORDS: Record<string, string> = {
-  gateway: 'Gateway',
-  api_key: 'API key',
-  secret_key: 'Secret key',
-  api_secret: 'API secret',
-  token: 'Token',
+  gateway: msg('Gateway'),
+  api_key: msg('API key'),
+  secret_key: msg('Secret key'),
+  api_secret: msg('API secret'),
+  token: msg('Token'),
 };
 
 /** `secret_key` -> "Secret key". */
 export function fieldLabel(field: string): string {
-  if (FIELD_WORDS[field]) return FIELD_WORDS[field];
+  if (FIELD_WORDS[field]) return t(FIELD_WORDS[field]);
   const words = field.replace(/[_-]+/g, ' ').trim().toLowerCase();
   const text = words.replace(/\bapi\b/g, 'API').replace(/\bid\b/g, 'ID');
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -76,15 +80,15 @@ export function fieldNoun(field: string): string {
 export const CSV_PROVIDER = 'csv';
 
 export const CONNECTION_STATUS_LABEL: Record<ConnectionView['status'], string> = {
-  pending: 'Waiting to finish',
-  active: 'Connected',
-  error: 'Needs attention',
+  pending: msg('Waiting to finish'),
+  active: msg('Connected'),
+  error: msg('Needs attention'),
 };
 
 export const SYNC_STATUS_LABEL: Record<SyncResultView['status'], string> = {
-  ok: 'Synced',
-  partial: 'Partly synced',
-  error: 'Sync failed',
+  ok: msg('Synced'),
+  partial: msg('Partly synced'),
+  error: msg('Sync failed'),
 };
 
 /**
@@ -97,9 +101,9 @@ export function isTestProvider(name: string): boolean {
 }
 
 const TEST_NAMES: Record<string, string> = {
-  fake: 'Test broker (development only)',
-  fake_portal: 'Test aggregator (development only)',
-  fake_trading: 'Test trading broker (development only)',
+  fake: msg('Test broker (development only)'),
+  fake_portal: msg('Test aggregator (development only)'),
+  fake_trading: msg('Test trading broker (development only)'),
 };
 
 /** The providers with test ones named as such. */
@@ -108,14 +112,14 @@ export function withTestLabels<P extends { name: string; display_name: string }>
 ): P[] {
   return providers.map((p) =>
     isTestProvider(p.name)
-      ? { ...p, display_name: TEST_NAMES[p.name] ?? `Test provider (development only)` }
+      ? { ...p, display_name: t(TEST_NAMES[p.name] ?? 'Test provider (development only)') }
       : p,
   );
 }
 
 /** The provider's display name, or its short name when the list is not loaded. */
 export function providerName(providers: readonly ProviderView[] | undefined, name: string): string {
-  if (name === CSV_PROVIDER) return 'CSV imports';
+  if (name === CSV_PROVIDER) return t('CSV imports');
   return providers?.find((p) => p.name === name)?.display_name ?? name;
 }
 
@@ -126,5 +130,8 @@ export function joinNames(names: readonly string[]): string {
 
 function joinWords(words: readonly string[]): string {
   if (words.length === 1) return words[0];
-  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+  return t('{list} and {last}', {
+    list: words.slice(0, -1).join(', '),
+    last: words[words.length - 1],
+  });
 }

@@ -9,6 +9,8 @@ import {
 } from '@angular/core';
 
 import { AuthService } from '../../api/auth.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { COPY, formMessage, sendAgainIn } from './signup-copy';
 
 /** Seconds between two sends (section 6: "Send the link again"). */
@@ -22,6 +24,7 @@ export const RESEND_WAIT_S = 60;
 @Component({
   selector: 'app-resend-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     <button
       type="button"
@@ -36,7 +39,7 @@ export const RESEND_WAIT_S = 60;
       @if (problem(); as p) {
         <span class="resend-problem">{{ p }}</span>
       } @else if (sent()) {
-        A new link is on its way. Only the newest link works.
+        {{ 'A new link is on its way. Only the newest link works.' | t }}
       }
     </p>
   `,
@@ -76,7 +79,7 @@ export class ResendButton {
   protected readonly problem = signal<string | null>(null);
   protected readonly left = signal(0);
   protected readonly label = computed(() =>
-    this.left() > 0 ? sendAgainIn(this.left()) : this.text(),
+    this.left() > 0 ? sendAgainIn(this.left()) : t(this.text()),
   );
   private timer: ReturnType<typeof setInterval> | null = null;
 

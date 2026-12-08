@@ -35,6 +35,8 @@ import {
   ingestProblems,
   parseTickers,
 } from './ingest-request';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
 
@@ -47,22 +49,29 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
 @Component({
   selector: 'app-ingest-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, JobProgress, PermissionNote, TickerInput],
+  imports: [
+    TranslatePipe,
+    ReactiveFormsModule,
+    RouterLink,
+    JobProgress,
+    PermissionNote,
+    TickerInput,
+  ],
   styleUrl: './ingest-panel.scss',
   template: `
     <section class="page-section" aria-labelledby="ingest-title">
       <div class="section-head">
-        <h2 id="ingest-title">Update data</h2>
+        <h2 id="ingest-title">{{ 'Update data' | t }}</h2>
       </div>
       <form class="section-body form-grid form-grid-2" [formGroup]="form" (ngSubmit)="run()">
         @if (allowed()) {
           <div class="field">
-            <label for="ingest-source">Source</label>
+            <label for="ingest-source">{{ 'Source' | t }}</label>
             <select id="ingest-source" class="input" formControlName="source">
               @for (s of sourceOptions(); track s.id) {
                 <option [value]="s.id">
-                  {{ sourceName(s.id) }}{{ s.default ? ' (default)' : ''
-                  }}{{ s.configured ? '' : ' (not configured)' }}
+                  {{ sourceName(s.id) }}{{ s.default ? ' ' + ('(default)' | t) : ''
+                  }}{{ s.configured ? '' : ' ' + ('(not configured)' | t) }}
                 </option>
               }
             </select>
@@ -72,35 +81,35 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
           </div>
         }
         <div class="field">
-          <label for="ingest-kind">What</label>
+          <label for="ingest-kind">{{ 'What' | t }}</label>
           <select id="ingest-kind" class="input" formControlName="kind">
             @for (k of kinds; track k.value) {
-              <option [value]="k.value">{{ k.label }}</option>
+              <option [value]="k.value">{{ k.label | t }}</option>
             }
           </select>
         </div>
         <app-ticker-input
           class="wide"
-          label="Tickers"
+          [label]="'Tickers' | t"
           idPrefix="ingest-tickers"
-          hint="Type to search, paste a list, or add a whole list or index."
+          [hint]="'Type to search, paste a list, or add a whole list or index.' | t"
           [tickers]="tickers()"
           (tickersChange)="setTickers($event)"
           (unresolvedChange)="unresolved.set($event)"
         />
         <!-- The universes behind "Add a list or index" live under Strategies (F63). -->
         <p class="wide basket-note">
-          Save a set of tickers to reuse it in
-          <a class="text-link" routerLink="/universes">Universes</a>.
+          {{ 'Save a set of tickers to reuse it in' | t }}
+          <a class="text-link" routerLink="/universes">{{ 'Universes' | t }}</a>.
         </p>
         @if (kind() === 'prices') {
           <div class="field">
-            <label for="ingest-exchange">Or a whole exchange</label>
+            <label for="ingest-exchange">{{ 'Or a whole exchange' | t }}</label>
             <input
               id="ingest-exchange"
               class="input"
               formControlName="exchange"
-              placeholder="e.g. US"
+              [placeholder]="'e.g. US' | t"
               autocapitalize="characters"
               spellcheck="false"
             />
@@ -108,9 +117,9 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
         }
         @if (kind() === 'intraday') {
           <div class="field">
-            <label for="ingest-interval">Interval</label>
+            <label for="ingest-interval">{{ 'Interval' | t }}</label>
             <select id="ingest-interval" class="input" formControlName="interval">
-              <option value="">Choose…</option>
+              <option value="">{{ 'Choose…' | t }}</option>
               @for (code of intradayIntervals(); track code) {
                 <option [value]="code">{{ code }}</option>
               }
@@ -118,11 +127,11 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
           </div>
         }
         <div class="field">
-          <label for="ingest-since">Since</label>
+          <label for="ingest-since">{{ 'Since' | t }}</label>
           <input id="ingest-since" class="input num" type="date" formControlName="since" />
         </div>
         <div class="field">
-          <label for="ingest-until">Until</label>
+          <label for="ingest-until">{{ 'Until' | t }}</label>
           <input id="ingest-until" class="input num" type="date" formControlName="until" />
         </div>
 
@@ -141,14 +150,14 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
             [disabled]="busy() || !allowed()"
             [attr.aria-busy]="busy()"
           >
-            {{ busy() ? 'Updating…' : 'Update data' }}
+            {{ busy() ? ('Updating…' | t) : ('Update data' | t) }}
           </button>
           <app-permission-note permission="operations.run" />
         </div>
       </form>
 
       @if (job(); as j) {
-        <app-job-progress label="Data update" [handle]="j" [result]="resultRead">
+        <app-job-progress [label]="'Data update' | t" [handle]="j" [result]="resultRead">
           @if (j.status() === 'queued') {
             <button
               jobActions
@@ -157,7 +166,7 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
               [disabled]="cancelling()"
               (click)="cancel(j)"
             >
-              {{ cancelling() ? 'Cancelling…' : 'Cancel' }}
+              {{ cancelling() ? ('Cancelling…' | t) : ('Cancel' | t) }}
             </button>
           }
           @if (resultRead.value(); as r) {
@@ -208,7 +217,11 @@ export class IngestPanel {
   protected readonly sourceNote = computed(() => {
     const s = this.sourceOptions().find((o) => o.id === this.source());
     if (!s) return null;
-    if (!s.configured) return `Not configured on the server${s.detail ? `: ${s.detail}` : ''}.`;
+    if (!s.configured) {
+      return s.detail
+        ? t('Not configured on the server: {detail}.', { detail: s.detail })
+        : t('Not configured on the server.');
+    }
     return s.detail ?? null;
   });
   protected readonly intradayIntervals = computed(() => {
@@ -252,7 +265,13 @@ export class IngestPanel {
     const problems = [
       ...(unknown.length
         ? [
-            `No instrument matches ${unknown.join(', ')}. Fix the spelling or remove ${unknown.length === 1 ? 'it' : 'them'}.`,
+            unknown.length === 1
+              ? t('No instrument matches {tickers}. Fix the spelling or remove it.', {
+                  tickers: unknown.join(', '),
+                })
+              : t('No instrument matches {tickers}. Fix the spelling or remove them.', {
+                  tickers: unknown.join(', '),
+                }),
           ]
         : []),
       ...ingestProblems(value),
@@ -261,11 +280,12 @@ export class IngestPanel {
     if (problems.length || this.busy() || !this.allowed()) return;
 
     const request = buildIngestRequest(value);
-    const kindLabel = INGEST_KINDS.find((k) => k.value === request.kind)?.label ?? request.kind;
+    const found = INGEST_KINDS.find((k) => k.value === request.kind)?.label;
+    const kindLabel = found ? t(found) : request.kind;
     const ok = await this.confirm.confirm({
-      title: `Update ${kindLabel.toLowerCase()}?`,
+      title: t('Update {what}?', { what: kindLabel.toLowerCase() }),
       message: describeIngest(request),
-      confirmLabel: 'Update data',
+      confirmLabel: t('Update data'),
     });
     if (!ok) return;
 
@@ -279,9 +299,9 @@ export class IngestPanel {
       const last = await handle.finished;
       if (last?.status === 'succeeded') {
         const result = await this.resultRead.load(() => this.ingestApi.result(started.id));
-        if (result) this.toasts.success(updateOutcome(result), 'Data update finished');
+        if (result) this.toasts.success(updateOutcome(result), t('Data update finished'));
       } else if (last?.status === 'cancelled') {
-        this.toasts.info('Cancelled the data update.');
+        this.toasts.info(t('Cancelled the data update.'));
       }
       // A failure shows once, in the job line.
       this.finished.emit();
@@ -295,10 +315,10 @@ export class IngestPanel {
   /** Cancel a queued update, after asking. */
   protected async cancel(j: JobHandle): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: 'Cancel this data update?',
-      message: 'It has not started yet and will not run.',
-      confirmLabel: 'Cancel update',
-      cancelLabel: 'Keep running',
+      title: t('Cancel this data update?'),
+      message: t('It has not started yet and will not run.'),
+      confirmLabel: t('Cancel update'),
+      cancelLabel: t('Keep running'),
       tone: 'danger',
     });
     if (!ok) return;

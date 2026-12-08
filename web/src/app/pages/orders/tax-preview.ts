@@ -10,6 +10,8 @@ import {
 import type { TaxPreviewView } from '../../api/models';
 import { TaxService } from '../../api/tax.service';
 import { formatDate, formatMoney, formatNumber, toneClass } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** What the preview asks about. */
 export interface TaxQuestion {
@@ -25,7 +27,7 @@ const TICKER = /^[A-Z0-9][A-Z0-9._\-^=]{0,31}$/;
 
 /** "Held 2 years, long term" style words for a lot's holding period. */
 export function holdingLabel(period: 'short' | 'long'): string {
-  return period === 'long' ? 'Long term' : 'Short term';
+  return period === 'long' ? t('Long term') : t('Short term');
 }
 
 /** Whether the preview has anything to show: lots closed or a warning. */
@@ -43,12 +45,13 @@ export function worthShowing(p: TaxPreviewView): boolean {
 @Component({
   selector: 'app-tax-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     @if (preview(); as p) {
-      <section class="tax panel" aria-label="Tax preview">
+      <section class="tax panel" [attr.aria-label]="'Tax preview' | t">
         <p class="head">
-          <strong class="title">Tax preview</strong>
-          <span class="muted">An estimate, not tax advice.</span>
+          <strong class="title">{{ 'Tax preview' | t }}</strong>
+          <span class="muted">{{ 'An estimate, not tax advice.' | t }}</span>
         </p>
         @if (p.wash_sale_warning; as w) {
           <p class="warning callout" data-tone="warn" role="status">{{ w }}</p>
@@ -56,23 +59,25 @@ export function worthShowing(p: TaxPreviewView): boolean {
         @if (p.lots.length) {
           <table class="lots">
             <caption class="visually-hidden">
-              Lots this order closes
+              {{
+                'Lots this order closes' | t
+              }}
             </caption>
             <thead>
               <tr>
-                <th scope="col">Bought</th>
-                <th scope="col" class="end">Shares</th>
-                <th scope="col">Held</th>
-                <th scope="col" class="end">Gain</th>
+                <th scope="col">{{ 'Bought' | t }}</th>
+                <th scope="col" class="end">{{ 'Shares' | t }}</th>
+                <th scope="col">{{ 'Held' | t }}</th>
+                <th scope="col" class="end">{{ 'Gain' | t }}</th>
               </tr>
             </thead>
             <tbody>
               @for (lot of p.lots; track lot.open_fill_id) {
                 <tr>
-                  <td data-label="Bought">{{ day(lot.acquired) }}</td>
-                  <td data-label="Shares" class="num">{{ num(lot.quantity) }}</td>
-                  <td data-label="Held">{{ held(lot.holding_period) }}</td>
-                  <td data-label="Gain" class="num" [class]="tone(lot.gain)">
+                  <td [attr.data-label]="'Bought' | t">{{ day(lot.acquired) }}</td>
+                  <td [attr.data-label]="'Shares' | t" class="num">{{ num(lot.quantity) }}</td>
+                  <td [attr.data-label]="'Held' | t">{{ held(lot.holding_period) }}</td>
+                  <td [attr.data-label]="'Gain' | t" class="num" [class]="tone(lot.gain)">
                     {{ money(lot.gain, p.currency) }}
                   </td>
                 </tr>
@@ -81,23 +86,23 @@ export function worthShowing(p: TaxPreviewView): boolean {
           </table>
           <dl class="sums">
             <div>
-              <dt>Realised gain</dt>
+              <dt>{{ 'Realised gain' | t }}</dt>
               <dd class="num" [class]="tone(p.realized_gain)">
                 {{ money(p.realized_gain, p.currency) }}
               </dd>
             </div>
             <div>
-              <dt>Estimated tax</dt>
+              <dt>{{ 'Estimated tax' | t }}</dt>
               <dd class="num">{{ money(p.estimated_tax, p.currency) }}</dd>
             </div>
             @if (p.side === 'sell') {
               <div>
-                <dt>After tax</dt>
+                <dt>{{ 'After tax' | t }}</dt>
                 <dd class="num">{{ money(p.after_tax_proceeds, p.currency) }}</dd>
               </div>
             }
             <div>
-              <dt>This year's tax</dt>
+              <dt>{{ "This year's tax" | t }}</dt>
               <dd class="num">
                 {{ signedMoney(p.year_tax_change, p.currency) }}
               </dd>

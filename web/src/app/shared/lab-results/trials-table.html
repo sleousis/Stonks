@@ -1,6 +1,6 @@
 @if (canScatter()) {
   <div class="view-switch">
-    <app-segmented label="Show the trials as" [options]="viewOptions" [(value)]="view" />
+    <app-segmented [label]="'Show the trials as' | t" [options]="viewOptions" [(value)]="view" />
   </div>
 }
 
@@ -8,7 +8,7 @@
   <div class="callout note" role="note" [attr.data-tone]="n.tone === 'warn' ? 'warn' : null">
     <p>{{ n.text }}</p>
     <p>
-      <a [href]="scoreHelpUrl" (click)="openHelp($event)">How scores work</a>
+      <a [href]="scoreHelpUrl" (click)="openHelp($event)">{{ 'How scores work' | t }}</a>
     </p>
   </div>
 }
@@ -19,12 +19,14 @@
       <svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" />
       </svg>
-      <span>Same for {{ words().every }}: {{ fixedCount() }} settings</span>
+      <span>{{
+        'Same for {every}: {n} settings' | t: { every: words().every, n: fixedCount() }
+      }}</span>
     </summary>
     <div class="groups">
       @for (g of fixedGroups(); track g.label) {
-        <section class="group" [attr.aria-label]="g.label">
-          <h4>{{ g.label }}</h4>
+        <section class="group" [attr.aria-label]="g.label | t">
+          <h4>{{ g.label | t }}</h4>
           <dl>
             @for (item of g.items; track item.name) {
               <div>
@@ -55,12 +57,12 @@
     class="table-wrap"
     role="region"
     tabindex="0"
-    [attr.aria-label]="caption() + ', scrollable table'"
+    [attr.aria-label]="'{caption}, scrollable table' | t: { caption: caption() | t }"
   >
     <table>
       <caption class="visually-hidden">
         {{
-          caption()
+          caption() | t
         }}
       </caption>
       <thead>
@@ -75,23 +77,23 @@
             <span class="th-inner">
               <button type="button" class="sort" (click)="toggleSort('score', 'score')">
                 <span class="head-text">
-                  <span>Score</span>
+                  <span>{{ 'Score' | t }}</span>
                   @if (objectiveLabel(); as o) {
                     <span class="sub">{{ o }}</span>
                   }
                 </span>
                 <span class="arrow" aria-hidden="true" [attr.data-dir]="ariaSort('score')"></span>
               </button>
-              <app-help-tip heading="Score" [text]="scoreHelp()" />
+              <app-help-tip [heading]="'Score' | t" [text]="scoreHelp()" />
             </span>
           </th>
           <th scope="col" class="c-trades end" [attr.aria-sort]="ariaSort('trades')">
             <span class="th-inner">
               <button type="button" class="sort" (click)="toggleSort('trades', 'trades')">
-                <span>Trades</span>
+                <span>{{ 'Trades' | t }}</span>
                 <span class="arrow" aria-hidden="true" [attr.data-dir]="ariaSort('trades')"></span>
               </button>
-              <app-help-tip heading="Trades" [text]="tradesHelp()" />
+              <app-help-tip [heading]="'Trades' | t" [text]="tradesHelp()" />
             </span>
           </th>
           @for (c of tuned(); track c.name) {
@@ -108,7 +110,9 @@
             </th>
           }
           <th scope="col" class="c-outcome">{{ words().outcome }}</th>
-          <th scope="col" class="c-toggle"><span class="visually-hidden">All settings</span></th>
+          <th scope="col" class="c-toggle">
+            <span class="visually-hidden">{{ 'All settings' | t }}</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -166,7 +170,7 @@
                 }
               </td>
             }
-            <td class="c-outcome">{{ row.outcome }}</td>
+            <td class="c-outcome">{{ row.outcome | t }}</td>
             <td class="c-toggle">
               <button
                 #toggle
@@ -175,11 +179,13 @@
                 [attr.data-key]="row.key"
                 [attr.aria-expanded]="open() === row.key"
                 [attr.aria-controls]="detailId(row)"
-                [attr.aria-label]="'All settings for ' + words().ref(row.trial.trial_index + 1)"
+                [attr.aria-label]="
+                  'All settings for {name}' | t: { name: words().ref(row.trial.trial_index + 1) }
+                "
                 (click)="toggleRow(row)"
                 (keydown.escape)="close(row, $event)"
               >
-                <span class="toggle-text" aria-hidden="true">All settings</span>
+                <span class="toggle-text" aria-hidden="true">{{ 'All settings' | t }}</span>
                 <svg class="chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                   <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
                 </svg>
@@ -189,11 +195,11 @@
           @if (open() === row.key) {
             <tr class="detail" [id]="detailId(row)" (keydown.escape)="close(row, $event)">
               <td [attr.colspan]="tuned().length + 5">
-                <h4 class="detail-title">{{ row.name }} settings</h4>
+                <h4 class="detail-title">{{ '{name} settings' | t: { name: row.name } }}</h4>
                 <div class="groups">
                   @for (g of detailGroups(row); track g.label) {
-                    <section class="group" [attr.aria-label]="g.label">
-                      <h5>{{ g.label }}</h5>
+                    <section class="group" [attr.aria-label]="g.label | t">
+                      <h5>{{ g.label | t }}</h5>
                       <dl>
                         @for (item of g.items; track item.name) {
                           <div [class.tuned]="item.tuned">
@@ -218,7 +224,7 @@
   </div>
 
   @if (paged()) {
-    <nav class="pager" [attr.aria-label]="caption() + ' pages'">
+    <nav class="pager" [attr.aria-label]="'{caption} pages' | t: { caption: caption() | t }">
       <span class="range num">{{ rangeLabel() }}</span>
       <button
         type="button"
@@ -226,7 +232,7 @@
         [disabled]="page() === 0"
         (click)="goTo(page() - 1)"
       >
-        Previous
+        {{ 'Previous' | t }}
       </button>
       <button
         type="button"
@@ -234,7 +240,7 @@
         [disabled]="page() >= pageCount() - 1"
         (click)="goTo(page() + 1)"
       >
-        Next
+        {{ 'Next' | t }}
       </button>
     </nav>
   }
@@ -245,7 +251,8 @@
 
 <ng-template #valueTpl let-v>
   @if (v.empty) {
-    <span class="empty" aria-hidden="true">–</span><span class="visually-hidden">Not set</span>
+    <span class="empty" aria-hidden="true">–</span
+    ><span class="visually-hidden">{{ 'Not set' | t }}</span>
   } @else if (v.tags) {
     <span class="tags">
       @for (tag of v.tags; track tag) {

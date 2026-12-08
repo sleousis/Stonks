@@ -27,6 +27,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { intervalLabel } from './data-labels';
 import { FRESHNESS_LABEL, FRESHNESS_TONE, type Freshness, freshnessOf } from './freshness';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const PAGE_SIZE = 25;
 const INTRADAY = /^\d+(m|h)$/;
@@ -65,6 +67,7 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
   selector: 'app-coverage-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     DataTable,
     TableCell,
     RowDetail,
@@ -79,28 +82,30 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
     <section class="page-section section-flush" aria-labelledby="coverage-title">
       <div class="section-head">
         <h2 id="coverage-title">
-          Coverage
+          {{ 'Coverage' | t }}
           @if (ticker(); as t) {
             <span class="count num">{{ t }}</span>
           } @else if (page(); as p) {
-            <span class="count num">{{ p.total }} <span class="visually-hidden">series</span></span>
+            <span class="count num"
+              >{{ p.total }} <span class="visually-hidden">{{ 'series' | t }}</span></span
+            >
           }
         </h2>
         @if (ticker()) {
           <button type="button" class="btn btn-ghost" (click)="cleared.emit()">
-            Show all tickers
+            {{ 'Show all tickers' | t }}
           </button>
         }
       </div>
       @if (!ticker()) {
         <div class="filters">
           <div class="field">
-            <label for="coverage-q">Ticker</label>
+            <label for="coverage-q">{{ 'Ticker' | t }}</label>
             <input
               id="coverage-q"
               class="input"
               type="search"
-              placeholder="Part of a ticker"
+              [placeholder]="'Part of a ticker' | t"
               autocomplete="off"
               spellcheck="false"
               [value]="q()"
@@ -108,45 +113,55 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
             />
           </div>
           <div class="field">
-            <label for="coverage-freshness">Freshness</label>
+            <label for="coverage-freshness">{{ 'Freshness' | t }}</label>
             <select
               id="coverage-freshness"
               class="input"
               [value]="freshness()"
               (change)="freshness.set($any($event.target).value)"
             >
-              <option value="">Any</option>
+              <option value="">{{ 'Any' | t }}</option>
               @for (f of freshnessValues; track f) {
-                <option [value]="f">{{ label[f] }}</option>
+                <option [value]="f">{{ label[f] | t }}</option>
               }
             </select>
           </div>
         </div>
       }
       @if (list.error(); as err) {
-        <app-error-state title="Could not load coverage" [error]="err" (retry)="list.reload()" />
+        <app-error-state
+          [title]="'Could not load coverage' | t"
+          [error]="err"
+          (retry)="list.reload()"
+        />
       } @else if (!page()) {
-        <app-loading-state label="Loading coverage" [rows]="5" />
+        <app-loading-state [label]="'Loading coverage' | t" [rows]="5" />
       } @else if (rows().length === 0) {
         @if (filtered()) {
           <app-empty-state
-            title="No series match"
-            message="No stored prices match this ticker and freshness."
+            [title]="'No series match' | t"
+            [message]="'No stored prices match this ticker and freshness.' | t"
           >
-            <button type="button" class="btn" (click)="clearFilters()">Clear filters</button>
+            <button type="button" class="btn" (click)="clearFilters()">
+              {{ 'Clear filters' | t }}
+            </button>
           </app-empty-state>
         } @else {
           <app-empty-state
-            [title]="ticker() ? 'No price data for ' + ticker() : 'No price data yet'"
-            message="Use Update data below to fetch daily or intraday prices."
+            [title]="
+              ticker()
+                ? ('No price data for {ticker}' | t: { ticker: ticker() ?? '' })
+                : ('No price data yet' | t)
+            "
+            [message]="'Use Update data below to fetch daily or intraday prices.' | t"
           />
         }
       } @else {
         <app-data-table
           [caption]="
             ticker()
-              ? 'Prices stored for ' + ticker() + ' per interval'
-              : 'Prices stored per ticker and interval'
+              ? ('Prices stored for {ticker} per interval' | t: { ticker: ticker() ?? '' })
+              : ('Prices stored per ticker and interval' | t)
           "
           [rows]="rows()"
           [columns]="columns"
@@ -169,7 +184,7 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
             <a class="table-link ticker" [routerLink]="['/charts', row.ticker]"
               >{{ row.ticker
               }}<span class="visually-hidden"
-                >, {{ intervalText(row.interval) }}, open in Charts</span
+                >, {{ intervalText(row.interval) }}, {{ 'open in Charts' | t }}</span
               ></a
             >
           </ng-template>
@@ -177,17 +192,17 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
             <app-status-pill
               [status]="row.freshness"
               [tone]="tone[row.freshness]"
-              [label]="label[row.freshness]"
+              [label]="label[row.freshness] | t"
             />
           </ng-template>
           <ng-template appRowDetail [appRowDetailOf]="rows()" let-row>
             <dl class="detail-facts">
               <div>
-                <dt>First price</dt>
+                <dt>{{ 'First price' | t }}</dt>
                 <dd class="num">{{ bar(row.first_bar, row.interval) }}</dd>
               </div>
               <div>
-                <dt>Last price</dt>
+                <dt>{{ 'Last price' | t }}</dt>
                 <dd class="num">{{ bar(row.last_bar, row.interval) }}</dd>
               </div>
             </dl>
@@ -196,7 +211,7 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
               class="btn"
               (click)="picked.emit({ ticker: row.ticker, interval: row.interval })"
             >
-              Show the prices of {{ row.ticker }} here
+              {{ 'Show the prices of {ticker} here' | t: { ticker: row.ticker } }}
             </button>
           </ng-template>
         </app-data-table>
@@ -281,10 +296,10 @@ export class CoveragePanel {
   });
 
   protected readonly columns: TableColumn<CoverageView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title', format: 'ticker', hoist: 'never' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title', format: 'ticker', hoist: 'never' },
     {
       key: 'freshness',
-      label: 'Freshness',
+      label: msg('Freshness'),
       // Old first when sorted high to low; the server sorts by the last price.
       value: (r) => FRESHNESS.indexOf(r.freshness),
       mobile: 'inline',
@@ -292,7 +307,7 @@ export class CoveragePanel {
     },
     {
       key: 'last_bar',
-      label: 'Last price',
+      label: msg('Last price'),
       // A date format sets the cell in mono; the text stays the bar time.
       format: 'date',
       value: (r) => r.last_bar,
@@ -301,14 +316,14 @@ export class CoveragePanel {
     },
     {
       key: 'interval',
-      label: 'Interval',
+      label: msg('Interval'),
       value: (r) => intervalLabel(r.interval),
       mobile: 'inline',
     },
-    { key: 'rows', label: 'Prices', format: 'integer' },
+    { key: 'rows', label: msg('Prices'), format: 'integer' },
     {
       key: 'first_bar',
-      label: 'First price',
+      label: msg('First price'),
       format: 'date',
       value: (r) => r.first_bar,
       display: (r) => barTime(r.first_bar, r.interval),

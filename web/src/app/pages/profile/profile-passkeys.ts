@@ -13,6 +13,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { PASSKEYS, passkeyErrorText } from '../../core/auth/webauthn';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { msg, t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
 
 /**
@@ -23,42 +25,45 @@ import { ToastService } from '../../core/notify/toast.service';
  */
 @Component({
   selector: 'app-profile-passkeys',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="setting-row" aria-labelledby="passkeys-title" role="group">
       <div class="setting-text">
-        <h3 id="passkeys-title">Passkeys and fingerprint</h3>
+        <h3 id="passkeys-title">{{ 'Passkeys and fingerprint' | t }}</h3>
         <p class="muted">
-          Sign in and confirm changes with your phone's fingerprint or face, or a security key,
-          instead of typing a code. Your app code and recovery codes keep working.
+          {{
+            'Sign in and confirm changes with the fingerprint or face on your phone, or a security key, instead of typing a code. Your app code and recovery codes keep working.'
+              | t
+          }}
         </p>
       </div>
       <div class="setting-control passkeys">
         @if (list(); as keys) {
           @if (keys.length) {
-            <ul class="keys" aria-label="Your passkeys">
+            <ul class="keys" [attr.aria-label]="'Your passkeys' | t">
               @for (key of keys; track key.id) {
                 <li class="key">
                   <span class="key-text">
                     <span class="key-name">{{ key.name }}</span>
                     <span class="muted small">
-                      Added {{ key.created_at.slice(0, 10) }}
+                      {{ 'Added {date}' | t: { date: key.created_at.slice(0, 10) } }}
                       @if (key.last_used_at) {
-                        · used {{ key.last_used_at.slice(0, 10) }}
+                        · {{ 'used {date}' | t: { date: key.last_used_at.slice(0, 10) } }}
                       }
                       @if (key.backed_up) {
-                        · synced
+                        · {{ 'synced' | t }}
                       }
                     </span>
                   </span>
                   <button
                     type="button"
                     class="btn btn-ghost"
-                    [attr.aria-label]="'Remove passkey ' + key.name"
+                    [attr.aria-label]="'Remove passkey {name}' | t: { name: key.name }"
                     [disabled]="busy()"
                     (click)="remove(key)"
                   >
-                    Remove
+                    {{ 'Remove' | t }}
                   </button>
                 </li>
               }
@@ -68,7 +73,7 @@ import { ToastService } from '../../core/notify/toast.service';
         @if (supported) {
           <form class="add" (submit)="$event.preventDefault(); add()">
             <div class="field">
-              <label for="passkey-name">Name for this device</label>
+              <label for="passkey-name">{{ 'Name for this device' | t }}</label>
               <input
                 id="passkey-name"
                 class="input"
@@ -85,13 +90,15 @@ import { ToastService } from '../../core/notify/toast.service';
               [disabled]="busy() || !name().trim()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Waiting for your device…' : 'Add a passkey' }}
+              {{ busy() ? ('Waiting for your device…' | t) : ('Add a passkey' | t) }}
             </button>
           </form>
         } @else {
           <p class="muted small">
-            This browser cannot use passkeys here. Open Stonks at its https address on your phone or
-            a recent browser.
+            {{
+              'This browser cannot use passkeys here. Open Stonks at its https address on your phone or a recent browser.'
+                | t
+            }}
           </p>
         }
       </div>
@@ -161,16 +168,18 @@ export class ProfilePasskeys {
     if (!name || this.busy()) return;
     this.busy.set(true);
     try {
-      if (!(await this.stepUp.ensure('Confirm it is you before adding a passkey.'))) return;
+      if (!(await this.stepUp.ensure(msg('Confirm it is you before adding a passkey.')))) return;
       const { options } = await this.api.startPasskeyRegistration();
       const credential = await this.passkeys.create(options);
       const added = await this.api.addPasskey(name, credential);
-      this.toasts.success(`Passkey "${added.name}" added. Use it at your next sign-in.`);
+      this.toasts.success(
+        t('Passkey "{name}" added. Use it at your next sign-in.', { name: added.name }),
+      );
       await this.refresh();
     } catch (err) {
       // An API refusal was already shown by the error interceptor.
       const plain = passkeyErrorText(err);
-      if (plain) this.toasts.error(plain, 'Passkey not added');
+      if (plain) this.toasts.error(plain, t('Passkey not added'));
     } finally {
       this.busy.set(false);
     }
@@ -178,16 +187,17 @@ export class ProfilePasskeys {
 
   protected async remove(key: PasskeyView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Remove passkey "${key.name}"?`,
-      message:
+      title: t('Remove passkey "{name}"?', { name: key.name }),
+      message: msg(
         'That device can no longer sign you in. Your app code and recovery codes still work.',
-      confirmLabel: 'Remove passkey',
+      ),
+      confirmLabel: msg('Remove passkey'),
     });
     if (!ok) return;
     this.busy.set(true);
     try {
       await this.api.removePasskey(key.id);
-      this.toasts.success(`Removed "${key.name}".`);
+      this.toasts.success(t('Removed "{name}".', { name: key.name }));
       await this.refresh();
     } catch {
       // The error interceptor already showed the API's message.
@@ -207,8 +217,8 @@ function defaultName(): string {
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
   if (/iPhone/.test(ua)) return 'iPhone';
   if (/iPad/.test(ua)) return 'iPad';
-  if (/Android/.test(ua)) return 'Android phone';
+  if (/Android/.test(ua)) return t('Android phone');
   if (/Mac/.test(ua)) return 'Mac';
-  if (/Windows/.test(ua)) return 'Windows PC';
-  return 'This device';
+  if (/Windows/.test(ua)) return t('Windows PC');
+  return t('This device');
 }

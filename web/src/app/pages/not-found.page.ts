@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { PageHeader } from '../shared/ui/page-header';
 import { EmptyState } from '../shared/ui/states';
 
@@ -12,27 +13,29 @@ import { EmptyState } from '../shared/ui/states';
 @Component({
   selector: 'app-not-found-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, RouterLink, EmptyState],
+  imports: [PageHeader, RouterLink, EmptyState, TranslatePipe],
   template: `
     <app-page-header
-      title="Page not found"
-      description="There is no page at this address. It may have moved, or the link has a typo."
+      [title]="'Page not found' | t"
+      [description]="
+        'There is no page at this address. It may have moved, or the link has a typo.' | t
+      "
     />
     <section class="page-section">
       @if (address) {
         <p class="address">
-          <span class="address-label">Address</span>
+          <span class="address-label">{{ 'Address' | t }}</span>
           <code class="num">{{ address }}</code>
         </p>
       }
       <app-empty-state
-        title="Start again from Today"
-        message="Today holds your portfolio, the strategies you follow and what runs next."
+        [title]="'Start again from Today' | t"
+        [message]="'Today holds your portfolio, the strategies you follow and what runs next.' | t"
       >
         <div class="actions">
-          <a routerLink="/" class="btn btn-primary">Go to Today</a>
+          <a routerLink="/" class="btn btn-primary">{{ 'Go to Today' | t }}</a>
           @if (canGoBack) {
-            <button type="button" class="btn" (click)="back()">Go back</button>
+            <button type="button" class="btn" (click)="back()">{{ 'Go back' | t }}</button>
           }
         </div>
       </app-empty-state>

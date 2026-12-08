@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { type CanActivateFn, Router, type Routes } from '@angular/router';
+import { msg } from '../../core/i18n/translate';
 
 /**
  * `/orders?tab=approvals` is the address the shell and old links use for
@@ -18,24 +19,24 @@ export default [
     children: [
       {
         path: '',
-        title: 'Orders',
+        title: msg('Orders'),
         canActivate: [approvalsTab],
         loadComponent: () => import('./orders-list.page').then((m) => m.OrdersListPage),
       },
       {
         // The one inbox of orders that wait for a person (F1, F36).
         path: 'approvals',
-        title: 'Approvals',
+        title: msg('Approvals'),
         loadComponent: () => import('../tickets/tickets.page').then((m) => m.TicketsPage),
       },
       {
         path: 'new',
-        title: 'New order',
+        title: msg('New order'),
         loadComponent: () => import('./manual-ticket.page').then((m) => m.ManualTicketPage),
       },
       {
         path: 'rebalance',
-        title: 'Rebalance',
+        title: msg('Rebalance'),
         loadComponent: () => import('./rebalance.page').then((m) => m.RebalancePage),
       },
       // Suggested orders wait in Approvals, a tab of Orders (F9, F36). The
@@ -43,17 +44,17 @@ export default [
       { path: 'drafts', redirectTo: '/orders?tab=approvals' },
       {
         path: 'fills',
-        title: 'Fills',
+        title: msg('Fills'),
         loadComponent: () => import('./fills.page').then((m) => m.FillsPage),
       },
       {
         path: 'ticks',
-        title: 'Trading runs',
+        title: msg('Trading runs'),
         loadComponent: () => import('./ticks.page').then((m) => m.TicksPage),
       },
       {
         path: 'ticks/:id',
-        title: 'Trading run',
+        title: msg('Trading run'),
         loadComponent: () => import('./tick-detail.page').then((m) => m.TickDetailPage),
       },
     ],
@@ -63,7 +64,7 @@ export default [
     // place. Last, so the views above win their names. The old
     // /trades/orders/:clientId address redirects here (app.routes.ts).
     path: ':clientId',
-    title: 'Order',
+    title: msg('Order'),
     loadComponent: () => import('../trades/trade-order.page').then((m) => m.TradeOrderPage),
   },
 ] satisfies Routes;

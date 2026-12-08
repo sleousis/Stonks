@@ -1,5 +1,7 @@
 import { InjectionToken } from '@angular/core';
 
+import { t } from '../i18n/translate';
+
 /**
  * The browser half of a passkey ceremony (WebAuthn). The server sends the
  * options as JSON with binary fields in base64url; this turns them into the
@@ -110,12 +112,12 @@ const browserPasskeys: Passkeys = {
     !!navigator.credentials,
   async create(options) {
     const cred = await navigator.credentials.create({ publicKey: creationOptions(options) });
-    if (!cred) throw new Error('No passkey was made.');
+    if (!cred) throw new Error(t('No passkey was made.'));
     return credentialJson(cred as PublicKeyCredential);
   },
   async get(options) {
     const cred = await navigator.credentials.get({ publicKey: requestOptions(options) });
-    if (!cred) throw new Error('No passkey was used.');
+    if (!cred) throw new Error(t('No passkey was used.'));
     return credentialJson(cred as PublicKeyCredential);
   },
 };
@@ -127,11 +129,11 @@ const browserPasskeys: Passkeys = {
 export function passkeyErrorText(err: unknown): string | null {
   const name = (err as { name?: string } | null)?.name;
   if (name === 'NotAllowedError' || name === 'AbortError') {
-    return 'The passkey prompt was closed or timed out. Try again, or use a code.';
+    return t('The passkey prompt was closed or timed out. Try again, or use a code.');
   }
-  if (name === 'InvalidStateError') return 'This device already has a passkey for your account.';
+  if (name === 'InvalidStateError') return t('This device already has a passkey for your account.');
   if (name === 'SecurityError') {
-    return 'Passkeys need the Stonks address itself over https. Use a code here.';
+    return t('Passkeys need the Stonks address itself over https. Use a code here.');
   }
   return null;
 }

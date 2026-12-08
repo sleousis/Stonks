@@ -12,6 +12,8 @@ import {
 import { ModelVersionsService, type RetrainResultView } from '../../api/model-versions.service';
 import { SessionService } from '../../core/auth/session.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { trainWindow } from '../model-versions';
 import { strategyDisplayName } from '../strategy-names';
@@ -25,11 +27,13 @@ let nextId = 0;
 export function retrainSummary(r: RetrainResultView): string {
   const parts: string[] = [];
   if (r.candidates) {
-    parts.push(`${r.candidates} new ${r.candidates === 1 ? 'candidate' : 'candidates'}`);
+    parts.push(
+      r.candidates === 1 ? t('1 new candidate') : t('{n} new candidates', { n: r.candidates }),
+    );
   }
-  if (r.failed) parts.push(`${r.failed} failed`);
-  if (r.skipped) parts.push(`${r.skipped} skipped`);
-  return parts.length ? `${parts.join(', ')}.` : 'No strategy needed a new fit.';
+  if (r.failed) parts.push(t('{n} failed', { n: r.failed }));
+  if (r.skipped) parts.push(t('{n} skipped', { n: r.skipped }));
+  return parts.length ? `${parts.join(', ')}.` : t('No strategy needed a new fit.');
 }
 
 /**
@@ -43,7 +47,7 @@ export function retrainSummary(r: RetrainResultView): string {
 @Component({
   selector: 'app-retrain-job',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JobProgress, PermissionNote, StatusPill],
+  imports: [JobProgress, PermissionNote, StatusPill, TranslatePipe],
   template: `
     <form class="retrain" (submit)="$event.preventDefault(); start()">
       <button
@@ -52,12 +56,12 @@ export function retrainSummary(r: RetrainResultView): string {
         [disabled]="!canRun() || running()"
         [attr.aria-busy]="running()"
       >
-        {{ running() ? 'Retraining…' : label() }}
+        {{ running() ? ('Retraining…' | t) : (label() | t) }}
       </button>
       <!-- The one option folds away beside the button (F139). -->
       <details class="options" [open]="force()">
         <summary class="text-link">
-          <span class="disclosure-chev" aria-hidden="true"></span>Options
+          <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Options' | t }}
         </summary>
         <div class="check-line">
           <input
@@ -66,7 +70,9 @@ export function retrainSummary(r: RetrainResultView): string {
             [checked]="force()"
             (change)="force.set($any($event.target).checked)"
           />
-          <label [for]="id + '-force'">Refit even when fitted in the last few days</label>
+          <label [for]="id + '-force'">{{
+            'Refit even when fitted in the last few days' | t
+          }}</label>
         </div>
       </details>
     </form>
@@ -74,13 +80,13 @@ export function retrainSummary(r: RetrainResultView): string {
       <app-permission-note permission="lab.run" />
     }
     @if (run(); as h) {
-      <app-job-progress label="Retrain" [handle]="h" [result]="result" />
+      <app-job-progress [label]="'Retrain' | t" [handle]="h" [result]="result" />
     }
     @if (result.value(); as r) {
       <div class="outcome" role="status">
         <p>{{ summary(r) }}</p>
         @if (r.outcomes.length) {
-          <ul class="outcomes" aria-label="What each strategy got">
+          <ul class="outcomes" [attr.aria-label]="'What each strategy got' | t">
             @for (o of r.outcomes; track o.strategy_id) {
               <li>
                 <span class="who">{{ name(o.strategy_id) }}</span>
@@ -91,9 +97,9 @@ export function retrainSummary(r: RetrainResultView): string {
                   [form]="o.status === 'candidate' ? 'receipt' : null"
                 />
                 @if (o.status === 'candidate') {
-                  <span class="muted">Trained on {{ window(o) }}</span>
+                  <span class="muted">{{ 'Trained on {window}' | t: { window: window(o) } }}</span>
                 } @else if (o.detail) {
-                  <span class="muted">{{ o.detail }}</span>
+                  <span class="muted">{{ o.detail | t }}</span>
                 }
               </li>
             }
@@ -167,7 +173,7 @@ export class RetrainJob {
 
   /** Refit only this strategy; every retrainable strategy when unset. */
   readonly strategyId = input<string | null>(null);
-  readonly label = input('Retrain now');
+  readonly label = input(msg('Retrain now'));
   readonly finished = output<RetrainResultView | null>();
 
   protected readonly id = `retrain-${nextId++}`;
@@ -182,9 +188,11 @@ export class RetrainJob {
   protected readonly window = trainWindow;
 
   protected outcomeLabel(status: string, version: number | null): string {
-    if (status === 'candidate') return version ? `Candidate v${version}` : 'Candidate';
-    if (status === 'skipped') return 'Skipped';
-    if (status === 'failed') return 'Fit failed';
+    if (status === 'candidate') {
+      return version ? t('Candidate v{version}', { version }) : t('Candidate');
+    }
+    if (status === 'skipped') return t('Skipped');
+    if (status === 'failed') return t('Fit failed');
     return status;
   }
 
@@ -205,7 +213,7 @@ export class RetrainJob {
       let view: RetrainResultView | null = null;
       if (last?.status === 'succeeded') {
         view = await this.result.load(() => this.api.retrainResult(job.id));
-        if (view) this.toasts.success(`Retrain finished. ${retrainSummary(view)}`);
+        if (view) this.toasts.success(`${t('Retrain finished.')} ${retrainSummary(view)}`);
       }
       this.finished.emit(view);
     } catch {

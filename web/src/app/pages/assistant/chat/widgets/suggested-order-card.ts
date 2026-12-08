@@ -7,32 +7,35 @@ import { ModeStamp } from '../../../../shared/ui/mode-stamp';
 import { SideTag } from '../../../../shared/ui/side-tag';
 import { COPY } from '../copy';
 import { DEFAULT_ZONE, dayMonth, shortTime } from '../message-time';
+import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
+import { msg, t } from '../../../../core/i18n/translate';
 
 const LIVE_STATES: readonly SuggestedOrderStatus[] = ['pending', 'needs_recheck'];
 
 export const STATUS_TEXT: Record<SuggestedOrderStatus, string> = {
-  pending: 'Waiting for review',
-  needs_recheck: 'Needs a price re-check',
-  approved: 'Approved',
-  rejected: 'Rejected',
-  expired: 'Expired',
-  withdrawn: 'Withdrawn',
-  voided: 'Voided',
-  submitted: 'Submitted to the broker',
-  working: 'Working at the broker',
-  filled: 'Filled',
-  cancelled: 'Cancelled',
+  pending: msg('Waiting for review'),
+  needs_recheck: msg('Needs a price re-check'),
+  approved: msg('Approved'),
+  rejected: msg('Rejected'),
+  expired: msg('Expired'),
+  withdrawn: msg('Withdrawn'),
+  voided: msg('Voided'),
+  submitted: msg('Submitted to the broker'),
+  working: msg('Working at the broker'),
+  filled: msg('Filled'),
+  cancelled: msg('Cancelled'),
 } as Record<SuggestedOrderStatus, string>;
 
 const VOID_REASON: Record<string, string> = {
-  split: 'a stock split',
-  ex_dividend: 'an ex-dividend date',
-  ticker_change: 'a ticker change',
+  split: msg('a stock split'),
+  ex_dividend: msg('an ex-dividend date'),
+  ticker_change: msg('a ticker change'),
 };
 
 /** "PAPER buy 10 AAPL.US", the card's accessible name, stamp first (CHAT-A11Y-16). */
 export function orderName(o: SuggestedOrder): string {
-  return COPY['C-ORD-1'](o.stamp, o.side, formatNumber(o.quantity), o.ticker);
+  const side = o.side === 'sell' ? msg('sell') : msg('buy');
+  return COPY['C-ORD-1'](t(o.stamp), t(side), formatNumber(o.quantity), o.ticker);
 }
 
 /** The approvals deep link for one draft (CHAT-GENUI-1). */
@@ -50,7 +53,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
 @Component({
   selector: 'app-suggested-order-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ModeStamp, SideTag],
+  imports: [TranslatePipe, RouterLink, ModeStamp, SideTag],
   template: `
     @let o = order();
     <article
@@ -76,29 +79,36 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
       </p>
       <dl class="lines">
         <div class="line">
-          <dt>Order</dt>
-          <dd class="num">{{ o.orderType === 'limit' ? 'Limit ' + price(o.limit) : 'Market' }}</dd>
-        </div>
-        <div class="line">
-          <dt>Last close</dt>
+          <dt>{{ 'Order' | t }}</dt>
           <dd class="num">
-            {{ price(o.lastClose) }}{{ distance() }} <span class="age">as of {{ quoteAge() }}</span>
+            {{
+              o.orderType === 'limit'
+                ? ('Limit {price}' | t: { price: price(o.limit) })
+                : ('Market' | t)
+            }}
           </dd>
         </div>
         <div class="line">
-          <dt>Value</dt>
+          <dt>{{ 'Last close' | t }}</dt>
+          <dd class="num">
+            {{ price(o.lastClose) }}{{ distance() }}
+            <span class="age">{{ 'as of {time}' | t: { time: quoteAge() } }}</span>
+          </dd>
+        </div>
+        <div class="line">
+          <dt>{{ 'Value' | t }}</dt>
           <dd class="num">{{ notional() }}</dd>
         </div>
         <div class="line">
-          <dt>Limits</dt>
+          <dt>{{ 'Limits' | t }}</dt>
           <dd class="num">{{ caps() }}</dd>
         </div>
         <div class="line">
-          <dt>Portfolio</dt>
+          <dt>{{ 'Portfolio' | t }}</dt>
           <dd>{{ o.portfolioName }}</dd>
         </div>
         <div class="line">
-          <dt>Risk checks</dt>
+          <dt>{{ 'Risk checks' | t }}</dt>
           <dd>{{ risk() }}</dd>
         </div>
       </dl>
@@ -107,10 +117,10 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
       }
       @if (o.sources.length) {
         <p class="note sources">
-          From
+          {{ 'From' | t }}
           @for (id of o.sources; track id) {
             <button type="button" class="ghost src" (click)="source.emit(id)">
-              step {{ $index + 1 }}
+              {{ 'step {n}' | t: { n: $index + 1 } }}
             </button>
           }
         </p>
@@ -145,9 +155,9 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
           <p class="note">{{ recheckNote }}</p>
         }
       } @else {
-        <a class="ghost" [routerLink]="link().path" [queryParams]="link().query"
-          >Open in Approvals</a
-        >
+        <a class="ghost" [routerLink]="link().path" [queryParams]="link().query">{{
+          'Open in Approvals' | t
+        }}</a>
       }
     </article>
   `,
@@ -316,7 +326,7 @@ export class SuggestedOrderCard {
   protected readonly head = COPY['C-ORD-head'];
   protected readonly review = COPY['C-ORD-2-review'];
   protected readonly discardWord = COPY['C-ORD-2-discard'];
-  protected readonly recheckNote = 'The price moved. Re-check it in Approvals.';
+  protected readonly recheckNote = t('The price moved. Re-check it in Approvals.');
   protected readonly halted = COPY['C-ORD-20-halted'];
   protected readonly haltUnknown = COPY['C-ORD-20-unknown'];
   protected readonly spreads = COPY['C-ORD-21'];
@@ -335,9 +345,11 @@ export class SuggestedOrderCard {
       (this.expired() && this.order().status === 'expired'),
   );
   protected readonly statusText = computed(() =>
-    this.expired()
-      ? STATUS_TEXT.expired
-      : (STATUS_TEXT[this.order().status] ?? this.order().status),
+    t(
+      this.expired()
+        ? STATUS_TEXT.expired
+        : (STATUS_TEXT[this.order().status] ?? this.order().status),
+    ),
   );
 
   protected price(v: number | null): string {
@@ -345,7 +357,9 @@ export class SuggestedOrderCard {
   }
   protected readonly distance = computed(() => {
     const d = this.order().distancePct;
-    return d === null ? '' : ` (limit ${formatPercent(d / 100, { signed: true })})`;
+    return d === null
+      ? ''
+      : ` (${t('limit {pct}', { pct: formatPercent(d / 100, { signed: true }) })})`;
   });
   protected readonly quoteAge = computed(() =>
     dayMonth(this.order().quoteAsOf, this.timeZone(), 'en-GB', true),
@@ -358,14 +372,17 @@ export class SuggestedOrderCard {
   });
   protected readonly caps = computed(() => {
     const o = this.order();
-    return `max ${formatMoney(o.maxOrderNotional, { currency: o.capCurrency })} per order, ${formatMoney(o.remainingDayNotional, { currency: o.capCurrency })} left today`;
+    return t('max {max} per order, {left} left today', {
+      max: formatMoney(o.maxOrderNotional, { currency: o.capCurrency }),
+      left: formatMoney(o.remainingDayNotional, { currency: o.capCurrency }),
+    });
   });
   protected readonly failedChecks = computed(() => this.order().risk.checks.filter((c) => !c.ok));
   protected readonly risk = computed(() => {
     const r = this.order().risk;
-    if (r.passed) return `Passed (${r.checks.length})`;
+    if (r.passed) return t('Passed ({n})', { n: r.checks.length });
     const failed = r.checks.filter((c) => !c.ok);
-    return `Failed: ${failed.map((c) => c.reason || c.name).join(', ')}`;
+    return t('Failed: {reason}', { reason: failed.map((c) => c.reason || c.name).join(', ') });
   });
   protected readonly firstExec = computed(() => {
     const f = this.order().firstExecution;
@@ -379,7 +396,7 @@ export class SuggestedOrderCard {
     );
   });
   protected readonly voided = computed(() =>
-    COPY['C-ORD-14'](VOID_REASON[this.order().voidReason ?? ''] ?? 'a corporate action'),
+    COPY['C-ORD-14'](t(VOID_REASON[this.order().voidReason ?? ''] ?? msg('a corporate action'))),
   );
   protected readonly replaced = computed(() =>
     COPY['C-ORD-12'](this.order().replacedByVersion ?? 0),

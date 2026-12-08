@@ -1,11 +1,11 @@
-<app-public-sheet [heading]="closed() ? 'Sign-up is closed' : copy.F1" headingId="signup-title">
+<app-public-sheet [heading]="closed() ? closedTitle : copy.F1" headingId="signup-title">
   @if (!ready()) {
-    <p class="quiet-line" role="status">One moment…</p>
+    <p class="quiet-line" role="status">{{ 'One moment…' | t }}</p>
   } @else if (closed()) {
-    <p class="lead">{{ copy.D4 }}</p>
-    <a class="btn btn-primary wide" routerLink="/login">Sign in</a>
+    <p class="lead">{{ copy.D4 | t }}</p>
+    <a class="btn btn-primary wide" routerLink="/login">{{ 'Sign in' | t }}</a>
   } @else {
-    <p class="lead">{{ copy.F2 }}</p>
+    <p class="lead">{{ copy.F2 | t }}</p>
 
     @if (formError(); as message) {
       <p class="callout" data-tone="error" role="alert">{{ message }}</p>
@@ -13,7 +13,7 @@
 
     <form class="ps-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="field">
-        <label [for]="ids.email">{{ copy.F3.label }}</label>
+        <label [for]="ids.email">{{ copy.F3.label | t }}</label>
         <input
           class="input"
           type="email"
@@ -27,14 +27,14 @@
           [attr.aria-invalid]="!!error('email')"
           [attr.aria-describedby]="describedBy('email', 'su-email-hint')"
         />
-        <span id="su-email-hint" class="hint">{{ copy.F3.help }}</span>
+        <span id="su-email-hint" class="hint">{{ copy.F3.help | t }}</span>
         @if (error('email'); as e) {
           <span class="error" [id]="ids.email + '-error'">{{ e }}</span>
         }
       </div>
 
       <div class="field">
-        <label [for]="ids.display_name">{{ copy.F4.label }}</label>
+        <label [for]="ids.display_name">{{ copy.F4.label | t }}</label>
         <input
           class="input"
           formControlName="display_name"
@@ -45,14 +45,14 @@
           [attr.aria-invalid]="!!error('display_name')"
           [attr.aria-describedby]="describedBy('display_name', 'su-name-hint')"
         />
-        <span id="su-name-hint" class="hint">{{ copy.F4.help }}</span>
+        <span id="su-name-hint" class="hint">{{ copy.F4.help | t }}</span>
         @if (error('display_name'); as e) {
           <span class="error" [id]="ids.display_name + '-error'">{{ e }}</span>
         }
       </div>
 
       <div class="field">
-        <label [for]="ids.password">{{ copy.F5.label }}</label>
+        <label [for]="ids.password">{{ copy.F5.label | t }}</label>
         <div class="with-toggle">
           <input
             class="input"
@@ -73,18 +73,18 @@
             [attr.aria-controls]="ids.password"
             (click)="showPassword.set(!showPassword())"
           >
-            {{ showPassword() ? 'Hide' : 'Show' }}
-            <span class="visually-hidden">password</span>
+            {{ showPassword() ? ('Hide' | t) : ('Show' | t) }}
+            <span class="visually-hidden">{{ 'password' | t }}</span>
           </button>
         </div>
-        <span id="su-password-hint" class="hint">{{ copy.F5.help }}</span>
+        <span id="su-password-hint" class="hint">{{ copy.F5.help | t }}</span>
         @if (error('password'); as e) {
           <span class="error" [id]="ids.password + '-error'">{{ e }}</span>
         }
       </div>
 
       <fieldset class="accept">
-        <legend class="visually-hidden">Notices</legend>
+        <legend class="visually-hidden">{{ 'Notices' | t }}</legend>
         <div class="accept-row field">
           <label class="check">
             <input
@@ -94,18 +94,20 @@
               [attr.aria-invalid]="!!error('accept_terms')"
               [attr.aria-describedby]="error('accept_terms') ? ids.accept_terms + '-error' : null"
             />
-            <span>{{ copy.F6 }}</span>
+            <span>{{ copy.F6 | t }}</span>
           </label>
           @if (error('accept_terms'); as e) {
             <span class="error" [id]="ids.accept_terms + '-error'">{{ e }}</span>
           }
           <p class="reads">
-            Read the
-            <a class="text-link" href="/legal/terms" (click)="open('terms', $event)">Terms</a>
-            and the
-            <a class="text-link" href="/legal/privacy" (click)="open('privacy', $event)"
-              >Privacy notice</a
-            >
+            {{ 'Read the' | t }}
+            <a class="text-link" href="/legal/terms" (click)="open('terms', $event)">{{
+              'Terms' | t
+            }}</a>
+            {{ 'and the' | t }}
+            <a class="text-link" href="/legal/privacy" (click)="open('privacy', $event)">{{
+              'Privacy notice' | t
+            }}</a>
           </p>
         </div>
         <div class="accept-row field">
@@ -117,14 +119,16 @@
               [attr.aria-invalid]="!!error('accept_risk')"
               [attr.aria-describedby]="error('accept_risk') ? ids.accept_risk + '-error' : null"
             />
-            <span>{{ copy.F7 }}</span>
+            <span>{{ copy.F7 | t }}</span>
           </label>
           @if (error('accept_risk'); as e) {
             <span class="error" [id]="ids.accept_risk + '-error'">{{ e }}</span>
           }
           <p class="reads">
-            Read the
-            <a class="text-link" href="/legal/risk" (click)="open('risk', $event)">Risk notice</a>
+            {{ 'Read the' | t }}
+            <a class="text-link" href="/legal/risk" (click)="open('risk', $event)">{{
+              'Risk notice' | t
+            }}</a>
           </p>
         </div>
       </fieldset>
@@ -156,13 +160,15 @@
         [disabled]="busy()"
         [attr.aria-busy]="busy()"
       >
-        {{ busy() ? copy.F8.busy : copy.F8.idle }}
+        {{ (busy() ? copy.F8.busy : copy.F8.idle) | t }}
       </button>
-      <p class="quiet-line">{{ copy.F9 }}</p>
+      <p class="quiet-line">{{ copy.F9 | t }}</p>
     </form>
   }
 
-  <p foot>Already have an account? <a routerLink="/login">Sign in</a></p>
+  <p foot>
+    {{ 'Already have an account?' | t }} <a routerLink="/login">{{ 'Sign in' | t }}</a>
+  </p>
 </app-public-sheet>
 
 <app-legal-sheet [kind]="reading()" (closed)="reading.set(null)" />

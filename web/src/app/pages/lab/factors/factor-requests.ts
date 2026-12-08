@@ -1,4 +1,5 @@
 import { MISSING } from '../../../core/format/format';
+import { t } from '../../../core/i18n/translate';
 import type {
   FactorTearSheetRequest,
   FactorValuesRequest,
@@ -41,14 +42,14 @@ export type BasketFields = Pick<FactorValuesRequest, 'universe' | 'universe_id'>
 export function basketError(b: Basket, watchlists: readonly WatchlistView[] = []): string | null {
   switch (b.kind) {
     case 'universe':
-      return b.universeId ? null : 'Pick a universe.';
+      return b.universeId ? null : t('Pick a universe.');
     case 'watchlist': {
-      if (!b.watchlistId) return 'Pick a watchlist.';
+      if (!b.watchlistId) return t('Pick a watchlist.');
       const list = watchlists.find((w) => w.id === b.watchlistId);
-      return list && list.tickers.length === 0 ? 'This watchlist has no tickers.' : null;
+      return list && list.tickers.length === 0 ? t('This watchlist has no tickers.') : null;
     }
     case 'tickers':
-      return parseTickers(b.tickers).length ? null : 'Enter at least one ticker.';
+      return parseTickers(b.tickers).length ? null : t('Enter at least one ticker.');
   }
 }
 
@@ -64,13 +65,13 @@ export function basketFields(b: Basket, watchlists: readonly WatchlistView[] = [
 
 /** "the sp500 universe", "the Tech watchlist" or "3 tickers", for confirmations. */
 export function basketText(b: Basket, watchlists: readonly WatchlistView[] = []): string {
-  if (b.kind === 'universe') return `the ${b.universeId} universe`;
+  if (b.kind === 'universe') return t('the {id} universe', { id: b.universeId });
   if (b.kind === 'watchlist') {
     const list = watchlists.find((w) => w.id === b.watchlistId);
-    return `the ${list?.name ?? b.watchlistId} watchlist`;
+    return t('the {name} watchlist', { name: list?.name ?? b.watchlistId });
   }
   const n = parseTickers(b.tickers).length;
-  return `${n} ticker${n === 1 ? '' : 's'}`;
+  return n === 1 ? t('1 ticker') : t('{n} tickers', { n });
 }
 
 // ---- values on a date --------------------------------------------------------
@@ -116,16 +117,17 @@ export function tearsheetErrors(
   const e: FormErrors = {};
   const basket = basketError(f.basket, watchlists);
   if (basket) e['basket'] = basket;
-  if (!f.start) e['start'] = 'Pick a start date.';
-  if (!f.end) e['end'] = 'Pick an end date.';
-  if (f.start && f.end && f.start >= f.end) e['end'] = 'End must be after start.';
+  if (!f.start) e['start'] = t('Pick a start date.');
+  if (!f.end) e['end'] = t('Pick an end date.');
+  if (f.start && f.end && f.start >= f.end) e['end'] = t('End must be after start.');
   if (f.horizons.trim()) {
     const h = parseHorizons(f.horizons);
-    if (!h) e['horizons'] = 'Whole numbers of bars from 1 to 504, e.g. 1, 5, 21.';
-    else if (h.length > 20) e['horizons'] = 'At most 20 horizons.';
+    if (!h)
+      e['horizons'] = t('Whole numbers of bars from 1 to {max}, e.g. 1, 5, 21.', { max: 504 });
+    else if (h.length > 20) e['horizons'] = t('At most 20 horizons.');
   }
   const q = f.quantiles;
-  if (q === null || !Number.isInteger(q) || q < 2 || q > 20) e['quantiles'] = 'From 2 to 20.';
+  if (q === null || !Number.isInteger(q) || q < 2 || q > 20) e['quantiles'] = t('From 2 to 20.');
   return e;
 }
 
@@ -180,14 +182,14 @@ export function factorRunErrors(
   const e: FormErrors = {};
   const basket = basketError(f.basket, watchlists);
   if (basket) e['basket'] = basket;
-  if (!f.start) e['start'] = 'Pick a start date.';
-  if (!f.end) e['end'] = 'Pick an end date.';
-  if (f.start && f.end && f.start >= f.end) e['end'] = 'End must be after start.';
+  if (!f.start) e['start'] = t('Pick a start date.');
+  if (!f.end) e['end'] = t('Pick an end date.');
+  if (f.start && f.end && f.start >= f.end) e['end'] = t('End must be after start.');
   const b = f.budget;
-  if (b === null || !Number.isInteger(b) || b < 1 || b > 1000) e['budget'] = 'From 1 to 1000.';
+  if (b === null || !Number.isInteger(b) || b < 1 || b > 1000) e['budget'] = t('From 1 to 1000.');
   if (f.hypothesis.trim().length < 10)
-    e['hypothesis'] = 'Say why this factor should rank future returns before you test it.';
-  if (f.hypothesis.length > 4000) e['hypothesis'] = 'At most 4000 characters.';
+    e['hypothesis'] = t('Say why this factor should rank future returns before you test it.');
+  if (f.hypothesis.length > 4000) e['hypothesis'] = t('At most 4000 characters.');
   return e;
 }
 
@@ -222,24 +224,34 @@ export function buildFactorRunRequest(
 
 /** "+1: higher is better" or "-1: lower is better". */
 export function directionText(direction: number): string {
-  return direction < 0 ? 'Lower is better' : 'Higher is better';
+  return direction < 0 ? t('Lower is better') : t('Higher is better');
+}
+
+/** "Higher" or "Lower", for a "Better when" column. */
+export function directionWord(direction: number): string {
+  return direction < 0 ? t('Lower') : t('Higher');
 }
 
 /** "252 bars" of warm-up, or "none". */
 export function warmupText(bars: number | null | undefined): string {
   if (bars == null) return MISSING;
-  if (bars === 0) return 'None';
-  return `${bars} ${bars === 1 ? 'bar' : 'bars'}`;
+  if (bars === 0) return t('None');
+  return bars === 1 ? t('{n} bar', { n: bars }) : t('{n} bars', { n: bars });
 }
 
 /** History a factor needs first, in plain words: 252 bars -> "1 year of history". */
 export function historyText(bars: number | null | undefined): string {
-  if (bars == null) return 'Not known';
-  if (bars === 0) return 'No history needed';
-  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-  if (bars >= 252) return `${plural(Math.round((bars / 252) * 10) / 10, 'year')} of history`;
-  if (bars >= 21) return `${plural(Math.round(bars / 21), 'month')} of history`;
-  return `${plural(bars, 'day')} of history`;
+  if (bars == null) return t('Not known');
+  if (bars === 0) return t('No history needed');
+  if (bars >= 252) {
+    const n = Math.round((bars / 252) * 10) / 10;
+    return n === 1 ? t('{n} year of history', { n }) : t('{n} years of history', { n });
+  }
+  if (bars >= 21) {
+    const n = Math.round(bars / 21);
+    return n === 1 ? t('{n} month of history', { n }) : t('{n} months of history', { n });
+  }
+  return bars === 1 ? t('{n} day of history', { n: bars }) : t('{n} days of history', { n: bars });
 }
 
 /** Sets for research use only, hidden from the library until asked for. */

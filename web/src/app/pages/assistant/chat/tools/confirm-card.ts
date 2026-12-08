@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import type { ConfirmPayload, Interrupt } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
+import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
+import { t } from '../../../../core/i18n/translate';
 
 /**
  * A change that waits for you (CHAT-SAFE-4, spec D5): an order-ticket shape
@@ -11,6 +13,7 @@ import { COPY } from '../copy';
  * answerable.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-confirm-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -41,10 +44,10 @@ import { COPY } from '../copy';
       }
       <div class="actions">
         <button type="button" class="btn" [disabled]="busy()" (click)="decide.emit('confirm')">
-          {{ payload().verb || 'Confirm' }}
+          {{ payload().verb || ('Confirm' | t) }}
         </button>
         <button type="button" class="btn" [disabled]="busy()" (click)="decide.emit('cancel')">
-          Cancel
+          {{ 'Cancel' | t }}
         </button>
       </div>
     </section>
@@ -139,7 +142,7 @@ export class ConfirmCard {
   protected readonly waiting = COPY['C-CONF-5'];
   protected readonly payload = computed(() => this.interrupt().payload as ConfirmPayload);
   protected readonly title = computed(() =>
-    COPY['C-CONF-1'](this.payload().label || 'Make this change'),
+    COPY['C-CONF-1'](this.payload().label || t('Make this change')),
   );
   protected readonly expired = computed(() => this.now() > this.interrupt().expiresAt);
   protected readonly cost = computed(() => {
@@ -152,10 +155,10 @@ export class ConfirmCard {
     const secs = j.estimatedSeconds;
     const duration =
       secs === null
-        ? 'an unknown time'
+        ? t('an unknown time')
         : secs < 90
           ? `${Math.round(secs)} s`
-          : `${Math.round(secs / 60)} min`;
+          : t('{n} min', { n: Math.round(secs / 60) });
     return COPY['C-CONF-4'](j.trials, duration);
   });
 }

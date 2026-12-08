@@ -26,6 +26,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { passkeyErrorText } from '../../core/auth/webauthn';
 import { errorMessage } from '../../core/http/api-error';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
   NotificationPermissionService,
   type NotificationState,
@@ -52,13 +54,13 @@ import { QrCode } from './qr-code';
 export type LoginStep = 'loading' | 'password' | 'enrol' | 'verify' | 'codes' | 'push' | 'consent';
 
 const HEADINGS: Record<LoginStep, string> = {
-  loading: 'Signing in',
-  password: 'Sign in',
-  enrol: 'Set up your authenticator app',
-  verify: 'Enter your code',
-  codes: 'Save your recovery codes',
-  push: 'Get alerts on this device?',
-  consent: 'Before you continue',
+  loading: msg('Signing in'),
+  password: msg('Sign in'),
+  enrol: msg('Set up your authenticator app'),
+  verify: msg('Enter your code'),
+  codes: msg('Save your recovery codes'),
+  push: msg('Get alerts on this device?'),
+  consent: msg('Before you continue'),
 };
 
 /** The step each screen belongs to, shown over the heading. */
@@ -90,6 +92,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
     BrandLockup,
     AccountNotReady,
     LegalSheet,
+    TranslatePipe,
     LanguageSwitch,
   ],
   templateUrl: './login.page.html',
@@ -112,7 +115,7 @@ export class LoginPage implements OnInit {
   readonly next = input<string>();
 
   protected readonly current = signal<LoginStep>('password');
-  protected readonly heading = computed(() => HEADINGS[this.current()]);
+  protected readonly heading = computed(() => t(HEADINGS[this.current()]));
   /**
    * Where the sign-in stands, for the steps over the heading: 1 for the
    * password, 2 for the code (setting up the app or entering it), 3 once
@@ -222,7 +225,7 @@ export class LoginPage implements OnInit {
         }
         this.failedTries += 1;
         if (this.failedTries < 2) throw err;
-        throw new Error(`${errorMessage(err)} ${FORGOT}`, { cause: err });
+        throw new Error(`${errorMessage(err)} ${t(FORGOT)}`, { cause: err });
       }
     });
   }
@@ -294,7 +297,7 @@ export class LoginPage implements OnInit {
     }
     this.pushProblem.set(
       this.push.error()
-        ? `Alerts did not turn on. ${LATER}`
+        ? `${t('Alerts did not turn on.')} ${t(LATER)}`
         : pushProblemText(this.push.state(), this.push.push()),
     );
   }
@@ -314,7 +317,7 @@ export class LoginPage implements OnInit {
       const status = await this.session.load(true);
       if (status !== 'signed-in') {
         this.tokens.clear();
-        throw new Error('That token did not work. Check it and try again.');
+        throw new Error(t('That token did not work. Check it and try again.'));
       }
       this.tokenForm.reset();
       await this.finish();
@@ -428,18 +431,19 @@ export class LoginPage implements OnInit {
   }
 }
 
-const LATER = 'You can turn them on later in Notifications, Alert settings.';
-const FORGOT = 'Forgot your password? Use the link below to reset it.';
+const LATER = msg('You can turn them on later in Notifications, Alert settings.');
+const FORGOT = msg('Forgot your password? Use the link below to reset it.');
 
 /** Why alerts are still off after the trader asked for them, in one line. */
 function pushProblemText(state: NotificationState, push: PushStatus): string {
-  if (state === 'denied') return `Alerts are blocked for this site in your browser. ${LATER}`;
+  if (state === 'denied')
+    return `${t('Alerts are blocked for this site in your browser.')} ${t(LATER)}`;
   if (push === 'waiting-for-server') {
-    return `This server cannot send alerts yet. Ask your admin. ${LATER}`;
+    return `${t('This server cannot send alerts yet. Ask your admin.')} ${t(LATER)}`;
   }
   if (push === 'no-worker') {
-    return `Alerts need the installed app or a secure connection. ${LATER}`;
+    return `${t('Alerts need the installed app or a secure connection.')} ${t(LATER)}`;
   }
-  if (state === 'unsupported') return `This browser cannot show alerts. ${LATER}`;
-  return `Your browser did not allow alerts. ${LATER}`;
+  if (state === 'unsupported') return `${t('This browser cannot show alerts.')} ${t(LATER)}`;
+  return `${t('Your browser did not allow alerts.')} ${t(LATER)}`;
 }

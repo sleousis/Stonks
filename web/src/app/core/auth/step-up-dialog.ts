@@ -14,6 +14,7 @@ import {
 
 import { Sheet } from '../../shared/ui/sheet';
 import { errorMessage } from '../http/api-error';
+import { TranslatePipe } from '../i18n/translate.pipe';
 import { SessionService } from './session.service';
 import { StepUpService } from './step-up.service';
 import { passkeyErrorText } from './webauthn';
@@ -27,7 +28,7 @@ import { passkeyErrorText } from './webauthn';
 @Component({
   selector: 'app-step-up-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [Sheet, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!request()"
@@ -37,8 +38,8 @@ import { passkeyErrorText } from './webauthn';
     >
       @if (request(); as req) {
         <form class="sheet-form" (submit)="$event.preventDefault(); submit()">
-          <h2 id="step-up-title">Confirm it is you</h2>
-          <p id="step-up-reason" class="sheet-message">{{ req.reason }}</p>
+          <h2 id="step-up-title">{{ 'Confirm it is you' | t }}</h2>
+          <p id="step-up-reason" class="sheet-message">{{ req.reason | t }}</p>
           @if (passkeyReady()) {
             <button
               type="button"
@@ -47,13 +48,13 @@ import { passkeyErrorText } from './webauthn';
               [attr.aria-busy]="busy()"
               (click)="usePasskey()"
             >
-              Use passkey or fingerprint
+              {{ 'Use passkey or fingerprint' | t }}
             </button>
-            <p class="or">or enter a code</p>
+            <p class="or">{{ 'or enter a code' | t }}</p>
           }
           <div class="field">
             @if (useRecovery()) {
-              <label for="step-up-recovery">Recovery code</label>
+              <label for="step-up-recovery">{{ 'Recovery code' | t }}</label>
               <input
                 #codeInput
                 id="step-up-recovery"
@@ -68,7 +69,7 @@ import { passkeyErrorText } from './webauthn';
                 (input)="value.set($any($event.target).value)"
               />
             } @else {
-              <label for="step-up-code">Code from your authenticator app</label>
+              <label for="step-up-code">{{ 'Code from your authenticator app' | t }}</label>
               <input
                 #codeInput
                 id="step-up-code"
@@ -88,17 +89,17 @@ import { passkeyErrorText } from './webauthn';
             }
           </div>
           <button type="button" class="btn btn-ghost switch" (click)="toggleRecovery()">
-            {{ useRecovery() ? 'Use the app code instead' : 'Use a recovery code' }}
+            {{ useRecovery() ? ('Use the app code instead' | t) : ('Use a recovery code' | t) }}
           </button>
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="cancel()">Cancel</button>
+            <button type="button" class="btn" (click)="cancel()">{{ 'Cancel' | t }}</button>
             <button
               type="submit"
               class="btn btn-primary"
               [disabled]="busy() || !value().trim()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Checking…' : 'Confirm' }}
+              {{ busy() ? ('Checking…' | t) : ('Confirm' | t) }}
             </button>
           </div>
         </form>

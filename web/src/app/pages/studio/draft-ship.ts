@@ -18,6 +18,8 @@ import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { demoteOptions, promoteThroughGate } from '../../shared/governance';
 import { LIFECYCLE } from '../../shared/governance-labels';
@@ -37,7 +39,7 @@ type Stage = 'draft' | 'shadow' | 'active' | 'retired';
 @Component({
   selector: 'app-draft-ship',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill, StatusChangeDialog, PermissionNote, StageBar],
+  imports: [RouterLink, StatusPill, StatusChangeDialog, PermissionNote, StageBar, TranslatePipe],
   templateUrl: './draft-ship.html',
   styleUrl: './draft-ship.scss',
 })
@@ -82,12 +84,11 @@ export class DraftShip {
     if (!this.canTrial()) return;
     const d = this.draft();
     const ok = await this.confirm.confirm({
-      title: `Put ${d.name} on trial?`,
-      message:
-        'The saved rules become a strategy on trial. The system paper-tests it every run, ' +
-        'with no real money. You can follow it with Alerts only right away. Later edits ' +
-        'to the draft do not change it.',
-      confirmLabel: LIFECYCLE.paper.label,
+      title: t('Put {name} on trial?', { name: d.name }),
+      message: t(
+        'The saved rules become a strategy on trial. The system paper-tests it every run, with no real money. You can follow it with Alerts only right away. Later edits to the draft do not change it.',
+      ),
+      confirmLabel: t(LIFECYCLE.paper.label),
     });
     if (!ok) return;
     this.busy.set(true);
@@ -119,9 +120,9 @@ export class DraftShip {
       promote: (body) => this.studio.enable(draftId, body, true),
       broker: () => this.system.broker(),
       followers: () => this.followers(id),
-      title: `Approve ${name}?`,
-      message: 'People can follow it from the next trading run.',
-      confirmLabel: LIFECYCLE.live.label,
+      title: t('Approve {name}?', { name }),
+      message: t('People can follow it from the next trading run.'),
+      confirmLabel: t(LIFECYCLE.live.label),
       busy: (on) => this.busy.set(on),
     });
     if (!next) return;
@@ -152,6 +153,6 @@ export class DraftShip {
     const names = this.portfolioCtx.options();
     return subs
       .filter((s) => s.strategy_id === id && s.portfolio_id && s.mode !== 'notify')
-      .map((s) => names.find((p) => p.id === s.portfolio_id)?.name ?? 'One of your portfolios');
+      .map((s) => names.find((p) => p.id === s.portfolio_id)?.name ?? t('One of your portfolios'));
   }
 }

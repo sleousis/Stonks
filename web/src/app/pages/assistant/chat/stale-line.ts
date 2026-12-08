@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import { COPY } from './copy';
 import { dayKey, dayMonth } from './message-time';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /** A chat whose figures were read on an earlier day than today is stale (CHAT-STATE-4). */
 export function isStale(lastDataAt: number | null, now: number, timeZone: string): boolean {
@@ -11,13 +12,16 @@ export function isStale(lastDataAt: number | null, now: number, timeZone: string
 
 /** "Figures in this chat are from 5 Dec" with Refresh figures (CHAT-STATE-4). */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-stale-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (show()) {
       <div class="stale">
         <span>{{ text() }}</span>
-        <button type="button" class="act" (click)="refresh.emit()">Refresh figures</button>
+        <button type="button" class="act" (click)="refresh.emit()">
+          {{ 'Refresh figures' | t }}
+        </button>
       </div>
     }
   `,

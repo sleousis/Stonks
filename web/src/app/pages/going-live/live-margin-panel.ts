@@ -10,6 +10,8 @@ import {
 import { LiveService } from '../../api/live.service';
 import type { MarginView } from '../../api/models';
 import { formatDateTime, formatMoney, formatPercent } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { marginLevelWords } from '../../shared/live-rules';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -26,12 +28,14 @@ export function pdtText(v: Pick<MarginView, 'pdt'>): string | null {
   if (!p.applies) return null;
   const left =
     p.day_trades_remaining == null
-      ? 'The broker sent no count.'
-      : `${p.day_trades_remaining} left now.`;
-  return (
-    `Under ${formatMoney(p.equity_threshold, { currency: 'USD' })}: at most ` +
-    `${p.max_day_trades} day trades in ${p.window_days} trading days. ${left}`
-  );
+      ? t('The broker sent no count.')
+      : t('{n} left now.', { n: p.day_trades_remaining });
+  const rule = t('Under {threshold}: at most {max} day trades in {days} trading days.', {
+    threshold: formatMoney(p.equity_threshold, { currency: 'USD' }),
+    max: p.max_day_trades,
+    days: p.window_days,
+  });
+  return `${rule} ${left}`;
 }
 
 /**
@@ -44,7 +48,7 @@ export function pdtText(v: Pick<MarginView, 'pdt'>): string | null {
 @Component({
   selector: 'app-live-margin-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, LoadingState],
+  imports: [StatusPill, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './live-margin-panel.html',
   styleUrl: './live-margin-panel.scss',
 })
