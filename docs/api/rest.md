@@ -1319,14 +1319,14 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `conversation_id` | string \| null | no |  |
-| `file` | string | yes |  |
+| `file` | binary | yes |  |
 
 ### Body_uploadAssistantVideoFrames
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `conversation_id` | string \| null | no |  |
-| `frames` | list[string] | yes |  |
+| `frames` | list[binary] | yes |  |
 | `meta` | string | yes |  |
 
 ### BorrowCheckSettings
