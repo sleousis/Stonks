@@ -796,9 +796,12 @@ Register-ScheduledTask -TaskName 'Stonks app' -Action $action -Trigger $trigger 
 | Do | Command |
 |----|---------|
 | Start | `Start-ScheduledTask -TaskName 'Stonks app'` |
-| Stop | `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Restart | `restart-app.ps1 -Reason "..."` (drains first, see [8](#8-automatic-deploys-install-the-deployer)) |
+| Stop | Prepare for restart in Operations, then `Stop-ScheduledTask` only once it shows Drained |
 | Is it up? | `curl http://127.0.0.1:8001/api/health` |
 | Log | `C:\Git\Stonks\data\eodhd\app.log` |
+
+Stopping the task while the app works cuts what runs: on 2026-12-06 a plain stop cut the backfill in the middle of unit `DU:2026-11-30`. Every stop goes through the drain (REQ-OPS-CD-55).
 
 ### Run it as a Windows service
 
@@ -926,10 +929,190 @@ Good to know:
 | Leave the tailnet | `tailscale down` |
 | Remove everything | `tailscale serve reset`, then uninstall Tailscale in Windows Settings, Apps |
 
-### Daily jobs
+### 7. Daily jobs
 
 The app runs the scheduler itself when the start script sets `STONKS_SCHEDULER_BACKEND = 'in_process'` (or `[scheduler] backend = "in_process"` in a local config), and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
 
 The Windows service runs the same app, so in-process jobs run while nobody is signed in. See [Run it as a Windows service](#run-it-as-a-windows-service).
 
 The owner's PC moves on from the service to [Home PC with Compose](#home-pc-with-compose) (CTR1). Until the cutover the service stays the way the app runs.
+
+### 8. Automatic deploys: install the deployer
+
+The deployer installs every green `main` commit by itself (see [Automatic deploys on the home PC](#automatic-deploys-on-the-home-pc)). It is one Python process, `stonks-deploy`, kept alive by a hidden task. It needs no admin rights, opens no port and reads only public data from GitHub.
+
+```mermaid
+flowchart LR
+  S["task 'Stonks deployer'<br/>supervisor.ps1"] --> D[stonks-deploy run]
+  D -- "git ls-remote, checks API" --> G[(GitHub main)]
+  D -- "build, rehearse" --> R["releases\<sha>"]
+  D -- "drain, backup, exit<br/>(deploy token)" --> A
+  T["task 'Stonks app'<br/>bin\run-app.ps1 loop"] --> A["stonks serve<br/>from releases\<sha>"]
+  A --> DATA[("data\eodhd<br/>unchanged")]
+```
+
+**Files.** Everything lives in the deploy home, `%LOCALAPPDATA%\StonksDeploy`, as plain files and folders (no junctions):
+
+| Path | What |
+|---|---|
+| `deploy.toml` | Settings, from [`deploy/pc/deploy.example.toml`](../deploy/pc/deploy.example.toml). No secrets. |
+| `mirror.git\` | A bare clone of the public repository |
+| `releases\<sha>\` | One built release per commit: source, `.venv`, `web\dist` |
+| `current.json`, `previous.json` | Which release runs, and the one before |
+| `state.json`, `history.jsonl` | What the deployer does now, and one line per update. The Deploys page reads them. |
+| `control\inbox\` | Commands from the console and the CLI |
+| `control\hold`, `control\stop` | The launcher waits while one exists |
+| `bin\` | `supervisor.ps1`, `run-app.ps1`, `restart-app.ps1` |
+
+The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eodhd`) stay where they are. Every release uses them.
+
+**Install** (once, no admin):
+
+1. The app must run a version with the drain (Operations, Prepare for restart).
+2. An admin makes the deploy token: Profile, API tokens, permission **Deployer** only. Save it in a file for a moment, for example `token.txt`. Without a console session, the shell can make it while the app is stopped: `stonks users deploy-token --email <admin email> --out token.txt` (Deployer only, never printed, kept in the audit log).
+3. Run the installer. It creates the deploy home, clones the repository, builds its own copy, adds `STONKS_DEPLOY_TOKEN` to `.env` without printing it, and registers the hidden task `Stonks deployer`, paused:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -Register -TokenFile token.txt
+   Remove-Item token.txt
+   ```
+
+**Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder. The dev checkout runs a version without the drain, so this one stop is done by hand, the same careful way:
+
+1. Pause the backfill so it stops between two write batches (`stonks ingest backfill pause --server http://127.0.0.1:8001`). Wait until no unit is in flight, no job runs, and no tick or submit window is due within the hour. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`.
+2. Point the app task at the launcher loop. This saves the old task first:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -RepointAppTask
+   ```
+
+3. Install the newest green `main` commit while the app is stopped: `stonks-deploy cutover --reason "first release"`. It builds and rehearses the release, reads (read only) which migrations the stopped stores hold, backs up what the release would change (a state snapshot when only state migrations are new, otherwise a full verified backup), writes `current.json` and starts the task. The health gate then checks it like any update. The backfill resumes by itself (its saved wish).
+4. Resume automatic deploys: `stonks-deploy resume` (or Resume on the Deploys page).
+
+The dev checkout is never a release and never a rollback target.
+
+After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sync`) never changes the running app.
+
+**One update, step by step.** The deployer polls `main` every 30 s and waits 2 minutes with no newer merge, so a burst of merges is one update. It waits for the checks `test`, `ui` and `e2e` on the `main` commit itself. A docs-only change restarts nothing. Then:
+
+1. Checks free memory (8 GB) and disk (10 GB).
+2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock and runs at low priority.
+3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
+4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now.
+5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
+6. Backs up what the release can change. No new migration: no backup, a rollback just starts the previous release. Only state migrations: once the app has exited, the deployer copies `state.sqlite` into `snapshots\state-<deploy id>` in the deploy home (seconds). A lake migration: a full verified backup through the app (on a big Parquet lake this takes hours, so such a deploy may be put off).
+7. The drained app exits by itself (code 75). The deployer switches `current.json`, and the launcher starts the new release.
+8. Health gate: `/api/health` answers within 60 s, the app reports the new commit with every migration applied, and stays healthy for 2 minutes. Then held and parked work resumes and admins get a notice listing it.
+
+If the gate fails and the release changed no database, the previous release starts again by itself. If it did change one, the app stays stopped and admins get a Telegram alert with two ways out: merge a fix (it installs by itself), or restore the backup taken before the update:
+
+```powershell
+stonks-deploy rollback --restore <backup id> --reason "bad migration"   # asks you to type RESTORE AND ROLL BACK; a state-... id puts the snapshot back
+```
+
+**Restart without losing anything.** Use this, never `Stop-ScheduledTask`:
+
+```powershell
+powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "settings change"
+```
+
+**CLI.** `stonks-deploy` runs from the deployer's own copy (`deployer.json` names it), for example `& "$env:LOCALAPPDATA\StonksDeploy\deployer\<sha>\.venv\Scripts\stonks-deploy.exe" status`:
+
+| Command | What |
+|---|---|
+| `status [--json]` | Phase, running release, what it waits for, the last updates |
+| `pause --reason R` / `resume` | Stop or restart automatic updates; survives every restart |
+| `deploy-now --reason R [--sha S] [--checkpoint-jobs]` | Install now; still drains and waits for lab runs unless `--checkpoint-jobs` |
+| `restart --reason R` | Drain, restart the same release, resume |
+| `rollback --reason R` | Back to the previous release, when no database change came since |
+| `rollback --restore ID --reason R` | Restore a backup and start the previous release (failed-down only) |
+| `cutover --reason R [--sha S]` | Once: install a release while the app is stopped (see Cutover) |
+| `self-check` | Check this copy can run |
+
+**Owner controls.**
+
+| Want | Console | On the PC |
+|---|---|---|
+| Pause automatic updates | Deploys page, Pause | `stonks-deploy pause --reason R` |
+| Install now | Deploys page, Deploy now | `stonks-deploy deploy-now --reason R` |
+| Roll back | Deploys page, Roll back | `stonks-deploy rollback --reason R` |
+| Restart safely | | `restart-app.ps1 -Reason R` |
+
+**Sign-out and Windows updates.** The app runs in your Windows session. Signing out, or a restart Windows forces, still ends it at once, and work in flight is recorded as interrupted. Before you sign out or restart Windows, use Prepare for restart and wait until it shows Drained.
+
+**Uninstall.** Removes the deployer task; the app keeps running. It refuses while an update runs. `-RestoreAppTask` puts back the app task saved at the cutover. The deploy home is kept:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -RestoreAppTask
+```
+
+**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told.
+
+## Automatic deploys on the home PC
+
+When a pull request merges into `main`, the PC installs the new version by itself once its checks on `main` pass. Nothing running is lost: every restart first lets running work reach a safe point, parks it, and resumes it after. The design is [design/auto-deploy.md](design/auto-deploy.md). Installing the deployer is in [Local PC without Docker](#local-pc-without-docker).
+
+```mermaid
+flowchart LR
+  M[Merge to main] --> C["Checks on main<br/>test, ui, e2e"]
+  C -->|green| D["Deployer on the PC<br/>polls every 30 s"]
+  D --> B[Build and try the new version]
+  B --> R["Drain, back up,<br/>restart on the new version"]
+  R --> H{Healthy?}
+  H -->|yes| OK[Deployed, notice to admins]
+  H -->|no| RB[Back to the previous version]
+```
+
+Only a commit already on `main` with green checks can reach the PC. The deployer pulls; nothing on the internet can push to it.
+
+### Turn it on
+
+The deployer and the app share one folder, the deploy home (for example `%LOCALAPPDATA%\StonksDeploy`). Tell the app where it is, in local config or the environment the launcher sets:
+
+```toml
+[deploy]
+home = "C:/Users/you/AppData/Local/StonksDeploy"   # or STONKS_DEPLOY_HOME
+```
+
+While `home` is empty, automatic deploys are off and the Deploys page says so.
+
+The deployer talks to the app with its own API token. An admin makes it on Profile, API tokens, with only the **Deployer** permission (`deploy_agent`). That token can send update notices and nothing else.
+
+### The Deploys page
+
+System, Schedule, then **Deploys** (or search "Deploys"). Admins only.
+
+| Part | What it shows |
+|---|---|
+| Now | The running version (pull request, title, short commit), since when, what the deployer is doing, and the next version |
+| Waiting | Why an update is put off, for example "lab run 'Momentum' is running" or a trading run due soon |
+| Control | Pause, Resume, Deploy now and Roll back, each with a reason |
+| Last 30 days | Deploys, median time from merge to running, share of failed changes, median time to restore |
+| History | The last 50 updates with their result: Deployed, Rolled back, Failed and stopped, Put off, Skipped, Superseded, Docs only, Aborted |
+
+Every button writes an audit log entry and drops a command the deployer picks up within a minute. Its answer (done or refused, and why) shows under Control.
+
+- **Pause** stops automatic updates until someone resumes, across restarts. The deployer keeps watching `main`.
+- **Deploy now** installs the newest green version without waiting for more merges. It still waits for lab runs and never restarts during a trading run or a submit window.
+- **Roll back** returns to the previous version and asks for a code. It is offered only when the running version made no database change since. Otherwise the page says so: restore the backup taken before the update on the PC with `stonks-deploy rollback --restore <backup id>`.
+
+Deploy now and Roll back are refused while an update is already running, with the step it is on.
+
+### Notices
+
+Admins get a notice when an update starts, is done, is put off or skipped, fails, rolls back, or leaves the app stopped. They are their own category, **Updates**, in Notifications, Alert settings, so you can send them to Telegram only or turn push off for them. The done notice lists what the restart paused and resumed. While the app is down the deployer sends Telegram itself to the admins whose chats are linked.
+
+### Version and health
+
+The version the app runs (for example `Stonks 1.0.0 · abc1234 (#112)`) shows at the foot of every page and on the Dashboard. The Dashboard's checks warn when an update left the app stopped, when no update has installed for 24 hours because each was put off or skipped, or when the deployer has not reported for 15 minutes.
+
+| Setting in `[deploy]` | Default | What it does |
+|---|---|---|
+| `home` | empty | The deploy home; empty turns automatic deploys off |
+| `drain_max_minutes` | 10 | A restart that cannot drain in this time is put off; nothing is stopped |
+| `drain_expiry_minutes` | 15 | A drained app nobody restarts goes back to work by itself |
+| `trading_lead_minutes` | 15 | A trading run due this soon puts a restart off |
+| `long_jobs` | `wait` | `wait` for lab runs, or `checkpoint` them after the current trial |
+| `deployer_stale_minutes` | 3 | The Deploys page says the deployer is down |
+| `health_deployer_minutes` | 15 | Health warns that the deployer is silent |
+| `health_waiting_hours` | 24 | Health warns that updates have waited this long |

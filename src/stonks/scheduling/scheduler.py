@@ -50,7 +50,13 @@ from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.scheduling.config import SchedulerConfig
 from stonks.scheduling.deadman import DeadlineWatchdog, NullPinger, Pinger
-from stonks.scheduling.jobs import JobExecutor, JobOutcome, JobSpec, RunContext
+from stonks.scheduling.jobs import (
+    JobExecutor,
+    JobOutcome,
+    JobParkedForRestart,
+    JobSpec,
+    RunContext,
+)
 from stonks.scheduling.runs import RunStore
 from stonks.scheduling.triggers import Fire
 
@@ -179,6 +185,11 @@ class Scheduler:
         self._startup: list[DueRun] = []
         self._started = False
         self._stop = threading.Event()
+        #: Set while the app drains for a restart: no new run starts, and
+        #: the fires stay due so the next start catches them up (CD-44).
+        self._held = threading.Event()
+        #: The job a run is executing now (the drain waits for it).
+        self.running: str | None = None
         self._sleep = sleep or self._stop.wait
         self.pending = 0  # due runs not yet started (queue depth)
         if executor is None:
@@ -217,6 +228,17 @@ class Scheduler:
     @property
     def stopping(self) -> bool:
         return self._stop.is_set()
+
+    def hold(self) -> None:
+        """Start no run until :meth:`release`; due fires stay due."""
+        self._held.set()
+
+    def release(self) -> None:
+        self._held.clear()
+
+    @property
+    def held(self) -> bool:
+        return self._held.is_set()
 
     def stop(self) -> None:
         self.store.mark_stopped(self.instance_id, now=self.clock.now())
@@ -289,6 +311,10 @@ class Scheduler:
         remaining fires due for the next wake-up instead of dropping them
         (the claim keeps the ones that did run from running twice).
         """
+        if self._held.is_set():
+            # Draining for a restart: the cursors do not move, so what falls
+            # due now runs after the drain is lifted or after the start.
+            return []
         now = self.clock.now()
         batch = self.due(now)
         waiting = {d.spec.name for d in batch}
@@ -296,6 +322,9 @@ class Scheduler:
         self.pending = len(batch)
         try:
             for due in batch:
+                if self._held.is_set():
+                    _log.info("scheduler.held_before_run", job=due.spec.name, run_key=due.fire.key)
+                    break
                 if self.stopping:
                     _log.info("scheduler.stop_before_run", job=due.spec.name, run_key=due.fire.key)
                     break
@@ -324,7 +353,13 @@ class Scheduler:
         log.info("scheduler.run_started", scheduled_for=fire.scheduled_for.isoformat())
         if spec.ping_url:
             self.pinger.ping(spec.ping_url, "start", run_id=run_id)
-        outcome, attempts, gave_up = self._execute_with_retries(spec, fire, run_id, started, log)
+        self.running = spec.name
+        try:
+            outcome, attempts, gave_up = self._execute_with_retries(
+                spec, fire, run_id, started, log
+            )
+        finally:
+            self.running = None
         error = outcome.detail.get("error") if outcome.status == "failed" else None
         self.store.finish(
             run_id, outcome.status, now=self.clock.now(), detail=outcome.detail, error=error
@@ -413,6 +448,12 @@ class Scheduler:
         )
         try:
             return self.executor.execute(ctx)
+        except JobParkedForRestart as exc:
+            log.info("scheduler.run_parked", job_id=exc.job_id)
+            return JobOutcome(
+                "skipped",
+                {"reason": "paused_for_restart", "job_id": exc.job_id, "detail": str(exc)},
+            )
         except Exception as exc:
             log.error("scheduler.run_raised", error=str(exc), error_type=type(exc).__name__)
             return JobOutcome("failed", {"error": f"{type(exc).__name__}: {exc}"})

@@ -66,6 +66,8 @@ import {
 } from './health-state';
 import { PriceCheckPanel } from './price-check-panel';
 import { ReconcilePanel } from './reconcile-panel';
+import { DeploysService } from '../../api/deploys.service';
+import { versionText } from '../ops/deploy-labels';
 
 const RECENT_FAILURES = 10;
 
@@ -104,6 +106,7 @@ const RECENT_FAILURES = 10;
 })
 export class HealthPage {
   private readonly healthApi = inject(HealthService);
+  private readonly deploysApi = inject(DeploysService);
   private readonly ingestApi = inject(IngestService);
   private readonly ticksApi = inject(TicksService);
   private readonly scheduleApi = inject(ScheduleService);
@@ -131,7 +134,8 @@ export class HealthPage {
     loader: ({ params }) =>
       this.healthApi.report(params.tickers.length ? { tickers: params.tickers } : undefined),
   });
-  protected readonly version = resource({ loader: () => this.healthApi.ping() });
+  /** The version and commit this server runs (REQ-OPS-CD-26); a refresh after an update shows the new one. */
+  protected readonly version = resource({ loader: () => this.deploysApi.version() });
   protected readonly failedIngest = resource({
     loader: () => this.ingestApi.runs({ status: 'error', limit: RECENT_FAILURES }),
   });
@@ -393,7 +397,7 @@ export class HealthPage {
     this.failedTicks.hasValue() ? this.failedTicks.value().total : null,
   );
   protected readonly server = computed(() =>
-    this.version.hasValue() ? this.version.value().version : null,
+    this.version.hasValue() ? versionText(this.version.value()).replace(/^Stonks /, '') : null,
   );
 
   /** The limit a check compares against, from the report's thresholds. */

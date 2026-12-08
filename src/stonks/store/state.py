@@ -21,6 +21,7 @@ from typing import Any
 
 from stonks.logging import get_logger
 from stonks.store.migration_files import migration_files
+from stonks.store.migration_names import check_names
 
 _log = get_logger(__name__)
 
@@ -113,14 +114,26 @@ class SqliteState:
     def migrate(self) -> None:
         self.con.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
-            " version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+            " version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, name TEXT)"
         )
+        self._ensure_name_column()
         files = migration_files(MIGRATIONS_DIR)
         self._reconcile_renumbered_072()
-        applied = {row[0] for row in self.con.execute("SELECT version FROM schema_migrations")}
+        applied = self._applied_names()
+        # A number applied from another file is refused before anything runs
+        # (review finding 5); rows from before names were kept get this
+        # release's name.
+        stems = {version: path.stem for version, path in files}
+        for version, stem in check_names("state", applied, stems):
+            self.con.execute(
+                "UPDATE schema_migrations SET name = ? WHERE version = ?", [stem, version]
+            )
+        self.con.commit()
         for version, path in files:
             if version in applied:
                 continue
+            if not path.stem.replace("_", "").isalnum():  # pragma: no cover - our own files
+                raise ValueError(f"unexpected migration file name {path.name!r}")
             # executescript() COMMITs any pending transaction before running,
             # so an outer BEGIN from Python wouldn't cover it. Instead the
             # BEGIN/COMMIT and the schema_migrations row go *inside* the
@@ -132,7 +145,8 @@ class SqliteState:
             script = (
                 "BEGIN;\n"
                 f"{path.read_text(encoding='utf-8')}\n;\n"
-                f"INSERT INTO schema_migrations VALUES ({version}, '{applied_at}');\n"
+                "INSERT INTO schema_migrations (version, applied_at, name) VALUES "
+                f"({version}, '{applied_at}', '{path.stem}');\n"
                 "COMMIT;\n"
             )
             try:
@@ -172,6 +186,14 @@ class SqliteState:
             73: "active_leaf_id" in self._columns("assistant_conversations"),
             74: "editing_until" in self._columns("assistant_queue"),
         }
+        # The schema is the truth for these three rows: a name recorded by
+        # a checkout that used the old numbers is cleared, and migrate()
+        # names them after this release's files.
+        if "name" in self._columns("schema_migrations"):
+            with self.transaction():
+                self.con.execute(
+                    "UPDATE schema_migrations SET name = NULL WHERE version IN (72, 73, 74)"
+                )
         if all((v in applied) == ok for v, ok in done.items()):
             return
         applied_at = datetime.now(UTC).isoformat(timespec="seconds")
@@ -179,7 +201,8 @@ class SqliteState:
             for version, ok in done.items():
                 if ok and version not in applied:
                     self.con.execute(
-                        "INSERT INTO schema_migrations VALUES (?, ?)", [version, applied_at]
+                        "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                        [version, applied_at],
                     )
                 elif not ok and version in applied:
                     self.con.execute("DELETE FROM schema_migrations WHERE version = ?", [version])
@@ -191,6 +214,26 @@ class SqliteState:
 
     def _columns(self, table: str) -> set[str]:
         return {row[1] for row in self.con.execute(f"PRAGMA table_info({table})")}
+
+    def _ensure_name_column(self) -> None:
+        if "name" not in self._columns("schema_migrations"):
+            self.con.execute("ALTER TABLE schema_migrations ADD COLUMN name TEXT")
+            self.con.commit()
+
+    def _applied_names(self) -> dict[int, str | None]:
+        if "name" not in self._columns("schema_migrations"):
+            return {
+                row[0]: None for row in self.con.execute("SELECT version FROM schema_migrations")
+            }
+        rows = self.con.execute("SELECT version, name FROM schema_migrations")
+        return {row[0]: row[1] for row in rows}
+
+    def applied_migration_names(self) -> list[str]:
+        """Applied migrations as file stems (``"081_drain"``), or the bare
+        number for a row from before names were kept."""
+        if not self._has_table("schema_migrations"):
+            return []
+        return [name or str(version) for version, name in sorted(self._applied_names().items())]
 
     def applied_migrations(self) -> list[int]:
         if not self._has_table("schema_migrations"):
