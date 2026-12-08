@@ -112,6 +112,8 @@ export class LoginPage implements OnInit {
   readonly step = input<string>();
   /** `?next=/path`: where to go afterwards. */
   readonly next = input<string>();
+  /** `?idle=1`: the console signed out after the idle limit (REQ-UX-A11Y-9). */
+  readonly idle = input<string>();
 
   protected readonly current = signal<LoginStep>('password');
   protected readonly heading = computed(() => t(HEADINGS[this.current()]));

@@ -624,7 +624,8 @@ def test_market_hours_are_public_and_cacheable(settings, seeded, fake_source, tm
     assert resp.status_code == 200, resp.text
     assert resp.headers["cache-control"] == "public, max-age=300"
     body = resp.json()
-    assert set(body) == {"calendar", "is_open", "today", "next"}
+    assert set(body) == {"calendar", "time_zone", "is_open", "today", "next"}
+    assert body["time_zone"] == "America/New_York"
     assert body["is_open"] is True
     assert body["today"]["open"].startswith("2026-09-25T13:30:00")
     assert body["next"]["date"] == "2026-09-28"

@@ -19039,6 +19039,17 @@
             "title": "Duplicate",
             "type": "boolean"
           },
+          "estimated_costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderCostEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8)."
+          },
           "fill_price": {
             "anyOf": [
               {
@@ -19726,6 +19737,11 @@
           "next": {
             "$ref": "#/components/schemas/SessionTimesView"
           },
+          "time_zone": {
+            "default": "UTC",
+            "title": "Time Zone",
+            "type": "string"
+          },
           "today": {
             "anyOf": [
               {
@@ -19871,6 +19887,17 @@
               }
             ],
             "title": "Email"
+          },
+          "idle_sign_out_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Sign Out Seconds"
           },
           "language": {
             "anyOf": [
@@ -22539,6 +22566,43 @@
         "title": "OrderCancelResult",
         "type": "object"
       },
+      "OrderCostEstimate": {
+        "description": "What one order should cost, in the portfolio's currency.",
+        "properties": {
+          "fees": {
+            "description": "Commissions and fees.",
+            "title": "Fees",
+            "type": "number"
+          },
+          "model": {
+            "description": "cost_model: the [backtest.costs] model; flat: the legacy slippage and fee.",
+            "enum": [
+              "cost_model",
+              "flat"
+            ],
+            "title": "Model",
+            "type": "string"
+          },
+          "spread_and_impact": {
+            "description": "Money lost to the bid-ask spread and market impact (slippage).",
+            "title": "Spread And Impact",
+            "type": "number"
+          },
+          "total": {
+            "description": "spread_and_impact plus fees.",
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "spread_and_impact",
+          "fees",
+          "total",
+          "model"
+        ],
+        "title": "OrderCostEstimate",
+        "type": "object"
+      },
       "OrderDraftApproval": {
         "properties": {
           "draft": {
@@ -22727,6 +22791,17 @@
               }
             ],
             "title": "Decision Note"
+          },
+          "estimated_costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderCostEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8)."
           },
           "expires_at": {
             "format": "date-time",
@@ -41585,6 +41660,29 @@
               }
             ],
             "title": "Decision Reason"
+          },
+          "estimated_costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderCostEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8)."
+          },
+          "exchange_time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The IANA zone of the ticker's exchange, for the send-by tooltip.",
+            "title": "Exchange Time Zone"
           },
           "expires_at": {
             "description": "The submit deadline: unsent, it expires.",

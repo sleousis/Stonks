@@ -129,6 +129,8 @@ The Add person form shows one line per role. Trader is chosen first.
 | Trader | Trader: follows strategies and approves orders on their own portfolios. |
 | Admin | Admin: everything, including people and settings. |
 
+A viewer reads their line in the account menu, under their name. Traders and admins see only the role word there.
+
 ### Real money for one person
 
 A new account is a Trader with paper money at once. Real money waits for the account checks and an admin's say-so for that person (decisions S1, S2).
@@ -165,6 +167,16 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Stopped strategies | The list of your strategy stops, each with Resume. |
 | Controls review | The quarterly check of every risk limit, the halts that tripped and the Stop trading drill, signed off by an admin. Nothing blocks while it waits. |
 | Stop trading drill | A Stop trading run on scratch state with a simulated broker, to prove it works. |
+
+## Time and session words
+
+| Words people see | Meaning |
+|---|---|
+| Opens 15:30, Closes 22:00, Run 22:45 | Market and run times, always in your own time zone (Profile, Display). |
+| Exchange time: 09:30 New York | The tooltip on a market time: the same moment in the exchange's own zone. |
+| Still there? | The warning 2 minutes before an idle sign-out. |
+| Stay signed in | Its one action. Keeps the session and what you typed. |
+| You were signed out after a long time without activity. Sign in to carry on. | The sign-in page's line after an idle sign-out. |
 
 ## Lab words
 
@@ -234,6 +246,7 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Ends on | The date after which a price alert stops checking. |
 | Clear feed | Hide every alert in your feed. Stonks keeps its own copy for the audit trail. |
 | Signing secret | The key Stonks signs each webhook with, so the receiver can prove it came from Stonks. Shown once. |
+| Costs and fees, about | The ticket line with the cost model's estimate for the order: the spread and market impact plus commissions and fees. On every order ticket, paper included. |
 | Live caps | The real-money limits: 5,000 per order, 25,000 a day and a price within 5% (the price band), in the portfolio currency. |
 | Large order check | An order above 10% of the portfolio or 5 times your usual order: you type its amount to place it (was "fat-finger check"). |
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |

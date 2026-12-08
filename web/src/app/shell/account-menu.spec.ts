@@ -9,7 +9,7 @@ import { type Permission, allowed } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
 import { activeLanguage } from '../core/i18n/language';
 import { LANGUAGE_STORAGE_KEY } from '../core/i18n/language.service';
-import { TRADER } from '../../testing/auth-fixtures';
+import { TRADER, VIEWER } from '../../testing/auth-fixtures';
 import { AccountMenu, initials } from './account-menu';
 
 describe('AccountMenu', () => {
@@ -80,6 +80,17 @@ describe('AccountMenu', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el.querySelector('a.status-link')).toBeNull();
+  });
+
+  it('tells a viewer plainly what the role means (REQ-UX-ROLE-7)', () => {
+    const el = open(render(VIEWER));
+    const line = el.querySelector('.who-role');
+    expect(line?.textContent?.trim()).toBe('Viewer: sees everything, changes nothing.');
+  });
+
+  it('shows a trader only the role word', () => {
+    const el = open(render(TRADER));
+    expect(el.querySelector('.who-role')?.textContent?.trim()).toBe('Trader');
   });
 
   it('makes initials from the name', () => {

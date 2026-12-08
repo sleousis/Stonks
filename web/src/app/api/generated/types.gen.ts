@@ -10155,6 +10155,10 @@ export type ManualOrderResult = {
      */
     duplicate?: boolean;
     /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
+    /**
      * Fill Price
      */
     fill_price?: number | null;
@@ -10516,6 +10520,10 @@ export type MarketSessionsView = {
      */
     is_open: boolean;
     next: SessionTimesView;
+    /**
+     * Time Zone
+     */
+    time_zone?: string;
     today: SessionTimesView | null;
 };
 
@@ -10583,6 +10591,10 @@ export type MeView = {
      * Email
      */
     email: string | null;
+    /**
+     * Idle Sign Out Seconds
+     */
+    idle_sign_out_seconds?: number | null;
     /**
      * Language
      */
@@ -12023,6 +12035,38 @@ export type OrderCancelResult = {
 };
 
 /**
+ * OrderCostEstimate
+ *
+ * What one order should cost, in the portfolio's currency.
+ */
+export type OrderCostEstimate = {
+    /**
+     * Fees
+     *
+     * Commissions and fees.
+     */
+    fees: number;
+    /**
+     * Model
+     *
+     * cost_model: the [backtest.costs] model; flat: the legacy slippage and fee.
+     */
+    model: 'cost_model' | 'flat';
+    /**
+     * Spread And Impact
+     *
+     * Money lost to the bid-ask spread and market impact (slippage).
+     */
+    spread_and_impact: number;
+    /**
+     * Total
+     *
+     * spread_and_impact plus fees.
+     */
+    total: number;
+};
+
+/**
  * OrderDraftApproval
  */
 export type OrderDraftApproval = {
@@ -12117,6 +12161,10 @@ export type OrderDraftView = {
      * Decision Note
      */
     decision_note: string | null;
+    /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
     /**
      * Expires At
      */
@@ -22423,6 +22471,16 @@ export type TicketView = {
      * Decision Reason
      */
     decision_reason: string | null;
+    /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
+    /**
+     * Exchange Time Zone
+     *
+     * The IANA zone of the ticker's exchange, for the send-by tooltip.
+     */
+    exchange_time_zone?: string | null;
     /**
      * Expires At
      *

@@ -181,9 +181,10 @@ export class SessionService {
 
   /**
    * End the session, forget this tab's API token, and reload on the sign-in
-   * page so nothing of this user stays in memory. Never throws.
+   * page so nothing of this user stays in memory. Never throws. `to` is
+   * where the reload lands (`/login?idle=1` after an idle sign-out).
    */
-  async logout(): Promise<void> {
+  async logout(to = '/login'): Promise<void> {
     try {
       await this.api.logout();
     } catch {
@@ -192,7 +193,7 @@ export class SessionService {
     this.tokens.clear();
     this.csrf.set(null);
     this.markSignedOut();
-    this.hardNavigate('/login');
+    this.hardNavigate(to);
   }
 
   /** The API said the session is gone (expired, revoked). */
