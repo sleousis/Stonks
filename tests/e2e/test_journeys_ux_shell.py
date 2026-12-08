@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 
 import pyotp
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Request, expect
 
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
@@ -251,10 +251,11 @@ def test_a_halt_raised_elsewhere_reaches_every_open_tab_over_one_stream(
     tabs within seconds, without a reload, and the tabs share one stream."""
     v = browse(stack.admin)
     v.context.unroute(CONSOLE_EVENTS)
-    streams: list[str] = []
-    v.context.on(
-        "request", lambda r: streams.append(r.url) if "/api/console/events" in r.url else None
-    )
+    # Streams still open. The signed-in page may retry its stream just before
+    # the navigation below aborts it: an aborted request is not a stream.
+    streams: list[Request] = []
+    v.context.on("request", lambda r: streams.append(r) if "/api/console/events" in r.url else None)
+    v.context.on("requestfailed", lambda r: streams.remove(r) if r in streams else None)
     made = v.api("POST", "/api/portfolios", data={"name": "Pushed book ux", "initial_cash": 10_000})
     assert made.status == 201, made.text()
     page = _phone(v)
@@ -276,7 +277,7 @@ def test_a_halt_raised_elsewhere_reaches_every_open_tab_over_one_stream(
             "link", name="1 other portfolio stopped"
         )
         expect(chip).to_be_visible(timeout=5_000)
-    assert len(streams) == 1, streams
+    assert len(streams) == 1, [r.url for r in streams]
     second.close()
 
 
