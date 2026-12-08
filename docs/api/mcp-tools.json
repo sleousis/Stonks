@@ -612,7 +612,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Create a price alert on a ticker or one of your watchlists. It is\nchecked after each data refresh and sent through your notification\nchannels (push, email, Telegram) with your quiet hours.",
+      "description": "Create a price alert on a ticker or one of your watchlists. It is\nchecked after each data refresh and sent through your notification\nchannels (push, email, Telegram) with your quiet hours. It fires\nonce and turns itself off unless trigger_mode is every.",
       "input_schema": {
         "properties": {
           "condition": {
@@ -624,6 +624,34 @@
             ],
             "title": "Condition",
             "type": "string"
+          },
+          "cooldown_hours": {
+            "anyOf": [
+              {
+                "maximum": 8760,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "every: hours between firings (default 24)",
+            "title": "Cooldown Hours"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the last day checked, YYYY-MM-DD",
+            "title": "Expires On"
           },
           "level": {
             "anyOf": [
@@ -679,6 +707,23 @@
             "default": null,
             "description": "one instrument id, e.g. AAPL.US",
             "title": "Ticker"
+          },
+          "trigger_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "once",
+                  "every"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "once (default) turns the alert off after it fires; every fires again",
+            "title": "Trigger Mode"
           },
           "watchlist_id": {
             "anyOf": [
@@ -10186,12 +10231,27 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Change a price alert's thresholds or name, or switch it on or off.",
+      "description": "Change a price alert's thresholds, name, how often it fires or its\nend date, or switch it on or off.",
       "input_schema": {
         "properties": {
           "alert_id": {
             "title": "Alert Id",
             "type": "string"
+          },
+          "cooldown_hours": {
+            "anyOf": [
+              {
+                "maximum": 8760,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "every: hours between firings (default 24)",
+            "title": "Cooldown Hours"
           },
           "enabled": {
             "anyOf": [
@@ -10204,6 +10264,19 @@
             ],
             "default": null,
             "title": "Enabled"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the last day checked, YYYY-MM-DD",
+            "title": "Expires On"
           },
           "level": {
             "anyOf": [
@@ -10246,6 +10319,23 @@
             "default": null,
             "description": "percent move, either way",
             "title": "Pct"
+          },
+          "trigger_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "once",
+                  "every"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "once (default) turns the alert off after it fires; every fires again",
+            "title": "Trigger Mode"
           },
           "window_days": {
             "anyOf": [
