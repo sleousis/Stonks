@@ -15,6 +15,8 @@ import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type SentimentSummary, safeUrl, sentimentWord, summarizeSentiment } from './calendar-view';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * The newest articles on the scope's tickers, and each ticker's sentiment
@@ -24,37 +26,53 @@ import { type SentimentSummary, safeUrl, sentimentWord, summarizeSentiment } fro
 @Component({
   selector: 'app-news-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LoadingState, ErrorState, EmptyState, DataPlanNote, HelpTip],
+  imports: [TranslatePipe, RouterLink, LoadingState, ErrorState, EmptyState, DataPlanNote, HelpTip],
   template: `
     <section class="page-section" aria-labelledby="news-title">
       <header class="section-head">
-        <h2 id="news-title">News and sentiment <app-help-tip term="sentiment_score" /></h2>
+        <h2 id="news-title">
+          {{ 'News and sentiment' | t }} <app-help-tip term="sentiment_score" />
+        </h2>
       </header>
       <app-data-plan-note class="plan" kind="news" />
       @if (!query()) {
         <app-empty-state
-          title="Pick whose news to show"
-          message="News follows your holdings, a watchlist or the tickers you name. Everything is too much to read."
+          [title]="'Pick whose news to show' | t"
+          [message]="
+            'News follows your holdings, a watchlist or the tickers you name. Everything is too much to read.'
+              | t
+          "
         />
       } @else if (news.error(); as err) {
-        <app-error-state title="Could not load the news" [error]="err" (retry)="news.reload()" />
+        <app-error-state
+          [title]="'Could not load the news' | t"
+          [error]="err"
+          (retry)="news.reload()"
+        />
       } @else if (!news.hasValue()) {
-        <app-loading-state label="Loading news" [rows]="5" />
+        <app-loading-state [label]="'Loading news' | t" [rows]="5" />
       } @else if (news.value().items.length === 0 && news.value().sentiment.length === 0) {
         <app-empty-state
-          title="No news yet"
-          message="Articles and sentiment arrive with each data update for these tickers. Not every ticker has news every day."
+          [title]="'No news yet' | t"
+          [message]="
+            'Articles and sentiment arrive with each data update for these tickers. Not every ticker has news every day.'
+              | t
+          "
         />
       } @else {
         <div class="body">
           @if (summary().length) {
-            <div class="mood" role="list" aria-label="Sentiment by ticker, last 30 days">
+            <div
+              class="mood"
+              role="list"
+              [attr.aria-label]="'Sentiment by ticker, last 30 days' | t"
+            >
               @for (s of summary(); track s.ticker) {
                 <div class="mood-card" role="listitem">
                   <a class="mood-ticker" [routerLink]="['/charts', s.ticker]">{{ s.ticker }}</a>
                   <p class="mood-word" [class]="tone(s.average)">
                     <span class="shape" aria-hidden="true">{{ shape(s.average) }}</span>
-                    {{ word(s.average) }}
+                    {{ word(s.average) | t }}
                     <span class="num">{{ score(s.average) }}</span>
                   </p>
                   <p class="mood-meta">{{ meta(s) }}</p>
@@ -63,7 +81,7 @@ import { type SentimentSummary, safeUrl, sentimentWord, summarizeSentiment } fro
             </div>
           }
           @if (news.value().items.length) {
-            <ul class="articles" aria-label="Newest articles">
+            <ul class="articles" [attr.aria-label]="'Newest articles' | t">
               @for (a of news.value().items; track a.ticker + a.published_at + a.title) {
                 <li class="article">
                   <span class="when num" [title]="date(a.published_at)">{{
@@ -72,7 +90,8 @@ import { type SentimentSummary, safeUrl, sentimentWord, summarizeSentiment } fro
                   <div class="article-body">
                     @if (link(a); as href) {
                       <a class="title" [href]="href" target="_blank" rel="noopener noreferrer"
-                        >{{ a.title }}<span class="visually-hidden"> (opens in a new tab)</span></a
+                        >{{ a.title
+                        }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
                       >
                     } @else {
                       <p class="title">{{ a.title }}</p>
@@ -85,7 +104,7 @@ import { type SentimentSummary, safeUrl, sentimentWord, summarizeSentiment } fro
                       @if (a.sentiment !== null && a.sentiment !== undefined) {
                         <span class="tag" [class]="tone(a.sentiment)">
                           <span aria-hidden="true">{{ shape(a.sentiment) }}</span>
-                          {{ word(a.sentiment) }}
+                          {{ word(a.sentiment) | t }}
                         </span>
                       }
                     </p>
@@ -261,8 +280,9 @@ export class NewsPanel {
   }
 
   protected meta(s: SentimentSummary): string {
-    const articles = s.articles === 1 ? '1 article' : `${formatNumber(s.articles)} articles`;
-    const days = s.days === 1 ? '1 day' : `${s.days} days`;
-    return `${articles} over ${days}`;
+    const articles =
+      s.articles === 1 ? t('1 article') : t('{n} articles', { n: formatNumber(s.articles) });
+    const days = s.days === 1 ? t('1 day') : t('{n} days', { n: s.days });
+    return t('{articles} over {days}', { articles, days });
   }
 }

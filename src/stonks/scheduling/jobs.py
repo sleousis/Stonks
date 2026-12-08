@@ -228,6 +228,22 @@ def borrow_markets(ctx: RunContext) -> list[str] | None:
     return resolve_markets(wanted, ctx.settings.sources.ibkr_borrow.markets)
 
 
+def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``options_chain_snapshot`` job's ingest request: the session's
+    chains (forward only, ADV2) of ``params.tickers``, or of every held and
+    watched underlying when none are named (ADV3)."""
+    day = ctx.fire.as_of.isoformat()
+    body: dict[str, Any] = {
+        "kind": "options",
+        "source": str(ctx.params.get("source", "eodhd")),
+        "since": day,
+        "until": day,
+    }
+    if ctx.params.get("tickers"):
+        body["tickers"] = list(ctx.params["tickers"])
+    return body
+
+
 def universes_outcome(results: Mapping[str, Mapping[str, Any]]) -> JobOutcome:
     """The ``universes_refresh`` outcome from each universe's step results
     (``refresh`` / ``ensure`` statuses): failed when any step failed."""

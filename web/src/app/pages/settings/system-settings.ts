@@ -18,6 +18,8 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { formatAgo, formatDateTime } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { jobLabel } from '../../core/schedule/job-labels';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -33,36 +35,47 @@ export type SettingKind =
 /** The shortest reason the audit log accepts. */
 export const MIN_REASON = 5;
 
-/** When a change applies, said once per group (F135), not under every field. */
-const NEXT_RUN = 'Changes apply from the next trading run.';
-
 /**
- * The groups in the order the form shows them, with their headings. The
+ * The groups in the order the form shows them, with their headings. When a
+ * change applies is said once per group (F135), not under every field. The
  * system policy is named apart from each person's own stricter limits (F88).
  */
 export const GROUPS: readonly { id: SystemSettingView['group']; label: string; help: string }[] = [
   {
     id: 'risk',
-    label: 'System risk policy',
-    help: `The limits every portfolio starts from. Each person can set stricter ones under My limits on Going live. ${NEXT_RUN}`,
+    label: msg('System risk policy'),
+    help: msg(
+      'The limits every portfolio starts from. Each person can set stricter ones under My limits on Going live. Changes apply from the next trading run.',
+    ),
   },
   {
     id: 'trading',
-    label: 'Trading run',
-    help: `What the daily trading run trades and with what. ${NEXT_RUN}`,
+    label: msg('Trading run'),
+    help: msg(
+      'What the daily trading run trades and with what. Changes apply from the next trading run.',
+    ),
   },
-  { id: 'notifications', label: 'System alerts', help: 'Where operator alerts go.' },
-  { id: 'schedule', label: 'Schedule', help: 'Which jobs run and when.' },
+  { id: 'notifications', label: msg('System alerts'), help: msg('Where operator alerts go.') },
+  { id: 'schedule', label: msg('Schedule'), help: msg('Which jobs run and when.') },
   {
     // The generated union catches up when the client is regenerated.
     id: 'accounts' as SystemSettingView['group'],
-    label: 'Sign-up and quotas',
-    help: 'Who can create an account. There are no per-person limits unless you set one here. Admins have no limits.',
+    label: msg('Sign-up and quotas'),
+    help: msg(
+      'Who can create an account. There are no per-person limits unless you set one here. Admins have no limits.',
+    ),
   },
   {
     id: 'assistant',
-    label: 'Assistant',
-    help: 'The local AI model the chat uses by default and whether it thinks first. Each person can switch both in the chat. Changes apply to the next message.',
+    label: msg('Assistant'),
+    help: msg(
+      'The local AI model the chat uses by default and whether it thinks first. Each person can switch both in the chat. Changes apply to the next message.',
+    ),
+  },
+  {
+    id: 'intraday',
+    label: 'Intraday and options',
+    help: 'Price streams, the intraday engine and real-money options. All start off. Each change asks for a reason and is logged. A restart applies the first two.',
   },
 ];
 
@@ -71,9 +84,9 @@ export const SIGNUP_MODE_KEY = 'accounts.signup.mode';
 
 /** The sign-up modes in words, for the mode-in-force note. */
 const MODE_WORDS: Readonly<Record<string, string>> = {
-  open: 'Open',
-  approval: 'Approval',
-  closed: 'Closed',
+  open: msg('Open'),
+  approval: msg('Approval'),
+  closed: msg('Closed'),
 };
 
 /** The switch that turns every risk check on or off: its own guarded row (F7). */
@@ -118,37 +131,40 @@ export const PERCENT_KEYS: ReadonlySet<string> = new Set([
 /** Words for the values of choice settings. A value with no words shows as it is. */
 export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   [`${RULES}circuit_breaker.cooldown`]: {
-    rest_of_month: 'Until the month ends',
-    none: 'Until the loss is recovered',
+    rest_of_month: msg('Until the month ends'),
+    none: msg('Until the loss is recovered'),
   },
-  'production.model_books': { all: 'Every strategy', shadow: 'Only strategies On trial' },
-  'notify.min_level': { info: 'Info', warning: 'Warning', error: 'Error' },
+  'production.model_books': {
+    all: msg('Every strategy'),
+    shadow: msg('Only strategies On trial'),
+  },
+  'notify.min_level': { info: msg('Info'), warning: msg('Warning'), error: msg('Error') },
   [SIGNUP_MODE_KEY]: {
-    open: 'Open: anyone can create an account',
-    approval: 'Approval: an admin approves each account',
-    closed: 'Closed: only admins add people',
+    open: msg('Open: anyone can create an account'),
+    approval: msg('Approval: an admin approves each account'),
+    closed: msg('Closed: only admins add people'),
   },
-  'accounts.signup.default_role': { viewer: 'Viewer', trader: 'Trader' },
-  'assistant.thinking_default': { off: 'Off: answer at once', on: 'On: think first' },
-  'accounts.signup.disposable_email': { allow: 'Allow', block: 'Refuse' },
+  'accounts.signup.default_role': { viewer: msg('Viewer'), trader: msg('Trader') },
+  'assistant.thinking_default': { off: msg('Off: answer at once'), on: msg('On: think first') },
+  'accounts.signup.disposable_email': { allow: msg('Allow'), block: msg('Refuse') },
   'accounts.signup.captcha': {
-    none: 'None',
+    none: msg('None'),
     turnstile: 'Cloudflare Turnstile',
     hcaptcha: 'hCaptcha',
   },
   'accounts.signup.notify_admins': {
-    approval_only: 'Only accounts waiting for approval',
-    every_account: 'Every new account',
+    approval_only: msg('Only accounts waiting for approval'),
+    every_account: msg('Every new account'),
   },
 };
 
 /** Settings that pick any of a few values, shown as checkboxes. */
 export const MULTI_CHOICES: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
   'notify.backends': [
-    ['log', 'The server log'],
-    ['store', 'The Health page'],
-    ['outbox', 'Admin devices'],
-    ['webhook', 'The alert webhook'],
+    ['log', msg('The server log')],
+    ['store', msg('The Health page')],
+    ['outbox', msg('Admin devices')],
+    ['webhook', msg('The alert webhook')],
   ],
 };
 
@@ -184,19 +200,21 @@ export function optional(item: SystemSettingView): boolean {
 }
 
 /**
- * A setting's label for people. Schedule entries come as "<job id>: <what>"
+ * A setting's label for people, in the console language (the server's
+ * English is the catalogue key). Schedule entries come as "<job id>: <what>"
  * and get the job's own words: "Trading run: on".
  */
 export function settingLabel(item: Pick<SystemSettingView, 'key' | 'label'>): string {
   const job = /^scheduler\.jobs\.([^.]+)\./.exec(item.key)?.[1];
   const prefix = `${job}: `;
-  if (!job || !item.label.startsWith(prefix)) return item.label;
-  return `${jobLabel({ name: job, action: job })}: ${item.label.slice(prefix.length)}`;
+  if (!job || !item.label.startsWith(prefix)) return t(item.label);
+  return `${jobLabel({ name: job, action: job })}: ${t(item.label.slice(prefix.length))}`;
 }
 
 /** Words for one value of a choice setting. */
 export function choiceText(item: Pick<SystemSettingView, 'key'>, value: string): string {
-  return CHOICE_LABELS[item.key]?.[value] ?? value;
+  const words = CHOICE_LABELS[item.key]?.[value];
+  return words ? t(words) : value;
 }
 
 /** What the input shows for a stored value. */
@@ -240,7 +258,7 @@ export function parseRaw(item: SystemSettingView, raw: Raw): { value?: unknown; 
       return { value: raw === true };
     case 'number':
     case 'percent': {
-      const ask = kind === 'percent' ? 'Enter a percent from 0 to 100.' : 'Enter a number.';
+      const ask = kind === 'percent' ? t('Enter a percent from 0 to 100.') : t('Enter a number.');
       const text = String(raw).trim();
       if (text === '') return optional(item) ? { value: null } : { error: ask };
       const n = Number(text);
@@ -254,7 +272,7 @@ export function parseRaw(item: SystemSettingView, raw: Raw): { value?: unknown; 
       if (raw === KEEP_CURRENT) return { value: item.value };
       return (item.choices ?? []).includes(String(raw))
         ? { value: String(raw) }
-        : { error: 'Pick one of the options.' };
+        : { error: t('Pick one of the options.') };
     case 'list':
     case 'multi':
       return {
@@ -275,10 +293,10 @@ export function parseRaw(item: SystemSettingView, raw: Raw): { value?: unknown; 
           !Number.isFinite(d) ||
           !Number.isFinite(z)
         ) {
-          return { error: 'Fill in both percents on every step, or remove the step.' };
+          return { error: t('Fill in both percents on every step, or remove the step.') };
         }
         if (d <= 0 || d > 100 || z < 0 || z > 100) {
-          return { error: 'A drop is above 0 and at most 100%. A size is from 0 to 100%.' };
+          return { error: t('A drop is above 0 and at most 100%. A size is from 0 to 100%.') };
         }
         out.push([tidy(d / 100), tidy(z / 100)]);
       }
@@ -290,7 +308,7 @@ export function parseRaw(item: SystemSettingView, raw: Raw): { value?: unknown; 
       try {
         return { value: JSON.parse(text) };
       } catch {
-        return { error: 'Write it like the default, for example [[0.1, 0.5]].' };
+        return { error: t('Write it like the default, for example [[0.1, 0.5]].') };
       }
     }
     default:
@@ -303,21 +321,26 @@ export function valueText(value: unknown, item?: SystemSettingView): string {
   const kind = item ? kindOf(item) : null;
   if (value == null || value === '' || (Array.isArray(value) && !value.length)) {
     return item && (kind === 'number' || kind === 'percent') && optional(item)
-      ? 'no limit'
-      : 'none';
+      ? t('no limit')
+      : t('none');
   }
-  if (value === true) return 'On';
-  if (value === false) return 'Off';
+  if (value === true) return t('On');
+  if (value === false) return t('Off');
   if (kind === 'percent' && isNum(value)) return `${tidy(value * 100)}%`;
   if (item && kind === 'choice' && typeof value === 'string') return choiceText(item, value);
   if (item && kind === 'multi' && Array.isArray(value)) {
     const words = new Map(MULTI_CHOICES[item.key]);
-    return value.map((v) => words.get(String(v)) ?? String(v)).join(', ');
+    return value
+      .map((v) => {
+        const word = words.get(String(v));
+        return word ? t(word) : String(v);
+      })
+      .join(', ');
   }
   if (item && kind === 'pairs' && Array.isArray(value)) {
     return pairsToText(value)
-      .map(([d, z]) => `after a ${d}% drop, ${z}% size`)
-      .join(', then ');
+      .map(([d, z]) => t('after a {drop}% drop, {size}% size', { drop: d, size: z }))
+      .join(t(', then '));
   }
   if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) ? `[${v}]` : v)).join(', ');
   if (typeof value === 'object') return JSON.stringify(value);
@@ -344,35 +367,40 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 @Component({
   selector: 'app-system-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState, NgTemplateOutlet, StatusPill],
+  imports: [ErrorState, LoadingState, NgTemplateOutlet, StatusPill, TranslatePipe],
   host: { '(window:beforeunload)': 'warnOnLeave($event)' },
   template: `
     <section class="page-section" aria-labelledby="ops-settings-title">
       <div class="section-head">
-        <h3 id="ops-settings-title">System settings</h3>
+        <h3 id="ops-settings-title">{{ 'System settings' | t }}</h3>
         @if (lastSaved(); as s) {
           <span class="muted saved">
-            Saved {{ ago(s.updated_at!) }}{{ s.updated_by ? ' by ' + s.updated_by : '' }}
+            {{
+              s.updated_by
+                ? ('Saved {ago} by {who}' | t: { ago: ago(s.updated_at!), who: s.updated_by })
+                : ('Saved {ago}' | t: { ago: ago(s.updated_at!) })
+            }}
           </span>
         }
       </div>
       @if (state.error(); as err) {
         <app-error-state
-          title="Could not load the system settings"
+          [title]="'Could not load the system settings' | t"
           [error]="err"
           (retry)="state.reload()"
         />
       } @else if (state.isLoading() && !state.hasValue()) {
-        <app-loading-state label="Loading system settings" [rows]="4" />
+        <app-loading-state [label]="'Loading system settings' | t" [rows]="4" />
       } @else {
         <form class="section-body" novalidate (submit)="$event.preventDefault(); save()">
           <p class="intro">
-            The server checks each value and keeps it in the audit log with your reason. Your
-            authenticator code is asked for before a save. Keys, tokens and passwords stay on the
-            server.
+            {{
+              'The server checks each value and keeps it in the audit log with your reason. Your authenticator code is asked for before a save. Keys, tokens and passwords stay on the server.'
+                | t
+            }}
           </p>
           @if (items().length === 0) {
-            <p class="muted">The server offers no settings to change here.</p>
+            <p class="muted">{{ 'The server offers no settings to change here.' | t }}</p>
           }
           <!-- The master switch: its own row, never a checkbox in the grid (F7). -->
           @if (master(); as m) {
@@ -384,25 +412,27 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
             >
               <div class="master-text">
                 <p class="master-head">
-                  <span id="master-title" class="master-title">Risk limits</span>
+                  <span id="master-title" class="master-title">{{ 'Risk limits' | t }}</span>
                   <app-status-pill
                     [status]="m.value === true ? 'pass' : 'fail'"
                     [tone]="m.value === true ? 'positive' : 'negative'"
-                    [label]="m.value === true ? 'On' : 'Off'"
+                    [label]="m.value === true ? ('On' | t) : ('Off' | t)"
                   />
                 </p>
                 <p class="master-help">
                   @if (m.value === true) {
-                    Every risk check below runs before each order, for every portfolio. Only the
-                    config file or the shell can turn them off, never this page.
+                    {{
+                      'Every risk check below runs before each order, for every portfolio. Only the config file or the shell can turn them off, never this page.'
+                        | t
+                    }}
                   } @else {
-                    Off: no risk check runs, so orders go out without the limits below.
+                    {{ 'Off: no risk check runs, so orders go out without the limits below.' | t }}
                   }
                 </p>
               </div>
               @if (m.value !== true) {
                 <button type="button" class="btn" [disabled]="saving()" (click)="toggleMaster(m)">
-                  Turn risk limits on…
+                  {{ 'Turn risk limits on…' | t }}
                 </button>
               }
             </div>
@@ -410,22 +440,25 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           @for (g of groups(); track g.id) {
             <details class="group" [open]="g.id === 'risk' || needsLook().has(g.id)">
               <summary>
-                <span class="group-title">{{ g.label }}</span>
+                <span class="group-title">{{ g.label | t }}</span>
                 @if (changedIn(g.id); as n) {
-                  <span class="group-count">{{ n === 1 ? '1 change' : n + ' changes' }}</span>
+                  <span class="group-count">{{
+                    n === 1 ? ('1 change' | t) : ('{n} changes' | t: { n: n })
+                  }}</span>
                 }
                 <span class="disclosure-chev" aria-hidden="true"></span>
               </summary>
               <div class="group-body">
-                <p class="group-help">{{ g.help }}</p>
+                <p class="group-help">{{ g.help | t }}</p>
                 @if (g.id === accountsGroup && modeNote(); as note) {
                   <p class="callout mode-note" role="note">{{ note }}</p>
                 }
                 @if (g.id === accountsGroup && emailWarning()) {
                   <p class="callout email-warning" data-tone="warn" role="note">
-                    This server cannot send email, so new accounts cannot confirm their address. Set
-                    up outgoing email on the server (see the operations guide), or set Sign-up to
-                    Closed.
+                    {{
+                      'This server cannot send email, so new accounts cannot confirm their address. Set up outgoing email on the server (see the operations guide), or set Sign-up to Closed.'
+                        | t
+                    }}
                   </p>
                 }
                 @for (f of g.main; track f.key) {
@@ -434,7 +467,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                 @if (g.advanced.length) {
                   <details class="advanced" [open]="needsLook().has(g.id + ':advanced')">
                     <summary>
-                      <span class="group-title">Advanced</span>
+                      <span class="group-title">{{ 'Advanced' | t }}</span>
                       <span class="disclosure-chev" aria-hidden="true"></span>
                     </summary>
                     <div class="group-body">
@@ -473,43 +506,45 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   @for (row of pairRows(raw(f)); track $index) {
                     @let n = $index + 1;
                     <div class="pair">
-                      <label class="pair-word" [for]="id + '-drop-' + $index"
-                        >After a drop of</label
-                      >
+                      <label class="pair-word" [for]="id + '-drop-' + $index">{{
+                        'After a drop of' | t
+                      }}</label>
                       <input
                         class="input short"
                         inputmode="decimal"
                         [id]="id + '-drop-' + $index"
                         [value]="row[0]"
-                        [attr.aria-label]="'Step ' + n + ': drop from the peak, in percent'"
+                        [attr.aria-label]="'Step {n}: drop from the peak, in percent' | t: { n: n }"
                         (input)="setPair(f, $index, 0, $any($event.target).value)"
                       />
-                      <label class="pair-word" [for]="id + '-size-' + $index">%, buy at</label>
+                      <label class="pair-word" [for]="id + '-size-' + $index">{{
+                        '%, buy at' | t
+                      }}</label>
                       <input
                         class="input short"
                         inputmode="decimal"
                         [id]="id + '-size-' + $index"
                         [value]="row[1]"
-                        [attr.aria-label]="'Step ' + n + ': size of new buys, in percent'"
+                        [attr.aria-label]="'Step {n}: size of new buys, in percent' | t: { n: n }"
                         (input)="setPair(f, $index, 1, $any($event.target).value)"
                       />
-                      <span class="pair-word" aria-hidden="true">% size</span>
+                      <span class="pair-word" aria-hidden="true">{{ '% size' | t }}</span>
                       <button
                         type="button"
                         class="btn btn-ghost btn-compact"
-                        [attr.aria-label]="'Remove step ' + n"
+                        [attr.aria-label]="'Remove step {n}' | t: { n: n }"
                         (click)="removePair(f, $index)"
                       >
-                        Remove
+                        {{ 'Remove' | t }}
                       </button>
                     </div>
                   } @empty {
                     <p class="muted pair-none">
-                      No steps: new buys keep their full size in a drawdown.
+                      {{ 'No steps: new buys keep their full size in a drawdown.' | t }}
                     </p>
                   }
                   <button type="button" class="btn btn-compact add-pair" (click)="addPair(f)">
-                    Add a step
+                    {{ 'Add a step' | t }}
                   </button>
                 </fieldset>
               } @else if (kind === 'multi') {
@@ -523,7 +558,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                         [checked]="picked(f, c[0])"
                         (change)="toggle(f, c[0], $any($event.target).checked)"
                       />
-                      {{ c[1] }}
+                      {{ c[1] | t }}
                     </label>
                   }
                 </fieldset>
@@ -582,20 +617,21 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
               <span class="hint" [id]="id + '-hint'">{{ hint(f) }}</span>
               @if (f.overridden && f.updated_at) {
                 <span class="changed">
-                  Changed {{ ago(f.updated_at) }}{{ f.updated_by ? ' by ' + f.updated_by : ''
-                  }}{{ f.reason ? ': ' + f.reason : '' }}.
+                  {{ changedText(f) }}
                   <button
                     type="button"
                     class="btn btn-ghost"
                     [disabled]="saving()"
                     (click)="reset(f)"
                   >
-                    Use the default
+                    {{ 'Use the default' | t }}
                   </button>
                 </span>
               }
               @if (f.problem) {
-                <span class="error">The saved value is not used: {{ f.problem }}</span>
+                <span class="error">{{
+                  'The saved value is not used: {problem}' | t: { problem: f.problem }
+                }}</span>
               }
               @if (err) {
                 <span class="error" [id]="id + '-error'">{{ err }}</span>
@@ -606,7 +642,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           @if (items().length) {
             <div class="save-bar" [class.active]="changedCount() > 0">
               <div class="field reason">
-                <label for="ops-settings-reason">Reason for the change</label>
+                <label for="ops-settings-reason">{{ 'Reason for the change' | t }}</label>
                 <input
                   id="ops-settings-reason"
                   class="input"
@@ -617,7 +653,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   (input)="reason.set($any($event.target).value)"
                 />
                 <span id="ops-settings-reason-hint" class="hint">
-                  Kept in the audit log with what changed.
+                  {{ 'Kept in the audit log with what changed.' | t }}
                 </span>
                 @if (reasonError(); as r) {
                   <span class="error">{{ r }}</span>
@@ -633,7 +669,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   [disabled]="saving() || changedCount() === 0"
                   [attr.aria-busy]="saving()"
                 >
-                  {{ saving() ? 'Saving…' : saveLabel() }}
+                  {{ saving() ? ('Saving…' | t) : saveLabel() }}
                 </button>
                 <button
                   type="button"
@@ -641,7 +677,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   [disabled]="saving() || changedCount() === 0"
                   (click)="undo()"
                 >
-                  Undo changes
+                  {{ 'Undo changes' | t }}
                 </button>
               </div>
             </div>
@@ -944,10 +980,13 @@ export class SystemSettings {
     if (!item || !this.signup.hasValue()) return null;
     const now = this.signup.value().mode;
     if (item.value === now) return null;
-    const words = MODE_WORDS[now] ?? now;
+    const words = MODE_WORDS[now] ? t(MODE_WORDS[now]) : now;
     return item.value == null
-      ? `Sign-up is ${words} now. Left unset, it is Open when the console uses HTTPS and email works, and Approval otherwise.`
-      : `Sign-up works as ${words} now: Open needs HTTPS and working email.`;
+      ? t(
+          'Sign-up is {mode} now. Left unset, it is Open when the console uses HTTPS and email works, and Approval otherwise.',
+          { mode: words },
+        )
+      : t('Sign-up works as {mode} now: Open needs HTTPS and working email.', { mode: words });
   });
   /** Items the server sent back after a save, by key: newer than the list. */
   private readonly saved = signal<Record<string, SystemSettingView>>({});
@@ -1009,12 +1048,16 @@ export class SystemSettings {
   );
   protected readonly saveLabel = computed(() => {
     const n = this.changedCount();
-    return n === 0 ? 'Save changes' : n === 1 ? 'Save 1 change' : `Save ${n} changes`;
+    return n === 0
+      ? t('Save changes')
+      : n === 1
+        ? t('Save 1 change')
+        : t('Save {n} changes', { n });
   });
   protected readonly reasonError = computed(() => {
     if (!this.submitted()) return null;
     return this.reason().trim().length < MIN_REASON
-      ? `Say why in a few words (at least ${MIN_REASON} characters).`
+      ? t('Say why in a few words (at least {min} characters).', { min: MIN_REASON })
       : null;
   });
 
@@ -1064,10 +1107,19 @@ export class SystemSettings {
   /** Help and default; the next-run note is said once in the group (F135). */
   protected hint(f: SystemSettingView): string {
     const help =
-      kindOf(f) === 'pairs' ? 'Buy smaller while a portfolio is down from its peak.' : f.help;
-    const parts = [help, `Default: ${valueText(f.default, f)}.`];
-    if (f.applies === 'restart') parts.push('Takes effect when the scheduler restarts.');
+      kindOf(f) === 'pairs' ? t('Buy smaller while a portfolio is down from its peak.') : t(f.help);
+    const parts = [help, t('Default: {value}.', { value: valueText(f.default, f) })];
+    if (f.applies === 'restart') parts.push(t('Takes effect when the scheduler restarts.'));
     return parts.join(' ');
+  }
+
+  /** "Changed 2h ago (…) by ana: tighter limits." under an overridden field. */
+  protected changedText(f: SystemSettingView): string {
+    const ago = this.ago(f.updated_at ?? '');
+    const when = f.updated_by
+      ? t('Changed {ago} by {who}', { ago, who: f.updated_by })
+      : t('Changed {ago}', { ago });
+    return f.reason ? `${when}: ${f.reason}.` : `${when}.`;
   }
 
   protected setPair(f: SystemSettingView, row: number, col: 0 | 1, text: string): void {
@@ -1105,18 +1157,19 @@ export class SystemSettings {
     if (this.saving() || m.value === true) return;
     this.submitted.set(true);
     if (this.reasonError()) {
-      this.formError.set('Say why in the reason field below, then try again.');
+      this.formError.set(t('Say why in the reason field below, then try again.'));
       return;
     }
     const ok = await this.confirm.confirm({
-      title: 'Turn the risk limits back on?',
-      message:
+      title: t('Turn the risk limits back on?'),
+      message: t(
         'Every risk check runs again for every portfolio, from the next trading run. Your authenticator code is asked for next.',
-      confirmLabel: 'Turn risk limits on',
+      ),
+      confirmLabel: t('Turn risk limits on'),
     });
     if (!ok) return;
     this.saving.set(true);
-    if (!(await this.stepUp.ensure('Turn on risk limits'))) {
+    if (!(await this.stepUp.ensure(t('Turn on risk limits')))) {
       this.saving.set(false);
       return;
     }
@@ -1126,7 +1179,7 @@ export class SystemSettings {
         await this.api.changeSetting(m.key, { value: true, reason: this.reason().trim() }),
       );
       this.submitted.set(false);
-      this.toasts.success('Risk limits are on again.');
+      this.toasts.success(t('Risk limits are on again.'));
     } catch (err) {
       this.formError.set(
         keyError(err, m.key) ?? (err instanceof Error ? err.message : String(err)),
@@ -1144,9 +1197,12 @@ export class SystemSettings {
   private async confirmLoosening(labels: readonly string[]): Promise<boolean> {
     if (!labels.length) return true;
     return this.confirm.confirm({
-      title: 'Loosen the circuit breaker?',
-      message: `${labels.join(', ')}: more loss is allowed before new buys stop, for every portfolio. Every admin gets an alert.`,
-      confirmLabel: 'Loosen the breaker',
+      title: t('Loosen the circuit breaker?'),
+      message: t(
+        '{settings}: more loss is allowed before new buys stop, for every portfolio. Every admin gets an alert.',
+        { settings: labels.join(', ') },
+      ),
+      confirmLabel: t('Loosen the breaker'),
       tone: 'danger',
       typedConfirmation: LOOSEN_PHRASE,
     });
@@ -1187,7 +1243,7 @@ export class SystemSettings {
     this.submitted.set(true);
     const { values, errors } = this.changes();
     if (Object.keys(errors).length || this.reasonError()) {
-      this.formError.set('Fix the marked fields, then save again.');
+      this.formError.set(t('Fix the marked fields, then save again.'));
       return;
     }
     const keys = Object.keys(values);
@@ -1202,7 +1258,7 @@ export class SystemSettings {
     this.saving.set(true);
     if (
       !(await this.confirmLoosening(labels)) ||
-      !(await this.stepUp.ensure('Change system settings'))
+      !(await this.stepUp.ensure(t('Change system settings')))
     ) {
       this.saving.set(false);
       return;
@@ -1232,12 +1288,16 @@ export class SystemSettings {
     }
     this.serverErrors.set(failed);
     if (Object.keys(failed).length) {
-      this.formError.set('The server did not accept some values. Fix the marked fields.');
+      this.formError.set(t('The server did not accept some values. Fix the marked fields.'));
     } else if (!this.formError()) {
       this.reason.set('');
       this.submitted.set(false);
     }
-    if (done) this.toasts.success(done === 1 ? 'Saved 1 setting.' : `Saved ${done} settings.`);
+    if (done) {
+      this.toasts.success(
+        done === 1 ? t('Saved 1 setting.') : t('Saved {n} settings.', { n: done }),
+      );
+    }
   }
 
   /** Drop the override, so the TOML value applies again. Needs the reason too. */
@@ -1245,14 +1305,14 @@ export class SystemSettings {
     if (this.saving()) return;
     this.submitted.set(true);
     if (this.reasonError()) {
-      this.formError.set('Say why in the reason field, then try again.');
+      this.formError.set(t('Say why in the reason field, then try again.'));
       return;
     }
     const looser = loosensBreaker(f.key, f.value, f.default);
     this.saving.set(true);
     if (
       !(await this.confirmLoosening(looser ? [settingLabel(f)] : [])) ||
-      !(await this.stepUp.ensure('Change system settings'))
+      !(await this.stepUp.ensure(t('Change system settings')))
     ) {
       this.saving.set(false);
       return;
@@ -1266,7 +1326,7 @@ export class SystemSettings {
         }),
       );
       this.submitted.set(false);
-      this.toasts.success(`${settingLabel(f)} uses the default again.`);
+      this.toasts.success(t('{setting} uses the default again.', { setting: settingLabel(f) }));
     } catch (err) {
       this.formError.set(err instanceof Error ? err.message : String(err));
     } finally {

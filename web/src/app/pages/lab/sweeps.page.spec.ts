@@ -101,6 +101,19 @@ describe('SweepsPage', () => {
     }
   }
 
+  /** REQ-LAB-RUN-12: every sweep says what it looks for and how it could fail. */
+  function why(): void {
+    for (const [id, value] of [
+      ['#sw-hypothesis', 'Trends persist for weeks here'],
+      ['#sw-premortem', 'Chop'],
+    ]) {
+      const node = el.querySelector<HTMLTextAreaElement>(id)!;
+      node.value = value;
+      node.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+  }
+
   it('posts the sweep, follows it and ranks the rows best first', async () => {
     await create();
     setTickers(fixture, 'sw-tickers', ['SPY.US', 'QQQ.US']);
@@ -108,6 +121,7 @@ describe('SweepsPage', () => {
       l.textContent!.includes('Momentum'),
     )!;
     pick.querySelector('input')!.click();
+    why();
     submitButton(el).click();
     await settle();
 
@@ -137,6 +151,7 @@ describe('SweepsPage', () => {
     const select = el.querySelector<HTMLSelectElement>('#sw-universe')!;
     select.value = 'sp500';
     select.dispatchEvent(new Event('change'));
+    why();
     submitButton(el).click();
     await settle();
     expect(posted[0]).toMatchObject({ universe_id: 'sp500' });
@@ -147,6 +162,7 @@ describe('SweepsPage', () => {
     resultStatus = 500;
     await create();
     setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
     submitButton(el).click();
     await settle();
     expect(el.textContent).toContain('Could not load the sweep result');

@@ -1,4 +1,4 @@
-<app-page-header title="Intraday engine" [description]="standfirst()">
+<app-page-header [title]="'Intraday engine' | t" [description]="standfirst()">
   <app-updated-ago [at]="auto.updatedAt()" />
   <button
     actions
@@ -8,37 +8,39 @@
     [attr.aria-busy]="status.isLoading()"
     (click)="refresh()"
   >
-    {{ status.isLoading() ? 'Refreshing…' : 'Refresh' }}
+    {{ status.isLoading() ? ('Refreshing…' | t) : ('Refresh' | t) }}
   </button>
 </app-page-header>
 
 @if (status.error(); as err) {
   <app-error-state
-    title="Could not load the intraday engine"
+    [title]="'Could not load the intraday engine' | t"
     [error]="err"
     (retry)="status.reload()"
   />
 } @else if (!status.hasValue()) {
-  <app-loading-state label="Loading the intraday engine" [rows]="3" />
+  <app-loading-state [label]="'Loading the intraday engine' | t" [rows]="3" />
 } @else {
   <div class="section-stack">
     @if (engines().length === 0) {
       <section class="panel page-section no-engine" aria-labelledby="no-engine-title">
         <header class="section-head">
-          <h2 id="no-engine-title">Engines <span class="count num">0</span></h2>
+          <h2 id="no-engine-title">{{ 'Engines' | t }} <span class="count num">0</span></h2>
         </header>
         <div class="section-body">
           <app-empty-state
             compact
-            title="No intraday engine running"
+            [title]="'No intraday engine running' | t"
             [message]="
               status.value().streaming_enabled
-                ? 'Minute prices are on, but no engine has reported yet. The scheduler starts it 15 minutes before the market opens. Check Schedule if it does not appear.'
-                : 'Intraday trading is off, which is the default. Daily trading runs do not need it. To trade during the day, an admin sets up intraday portfolios and minute prices on the server (Intraday trading in the docs). Its price stream, speed and alarms then show here.'
+                ? ('Minute prices are on, but no engine has reported yet. The scheduler starts it 15 minutes before the market opens. Check Schedule if it does not appear.'
+                  | t)
+                : ('Intraday trading is off, which is the default. Daily trading runs do not need it. To trade during the day, an admin sets up intraday portfolios and minute prices on the server (Intraday trading in the docs). Its price stream, speed and alarms then show here.'
+                  | t)
             "
           >
             @if (status.value().streaming_enabled) {
-              <a class="btn" routerLink="/ops/schedule">Open schedule</a>
+              <a class="btn" routerLink="/ops/schedule">{{ 'Open schedule' | t }}</a>
             }
           </app-empty-state>
         </div>
@@ -46,11 +48,12 @@
     } @else {
       @if (troubled(); as n) {
         <p class="banner callout" data-tone="loss" role="status">
-          <strong class="num">{{ n }}</strong> {{ n === 1 ? 'engine needs' : 'engines need' }}
-          a look. New entries wait while an engine is silent.
+          <strong class="num">{{ n }}</strong>
+          {{ n === 1 ? ('engine needs' | t) : ('engines need' | t) }}
+          {{ 'a look. New entries wait while an engine is silent.' | t }}
         </p>
       }
-      <ul class="engines" aria-label="Intraday engines">
+      <ul class="engines" [attr.aria-label]="'Intraday engines' | t">
         @for (e of engines(); track e.engine_id) {
           <li class="engine" [attr.data-tone]="state(e).tone" [class.live-frame]="e.live">
             <section [attr.aria-labelledby]="'engine-' + e.engine_id + ' engine-id-' + e.engine_id">
@@ -63,37 +66,39 @@
                   [label]="state(e).label"
                   [tone]="state(e).tone"
                 />
-                <span class="engine-id" [id]="'engine-id-' + e.engine_id"
-                  >Engine {{ e.engine_id }}</span
-                >
+                <span class="engine-id" [id]="'engine-id-' + e.engine_id">{{
+                  'Engine {id}' | t: { id: e.engine_id }
+                }}</span>
               </header>
               <p class="advice">{{ state(e).advice }}</p>
 
               <!-- Engine status as a summary strip. -->
               <dl class="status-strip">
                 <div>
-                  <dt>Market</dt>
-                  <dd class="big">{{ e.market_open ? 'Open' : 'Closed' }}</dd>
+                  <dt>{{ 'Market' | t }}</dt>
+                  <dd class="big">{{ e.market_open ? ('Open' | t) : ('Closed' | t) }}</dd>
                   <dd class="sub-line">{{ e.calendar }}</dd>
                 </div>
                 <div>
-                  <dt>Last minute processed</dt>
+                  <dt>{{ 'Last minute processed' | t }}</dt>
                   <dd class="big num">{{ ago(e.last_dispatch_at) }}</dd>
                   <dd class="sub-line num">{{ at(e.last_dispatch_at) }}</dd>
                 </div>
                 @if (e.deadman === 'silent') {
                   <div class="alarm-cell">
-                    <dt>Silent for</dt>
+                    <dt>{{ 'Silent for' | t }}</dt>
                     <dd class="big num alarm">{{ seconds(e.silent_seconds) }}</dd>
                   </div>
                 }
                 <div>
-                  <dt>Minutes processed</dt>
+                  <dt>{{ 'Minutes processed' | t }}</dt>
                   <dd class="big num">{{ count(e.bar_closes) }}</dd>
-                  <dd class="sub-line num-text">{{ count(e.late_bars) }} late, skipped</dd>
+                  <dd class="sub-line num-text">
+                    {{ '{n} late, skipped' | t: { n: count(e.late_bars) } }}
+                  </dd>
                 </div>
                 <div>
-                  <dt>Started</dt>
+                  <dt>{{ 'Started' | t }}</dt>
                   <dd class="big num">{{ ago(e.started_at) }}</dd>
                   <dd class="sub-line num">{{ at(e.started_at) }}</dd>
                 </div>
@@ -101,78 +106,82 @@
 
               <div class="panels">
                 <div class="sub" role="group" [attr.aria-labelledby]="'speed-' + e.engine_id">
-                  <h3 [id]="'speed-' + e.engine_id">Speed</h3>
+                  <h3 [id]="'speed-' + e.engine_id">{{ 'Speed' | t }}</h3>
                   <dl class="fact-list">
                     <div>
-                      <dt>Minute close to decision</dt>
+                      <dt>{{ 'Minute close to decision' | t }}</dt>
                       <dd class="text">{{ latencySummary(e.dispatch_lag) }}</dd>
                     </div>
                     <div>
-                      <dt>Decision to order</dt>
+                      <dt>{{ 'Decision to order' | t }}</dt>
                       <dd class="text">{{ latencySummary(e.event_to_order) }}</dd>
                     </div>
                     <div>
-                      <dt>Slowest order</dt>
+                      <dt>{{ 'Slowest order' | t }}</dt>
                       <dd>{{ latency(e.event_to_order.max_seconds) }}</dd>
                     </div>
                     <div>
-                      <dt>Orders measured</dt>
+                      <dt>{{ 'Orders measured' | t }}</dt>
                       <dd>{{ count(e.event_to_order.count) }}</dd>
                     </div>
                   </dl>
                 </div>
 
                 <div class="sub" role="group" [attr.aria-labelledby]="'stream-' + e.engine_id">
-                  <h3 [id]="'stream-' + e.engine_id">Price stream</h3>
+                  <h3 [id]="'stream-' + e.engine_id">{{ 'Price stream' | t }}</h3>
                   @if (e.stream; as s) {
                     <dl class="fact-list">
                       <div>
-                        <dt>State</dt>
+                        <dt>{{ 'State' | t }}</dt>
                         <dd class="text">
                           {{ streamWords(s) }} <span class="muted">({{ s.source }})</span>
                         </dd>
                       </div>
                       <div>
-                        <dt>Last price</dt>
+                        <dt>{{ 'Last price' | t }}</dt>
                         <dd>
                           {{
                             s.last_event_age_seconds === null
-                              ? 'None yet'
+                              ? ('None yet' | t)
                               : seconds(s.last_event_age_seconds) + ' ago'
                           }}
                         </dd>
                       </div>
                       <div>
-                        <dt>Minutes built</dt>
+                        <dt>{{ 'Minutes built' | t }}</dt>
                         <dd>{{ count(s.bars_written) }}</dd>
                       </div>
                       <div>
-                        <dt>Late prices dropped</dt>
+                        <dt>{{ 'Late prices dropped' | t }}</dt>
                         <dd>{{ count(s.late_ticks) }}</dd>
                       </div>
                       <div>
-                        <dt>Connection drops</dt>
+                        <dt>{{ 'Connection drops' | t }}</dt>
                         <dd>{{ count(s.disconnects) }}</dd>
                       </div>
                       <div>
-                        <dt>Gaps filled or open</dt>
+                        <dt>{{ 'Gaps filled or open' | t }}</dt>
                         <dd>{{ count(s.gaps) }}</dd>
                       </div>
                     </dl>
                     @if (s.delayed_only) {
                       <p class="problem callout" data-tone="warn" role="note">
-                        <strong>Delayed prices only:</strong> this account has no live market data.
-                        Delayed prices build no bars unless the server allows them, never reach the
-                        data lake and do not count as fresh prices for new trades.
+                        <strong>{{ 'Delayed prices only:' | t }}</strong>
+                        {{
+                          'this account has no live market data. Delayed prices build no bars unless the server allows them, never reach the data lake and do not count as fresh prices for new trades.'
+                            | t
+                        }}
                       </p>
                     }
                     @if (s.last_error) {
                       <p class="problem callout" data-tone="loss" role="note">
-                        <strong>Last problem:</strong> {{ s.last_error }}
+                        <strong>{{ 'Last problem:' | t }}</strong> {{ s.last_error }}
                       </p>
                     }
                   } @else {
-                    <p class="muted">This engine reads minute prices without a live stream.</p>
+                    <p class="muted">
+                      {{ 'This engine reads minute prices without a live stream.' | t }}
+                    </p>
                   }
                 </div>
               </div>
@@ -180,13 +189,14 @@
               @if (errors(e.handler_errors); as lines) {
                 @if (lines.length) {
                   <div class="sub" role="group" [attr.aria-labelledby]="'errors-' + e.engine_id">
-                    <h3 [id]="'errors-' + e.engine_id">Steps that failed</h3>
+                    <h3 [id]="'errors-' + e.engine_id">{{ 'Steps that failed' | t }}</h3>
                     <ul class="row-list errors">
                       @for (line of lines; track line.name) {
                         <li>
                           <span class="row-main step">{{ line.name }}</span>
                           <span class="row-figure loss"
-                            >{{ count(line.count) }} {{ line.count === 1 ? 'time' : 'times' }}</span
+                            >{{ count(line.count) }}
+                            {{ line.count === 1 ? ('time' | t) : ('times' | t) }}</span
                           >
                         </li>
                       }
@@ -203,19 +213,19 @@
     @if (engines().length || status.value().intraday_pnl.available) {
       <section class="panel page-section pnl" aria-labelledby="pnl-title">
         <header class="section-head">
-          <h2 id="pnl-title">Intraday P&amp;L by portfolio</h2>
+          <h2 id="pnl-title">{{ 'Intraday P&L by portfolio' | t }}</h2>
         </header>
         <div class="section-body">
           <p class="note prose">{{ status.value().intraday_pnl.note }}</p>
           @if (status.value().intraday_pnl.available) {
             @if (pnl.error(); as err) {
               <app-error-state
-                title="Could not load intraday P&amp;L"
+                [title]="'Could not load intraday P&L' | t"
                 [error]="err"
                 (retry)="pnl.reload()"
               />
             } @else if (!pnl.hasValue()) {
-              <app-loading-state label="Loading intraday P&amp;L" [rows]="2" />
+              <app-loading-state [label]="'Loading intraday P&L' | t" [rows]="2" />
             } @else {
               @if (chart().length) {
                 <!-- P&L today per portfolio: bars either side of zero. -->
@@ -243,7 +253,7 @@
                   }
                 </figure>
               }
-              <ul class="pnl-list" aria-label="Intraday P&amp;L by portfolio">
+              <ul class="pnl-list" [attr.aria-label]="'Intraday P&L by portfolio' | t">
                 @for (line of pnl.value(); track line.id) {
                   <!-- Real money is never ambiguous: a LIVE stamp, brass figures, a brass frame (F9). -->
                   <li class="pnl-line" [class.live]="isLive(line.id)">
@@ -252,17 +262,17 @@
                       <app-mode-stamp [live]="isLive(line.id)" [stage]="stageOf(line.id)" />
                     </h3>
                     @if (line.failed) {
-                      <p class="muted">Could not read this portfolio.</p>
+                      <p class="muted">{{ 'Could not read this portfolio.' | t }}</p>
                     } @else if (line.row; as row) {
                       <dl class="pnl-facts">
                         <div>
-                          <dt>P&amp;L today</dt>
+                          <dt>{{ 'P&L today' | t }}</dt>
                           <dd class="num" [class]="isLive(line.id) ? 'brass' : tone(row.pnl)">
                             {{ money(row.pnl) }}
                           </dd>
                         </div>
                         <div>
-                          <dt>Return today</dt>
+                          <dt>{{ 'Return today' | t }}</dt>
                           <dd
                             class="num"
                             [class]="isLive(line.id) ? 'brass' : tone(row.day_return)"
@@ -271,19 +281,19 @@
                           </dd>
                         </div>
                         <div>
-                          <dt>Down from the day's high</dt>
+                          <dt>{{ "Down from the day's high" | t }}</dt>
                           <dd class="num">{{ percent(row.drawdown) }}</dd>
                         </div>
                         <div>
-                          <dt>Gross exposure</dt>
+                          <dt>{{ 'Gross exposure' | t }}</dt>
                           <dd class="num">{{ plainMoney(row.gross_exposure) }}</dd>
                         </div>
                         <div>
-                          <dt>Fills today</dt>
+                          <dt>{{ 'Fills today' | t }}</dt>
                           <dd class="num">{{ count(row.fills) }}</dd>
                         </div>
                         <div>
-                          <dt>As of</dt>
+                          <dt>{{ 'As of' | t }}</dt>
                           <dd class="num">{{ when(row.at) }}</dd>
                         </div>
                       </dl>
@@ -291,7 +301,7 @@
                         <p class="problem callout" data-tone="warn" role="note">{{ warning }}</p>
                       }
                     } @else {
-                      <p class="muted">No intraday rows yet.</p>
+                      <p class="muted">{{ 'No intraday rows yet.' | t }}</p>
                     }
                   </li>
                 }

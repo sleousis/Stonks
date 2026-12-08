@@ -24,7 +24,7 @@ from __future__ import annotations
 import bisect
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -134,8 +134,15 @@ class EngineMonitor:
         store: EngineStatusStore | None = None,
         publish_seconds: float = 15.0,
         wall: Callable[[], float] = time.monotonic,
+        delayed_data: bool = False,
+        books: Sequence[Mapping[str, Any]] = (),
     ) -> None:
         self.driver = driver
+        #: The engine builds bars from delayed quotes (paper books only,
+        #: ADV5): the console labels its books "Delayed data".
+        self.delayed_data = delayed_data
+        #: Each book's id, portfolio, broker kind and sleeve.
+        self.books = [dict(b) for b in books]
         self.engine_id = engine_id
         self.calendar = calendar
         self.health = health
@@ -217,6 +224,8 @@ class EngineMonitor:
                 "settle_seconds": self.driver.settle / timedelta(seconds=1),
             },
             "stream": stream,
+            "delayed_data": self.delayed_data,
+            "books": self.books,
             "latency": {
                 "dispatch_lag": self.dispatch_lag.as_dict(),
                 "event_to_order": self.event_to_order.as_dict(),

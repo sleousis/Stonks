@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 
 import type { StrategyClassInfo } from '../../api/models';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { assetClassWords, groupStrategies, strategyTitle } from './lab-requests';
 
 /**
@@ -35,21 +36,22 @@ const FIRST_SHOWN = 3;
 @Component({
   selector: 'app-strategy-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     <fieldset
       class="picker"
       [class.folded]="folded()"
       [attr.aria-describedby]="error() ? idPrefix() + '-strategy-error' : null"
     >
-      <legend>Strategy</legend>
+      <legend>{{ 'Strategy' | t }}</legend>
       @if (!folded()) {
         <input
           class="input search"
           type="search"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Search by name or description"
-          [attr.aria-label]="'Search ' + classes().length + ' strategies'"
+          [placeholder]="'Search by name or description' | t"
+          [attr.aria-label]="'Search {n} strategies' | t: { n: classes().length }"
           [attr.aria-controls]="idPrefix() + '-strategy-list'"
           [value]="query()"
           (input)="query.set($any($event.target).value)"
@@ -57,8 +59,8 @@ const FIRST_SHOWN = 3;
       }
       <div class="list" [id]="idPrefix() + '-strategy-list'" tabindex="-1">
         @for (g of shownGroups(); track g.label) {
-          <div class="group" role="group" [attr.aria-label]="g.label">
-            <p class="group-label" aria-hidden="true">{{ g.label }}</p>
+          <div class="group" role="group" [attr.aria-label]="g.label | t">
+            <p class="group-label" aria-hidden="true">{{ g.label | t }}</p>
             @for (c of g.classes; track c.class_path) {
               <label class="option" [class.selected]="value() === c.class_path">
                 <input
@@ -76,14 +78,14 @@ const FIRST_SHOWN = 3;
                   <span class="tags">
                     {{ assets(c.applicable_asset_classes) }} ·
                     {{ c.parameters.length }}
-                    {{ c.parameters.length === 1 ? 'setting' : 'settings' }}
+                    {{ c.parameters.length === 1 ? ('setting' | t) : ('settings' | t) }}
                   </span>
                 </span>
               </label>
             }
           </div>
         } @empty {
-          <p class="muted none">No strategy matches “{{ query() }}”.</p>
+          <p class="muted none">{{ 'No strategy matches “{query}”.' | t: { query: query() } }}</p>
         }
       </div>
       <div class="actions">
@@ -91,20 +93,20 @@ const FIRST_SHOWN = 3;
           <button
             type="button"
             class="btn btn-compact"
-            [attr.aria-label]="'Change strategy, ' + pickedTitle() + ' picked'"
+            [attr.aria-label]="'Change strategy, {name} picked' | t: { name: pickedTitle() }"
             (click)="browse()"
           >
-            Change
+            {{ 'Change' | t }}
           </button>
         } @else {
           @if (hiddenCount() > 0) {
             <button type="button" class="btn btn-tertiary more" (click)="showAll.set(true)">
-              Show all {{ classes().length }} strategies
+              {{ 'Show all {n} strategies' | t: { n: classes().length } }}
             </button>
           }
           @if (value() && !inline()) {
             <button type="button" class="btn btn-ghost btn-compact" (click)="fold()">
-              Keep {{ pickedTitle() }}
+              {{ 'Keep {name}' | t: { name: pickedTitle() } }}
             </button>
           }
         }

@@ -26,6 +26,7 @@ ADMIN_PAGES = (
     "/insights/risk",
     "/lab/ledger",
     "/admin/users",
+    "/admin/audit",
     "/strategies",
     "/strategies?view=ranked",
     "/strategies?view=on-trial",

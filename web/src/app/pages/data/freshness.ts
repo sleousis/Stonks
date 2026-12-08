@@ -1,4 +1,5 @@
 import type { PillTone } from '../../shared/ui/status-pill';
+import { msg, t } from '../../core/i18n/translate';
 
 /** How current a (ticker, interval) series is, from the age of its last bar. */
 export type Freshness = 'fresh' | 'stale' | 'old';
@@ -42,9 +43,9 @@ export const FRESHNESS_TONE: Record<Freshness, PillTone> = {
 };
 
 export const FRESHNESS_LABEL: Record<Freshness, string> = {
-  fresh: 'Fresh',
-  stale: 'Stale',
-  old: 'Old',
+  fresh: msg('Fresh'),
+  stale: msg('Stale'),
+  old: msg('Old'),
 };
 
 /** One stored series, as the coverage list sends it. */
@@ -71,17 +72,32 @@ export function priceFreshnessLine(
   const day = (r: SeriesEnd) => r.last_bar.slice(0, 10);
   const fresh = daily.filter((r) => freshnessOf(r.last_bar, r.interval, now) === 'fresh');
   const n = daily.length;
-  const tickers = n === 1 ? 'ticker' : 'tickers';
-  const part = total > rows.length ? `Of the first ${n} ${tickers}, ` : '';
+  const part = total > rows.length;
   if (fresh.length === n) {
     const to = daily.map(day).sort()[0];
-    const head = part ? `${part}all have` : n === 1 ? 'The ticker has' : `All ${n} ${tickers} have`;
-    return `${head} fresh daily prices, to ${to} at least.`;
+    if (part)
+      return t('Of the first {n} tickers, all have fresh daily prices, to {to} at least.', {
+        n,
+        to,
+      });
+    if (n === 1) return t('The ticker has fresh daily prices, to {to} at least.', { to });
+    return t('All {n} tickers have fresh daily prices, to {to} at least.', { n, to });
   }
   const behind = daily.filter((r) => !fresh.includes(r));
   const oldest = behind.map(day).sort()[0];
-  const lead = part ? `${part}${fresh.length}` : `${fresh.length} of ${n} ${tickers}`;
-  const verb = fresh.length === 1 ? 'has' : 'have';
-  const back = behind.length === 1 ? '1 is behind' : `${behind.length} are behind`;
-  return `${lead} ${verb} fresh daily prices. ${back}, the oldest at ${oldest}.`;
+  const fresh_ = fresh.length;
+  const lead = part
+    ? fresh_ === 1
+      ? t('Of the first {n} tickers, {fresh} has fresh daily prices.', { n, fresh: fresh_ })
+      : t('Of the first {n} tickers, {fresh} have fresh daily prices.', { n, fresh: fresh_ })
+    : fresh_ === 1
+      ? n === 1
+        ? t('{fresh} of {n} ticker has fresh daily prices.', { n, fresh: fresh_ })
+        : t('{fresh} of {n} tickers has fresh daily prices.', { n, fresh: fresh_ })
+      : t('{fresh} of {n} tickers have fresh daily prices.', { n, fresh: fresh_ });
+  const back =
+    behind.length === 1
+      ? t('1 is behind, the oldest at {oldest}.', { oldest })
+      : t('{count} are behind, the oldest at {oldest}.', { count: behind.length, oldest });
+  return `${lead} ${back}`;
 }

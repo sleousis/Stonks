@@ -28,6 +28,12 @@
 #   STONKS_STATUS_PUBLIC_URL         this page's own published address
 #   STONKS_STATUS_PUBLIC_ENABLED     true when the 8443 route is set up
 #   STONKS_STATUS_OLLAMA_ENABLED     true to check the local Ollama server
+#   STONKS_STATUS_MONITOR_URL        the platform monitor, http://127.0.0.1:8096
+#   STONKS_STATUS_MONITOR_BOARD_PATH the monitor's board route, /board
+#   STONKS_MONITOR_TOKEN             the monitor board's token (from .env)
+#   STONKS_STATUS_MONITOR_ENABLED    false while no monitor token is set, so
+#                                    the Platform parts stay off until the
+#                                    monitor is installed
 # Secrets never live in this file. With no Telegram token or chat id, Gatus
 # logs a warning, drops the Telegram provider and keeps monitoring.
 #
@@ -130,6 +136,21 @@ x-status-board: &status-board
     timeout: 5s
   ui: *public-ui
 
+# The platform monitor's board (stonks-monitor, outside the app and outside
+# WSL, so it can report the containers and the VM down). Same shape as the
+# app's board, plus "updating" (true while a deploy, the drain or a restart
+# for an update is under way). Contract: docs/status-page.md, "Platform
+# parts"; an example board is monitor-board.example.json.
+x-monitor-board: &monitor-board
+  enabled: ${STONKS_STATUS_MONITOR_ENABLED}
+  url: "${STONKS_STATUS_MONITOR_URL}${STONKS_STATUS_MONITOR_BOARD_PATH}"
+  headers:
+    Authorization: "Bearer ${STONKS_MONITOR_TOKEN}"
+  interval: 60s
+  client:
+    timeout: 5s
+  ui: *public-ui
+
 endpoints:
   # Status: the overall verdict first, like a banner.
   - <<: *status-board
@@ -163,6 +184,16 @@ endpoints:
       - type: telegram
         success-threshold: 5
         description: "A Stonks component is down, or the status token is refused"
+
+  # Fails while an update is being installed, so the page says "updating"
+  # rather than "down" while the app restarts on a new version (CD-28).
+  # Never alerts: an update is not an outage.
+  - <<: *monitor-board
+    name: "No update in progress"
+    group: "Status"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].updating == false"
 
   # Console and API: probed directly, so they turn red when the app is down
   # or starting. Only the API pages: the console and the board route fail
@@ -395,3 +426,60 @@ endpoints:
     alerts:
       - type: telegram
         description: "The public status page route is not answering"
+
+  # Critical platform alerts (docs/monitoring.md "Alerts"). The monitor
+  # holds each condition before a part turns down, and turns a container
+  # problem into degraded while an update runs, so these three page only
+  # on a real fault: the monitor silent or stuck; a service down, crash
+  # looping or out of memory, the container bridge silent or the WSL VM
+  # gone; a disk under 10% free or the VM clock 30 s off. Warnings go to
+  # admins through the app's notify routing instead.
+
+  # The platform monitor itself. When it does not answer, the parts it
+  # reports on below show no record, not down.
+  - <<: *monitor-board
+    name: "Monitoring"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[RESPONSE_TIME] < 2000"
+      - "[BODY].components.monitoring.state == any(up, degraded, unknown, off)"
+    alerts:
+      - type: telegram
+        description: "The platform monitor is silent"
+
+  # States only: never a number, a host, a container name or log text.
+  - <<: *monitor-board
+    name: "Containers"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.containers.state == any(up, degraded, unknown, off)"
+    alerts:
+      - type: telegram
+        description: "A Stonks container is down, restarting or out of memory"
+
+  - <<: *monitor-board
+    name: "Server resources"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.resources.state == any(up, degraded, unknown, off)"
+    alerts:
+      - type: telegram
+        description: "A disk is nearly full or the server clock is wrong"
+
+  - <<: *monitor-board
+    name: "AI model server"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.model_server.state == any(up, degraded, unknown, off)"
+
+  # Paused, deferred or rolled back updates read as degraded and pass.
+  - <<: *monitor-board
+    name: "Updates"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.updates.state == any(up, degraded, unknown, off)"

@@ -406,19 +406,13 @@ jobs:
           tags: stonks:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Size budget, health, migrations, uid, and docker stop ending the app
+      # by itself (SIGTERM drain). images.yml runs the same script before it
+      # pushes the main-branch image (docs/images.md).
       - name: Smoke test the image
-        run: |
-          docker run -d --name stonks-ci -e STONKS_API_TOKEN=ci stonks:ci
-          for _ in $(seq 1 30); do
-            status="$(docker inspect -f '{{.State.Health.Status}}' stonks-ci)"
-            [ "$status" = healthy ] && break
-            sleep 3
-          done
-          docker logs stonks-ci | tail -n 20
-          [ "$status" = healthy ]
-          docker run --rm stonks:ci stonks db init  # own container: serve holds the lake (one writer)
-          docker exec stonks-ci test -f /app/web/dist/index.html
-          docker exec stonks-ci sh -c 'test "$(id -u)" = 10001'
+        run: bash deploy/scripts/image-smoke.sh stonks:ci
+      - name: No secret in docker inspect or logs (secret files, REQ-OPS-DEP-33)
+        run: python3 tools/secret_leak_check.py run --image stonks:ci
 
   # On main always; on a pull request only when deploy/ or infra/ changed.
   deploy-lint:

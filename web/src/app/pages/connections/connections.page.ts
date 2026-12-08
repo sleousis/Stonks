@@ -12,6 +12,8 @@ import { ConnectionsService } from '../../api/connections.service';
 import type { ConnectionView, ProviderView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { AgoPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -67,6 +69,7 @@ export const CALLBACK_PATH = '/connections/callback';
     AgoPipe,
     BrokerExportsPanel,
     Sheet,
+    TranslatePipe,
   ],
   templateUrl: './connections.page.html',
   styleUrl: './connections.page.scss',
@@ -108,8 +111,9 @@ export class ConnectionsPage {
       .filter((p) => !p.enabled)
       .map((p) => p.display_name);
     if (off.length === 0) return '';
-    const one = off.length === 1;
-    return `${joinNames(off)} ${one ? 'is' : 'are'} turned off. Turn ${one ? 'it' : 'them'} on in`;
+    return off.length === 1
+      ? t('{names} is turned off. Turn it on in', { names: joinNames(off) })
+      : t('{names} are turned off. Turn them on in', { names: joinNames(off) });
   });
 
   protected readonly canManage = computed(() => this.session.can('connection.manage'));
@@ -138,17 +142,19 @@ export class ConnectionsPage {
   /** One sentence from the lists: what is connected and what could be. */
   protected readonly standfirst = computed(() => {
     if (!this.connections.hasValue() || !this.providers.hasValue()) {
-      return 'Link your brokerage so Stonks can read your positions, cash and activity.';
+      return t('Link your brokerage so Stonks can read your positions, cash and activity.');
     }
     const rows = this.connections.value();
     const n = rows.length;
     const ready = this.enabled().length;
-    const can = ready === 1 ? '1 broker you can connect' : `${ready} brokers you can connect`;
-    if (n === 0) return `Nothing connected yet. ${can[0].toUpperCase()}${can.slice(1)}.`;
+    const can =
+      ready === 1 ? t('1 broker you can connect') : t('{n} brokers you can connect', { n: ready });
+    const Can = `${can[0].toUpperCase()}${can.slice(1)}`;
+    if (n === 0) return t('Nothing connected yet. {can}.', { can: Can });
     const needs = rows.filter((r) => r.connection.status === 'error');
-    const linked = n === 1 ? '1 connection' : `${n} connections`;
-    const attention = needs.length ? `, ${needs.length} needing a look` : '';
-    return `${linked}${attention}. ${can[0].toUpperCase()}${can.slice(1)}.`;
+    const linked = n === 1 ? t('1 connection') : t('{n} connections', { n });
+    const attention = needs.length ? t(', {n} needing a look', { n: needs.length }) : '';
+    return `${linked}${attention}. ${Can}.`;
   });
 
   protected closeKeys(): void {
@@ -161,7 +167,7 @@ export class ConnectionsPage {
   }
 
   protected connectLabel(p: ProviderView): string {
-    return p.needs_gateway ? 'Connect' : 'Connect with keys';
+    return p.needs_gateway ? t('Connect') : t('Connect with keys');
   }
 
   protected keyHint(p: ProviderView): string | null {
@@ -170,8 +176,8 @@ export class ConnectionsPage {
 
   protected missingText(p: ProviderView, field: string): string {
     return p.needs_gateway && field === 'gateway'
-      ? 'Pick a gateway.'
-      : `Enter the ${fieldNoun(field)}.`;
+      ? t('Pick a gateway.')
+      : t('Enter the {field}.', { field: fieldNoun(field) });
   }
 
   protected providerName(name: string): string {
@@ -200,11 +206,13 @@ export class ConnectionsPage {
     const values = this.keyValues();
     if (p.credential_fields.some((f) => !(values[f] ?? '').trim()) || this.busy()) return;
     const ok = await this.confirm.confirm({
-      title: `Connect ${p.display_name}?`,
+      title: t('Connect {broker}?', { broker: p.display_name }),
       message: p.needs_gateway
-        ? 'Stonks checks the gateway, then reads your accounts.'
-        : 'Stonks checks the keys, then reads your accounts. It keeps the keys encrypted and never shows them again.',
-      confirmLabel: 'Connect',
+        ? t('Stonks checks the gateway, then reads your accounts.')
+        : t(
+            'Stonks checks the keys, then reads your accounts. It keeps the keys encrypted and never shows them again.',
+          ),
+      confirmLabel: t('Connect'),
     });
     if (!ok) return;
     const fields: Record<string, string> = {};
@@ -217,7 +225,7 @@ export class ConnectionsPage {
         fields,
         label: this.keyLabel().trim() || null,
       });
-      this.toasts.success(`Connected ${p.display_name}.`);
+      this.toasts.success(t('Connected {broker}.', { broker: p.display_name }));
       this.resetKeys();
       this.keysFor.set(null);
       await this.router.navigate(['/connections', connection.id]);
@@ -231,9 +239,12 @@ export class ConnectionsPage {
   async startPortal(p: ProviderView): Promise<void> {
     if (this.busy()) return;
     const ok = await this.confirm.confirm({
-      title: `Sign in at ${p.display_name}?`,
-      message: `You leave Stonks to sign in on the ${p.display_name} site, then come back here to finish.`,
-      confirmLabel: `Continue to ${p.display_name}`,
+      title: t('Sign in at {broker}?', { broker: p.display_name }),
+      message: t(
+        'You leave Stonks to sign in on the {broker} site, then come back here to finish.',
+        { broker: p.display_name },
+      ),
+      confirmLabel: t('Continue to {broker}', { broker: p.display_name }),
     });
     if (!ok) return;
     this.busy.set(p.name);

@@ -11,6 +11,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../api/auth.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from './public-sheet';
 import { ResendButton } from './resend-button';
 import { COPY, formMessage, problemCode, tokenFromFragment } from './signup-copy';
@@ -26,7 +28,7 @@ export type VerifyStep = 'ready' | 'verified' | 'used' | 'invalid';
 @Component({
   selector: 'app-signup-verify-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, ResendButton, RouterLink, FormsModule],
+  imports: [PublicSheet, ResendButton, RouterLink, FormsModule, TranslatePipe],
   template: `
     <app-public-sheet [heading]="heading()" headingId="verify-title">
       @if (problem(); as p) {
@@ -34,7 +36,7 @@ export type VerifyStep = 'ready' | 'verified' | 'used' | 'invalid';
       }
       @switch (step()) {
         @case ('ready') {
-          <p class="lead">Tap the button to finish creating your account.</p>
+          <p class="lead">{{ 'Tap the button to finish creating your account.' | t }}</p>
           <button
             type="button"
             class="btn btn-primary wide"
@@ -42,21 +44,21 @@ export type VerifyStep = 'ready' | 'verified' | 'used' | 'invalid';
             [attr.aria-busy]="busy()"
             (click)="confirm()"
           >
-            {{ busy() ? copy.D12.busy : copy.D12.action }}
+            {{ (busy() ? copy.D12.busy : copy.D12.action) | t }}
           </button>
         }
         @case ('verified') {
-          <p class="lead" role="status">{{ copy.D12a.body }}</p>
-          <a class="btn btn-primary wide" routerLink="/login">{{ copy.D12a.action }}</a>
+          <p class="lead" role="status">{{ copy.D12a.body | t }}</p>
+          <a class="btn btn-primary wide" routerLink="/login">{{ copy.D12a.action | t }}</a>
         }
         @case ('used') {
-          <p class="lead">{{ copy.D13 }}</p>
-          <a class="btn btn-primary wide" routerLink="/login">Sign in</a>
+          <p class="lead">{{ copy.D13 | t }}</p>
+          <a class="btn btn-primary wide" routerLink="/login">{{ 'Sign in' | t }}</a>
         }
         @case ('invalid') {
-          <p class="lead">{{ copy.D14.body }}</p>
+          <p class="lead">{{ copy.D14.body | t }}</p>
           <div class="field">
-            <label for="verify-email">Email</label>
+            <label for="verify-email">{{ 'Email' | t }}</label>
             <input
               id="verify-email"
               class="input"
@@ -72,7 +74,7 @@ export type VerifyStep = 'ready' | 'verified' | 'used' | 'invalid';
         }
       }
       <div class="links">
-        <a class="text-link quiet" routerLink="/login">Back to sign-in</a>
+        <a class="text-link quiet" routerLink="/login">{{ 'Back to sign-in' | t }}</a>
       </div>
     </app-public-sheet>
   `,
@@ -94,11 +96,11 @@ export class SignupVerifyPage implements OnInit {
   protected heading(): string {
     switch (this.step()) {
       case 'verified':
-        return 'Email confirmed';
+        return msg('Email confirmed');
       case 'used':
-        return 'Link already used';
+        return msg('Link already used');
       case 'invalid':
-        return 'Link expired';
+        return msg('Link expired');
       default:
         return COPY.D12.title;
     }

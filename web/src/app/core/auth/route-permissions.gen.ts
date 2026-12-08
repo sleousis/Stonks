@@ -6,6 +6,7 @@ export type RoutePermission =
   | 'account.export'
   | 'account.self'
   | 'app.restart'
+  | 'audit.read'
   | 'backups.restore'
   | 'connection.manage'
   | 'data.read'
@@ -24,6 +25,7 @@ export type RoutePermission =
   | 'orders.approve'
   | 'paper.manage'
   | 'password.change'
+  | 'platform.read'
   | 'portfolio.manage'
   | 'portfolio.totals'
   | 'portfolio.trade'
@@ -48,6 +50,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold': 'data.read',
   'DELETE /api/assistant/freeze': 'killswitch.resume',
   'DELETE /api/assistant/skills/{skill_id}': 'data.read',
+  'DELETE /api/auth/passkeys/{passkey_id}': 'account.self',
+  'DELETE /api/auth/sessions/{session_id}': 'account.self',
   'DELETE /api/auth/tokens/{token_id}': 'tokens.revoke',
   'DELETE /api/auth/users/{user_id}': 'users.manage',
   'DELETE /api/auth/users/{user_id}/mfa': 'users.manage',
@@ -71,7 +75,12 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/account/quotas': 'data.read',
   'GET /api/assistant/admin/cases': 'settings.manage',
   'GET /api/assistant/admin/metrics': 'settings.read',
+  'GET /api/audit': 'audit.read',
+  'GET /api/audit/export': 'audit.read',
+  'GET /api/audit/facets': 'audit.read',
   'GET /api/auth/consents': 'account.self',
+  'GET /api/auth/passkeys': 'account.self',
+  'GET /api/auth/sessions': 'account.self',
   'GET /api/auth/signups/pending': 'users.read',
   'GET /api/auth/users': 'users.read',
   'GET /api/auth/users/{user_id}/quotas': 'users.read',
@@ -95,6 +104,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/insights/totals': 'portfolio.totals',
   'GET /api/lab/ledger': 'lab.run',
   'GET /api/lab/ledger/{run_id}': 'lab.run',
+  'GET /api/lab/lockbox': 'data.read',
   'GET /api/lab/runs/{job_id}/trials': 'data.read',
   'GET /api/lab/worker/snapshots/{name}': 'lab.worker',
   'GET /api/market/breadth': 'data.read',
@@ -106,6 +116,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/options/strategies': 'data.read',
   'GET /api/options/structures': 'data.read',
   'GET /api/options/underlyings': 'data.read',
+  'GET /api/platform': 'platform.read',
+  'GET /api/platform/history': 'platform.read',
+  'GET /api/platform/logs': 'platform.read',
   'GET /api/portfolio/totals': 'portfolio.totals',
   'GET /api/portfolios': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/gate-report': 'data.read',
@@ -121,6 +134,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/settings/system': 'settings.read',
   'GET /api/settings/system/{key}': 'settings.read',
   'GET /api/status/components': 'status.read',
+  'GET /api/stream/engine-books': 'data.read',
   'GET /api/stream/status': 'data.read',
   'GET /api/subscriptions': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}': 'data.read',
@@ -171,8 +185,11 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/assistant/turns/{turn_id}/stop': 'data.read',
   'POST /api/assistant/warm': 'data.read',
   'POST /api/auth/consents': 'account.self',
+  'POST /api/auth/passkeys': 'account.self',
+  'POST /api/auth/passkeys/options': 'account.self',
   'POST /api/auth/password': 'password.change',
   'POST /api/auth/recovery-codes': 'mfa.recovery_codes',
+  'POST /api/auth/sessions/sign-out-others': 'account.self',
   'POST /api/auth/tokens': 'tokens.manage',
   'POST /api/auth/users': 'users.manage',
   'POST /api/auth/users/{user_id}/approve': 'users.manage',
@@ -270,9 +287,11 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports/preview': 'portfolio.manage',
   'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
+  'POST /api/strategies/{strategy_id}/review': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/shadow': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/versions/{version}/reject': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/versions/{version}/swap': 'strategy.go_live',
+  'POST /api/stream/engine-books/{book_id}/stop': 'killswitch.user',
   'POST /api/studio/drafts': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/backtests': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/disable': 'strategy.promote',

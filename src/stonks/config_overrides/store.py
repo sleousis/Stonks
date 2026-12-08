@@ -12,6 +12,9 @@ from typing import Any
 from stonks.accounts.audit import AuditLog, iso_now
 from stonks.store.state import SqliteState
 
+#: ``OverrideStore.set`` without ``before``: audit the stored override.
+_STORED: Any = object()
+
 
 @dataclass(frozen=True)
 class OverrideRow:
@@ -45,9 +48,11 @@ class OverrideStore:
     def values(self) -> dict[str, Any]:
         return {r.key: r.value for r in self.rows()}
 
-    def set(self, key: str, value: Any, *, actor: str, reason: str) -> None:
-        """Store ``value`` for ``key`` (validated by the caller)."""
-        previous = self.values().get(key)
+    def set(self, key: str, value: Any, *, actor: str, reason: str, before: Any = _STORED) -> None:
+        """Store ``value`` for ``key`` (validated by the caller). ``before``:
+        the value in effect until now, for the audit row (default: the
+        stored override, ``None`` when there was none)."""
+        previous = self.values().get(key) if before is _STORED else before
         with self._state.transaction():
             self._state.execute(
                 "INSERT INTO settings_overrides (key, value_json, updated_at, updated_by, reason)"

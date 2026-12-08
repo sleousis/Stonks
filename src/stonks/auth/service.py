@@ -11,6 +11,9 @@ Flow for a browser:
 2. First login: ``enrol_start`` + ``enrol_confirm`` (TOTP is mandatory for
    every human, decision 2026-09-26). Later logins: ``verify_mfa`` with a
    TOTP code or a recovery code.
+   A passkey or phone biometrics (WebAuthn) works as the second factor
+   too once the person added one from a signed-in session
+   (``passkey_options`` + ``verify_passkey``).
 3. The pending session is replaced by a fresh one (new id and CSRF token),
    so an id seen before the second factor is worth nothing afterwards.
 
@@ -61,6 +64,21 @@ from stonks.auth.errors import (
     StepUpRequired,
     TooManyAttempts,
 )
+from stonks.auth.notices import (
+    NEW_DEVICE_DAYS,
+    SecurityNotice,
+    SecurityNotifier,
+    describe_device,
+    describe_place,
+)
+from stonks.auth.passkeys import (
+    CEREMONY_SECONDS,
+    KnownPasskey,
+    PasskeyError,
+    PasskeyFactor,
+    RelyingParty,
+    WebAuthnPasskeys,
+)
 from stonks.auth.passwords import PasswordHasher, PasswordPolicy, PasswordPolicyError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import ROLE_SCOPES, ApiScope, Principal
@@ -76,6 +94,8 @@ _log = get_logger("stonks.auth")
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
 Clock = Callable[[], datetime]
 NextStep = Literal["enrol", "verify"]
+MfaMethod = Literal["totp", "recovery_code", "passkey"]
+_PASSKEY_NAME_MAX = 60
 
 #: ``last_seen_at`` / ``last_used_at`` are refreshed at most this often.
 _TOUCH_EVERY = timedelta(seconds=60)
@@ -129,6 +149,8 @@ class LoginResult:
     session: NewSession
     user: User
     next_step: NextStep
+    #: The person has a passkey that can finish this sign-in.
+    passkey: bool = False
 
 
 @dataclass(frozen=True)
@@ -143,8 +165,29 @@ class MfaResult:
     session: NewSession | None
     #: Set on enrolment (the first ten codes) only.
     recovery_codes: list[str] | None
-    method: Literal["totp", "recovery_code"]
+    method: MfaMethod
     recovery_codes_left: int
+
+
+@dataclass(frozen=True)
+class PasskeyInfo:
+    """A passkey as its owner sees it (no key material)."""
+
+    id: str
+    name: str
+    backed_up: bool
+    created_at: str
+    last_used_at: str | None
+
+    @classmethod
+    def from_row(cls, row: Any) -> PasskeyInfo:
+        return cls(
+            id=row["id"],
+            name=row["name"],
+            backed_up=bool(row["backed_up"]),
+            created_at=row["created_at"],
+            last_used_at=row["last_used_at"],
+        )
 
 
 @dataclass(frozen=True)
@@ -176,11 +219,32 @@ class ApiTokenInfo:
 
 
 @dataclass(frozen=True)
+class SessionListing:
+    """One signed-in session of the caller (REQ-UX-SEC-3). ``id`` is a
+    hash of the stored hash: it names the row and opens nothing."""
+
+    id: str
+    created_at: str
+    last_seen_at: str
+    expires_at: str
+    ip: str | None
+    device: str
+    place: str
+    current: bool
+
+
+def session_public_id(id_hash: str) -> str:
+    return hash_secret(f"session:{id_hash}")[:24]
+
+
+@dataclass(frozen=True)
 class UserAuthInfo:
     """A user plus second-factor status (no secrets, no holdings)."""
 
     user: User
     mfa_enrolled: bool
+    #: Passkeys the person added (sign-in and step-up with them).
+    passkeys: int = 0
 
 
 class AuthService:
@@ -196,6 +260,8 @@ class AuthService:
         clock: Clock | None = None,
         policy: PasswordPolicy | None = None,
         consent_versions: Callable[[], Mapping[str, int]] | None = None,
+        notifier: SecurityNotifier | None = None,
+        passkeys: PasskeyFactor | None = None,
     ) -> None:
         self._state_factory = state_factory
         self.settings = settings or AuthSettings()
@@ -205,10 +271,14 @@ class AuthService:
         #: none: no consent is asked (tests, the shell).
         self._consent_versions = consent_versions or dict
         self._totp = totp or Totp(issuer=self.settings.totp_issuer)
+        self._passkeys = passkeys or WebAuthnPasskeys()
         self._box = box
         self._legacy_token = legacy_token
         self._clock = clock or (lambda: datetime.now(UTC))
         self._legacy_warned = False
+        #: Sign-in and credential-change notices (REQ-ACCT-AUTH-15); none:
+        #: nothing is sent (tests, the shell without a router).
+        self._notifier = notifier
 
     # ---- plumbing ------------------------------------------------------------
 
@@ -240,6 +310,16 @@ class AuthService:
         if not rows:
             raise NotFound(f"user {user_id!r} not found")
         return rows[0]
+
+    def _notify(self, state: SqliteState, notice: SecurityNotice) -> None:
+        """Queue a security notice in the caller's transaction. A failure is
+        logged, never raised: the change itself must stand."""
+        if self._notifier is None:
+            return
+        try:
+            self._notifier(state, notice)
+        except Exception as exc:
+            _log.error("auth.notice_failed", kind=notice.kind, error=str(exc))
 
     # ---- rate limit ------------------------------------------------------------
 
@@ -550,6 +630,7 @@ class AuthService:
                     )
                 raise AccountNotReady(code)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
+            passkey = enrolled and bool(self._known_passkeys(state, user.id))
             with state.transaction():
                 self._succeeded(state, attempt)
                 if stored and (match == "legacy" or self._hasher.needs_rehash(stored)):
@@ -568,7 +649,12 @@ class AuthService:
                     details={"next": "verify" if enrolled else "enrol"},
                     ip=ip,
                 )
-        return LoginResult(session=session, user=user, next_step="verify" if enrolled else "enrol")
+        return LoginResult(
+            session=session,
+            user=user,
+            next_step="verify" if enrolled else "enrol",
+            passkey=passkey,
+        )
 
     def logout(self, session_hash: str, *, actor: str, ip: str | None = None) -> None:
         with self._state() as state, state.transaction():
@@ -587,6 +673,81 @@ class AuthService:
             " AND id_hash IS NOT ?",
             [now, user_id, keep],
         )
+
+    # ---- the session list (REQ-UX-SEC-3) ---------------------------------------
+
+    def list_sessions(self, principal: Principal) -> list[SessionListing]:
+        """The caller's own signed-in sessions, newest activity first:
+        full (second factor done), not revoked, not expired."""
+        require(principal, Permission.ACCOUNT_SELF)
+        now = self._now()
+        idle = _iso(now - timedelta(hours=self.settings.session_idle_hours))
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT * FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
+                " AND mfa_verified_at IS NOT NULL AND expires_at > ? AND last_seen_at > ?"
+                " ORDER BY last_seen_at DESC, created_at DESC",
+                [principal.user_id, _iso(now), idle],
+            )
+        return [
+            SessionListing(
+                id=session_public_id(r["id_hash"]),
+                created_at=r["created_at"],
+                last_seen_at=r["last_seen_at"],
+                expires_at=r["expires_at"],
+                ip=r["ip"],
+                device=describe_device(r["user_agent"]),
+                place=describe_place(r["ip"]),
+                current=r["id_hash"] == principal.credential_id,
+            )
+            for r in rows
+        ]
+
+    def revoke_session(
+        self, principal: Principal, session_id: str, *, ip: str | None = None
+    ) -> None:
+        """Sign out one of the caller's sessions. Another person's session
+        reads as not found."""
+        require(principal, Permission.ACCOUNT_SELF)
+        with self._state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT id_hash FROM sessions WHERE user_id = ? AND revoked_at IS NULL",
+                [principal.user_id],
+            )
+            match = [r["id_hash"] for r in rows if session_public_id(r["id_hash"]) == session_id]
+            if not match:
+                raise NotFoundError("session not found")
+            state.execute(
+                "UPDATE sessions SET revoked_at = ? WHERE id_hash = ?",
+                [_iso(self._now()), match[0]],
+            )
+            AuditLog(state).record(
+                principal.actor, "auth.session.revoke", "user", principal.user_id, ip=ip
+            )
+
+    def revoke_other_sessions(self, principal: Principal, *, ip: str | None = None) -> int:
+        """Sign out every session of the caller but this one. Returns how
+        many were signed out."""
+        require(principal, Permission.ACCOUNT_SELF)
+        with self._state() as state, state.transaction():
+            [row] = state.sql(
+                "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
+                " AND id_hash IS NOT ?",
+                [principal.user_id, principal.credential_id],
+            )
+            count = int(row["n"])
+            self._revoke_all(state, principal.user_id, keep=principal.credential_id)
+            AuditLog(state).record(
+                principal.actor,
+                "auth.session.revoke_others",
+                "user",
+                principal.user_id,
+                details={"count": count},
+                ip=ip,
+            )
+            if count:
+                self._notify(state, SecurityNotice(principal.user_id, "sessions_revoked", ip=ip))
+        return count
 
     # ---- second factor -------------------------------------------------------
 
@@ -647,6 +808,10 @@ class AuthService:
                     details={"factor": "totp"},
                     ip=ip,
                 )
+                self._notify(
+                    state,
+                    SecurityNotice(info.user.id, "mfa_enrolled", ip=ip, user_agent=user_agent),
+                )
         return MfaResult(
             session=session,
             recovery_codes=codes,
@@ -673,7 +838,7 @@ class AuthService:
             if row["mfa_enrolled_at"] is None:
                 self._release(state, attempt)
                 raise ConflictError("no second factor is set up yet; enrol first")
-            method: Literal["totp", "recovery_code"]
+            method: MfaMethod
             if code:
                 box = self._secret_box()
                 secret = self._open_secret(box, row["totp_secret_enc"], info.user.id)
@@ -711,6 +876,11 @@ class AuthService:
                 raise InvalidCredentials("wrong code")
             with state.transaction():
                 self._succeeded(state, attempt)
+                notice = (
+                    self._sign_in_notice(state, info, key, attempt, ip=ip, user_agent=user_agent)
+                    if info.pending
+                    else None
+                )
                 session = self._complete(state, info, ip=ip, user_agent=user_agent)
                 left = self._codes_left(state, info.user.id)
                 AuditLog(state).record(
@@ -721,8 +891,45 @@ class AuthService:
                     details={"method": method, "step_up": not info.pending},
                     ip=ip,
                 )
+                if notice is not None:
+                    self._notify(state, notice)
         return MfaResult(
             session=session, recovery_codes=None, method=method, recovery_codes_left=left
+        )
+
+    def _sign_in_notice(
+        self,
+        state: SqliteState,
+        info: SessionInfo,
+        email_key: str,
+        attempt: int,
+        *,
+        ip: str | None,
+        user_agent: str | None,
+    ) -> SecurityNotice:
+        """Before the full session opens: is this user agent and IP pair
+        new for the user in 90 days, and how many tries failed since the
+        last completed second factor."""
+        ua = (user_agent or "")[:256] or None
+        since = _iso(self._now() - timedelta(days=NEW_DEVICE_DAYS))
+        seen = state.sql(
+            "SELECT 1 FROM sessions WHERE user_id = ? AND mfa_verified_at IS NOT NULL"
+            " AND ip IS ? AND user_agent IS ? AND last_seen_at >= ? LIMIT 1",
+            [info.user.id, ip, ua, since],
+        )
+        failed = state.sql(
+            "SELECT COUNT(*) AS n FROM login_attempts WHERE email = ? AND success = 0"
+            " AND id < ? AND id > COALESCE((SELECT MAX(id) FROM login_attempts"
+            " WHERE email = ? AND success = 1 AND stage = 'mfa' AND id < ?), 0)",
+            [email_key, attempt, email_key, attempt],
+        )
+        return SecurityNotice(
+            info.user.id,
+            "sign_in",
+            ip=ip,
+            user_agent=ua,
+            new_device=not seen,
+            failures=int(failed[0]["n"]),
         )
 
     def _complete(
@@ -781,7 +988,257 @@ class AuthService:
             AuditLog(state).record(
                 principal.actor, "auth.recovery_codes.regenerate", "user", principal.user_id, ip=ip
             )
+            self._notify(state, SecurityNotice(principal.user_id, "recovery_codes", ip=ip))
         return codes
+
+    # ---- passkeys (REQ-ACCT-MFA-9, REQ-UX-PHONE-11) ------------------------------
+
+    def _known_passkeys(
+        self, state: SqliteState, user_id: str, rp_id: str | None = None
+    ) -> list[KnownPasskey]:
+        """The person's passkeys (for one site when ``rp_id`` is given)."""
+        if not self.settings.passkeys_enabled:
+            return []
+        rows = state.sql(
+            "SELECT id, transports FROM passkeys WHERE user_id = ?"
+            " AND (? IS NULL OR rp_id = ?) ORDER BY created_at, id",
+            [user_id, rp_id, rp_id],
+        )
+        return [KnownPasskey(r["id"], tuple(json.loads(r["transports"] or "[]"))) for r in rows]
+
+    def _require_passkeys(self) -> None:
+        if not self.settings.passkeys_enabled:
+            raise ConflictError("passkeys are switched off on this install")
+
+    def _start_ceremony(
+        self, state: SqliteState, session_hash: str, purpose: str, challenge: str
+    ) -> None:
+        expires = self._now() + timedelta(seconds=CEREMONY_SECONDS)
+        state.execute(
+            "INSERT INTO passkey_challenges (session_hash, purpose, challenge, expires_at)"
+            " VALUES (?, ?, ?, ?) ON CONFLICT (session_hash) DO UPDATE SET"
+            " purpose = excluded.purpose, challenge = excluded.challenge,"
+            " expires_at = excluded.expires_at",
+            [session_hash, purpose, challenge, _iso(expires)],
+        )
+
+    def _take_challenge(self, state: SqliteState, session_hash: str, purpose: str) -> str | None:
+        """Spend the session's challenge (single use, right or wrong)."""
+        rows = state.execute(
+            "DELETE FROM passkey_challenges WHERE session_hash = ? AND purpose = ?"
+            " RETURNING challenge, expires_at",
+            [session_hash, purpose],
+        ).fetchall()
+        if not rows:
+            return None
+        challenge, expires = rows[0][0], _parse(rows[0][1])
+        if expires is None or self._now() >= expires:
+            return None
+        return str(challenge)
+
+    def passkey_registration_options(
+        self, principal: Principal, rp: RelyingParty
+    ) -> dict[str, Any]:
+        """Options for ``navigator.credentials.create``. A passkey is added
+        from a signed-in browser session with a fresh second factor, after
+        the authenticator app: the app and the recovery codes stay the way
+        back when a phone is lost."""
+        require(principal, Permission.ACCOUNT_SELF)
+        self._require_step_up(principal)
+        self._require_passkeys()
+        assert principal.credential_id is not None
+        with self._state() as state:
+            if self._auth_row(state, principal.user_id)["mfa_enrolled_at"] is None:
+                raise ConflictError("set up the authenticator app first")
+            user = UserRepository(state).get(principal.user_id)
+            ceremony = self._passkeys.registration(
+                rp,
+                user_handle=user.id.encode(),
+                user_name=user.email or user.id,
+                display_name=user.display_name,
+                exclude=self._known_passkeys(state, user.id, rp.id),
+            )
+            self._start_ceremony(state, principal.credential_id, "register", ceremony.challenge)
+        return ceremony.options
+
+    def add_passkey(
+        self,
+        principal: Principal,
+        rp: RelyingParty,
+        credential: dict[str, Any],
+        *,
+        name: str,
+        ip: str | None = None,
+    ) -> PasskeyInfo:
+        """Check the browser's answer and keep the public key."""
+        require(principal, Permission.ACCOUNT_SELF)
+        self._require_step_up(principal)
+        self._require_passkeys()
+        label = (name or "").strip()
+        if not label or len(label) > _PASSKEY_NAME_MAX:
+            raise ValidationError(f"name must be 1 to {_PASSKEY_NAME_MAX} characters")
+        assert principal.credential_id is not None
+        with self._state() as state:
+            challenge = self._take_challenge(state, principal.credential_id, "register")
+            if challenge is None:
+                raise InvalidCredentials("the passkey request expired; try again")
+            try:
+                new = self._passkeys.verify_registration(rp, challenge, credential)
+            except PasskeyError as exc:
+                _log.info("auth.passkey.add_refused", user_id=principal.user_id, reason=str(exc))
+                raise InvalidCredentials("the passkey could not be checked; try again") from None
+            if state.sql("SELECT 1 FROM passkeys WHERE id = ?", [new.id]):
+                raise ConflictError("this passkey is already added")
+            now = _iso(self._now())
+            with state.transaction():
+                state.execute(
+                    "INSERT INTO passkeys (id, user_id, rp_id, name, public_key, sign_count,"
+                    " transports, aaguid, backed_up, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        new.id,
+                        principal.user_id,
+                        rp.id,
+                        label,
+                        new.public_key,
+                        new.sign_count,
+                        json.dumps(list(new.transports)),
+                        new.aaguid,
+                        int(new.backed_up),
+                        now,
+                    ],
+                )
+                AuditLog(state).record(
+                    principal.actor,
+                    "auth.passkey.add",
+                    "passkey",
+                    new.id,
+                    details={"name": label, "backed_up": new.backed_up, "rp_id": rp.id},
+                    ip=ip,
+                )
+                row = state.sql("SELECT * FROM passkeys WHERE id = ?", [new.id])[0]
+        return PasskeyInfo.from_row(row)
+
+    def list_passkeys(self, principal: Principal) -> list[PasskeyInfo]:
+        require(principal, Permission.ACCOUNT_SELF)
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT * FROM passkeys WHERE user_id = ? ORDER BY created_at, id",
+                [principal.user_id],
+            )
+        return [PasskeyInfo.from_row(r) for r in rows]
+
+    def remove_passkey(
+        self, principal: Principal, passkey_id: str, *, ip: str | None = None
+    ) -> None:
+        """Another person's passkey reads as not found. Needs a fresh
+        second factor (a stolen session cannot strip a factor)."""
+        require(principal, Permission.ACCOUNT_SELF)
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT name FROM passkeys WHERE id = ? AND user_id = ?",
+                [passkey_id, principal.user_id],
+            )
+        if not rows:
+            raise NotFoundError("passkey not found")
+        self._require_step_up(principal)
+        with self._state() as state, state.transaction():
+            state.execute(
+                "DELETE FROM passkeys WHERE id = ? AND user_id = ?",
+                [passkey_id, principal.user_id],
+            )
+            AuditLog(state).record(
+                principal.actor,
+                "auth.passkey.remove",
+                "passkey",
+                passkey_id,
+                details={"name": rows[0]["name"]},
+                ip=ip,
+            )
+
+    def passkey_options(self, info: SessionInfo, rp: RelyingParty) -> dict[str, Any]:
+        """Options for ``navigator.credentials.get``: the second step of a
+        sign-in, or a step-up on a signed-in session."""
+        self._require_passkeys()
+        with self._state() as state:
+            if self._auth_row(state, info.user.id)["mfa_enrolled_at"] is None:
+                raise ConflictError("no second factor is set up yet; enrol first")
+            known = self._known_passkeys(state, info.user.id, rp.id)
+            if not known:
+                raise ConflictError("no passkey is set up for this site")
+            ceremony = self._passkeys.authentication(rp, allow=known)
+            self._start_ceremony(state, info.id_hash, "verify", ceremony.challenge)
+        return ceremony.options
+
+    def verify_passkey(
+        self,
+        info: SessionInfo,
+        rp: RelyingParty,
+        credential: dict[str, Any],
+        *,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> MfaResult:
+        """Check a passkey answer. Counts toward the second-factor limit
+        like a code; on a pending session it completes the sign-in."""
+        self._require_passkeys()
+        key = (info.user.email or info.user.id).lower()
+        with self._state() as state:
+            attempt = self._reserve(state, key, ip, "mfa")
+            challenge = self._take_challenge(state, info.id_hash, "verify")
+            if challenge is None:
+                self._release(state, attempt)
+                raise InvalidCredentials("the passkey request expired; try again")
+            ok = False
+            try:
+                cred_id = self._passkeys.credential_id(credential)
+                rows = state.sql(
+                    "SELECT * FROM passkeys WHERE id = ? AND user_id = ? AND rp_id = ?",
+                    [cred_id, info.user.id, rp.id],
+                )
+                if rows:
+                    count = self._passkeys.verify_authentication(
+                        rp,
+                        challenge,
+                        credential,
+                        public_key=bytes(rows[0]["public_key"]),
+                        sign_count=int(rows[0]["sign_count"]),
+                    )
+                    # Claim the counter atomically: of two parallel answers
+                    # only the one whose update lands is accepted.
+                    claimed = state.execute(
+                        "UPDATE passkeys SET sign_count = ?, last_used_at = ?"
+                        " WHERE id = ? AND sign_count = ?",
+                        [count, _iso(self._now()), cred_id, int(rows[0]["sign_count"])],
+                    )
+                    ok = claimed.rowcount == 1
+            except PasskeyError as exc:
+                _log.info("auth.passkey.refused", user_id=info.user.id, reason=str(exc))
+            if not ok:
+                AuditLog(state).record(
+                    f"user:{info.user.id}",
+                    "auth.mfa.failed",
+                    "user",
+                    info.user.id,
+                    details={"method": "passkey"},
+                    ip=ip,
+                )
+                raise InvalidCredentials("the passkey was not accepted")
+            with state.transaction():
+                self._succeeded(state, attempt)
+                session = self._complete(state, info, ip=ip, user_agent=user_agent)
+                left = self._codes_left(state, info.user.id)
+                AuditLog(state).record(
+                    f"user:{info.user.id}",
+                    "auth.mfa.verify",
+                    "user",
+                    info.user.id,
+                    details={"method": "passkey", "step_up": not info.pending},
+                    ip=ip,
+                )
+        return MfaResult(
+            session=session, recovery_codes=None, method="passkey", recovery_codes_left=left
+        )
 
     @staticmethod
     def _require_step_up(principal: Principal) -> None:
@@ -800,7 +1257,8 @@ class AuthService:
         with self._state() as state:
             user = UserRepository(state).get(principal.user_id)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
-        return UserAuthInfo(user=user, mfa_enrolled=enrolled)
+            passkeys = len(self._known_passkeys(state, user.id))
+        return UserAuthInfo(user=user, mfa_enrolled=enrolled, passkeys=passkeys)
 
     def set_language(self, principal: Principal, language: UiLanguage | None) -> User:
         """The signed-in person's console language, kept on the account."""
@@ -830,6 +1288,7 @@ class AuthService:
                 AuditLog(state).record(
                     principal.actor, "auth.password.change", "user", principal.user_id, ip=ip
                 )
+                self._notify(state, SecurityNotice(principal.user_id, "password_changed", ip=ip))
 
     @property
     def policy(self) -> PasswordPolicy:
@@ -862,6 +1321,7 @@ class AuthService:
         """A self-service reset, inside the caller's transaction: set the
         hash, sign out every session, revoke every API token and drop the
         Telegram link (as an admin reset does)."""
+        self._notify(state, SecurityNotice(user_id, "password_reset"))
         self._set_password(state, user_id, password_hash)
         self._revoke_tokens(state, user_id)
         self._drop_telegram(state, user_id, actor=actor, reason="password_reset")
@@ -871,6 +1331,7 @@ class AuthService:
         transaction (account deletion)."""
         self._revoke_all(state, user_id)
         self._revoke_tokens(state, user_id)
+        state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
 
     # ---- API tokens ------------------------------------------------------------
 
@@ -938,6 +1399,10 @@ class AuthService:
                     "toolsets": groups,
                 },
                 ip=ip,
+            )
+            self._notify(
+                state,
+                SecurityNotice(principal.user_id, "token_created", ip=ip, token_name=name.strip()),
             )
             info = ApiTokenInfo.from_row(
                 state.sql("SELECT * FROM api_tokens WHERE id = ?", [token_id])[0]
@@ -1011,7 +1476,7 @@ class AuthService:
         owner may revoke (a leaked token can revoke itself)."""
         with self._state() as state, state.transaction():
             rows = state.sql(
-                "SELECT revoked_at FROM api_tokens WHERE id = ? AND user_id = ?",
+                "SELECT revoked_at, name FROM api_tokens WHERE id = ? AND user_id = ?",
                 [token_id, principal.user_id],
             )
             if not rows:
@@ -1023,6 +1488,12 @@ class AuthService:
                 )
                 AuditLog(state).record(
                     principal.actor, "auth.token.revoke", "api_token", token_id, ip=ip
+                )
+                self._notify(
+                    state,
+                    SecurityNotice(
+                        principal.user_id, "token_revoked", ip=ip, token_name=rows[0]["name"]
+                    ),
                 )
 
     # ---- user administration (admins, step-up) ---------------------------------
@@ -1154,6 +1625,7 @@ class AuthService:
         new_hash = self._hash(new_password, email=target.email, name=target.display_name)
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
+            self._notify(state, SecurityNotice(user_id, "password_reset"))
             self._set_password(state, user_id, new_hash)
             self._revoke_tokens(state, user_id)
             self._drop_telegram(state, user_id, actor=principal.actor, reason="password_reset")
@@ -1168,12 +1640,14 @@ class AuthService:
     def _reset_mfa(self, actor: str, user_id: str, *, ip: str | None = None) -> None:
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
+            self._notify(state, SecurityNotice(user_id, "mfa_reset"))
             state.execute(
                 "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
                 " totp_last_step = NULL WHERE id = ?",
                 [user_id],
             )
             state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user_id])
+            state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
             self._revoke_all(state, user_id)
             self._revoke_tokens(state, user_id)
             self._drop_telegram(state, user_id, actor=actor, reason="mfa_reset")
@@ -1298,6 +1772,7 @@ class AuthService:
                 user = UserRepository(state).get_by_email(email)
             except NotFound:
                 raise NotFoundError("no user with that email") from None
+            self._notify(state, SecurityNotice(user.id, "password_reset"))
             self._set_password(state, user.id, new_hash)
             self._revoke_tokens(state, user.id)
             self._drop_telegram(state, user.id, actor=actor, reason="password_reset")

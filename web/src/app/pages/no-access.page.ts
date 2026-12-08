@@ -4,13 +4,21 @@ import { Router, RouterLink } from '@angular/router';
 
 import { POLICY, type Permission } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
+import { msg, t } from '../core/i18n/translate';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { PageHeader } from '../shared/ui/page-header';
 import { EmptyState } from '../shared/ui/states';
 
 const ROLE_WORDS: Record<string, string> = {
-  viewer: 'viewers',
-  trader: 'traders',
-  admin: 'admins',
+  viewer: msg('viewers'),
+  trader: msg('traders'),
+  admin: msg('admins'),
+};
+
+const ROLE_NAME: Record<string, string> = {
+  viewer: msg('viewer'),
+  trader: msg('trader'),
+  admin: msg('admin'),
 };
 
 /**
@@ -21,10 +29,10 @@ const ROLE_WORDS: Record<string, string> = {
  */
 export function whoMayOpen(needs: unknown): string {
   const rule = typeof needs === 'string' ? POLICY[needs as Permission] : undefined;
-  const roles = rule ? rule.roles.map((r) => ROLE_WORDS[r] ?? r) : ['admins'];
+  const roles = (rule ? rule.roles.map((r) => ROLE_WORDS[r] ?? r) : ['admins']).map((r) => t(r));
   return roles.length > 1
-    ? `${roles.slice(0, -1).join(', ')} and ${roles.at(-1)}`
-    : (roles[0] ?? 'admins');
+    ? t('{some} and {last}', { some: roles.slice(0, -1).join(', '), last: roles.at(-1) ?? '' })
+    : (roles[0] ?? t('admins'));
 }
 
 /**
@@ -35,21 +43,21 @@ export function whoMayOpen(needs: unknown): string {
 @Component({
   selector: 'app-no-access-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, RouterLink, EmptyState],
+  imports: [PageHeader, RouterLink, EmptyState, TranslatePipe],
   template: `
-    <app-page-header title="No access" [description]="standfirst()" />
+    <app-page-header [title]="'No access' | t" [description]="standfirst()" />
     <section class="page-section">
       @if (address) {
         <p class="address">
-          <span class="address-label">Address</span>
+          <span class="address-label">{{ 'Address' | t }}</span>
           <code class="num">{{ address }}</code>
         </p>
       }
       <app-empty-state [title]="heading()" [message]="message()">
         <div class="actions">
-          <a routerLink="/" class="btn btn-primary">Go to Today</a>
+          <a routerLink="/" class="btn btn-primary">{{ 'Go to Today' | t }}</a>
           @if (canGoBack) {
-            <button type="button" class="btn" (click)="back()">Go back</button>
+            <button type="button" class="btn" (click)="back()">{{ 'Go back' | t }}</button>
           }
         </div>
       </app-empty-state>
@@ -91,8 +99,8 @@ export class NoAccessPage {
   /** Who may open it; an admin refused here has a stale session, not the wrong role. */
   protected readonly heading = computed(() =>
     this.session.role() === 'admin'
-      ? 'This page did not open.'
-      : `This page is for ${whoMayOpen(this.needs)}.`,
+      ? t('This page did not open.')
+      : t('This page is for {who}.', { who: whoMayOpen(this.needs) }),
   );
 
   /** A page in this app came before this one (not a fresh tab or a pasted link). */
@@ -100,20 +108,22 @@ export class NoAccessPage {
 
   protected readonly standfirst = computed(() =>
     this.session.role() === 'admin'
-      ? 'Your session could not confirm your role.'
+      ? t('Your session could not confirm your role.')
       : this.session.role()
-        ? 'Your role cannot open this page.'
-        : 'This page needs a different role.',
+        ? t('Your role cannot open this page.')
+        : t('This page needs a different role.'),
   );
 
   protected readonly message = computed(() => {
     const role = this.session.role();
     if (role === 'admin') {
       // An admin refused here means the session is out of date, not the role.
-      return 'You are signed in as an admin. Reload the page, or sign out and in again.';
+      return t('You are signed in as an admin. Reload the page, or sign out and in again.');
     }
-    const who = role ? `You are signed in as a ${role}. ` : '';
-    return `${who}Ask your admin if you need what it shows.`;
+    const ask = t('Ask your admin if you need what it shows.');
+    return role
+      ? `${t('You are signed in as a {role}.', { role: t(ROLE_NAME[role] ?? role) })} ${ask}`
+      : ask;
   });
 
   protected back(): void {

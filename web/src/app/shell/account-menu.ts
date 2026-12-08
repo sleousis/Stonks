@@ -29,6 +29,12 @@ const ROLE_LABEL: Readonly<Record<Role, string>> = {
 };
 
 /**
+ * A viewer reads what the role means, so a hidden action is never a
+ * surprise (REQ-UX-ROLE-7, docs/design/vocabulary.md Roles).
+ */
+const VIEWER_LINE = msg('Viewer: sees everything, changes nothing.');
+
+/**
  * The account menu's pages, in order. Account has no tab row: this menu is
  * its only home (and the More sheet on a phone).
  */
@@ -90,7 +96,7 @@ export function initials(name: string): string {
         >
           <p class="who">
             <span class="who-name">{{ me.display_name }}</span>
-            <span class="who-role">{{ role() | t }}</span>
+            <span class="who-role">{{ roleLine() | t }}</span>
           </p>
           <ul [attr.aria-label]="'Account' | t">
             @for (item of items(); track item.path) {
@@ -158,7 +164,9 @@ export function initials(name: string): string {
         </div>
       }
     } @else {
-      <a routerLink="/login" class="signed-out" (click)="navigate.emit()">Read-only. Sign in</a>
+      <a routerLink="/login" class="signed-out" (click)="navigate.emit()">{{
+        'Read-only. Sign in' | t
+      }}</a>
     }
   `,
   styles: `
@@ -332,6 +340,13 @@ export class AccountMenu {
     if (!me) return '';
     return ROLE_LABEL[me.role] + (me.via === 'session' ? '' : ', API token');
   });
+
+  /** The line under the name: a viewer reads what the role means. */
+  protected readonly roleLine = computed(() =>
+    this.session.me()?.role === 'viewer' && this.session.me()?.via === 'session'
+      ? VIEWER_LINE
+      : this.role(),
+  );
 
   protected readonly letters = computed(() => initials(this.session.me()?.display_name ?? '?'));
 

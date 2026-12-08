@@ -81,6 +81,8 @@ async def test_lab_run_draft_takes_the_new_options(mcp):
             "budget": 1,
             "survival_tests": ["oos"],
             "register_if_passes": True,
+            "hypothesis": "Trend in this rule persists for weeks",  # REQ-LAB-RUN-12
+            "premortem": "Chop",
             "cost_model": "realistic",
             "confirm": True,
         },

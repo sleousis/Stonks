@@ -7,6 +7,7 @@
  * session stands in. Pure functions: the page calls them once a minute.
  */
 import { formatTime, formatWeekday } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
 
 /** One session's instants (ISO, UTC), as the schedule's market view gives them. */
 export interface SessionTimes {
@@ -57,13 +58,16 @@ export function marketRail(hours: MarketHours, now: number, zone: string): Marke
   const closeTime = formatTime(shown.closeIso);
   const nowTime = formatTime(new Date(now).toISOString());
   let next: string;
-  if (open) next = `Closes ${closeTime}`;
-  else if (sameDay && now < shown.open) next = `Opens ${openTime}`;
+  if (open) next = t('Closes {time}', { time: closeTime });
+  else if (sameDay && now < shown.open) next = t('Opens {time}', { time: openTime });
   else {
     const after = sameDay ? span(hours.next) : shown;
-    next = `Opens ${formatWeekday(after.openIso)} ${formatTime(after.openIso)}`;
+    next = t('Opens {day} {time}', {
+      day: formatWeekday(after.openIso),
+      time: formatTime(after.openIso),
+    });
   }
-  const state = open ? 'US market open' : 'US market closed';
+  const state = open ? t('US market open') : t('US market closed');
   const traded = open
     ? (now - shown.open) / (shown.close - shown.open)
     : sameDay && now >= shown.close
@@ -78,9 +82,15 @@ export function marketRail(hours: MarketHours, now: number, zone: string): Marke
     nowTime,
     at: { open: frac(shown.open), close: frac(shown.close), now: frac(now) },
     traded,
-    aria:
-      `${state}. ${next}. Now ${nowTime}, your time (${zone}). ` +
-      `${sameDay ? 'Today' : formatWeekday(shown.openIso)}: open ${openTime}, close ${closeTime}.`,
+    aria: t('{state}. {next}. Now {now}, your time ({zone}). {day}: open {open}, close {close}.', {
+      state,
+      next,
+      now: nowTime,
+      zone,
+      day: sameDay ? t('Today') : formatWeekday(shown.openIso),
+      open: openTime,
+      close: closeTime,
+    }),
   };
 }
 

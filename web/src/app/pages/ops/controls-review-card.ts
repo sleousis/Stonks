@@ -11,11 +11,14 @@ import { ControlsReviewService } from '../../api/controls-review.service';
 import type { ControlsReviewView, LimitLineView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatDateTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { HALT_KIND_LABEL } from './halt-labels';
 
 /** The command that runs the kill switch drill on scratch state. */
 export const DRILL_COMMAND = 'uv run stonks halts drill';
@@ -23,18 +26,25 @@ export const DRILL_COMMAND = 'uv run stonks halts drill';
 /** A limit's value in words: "Off" for an empty limit. */
 export function limitValue(line: Pick<LimitLineView, 'value'>): string {
   const v = line.value;
-  if (v === null || v === undefined) return 'Off';
-  if (typeof v === 'boolean') return v ? 'On' : 'Off';
+  if (v === null || v === undefined) return t('Off');
+  if (typeof v === 'boolean') return v ? t('On') : t('Off');
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }
 
 /** How many halts tripped this quarter, by kind: "2 drawdown, 1 stop trading". */
 export function tripSummary(view: Pick<ControlsReviewView, 'trips'>): string {
-  if (!view.trips.length) return 'No halt tripped this quarter.';
+  if (!view.trips.length) return t('No halt tripped this quarter.');
   const counts = new Map<string, number>();
-  for (const t of view.trips) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
-  return [...counts.entries()].map(([k, n]) => `${n} ${k.replace(/_/g, ' ')}`).join(', ');
+  for (const trip of view.trips) counts.set(trip.kind, (counts.get(trip.kind) ?? 0) + 1);
+  return [...counts.entries()].map(([k, n]) => `${n} ${kindWord(k)}`).join(', ');
+}
+
+/** A halt kind in the console language; the raw kind in English, as before. */
+function kindWord(kind: string): string {
+  const label = HALT_KIND_LABEL[kind as keyof typeof HALT_KIND_LABEL];
+  const words = label ? t(label) : null;
+  return words && words !== label ? words.toLowerCase() : kind.replace(/_/g, ' ');
 }
 
 /**
@@ -46,47 +56,52 @@ export function tripSummary(view: Pick<ControlsReviewView, 'trips'>): string {
 @Component({
   selector: 'app-controls-review-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, LoadingState, ErrorState, PermissionNote, CopyButton],
+  imports: [StatusPill, LoadingState, ErrorState, PermissionNote, CopyButton, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="review-title">
       <div class="section-head">
-        <h2 id="review-title">Controls review</h2>
+        <h2 id="review-title">{{ 'Controls review' | t }}</h2>
         @if (review.hasValue()) {
           @if (review.value().signed_off; as done) {
-            <app-status-pill status="pass" tone="positive" label="Signed off" />
+            <app-status-pill status="pass" tone="positive" [label]="'Signed off' | t" />
           } @else {
-            <app-status-pill status="warn" tone="warn" label="Due" />
+            <app-status-pill status="warn" tone="warn" [label]="'Due' | t" />
           }
         }
       </div>
       @if (review.error(); as err) {
         <app-error-state
-          title="Could not load the review"
+          [title]="'Could not load the review' | t"
           [error]="err"
           (retry)="review.reload()"
         />
       } @else if (!review.hasValue()) {
-        <app-loading-state label="Loading the controls review" [rows]="2" />
+        <app-loading-state [label]="'Loading the controls review' | t" [rows]="2" />
       } @else {
         @let r = review.value();
         <p class="intro">
-          Once a quarter: check every limit and its last change, the halts that tripped, and run the
-          Stop trading drill. Then sign it off. Nothing is blocked while it waits.
+          {{
+            'Once a quarter: check every limit and its last change, the halts that tripped, and run the Stop trading drill. Then sign it off. Nothing is blocked while it waits.'
+              | t
+          }}
         </p>
-        <p class="muted">{{ r.quarter }}: {{ day(r.starts) }} to {{ day(r.ends) }}</p>
+        <p class="muted">
+          {{ r.quarter }}: {{ '{from} to {to}' | t: { from: day(r.starts), to: day(r.ends) } }}
+        </p>
         <details class="limits">
-          <summary>Limits in force ({{ r.limits.length }})</summary>
-          <ul class="limit-list" aria-label="Limits in force">
+          <summary>{{ 'Limits in force ({n})' | t: { n: r.limits.length } }}</summary>
+          <ul class="limit-list" [attr.aria-label]="'Limits in force' | t">
             @for (l of r.limits; track l.key) {
               <li>
-                <strong>{{ l.label }}</strong>
+                <strong>{{ l.label | t }}</strong>
                 <span class="num">{{ value(l) }}</span>
                 @if (l.updated_at) {
-                  <span class="muted limit-change"
-                    >Changed {{ when(l.updated_at) }}: {{ l.reason }}</span
-                  >
+                  <span class="muted limit-change">{{
+                    'Changed {when}: {reason}'
+                      | t: { when: when(l.updated_at), reason: l.reason ?? '' }
+                  }}</span>
                 } @else {
-                  <span class="muted limit-change">From the config file.</span>
+                  <span class="muted limit-change">{{ 'From the config file.' | t }}</span>
                 }
               </li>
             }
@@ -94,28 +109,28 @@ export function tripSummary(view: Pick<ControlsReviewView, 'trips'>): string {
         </details>
         <dl class="review-facts">
           <div>
-            <dt>Halts this quarter</dt>
+            <dt>{{ 'Halts this quarter' | t }}</dt>
             <dd>{{ trips(r) }}</dd>
           </div>
           <div>
-            <dt>Stop trading drill</dt>
+            <dt>{{ 'Stop trading drill' | t }}</dt>
             <dd>
               @if (r.last_drill; as d) {
-                {{ d.passed ? 'Passed' : 'Failed' }}, {{ when(d.ran_at) }}
+                {{ d.passed ? ('Passed' | t) : ('Failed' | t) }}, {{ when(d.ran_at) }}
               } @else {
-                Never run.
+                {{ 'Never run.' | t }}
               }
               @if (!r.drill_current) {
                 <span class="drill-run">
-                  Run <code>{{ drill }}</code>
-                  <app-copy-button [text]="drill" label="drill command" />
+                  {{ 'Run' | t }} <code>{{ drill }}</code>
+                  <app-copy-button [text]="drill" [label]="'drill command' | t" />
                 </span>
               }
             </dd>
           </div>
           @if (r.signed_off; as done) {
             <div>
-              <dt>Signed off</dt>
+              <dt>{{ 'Signed off' | t }}</dt>
               <dd>{{ when(done.signed_off_at) }}{{ done.notes ? ': ' + done.notes : '' }}</dd>
             </div>
           }
@@ -123,7 +138,7 @@ export function tripSummary(view: Pick<ControlsReviewView, 'trips'>): string {
         @if (!r.signed_off) {
           <form class="review-form" novalidate (submit)="$event.preventDefault(); signOff()">
             <div class="field">
-              <label for="review-notes">Notes</label>
+              <label for="review-notes">{{ 'Notes' | t }}</label>
               <textarea
                 id="review-notes"
                 class="input"
@@ -139,7 +154,7 @@ export function tripSummary(view: Pick<ControlsReviewView, 'trips'>): string {
                 class="btn btn-primary"
                 [disabled]="busy() || !session.can('operations.run')"
               >
-                Sign off the review
+                {{ 'Sign off the review' | t }}
               </button>
               <app-permission-note permission="operations.run" />
             </div>
@@ -239,7 +254,9 @@ export class ControlsReviewCard {
       const view = await this.api.signOff({ notes: this.notes().trim() });
       this.review.set(view);
       this.notes.set('');
-      this.toasts.success(`Signed off the controls review for ${view.quarter}.`);
+      this.toasts.success(
+        t('Signed off the controls review for {quarter}.', { quarter: view.quarter }),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

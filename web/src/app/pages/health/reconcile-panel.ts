@@ -3,34 +3,36 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { LiveService } from '../../api/live.service';
 import type { DriftItemView, ReconcileReportView } from '../../api/models';
 import { formatAgo, formatDateTime } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 
 const KIND_WORDS: Record<string, string> = {
-  sod: 'Start of day',
-  submit: 'Before submit',
-  eod: 'End of day',
-  adhoc: 'By hand',
+  sod: msg('Start of day'),
+  submit: msg('Before submit'),
+  eod: msg('End of day'),
+  adhoc: msg('By hand'),
 };
 
 const ITEM_WORDS: Record<string, string> = {
-  position_qty: 'Position differs',
-  unknown_position: 'Position Stonks never traded',
-  unknown_order: 'Order Stonks did not place',
-  missing_order: 'Order the broker lost',
-  order_state: 'Order state differs',
-  unknown_execution: 'Fill with no order',
-  unresolved_order: 'Order outcome unknown',
-  stuck_order: 'Order still working after the close',
-  commission_missing: 'Commission not reported yet',
-  stale_order: 'Old order cancelled',
-  statement_missing_execution: 'Fill in the statement, not booked',
-  statement_extra_execution: 'Booked fill missing from the statement',
-  statement_quantity: 'Fill size differs from the statement',
-  statement_commission: 'Commission differs from the statement',
-  cash: 'Cash change not explained',
-  settled_cash: 'Settled cash change not explained',
+  position_qty: msg('Position differs'),
+  unknown_position: msg('Position Stonks never traded'),
+  unknown_order: msg('Order Stonks did not place'),
+  missing_order: msg('Order the broker lost'),
+  order_state: msg('Order state differs'),
+  unknown_execution: msg('Fill with no order'),
+  unresolved_order: msg('Order outcome unknown'),
+  stuck_order: msg('Order still working after the close'),
+  commission_missing: msg('Commission not reported yet'),
+  stale_order: msg('Old order cancelled'),
+  statement_missing_execution: msg('Fill in the statement, not booked'),
+  statement_extra_execution: msg('Booked fill missing from the statement'),
+  statement_quantity: msg('Fill size differs from the statement'),
+  statement_commission: msg('Commission differs from the statement'),
+  cash: msg('Cash change not explained'),
+  settled_cash: msg('Settled cash change not explained'),
 };
 
 export interface ReconcileState {
@@ -43,24 +45,26 @@ export interface ReconcileState {
 export function reconcileState(r: ReconcileReportView): ReconcileState {
   switch (r.status) {
     case 'clean':
-      return { status: 'ok', label: 'Matches', tone: 'positive' };
+      return { status: 'ok', label: t('Matches'), tone: 'positive' };
     case 'warn':
-      return { status: 'warn', label: 'Look at it', tone: 'warn' };
+      return { status: 'warn', label: t('Look at it'), tone: 'warn' };
     case 'drift':
-      return { status: 'halted', label: 'Drift, buys halted', tone: 'negative' };
+      return { status: 'halted', label: t('Drift, buys halted'), tone: 'negative' };
     case 'outage':
-      return { status: 'skipped', label: 'Broker unreachable', tone: 'warn' };
+      return { status: 'skipped', label: t('Broker unreachable'), tone: 'warn' };
     default:
-      return { status: 'unhealthy', label: 'Broker fault', tone: 'negative' };
+      return { status: 'unhealthy', label: t('Broker fault'), tone: 'negative' };
   }
 }
 
 export function kindWords(kind: string): string {
-  return KIND_WORDS[kind] ?? kind;
+  const words = KIND_WORDS[kind];
+  return words ? t(words) : kind;
 }
 
 export function itemWords(item: DriftItemView): string {
-  return ITEM_WORDS[item.kind] ?? item.kind.replace(/_/g, ' ');
+  const words = ITEM_WORDS[item.kind];
+  return words ? t(words) : item.kind.replace(/_/g, ' ');
 }
 
 /**
@@ -72,13 +76,15 @@ export function itemWords(item: DriftItemView): string {
 @Component({
   selector: 'app-reconcile-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState],
+  imports: [StatusPill, ErrorState, TranslatePipe],
   template: `
     @if (reports.error(); as err) {
       <section class="panel" aria-labelledby="reconcile-title">
-        <div class="panel-head"><h2 id="reconcile-title">Broker reconciliation</h2></div>
+        <div class="panel-head">
+          <h2 id="reconcile-title">{{ 'Broker reconciliation' | t }}</h2>
+        </div>
         <app-error-state
-          title="Could not load the reconcile reports"
+          [title]="'Could not load the reconcile reports' | t"
           [error]="err"
           (retry)="reports.reload()"
         />
@@ -86,9 +92,9 @@ export function itemWords(item: DriftItemView): string {
     } @else if (reports.hasValue() && reports.value().length) {
       <section class="panel" aria-labelledby="reconcile-title">
         <div class="panel-head">
-          <h2 id="reconcile-title">Broker reconciliation</h2>
+          <h2 id="reconcile-title">{{ 'Broker reconciliation' | t }}</h2>
           @if (driftCount(); as n) {
-            <span class="drift num-text">{{ n }} with drift</span>
+            <span class="drift num-text">{{ '{n} with drift' | t: { n } }}</span>
           }
         </div>
         <ul class="reports">
@@ -105,7 +111,7 @@ export function itemWords(item: DriftItemView): string {
                 <span class="muted num when">{{ when(r.taken_at) }}</span>
               </div>
               @if (r.detail) {
-                <p class="problem callout" data-tone="loss" role="note">{{ r.detail }}</p>
+                <p class="problem callout" data-tone="loss" role="note">{{ r.detail | t }}</p>
               }
               @if (r.items.length) {
                 <ul class="items">
@@ -120,13 +126,15 @@ export function itemWords(item: DriftItemView): string {
               }
               @if (r.halt_id) {
                 <p class="hint">
-                  Halt #{{ r.halt_id }} stops new buys. Fix the cause, then clear the halt with a
-                  reason. Auto stays paused until you turn it on again.
+                  {{
+                    'Halt #{id} stops new buys. Fix the cause, then clear the halt with a reason. Auto stays paused until you turn it on again.'
+                      | t: { id: r.halt_id }
+                  }}
                 </p>
               }
               @if (externalCount(r); as n) {
                 <p class="muted num-text">
-                  {{ n }} of your own holdings or orders in the account, kept apart.
+                  {{ '{n} of your own holdings or orders in the account, kept apart.' | t: { n } }}
                 </p>
               }
             </li>

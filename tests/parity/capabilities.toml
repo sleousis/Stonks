@@ -523,6 +523,24 @@ cli = "stonks registry promote"
 mcp = "promote_strategy"
 
 [[capability]]
+id = "strategies.review"
+domain = "strategies"
+title = "Periodic review of an approved strategy every 90 days (Review due, Mark reviewed)"
+routes = ["POST /api/strategies/{strategy_id}/review"]
+console = "markStrategyReviewed"
+cli = { limited = "an admin review done on the strategy's page in the console" }
+mcp = { limited = "an admin review done on the strategy's page in the console" }
+
+[[capability]]
+id = "lab.lockbox"
+domain = "lab"
+title = "The lab lockbox: the last 12 months kept back, and who opened it, when and why"
+routes = ["GET /api/lab/lockbox"]
+console = { limited = "admins open it per run with open_lockbox_reason; the list is an audit read" }
+cli = { limited = "opened per run with stonks lab run --open-lockbox; the list is an audit read" }
+mcp = { limited = "an admin audit read, not an assistant task" }
+
+[[capability]]
 id = "strategies.demote"
 domain = "strategies"
 title = "Back to paper trading, stop"
@@ -1224,6 +1242,15 @@ cli = { limited = "a console notice only" }
 mcp = { limited = "a console notice only" }
 
 [[capability]]
+id = "ops.platform"
+domain = "ops"
+title = "The platform monitor's detail for admins: host, GPU, clock skew, containers, sparklines and redacted log tails"
+routes = ["GET /api/platform", "GET /api/platform/history", "GET /api/platform/logs"]
+console = ["getPlatform", "getPlatformHistory", "getPlatformLogs"]
+cli = { limited = "the monitor itself on the PC (python -m stonks.platform_monitor) and its tailnet fallback page" }
+mcp = { limited = "admins in a signed-in browser only (platform.read is session only)" }
+
+[[capability]]
 id = "status.components"
 domain = "ops"
 title = "Every component's coarse health, read by the public status page outside the app"
@@ -1484,6 +1511,15 @@ cli = { limited = "step-up: needs a signed-in session" }
 mcp = { limited = "step-up: a token cannot pass a second factor" }
 
 [[capability]]
+id = "auth.passkeys"
+domain = "accounts"
+title = "Passkeys and phone biometrics: add, list, remove, sign in and step up"
+routes = ["GET /api/auth/passkeys", "POST /api/auth/passkeys/options", "POST /api/auth/passkeys", "DELETE /api/auth/passkeys/{passkey_id}", "POST /api/auth/passkeys/verify/options", "POST /api/auth/passkeys/verify"]
+console = ["listPasskeys", "startPasskeyRegistration", "addPasskey", "removePasskey", "startPasskeyVerification", "verifyPasskey"]
+cli = { limited = "a passkey lives in the browser; the shell resets the second factor (stonks users reset-2fa)" }
+mcp = { limited = "step-up: a token cannot pass a second factor" }
+
+[[capability]]
 id = "auth.tokens"
 domain = "accounts"
 title = "API tokens: list, create, revoke"
@@ -1492,6 +1528,24 @@ console = ["listApiTokens", "createApiToken", "revokeApiToken"]
 # The shell mints only the deployer's token; people make theirs in a signed-in session.
 cli = "stonks users deploy-token"
 mcp = { limited = "a token must never mint tokens" }
+
+[[capability]]
+id = "auth.sessions"
+domain = "accounts"
+title = "Your signed-in sessions: list, sign out one, sign out every other"
+routes = ["GET /api/auth/sessions", "POST /api/auth/sessions/sign-out-others", "DELETE /api/auth/sessions/{session_id}"]
+console = ["listSessions", "signOutOtherSessions", "signOutSession"]
+cli = { limited = "browser sessions belong to the signed-in person" }
+mcp = { limited = "a token must never end browser sessions" }
+
+[[capability]]
+id = "audit.log"
+domain = "accounts"
+title = "The admin audit log: browse, filter, export as CSV"
+routes = ["GET /api/audit", "GET /api/audit/facets", "GET /api/audit/export"]
+console = ["listAuditLog", "getAuditFacets", "exportAuditLog"]
+cli = { limited = "admins read it in the console or export the CSV" }
+mcp = { limited = "the full audit trail stays out of the assistant" }
 
 [[capability]]
 id = "auth.toolsets"
@@ -1728,6 +1782,15 @@ routes = ["GET /api/stream/status"]
 console = "getStreamStatus"
 cli = { limited = "the engine process logs its state, Prometheus scrapes /metrics" }
 mcp = "get_stream_status"
+
+[[capability]]
+id = "health.engine_books"
+domain = "health"
+title = "See your intraday engine books and stop your own (ADV4)"
+routes = ["GET /api/stream/engine-books", "POST /api/stream/engine-books/{book_id}/stop"]
+console = ["listEngineBooks", "stopEngineBook"]
+cli = { limited = "stonks halts kill --scope portfolio stops the same book's portfolio" }
+mcp = { limited = "stopping a book stays with a person in the console; get_stream_status reads the engine" }
 
 [[capability]]
 id = "health.api"

@@ -11,6 +11,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
@@ -53,6 +55,7 @@ type Group = TicketRun;
   selector: 'app-tickets-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     PageTabs,
     RouterLink,
     SideTag,
@@ -73,7 +76,7 @@ type Group = TicketRun;
       #tabBar
       variant="sub"
       idPrefix="approvals"
-      label="Approvals views"
+      [label]="'Approvals views' | t"
       [tabs]="tabs()"
       [selected]="view()"
       (selectedChange)="pickView($event)"
@@ -87,26 +90,33 @@ type Group = TicketRun;
     >
       @if (list.error(); as err) {
         <app-error-state
-          title="Could not load your tickets"
+          [title]="'Could not load your tickets' | t"
           [error]="err"
           (retry)="list.reload()"
         />
       } @else if (!list.hasValue()) {
-        <app-loading-state label="Loading your tickets" [rows]="3" />
+        <app-loading-state [label]="'Loading your tickets' | t" [rows]="3" />
       } @else if (view() === 'waiting') {
         @if (waitingCount() === 0) {
           <app-empty-state
             tone="good"
-            title="Nothing waits for you"
-            message="Orders appear here after a trading run when a strategy you follow uses Approve each trade, and when the assistant suggests an order."
+            [title]="'Nothing waits for you' | t"
+            [message]="
+              'Orders appear here after a trading run when a strategy you follow uses Approve each trade, and when the assistant suggests an order.'
+                | t
+            "
           >
-            <a routerLink="/" class="btn">Back to Today</a>
+            <a routerLink="/" class="btn">{{ 'Back to Today' | t }}</a>
           </app-empty-state>
         } @else {
           <p class="standfirst lead">
-            {{ waitingCount() }} {{ waitingCount() === 1 ? 'order waits' : 'orders wait' }} for you.
+            {{
+              waitingCount() === 1
+                ? ('1 order waits for you.' | t)
+                : ('{n} orders wait for you.' | t: { n: waitingCount() })
+            }}
             @if (asksForCode()) {
-              Approving asks for a code from your authenticator app.
+              {{ 'Approving asks for a code from your authenticator app.' | t }}
             }
             <app-help-tip term="Approve each trade" />
           </p>
@@ -114,12 +124,12 @@ type Group = TicketRun;
             <section class="page-section source-group" aria-labelledby="from-strategies">
               <header class="section-head">
                 <h2 id="from-strategies">
-                  From strategies you follow
+                  {{ 'From strategies you follow' | t }}
                   <span class="count num">{{ waiting().length }}</span>
                 </h2>
-                <span class="head-note"
-                  >Each ticket goes to your broker in the window before the next open.</span
-                >
+                <span class="head-note">{{
+                  'Each ticket goes to your broker in the window before the next open.' | t
+                }}</span>
               </header>
               @for (group of groups(); track group.key) {
                 <section class="run" [attr.aria-labelledby]="'run-' + group.key">
@@ -130,10 +140,12 @@ type Group = TicketRun;
                         <app-mode-stamp size="sm" [live]="group.live" [stage]="group.stage" />
                       </h3>
                       <p class="meta">
-                        <span>Decided {{ date(group.asOf) }}</span>
+                        <span>{{ 'Decided {day}' | t: { day: date(group.asOf) } }}</span>
                         <span
-                          >Send by <span class="num">{{ dateTime(group.expiresAt) }}</span>. Tickets
-                          not approved by then expire.</span
+                          >{{ 'Send by' | t }}
+                          <span class="num">{{ dateTime(group.expiresAt) }}</span>{{
+                            '. Tickets not approved by then expire.' | t
+                          }}</span
                         >
                       </p>
                     </div>
@@ -146,14 +158,14 @@ type Group = TicketRun;
                         [disabled]="!canApprove() || busyGroup() === group.key"
                         (click)="approveAll(group)"
                       >
-                        Approve all {{ group.tickets.length }}
+                        {{ 'Approve all {n}' | t: { n: group.tickets.length } }}
                       </button>
                     }
                   </div>
                   <div class="inbox-head" aria-hidden="true">
-                    <span>Order</span>
-                    <span class="end">Price</span>
-                    <span class="end">About</span>
+                    <span>{{ 'Order' | t }}</span>
+                    <span class="end">{{ 'Price' | t }}</span>
+                    <span class="end">{{ 'About' | t }}</span>
                     <span></span>
                   </div>
                   <ul class="tickets">
@@ -168,7 +180,9 @@ type Group = TicketRun;
                             <p class="order-line">
                               <app-side-tag [side]="t.side" />
                               <span class="ticket-kind" [id]="'ticket-' + t.id">
-                                <span class="verb">{{ t.side === 'buy' ? 'Buy' : 'Sell' }}</span>
+                                <span class="verb">{{
+                                  t.side === 'buy' ? ('Buy' | t) : ('Sell' | t)
+                                }}</span>
                                 <span class="num">{{ qty(t.quantity) }}</span>
                                 <strong class="ticker">{{ t.ticker }}</strong>
                               </span>
@@ -181,21 +195,24 @@ type Group = TicketRun;
                             </p>
                             <p class="meta">
                               @if (t.strategy_id) {
-                                <span>Suggested by {{ strategyName(t) }}</span>
+                                <span>{{
+                                  'Suggested by {source}' | t: { source: strategyName(t) }
+                                }}</span>
                               }
                               <span
-                                >Decided at
+                                >{{ 'Decided at' | t }}
                                 <span class="num">{{ money(t.reference_price, t) }}</span></span
                               >
                               @if (scoreText(t); as s) {
                                 <span
-                                  >Signal score <span class="num">{{ s }}</span>
+                                  >{{ 'Signal score' | t }} <span class="num">{{ s }}</span>
                                   <app-help-tip term="Signal score"
                                 /></span>
                               }
                               @if (commission(t); as fee) {
                                 <span
-                                  >Commission <span class="num">{{ money(fee, t) }}</span></span
+                                  >{{ 'Commission' | t }}
+                                  <span class="num">{{ money(fee, t) }}</span></span
                                 >
                               }
                             </p>
@@ -211,8 +228,10 @@ type Group = TicketRun;
                                 <details class="rules">
                                   <summary>
                                     <span class="disclosure-chev" aria-hidden="true"></span>
-                                    Checked by {{ lines.length }} rule{{
-                                      lines.length === 1 ? '' : 's'
+                                    {{
+                                      lines.length === 1
+                                        ? ('Checked by 1 rule' | t)
+                                        : ('Checked by {n} rules' | t: { n: lines.length })
                                     }}
                                   </summary>
                                   <ul>
@@ -225,15 +244,16 @@ type Group = TicketRun;
                             }
                           </div>
                           <p class="price">
-                            <span class="cell-label">Price</span>
+                            <span class="cell-label">{{ 'Price' | t }}</span>
                             @if (t.limit_price) {
-                              Limit <span class="num">{{ money(t.limit_price, t) }}</span>
+                              {{ 'Limit' | t }}
+                              <span class="num">{{ money(t.limit_price, t) }}</span>
                             } @else {
-                              At the open
+                              {{ 'At the open' | t }}
                             }
                           </p>
                           <p class="about num" [class.brass]="group.live">
-                            <span class="cell-label">About</span>
+                            <span class="cell-label">{{ 'About' | t }}</span>
                             {{ money(t.notional, t) }}
                           </p>
                           <div class="actions">
@@ -243,7 +263,7 @@ type Group = TicketRun;
                               [disabled]="!canReject() || busy().has(t.id)"
                               (click)="reject(t)"
                             >
-                              Reject
+                              {{ 'Reject' | t }}
                             </button>
                             <button
                               type="button"
@@ -251,7 +271,7 @@ type Group = TicketRun;
                               [disabled]="!canApprove() || busy().has(t.id)"
                               (click)="approve(group, [t])"
                             >
-                              Approve
+                              {{ 'Approve' | t }}
                             </button>
                           </div>
                         </article>
@@ -266,12 +286,15 @@ type Group = TicketRun;
             <section class="page-section source-group" aria-labelledby="suggested">
               <header class="section-head">
                 <h2 id="suggested">
-                  Suggested orders <span class="count num">{{ pendingDrafts().length }}</span>
+                  {{ 'Suggested orders' | t }}
+                  <span class="count num">{{ pendingDrafts().length }}</span>
                 </h2>
               </header>
               <p class="head-note">
-                Orders the assistant proposed. Approving places one through every check, like an
-                order you place by hand.
+                {{
+                  'Orders the assistant proposed. Approving places one through every check, like an order you place by hand.'
+                    | t
+                }}
               </p>
               <app-suggested-orders [drafts]="pendingDrafts()" (changed)="drafts.reload()" />
             </section>
@@ -281,17 +304,20 @@ type Group = TicketRun;
       } @else {
         <section class="page-section source-group" aria-labelledby="history-strategies">
           <header class="section-head">
-            <h2 id="history-strategies">From strategies you follow</h2>
+            <h2 id="history-strategies">{{ 'From strategies you follow' | t }}</h2>
           </header>
           @if (history().length === 0) {
             <app-empty-state
-              title="No tickets yet"
-              message="Every order a strategy you follow with Approve each trade decides is kept here, with what became of it."
+              [title]="'No tickets yet' | t"
+              [message]="
+                'Every order a strategy you follow with Approve each trade decides is kept here, with what became of it.'
+                  | t
+              "
             />
           } @else {
             <div>
               <app-data-table
-                caption="Your order tickets, newest first"
+                [caption]="'Your order tickets, newest first' | t"
                 [rows]="history()"
                 [columns]="columns"
                 [rowKey]="key"
@@ -317,7 +343,7 @@ type Group = TicketRun;
         @if (pastDrafts().length) {
           <section class="page-section source-group" aria-labelledby="history-suggested">
             <header class="section-head">
-              <h2 id="history-suggested">Suggested orders</h2>
+              <h2 id="history-suggested">{{ 'Suggested orders' | t }}</h2>
             </header>
             <app-suggested-orders [drafts]="pastDrafts()" (changed)="drafts.reload()" />
           </section>
@@ -606,15 +632,15 @@ export class TicketsPage {
   private readonly draftsApi = inject(OrderDraftsService);
 
   protected readonly views: readonly { value: View; label: string }[] = [
-    { value: 'waiting', label: 'Waiting for you' },
-    { value: 'history', label: 'History' },
+    { value: 'waiting', label: msg('Waiting for you') },
+    { value: 'history', label: msg('History') },
   ];
   protected readonly view = signal<View>('waiting');
   /** The tab bar, with the count of orders waiting beside its tab. */
   protected readonly tabs = computed<PageTab[]>(() =>
     this.views.map((v) => ({
       id: v.value,
-      label: v.label,
+      label: t(v.label),
       badge: v.value === 'waiting' ? this.waitingCount() : null,
     })),
   );
@@ -664,10 +690,10 @@ export class TicketsPage {
   );
 
   protected readonly columns: readonly TableColumn<TicketView>[] = [
-    { key: 'ticker', label: 'Order', mobile: 'title', priority: 1, hoist: 'never' },
+    { key: 'ticker', label: msg('Order'), mobile: 'title', priority: 1, hoist: 'never' },
     {
       key: 'status',
-      label: 'Status',
+      label: msg('Status'),
       priority: 1,
       hoist: 'never',
       facet: true,
@@ -676,15 +702,19 @@ export class TicketsPage {
     },
     {
       key: 'notional',
-      label: 'About',
+      label: msg('About'),
       format: 'money',
       mobile: 'figure',
       currency: (t) => this.currencyOf(t.portfolio_id),
     },
-    { key: 'quantity', label: 'Quantity', format: 'number' },
-    { key: 'portfolio_name', label: 'Portfolio' },
-    { key: 'decided_by', label: 'Decided by', value: (t) => deciderWords(t.decided_by) },
-    { key: 'as_of', label: 'Decided', format: 'date' },
+    { key: 'quantity', label: msg('Quantity'), format: 'number' },
+    { key: 'portfolio_name', label: msg('Portfolio') },
+    {
+      key: 'decided_by',
+      label: msg('Decided by'),
+      value: (row) => deciderWords(row.decided_by),
+    },
+    { key: 'as_of', label: msg('Decided'), format: 'date' },
   ];
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;

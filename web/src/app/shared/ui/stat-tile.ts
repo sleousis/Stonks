@@ -60,7 +60,7 @@ export type StatTone = 'gain' | 'loss' | '';
     </p>
     @if (loading()) {
       <p class="value skeleton" aria-hidden="true">&nbsp;</p>
-      <span class="visually-hidden">Loading {{ label() | t }}</span>
+      <span class="visually-hidden">{{ 'Loading {name}' | t: { name: label() | t } }}</span>
     } @else {
       <div class="figure-line">
         @if (board()) {

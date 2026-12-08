@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import { PanelSheet } from './panel-sheet';
 import { SHORTCUT_SHEET } from './shortcuts';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
  * Every key the chat knows, with what it does (CHAT-KEY-6). Opened with
@@ -11,17 +12,19 @@ import { SHORTCUT_SHEET } from './shortcuts';
 @Component({
   selector: 'app-shortcut-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet],
+  imports: [TranslatePipe, PanelSheet],
   template: `
-    <app-panel-sheet [open]="open()" title="Keyboard shortcuts" (dismiss)="dismiss.emit()">
+    <app-panel-sheet [open]="open()" [title]="'Keyboard shortcuts' | t" (dismiss)="dismiss.emit()">
       <table class="keys">
         <caption class="visually-hidden">
-          Keyboard shortcuts
+          {{
+            'Keyboard shortcuts' | t
+          }}
         </caption>
         <thead>
           <tr>
-            <th scope="col">Keys</th>
-            <th scope="col">What it does</th>
+            <th scope="col">{{ 'Keys' | t }}</th>
+            <th scope="col">{{ 'What it does' | t }}</th>
           </tr>
         </thead>
         <tbody>
@@ -34,7 +37,7 @@ import { SHORTCUT_SHEET } from './shortcuts';
                 {{ r.action }}
                 @if (r.note) {
                   <span class="note"
-                    >{{ r.note }}{{ singleKeys() ? '' : ', off in settings' }}</span
+                    >{{ r.note }}{{ singleKeys() ? '' : (', off in settings' | t) }}</span
                   >
                 }
               </td>

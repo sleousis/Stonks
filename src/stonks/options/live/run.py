@@ -285,8 +285,15 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         get_stage(state, pid) if stages_enabled(state) else None,
         get_approval(state, pid).level,
     )
+    halted = _halt_refusal(state, pid, run.as_of)
     allowed: list[ComboOrder] = []
     for combo in priced:
+        if combo.effect != "close" and halted is not None:
+            # ADV9: a halt blocks every option open; closes still go out
+            dropped[combo.client_id] = halted
+            if combo.structure == "expiry_roll":
+                warnings.append(f"cannot roll {combo.legs[0].instrument}: {halted}")
+            continue
         if combo.effect != "close" and not gate.allowed:
             dropped[combo.client_id] = gate.refusal or "options may not open"
             if combo.structure == "expiry_roll":
@@ -327,6 +334,19 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         dropped=dropped,
         warnings=tuple(warnings),
     )
+
+
+def _halt_refusal(state: SqliteState, pid: str, as_of: date) -> str | None:
+    """Why no option may open in ``pid`` now: a global, owner or portfolio
+    halt in force (kill switch, circuit breaker, operational, drift), or
+    ``None`` (owner decision ADV9, REQ-ADV-OPTLIVE-15)."""
+    from stonks.production.halts import active_halts
+
+    rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [pid])
+    halts = active_halts(state, as_of, portfolio_id=pid, user_id=rows[0][0] if rows else None)
+    if not halts:
+        return None
+    return f"trading is stopped ({halts[0].kind}): no option opens"
 
 
 def _write_tickets(
