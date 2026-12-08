@@ -125,6 +125,7 @@ def test_journal_trades_name_their_sleeve() -> None:
         currency="USD",
         tags=[],
         mistakes=[],
+        series="paper",
     )
     assert JournalTradeView.model_validate(data).sleeve_name == TREND
     data["sleeve"] = "manual"

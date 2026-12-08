@@ -75,7 +75,7 @@ export type AccountProfileBody = {
     /**
      * Jurisdiction
      */
-    jurisdiction: 'us' | 'eu' | 'uk';
+    jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
     /**
      * Wash Sale Mode
      */
@@ -109,7 +109,7 @@ export type AccountProfileView = {
     /**
      * Jurisdiction
      */
-    jurisdiction: 'us' | 'eu' | 'uk';
+    jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
     /**
      * Portfolio Id
      */
@@ -3660,6 +3660,49 @@ export type DayChangeView = {
 };
 
 /**
+ * DayNoteRequest
+ *
+ * A trading day's note: the plan before, the review after. Replaces
+ * what was there; both empty removes the note.
+ */
+export type DayNoteRequest = {
+    /**
+     * Plan
+     */
+    plan?: string | null;
+    /**
+     * Review
+     */
+    review?: string | null;
+};
+
+/**
+ * DayNoteView
+ */
+export type DayNoteView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Plan
+     */
+    plan: string | null;
+    /**
+     * Review
+     */
+    review: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+};
+
+/**
  * DefaultModelSet
  */
 export type DefaultModelSet = {
@@ -4153,6 +4196,117 @@ export type DividendEvent = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * DividendLineView
+ */
+export type DividendLineView = {
+    /**
+     * Contribution
+     *
+     * Special Defence Contribution in the base currency (cy, domiciled).
+     */
+    contribution: number | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Ex Date
+     */
+    ex_date: string;
+    /**
+     * Gross
+     */
+    gross: number;
+    /**
+     * Gross Base
+     *
+     * Null when no FX rate converts it.
+     */
+    gross_base: number | null;
+    /**
+     * Net
+     */
+    net: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Withholding
+     */
+    withholding: number;
+};
+
+/**
+ * DividendYearView
+ *
+ * Dividends with an ex-date in ``year`` and what they owe beyond the
+ * withholding, in the base currency. Under cy a domiciled owner pays the
+ * Special Defence Contribution at the rate of the dividend's year; a
+ * non-domiciled owner pays none. An estimate, not tax advice.
+ */
+export type DividendYearView = {
+    /**
+     * Base Currency
+     */
+    base_currency: string;
+    /**
+     * Contribution
+     */
+    contribution: number;
+    /**
+     * Contribution Rate
+     *
+     * The SDC rate of this year (0 when none).
+     */
+    contribution_rate: number;
+    /**
+     * Dividends
+     */
+    dividends: Array<DividendLineView>;
+    /**
+     * Domicile
+     */
+    domicile: 'domiciled' | 'non_domiciled';
+    /**
+     * Gross
+     */
+    gross: number;
+    /**
+     * Jurisdiction
+     */
+    jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
+    /**
+     * Net
+     */
+    net: number;
+    /**
+     * Note
+     *
+     * The contribution rule, when one applies.
+     */
+    note?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Unconverted
+     *
+     * Dividends left out for want of an FX rate.
+     */
+    unconverted: number;
+    /**
+     * Withholding
+     */
+    withholding: number;
+    /**
+     * Year
+     */
+    year: number;
 };
 
 /**
@@ -7311,6 +7465,19 @@ export type IbkrTieredFees = {
 };
 
 /**
+ * ImageUpload
+ *
+ * A chart screenshot for a trade review: a PNG, JPEG or WebP image of
+ * at most 5 MB, base64 encoded.
+ */
+export type ImageUpload = {
+    /**
+     * Data
+     */
+    data: string;
+};
+
+/**
  * IndexHistoryImport
  *
  * An index constituent history as CSV (``date,ticker,action`` with
@@ -7526,7 +7693,9 @@ export type IngestRunView = {
  * InsightsTotalsView
  *
  * Sums over every active portfolio's latest snapshot, for admins. No
- * tickers, sectors or per-person numbers (decision 2026-09-26).
+ * tickers, sectors or per-person numbers (decision 2026-09-26). Money is
+ * converted to ``currency`` (EUR), with paper and real-money books apart
+ * (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
  */
 export type InsightsTotalsView = {
     /**
@@ -7535,13 +7704,25 @@ export type InsightsTotalsView = {
     asset_class: Array<AllocationSlice>;
     /**
      * Cash
+     *
+     * Paper and real money together, in the totals currency.
      */
     cash: number;
+    /**
+     * Currency
+     */
+    currency?: string;
     exposure: Exposure;
+    /**
+     * Fx Missing
+     */
+    fx_missing?: Array<string>;
+    live?: TotalsSplitView;
     /**
      * Owners
      */
     owners: number;
+    paper?: TotalsSplitView;
     /**
      * Portfolios
      */
@@ -7552,6 +7733,8 @@ export type InsightsTotalsView = {
     suppressed?: boolean;
     /**
      * Total Value
+     *
+     * Paper and real money together, in the totals currency.
      */
     total_value: number;
 };
@@ -7605,6 +7788,12 @@ export type InsightsView = {
      */
     notes: Array<string>;
     /**
+     * Past Series
+     *
+     * Earlier series, oldest first: the paper history before real money.
+     */
+    past_series?: Array<PastSeriesView>;
+    /**
      * Pnl
      */
     pnl: Array<PeriodPnl>;
@@ -7613,6 +7802,18 @@ export type InsightsView = {
      */
     portfolio_id: string;
     risk: RiskView;
+    /**
+     * Series
+     *
+     * The return series the P&L, TWR, MWR and monthly returns read: paper, or live from the day the portfolio moved to real money.
+     */
+    series?: 'paper' | 'live';
+    /**
+     * Series Start
+     *
+     * First day of the current series; null from the start.
+     */
+    series_start?: string | null;
     /**
      * Source
      *
@@ -8383,6 +8584,12 @@ export type JournalTradeDetailView = {
      */
     followed_plan: boolean | null;
     /**
+     * Images
+     *
+     * Screenshots kept with the review, oldest first.
+     */
+    images?: Array<ReviewImageView>;
+    /**
      * Legs
      */
     legs: Array<JournalTradeView>;
@@ -8577,6 +8784,12 @@ export type JournalTradeView = {
      * Risk Amount
      */
     risk_amount: number | null;
+    /**
+     * Series
+     *
+     * The return series the trade's entry day belongs to: paper, or live once the portfolio moved to real money (REQ-BOOKS-INT-1).
+     */
+    series?: 'paper' | 'live';
     /**
      * Side
      */
@@ -14246,6 +14459,51 @@ export type PasswordRulesView = {
 };
 
 /**
+ * PastSeriesView
+ *
+ * An earlier return series of the portfolio, kept readable after a move
+ * between paper and real money (REQ-BOOKS-INT-1).
+ */
+export type PastSeriesView = {
+    /**
+     * End
+     *
+     * The change day that ended it.
+     */
+    end: string;
+    /**
+     * End Value
+     */
+    end_value: number | null;
+    /**
+     * Kind
+     *
+     * paper or live (real money).
+     */
+    kind: 'paper' | 'live';
+    /**
+     * Monthly Returns
+     */
+    monthly_returns?: Array<MonthlyReturn>;
+    /**
+     * Start
+     *
+     * First day; null from the start of the history.
+     */
+    start: string | null;
+    /**
+     * Start Value
+     */
+    start_value: number | null;
+    /**
+     * Twr
+     *
+     * Time-weighted return over the series.
+     */
+    twr: number | null;
+};
+
+/**
  * PauseInfo
  */
 export type PauseInfo = {
@@ -15100,6 +15358,12 @@ export type PnlCalendarView = {
      */
     best_day: string | null;
     /**
+     * Day Notes
+     *
+     * Your notes on the days in range, oldest first.
+     */
+    day_notes?: Array<DayNoteView>;
+    /**
      * Days
      */
     days: Array<CalendarBucketView>;
@@ -15470,23 +15734,47 @@ export type PortfolioSyncView = {
  * PortfolioTotalsView
  *
  * Sums over every active portfolio's latest snapshot, for admins. No
- * tickers and no per-person numbers (decision 2026-09-26).
+ * tickers and no per-person numbers (decision 2026-09-26). Every book is
+ * converted to ``currency`` (EUR) at the latest FX rate, and paper and
+ * real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
  */
 export type PortfolioTotalsView = {
     /**
      * Cash
+     *
+     * Paper and real money together, in the totals currency.
      */
     cash: number;
+    /**
+     * Currency
+     *
+     * The currency of every sum.
+     */
+    currency?: string;
+    /**
+     * Fx Missing
+     *
+     * Book currencies with no FX rate to the totals currency: left out.
+     */
+    fx_missing?: Array<string>;
     /**
      * The latest finished trading run's order and fill counts across every book (null before the first run). Traders see only their own books' counts on the runs list; this is the one place with the whole run.
      */
     last_run?: LastRunTotalsView | null;
+    /**
+     * Real-money books only.
+     */
+    live?: TotalsSplitView;
     /**
      * Owners
      *
      * People who own those portfolios.
      */
     owners: number;
+    /**
+     * Paper books only (simulated or broker paper).
+     */
+    paper?: TotalsSplitView;
     /**
      * Portfolios
      *
@@ -15502,7 +15790,7 @@ export type PortfolioTotalsView = {
     /**
      * Total Value
      *
-     * Sum of each book's value at its latest snapshot.
+     * Paper and real money together: each book's value at its latest snapshot, in the totals currency.
      */
     total_value: number;
 };
@@ -18055,6 +18343,32 @@ export type RetryRequest = {
      * Clientmessageid
      */
     clientMessageId: string;
+};
+
+/**
+ * ReviewImageView
+ */
+export type ReviewImageView = {
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Trade Id
+     */
+    trade_id: number;
 };
 
 /**
@@ -22159,9 +22473,15 @@ export type TaxPreviewView = {
      */
     estimated_tax: number;
     /**
+     * Exempt
+     *
+     * The jurisdiction exempts these gains.
+     */
+    exempt?: boolean;
+    /**
      * Jurisdiction
      */
-    jurisdiction: 'us' | 'eu' | 'uk';
+    jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
     /**
      * Long Term Gain
      */
@@ -22254,9 +22574,13 @@ export type TaxSettingsUpdate = {
      */
     base_currency?: string | null;
     /**
+     * Domicile
+     */
+    domicile?: 'domiciled' | 'non_domiciled' | null;
+    /**
      * Jurisdiction
      */
-    jurisdiction?: 'us' | 'eu' | 'uk' | null;
+    jurisdiction?: 'us' | 'eu' | 'uk' | 'cy' | null;
     /**
      * Lot Method
      */
@@ -22272,17 +22596,35 @@ export type TaxSettingsUpdate = {
  */
 export type TaxSettingsView = {
     /**
+     * Adviser Note
+     *
+     * What an adviser should confirm that the estimate cannot.
+     */
+    adviser_note?: string | null;
+    /**
      * Base Currency
      *
      * Reporting currency of values, P&L and exports.
      */
     base_currency: string;
     /**
+     * Domicile
+     *
+     * cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.
+     */
+    domicile?: 'domiciled' | 'non_domiciled';
+    /**
+     * Exemption
+     *
+     * The rule that exempts gains in this jurisdiction, if any.
+     */
+    exemption?: string | null;
+    /**
      * Jurisdiction
      *
-     * us applies wash sales when switched on.
+     * us applies wash sales when switched on; cy (Cyprus) exempts gains on listed securities.
      */
-    jurisdiction: 'us' | 'eu' | 'uk';
+    jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
     /**
      * Locked
      *
@@ -22319,6 +22661,10 @@ export type TaxSettingsView = {
  */
 export type TaxYearView = {
     /**
+     * Adviser Note
+     */
+    adviser_note?: string | null;
+    /**
      * Base Currency
      */
     base_currency: string;
@@ -22331,9 +22677,21 @@ export type TaxYearView = {
      */
     estimated_tax: number;
     /**
+     * Exempt
+     *
+     * The jurisdiction exempts these gains: the estimate is 0.
+     */
+    exempt?: boolean;
+    /**
+     * Exemption
+     *
+     * The rule behind the exemption.
+     */
+    exemption?: string | null;
+    /**
      * Jurisdiction
      */
-    jurisdiction: 'us' | 'eu' | 'uk';
+    jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
     /**
      * Long Term Gain
      */
@@ -22342,6 +22700,9 @@ export type TaxYearView = {
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * The rates of this year (rates carry their year).
+     */
     rates: TaxRatesView;
     /**
      * Short Term Gain
@@ -23296,6 +23657,28 @@ export type ToolsetView = {
      * Name
      */
     name: string;
+};
+
+/**
+ * TotalsSplitView
+ *
+ * Paper books or real-money books alone, in the totals currency.
+ */
+export type TotalsSplitView = {
+    /**
+     * Cash
+     */
+    cash: number;
+    /**
+     * Portfolios
+     *
+     * Books in this group (with a rate to convert).
+     */
+    portfolios: number;
+    /**
+     * Total Value
+     */
+    total_value: number;
 };
 
 /**
@@ -36905,6 +37288,229 @@ export type GetPnlCalendarResponses = {
 
 export type GetPnlCalendarResponse = GetPnlCalendarResponses[keyof GetPnlCalendarResponses];
 
+export type ListJournalDayNotesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Since
+         *
+         * closed on or after this day (open: entered)
+         */
+        since?: string | null;
+        /**
+         * Until
+         *
+         * closed on or before this day (open: entered)
+         */
+        until?: string | null;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/days';
+};
+
+export type ListJournalDayNotesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListJournalDayNotesError = ListJournalDayNotesErrors[keyof ListJournalDayNotesErrors];
+
+export type ListJournalDayNotesResponses = {
+    /**
+     * Response Listjournaldaynotes
+     *
+     * Successful Response
+     */
+    200: Array<DayNoteView>;
+};
+
+export type ListJournalDayNotesResponse = ListJournalDayNotesResponses[keyof ListJournalDayNotesResponses];
+
+export type SaveJournalDayNoteData = {
+    body: DayNoteRequest;
+    path: {
+        /**
+         * Day
+         */
+        day: string;
+    };
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/days/{day}';
+};
+
+export type SaveJournalDayNoteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SaveJournalDayNoteError = SaveJournalDayNoteErrors[keyof SaveJournalDayNoteErrors];
+
+export type SaveJournalDayNoteResponses = {
+    /**
+     * Response Savejournaldaynote
+     *
+     * Successful Response
+     */
+    200: DayNoteView | null;
+};
+
+export type SaveJournalDayNoteResponse = SaveJournalDayNoteResponses[keyof SaveJournalDayNoteResponses];
+
+export type DeleteJournalImageData = {
+    body?: never;
+    path: {
+        /**
+         * Image Id
+         */
+        image_id: string;
+    };
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/images/{image_id}';
+};
+
+export type DeleteJournalImageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteJournalImageError = DeleteJournalImageErrors[keyof DeleteJournalImageErrors];
+
+export type DeleteJournalImageResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteJournalImageResponse = DeleteJournalImageResponses[keyof DeleteJournalImageResponses];
+
+export type GetJournalImageData = {
+    body?: never;
+    path: {
+        /**
+         * Image Id
+         */
+        image_id: string;
+    };
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/images/{image_id}';
+};
+
+export type GetJournalImageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetJournalImageError = GetJournalImageErrors[keyof GetJournalImageErrors];
+
+export type GetJournalImageResponses = {
+    /**
+     * The image bytes
+     */
+    200: Blob | File;
+};
+
+export type GetJournalImageResponse = GetJournalImageResponses[keyof GetJournalImageResponses];
+
 export type ListJournalLabelsData = {
     body?: never;
     path?: never;
@@ -37153,6 +37759,12 @@ export type ListJournalTradesData = {
          */
         plan?: 'followed' | 'broke' | 'not_said' | null;
         /**
+         * Series
+         *
+         * paper or live: trades entered in that return series
+         */
+        series?: 'paper' | 'live' | null;
+        /**
          * Sort
          *
          * pnl, held, entered or r; default: open first, then newest exit
@@ -37272,6 +37884,118 @@ export type GetJournalTradeResponses = {
 };
 
 export type GetJournalTradeResponse = GetJournalTradeResponses[keyof GetJournalTradeResponses];
+
+export type ListJournalTradeImagesData = {
+    body?: never;
+    path: {
+        /**
+         * Trade Id
+         *
+         * the id of the fill that opened the trade
+         */
+        trade_id: number;
+    };
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/trades/{trade_id}/images';
+};
+
+export type ListJournalTradeImagesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListJournalTradeImagesError = ListJournalTradeImagesErrors[keyof ListJournalTradeImagesErrors];
+
+export type ListJournalTradeImagesResponses = {
+    /**
+     * Response Listjournaltradeimages
+     *
+     * Successful Response
+     */
+    200: Array<ReviewImageView>;
+};
+
+export type ListJournalTradeImagesResponse = ListJournalTradeImagesResponses[keyof ListJournalTradeImagesResponses];
+
+export type AddJournalTradeImageData = {
+    body: ImageUpload;
+    path: {
+        /**
+         * Trade Id
+         *
+         * the id of the fill that opened the trade
+         */
+        trade_id: number;
+    };
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/trades/{trade_id}/images';
+};
+
+export type AddJournalTradeImageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddJournalTradeImageError = AddJournalTradeImageErrors[keyof AddJournalTradeImageErrors];
+
+export type AddJournalTradeImageResponses = {
+    /**
+     * Successful Response
+     */
+    201: ReviewImageView;
+};
+
+export type AddJournalTradeImageResponse = AddJournalTradeImageResponses[keyof AddJournalTradeImageResponses];
 
 export type ReviewJournalTradeData = {
     body: AnnotationRequest;
@@ -47079,6 +47803,60 @@ export type UpdateSubscriptionResponses = {
 };
 
 export type UpdateSubscriptionResponse = UpdateSubscriptionResponses[keyof UpdateSubscriptionResponses];
+
+export type GetTaxDividendYearData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Year
+         *
+         * Default: this year
+         */
+        year?: number | null;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/tax/dividends';
+};
+
+export type GetTaxDividendYearErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetTaxDividendYearError = GetTaxDividendYearErrors[keyof GetTaxDividendYearErrors];
+
+export type GetTaxDividendYearResponses = {
+    /**
+     * Successful Response
+     */
+    200: DividendYearView;
+};
+
+export type GetTaxDividendYearResponse = GetTaxDividendYearResponses[keyof GetTaxDividendYearResponses];
 
 export type ExportTaxDividendsData = {
     body?: never;

@@ -195,6 +195,8 @@ describe('HomePage', () => {
       total_value: 250_000,
       portfolios: 4,
       owners: 3,
+      currency: 'EUR',
+      paper: { portfolios: 3, cash: 1000, total_value: 250_000 },
     });
     (await nextRequest(controller, '/api/portfolio')).flush(PORTFOLIO);
     (await nextRequest(controller, '/api/pnl')).flush(PNL);
@@ -214,7 +216,7 @@ describe('HomePage', () => {
       'Market breadth',
     ]);
     expect(el.textContent).toContain('$76,750.00');
-    expect(el.textContent).toContain('$250,000.00');
+    expect(el.textContent).toContain('€250,000.00');
   });
 
   it('puts Waiting for you first, under the header, when orders wait (flow 1)', async () => {

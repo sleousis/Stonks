@@ -103,7 +103,8 @@
             "enum": [
               "us",
               "eu",
-              "uk"
+              "uk",
+              "cy"
             ],
             "title": "Jurisdiction",
             "type": "string"
@@ -170,7 +171,8 @@
             "enum": [
               "us",
               "eu",
-              "uk"
+              "uk",
+              "cy"
             ],
             "title": "Jurisdiction",
             "type": "string"
@@ -6779,6 +6781,86 @@
         "title": "DayChangeView",
         "type": "object"
       },
+      "DayNoteRequest": {
+        "additionalProperties": false,
+        "description": "A trading day's note: the plan before, the review after. Replaces\nwhat was there; both empty removes the note.",
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review"
+          }
+        },
+        "title": "DayNoteRequest",
+        "type": "object"
+      },
+      "DayNoteView": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "plan",
+          "review",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "DayNoteView",
+        "type": "object"
+      },
       "DefaultModelSet": {
         "additionalProperties": false,
         "properties": {
@@ -7753,6 +7835,167 @@
           "ex_date"
         ],
         "title": "DividendEvent",
+        "type": "object"
+      },
+      "DividendLineView": {
+        "properties": {
+          "contribution": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Special Defence Contribution in the base currency (cy, domiciled).",
+            "title": "Contribution"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          },
+          "gross": {
+            "title": "Gross",
+            "type": "number"
+          },
+          "gross_base": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no FX rate converts it.",
+            "title": "Gross Base"
+          },
+          "net": {
+            "title": "Net",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "withholding": {
+            "title": "Withholding",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ticker",
+          "ex_date",
+          "currency",
+          "gross",
+          "withholding",
+          "net",
+          "gross_base",
+          "contribution"
+        ],
+        "title": "DividendLineView",
+        "type": "object"
+      },
+      "DividendYearView": {
+        "description": "Dividends with an ex-date in ``year`` and what they owe beyond the\nwithholding, in the base currency. Under cy a domiciled owner pays the\nSpecial Defence Contribution at the rate of the dividend's year; a\nnon-domiciled owner pays none. An estimate, not tax advice.",
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "contribution": {
+            "title": "Contribution",
+            "type": "number"
+          },
+          "contribution_rate": {
+            "description": "The SDC rate of this year (0 when none).",
+            "title": "Contribution Rate",
+            "type": "number"
+          },
+          "dividends": {
+            "items": {
+              "$ref": "#/components/schemas/DividendLineView"
+            },
+            "title": "Dividends",
+            "type": "array"
+          },
+          "domicile": {
+            "enum": [
+              "domiciled",
+              "non_domiciled"
+            ],
+            "title": "Domicile",
+            "type": "string"
+          },
+          "gross": {
+            "title": "Gross",
+            "type": "number"
+          },
+          "jurisdiction": {
+            "enum": [
+              "us",
+              "eu",
+              "uk",
+              "cy"
+            ],
+            "title": "Jurisdiction",
+            "type": "string"
+          },
+          "net": {
+            "title": "Net",
+            "type": "number"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contribution rule, when one applies.",
+            "title": "Note"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "unconverted": {
+            "description": "Dividends left out for want of an FX rate.",
+            "title": "Unconverted",
+            "type": "integer"
+          },
+          "withholding": {
+            "title": "Withholding",
+            "type": "number"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "year",
+          "base_currency",
+          "jurisdiction",
+          "domicile",
+          "contribution_rate",
+          "gross",
+          "withholding",
+          "net",
+          "contribution",
+          "dividends",
+          "unconverted"
+        ],
+        "title": "DividendYearView",
         "type": "object"
       },
       "DoraView": {
@@ -13545,6 +13788,23 @@
         "title": "IbkrTieredFees",
         "type": "object"
       },
+      "ImageUpload": {
+        "additionalProperties": false,
+        "description": "A chart screenshot for a trade review: a PNG, JPEG or WebP image of\nat most 5 MB, base64 encoded.",
+        "properties": {
+          "data": {
+            "maxLength": 6991540,
+            "minLength": 4,
+            "title": "Data",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "ImageUpload",
+        "type": "object"
+      },
       "IndexHistoryImport": {
         "description": "An index constituent history as CSV (``date,ticker,action`` with\n``add``, ``remove`` or ``member``) or JSON (``as_of``,\n``constituents``, ``changes``).",
         "properties": {
@@ -13946,7 +14206,7 @@
         "type": "object"
       },
       "InsightsTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26). Money is\nconverted to ``currency`` (EUR), with paper and real-money books apart\n(REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
         "properties": {
           "asset_class": {
             "items": {
@@ -13956,15 +14216,34 @@
             "type": "array"
           },
           "cash": {
+            "description": "Paper and real money together, in the totals currency.",
             "title": "Cash",
             "type": "number"
+          },
+          "currency": {
+            "default": "EUR",
+            "title": "Currency",
+            "type": "string"
           },
           "exposure": {
             "$ref": "#/components/schemas/Exposure"
           },
+          "fx_missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fx Missing",
+            "type": "array"
+          },
+          "live": {
+            "$ref": "#/components/schemas/TotalsSplitView"
+          },
           "owners": {
             "title": "Owners",
             "type": "integer"
+          },
+          "paper": {
+            "$ref": "#/components/schemas/TotalsSplitView"
           },
           "portfolios": {
             "title": "Portfolios",
@@ -13976,6 +14255,7 @@
             "type": "boolean"
           },
           "total_value": {
+            "description": "Paper and real money together, in the totals currency.",
             "title": "Total Value",
             "type": "number"
           }
@@ -14060,6 +14340,14 @@
             "title": "Notes",
             "type": "array"
           },
+          "past_series": {
+            "description": "Earlier series, oldest first: the paper history before real money.",
+            "items": {
+              "$ref": "#/components/schemas/PastSeriesView"
+            },
+            "title": "Past Series",
+            "type": "array"
+          },
           "pnl": {
             "items": {
               "$ref": "#/components/schemas/PeriodPnl"
@@ -14073,6 +14361,29 @@
           },
           "risk": {
             "$ref": "#/components/schemas/RiskView"
+          },
+          "series": {
+            "default": "paper",
+            "description": "The return series the P&L, TWR, MWR and monthly returns read: paper, or live from the day the portfolio moved to real money.",
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Series",
+            "type": "string"
+          },
+          "series_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First day of the current series; null from the start.",
+            "title": "Series Start"
           },
           "source": {
             "anyOf": [
@@ -15636,6 +15947,14 @@
             ],
             "title": "Followed Plan"
           },
+          "images": {
+            "description": "Screenshots kept with the review, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewImageView"
+            },
+            "title": "Images",
+            "type": "array"
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/JournalTradeView"
@@ -16019,6 +16338,16 @@
               }
             ],
             "title": "Risk Amount"
+          },
+          "series": {
+            "default": "paper",
+            "description": "The return series the trade's entry day belongs to: paper, or live once the portfolio moved to real money (REQ-BOOKS-INT-1).",
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Series",
+            "type": "string"
           },
           "side": {
             "enum": [
@@ -26014,6 +26343,90 @@
         "title": "PasswordRulesView",
         "type": "object"
       },
+      "PastSeriesView": {
+        "description": "An earlier return series of the portfolio, kept readable after a move\nbetween paper and real money (REQ-BOOKS-INT-1).",
+        "properties": {
+          "end": {
+            "description": "The change day that ended it.",
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "end_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Value"
+          },
+          "kind": {
+            "description": "paper or live (real money).",
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "monthly_returns": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyReturn"
+            },
+            "title": "Monthly Returns",
+            "type": "array"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First day; null from the start of the history.",
+            "title": "Start"
+          },
+          "start_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Value"
+          },
+          "twr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time-weighted return over the series.",
+            "title": "Twr"
+          }
+        },
+        "required": [
+          "kind",
+          "start",
+          "end",
+          "start_value",
+          "end_value",
+          "twr"
+        ],
+        "title": "PastSeriesView",
+        "type": "object"
+      },
       "PauseInfo": {
         "properties": {
           "at": {
@@ -27679,6 +28092,14 @@
             ],
             "title": "Best Day"
           },
+          "day_notes": {
+            "description": "Your notes on the days in range, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/DayNoteView"
+            },
+            "title": "Day Notes",
+            "type": "array"
+          },
           "days": {
             "items": {
               "$ref": "#/components/schemas/CalendarBucketView"
@@ -28362,11 +28783,26 @@
         "type": "object"
       },
       "PortfolioTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26). Every book is\nconverted to ``currency`` (EUR) at the latest FX rate, and paper and\nreal-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
         "properties": {
           "cash": {
+            "description": "Paper and real money together, in the totals currency.",
             "title": "Cash",
             "type": "number"
+          },
+          "currency": {
+            "default": "EUR",
+            "description": "The currency of every sum.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "fx_missing": {
+            "description": "Book currencies with no FX rate to the totals currency: left out.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fx Missing",
+            "type": "array"
           },
           "last_run": {
             "anyOf": [
@@ -28379,10 +28815,18 @@
             ],
             "description": "The latest finished trading run's order and fill counts across every book (null before the first run). Traders see only their own books' counts on the runs list; this is the one place with the whole run."
           },
+          "live": {
+            "$ref": "#/components/schemas/TotalsSplitView",
+            "description": "Real-money books only."
+          },
           "owners": {
             "description": "People who own those portfolios.",
             "title": "Owners",
             "type": "integer"
+          },
+          "paper": {
+            "$ref": "#/components/schemas/TotalsSplitView",
+            "description": "Paper books only (simulated or broker paper)."
           },
           "portfolios": {
             "description": "Active portfolios with at least one snapshot.",
@@ -28396,7 +28840,7 @@
             "type": "boolean"
           },
           "total_value": {
-            "description": "Sum of each book's value at its latest snapshot.",
+            "description": "Paper and real money together: each book's value at its latest snapshot, in the totals currency.",
             "title": "Total Value",
             "type": "number"
           }
@@ -33158,6 +33602,39 @@
           "clientMessageId"
         ],
         "title": "RetryRequest",
+        "type": "object"
+      },
+      "ReviewImageView": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "trade_id": {
+            "title": "Trade Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "trade_id",
+          "content_type",
+          "size_bytes",
+          "created_at"
+        ],
+        "title": "ReviewImageView",
         "type": "object"
       },
       "ReviewRequest": {
@@ -41023,11 +41500,18 @@
             "title": "Estimated Tax",
             "type": "number"
           },
+          "exempt": {
+            "default": false,
+            "description": "The jurisdiction exempts these gains.",
+            "title": "Exempt",
+            "type": "boolean"
+          },
           "jurisdiction": {
             "enum": [
               "us",
               "eu",
-              "uk"
+              "uk",
+              "cy"
             ],
             "title": "Jurisdiction",
             "type": "string"
@@ -41171,13 +41655,29 @@
             ],
             "title": "Base Currency"
           },
+          "domicile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "domiciled",
+                  "non_domiciled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domicile"
+          },
           "jurisdiction": {
             "anyOf": [
               {
                 "enum": [
                   "us",
                   "eu",
-                  "uk"
+                  "uk",
+                  "cy"
                 ],
                 "type": "string"
               },
@@ -41219,17 +41719,52 @@
       },
       "TaxSettingsView": {
         "properties": {
+          "adviser_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What an adviser should confirm that the estimate cannot.",
+            "title": "Adviser Note"
+          },
           "base_currency": {
             "description": "Reporting currency of values, P&L and exports.",
             "title": "Base Currency",
             "type": "string"
           },
+          "domicile": {
+            "default": "non_domiciled",
+            "description": "cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.",
+            "enum": [
+              "domiciled",
+              "non_domiciled"
+            ],
+            "title": "Domicile",
+            "type": "string"
+          },
+          "exemption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule that exempts gains in this jurisdiction, if any.",
+            "title": "Exemption"
+          },
           "jurisdiction": {
-            "description": "us applies wash sales when switched on.",
+            "description": "us applies wash sales when switched on; cy (Cyprus) exempts gains on listed securities.",
             "enum": [
               "us",
               "eu",
-              "uk"
+              "uk",
+              "cy"
             ],
             "title": "Jurisdiction",
             "type": "string"
@@ -41284,6 +41819,17 @@
       "TaxYearView": {
         "description": "Gains realised this year and the estimated tax on them, in the base\ncurrency. Short and long term losses offset gains first.",
         "properties": {
+          "adviser_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adviser Note"
+          },
           "base_currency": {
             "title": "Base Currency",
             "type": "string"
@@ -41296,11 +41842,30 @@
             "title": "Estimated Tax",
             "type": "number"
           },
+          "exempt": {
+            "default": false,
+            "description": "The jurisdiction exempts these gains: the estimate is 0.",
+            "title": "Exempt",
+            "type": "boolean"
+          },
+          "exemption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule behind the exemption.",
+            "title": "Exemption"
+          },
           "jurisdiction": {
             "enum": [
               "us",
               "eu",
-              "uk"
+              "uk",
+              "cy"
             ],
             "title": "Jurisdiction",
             "type": "string"
@@ -41314,7 +41879,8 @@
             "type": "string"
           },
           "rates": {
-            "$ref": "#/components/schemas/TaxRatesView"
+            "$ref": "#/components/schemas/TaxRatesView",
+            "description": "The rates of this year (rates carry their year)."
           },
           "short_term_gain": {
             "title": "Short Term Gain",
@@ -43136,6 +43702,31 @@
           "about"
         ],
         "title": "ToolsetView",
+        "type": "object"
+      },
+      "TotalsSplitView": {
+        "description": "Paper books or real-money books alone, in the totals currency.",
+        "properties": {
+          "cash": {
+            "title": "Cash",
+            "type": "number"
+          },
+          "portfolios": {
+            "description": "Books in this group (with a rate to convert).",
+            "title": "Portfolios",
+            "type": "integer"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "portfolios",
+          "cash",
+          "total_value"
+        ],
+        "title": "TotalsSplitView",
         "type": "object"
       },
       "TraceStepView": {
@@ -70461,6 +71052,494 @@
         ]
       }
     },
+    "/api/journal/days": {
+      "get": {
+        "description": "Your daily notes (plan before, review after), oldest first.",
+        "operationId": "listJournalDayNotes",
+        "parameters": [
+          {
+            "description": "closed on or after this day (open: entered)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "closed on or after this day (open: entered)",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "closed on or before this day (open: entered)",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "closed on or before this day (open: entered)",
+              "title": "Until"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DayNoteView"
+                  },
+                  "title": "Response Listjournaldaynotes",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Journal Day Notes",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/api/journal/days/{day}": {
+      "put": {
+        "description": "Write one trading day's note: the plan before and the review after.\nReplaces what was there; both empty remove it (the answer is null).",
+        "operationId": "saveJournalDayNote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DayNoteView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Savejournaldaynote"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Journal Day Note",
+        "tags": [
+          "journal"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/journal/images/{image_id}": {
+      "delete": {
+        "description": "Remove a screenshot from a trade review.",
+        "operationId": "deleteJournalImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^img_[0-9a-f]{16}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Journal Image",
+        "tags": [
+          "journal"
+        ],
+        "x-permission": "portfolio.manage"
+      },
+      "get": {
+        "description": "One screenshot's bytes.",
+        "operationId": "getJournalImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^img_[0-9a-f]{16}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image bytes"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Journal Image",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
     "/api/journal/labels": {
       "get": {
         "description": "The tags and mistakes you already used in this portfolio.",
@@ -71057,6 +72136,28 @@
             }
           },
           {
+            "description": "paper or live: trades entered in that return series",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "paper",
+                    "live"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "paper or live: trades entered in that return series",
+              "title": "Series"
+            }
+          },
+          {
             "description": "pnl, held, entered or r; default: open first, then newest exit",
             "in": "query",
             "name": "sort",
@@ -71327,6 +72428,239 @@
         "tags": [
           "journal"
         ]
+      }
+    },
+    "/api/journal/trades/{trade_id}/images": {
+      "get": {
+        "description": "The screenshots kept with a trade's review, oldest first.",
+        "operationId": "listJournalTradeImages",
+        "parameters": [
+          {
+            "description": "the id of the fill that opened the trade",
+            "in": "path",
+            "name": "trade_id",
+            "required": true,
+            "schema": {
+              "description": "the id of the fill that opened the trade",
+              "minimum": 1,
+              "title": "Trade Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewImageView"
+                  },
+                  "title": "Response Listjournaltradeimages",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Journal Trade Images",
+        "tags": [
+          "journal"
+        ]
+      },
+      "post": {
+        "description": "Keep a chart screenshot with the trade's review: PNG, JPEG or WebP,\nat most 5 MB, at most 3 per trade. Only you can see it.",
+        "operationId": "addJournalTradeImage",
+        "parameters": [
+          {
+            "description": "the id of the fill that opened the trade",
+            "in": "path",
+            "name": "trade_id",
+            "required": true,
+            "schema": {
+              "description": "the id of the fill that opened the trade",
+              "minimum": 1,
+              "title": "Trade Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewImageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Journal Trade Image",
+        "tags": [
+          "journal"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/journal/trades/{trade_id}/review": {
@@ -91720,6 +93054,124 @@
           "subscriptions"
         ],
         "x-permission": "paper.manage"
+      }
+    },
+    "/api/tax/dividends": {
+      "get": {
+        "description": "The year's dividends in the base currency: gross, withholding, net,\nand under cy the Special Defence Contribution a domiciled owner pays at\nthat year's rate (none when non-domiciled). An estimate.",
+        "operationId": "getTaxDividendYear",
+        "parameters": [
+          {
+            "description": "Default: this year",
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2200,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: this year",
+              "title": "Year"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DividendYearView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Tax Dividend Year",
+        "tags": [
+          "tax"
+        ]
       }
     },
     "/api/tax/exports/dividends": {

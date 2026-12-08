@@ -677,6 +677,15 @@ DEGIRO has no API and its terms forbid automated tools and sharing your login, s
 
 A DEGIRO account that a SnapTrade connection shows is never synced: SnapTrade reaches DEGIRO with your login over an unofficial route.
 
+### IBKR and eToro statements
+
+History from before a broker connection existed comes in from a CSV statement.
+
+- **IBKR Activity Statement.** In the IBKR Portal open Performance & Reports, then Statements. Run the Activity statement for your dates, format CSV. Trades of stocks and ETFs, deposits, withdrawals, dividends, withholding tax, fees and interest come in. Forex conversions and options are left out with the reason.
+- **eToro account statement.** On eToro open Settings, Account, Account statement. Download it, open the Account Activity sheet and save it as CSV. eToro gives symbols, not ISINs, so instruments stay by symbol, and every opening reads as a buy.
+
+Import them like a DEGIRO file (`uv run stonks imports commit Statement.csv --new "IBKR" --currency EUR`). A row a broker sync already brought, with the same day, instrument, quantity and price (or amount), is a duplicate and is not written. An imported row that a later sync of the same portfolio brings counts once in returns and the behaviour report.
+
 ## Telegram
 
 The Telegram bot sends your notifications to a chat and answers a few commands. It uses long polling, so it needs no public webhook and works on a home server.

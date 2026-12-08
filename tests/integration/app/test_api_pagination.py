@@ -45,6 +45,10 @@ CATALOGS = {
     # The calendars the person can write to at Google: a short list Google
     # returns whole, never paged.
     "/api/calendars/push/calendars",
+    # At most 3 screenshots per trade review (a trigger caps them), and at
+    # most one day note per trading day, asked for by month.
+    "/api/journal/trades/{trade_id}/images",
+    "/api/journal/days",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

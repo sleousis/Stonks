@@ -187,6 +187,8 @@ export const MONEY_KEYS = [
   'cash_flow',
   'price_alert',
   'quiet_hours',
+  'defence_contribution',
+  'day_note',
 ] as const;
 
 export type MoneyKey = (typeof MONEY_KEYS)[number];
@@ -1122,6 +1124,16 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     short: msg(
       'The share of your holdings with enough price history to measure beta. The rest is left out of it.',
     ),
+  },
+  defence_contribution: {
+    term: 'Defence contribution',
+    short:
+      "Cyprus's Special Defence Contribution on dividends of a domiciled person, at the rate of the dividend's year. Non-domiciled people pay none.",
+    aliases: ['Special Defence Contribution', 'SDC', 'Domiciled', 'Non-domiciled'],
+  },
+  day_note: {
+    term: 'Day note',
+    short: 'One note per trading day: your plan before the session and your review after it.',
   },
   base_currency: {
     term: msg('Base currency'),

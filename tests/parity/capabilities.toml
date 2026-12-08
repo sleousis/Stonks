@@ -958,6 +958,29 @@ cli = "stonks journal calendar"
 mcp = "get_pnl_calendar"
 
 [[capability]]
+id = "journal.day_notes"
+domain = "journal"
+title = "A note per trading day: the plan before and the review after"
+routes = ["GET /api/journal/days", "PUT /api/journal/days/{day}"]
+console = ["listJournalDayNotes", "saveJournalDayNote"]
+cli = { limited = "day notes are a person's own writing, done in the console" }
+mcp = { limited = "day notes are a person's own writing, done in the console" }
+
+[[capability]]
+id = "journal.screenshots"
+domain = "journal"
+title = "Chart screenshots kept with a trade review"
+routes = [
+    "GET /api/journal/trades/{trade_id}/images",
+    "POST /api/journal/trades/{trade_id}/images",
+    "GET /api/journal/images/{image_id}",
+    "DELETE /api/journal/images/{image_id}",
+]
+console = ["listJournalTradeImages", "addJournalTradeImage", "getJournalImage", "deleteJournalImage"]
+cli = { limited = "images are uploaded and seen in the console" }
+mcp = { limited = "images are uploaded and seen in the console" }
+
+[[capability]]
 id = "journal.breakdown"
 domain = "journal"
 title = "Results by sleeve, tag, mistake, playbook or plan"
@@ -2333,8 +2356,8 @@ mcp = { limited = "CSV files are downloads for the console and the CLI" }
 id = "tax.estimates"
 domain = "portfolio"
 title = "Tax preview before a trade and the tax owed this year"
-routes = ["GET /api/tax/preview", "GET /api/tax/year"]
-console = ["previewTradeTax", "getTaxYear"]
+routes = ["GET /api/tax/preview", "GET /api/tax/year", "GET /api/tax/dividends"]
+console = ["previewTradeTax", "getTaxYear", "getTaxDividendYear"]
 cli = { limited = "estimates show on the console ticket and in MCP; the CLI exports the figures" }
 mcp = ["preview_trade_tax", "get_tax_year"]
 
