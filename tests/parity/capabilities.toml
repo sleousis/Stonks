@@ -1457,6 +1457,15 @@ cli = { limited = "n/a: the shell is admin" }
 mcp = "whoami"
 
 [[capability]]
+id = "auth.language"
+domain = "accounts"
+title = "Keep your console language (English or Greek) on your account"
+routes = ["PUT /api/auth/me/language"]
+console = "setMyLanguage"
+cli = { limited = "a console preference; the shell has no language" }
+mcp = { limited = "a console preference, set from a browser session" }
+
+[[capability]]
 id = "auth.password"
 domain = "accounts"
 title = "Change your own password"
