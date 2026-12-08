@@ -1110,6 +1110,15 @@ mcp = "list_intraday_snapshots"
 # ---- schedule and ops -------------------------------------------------------------------
 
 [[capability]]
+id = "schedule.market_hours"
+domain = "ops"
+title = "Today's and the next US market session, public, for the landing page's rail"
+routes = ["GET /api/schedule/market"]
+console = "getMarketHours"
+cli = { limited = "the landing page's rail for signed-out visitors; stonks schedule next shows the schedule" }
+mcp = { limited = "public page for people without an account; get_schedule carries the session" }
+
+[[capability]]
 id = "schedule.read"
 domain = "ops"
 title = "Schedule: jobs, next and last run, market session"
