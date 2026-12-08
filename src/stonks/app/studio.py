@@ -269,7 +269,10 @@ class StudioService:
         self._ctx = context
         self._lab = lab
         self._runner = runner
-        runner.register(STUDIO_BACKTEST_JOB, self._handle_code_backtest, restart="wait")
+        # Cooperative, like API backtests: stops within one bar of a cancel.
+        runner.register(
+            STUDIO_BACKTEST_JOB, self._handle_code_backtest, cancellable=True, restart="wait"
+        )
         # Cooperative, like API lab runs: stops between trials and tests.
         runner.register(STUDIO_LAB_RUN_JOB, self._handle_lab_run, cancellable=True, restart="wait")
 
@@ -514,7 +517,7 @@ class StudioService:
         self._require_code_enabled()
         cls = self._import_user_class(params["module"], params["path"])
         request = DraftBacktestRequest.model_validate(params["request"])
-        return self._run_backtest(cls(dict(params.get("params") or {})), request)
+        return self._run_backtest(cls(dict(params.get("params") or {})), request, job=ctx)
 
     def _handle_lab_run(self, params: dict[str, Any], ctx: JobContext) -> LabRunView:
         request = DraftLabRunRequest.model_validate(params["request"])
@@ -642,9 +645,11 @@ class StudioService:
 
     # ---- internals: running ------------------------------------------------
 
-    def _run_backtest(self, strategy: Any, request: DraftBacktestRequest) -> BacktestResult:
+    def _run_backtest(
+        self, strategy: Any, request: DraftBacktestRequest, *, job: JobContext | None = None
+    ) -> BacktestResult:
         """Same backtest path as API backtests (cost model, trade ledger)."""
-        return self._lab.run_backtest_strategy(strategy, request)
+        return self._lab.run_backtest_strategy(strategy, request, job=job)
 
     def _smoke_lake(self, factory: Callable[[], Any], request: ValidateRequest) -> SmokeCheck:
         errors: list[str] = []

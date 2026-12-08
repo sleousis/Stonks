@@ -66,7 +66,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
-from stonks.store.duck import registered
+from stonks.store.duck import connect_memory, registered
 from stonks.store.filelock import FileLock
 from stonks.store.queries import fetch_scalar
 
@@ -226,7 +226,7 @@ def open_bar_reader(root: str | Path) -> duckdb.DuckDBPyConnection:
     over the Parquet bar store at ``root`` (``<lake dir>/bars``), for a
     process that cannot open the lake file because another one holds its
     write lock. The views re-read the files on every query."""
-    con = duckdb.connect()
+    con = connect_memory()
     try:
         store = ParquetBarStore(root, con, read_only=True)
         store.install_view("bars")

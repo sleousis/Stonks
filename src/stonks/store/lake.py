@@ -493,7 +493,8 @@ class DuckDBLake:
         # local time when they land in naive-TIMESTAMP columns.
         self._con.execute("SET TimeZone = 'UTC'")
         try:
-            # memory, spill folder and threads from the environment (containers)
+            # memory_limit, spill folder and threads (store/duck.py): DuckDB's
+            # default would let the lake take 80 percent of RAM inside the app.
             apply_limits(self._con)
         except BaseException:
             self.close()

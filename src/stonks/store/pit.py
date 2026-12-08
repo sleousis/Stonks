@@ -222,6 +222,13 @@ class PointInTimeLake:
         """The latest visible stamp of an ``interval`` bar."""
         return visible_cutoff(self._as_of, interval, self._decision)
 
+    def bar_cutoffs(self) -> Callable[[Interval], datetime]:
+        """:meth:`bar_cutoff` as a function that holds no reference to this
+        view, so a cache stored under the view as a weak key never pins it
+        (the 2026-12-08 memory incident)."""
+        as_of, decision = self._as_of, self._decision
+        return lambda interval: visible_cutoff(as_of, interval, decision)
+
     def __repr__(self) -> str:
         return f"PointInTimeLake(as_of={self._as_of.isoformat()})"
 

@@ -249,6 +249,63 @@ class LakeBarsConfig(BaseModel):
 class LakeConfig(BaseModel):
     path: Path = Path("data/lake.duckdb")
     bars: LakeBarsConfig = LakeBarsConfig()
+    # DuckDB ``memory_limit`` of the lake and of every scratch DuckDB
+    # database (a size like "8GB"). Empty: DuckDB's own default (80
+    # percent of RAM) or half of RAM, the larger (store/duck.py). A bad
+    # value is refused here; at startup :class:`Settings` drops it with a
+    # warning so the app still starts (P49).
+    duckdb_memory_limit: str = Field(default="", max_length=16)
+    # DuckDB ``threads``; 0 keeps DuckDB's default (one per core).
+    duckdb_threads: int = Field(default=0, ge=0)
+
+    @field_validator("duckdb_memory_limit")
+    @classmethod
+    def _memory_size(cls, value: str) -> str:
+        return check_memory_size(value)
+
+
+def check_memory_size(value: str) -> str:
+    """``value`` stripped, or a plain error when it is not a size like 8GB."""
+    from pydantic_core import PydanticCustomError
+
+    from stonks.memory import is_size
+
+    text = value.strip()
+    if text and not is_size(text):
+        raise PydanticCustomError(
+            "memory_size",
+            "duckdb_memory_limit {value!r} is not a size like 8GB (or empty for the default)",
+            {"value": value},
+        )
+    return text
+
+
+class JobsConfig(BaseModel):
+    """``[jobs]``: the memory guard of the in-app job runner
+    (app/memory_guard.py, the 2026-12-08 incident). When the app's private
+    memory passes the limit, the guard stops every running research job
+    (backtests, lab runs, sweeps) with a plain error, so a runaway job
+    cannot take the app and the machine down."""
+
+    # The limit in GB; 0 uses ``memory_fraction`` of RAM instead.
+    memory_limit_gb: float = Field(default=0.0, ge=0.0)
+    # Share of RAM the app may hold before the guard stops jobs. 0 with
+    # ``memory_limit_gb = 0`` turns the guard off.
+    memory_fraction: float = Field(default=0.5, ge=0.0, le=1.0)
+    # How often the guard samples the app's memory.
+    memory_check_seconds: float = Field(default=5.0, gt=0.0)
+
+    def memory_limit_bytes(self) -> int | None:
+        """The limit in bytes, or ``None`` when the guard is off or the
+        machine's RAM is unknown."""
+        if self.memory_limit_gb > 0:
+            return int(self.memory_limit_gb * 2**30)
+        if self.memory_fraction <= 0:
+            return None
+        from stonks.memory import total_ram_bytes
+
+        total = total_ram_bytes()
+        return int(total * self.memory_fraction) if total else None
 
 
 class StateConfig(BaseModel):
@@ -738,6 +795,30 @@ class IngestConfig(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_bad_memory_limit(cls, data: Any) -> Any:
+        """P49: a malformed ``[lake] duckdb_memory_limit`` never stops the
+        app from starting. It falls back to the default with a warning;
+        :class:`LakeConfig` alone (a console or shell change) refuses it."""
+        if not isinstance(data, dict):
+            return data
+        lake = data.get("lake")
+        if not isinstance(lake, dict) or "duckdb_memory_limit" not in lake:
+            return data
+        value = lake["duckdb_memory_limit"]
+        try:
+            check_memory_size(value if isinstance(value, str) else "")
+            if not isinstance(value, str):
+                raise ValueError(value)
+        except ValueError:
+            logging.getLogger("stonks.config").warning(
+                "[lake] duckdb_memory_limit %r is not a size like 8GB; using the default",
+                value,
+            )
+            data = {**data, "lake": {k: v for k, v in lake.items() if k != "duckdb_memory_limit"}}
+        return data
+
     lake: LakeConfig = LakeConfig()
     state: StateConfig = StateConfig()
     registry: RegistryConfig = RegistryConfig()
@@ -747,6 +828,8 @@ class Settings(BaseSettings):
     production: ProductionConfig = Field(default_factory=ProductionConfig)
     notify: NotifyConfig = NotifyConfig()
     api: ApiConfig = Field(default_factory=ApiConfig)
+    # ``[jobs]``: the job runner's memory guard (docs/operations.md).
+    jobs: JobsConfig = Field(default_factory=JobsConfig)
     auth: AuthConfig = AuthConfig()
     # ``[accounts]``: open sign-up and per-person quotas (docs/signup.md).
     accounts: AccountsConfig = Field(default_factory=AccountsConfig)
