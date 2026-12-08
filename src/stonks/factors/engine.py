@@ -33,7 +33,6 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, cast
 
-import duckdb
 import numpy as np
 import pandas as pd
 
@@ -45,7 +44,7 @@ from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.store.duck import registered
+from stonks.store.duck import connect_memory, registered
 from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import as_datetime, visible_cutoff
 
@@ -208,7 +207,7 @@ def prepare_bars(
 def evaluate_long(node: Node, prepared: pd.DataFrame) -> pd.DataFrame:
     """``ticker, timestamp, value`` of ``node`` for every member row of a
     :func:`prepare_bars` frame."""
-    con = duckdb.connect()
+    con = connect_memory()
     try:
         with registered(con, "factor_bars", prepared):
             long = con.execute(compile_sql(node, "factor_bars")).fetchdf()

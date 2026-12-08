@@ -220,6 +220,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'j',
     workspace: 'System',
     adminOnly: true,
+    // Deploys (automatic updates) sits beside the schedule and backups.
+    also: ['/ops/deploys'],
     keywords: ['backups', 'scheduler'],
   },
   {
@@ -260,6 +262,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'r',
     workspace: 'System',
     adminOnly: true,
+    // The audit log opens from People (the System row keeps to eight tabs, F28).
+    also: ['/admin/audit'],
     keywords: [
       'users',
       'roles',
@@ -269,6 +273,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
       'sign-ups',
       'approve account',
       'waiting for approval',
+      'audit log',
+      'who did what',
     ],
   },
   {

@@ -9,6 +9,8 @@ import {
   signal,
 } from '@angular/core';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ANNOUNCER } from '../../pages/assistant/contracts';
 import { copyText } from '../ui/copy-button';
 import { highlight } from './highlight';
@@ -38,6 +40,7 @@ export function whenIdle(cb: () => void): () => void {
  */
 @Component({
   selector: 'app-code-block',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="head">
@@ -46,10 +49,10 @@ export function whenIdle(cb: () => void): () => void {
         type="button"
         class="copy"
         [disabled]="!closed()"
-        [attr.aria-label]="copied() ? 'Copied' : 'Copy code'"
+        [attr.aria-label]="copied() ? ('Copied' | t) : ('Copy code' | t)"
         (click)="copy()"
       >
-        {{ copied() ? 'Copied' : 'Copy' }}
+        {{ copied() ? ('Copied' | t) : ('Copy' | t) }}
       </button>
     </div>
     <pre
@@ -57,7 +60,7 @@ export function whenIdle(cb: () => void): () => void {
       tabindex="0"
       role="region"
       dir="ltr"
-      [attr.aria-label]="'Code, ' + label()"
+      [attr.aria-label]="'Code, {language}' | t: { language: label() }"
     ><code [class]="codeClass()">@if (highlighted(); as html) {<span [innerHTML]="html"></span>} @else {<span>{{ text() }}</span>}</code></pre>
   `,
   styles: `
@@ -173,7 +176,7 @@ export class CodeBlock {
     if (!this.closed()) return;
     if (!(await copyText(this.text()))) return;
     this.copied.set(true);
-    this.announcer.announce('Copied');
+    this.announcer.announce(t('Copied'));
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.copied.set(false), 2000);
   }

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, resource } from '@angular/c
 import { RouterLink } from '@angular/router';
 
 import { BriefingsService } from '../../api/briefings.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BriefingPrefs } from '../../shared/ui/briefing-prefs';
 import { NotificationPrefs } from '../../shared/ui/notification-prefs';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
@@ -29,17 +30,18 @@ import { TelegramLink } from './telegram-link';
     NotificationSettings,
     PushDevices,
     TelegramLink,
+    TranslatePipe,
   ],
   template: `
     <app-page-header
-      title="Alert settings"
-      description="What reaches you, where and when. Everything always shows in the Inbox."
+      [title]="'Alert settings' | t"
+      [description]="'What reaches you, where and when. Everything always shows in the Inbox.' | t"
     />
     <app-notifications-tabs />
 
     <div class="layout">
       <section class="group" aria-labelledby="where-group">
-        <h2 id="where-group" class="group-title">Where alerts reach you</h2>
+        <h2 id="where-group" class="group-title">{{ 'Where alerts reach you' | t }}</h2>
         <app-telegram-link />
         <app-notification-settings />
         <app-push-devices />
@@ -47,22 +49,25 @@ import { TelegramLink } from './telegram-link';
       </section>
 
       <section class="group" aria-labelledby="what-group">
-        <h2 id="what-group" class="group-title">What reaches you, and when</h2>
+        <h2 id="what-group" class="group-title">{{ 'What reaches you, and when' | t }}</h2>
         <app-notification-prefs [only]="['channels', 'events', 'quiet']" />
         @if (briefingsOn()) {
           <app-briefing-prefs />
         }
         <section class="page-section" aria-labelledby="price-alerts-title">
           <header class="section-head">
-            <h3 id="price-alerts-title">Price alerts</h3>
+            <h3 id="price-alerts-title">{{ 'Price alerts' | t }}</h3>
           </header>
           <div class="panel-body body">
             <p class="lead">
-              Your own rules on a ticker's price. They check each day's closing price after the
-              evening data update, not live prices. Where they reach you follows the Price alerts
-              row in Which alerts go where.
+              {{
+                "Your own rules on a ticker's price. They check each day's closing price after the evening data update, not live prices. Where they reach you follows the Price alerts row in Which alerts go where."
+                  | t
+              }}
             </p>
-            <a class="btn" routerLink="/notifications/price-alerts">Open price alerts</a>
+            <a class="btn" routerLink="/notifications/price-alerts">{{
+              'Open price alerts' | t
+            }}</a>
           </div>
         </section>
       </section>

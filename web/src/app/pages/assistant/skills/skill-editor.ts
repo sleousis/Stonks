@@ -21,6 +21,8 @@ import { COPY, copy } from '../shell/copy';
 import type { Skill, SkillWrite, ToolCatalog } from '../shell/models';
 import { PanelSheet } from '../shell/panel-sheet';
 import { SkillStore } from './skill-store';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 export const SKILL_BODY_MAX = 20_000;
 export const SKILL_NAME = /^[a-z0-9-]{1,64}$/;
@@ -37,7 +39,10 @@ export function validateSkill(w: SkillWrite): SkillErrors {
   return {
     name: SKILL_NAME.test(w.name.trim()) ? null : COPY['C-SKILL-4'],
     description: w.description.trim() ? null : COPY['C-SKILL-5'],
-    body: w.body.length > SKILL_BODY_MAX ? `Too long: ${copy.skillSize(w.body.length)}.` : null,
+    body:
+      w.body.length > SKILL_BODY_MAX
+        ? t('Too long: {size}.', { size: copy.skillSize(w.body.length) })
+        : null,
   };
 }
 
@@ -64,15 +69,17 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
 @Component({
   selector: 'app-skill-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet],
+  imports: [TranslatePipe, PanelSheet],
   template: `
     <app-panel-sheet [open]="open()" [title]="heading()" (dismiss)="close()">
       @if (state() === 'loading') {
-        <p class="muted" role="status">Loading the skill</p>
+        <p class="muted" role="status">{{ 'Loading the skill' | t }}</p>
       } @else if (state() === 'error') {
         <div class="callout" data-tone="loss" role="alert">
           <p>{{ loadError() }}</p>
-          <button type="button" class="btn btn-compact" (click)="load()">Retry</button>
+          <button type="button" class="btn btn-compact" (click)="load()">
+            {{ 'Retry' | t }}
+          </button>
         </div>
       } @else {
         @if (readOnly()) {
@@ -88,23 +95,25 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
             <p>{{ conflictText(c.version) }}</p>
             <div class="row-acts">
               <button type="button" class="btn btn-compact" (click)="loadConflict()">
-                Load version
+                {{ 'Load version' | t }}
               </button>
               <button type="button" class="btn btn-compact" (click)="saveAsCopy()">
-                Save as a copy
+                {{ 'Save as a copy' | t }}
               </button>
             </div>
           </div>
         }
         @if (restored()) {
           <p class="note" role="status">
-            Your unsaved changes are back.
-            <button type="button" class="link" (click)="discardDraft()">Discard them</button>
+            {{ 'Your unsaved changes are back.' | t }}
+            <button type="button" class="link" (click)="discardDraft()">
+              {{ 'Discard them' | t }}
+            </button>
           </p>
         }
         <form class="form" novalidate (submit)="$event.preventDefault(); save()">
           <div class="field">
-            <label for="skill-name">Name</label>
+            <label for="skill-name">{{ 'Name' | t }}</label>
             <input
               id="skill-name"
               class="input"
@@ -120,13 +129,13 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
             @if (shown().name; as e) {
               <span id="skill-name-err" class="field-error">{{ e }}</span>
             } @else {
-              <span id="skill-name-hint" class="hint"
-                >Lowercase letters, digits and hyphens. You type it after /.</span
-              >
+              <span id="skill-name-hint" class="hint">{{
+                'Lowercase letters, digits and hyphens. You type it after /.' | t
+              }}</span>
             }
           </div>
           <div class="field">
-            <label for="skill-desc">Description</label>
+            <label for="skill-desc">{{ 'Description' | t }}</label>
             <input
               id="skill-desc"
               class="input"
@@ -143,7 +152,7 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
             }
           </div>
           <div class="field">
-            <label for="skill-body">Instructions</label>
+            <label for="skill-body">{{ 'Instructions' | t }}</label>
             <textarea
               id="skill-body"
               class="input"
@@ -159,7 +168,7 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
             }}</span>
           </div>
           <fieldset class="tools">
-            <legend>Tools</legend>
+            <legend>{{ 'Tools' | t }}</legend>
             <label class="check">
               <input
                 type="radio"
@@ -194,13 +203,15 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
                           (change)="toggleTool(t.name)"
                         />
                         <span>{{ t.label }}</span>
-                        <span class="badge">{{ t.badge === 'changes' ? 'Changes' : 'Reads' }}</span>
+                        <span class="badge">{{
+                          t.badge === 'changes' ? ('Changes' | t) : ('Reads' | t)
+                        }}</span>
                       </label>
                     }
                   </div>
                 }
               } @else {
-                <p class="muted" role="status">Loading tools</p>
+                <p class="muted" role="status">{{ 'Loading tools' | t }}</p>
               }
               @for (t of lostTools(); track t) {
                 <p class="field-error">{{ t }}: {{ lostNote }}</p>
@@ -210,11 +221,13 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
           @if (!readOnly()) {
             <div class="sheet-actions">
               @if (skillId()) {
-                <button type="button" class="btn btn-danger" (click)="remove()">Delete</button>
-                <button type="button" class="btn" (click)="exportMd()">Export</button>
+                <button type="button" class="btn btn-danger" (click)="remove()">
+                  {{ 'Delete' | t }}
+                </button>
+                <button type="button" class="btn" (click)="exportMd()">{{ 'Export' | t }}</button>
               } @else {
                 <label class="btn file-btn">
-                  Import SKILL.md
+                  {{ 'Import SKILL.md' | t }}
                   <input
                     type="file"
                     accept=".md,text/markdown,text/plain"
@@ -229,12 +242,12 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
                 [disabled]="busy()"
                 [attr.aria-busy]="busy()"
               >
-                Save
+                {{ 'Save' | t }}
               </button>
             </div>
           } @else {
             <div class="sheet-actions">
-              <button type="button" class="btn" (click)="exportMd()">Export</button>
+              <button type="button" class="btn" (click)="exportMd()">{{ 'Export' | t }}</button>
             </div>
           }
         </form>
@@ -366,7 +379,7 @@ export class SkillEditor {
   protected readonly size = computed(() => copy.skillSize(this.form().body.length));
   protected readonly heading = computed(() => {
     const s = this.skill();
-    return s ? s.name : 'New skill';
+    return s ? s.name : t('New skill');
   });
   protected readonly lostTools = computed(() => this.skill()?.lostTools ?? []);
   protected readonly conflictText = copy.skillConflict;
@@ -498,7 +511,7 @@ export class SkillEditor {
       this.done(s);
     } catch (err) {
       if (err instanceof SkillConflict) this.conflict.set(err.current);
-      else this.toasts.error(errorMessage(err), 'Could not save the skill');
+      else this.toasts.error(errorMessage(err), t('Could not save the skill'));
     } finally {
       this.busy.set(false);
     }
@@ -547,7 +560,7 @@ export class SkillEditor {
       const s = await this.api.create({ ...f, name });
       this.done(s);
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not save the copy');
+      this.toasts.error(errorMessage(err), t('Could not save the copy'));
     } finally {
       this.busy.set(false);
     }
@@ -560,7 +573,7 @@ export class SkillEditor {
       const s = await this.api.create({ ...f, name: `my-${f.name}`.slice(0, 64) });
       this.done(s);
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not copy the skill');
+      this.toasts.error(errorMessage(err), t('Could not copy the skill'));
     } finally {
       this.busy.set(false);
     }
@@ -570,9 +583,9 @@ export class SkillEditor {
     const s = this.skill();
     if (!s) return;
     const ok = await this.confirm.confirm({
-      title: `Delete ${s.name}?`,
+      title: t('Delete {name}?', { name: s.name }),
       message: copy.skillDelete(s.name),
-      confirmLabel: 'Delete skill',
+      confirmLabel: t('Delete skill'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -583,7 +596,7 @@ export class SkillEditor {
       this.deleted.emit(s.id);
       this.dismiss.emit();
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not delete the skill');
+      this.toasts.error(errorMessage(err), t('Could not delete the skill'));
     }
   }
 
@@ -593,7 +606,7 @@ export class SkillEditor {
     try {
       downloadText(`${s.name}.SKILL.md`, await this.api.export(s.id));
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not export the skill');
+      this.toasts.error(errorMessage(err), t('Could not export the skill'));
     }
   }
 
@@ -614,10 +627,10 @@ export class SkillEditor {
   async close(): Promise<boolean> {
     if (this.dirty()) {
       const ok = await this.confirm.confirm({
-        title: copy.skillDiscard(this.form().name || 'this skill'),
-        message: 'Your changes to this skill will be lost.',
-        confirmLabel: 'Discard changes',
-        cancelLabel: 'Keep editing',
+        title: copy.skillDiscard(this.form().name || t('this skill')),
+        message: t('Your changes to this skill will be lost.'),
+        confirmLabel: t('Discard changes'),
+        cancelLabel: t('Keep editing'),
         tone: 'danger',
       });
       if (!ok) return false;

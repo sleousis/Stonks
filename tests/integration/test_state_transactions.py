@@ -42,7 +42,7 @@ def test_migration_and_version_row_commit_together(tmp_path, monkeypatch):
     # The script itself claims version 1, so the runner's own
     # schema_migrations INSERT hits a PK violation.
     (migs / "001_self_recording.sql").write_text(
-        "CREATE TABLE a (x INTEGER);\nINSERT INTO schema_migrations VALUES (1, 'x');\n"
+        "CREATE TABLE a (x INTEGER);\nINSERT INTO schema_migrations (version, applied_at) VALUES (1, 'x');\n"
     )
     monkeypatch.setattr(state_mod, "MIGRATIONS_DIR", migs)
     s = SqliteState(tmp_path / "state.sqlite")

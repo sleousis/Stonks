@@ -110,6 +110,7 @@ A job is work Stonks does in the background: a lab run, a backtest, a data updat
 | Waiting for a worker | A job that has not started yet. |
 | All jobs | Opens the Jobs page. |
 | Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
+| Kept for 30 days | A finished job and its log stay on the Jobs page for 30 days, then are deleted. An old link to it says "This no longer exists". |
 | Failed after 4 tries | The end of an alert for a data job that retried on its own (a price update, the calendars) and still failed. Only the last try alerts. |
 | Stonks keeps crashing | The alert every admin gets when the app crashed 3 times within an hour and the Windows service restarted it each time. |
 | Windows service | How the home PC runs Stonks: it starts with the PC, nobody needs to sign in, and it opens no window. A stop waits for running work (the drain). |
@@ -136,6 +137,8 @@ The Add person form shows one line per role. Trader is chosen first.
 | Trader | Trader: follows strategies and approves orders on their own portfolios. |
 | Admin | Admin: everything, including people and settings. |
 
+A viewer reads their line in the account menu, under their name. Traders and admins see only the role word there.
+
 ### Real money for one person
 
 A new account is a Trader with paper money at once. Real money waits for the account checks and an admin's say-so for that person (decisions S1, S2).
@@ -147,6 +150,22 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Allow real money | People page action | The admin's grant, with a reason and a fresh code. |
 | Take back real money | People page action | Removes the grant. Their approve and automatic follows pause. |
 | Ask an admin to allow real money for your account | Every refusal for a missing grant | What the person does next. |
+
+## Account security words
+
+| Words people see | Where | Meaning |
+|---|---|---|
+| Signed-in devices | Profile, Security | The browsers signed in to your account, the most recently used first. |
+| This device | Signed-in devices | The browser you are using now. |
+| Last used 5 min ago | Signed-in devices | When that browser last reached Stonks. |
+| This computer, Tailscale, Home network, Internet | Signed-in devices, alerts | The network a sign-in came from, read from its address. |
+| Sign out | Signed-in devices, one row | Signs that one browser out. |
+| Sign out everywhere else | Signed-in devices | Signs out every browser but this one. |
+| New sign-in to your account | Alert | A browser and network not seen on your account in 90 days signed in. |
+| Sign-in after failed tries | Alert | A sign-in came after wrong passwords or codes. |
+| Not you? Sign out everywhere else and change your password. | Every security alert | What to do next. |
+| Audit log | System menu, admins | Every recorded action: who did what to which object, and when. |
+| Export CSV | Audit log | The rows the filters show, as a spreadsheet file. |
 
 ## Today and Approvals words
 
@@ -173,6 +192,30 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Controls review | The quarterly check of every risk limit, the halts that tripped and the Stop trading drill, signed off by an admin. Nothing blocks while it waits. |
 | Stop trading drill | A Stop trading run on scratch state with a simulated broker, to prove it works. |
 
+## Time and session words
+
+| Words people see | Meaning |
+|---|---|
+| Opens 15:30, Closes 22:00, Run 22:45 | Market and run times, always in your own time zone (Profile, Display). |
+| Exchange time: 09:30 New York | The tooltip on a market time: the same moment in the exchange's own zone. |
+| Still there? | The warning 2 minutes before an idle sign-out. |
+| Stay signed in | Its one action. Keeps the session and what you typed. |
+| You were signed out after a long time without activity. Sign in to carry on. | The sign-in page's line after an idle sign-out. |
+
+## Lab words
+
+| Words people see | Meaning |
+|---|---|
+| Hypothesis | What edge a strategy exploits and who pays for it, written before the run. A run that registers a strategy and every sweep need one of at least 20 characters. |
+| What could go wrong | The premortem: how the strategy is expected to fail. Needed with the hypothesis. |
+| Lockbox | The last 12 months before today, kept back from every lab run and sweep so a final check sees data nobody tuned on. Only an admin opens it, with a reason. |
+| Open the lockbox | The admin's action on a lab run: the run may read the lockbox, and the reason is recorded. |
+| Lab jobs at once | The fairness cap: each person runs at most 2 lab jobs and queues at most 10 more. Admins are exempt. |
+| Stalled | A lab run whose progress has not moved for 30 minutes. Its owner and the admins get one alert. Nothing stops it. |
+| Counts as a trial | A signal IC run or a factor tear sheet is recorded in the trial ledger, because looking and then tuning is a search too. |
+| Review due | An approved strategy past its next review date (90 days after approval or its last review). Admins get one alert. Trading goes on. |
+| Mark reviewed | The admin's action that records a review and sets the next review date. |
+
 ## Error titles
 
 An error says what happened and what to do. The title comes from the status, never from the server, and no HTTP status name, field name or id (`sub_`, `pf_`, `tk_`, hex strings) shows.
@@ -185,6 +228,8 @@ An error says what happened and what to do. The title comes from the status, nev
 | 403, the code prompt closed | This needs a code from your authenticator app |
 | 404 | This no longer exists |
 | 409 | This was not done |
+| 413 | This is too large |
+| 429 | Too many tries |
 | 503 | Stonks is busy. Try again in a minute |
 | Other 5xx | Something went wrong on the server. Try again |
 | No connection | Cannot reach Stonks |
@@ -218,7 +263,14 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Cash flow, Deposit, Withdrawal, Net deposits | Money put in or taken out. Never profit. |
 | Price alert | A rule on a ticker's daily close. |
 | Alert settings | The one page for what reaches you, where and when. |
-| Quiet hours | Hours when alerts wait for a morning summary. |
+| Quiet hours | Hours when alerts wait for a morning summary. Only halts, rejected orders, drift and failures on a real-money portfolio come through. |
+| Fill alert | "Order filled" on a real-money portfolio. Paper fills never alert; they show in the daily summary. |
+| Briefing | The assistant's morning note. Its own alert kind, apart from system alerts. |
+| Once, Every time | How often a price alert fires. Once (the default) turns the alert off after it fires. Every time waits a cooldown between firings. |
+| Ends on | The date after which a price alert stops checking. |
+| Clear feed | Hide every alert in your feed. Stonks keeps its own copy for the audit trail. |
+| Signing secret | The key Stonks signs each webhook with, so the receiver can prove it came from Stonks. Shown once. |
+| Costs and fees, about | The ticket line with the cost model's estimate for the order: the spread and market impact plus commissions and fees. On every order ticket, paper included. |
 | Live caps | The real-money limits: 5,000 per order, 25,000 a day and a price within 5% (the price band), in the portfolio currency. |
 | Large order check | An order above 10% of the portfolio or 5 times your usual order: you type its amount to place it (was "fat-finger check"). |
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |
@@ -262,9 +314,33 @@ What a person types to confirm an action with a big effect. Always in capitals.
 
 The risk limits switch has no typed words in the console: only the config file or the shell turns the limits off. The console can only turn them back on.
 
+## Sign-in words
+
+| Words people see | Meaning |
+|---|---|
+| Code, Code from your authenticator app | The six-digit code (TOTP). Never "OTP" or "token". |
+| Recovery code | A one-time code for a lost phone. |
+| Passkey, Use passkey or fingerprint | The phone's fingerprint or face, or a security key, as the second factor (WebAuthn). Never "WebAuthn" or "FIDO" on screen. |
+| Confirm it is you | The step-up prompt before a sensitive change. |
+
 ## Where to add a word
 
 Add a new term here first, then in the console glossary (`web/src/app/core/help/`), then in the page. A term that is not here does not ship.
+
+## Intraday and options words
+
+| Words people see | Meaning |
+|---|---|
+| Engine book | A portfolio, or its tickers, traded by the intraday engine during the day. |
+| Delayed data | The label on an engine book that runs on quotes about 15 minutes old. Paper only: a real-money engine book refuses delayed quotes. |
+| Stop this engine book | The Stop trading button on an engine book. It stops the whole portfolio, the daily trading run included, until someone resumes trading. |
+| The engine's tickers | The tickers an engine book owns when it shares a portfolio with the daily trading run. The daily run never trades them. |
+| Paused by the exchange | A ticker the exchange halted (a limit up limit down pause or a regulatory halt). It gets no orders until it trades again. |
+| Price streams on | The admin switch for live price streams. |
+| Intraday engine on | The admin switch for the intraday engine. |
+| Real-money options on | The admin switch for option orders with real money. Changing it needs a fresh second factor and a reason. |
+| Option chain snapshot | The job that keeps each day's option prices for what people hold or watch. |
+| GPU, CPU | Where a forecasting model runs. The assistant has the GPU first. |
 
 ## Research words
 
@@ -303,8 +379,35 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 | Orders, Journal, Calendar, Watchlists | Εντολές, Ημερολόγιο, Ατζέντα, Λίστες παρακολούθησης |
 | Done, Partly done, Failed, Running, Waiting | Ολοκληρώθηκε, Μερικώς, Απέτυχε, Εκτελείται, Σε αναμονή |
 | Viewer, Trader, Admin | Θεατής, Επενδυτής, Διαχειριστής |
+| PAPER, LIVE, READ ONLY, BROKER PAPER (stamps) | ΕΙΚΟΝΙΚΑ, ΠΡΑΓΜΑΤΙΚΑ, ΜΟΝΟ ΑΝΑΓΝΩΣΗ, ΕΙΚΟΝΙΚΑ ΧΡΗΜΑΤΙΣΤΗ |
+| Broker | Χρηματιστής (never μεσίτης) |
+| Halt, Clear halt | Παύση, Άρση παύσης |
+| Stop trading | Διακοπή συναλλαγών |
+| Dry run | Δοκιμαστική εκτέλεση |
+| Backtest, Lab run | Ιστορική δοκιμή, Εκτέλεση εργαστηρίου |
+| Sweep, trial (one setting tried) | Σάρωση, παραλλαγή |
+| Robustness tests | Έλεγχοι αντοχής |
+| Fill | Εκτέλεση |
+| Drawdown | Πτώση από την κορυφή |
+| Benchmark | Δείκτης αναφοράς |
+| Tear sheet | Συνοπτική αναφορά |
+| Factor, Screen, Universe | Παράγοντας, Φίλτρο, Σύμπαν |
+| Ticker | Σύμβολο |
+| Option (the contract) | Δικαίωμα |
+| Lot, Cost basis | Παρτίδα, Κόστος κτήσης |
+| Rebalance | Αναπροσαρμογή |
+| Slippage, Margin, Short sale | Ολίσθηση, Περιθώριο, Ανοιχτή πώληση |
+| Playbook | Σενάριο |
+| Scheduler | Προγραμματιστής |
+| Assistant, Chat, Skill | Βοηθός, Συνομιλία, Δεξιότητα |
+| Authenticator app, Recovery code | Εφαρμογή ταυτοποίησης, Κωδικός ανάκτησης |
+| Passkey, fingerprint, security key | Κλειδί πρόσβασης, δακτυλικό αποτύπωμα, κλειδί ασφαλείας |
+| Market open, Market closed, Pre-market, After hours | Αγορά ανοιχτή, Αγορά κλειστή, Προσυνεδρίαση, Μετά το κλείσιμο |
 
 Rules for Greek text:
+
+- Speak to people with the polite plural (εσείς: "Επιλέξτε", "σας"), never the singular.
+- A text that is not marked for the catalogue fails `npm run lint` (`scripts/check-i18n.mjs`, REQ-QUAL-I18N-6). Code words such as Sharpe, CAGR and exchange codes sit in its allowlist.
 
 - "Live" stays real money only. Paper is always Εικονικά, never "ζωντανά".
 - Weekday and month names follow the console language, never the browser. Digits, separators and currency follow the region format the person picked.

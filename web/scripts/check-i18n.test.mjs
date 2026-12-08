@@ -2,7 +2,65 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { markedTexts, problems } from './check-i18n.mjs';
+import { markedTexts, needsWords, problems, unmarkedTexts } from './check-i18n.mjs';
+
+test('finds unmarked template text and read attributes, with line numbers', () => {
+  const src = [
+    'const a = 1;',
+    '@Component({',
+    '  template: `',
+    '    <h2>Market closed</h2>',
+    '    <p>{{ \'Opens\' | t }} <span class="num">{{ at }}</span></p>',
+    '    <button aria-label="Stop trading" [attr.title]="x">{{ label() }}</button>',
+    '    <input placeholder="Search" />',
+    '  `,',
+    '})',
+  ].join('\n');
+  assert.deepEqual(unmarkedTexts(src, false), [
+    { line: 4, text: 'Market closed' },
+    { line: 6, text: 'aria-label="Stop trading"' },
+    { line: 7, text: 'placeholder="Search"' },
+  ]);
+});
+
+test('skips control flow, comments, code elements and quoted > in attributes', () => {
+  const html = [
+    '<!-- A note for people reading the code -->',
+    '@if (open(); as o) {',
+    '  <span [hidden]="n > 0">{{ o.name }}</span>',
+    '} @else {',
+    '  <kbd>Esc</kbd><svg><text>Chart</text></svg>',
+    '}',
+    '@let total = rows().length;',
+    '@for (r of rows(); track r.id) { <i>{{ r.x }}</i> }',
+  ].join('\n');
+  assert.deepEqual(unmarkedTexts(html, true), []);
+});
+
+test('skips the allowed exact texts and files marked as spec stand-ins', () => {
+  assert.deepEqual(unmarkedTexts('<input placeholder="date,ticker,action" />', true), []);
+  assert.deepEqual(unmarkedTexts('<label>Website</label>', true), []);
+  const standIn = ['// check-i18n: skip file', '@Component({ template: `<p>Chat</p>` })'].join(
+    '\n',
+  );
+  assert.deepEqual(unmarkedTexts(standIn, false), []);
+  assert.deepEqual(unmarkedTexts('<p>Chat</p>', true), [{ line: 1, text: 'Chat' }]);
+});
+
+test('Sharpe, CAGR and exchange codes are code words', () => {
+  assert.equal(needsWords('Sharpe'), false);
+  assert.equal(needsWords('US, LSE'), false);
+});
+
+test('tickers, code names, numbers and brand words need no Greek', () => {
+  assert.equal(needsWords('AAPL.US'), false);
+  assert.equal(needsWords('pf_default'), false);
+  assert.equal(needsWords('5m 10s'), false);
+  assert.equal(needsWords('Stonks'), false);
+  assert.equal(needsWords('–'), false);
+  assert.equal(needsWords('PAPER'), true);
+  assert.equal(needsWords('Opens'), true);
+});
 
 test('finds t(), msg() and the t pipe, with escaped quotes', () => {
   const src = [

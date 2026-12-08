@@ -30,7 +30,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
             (change)="set('locale', $any($event.target).value)"
           >
             <option value="" [selected]="prefs().locale === null">
-              Browser default ({{ fmt.browser.locale }})
+              {{ 'Browser default ({value})' | t: { value: fmt.browser.locale } }}
             </option>
             @for (o of locales; track o.value) {
               <option [value]="o.value" [selected]="prefs().locale === o.value">
@@ -48,7 +48,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
             (change)="set('timeZone', $any($event.target).value)"
           >
             <option value="" [selected]="prefs().timeZone === null">
-              Browser default ({{ fmt.browser.timeZone }})
+              {{ 'Browser default ({value})' | t: { value: fmt.browser.timeZone } }}
             </option>
             @for (z of zones; track z) {
               <option [value]="z" [selected]="prefs().timeZone === z">{{ z }}</option>
@@ -91,7 +91,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
           {{ 'For sharing a screen. Percentages stay. Press h, or Alt+Shift+H, anywhere.' | t }}
         </p>
         <p id="pref-sample" class="sample" aria-live="polite">
-          Looks like <span class="num">{{ sample() }}</span>
+          {{ 'Looks like' | t }} <span class="num">{{ sample() }}</span>
         </p>
       </div>
     </section>

@@ -101,6 +101,12 @@ def _ctx(ex, action: str, as_of: date, **params) -> tuple[RunContext, Recorder]:
 FRIDAY = date(2026, 9, 25)
 
 
+@pytest.fixture(autouse=True)
+def _own_cwd(tmp_path, monkeypatch):
+    """The default state path is relative: keep it in the test's folder."""
+    monkeypatch.chdir(tmp_path)
+
+
 # ---- client ---------------------------------------------------------------------------
 
 
@@ -340,6 +346,41 @@ def test_health_unhealthy_alerts_here():
     assert len(notifier.sent) == 1
     # the scheduled job syncs the operational halt: the POST route, never the GET
     assert api.requests[0][:2] == ("POST", "/api/health/run")
+
+
+def test_health_warning_never_fails_the_job_or_alerts():
+    api = FakeApi()
+    api.health = {
+        "healthy": True,
+        "checked_at": "2026-09-25T21:00:00+00:00",
+        "checks": [
+            {"name": "stuck_ticks", "ok": True, "detail": "none"},
+            {"name": "signup_email", "ok": False, "detail": "no smtp", "warning": True},
+        ],
+    }
+    ex, _ = _executor(api)
+    ctx, notifier = _ctx(ex, "health", FRIDAY)
+    out = ex.execute(ctx)
+    assert out.status == "succeeded"
+    assert notifier.sent == []
+
+
+def test_health_alert_names_only_real_failures():
+    api = FakeApi()
+    api.health = {
+        "healthy": False,
+        "checked_at": "2026-09-25T21:00:00+00:00",
+        "checks": [
+            {"name": "freshness:AAPL.US", "ok": False, "detail": "stale"},
+            {"name": "signup_email", "ok": False, "detail": "no smtp", "warning": True},
+        ],
+    }
+    ex, _ = _executor(api)
+    ctx, notifier = _ctx(ex, "health", FRIDAY)
+    out = ex.execute(ctx)
+    assert out.status == "failed" and out.detail["failed_checks"] == ["freshness:AAPL.US"]
+    [n] = notifier.sent
+    assert "signup_email" not in n.message
 
 
 def test_wait_times_out():

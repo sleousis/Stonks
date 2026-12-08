@@ -14,30 +14,32 @@ import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-tab
 import type { SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { formatProfitFactor, formatR, formatRate, groupLabel } from './journal-format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export type ResultsBy = 'plan' | 'tag' | 'mistake' | 'playbook' | 'sleeve' | 'exit_trigger';
 
 const GROUPINGS: readonly SegmentOption<ResultsBy>[] = [
-  { value: 'plan', label: 'Plan' },
-  { value: 'tag', label: 'Tag' },
-  { value: 'mistake', label: 'Mistake' },
-  { value: 'playbook', label: 'Playbook' },
-  { value: 'sleeve', label: 'Strategy' },
-  { value: 'exit_trigger', label: 'Exit' },
+  { value: 'plan', label: msg('Plan') },
+  { value: 'tag', label: msg('Tag') },
+  { value: 'mistake', label: msg('Mistake') },
+  { value: 'playbook', label: msg('Playbook') },
+  { value: 'sleeve', label: msg('Strategy') },
+  { value: 'exit_trigger', label: msg('Exit') },
 ];
 
 /** Closed trades grouped by plan, tag, mistake, playbook, strategy or exit. */
 @Component({
   selector: 'app-journal-results',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, EmptyState, ErrorState, LoadingState],
+  imports: [TranslatePipe, DataTable, EmptyState, ErrorState, LoadingState],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section section-flush" aria-labelledby="results-title">
       <header class="section-head">
-        <h2 id="results-title">Results</h2>
+        <h2 id="results-title">{{ 'Results' | t }}</h2>
       </header>
-      <div class="filter-pills group-by" role="group" aria-label="Group results by">
+      <div class="filter-pills group-by" role="group" [attr.aria-label]="'Group results by' | t">
         @for (g of groupings; track g.value) {
           <button
             type="button"
@@ -45,28 +47,30 @@ const GROUPINGS: readonly SegmentOption<ResultsBy>[] = [
             [attr.aria-pressed]="g.value === by()"
             (click)="by.set(g.value)"
           >
-            {{ g.label }}
+            {{ g.label | t }}
           </button>
         }
       </div>
       <p class="lead">
-        How your closed trades did, split by what you wrote about them. A trade with two tags counts
-        once under each. Money is in the portfolio's base currency.
+        {{ lead | t }}
       </p>
 
       @if (results.error(); as err) {
         <app-error-state
-          title="Could not load your results"
+          [title]="'Could not load your results' | t"
           [error]="err"
           (retry)="results.reload()"
         />
       } @else if (!results.hasValue()) {
-        <app-loading-state label="Loading your results" [rows]="4" />
+        <app-loading-state [label]="'Loading your results' | t" [rows]="4" />
       } @else if (results.value().groups.length === 0) {
-        <app-empty-state title="No trades yet" message="Results show once a trade closes." />
+        <app-empty-state
+          [title]="'No trades yet' | t"
+          [message]="'Results show once a trade closes.' | t"
+        />
       } @else {
         <app-data-table
-          [caption]="'Results by ' + byLabel().toLowerCase()"
+          [caption]="'Results by {group}' | t: { group: byLabel().toLowerCase() }"
           [rows]="results.value().groups"
           [columns]="columns()"
           [rowKey]="rowKey"
@@ -81,6 +85,9 @@ export class JournalResults {
   private readonly ctx = inject(PortfolioContextService);
 
   protected readonly groupings = GROUPINGS;
+  protected readonly lead = msg(
+    "How your closed trades did, split by what you wrote about them. A trade with two tags counts once under each. Money is in the portfolio's base currency.",
+  );
   readonly by = signal<ResultsBy>('plan');
 
   protected readonly results = resource({
@@ -88,8 +95,8 @@ export class JournalResults {
     loader: ({ params }) => this.journal.breakdown({ by: params.by }),
   });
 
-  protected readonly byLabel = computed(
-    () => GROUPINGS.find((g) => g.value === this.by())?.label ?? '',
+  protected readonly byLabel = computed(() =>
+    t(GROUPINGS.find((g) => g.value === this.by())?.label ?? ''),
   );
 
   protected readonly columns = computed<TableColumn<GroupStatsView>[]>(() => {
@@ -106,30 +113,30 @@ export class JournalResults {
       },
       {
         key: 'pnl',
-        label: 'P&L',
+        label: msg('P&L'),
         format: 'signedMoney',
         tone: true,
         mobile: 'figure',
         priority: 1,
         currency: () => base,
       },
-      { key: 'trades', label: 'Closed', format: 'integer' },
+      { key: 'trades', label: msg('Closed'), format: 'integer' },
       {
         key: 'win_rate',
-        label: 'Win rate',
+        label: msg('Win rate'),
         format: 'number',
         display: (g) => formatRate(g.win_rate),
       },
       {
         key: 'avg_r',
-        label: 'Average R',
+        label: msg('Average R'),
         format: 'number',
         tone: true,
         display: (g) => formatR(g.avg_r),
       },
       {
         key: 'profit_factor',
-        label: 'Profit factor',
+        label: msg('Profit factor'),
         format: 'number',
         mobile: 'hide',
         display: (g) => formatProfitFactor(g.profit_factor),

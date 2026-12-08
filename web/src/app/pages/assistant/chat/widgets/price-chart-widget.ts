@@ -8,6 +8,7 @@ import { escapeHtml } from '../../../../shared/markdown/sanitize';
 import { COPY } from '../copy';
 import { asPriceChart, isoDay } from './widget-data';
 import { WIDGET_STYLES } from './widget-styles';
+import { t } from '../../../../core/i18n/translate';
 
 /** "AAPL.US, daily closes, 2026-06-01 to 2026-12-05, last 189.50 USD" (CHAT-GENUI-20). */
 export function chartName(
@@ -17,8 +18,14 @@ export function chartName(
   last: string,
   lastValue: string,
 ): string {
-  const step = interval === '1d' ? 'daily closes' : `${interval} closes`;
-  return `${ticker}, ${step}, ${first} to ${last}, last ${lastValue}`;
+  const step = interval === '1d' ? t('daily closes') : t('{interval} closes', { interval });
+  return t('{ticker}, {step}, {first} to {last}, last {value}', {
+    ticker,
+    step,
+    first,
+    last,
+    value: lastValue,
+  });
 }
 
 /**
@@ -79,8 +86,8 @@ export class PriceChartWidget {
   protected readonly showTable = COPY['C-TOOL-18'];
   protected readonly showChart = COPY['C-TOOL-18-chart'];
   protected readonly head = [
-    { html: 'Date', text: 'Date' },
-    { html: 'Close', text: 'Close' },
+    { html: escapeHtml(t('Date')), text: t('Date') },
+    { html: escapeHtml(t('Close')), text: t('Close') },
   ];
   protected readonly data = computed(() => asPriceChart(this.widget().data));
   protected readonly adjusted = computed(() => {
@@ -113,7 +120,8 @@ export class PriceChartWidget {
   );
   protected readonly name = computed(() => {
     const d = this.data();
-    if (!d || !d.points.length) return d ? `${d.ticker}, no prices` : 'Price chart';
+    if (!d || !d.points.length)
+      return d ? t('{ticker}, no prices', { ticker: d.ticker }) : t('Price chart');
     const first = isoDay(d.points[0].t);
     const lastPoint = d.points[d.points.length - 1];
     const lastValue = `${formatNumber(lastPoint.close)}${d.currency ? ` ${d.currency}` : ''}`;

@@ -605,3 +605,40 @@ def test_run_now_on_a_live_job_needs_no_phrase_without_real_money(
     with TestClient(create_app(settings, services=services), client=LOOPBACK) as client:
         resp = client.post("/api/schedule/live_submit/run-now", json={}, headers=AUTH)
         assert resp.status_code == 202, resp.text
+
+
+def _public_market_at(settings, fake_source, tmp_path, now):
+    svc = _services(settings, fake_source, _config(tmp_path))
+    svc.schedule = ScheduleService(svc.context, config=_config(tmp_path), clock=lambda: now)
+    svc.schedule.bind(svc)
+    with TestClient(create_app(settings, services=svc), client=REMOTE) as c:
+        return c.get("/api/schedule/market")
+
+
+def test_market_hours_are_public_and_cacheable(settings, seeded, fake_source, tmp_path):
+    """The signed-out landing page shows the real session (no principal, remote peer)."""
+    from datetime import UTC, datetime
+
+    # Friday 2026-09-25 14:00 UTC: the NYSE is open.
+    resp = _public_market_at(settings, fake_source, tmp_path, datetime(2026, 9, 25, 14, tzinfo=UTC))
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["cache-control"] == "public, max-age=300"
+    body = resp.json()
+    assert set(body) == {"calendar", "time_zone", "is_open", "today", "next"}
+    assert body["time_zone"] == "America/New_York"
+    assert body["is_open"] is True
+    assert body["today"]["open"].startswith("2026-09-25T13:30:00")
+    assert body["next"]["date"] == "2026-09-28"
+
+
+def test_market_hours_skip_holidays(settings, seeded, fake_source, tmp_path):
+    from datetime import UTC, datetime
+
+    # Thursday 2026-11-26 is Thanksgiving; Friday 27 is an early close (13:00 New York).
+    resp = _public_market_at(
+        settings, fake_source, tmp_path, datetime(2026, 11, 26, 15, tzinfo=UTC)
+    )
+    body = resp.json()
+    assert body["today"] is None and body["is_open"] is False
+    assert body["next"]["date"] == "2026-11-27"
+    assert body["next"]["close"].startswith("2026-11-27T18:00:00")

@@ -2,15 +2,17 @@ import { ChangeDetectionStrategy, Component, inject, input, output, resource } f
 
 import { AuthService } from '../../api/auth.service';
 import type { LegalKind } from '../../api/account.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { Sheet } from '../../shared/ui/sheet';
 import { formMessage } from '../signup/signup-copy';
 import { LegalTextView } from './legal-text';
 
 /** The documents' names as titles, before the server's text arrives. */
 export const LEGAL_TITLES: Readonly<Record<LegalKind, string>> = {
-  terms: 'Terms',
-  privacy: 'Privacy notice',
-  risk: 'Risk notice',
+  terms: msg('Terms'),
+  privacy: msg('Privacy notice'),
+  risk: msg('Risk notice'),
 };
 
 /**
@@ -20,7 +22,7 @@ export const LEGAL_TITLES: Readonly<Record<LegalKind, string>> = {
 @Component({
   selector: 'app-legal-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, LegalTextView],
+  imports: [Sheet, LegalTextView, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!kind()"
@@ -31,24 +33,26 @@ export const LEGAL_TITLES: Readonly<Record<LegalKind, string>> = {
       @if (kind(); as k) {
         <div class="sheet-form legal-sheet">
           <h2 id="legal-sheet-title">
-            {{ (doc.hasValue() ? doc.value().title : null) ?? titles[k] }}
+            {{ (doc.hasValue() ? doc.value().title : null) ?? (titles[k] | t) }}
           </h2>
-          <div class="legal-scroll" tabindex="0" [attr.aria-label]="titles[k]">
+          <div class="legal-scroll" tabindex="0" [attr.aria-label]="titles[k] | t">
             @if (doc.isLoading()) {
-              <p class="muted" role="status">Loading…</p>
+              <p class="muted" role="status">{{ 'Loading…' | t }}</p>
             } @else if (doc.error(); as err) {
               <p class="callout" data-tone="error" role="alert">{{ message(err) }}</p>
             } @else if (doc.hasValue()) {
               @let d = doc.value();
-              <p class="legal-version num">Version {{ d.version }}</p>
+              <p class="legal-version num">{{ 'Version {version}' | t: { version: d.version } }}</p>
               <app-legal-text [markdown]="d.text" />
             }
           </div>
           <div class="sheet-actions">
-            <a class="btn" [href]="'/legal/' + k" target="_blank" rel="noopener"
-              >Open in a new tab</a
-            >
-            <button type="button" class="btn btn-primary" (click)="closed.emit()">Close</button>
+            <a class="btn" [href]="'/legal/' + k" target="_blank" rel="noopener">{{
+              'Open in a new tab' | t
+            }}</a>
+            <button type="button" class="btn btn-primary" (click)="closed.emit()">
+              {{ 'Close' | t }}
+            </button>
           </div>
         </div>
       }

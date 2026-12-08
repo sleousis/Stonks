@@ -34,7 +34,8 @@ from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.features.forecasters import Forecast, Forecaster, build_forecaster, forecaster_names
-from stonks.features.forecasters._pretrained import ModelUnavailableError
+from stonks.features.forecasters._pretrained import ModelUnavailableError, PretrainedForecaster
+from stonks.features.forecasters.runtime import BatchBudget, model_options, runtime_settings
 from stonks.logging import get_logger
 from stonks.strategies._common import LakeBarCaches
 from stonks.strategies.base import BaseStrategy
@@ -64,6 +65,7 @@ class ForecastSignal(BaseStrategy):
         self._bar_caches = LakeBarCaches()
         self._model: Forecaster | None = None
         self._unavailable = False
+        self._budget: BatchBudget | None = None
 
     @classmethod
     def parameter_spec(cls):
@@ -139,13 +141,21 @@ class ForecastSignal(BaseStrategy):
     def forecaster(self) -> Forecaster:
         """The model, through the forecaster seam (built once)."""
         if self._model is None:
-            self._model = build_forecaster(str(self.params["model"]))
+            name = str(self.params["model"])
+            self._model = build_forecaster(name, **model_options(name, runtime_settings()))
         return self._model
+
+    def budget(self) -> BatchBudget:
+        """The per-batch time budget (ADV6), made once."""
+        if self._budget is None:
+            self._budget = BatchBudget(runtime_settings().batch_seconds)
+        return self._budget
 
     def __getstate__(self) -> dict[str, Any]:
         # a loaded model never crosses to a worker process: each loads its own
         state = dict(self.__dict__)
         state["_model"] = None
+        state["_budget"] = None
         return state
 
     # ---- evaluation --------------------------------------------------------------
@@ -165,7 +175,12 @@ class ForecastSignal(BaseStrategy):
         if not np.all(np.isfinite(closes)) or np.any(closes <= 0):
             return None
         try:
-            return self.forecaster().predict(bars.reset_index(drop=True), self.forecast_horizon)
+            model = self.forecaster()
+            if isinstance(model, PretrainedForecaster):
+                model.model()  # weights load once, outside the batch budget
+            context = bars.reset_index(drop=True)
+            # past its time budget the ticker fails softly: no signal, counted
+            return self.budget().run(ticker, lambda: model.predict(context, self.forecast_horizon))
         except ModelUnavailableError as exc:
             self._unavailable = True
             _log.warning(

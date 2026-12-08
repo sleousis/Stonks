@@ -1,8 +1,8 @@
-<app-page-header title="Watchlists" [description]="standfirst()">
+<app-page-header [title]="'Watchlists' | t" [description]="standfirst()">
   <ng-container actions>
     @if (selected(); as w) {
       @if (w.tickers.length) {
-        <a class="btn" routerLink="/lab" [queryParams]="labLink(w)">Open in the lab</a>
+        <a class="btn" routerLink="/lab" [queryParams]="labLink(w)">{{ 'Open in the lab' | t }}</a>
       }
     }
   </ng-container>
@@ -11,21 +11,28 @@
 <div class="cols-facts">
   <div class="main">
     @if (lists.error(); as err) {
-      <app-error-state title="Could not load your lists" [error]="err" (retry)="lists.reload()" />
+      <app-error-state
+        [title]="'Could not load your lists' | t"
+        [error]="err"
+        (retry)="lists.reload()"
+      />
     } @else if (!lists.hasValue()) {
-      <app-loading-state label="Loading your lists" [rows]="4" />
+      <app-loading-state [label]="'Loading your lists' | t" [rows]="4" />
     } @else if (lists.value().length === 0) {
       <app-empty-state
         compact
-        title="No lists yet"
-        message="Use New list to save tickers by hand, or from an index, a universe or another list. Today and the charts can then show only them."
+        [title]="'No lists yet' | t"
+        [message]="
+          'Use New list to save tickers by hand, or from an index, a universe or another list. Today and the charts can then show only them.'
+            | t
+        "
       />
     } @else {
       <div class="tab-row">
         <app-page-tabs
           #tabBar
           idPrefix="wl"
-          label="Your lists"
+          [label]="'Your lists' | t"
           [tabs]="tabs()"
           [(selected)]="selectedId"
         />
@@ -35,18 +42,18 @@
               <button
                 type="button"
                 class="btn btn-ghost btn-compact"
-                [attr.aria-label]="'Edit ' + w.name"
+                [attr.aria-label]="'Edit {name}' | t: { name: w.name }"
                 (click)="edit(w)"
               >
-                Edit
+                {{ 'Edit' | t }}
               </button>
               <button
                 type="button"
                 class="btn btn-ghost btn-compact danger"
-                [attr.aria-label]="'Delete ' + w.name"
+                [attr.aria-label]="'Delete {name}' | t: { name: w.name }"
                 (click)="remove(w)"
               >
-                Delete
+                {{ 'Delete' | t }}
               </button>
             </div>
           }
@@ -61,9 +68,9 @@
         >
           @if (editing()?.id === w.id) {
             <form class="sheet-box edit form-grid" (submit)="save($event)">
-              <p class="edit-title">Edit {{ w.name }}</p>
+              <p class="edit-title">{{ 'Edit {name}' | t: { name: w.name } }}</p>
               <div class="field">
-                <label [for]="'wl-edit-name-' + w.id">Name</label>
+                <label [for]="'wl-edit-name-' + w.id">{{ 'Name' | t }}</label>
                 <input
                   class="input"
                   maxlength="80"
@@ -73,7 +80,7 @@
                 />
               </div>
               <app-ticker-input
-                label="Tickers"
+                [label]="'Tickers' | t"
                 [idPrefix]="'wl-edit-tickers-' + w.id"
                 [allowSave]="false"
                 [max]="maxTickers"
@@ -86,34 +93,36 @@
               }
               <div class="actions">
                 <button type="submit" class="btn btn-primary" [disabled]="saving()">
-                  Save changes
+                  {{ 'Save changes' | t }}
                 </button>
                 <button type="button" class="btn btn-ghost" (click)="editing.set(null)">
-                  Cancel
+                  {{ 'Cancel' | t }}
                 </button>
               </div>
             </form>
           } @else {
-            <h2 class="visually-hidden">{{ w.name }}, {{ w.tickers.length }} tickers</h2>
+            <h2 class="visually-hidden">
+              {{ '{name}, {n} tickers' | t: { name: w.name, n: w.tickers.length } }}
+            </h2>
             <div class="list-body">
               @if (w.tickers.length) {
                 <app-data-table
                   class="quotes"
-                  [caption]="'Tickers in ' + w.name"
+                  [caption]="'Tickers in {name}' | t: { name: w.name }"
                   [rows]="quoteRows()"
                   [columns]="quoteColumns"
                   [rowKey]="quoteKey"
                   [pageSize]="0"
                   [busy]="quotes.isLoading()"
                   [error]="quotes.error()"
-                  errorTitle="Could not load the prices"
+                  [errorTitle]="'Could not load the prices' | t"
                   (retry)="quotes.reload()"
                 >
                   <ng-template appCell="ticker" [appCellOf]="quoteRows()" let-q>
                     <a
                       class="ticker-link ticker"
                       [routerLink]="['/charts', q.ticker]"
-                      [attr.aria-label]="'Chart of ' + q.ticker"
+                      [attr.aria-label]="'Chart of {ticker}' | t: { ticker: q.ticker }"
                       >{{ q.ticker }}</a
                     >
                   </ng-template>
@@ -126,15 +135,15 @@
                 @if (w.tickers.length > quoteLimit()) {
                   <p class="more-quotes">
                     <button type="button" class="btn" (click)="showAllQuotes()">
-                      Show quotes for all {{ w.tickers.length }}
+                      {{ 'Show quotes for all {n}' | t: { n: w.tickers.length } }}
                     </button>
                   </p>
                 }
               } @else {
                 <app-empty-state
                   compact
-                  title="No tickers in this list"
-                  message="Edit the list to add the tickers you follow."
+                  [title]="'No tickers in this list' | t"
+                  [message]="'Edit the list to add the tickers you follow.' | t"
                 />
               }
             </div>
@@ -147,26 +156,26 @@
   <aside class="side">
     <section class="page-section create" aria-labelledby="new-title">
       <header class="section-head">
-        <h2 id="new-title">New list</h2>
+        <h2 id="new-title">{{ 'New list' | t }}</h2>
       </header>
       <form class="section-body form-grid" (submit)="create($event)">
         <div class="field">
-          <label for="wl-name">Name</label>
+          <label for="wl-name">{{ 'Name' | t }}</label>
           <input
             id="wl-name"
             class="input"
             maxlength="80"
-            placeholder="e.g. Tech leaders"
+            [placeholder]="'e.g. Tech leaders' | t"
             [disabled]="!canEdit()"
             [value]="newName()"
             (input)="newName.set($any($event.target).value)"
           />
         </div>
         <app-ticker-input
-          label="Tickers"
+          [label]="'Tickers' | t"
           idPrefix="wl-tickers"
           [allowSave]="false"
-          hint="Type to search, paste a list, or add a whole index, universe or list."
+          [hint]="'Type to search, paste a list, or add a whole index, universe or list.' | t"
           [max]="maxTickers"
           [disabled]="!canEdit()"
           [tickers]="newTickers()"
@@ -178,7 +187,7 @@
         }
         <div class="actions">
           <button type="submit" class="btn btn-primary" [disabled]="creating() || !canEdit()">
-            Save list
+            {{ 'Save list' | t }}
           </button>
           <app-permission-note permission="portfolio.manage" />
         </div>
@@ -187,13 +196,16 @@
     <!-- Price alerts are a market tool: reach them from the lists they watch (F37). -->
     <section class="page-section alerts-link" aria-labelledby="alerts-title">
       <header class="section-head">
-        <h2 id="alerts-title">Price alerts</h2>
+        <h2 id="alerts-title">{{ 'Price alerts' | t }}</h2>
       </header>
       <div class="section-body">
         <p class="muted">
-          Get a message when a ticker, or every ticker in a list, crosses a price or moves sharply.
+          {{
+            'Get a message when a ticker, or every ticker in a list, crosses a price or moves sharply.'
+              | t
+          }}
         </p>
-        <a class="btn" routerLink="/notifications/price-alerts">Set price alerts</a>
+        <a class="btn" routerLink="/notifications/price-alerts">{{ 'Set price alerts' | t }}</a>
       </div>
     </section>
   </aside>

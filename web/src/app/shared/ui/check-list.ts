@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { CHECK_STATE_PILL, type CheckState } from '../check-status';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { StatusPill, type PillTone } from './status-pill';
 
 /** One failure behind a failed check: when, what, and its page when it has one. */
@@ -52,16 +53,16 @@ export interface CheckListItem {
 @Component({
   selector: 'app-check-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, RouterLink],
+  imports: [StatusPill, RouterLink, TranslatePipe],
   template: `
-    <ul class="check-list" [attr.aria-label]="label()">
+    <ul class="check-list" [attr.aria-label]="label() | t">
       @for (c of items(); track c.key) {
         <li
           [attr.data-state]="c.state"
           [attr.data-tone]="c.state === 'failed' ? (c.tone ?? 'negative') : null"
         >
           <p class="head">
-            <span class="title">{{ c.title }}</span>
+            <span class="title">{{ c.title | t }}</span>
             <app-status-pill
               class="pill"
               form="receipt"
@@ -71,19 +72,25 @@ export interface CheckListItem {
             />
           </p>
           @if (c.meaning) {
-            <p class="meaning">{{ c.meaning }}</p>
+            <p class="meaning">{{ c.meaning | t }}</p>
           }
           @if (c.detail) {
-            <p class="detail">{{ c.detail }}</p>
+            <p class="detail">{{ c.detail | t }}</p>
           }
           @if (c.limit) {
-            <p class="limit"><span class="visually-hidden">Limit: </span>{{ c.limit }}</p>
+            <p class="limit">
+              <span class="visually-hidden">{{ 'Limit:' | t }} </span>{{ c.limit | t }}
+            </p>
           }
           @if (c.state === 'failed' && c.failures?.length) {
             <details class="failures">
               <summary>
                 <span class="disclosure-chev" aria-hidden="true"></span>
-                {{ c.failuresLabel ?? 'Show the ' + c.failures!.length + ' failures' }}
+                {{
+                  c.failuresLabel
+                    ? (c.failuresLabel | t)
+                    : ('Show the {count} failures' | t: { count: c.failures!.length })
+                }}
               </summary>
               <ul>
                 @for (f of c.failures; track f.key) {
@@ -100,7 +107,7 @@ export interface CheckListItem {
             </details>
           }
           @if (c.state === 'failed' && c.action; as a) {
-            <a class="text-link action" [routerLink]="a.link">{{ a.label }}</a>
+            <a class="text-link action" [routerLink]="a.link">{{ a.label | t }}</a>
           }
         </li>
       }

@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
@@ -28,9 +29,11 @@ from stonks.core.types import AssetClass
 from stonks.engine.settings import EngineSettings
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
+from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
+from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
 from stonks.lab.survival.walk_forward import WalkForwardConfig
@@ -39,6 +42,8 @@ from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.platform_alerts.settings import PlatformAlertsSettings
+from stonks.platform_view.settings import PlatformSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.production.decay import DecaySettings
@@ -245,6 +250,63 @@ class LakeBarsConfig(BaseModel):
 class LakeConfig(BaseModel):
     path: Path = Path("data/lake.duckdb")
     bars: LakeBarsConfig = LakeBarsConfig()
+    # DuckDB ``memory_limit`` of the lake and of every scratch DuckDB
+    # database (a size like "8GB"). Empty: DuckDB's own default (80
+    # percent of RAM) or half of RAM, the larger (store/duck.py). A bad
+    # value is refused here; at startup :class:`Settings` drops it with a
+    # warning so the app still starts (P49).
+    duckdb_memory_limit: str = Field(default="", max_length=16)
+    # DuckDB ``threads``; 0 keeps DuckDB's default (one per core).
+    duckdb_threads: int = Field(default=0, ge=0)
+
+    @field_validator("duckdb_memory_limit")
+    @classmethod
+    def _memory_size(cls, value: str) -> str:
+        return check_memory_size(value)
+
+
+def check_memory_size(value: str) -> str:
+    """``value`` stripped, or a plain error when it is not a size like 8GB."""
+    from pydantic_core import PydanticCustomError
+
+    from stonks.memory import is_size
+
+    text = value.strip()
+    if text and not is_size(text):
+        raise PydanticCustomError(
+            "memory_size",
+            "duckdb_memory_limit {value!r} is not a size like 8GB (or empty for the default)",
+            {"value": value},
+        )
+    return text
+
+
+class JobsConfig(BaseModel):
+    """``[jobs]``: the memory guard of the in-app job runner
+    (app/memory_guard.py, the 2026-12-08 incident). When the app's private
+    memory passes the limit, the guard stops every running research job
+    (backtests, lab runs, sweeps) with a plain error, so a runaway job
+    cannot take the app and the machine down."""
+
+    # The limit in GB; 0 uses ``memory_fraction`` of RAM instead.
+    memory_limit_gb: float = Field(default=0.0, ge=0.0)
+    # Share of RAM the app may hold before the guard stops jobs. 0 with
+    # ``memory_limit_gb = 0`` turns the guard off.
+    memory_fraction: float = Field(default=0.5, ge=0.0, le=1.0)
+    # How often the guard samples the app's memory.
+    memory_check_seconds: float = Field(default=5.0, gt=0.0)
+
+    def memory_limit_bytes(self) -> int | None:
+        """The limit in bytes, or ``None`` when the guard is off or the
+        machine's RAM is unknown."""
+        if self.memory_limit_gb > 0:
+            return int(self.memory_limit_gb * 2**30)
+        if self.memory_fraction <= 0:
+            return None
+        from stonks.memory import total_ram_bytes
+
+        total = total_ram_bytes()
+        return int(total * self.memory_fraction) if total else None
 
 
 class StateConfig(BaseModel):
@@ -253,6 +315,10 @@ class StateConfig(BaseModel):
 
 class RegistryConfig(BaseModel):
     artifacts_dir: Path = Path("data/artifacts")
+    #: An approved strategy is due for review this many days after its
+    #: approval or last review (owner STRAT5, REQ-STRAT-MON-4). A missed
+    #: review only alerts the admins; trading goes on.
+    review_every_days: int = Field(default=90, ge=1, le=3650)
 
 
 class LoggingConfig(BaseModel):
@@ -519,6 +585,28 @@ class ApiConfig(BaseModel):
     # Strategy Studio: allow user Python strategies. Any trader may write
     # one; each runs in the locked-down sandbox of [sandbox]. Off by default.
     allow_code_strategies: bool = False
+    # SIGTERM (``docker stop``, a service stop) drains the app first and it
+    # leaves once drained, or after this many seconds with the normal
+    # shutdown. 0 keeps the old behaviour (shut down at once). Keep it under
+    # Compose's stop_grace_period (12m). Env: STONKS_SIGNAL_DRAIN_SECONDS.
+    signal_drain_seconds: float = Field(default=540.0, ge=0)
+    # The one safety ceiling against runaway scripts: requests a minute per
+    # credential (a session or a token), reads and writes. Over it: 429
+    # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
+    # 0 turns the ceiling off. Env: STONKS_API_RATE_CEILING_PER_MINUTE.
+    rate_ceiling_per_minute: int = Field(default=600, ge=0)
+    # Request bodies over this answer 413 ``too_large`` (REQ-API-OPS-3).
+    max_body_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    # Uploads (multipart bodies: statement imports, files) may be this large.
+    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
+    # A broker or vendor call inside a request gives up after this and
+    # answers 503 ``upstream_unavailable`` (REQ-API-ERR-12).
+    upstream_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    # A repeated Idempotency-Key returns the first answer for this long.
+    idempotency_hours: int = Field(default=24, ge=1, le=168)
+    # Finished jobs are kept this long, then the ``api_housekeeping`` job
+    # deletes them; a pruned id answers 404 ``job_expired``.
+    job_retention_days: int = Field(default=30, ge=1)
 
     @model_validator(mode="before")
     @classmethod
@@ -575,6 +663,18 @@ class AuthConfig(BaseModel):
     max_failures: int = Field(default=5, ge=1)
     failure_window_minutes: float = Field(default=15.0, gt=0)
     totp_issuer: str = "Stonks"
+    #: Passkeys and phone biometrics (WebAuthn) as a second factor
+    #: (docs/security.md#passkeys). Off: nobody can add or use one.
+    passkeys_enabled: bool = True
+    #: The site name passkeys belong to, e.g. ``stonks.tail1234.ts.net``.
+    #: Unset: the host name the browser used. Set it when one install is
+    #: reached under several names, so a passkey works under all of them.
+    passkey_rp_id: str | None = None
+    #: Shown by the phone when it asks for the fingerprint or face.
+    passkey_rp_name: str = "Stonks"
+    #: Exact origins (``https://host[:port]``) allowed to use passkeys.
+    #: Empty: the origin of the request, when it belongs to the site above.
+    passkey_origins: list[str] = Field(default_factory=list)
 
 
 class AccountsConfig(BaseModel):
@@ -656,6 +756,12 @@ class LabSettings(BaseModel):
     offload: LabOffloadSettings = LabOffloadSettings()
     #: ``[lab.verify]``: reruns from the stored manifest (roadmap 23.9).
     verify: LabVerifySettings = LabVerifySettings()
+    #: ``[lab.limits]``: the largest run, backtest and sweep (owner LAB8).
+    limits: LabLimitSettings = LabLimitSettings()
+    #: ``[lab.fairness]``: lab jobs per person at once (owner LAB3).
+    fairness: LabFairnessSettings = LabFairnessSettings()
+    #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
+    lockbox: LockboxSettings = LockboxSettings()
 
 
 class AuditConfig(BaseModel):
@@ -690,6 +796,30 @@ class IngestConfig(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_bad_memory_limit(cls, data: Any) -> Any:
+        """P49: a malformed ``[lake] duckdb_memory_limit`` never stops the
+        app from starting. It falls back to the default with a warning;
+        :class:`LakeConfig` alone (a console or shell change) refuses it."""
+        if not isinstance(data, dict):
+            return data
+        lake = data.get("lake")
+        if not isinstance(lake, dict) or "duckdb_memory_limit" not in lake:
+            return data
+        value = lake["duckdb_memory_limit"]
+        try:
+            check_memory_size(value if isinstance(value, str) else "")
+            if not isinstance(value, str):
+                raise ValueError(value)
+        except ValueError:
+            logging.getLogger("stonks.config").warning(
+                "[lake] duckdb_memory_limit %r is not a size like 8GB; using the default",
+                value,
+            )
+            data = {**data, "lake": {k: v for k, v in lake.items() if k != "duckdb_memory_limit"}}
+        return data
+
     lake: LakeConfig = LakeConfig()
     state: StateConfig = StateConfig()
     registry: RegistryConfig = RegistryConfig()
@@ -699,6 +829,8 @@ class Settings(BaseSettings):
     production: ProductionConfig = Field(default_factory=ProductionConfig)
     notify: NotifyConfig = NotifyConfig()
     api: ApiConfig = Field(default_factory=ApiConfig)
+    # ``[jobs]``: the job runner's memory guard (docs/operations.md).
+    jobs: JobsConfig = Field(default_factory=JobsConfig)
     auth: AuthConfig = AuthConfig()
     # ``[accounts]``: open sign-up and per-person quotas (docs/signup.md).
     accounts: AccountsConfig = Field(default_factory=AccountsConfig)
@@ -722,6 +854,8 @@ class Settings(BaseSettings):
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     # ``[factors]``: the factor panel cache (roadmap 22.2).
     factors: FactorSettings = FactorSettings()
+    # ``[forecast]``: device and per-batch time budget of forecasting models (ADV6).
+    forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
@@ -735,11 +869,20 @@ class Settings(BaseSettings):
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
+    # ``[deploy]``: automatic deploys on the home PC and the restart drain
+    # (docs/deploy.md). Off while ``home`` is empty.
+    deploy: DeploySettings = Field(default_factory=DeploySettings)
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
     # ``[sandbox]``: the limits code strategies run under (REQ-STRAT-CODE-7).
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
+    # ``[platform_alerts]``: the platform monitor's warnings sent to admins
+    # (docs/monitoring.md "Alerts"). The monitor token is env only.
+    platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)
+    # ``[platform]``: where the console's Platform tab reads the native
+    # platform monitor. Its token is env only (STONKS_MONITOR_TOKEN).
+    platform: PlatformSettings = Field(default_factory=PlatformSettings)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -759,6 +902,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "STONKS_IBKR_FLEX_TOKEN",
     "STONKS_CAPTCHA_SECRET",
     "STONKS_GOOGLE_CALENDAR_CLIENT_SECRET",
+    "STONKS_MONITOR_TOKEN",
 )
 
 
@@ -897,9 +1041,17 @@ def _overlay_env(data: dict) -> None:
             p.strip() for p in proxies.split(",") if p.strip()
         ]
 
+    ceiling = os.environ.get("STONKS_API_RATE_CEILING_PER_MINUTE")
+    if ceiling is not None and ceiling.strip():
+        data.setdefault("api", {})["rate_ceiling_per_minute"] = ceiling.strip()
+
     api_host = os.environ.get("STONKS_API_HOST")
     if api_host is not None and api_host.strip():
         data.setdefault("api", {})["host"] = api_host.strip()
+
+    drain_seconds = os.environ.get("STONKS_SIGNAL_DRAIN_SECONDS")
+    if drain_seconds is not None and drain_seconds.strip():
+        data.setdefault("api", {})["signal_drain_seconds"] = drain_seconds.strip()
 
     hosts = os.environ.get("STONKS_API_ALLOWED_HOSTS")
     if hosts is not None and hosts.strip():
@@ -909,10 +1061,22 @@ def _overlay_env(data: dict) -> None:
 
     _overlay_assistant_env(data)
 
+    monitor_url = os.environ.get("STONKS_MONITOR_URL")
+    if monitor_url is not None and monitor_url.strip():
+        # one address for the alerts job and the console's Platform tab (a
+        # container reaches the native monitor through the host's loopback)
+        data.setdefault("platform_alerts", {})["monitor_url"] = monitor_url.strip()
+        data.setdefault("platform", {})["monitor_url"] = monitor_url.strip()
+
     executor = os.environ.get("STONKS_LAB_EXECUTOR")
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
         lab.setdefault("offload", {})["executor"] = executor.strip()
+
+    deploy_home = os.environ.get("STONKS_DEPLOY_HOME")
+    if deploy_home is not None and deploy_home.strip():
+        # the deployer's launcher sets it, so the app finds the deploy home
+        data.setdefault("deploy", {})["home"] = deploy_home.strip()
 
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:

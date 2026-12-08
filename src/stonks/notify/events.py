@@ -20,9 +20,22 @@ from stonks.notify.base import NotificationLevel
 #: ``price_alert``: a price rule fired (roadmap 20.2). ``event_alert``: an
 #: upcoming earnings report, ex-dividend date or economic release (20.7).
 #: ``screen_alert``: a scheduled saved screen found names that newly match
-#: (23.17). Each has its own switches, apart from strategy signals.
+#: (23.17). ``deploy``: automatic updates of the app on the home PC, for
+#: admins (REQ-OPS-CD-29). ``briefing``: the assistant's morning note (REQ-NOTIF-ROUTE-14).
+#: ``fill``: an order filled on a real-money portfolio (REQ-NOTIF-TRADE-6;
+#: paper fills never notify). Each has its own switches, apart from
+#: strategy signals.
 Category = Literal[
-    "signal", "order", "risk", "system", "price_alert", "event_alert", "screen_alert"
+    "signal",
+    "order",
+    "risk",
+    "system",
+    "price_alert",
+    "event_alert",
+    "screen_alert",
+    "briefing",
+    "fill",
+    "deploy",
 ]
 Urgency = Literal["low", "normal", "high"]
 AudienceKind = Literal["users", "owner", "admins", "subscribers"]
@@ -46,6 +59,9 @@ TTL_SECONDS: dict[str, int] = {
     "order": 24 * 3600,
     "risk": 24 * 3600,
     "system": 24 * 3600,
+    "briefing": 12 * 3600,
+    "fill": 24 * 3600,
+    "deploy": 24 * 3600,
 }
 
 _WS = re.compile(r"\s+")

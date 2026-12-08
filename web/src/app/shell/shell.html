@@ -58,6 +58,10 @@
     } @else {
       <app-offline-page />
     }
+    <!-- The version this server runs (REQ-OPS-CD-26), for everyone signed in. -->
+    @if (session.me()) {
+      <footer class="app-footer"><app-version-stamp /></footer>
+    }
   </main>
 
   <app-bottom-nav />
@@ -71,6 +75,9 @@
   <app-shortcut-help />
 }
 <app-confirm-dialog />
+@if (session.me()?.idle_sign_out_seconds) {
+  <app-idle-warning />
+}
 @defer (when !!stepUp.request()) {
   <app-step-up-dialog />
 }

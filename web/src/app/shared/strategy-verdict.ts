@@ -1,5 +1,6 @@
 import type { GoLiveCheckView, GoLiveReport, StrategyStatus } from '../api/models';
 import { formatNumber, formatPercent } from '../core/format/format';
+import { msg, t } from '../core/i18n/translate';
 
 /**
  * One plain verdict per strategy (F33): is it worth following? Built from
@@ -9,10 +10,10 @@ import { formatNumber, formatPercent } from '../core/format/format';
 export type VerdictLevel = 'worth' | 'promising' | 'on_trial' | 'not_yet';
 
 export const VERDICT_WORDS: Readonly<Record<VerdictLevel, string>> = {
-  worth: 'Worth following',
-  promising: 'Promising, needs more data',
-  on_trial: 'On trial',
-  not_yet: 'Not good enough yet',
+  worth: msg('Worth following'),
+  promising: msg('Promising, needs more data'),
+  on_trial: msg('On trial'),
+  not_yet: msg('Not good enough yet'),
 };
 
 export type VerdictTone = 'positive' | 'warn' | 'info' | 'negative';
@@ -64,8 +65,8 @@ const BAD_SIGNS = new Set<GoLiveCheckView['name']>([
   'quit_rule',
 ]);
 
-const NO_TESTS = 'No robustness tests yet. Run a Lab test to add them.';
-const APPROVAL = 'Approval comes after the approval check.';
+const NO_TESTS = msg('No robustness tests yet. Run a Lab test to add them.');
+const APPROVAL = msg('Approval comes after the approval check.');
 
 function count(v: number | null | undefined): string {
   return formatNumber(v, { digits: 0 });
@@ -98,59 +99,99 @@ export function failReason(c: GoLiveCheckView): string {
   const known = measured(c);
   switch (c.name) {
     case 'status':
-      return 'It is not on trial, so it has no trial record.';
+      return t('It is not on trial, so it has no trial record.');
     case 'min_days':
       return known
-        ? `It has ${count(c.value)} of the ${count(c.limit)} trial days it needs.`
-        : 'It has no trial days yet.';
+        ? t('It has {value} of the {limit} trial days it needs.', {
+            value: count(c.value),
+            limit: count(c.limit),
+          })
+        : t('It has no trial days yet.');
     case 'min_trades':
       return known
-        ? `It made ${count(c.value)} of the ${count(c.limit)} trial trades it needs.`
-        : 'It has made no trial trades yet.';
+        ? t('It made {value} of the {limit} trial trades it needs.', {
+            value: count(c.value),
+            limit: count(c.limit),
+          })
+        : t('It has made no trial trades yet.');
     case 'max_drawdown':
       return known
-        ? `Its worst drop on trial, ${pct(c.value)}, is deeper than the ${pct(c.limit)} allowed.`
-        : 'Its worst drop on trial is not known yet.';
+        ? t('Its worst drop on trial, {value}, is deeper than the {limit} allowed.', {
+            value: pct(c.value),
+            limit: pct(c.limit),
+          })
+        : t('Its worst drop on trial is not known yet.');
     case 'max_drift':
       return known
-        ? `Its trial return is ${pct(c.value, true)} away from what its backtest expects, more than the ${pct(c.limit)} allowed.`
-        : 'Its trial return cannot be compared with its backtest yet.';
+        ? t(
+            'Its trial return is {value} away from what its backtest expects, more than the {limit} allowed.',
+            { value: pct(c.value, true), limit: pct(c.limit) },
+          )
+        : t('Its trial return cannot be compared with its backtest yet.');
     case 'survival':
       return known
-        ? `It passed ${count(c.value)} of ${count(c.limit)} robustness tests. It needs to pass all of them.`
-        : NO_TESTS;
+        ? t('It passed {value} of {limit} robustness tests. It needs to pass all of them.', {
+            value: count(c.value),
+            limit: count(c.limit),
+          })
+        : t(NO_TESTS);
     case 'within_mc_band':
       return known
-        ? 'Its drop on trial is worse than its backtest says is likely.'
-        : 'There is not enough trial data to compare its drops with its backtest.';
+        ? t('Its drop on trial is worse than its backtest says is likely.')
+        : t('There is not enough trial data to compare its drops with its backtest.');
     case 'quit_rule':
       return known
-        ? 'Its drop on trial reached the point where the plan says to stop it.'
-        : 'There is not enough trial data to check its drops against the plan.';
+        ? t('Its drop on trial reached the point where the plan says to stop it.')
+        : t('There is not enough trial data to check its drops against the plan.');
     case 'promotion_preset':
-      return 'The full robustness tests have not run yet.';
+      return t('The full robustness tests have not run yet.');
     case 'nonzero_costs':
-      return 'Its backtest did not count trading costs, so its results look better than they are.';
+      return t(
+        'Its backtest did not count trading costs, so its results look better than they are.',
+      );
     case 'hypothesis_recorded':
-      return 'Nobody has written down why it should work.';
+      return t('Nobody has written down why it should work.');
     case 'backtest_min_trades':
       return known
-        ? `Its backtest closed ${count(c.value)} trades, fewer than the ${count(c.limit)} needed to trust it.`
-        : 'Its backtest has no closed trades on record.';
+        ? t('Its backtest closed {value} trades, fewer than the {limit} needed to trust it.', {
+            value: count(c.value),
+            limit: count(c.limit),
+          })
+        : t('Its backtest has no closed trades on record.');
   }
   return c.detail;
 }
 
-function trialLine(t: TrialResult): string {
-  const days = `${t.days} ${t.days === 1 ? 'day' : 'days'}`;
-  const ret = t.total_return ?? 0;
-  const made = ret >= 0 ? `made ${pct(ret, true)}` : `lost ${pct(Math.abs(ret))}`;
-  const drop = t.max_drawdown != null ? `, with a worst drop of ${pct(t.max_drawdown)}` : '';
-  return `On trial it ${made} over ${days}${drop}.`;
+function trialLine(trial: TrialResult): string {
+  const ret = trial.total_return ?? 0;
+  const values = {
+    days: trial.days,
+    pct: ret >= 0 ? pct(ret, true) : pct(Math.abs(ret)),
+    drop: pct(trial.max_drawdown),
+  };
+  const one = trial.days === 1;
+  if (trial.max_drawdown != null) {
+    if (ret >= 0) {
+      return one
+        ? t('On trial it made {pct} over 1 day, with a worst drop of {drop}.', values)
+        : t('On trial it made {pct} over {days} days, with a worst drop of {drop}.', values);
+    }
+    return one
+      ? t('On trial it lost {pct} over 1 day, with a worst drop of {drop}.', values)
+      : t('On trial it lost {pct} over {days} days, with a worst drop of {drop}.', values);
+  }
+  if (ret >= 0) {
+    return one
+      ? t('On trial it made {pct} over 1 day.', values)
+      : t('On trial it made {pct} over {days} days.', values);
+  }
+  return one
+    ? t('On trial it lost {pct} over 1 day.', values)
+    : t('On trial it lost {pct} over {days} days.', values);
 }
 
 function verdict(level: VerdictLevel, reasons: string[]): Verdict {
-  return { level, label: VERDICT_WORDS[level], tone: VERDICT_TONES[level], reasons };
+  return { level, label: t(VERDICT_WORDS[level]), tone: VERDICT_TONES[level], reasons };
 }
 
 /**
@@ -178,7 +219,7 @@ export function strategyVerdict(input: VerdictInput): Verdict {
     }
     if (g.passed && !lost) {
       return verdict('worth', [
-        `It passed all ${g.checks.length} checks of the approval check.`,
+        t('It passed all {n} checks of the approval check.', { n: g.checks.length }),
         ...(trial ? [trialLine(trial)] : []),
       ]);
     }
@@ -187,16 +228,21 @@ export function strategyVerdict(input: VerdictInput): Verdict {
       const days = g.checks.find((c) => c.name === 'min_days');
       const head =
         days && !days.passed && measured(days)
-          ? `On trial: ${count(days.value)} of ${count(days.limit)} days. ${APPROVAL}`
-          : `On trial. ${APPROVAL}`;
+          ? `${t('On trial: {value} of {limit} days.', {
+              value: count(days.value),
+              limit: count(days.limit),
+            })} ${t(APPROVAL)}`
+          : `${t('On trial.')} ${t(APPROVAL)}`;
       const rest = young.filter((c) => c.name !== 'min_days').map(failReason);
-      if (trial) rest.unshift(lost ? `${trialLine(trial)} Give it more time.` : trialLine(trial));
+      if (trial) {
+        rest.unshift(lost ? `${trialLine(trial)} ${t('Give it more time.')}` : trialLine(trial));
+      }
       return verdict('on_trial', [head, ...rest]);
     }
     const reasons = young.map(failReason);
-    if (lost && trial) reasons.unshift(`${trialLine(trial)} Give it more time.`);
+    if (lost && trial) reasons.unshift(`${trialLine(trial)} ${t('Give it more time.')}`);
     else if (trial) reasons.push(trialLine(trial));
-    if (!reasons.length) reasons.push('It needs a longer trial before anyone can judge it.');
+    if (!reasons.length) reasons.push(t('It needs a longer trial before anyone can judge it.'));
     return verdict('promising', reasons);
   }
 
@@ -204,24 +250,29 @@ export function strategyVerdict(input: VerdictInput): Verdict {
   const failedTests = tests && tests.total > 0 ? tests.total - tests.passed : 0;
   if (failedTests > 0) {
     return verdict('not_yet', [
-      `It failed ${failedTests} of ${tests!.total} robustness tests.`,
+      t('It failed {failed} of {total} robustness tests.', {
+        failed: failedTests,
+        total: tests!.total,
+      }),
       ...(trial ? [trialLine(trial)] : []),
     ]);
   }
   if (input.golivePassed === true && !lost) {
     return verdict('worth', [
-      'It passed the approval check.',
+      t('It passed the approval check.'),
       ...(trial ? [trialLine(trial)] : []),
     ]);
   }
   const onTrial = input.status === 'shadow';
-  const reasons: string[] = onTrial ? [`On trial. ${APPROVAL}`] : [];
-  if (trial) reasons.push(lost ? `${trialLine(trial)} Give it more time.` : trialLine(trial));
-  else reasons.push('It has no trial record yet.');
-  if (tests && tests.total > 0) reasons.push(`It passed all ${tests.total} robustness tests.`);
-  else reasons.push(NO_TESTS);
+  const reasons: string[] = onTrial ? [`${t('On trial.')} ${t(APPROVAL)}`] : [];
+  if (trial) {
+    reasons.push(lost ? `${trialLine(trial)} ${t('Give it more time.')}` : trialLine(trial));
+  } else reasons.push(t('It has no trial record yet.'));
+  if (tests && tests.total > 0) {
+    reasons.push(t('It passed all {n} robustness tests.', { n: tests.total }));
+  } else reasons.push(t(NO_TESTS));
   if (input.golivePassed === false && !onTrial) {
-    reasons.push('It has not passed the approval check yet.');
+    reasons.push(t('It has not passed the approval check yet.'));
   }
   return verdict(onTrial ? 'on_trial' : 'promising', reasons);
 }

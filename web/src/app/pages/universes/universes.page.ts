@@ -22,6 +22,8 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { UniverseEditor } from './universe-editor';
 import { KIND_LABEL, isStale, readFileText } from './universe-form';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type KindFilter = 'all' | UniverseView['kind'];
 
@@ -34,6 +36,7 @@ type KindFilter = 'all' | UniverseView['kind'];
   selector: 'app-universes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     StatTile,
     PageHeader,
     DataTable,
@@ -67,15 +70,15 @@ export class UniversesPage {
   protected readonly universeKey = (u: UniverseView) => u.id;
 
   protected readonly columns: TableColumn<UniverseView>[] = [
-    { key: 'name', label: 'Universe', value: (u) => u.name || u.id, mobile: 'title' },
-    { key: 'kind', label: 'Kind', value: (u) => KIND_LABEL[u.kind], mobile: 'inline' },
-    { key: 'member_count', label: 'Members', format: 'integer', mobile: 'figure' },
-    { key: 'refreshed_at', label: 'Last refresh', format: 'ago' },
+    { key: 'name', label: msg('Universe'), value: (u) => u.name || u.id, mobile: 'title' },
+    { key: 'kind', label: msg('Kind'), value: (u) => t(KIND_LABEL[u.kind]), mobile: 'inline' },
+    { key: 'member_count', label: msg('Members'), format: 'integer', mobile: 'figure' },
+    { key: 'refreshed_at', label: msg('Last refresh'), format: 'ago' },
     // The id, sortable (as before the redesign), only where it says
     // something the name does not; a column of repeats drops away.
     {
       key: 'id',
-      label: 'Id',
+      label: msg('Id'),
       value: (u) => (u.name && u.name !== u.id ? u.id : null),
       mobile: 'hide',
       help: false,
@@ -90,7 +93,7 @@ export class UniversesPage {
       k === 'all' ? rows.length : rows.filter((u) => u.kind === k).length;
     return (['all', 'list', 'exchange', 'rule', 'index'] as const).map((k) => ({
       value: k,
-      label: k === 'all' ? 'All' : KIND_LABEL[k],
+      label: k === 'all' ? t('All') : t(KIND_LABEL[k]),
       count: count(k),
     }));
   });
@@ -110,20 +113,24 @@ export class UniversesPage {
       .filter((d): d is string => !!d)
       .sort()
       .at(-1);
-    return { count: rows.length, members, behind, last: last ? formatDateTime(last) : 'Never' };
+    return { count: rows.length, members, behind, last: last ? formatDateTime(last) : t('Never') };
   });
 
   /** "5 universes with 1,240 members. 1 needs a refresh." */
   protected readonly standfirst = computed(() => {
     if (!this.universes.hasValue()) {
-      return 'Ticker lists a strategy may trade or be tested on, with every past member kept.';
+      return t('Ticker lists a strategy may trade or be tested on, with every past member kept.');
     }
     const s = this.summary();
     if (!s.count)
-      return 'Save the tickers a strategy may trade or be tested on. Past members stay in.';
-    const head = `${s.count} ${s.count === 1 ? 'universe' : 'universes'} with ${formatNumber(s.members)} members.`;
-    if (!s.behind) return `${head} All are up to date.`;
-    return `${head} ${s.behind} ${s.behind === 1 ? 'needs' : 'need'} a refresh.`;
+      return t('Save the tickers a strategy may trade or be tested on. Past members stay in.');
+    const members = formatNumber(s.members);
+    const head =
+      s.count === 1
+        ? t('{n} universe with {members} members.', { n: s.count, members })
+        : t('{n} universes with {members} members.', { n: s.count, members });
+    if (!s.behind) return `${head} ${t('All are up to date.')}`;
+    return `${head} ${s.behind === 1 ? t('{n} needs a refresh.', { n: s.behind }) : t('{n} need a refresh.', { n: s.behind })}`;
   });
 
   // ---- create -------------------------------------------------------------
@@ -138,10 +145,10 @@ export class UniversesPage {
     this.creating.set(false);
     this.universes.reload();
     if (u.kind === 'list') {
-      this.toasts.success(`Created ${name}. Filling its members now.`);
+      this.toasts.success(t('Created {name}. Filling its members now.', { name }));
       await this.router.navigate(['/universes', u.id], { queryParams: { fill: 1 } });
     } else {
-      this.toasts.success(`Created ${name}. Refresh it to fill its members.`);
+      this.toasts.success(t('Created {name}. Refresh it to fill its members.', { name }));
       await this.router.navigate(['/universes', u.id]);
     }
   }
@@ -154,8 +161,8 @@ export class UniversesPage {
   protected readonly indexSubmitted = signal(false);
   protected readonly importing = signal(false);
   protected readonly indexErrors = computed(() => ({
-    id: this.indexId().trim() ? null : 'Enter the index id, like sp500.',
-    content: this.indexContent().trim() ? null : 'Choose a file or paste the history.',
+    id: this.indexId().trim() ? null : t('Enter the index id, like sp500.'),
+    content: this.indexContent().trim() ? null : t('Choose a file or paste the history.'),
   }));
 
   protected async pickIndexFile(input: HTMLInputElement): Promise<void> {
@@ -172,10 +179,11 @@ export class UniversesPage {
     if (!this.canEdit() || errs.id || errs.content || this.importing()) return;
     const indexId = this.indexId().trim();
     const ok = await this.confirm.confirm({
-      title: `Import history for ${indexId}?`,
-      message:
+      title: t('Import history for {id}?', { id: indexId }),
+      message: t(
         'Stores the member snapshot and dated changes for this index. Refresh its universes after.',
-      confirmLabel: 'Import history',
+      ),
+      confirmLabel: t('Import history'),
     });
     if (!ok) return;
     this.importing.set(true);
@@ -186,7 +194,11 @@ export class UniversesPage {
         content: this.indexContent(),
       });
       this.toasts.success(
-        `Imported ${view.constituents} members and ${view.changes} changes for ${view.index_id}.`,
+        t('Imported {members} members and {changes} changes for {id}.', {
+          members: view.constituents,
+          changes: view.changes,
+          id: view.index_id,
+        }),
       );
       this.indexContent.set('');
       this.indexFile.set(null);

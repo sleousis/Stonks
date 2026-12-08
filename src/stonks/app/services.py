@@ -28,6 +28,9 @@ from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedService
+from stonks.app.deploys import DeployService
+from stonks.app.drain import DrainController
+from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.indices import IndexService
@@ -69,6 +72,7 @@ from stonks.app.ticks import TickService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install_for, uninstall
+from stonks.auth.notices import configured_notifier
 from stonks.auth.passwords import PasswordPolicy
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -77,6 +81,7 @@ from stonks.config import configured_secrets
 from stonks.lab.offload.executor import make_lab_executor
 from stonks.logging import get_logger
 from stonks.ops.crash_watch import CrashWatch
+from stonks.platform_view.service import PlatformService, build_platform_service
 from stonks.production.tick import recover_interrupted_ticks
 from stonks.quotas.service import QuotaService
 from stonks.signup.mailer import mailer_from_env
@@ -109,6 +114,7 @@ def _auth_service(context: AppContext) -> AuthService:
             ConfiguredScreen(lambda: context.settings.accounts.signup.password_screen_online)
         ),
         consent_versions=lambda: context.settings.accounts.signup.versions,
+        notifier=configured_notifier(),
     )
 
 
@@ -124,6 +130,24 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
         mailer=mailer_from_env(),
         data_dir=lambda: data_dir(context),
     )
+
+
+def _memory_notice(context: AppContext, text: str) -> None:
+    """One admin notice per memory guard trip (app/memory_guard.py)."""
+    from stonks.notify.events import Audience, Event
+    from stonks.notify.router import configured_router
+
+    event = Event(
+        category="system",
+        level="error",
+        urgency="high",
+        title="Jobs stopped: app memory",
+        body=text,
+        audience=Audience.admins(),
+        deep_link="/ops/jobs",
+    )
+    with context.state() as state:
+        configured_router(state).publish(event)
 
 
 def _configured_secrets(context: AppContext) -> list[str]:
@@ -303,8 +327,20 @@ class Services:
     backfill: BackfillJobService
     #: What is degraded right now, for the health report (P49).
     degraded: DegradedService
+    #: Automatic deploys on the home PC: the Deploys view, its commands and
+    #: the deployer's notices (docs/design/auto-deploy.md section 8).
+    deploys: DeployService
     #: Every component's coarse health for the public status page (P49).
     status_board: StatusBoardService = field(init=False)
+    platform: PlatformService = field(init=False)
+    #: Prepare for restart: the graceful drain every restart uses
+    #: (docs/design/auto-deploy.md section 12).
+    drain: DrainController = field(init=False)
+    #: HTTP requests in progress, the order gate and the streaming chat
+    #: answers: what the drain waits for or closes.
+    requests: RequestTracker = field(default_factory=RequestTracker)
+    order_gate: OrderGate = field(default_factory=OrderGate)
+    chat_streams: ChatStreams = field(default_factory=ChatStreams)
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -336,6 +372,18 @@ class Services:
         runner.store.stall_after_seconds = lambda: (
             60.0 * context.settings.production.health.stalled_lab_job_minutes
         )
+        # [jobs]: stop research jobs before they take the app down (the
+        # 2026-12-08 memory incident, docs/operations.md)
+        from stonks.app.memory_guard import MemoryGuard
+
+        runner.watch_memory(
+            MemoryGuard(
+                runner,
+                limit=lambda: context.settings.jobs.memory_limit_bytes(),
+                interval=lambda: context.settings.jobs.memory_check_seconds,
+                notify=lambda text: _memory_notice(context, text),
+            )
+        )
         catalog = CatalogService(
             sources=list(strategy_sources)
             if strategy_sources is not None
@@ -357,6 +405,7 @@ class Services:
         degraded = DegradedService(
             context, jobs=runner.store, backfill=backfill, assistant=assistant
         )
+        deploys = DeployService(context)
         services = cls(
             context=context,
             runner=runner,
@@ -383,7 +432,9 @@ class Services:
             lab=lab,
             # Roadmap 14.9: the lab queue over the API for remote workers.
             lab_workers=LabWorkerService(context, runner),
-            operations=OperationsService(context, degraded=degraded.blocks),
+            operations=OperationsService(
+                context, degraded=degraded.blocks, deploy_warnings=deploys.health_warnings
+            ),
             price_checks=PriceCheckService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
@@ -431,12 +482,17 @@ class Services:
             backfill_topup=BackfillTopupService(context, runner),
             backfill=backfill,
             degraded=degraded,
+            deploys=deploys,
         )
         services.schedule.bind(services)
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
         # The base settings: the status answer never waits on the overrides.
         services.status_board = StatusBoardService(services, settings=lambda: context.base_settings)
+        services.drain = DrainController(services)
+        # The console's Platform tab reads the native monitor (platform.read).
+        services.platform = build_platform_service(lambda: context.base_settings.platform)
+        services.manual_orders.order_gate = services.order_gate
         return services
 
     def start(self) -> None:
@@ -445,9 +501,13 @@ class Services:
         strategies be imported by class path (see ``app.user_strategies``)."""
         self.context.start()
         self._crash_watch().started()
-        recovered = self.runner.store.recover_interrupted()
+        # Held, parked and queued jobs are kept and resume after the app
+        # serves (resume_after_start); only jobs left running by a crash
+        # fail (docs/design/auto-deploy.md section 12.3).
+        recovered = self.runner.store.recover_interrupted(keep_queued=self.runner.requeues)
         if recovered:
             _log.warning("jobs.recovered_interrupted", count=recovered)
+        self.drain.recover_at_start()
         with self.context.state() as state:  # ticks run here, as jobs (TO-06)
             recover_interrupted_ticks(state)
         self._recover_interrupted_ingest()
@@ -472,7 +532,9 @@ class Services:
     def shutdown(self, wait: bool = True) -> None:
         # the backfill stores its batch in flight first, through the lane
         self.backfill.stop_hosted()
-        self.runner.shutdown(wait=wait)
+        # Jobs that never started stay queued and start after the next
+        # start; nothing is cancelled by a stop (section 12).
+        self.runner.shutdown(wait=wait, keep_queued=True)
         self.assistant.stop()
         if self._user_finder is not None:
             uninstall(self._user_finder)

@@ -1,5 +1,6 @@
 import type { TickRun, TickSummary } from '../../api/models';
 import { parseInstant } from '../../core/format/format';
+import { msg, t as tr } from '../../core/i18n/translate';
 import type { TableColumn } from '../../shared/ui/data-table/table-types';
 import { tickMode } from './tick-mode';
 import { tickOutcome, tickStatusLabel } from './tick-summary';
@@ -21,14 +22,15 @@ export function tickCount(t: TickRun, key: 'orders_placed' | 'fills'): number | 
 
 /** Older runs kept no summary: say so instead of a bare dash. */
 function notRecorded(t: TickRun): string | null {
-  return t.summary ? null : 'Not recorded';
+  return t.summary ? null : tr('Not recorded');
 }
 
 /** "Dry run", "PAPER" or "LIVE", as the row's stamp reads; null for old runs. */
 export function modeWord(t: TickRun): string | null {
   const mode = tickMode(t.summary);
-  if (mode === 'dry') return 'Dry run';
-  return mode ? mode.toUpperCase() : null;
+  if (mode === 'dry') return tr('Dry run');
+  if (mode === 'live') return tr('LIVE');
+  return mode === 'paper' ? tr('PAPER') : null;
 }
 
 /** How long a run took in milliseconds; null while it runs. */
@@ -47,7 +49,7 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
   // m4: the trading day it was for comes first, the time it ran second.
   {
     key: 'as_of',
-    label: 'Trading day',
+    label: msg('Trading day'),
     mobile: 'title',
     priority: 1,
     hoist: 'never',
@@ -55,7 +57,7 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
   },
   {
     key: 'status',
-    label: 'Status',
+    label: msg('Status'),
     mobile: 'inline',
     // A failed run must stay a red cell where the trader always looks.
     hoist: 'never',
@@ -63,7 +65,7 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
   },
   {
     key: 'outcome',
-    label: 'Result',
+    label: msg('Result'),
     mobile: 'show',
     value: (t) => {
       const text = tickOutcome(t.summary).text;
@@ -73,7 +75,7 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
   },
   {
     key: 'orders',
-    label: 'Orders',
+    label: msg('Orders'),
     format: 'integer',
     mobile: 'figure',
     measure: true,
@@ -82,18 +84,18 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
   },
   {
     key: 'fills',
-    label: 'Fills',
+    label: msg('Fills'),
     format: 'integer',
     measure: true,
     value: (t) => tickCount(t, 'fills'),
     missing: notRecorded,
   },
   // Dry run, PAPER or LIVE: whether the run sent anything, and where (F69).
-  { key: 'mode', label: 'Ran as', mobile: 'inline', value: (t) => modeWord(t) },
-  { key: 'started_at', label: 'Ran at', format: 'datetime', mobile: 'hide' },
+  { key: 'mode', label: msg('Ran as'), mobile: 'inline', value: (t) => modeWord(t) },
+  { key: 'started_at', label: msg('Ran at'), format: 'datetime', mobile: 'hide' },
   {
     key: 'duration',
-    label: 'Took',
+    label: msg('Took'),
     format: 'duration',
     mobile: 'hide',
     value: tickMs,

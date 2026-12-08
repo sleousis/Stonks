@@ -24,7 +24,7 @@ def get_link(services: ServicesDep, principal: PrincipalDep) -> TelegramLinkView
     status_code=201,
     response_model=TelegramLinkCodeView,
     operation_id="createTelegramLinkCode",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
 )
 def create_link_code(services: ServicesDep, principal: PrincipalDep) -> TelegramLinkCodeView:
     """A one-time code (valid for a few minutes). Send ``/link CODE`` to the
@@ -38,7 +38,7 @@ def create_link_code(services: ServicesDep, principal: PrincipalDep) -> Telegram
     status_code=204,
     response_class=Response,
     operation_id="deleteTelegramLink",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
 )
 def delete_link(services: ServicesDep, principal: PrincipalDep) -> Response:
     """Unlink your chat. Nothing more is sent there. Idempotent."""

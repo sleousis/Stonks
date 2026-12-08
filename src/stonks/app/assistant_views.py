@@ -147,6 +147,13 @@ class AssistantStatusView(Camel):
     model_digest: str | None = Field(default=None, description="Admins only.")
     reachable: bool = False
     loaded: bool = False
+    loading: bool = Field(
+        default=False,
+        description="A load of the model runs now (a warm-up or a switch); it is never cut short.",
+    )
+    loading_since: datetime | None = Field(
+        default=None, description="When the running load started; null when none runs."
+    )
     gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
     context_tokens: int | None = None
     context_floor_ok: bool = True
@@ -265,6 +272,11 @@ class ConversationCreate(CamelIn):
     skill_id: str | None = Field(default=None, max_length=80)
     portfolio_id: str | None = Field(default=None, max_length=80)
     thinking: bool = False
+    model: str | None = Field(
+        default=None,
+        max_length=80,
+        description="A model id from the catalog for this chat; null: the default.",
+    )
 
 
 class ConversationUpdate(CamelIn):
@@ -276,6 +288,12 @@ class ConversationUpdate(CamelIn):
     portfolio_id: str | None = Field(default=None, max_length=80)
     clear_portfolio: bool = False
     thinking: bool | None = None
+    model: str | None = Field(
+        default=None,
+        max_length=80,
+        description="Pick a model from the catalog for this chat (CHAT-MODEL-9).",
+    )
+    clear_model: bool = Field(default=False, description="Back to the default model.")
     ask_before_change: bool | None = None
     tool_categories: list[str] | None = Field(default=None, max_length=40)
 

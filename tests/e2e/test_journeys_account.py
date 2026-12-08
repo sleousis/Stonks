@@ -166,6 +166,65 @@ def test_profile_changes_the_password_and_makes_recovery_codes_after_a_fresh_cod
     sign_in_as(v2, person)
 
 
+def _virtual_phone(v: Visit) -> None:
+    """A virtual authenticator in this page, like a phone with a
+    fingerprint reader that always says yes (Chromium's WebAuthn domain)."""
+    cdp = v.context.new_cdp_session(v.page)
+    cdp.send("WebAuthn.enable")
+    cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+
+
+def test_passkey_sign_in(browse, stack, viewport):
+    """REQ-ACCT-MFA-9, REQ-UX-PHONE-11: add a passkey on Profile, then sign
+    in with the password and the fingerprint instead of a code. Passkeys
+    need a host name, so this journey uses localhost, not 127.0.0.1."""
+    person = fresh_person(stack, "trader", f"passkey-{viewport}@e2e.test", "Pia Passkey")
+    v = browse()
+    v.guard.expect_refusal(403, r"/api/auth/passkeys(/options)?$", "a stale code asks again")
+    _virtual_phone(v)
+    site = stack.base_url.replace("127.0.0.1", "localhost")
+    page = v.page
+    page.goto(site + "/login")
+    page.get_by_label("Email").fill(person.email)
+    page.get_by_label("Password").fill(person.password)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("button", name="Use passkey or fingerprint")).to_have_count(0)
+    page.get_by_role("textbox", name="Code").fill(person.code())
+    page.get_by_role("button", name="Continue").click()
+    expect(page).not_to_have_url(re.compile(r"/(login|landing)"))
+
+    page.goto(site + "/profile")
+    security = page.locator("#security")
+    expect(security.get_by_role("heading", name="Passkeys and fingerprint")).to_be_visible()
+    security.get_by_label("Name for this device").fill(f"Pia's {viewport}")
+    security.get_by_role("button", name="Add a passkey").click()
+    answer_step_up_if_asked(v, person, toast(page, "Passkey"))
+    expect(security.get_by_role("list", name="Your passkeys")).to_contain_text(f"Pia's {viewport}")
+    v.check_page("profile-passkeys")
+
+    # A new sign-in: the password, then the fingerprint, no code typed.
+    v.context.clear_cookies()
+    page.goto(site + "/login")
+    page.get_by_label("Email").fill(person.email)
+    page.get_by_label("Password").fill(person.password)
+    page.get_by_role("button", name="Sign in").click()
+    page.get_by_role("button", name="Use passkey or fingerprint").click()
+    expect(page).not_to_have_url(re.compile(r"/(login|landing)"))
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+
+
 def test_profile_creates_and_revokes_an_api_token(browse, stack, viewport):
     person = fresh_person(stack, "trader", f"tok-{viewport}@e2e.test", "Toki Token")
     v = sign_in(browse, person)
@@ -192,6 +251,28 @@ def test_profile_creates_and_revokes_an_api_token(browse, stack, viewport):
     listed = v.api("GET", "/api/auth/tokens").json()
     rows = listed if isinstance(listed, list) else listed["items"]
     assert all(t["name"] != name or t.get("revoked_at") for t in rows), rows
+
+
+def test_profile_lists_signed_in_devices_and_signs_out_everywhere_else(browse, stack, viewport):
+    """REQ-UX-SEC-3: a second browser shows in the list and Sign out
+    everywhere else ends it; REQ-ACCT-AUTH-15: the sign-in reached the feed."""
+    person = fresh_person(stack, "trader", f"dev-{viewport}@e2e.test", "Devi Device")
+    v = sign_in(browse, person)
+    other = sign_in(browse, person)
+    # Its background reads fail once it is signed out.
+    other.guard.expect_refusal(401, r"/api/", "the other browser was signed out")
+    page = v.go("/profile#sessions")
+    devices = page.locator("#sessions")
+    expect(devices.locator("li")).to_have_count(2)
+    expect(devices).to_contain_text("This device")
+    v.check_page("profile-devices")
+    devices.get_by_role("button", name="Sign out everywhere else").click()
+    page.get_by_role("dialog").get_by_role("button", name="Sign out everywhere else").click()
+    expect(devices.locator("li")).to_have_count(1)
+    assert other.api("GET", "/api/auth/me").status == 401
+    feed = v.api("GET", "/api/alerts").json()
+    items = feed if isinstance(feed, list) else feed["items"]
+    assert any(a["title"] == "Your other sessions were signed out" for a in items), items
 
 
 # ---- Profile: display -------------------------------------------------------------

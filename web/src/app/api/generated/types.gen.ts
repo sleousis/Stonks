@@ -597,7 +597,7 @@ export type AnnotationView = {
  *
  * What a credential may do. A token never exceeds its user's role.
  */
-export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper';
+export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent';
 
 /**
  * ArtifactFile
@@ -775,6 +775,18 @@ export type AssistantStatusView = {
      */
     loaded?: boolean;
     /**
+     * Loading
+     *
+     * A load of the model runs now (a warm-up or a switch); it is never cut short.
+     */
+    loading?: boolean;
+    /**
+     * Loadingsince
+     *
+     * When the running load started; null when none runs.
+     */
+    loadingSince?: string | null;
+    /**
      * Maxsteps
      */
     maxSteps?: number;
@@ -857,6 +869,74 @@ export type AttachmentView = {
      * Width
      */
     width?: number | null;
+};
+
+/**
+ * AuditEntryView
+ */
+export type AuditEntryView = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Actor Name
+     */
+    actor_name: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Details
+     */
+    details: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string | null;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string | null;
+    /**
+     * Target Id
+     */
+    target_id: string | null;
+    /**
+     * Target Kind
+     */
+    target_kind: string;
+    /**
+     * Target Name
+     */
+    target_name: string | null;
+};
+
+/**
+ * AuditFacetsView
+ */
+export type AuditFacetsView = {
+    /**
+     * Actions
+     */
+    actions: Array<string>;
+    /**
+     * Target Kinds
+     */
+    target_kinds: Array<string>;
 };
 
 /**
@@ -1282,6 +1362,38 @@ export type BackupView = {
 };
 
 /**
+ * BannerRequest
+ *
+ * ``POST /api/deploy/banner``.
+ */
+export type BannerRequest = {
+    /**
+     * Eta Seconds
+     */
+    eta_seconds: number;
+    /**
+     * Text
+     */
+    text?: string | null;
+};
+
+/**
+ * BannerView
+ *
+ * A short notice for every signed-in user, until ``until``.
+ */
+export type BannerView = {
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Until
+     */
+    until: string;
+};
+
+/**
  * BarSeries
  */
 export type BarSeries = {
@@ -1525,6 +1637,28 @@ export type BenchmarkStatsView = {
      * Up Capture
      */
     up_capture: number | null;
+};
+
+/**
+ * Blocker
+ */
+export type Blocker = {
+    /**
+     * Hard
+     */
+    hard?: boolean;
+    /**
+     * Kind
+     */
+    kind: 'paused' | 'lock' | 'memory' | 'disk' | 'tick' | 'trading_due' | 'submit_window' | 'engine' | 'backup' | 'restore' | 'lab_run' | 'job' | 'app_unavailable' | 'github' | 'drain' | 'config' | 'other';
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Since
+     */
+    since?: string | null;
 };
 
 /**
@@ -2635,6 +2769,24 @@ export type CommissionSettings = {
 };
 
 /**
+ * CommitRef
+ */
+export type CommitRef = {
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
  * ComparePoint
  */
 export type ComparePoint = {
@@ -3001,6 +3153,12 @@ export type ConversationChoiceView = {
  */
 export type ConversationCreate = {
     /**
+     * Model
+     *
+     * A model id from the catalog for this chat; null: the default.
+     */
+    model?: string | null;
+    /**
      * Portfolioid
      */
     portfolioId?: string | null;
@@ -3155,6 +3313,12 @@ export type ConversationUpdate = {
      */
     askBeforeChange?: boolean | null;
     /**
+     * Clearmodel
+     *
+     * Back to the default model.
+     */
+    clearModel?: boolean;
+    /**
      * Clearportfolio
      */
     clearPortfolio?: boolean;
@@ -3162,6 +3326,12 @@ export type ConversationUpdate = {
      * Clearskill
      */
     clearSkill?: boolean;
+    /**
+     * Model
+     *
+     * Pick a model from the catalog for this chat (CHAT-MODEL-9).
+     */
+    model?: string | null;
     /**
      * Pinned
      */
@@ -3672,6 +3842,233 @@ export type DemoPositionView = {
 };
 
 /**
+ * DeployBackupView
+ */
+export type DeployBackupView = {
+    /**
+     * Backup Id
+     */
+    backup_id?: string | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * DeployCommand
+ *
+ * A command in ``control/inbox`` (``pending``) or ``control/done``.
+ */
+export type DeployCommand = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Detail
+     */
+    detail: string | null;
+    /**
+     * Done At
+     */
+    done_at: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'pending' | 'done' | 'refused' | 'failed';
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * DeployCommandBody
+ */
+export type DeployCommandBody = {
+    /**
+     * Action
+     */
+    action: 'pause' | 'resume' | 'deploy_now';
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log and the deploy history.
+     */
+    reason: string;
+};
+
+/**
+ * DeployNotice
+ *
+ * ``POST /api/deploy/notice``: idempotent on ``(deploy_id, kind)``.
+ */
+export type DeployNotice = {
+    /**
+     * Critical
+     */
+    critical?: boolean;
+    /**
+     * Deploy Id
+     */
+    deploy_id: string;
+    /**
+     * Kind
+     */
+    kind: 'started' | 'done' | 'deferred' | 'failed' | 'skipped' | 'rolled_back' | 'failed_down' | 'paused' | 'resumed' | 'deployer_fallback' | 'app_down';
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    resume?: ResumeReport | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+    /**
+     * Telegram Sent
+     */
+    telegram_sent?: boolean;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
+ * DeployState
+ *
+ * ``state.json``: written by the deployer after every loop pass.
+ */
+export type DeployState = {
+    /**
+     * Blockers
+     */
+    blockers?: Array<Blocker>;
+    /**
+     * Checks
+     */
+    checks?: {
+        [key: string]: string;
+    };
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+    deployer?: DeployerInfo;
+    /**
+     * Github Problem
+     */
+    github_problem?: string | null;
+    /**
+     * Installer Update Waiting
+     */
+    installer_update_waiting?: boolean;
+    paused?: PauseInfo | null;
+    /**
+     * Phase
+     */
+    phase?: 'idle' | 'waiting_checks' | 'quiet' | 'deferred' | 'building' | 'rehearsing' | 'draining' | 'backing_up' | 'swapping' | 'gate' | 'rolling_back' | 'failed_down';
+    running?: RunningRelease | null;
+    target?: CommitRef | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Waiting
+     */
+    waiting?: Array<CommitRef>;
+};
+
+/**
+ * DeployerInfo
+ */
+export type DeployerInfo = {
+    /**
+     * Pid
+     */
+    pid?: number | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+};
+
+/**
+ * DeploysView
+ *
+ * The Deploys view for admins (REQ-OPS-CD-26). Every field is always
+ * present, so the console never guesses.
+ */
+export type DeploysView = {
+    /**
+     * Commands
+     */
+    commands: Array<DeployCommand>;
+    /**
+     * Deployer Age S
+     */
+    deployer_age_s: number | null;
+    /**
+     * Deployer Stale
+     *
+     * The deployer has not reported for a few minutes.
+     */
+    deployer_stale: boolean;
+    dora: DoraView;
+    /**
+     * Enabled
+     *
+     * False while [deploy] home is empty or missing.
+     */
+    enabled: boolean;
+    /**
+     * History
+     */
+    history: Array<HistoryRecord>;
+    /**
+     * Note
+     *
+     * Why automatic deploys are off, in a sentence.
+     */
+    note: string | null;
+    previous: ReleaseRef | null;
+    rollback: RollbackOption;
+    running: ReleaseRef | null;
+    state: DeployState | null;
+};
+
+/**
  * DisconnectView
  */
 export type DisconnectView = {
@@ -3755,6 +4152,44 @@ export type DividendEvent = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * DoraView
+ *
+ * The four DORA figures over the last ``window_days`` (REQ-OPS-CD-38).
+ */
+export type DoraView = {
+    /**
+     * Change Failure Rate
+     *
+     * Rolled back or failed-down over all real deploys, 0 to 1.
+     */
+    change_failure_rate: number | null;
+    /**
+     * Deploys
+     */
+    deploys: number;
+    /**
+     * Deploys Per Week
+     */
+    deploys_per_week: number;
+    /**
+     * Lead Time Median S
+     *
+     * Median time from merge to running, when the history has it.
+     */
+    lead_time_median_s: number | null;
+    /**
+     * Time To Restore Median S
+     *
+     * Median time from a failed deploy to the next good one.
+     */
+    time_to_restore_median_s: number | null;
+    /**
+     * Window Days
+     */
+    window_days: number;
 };
 
 /**
@@ -3939,6 +4374,10 @@ export type DraftLabRunRequest = {
      */
     objective?: 'sharpe' | 'cagr' | 'final_return' | 'sortino' | 'calmar' | 'sharpe_dd' | 'multi' | 'cv_sharpe' | 'cv_cagr' | 'cv_final_return';
     /**
+     * Open Lockbox Reason
+     */
+    open_lockbox_reason?: string | null;
+    /**
      * Preflight
      */
     preflight?: boolean | null;
@@ -4074,6 +4513,172 @@ export type DraftValidation = {
      * Valid
      */
     valid: boolean;
+};
+
+/**
+ * DrainCancelBody
+ */
+export type DrainCancelBody = {
+    /**
+     * Reason
+     */
+    reason?: string;
+};
+
+/**
+ * DrainForceBody
+ */
+export type DrainForceBody = {
+    /**
+     * Confirmation
+     */
+    confirmation: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * DrainItem
+ *
+ * One thing the drain waits for, holds or parked (CD-59).
+ */
+export type DrainItem = {
+    /**
+     * Eta
+     */
+    eta?: string | null;
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Owner
+     */
+    owner?: string | null;
+    /**
+     * Participant
+     */
+    participant: string;
+    /**
+     * Policy
+     */
+    policy?: 'wait' | 'checkpoint' | 'rerun' | null;
+    /**
+     * Since
+     */
+    since?: string | null;
+    /**
+     * State
+     */
+    state: 'busy' | 'held' | 'parked' | 'quiet' | 'finished';
+};
+
+/**
+ * DrainReleaseBody
+ */
+export type DrainReleaseBody = {
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+};
+
+/**
+ * DrainRequest
+ *
+ * ``POST /api/ops/drain``.
+ */
+export type DrainRequest = {
+    /**
+     * Deadline S
+     */
+    deadline_s?: number;
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+    /**
+     * Expiry S
+     */
+    expiry_s?: number;
+    /**
+     * Long Jobs
+     */
+    long_jobs?: 'wait' | 'checkpoint' | null;
+    /**
+     * Origin
+     */
+    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore' | 'signal';
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * DrainStatus
+ *
+ * ``GET /api/ops/drain`` and the answer of every drain call.
+ */
+export type DrainStatus = {
+    /**
+     * Blockers
+     */
+    blockers?: Array<Blocker>;
+    /**
+     * Deadline At
+     */
+    deadline_at: string;
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+    /**
+     * Ended At
+     */
+    ended_at?: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Force
+     */
+    force?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Items
+     */
+    items?: Array<DrainItem>;
+    /**
+     * Origin
+     */
+    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore' | 'signal';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * State
+     */
+    state: 'draining' | 'drained' | 'cancelled' | 'expired' | 'exiting' | 'exited' | 'refused';
 };
 
 /**
@@ -4361,6 +4966,134 @@ export type EmailRequest = {
 };
 
 /**
+ * EngineBookView
+ */
+export type EngineBookView = {
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Day Return
+     */
+    day_return?: number | null;
+    /**
+     * Delayed Data
+     */
+    delayed_data: boolean;
+    /**
+     * Halts
+     */
+    halts?: Array<EngineHaltView>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Open Orders
+     */
+    open_orders?: Array<EngineOrderView>;
+    /**
+     * Pnl
+     */
+    pnl?: number | null;
+    /**
+     * Pnl At
+     */
+    pnl_at?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Running
+     */
+    running: boolean;
+    /**
+     * Stopped
+     */
+    stopped: boolean;
+    /**
+     * Strategies
+     */
+    strategies: Array<string>;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string> | null;
+};
+
+/**
+ * EngineBooksView
+ */
+export type EngineBooksView = {
+    /**
+     * Engine Enabled
+     */
+    engine_enabled: boolean;
+    /**
+     * Items
+     */
+    items: Array<EngineBookView>;
+};
+
+/**
+ * EngineHaltView
+ */
+export type EngineHaltView = {
+    /**
+     * Halt
+     */
+    halt: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Scope
+     */
+    scope: string;
+};
+
+/**
+ * EngineOrderView
+ */
+export type EngineOrderView = {
+    /**
+     * Client Id
+     */
+    client_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Side
+     */
+    side: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * EngineView
  */
 export type EngineView = {
@@ -4380,6 +5113,10 @@ export type EngineView = {
      * Deadman
      */
     deadman: 'ok' | 'silent' | 'closed' | 'stopped';
+    /**
+     * Delayed Data
+     */
+    delayed_data?: boolean;
     dispatch_lag: LatencyView;
     /**
      * Engine Id
@@ -6004,6 +6741,10 @@ export type Health = {
      */
     degraded?: boolean;
     /**
+     * Rehearsal Sha
+     */
+    rehearsal_sha?: string | null;
+    /**
      * Status
      */
     status: string;
@@ -6218,6 +6959,82 @@ export type HeatmapView = {
      * Y Values
      */
     y_values: Array<unknown>;
+};
+
+/**
+ * HistoryRecord
+ *
+ * One line of ``history.jsonl`` per finished deploy attempt (CD-25).
+ */
+export type HistoryRecord = {
+    /**
+     * Actor
+     */
+    actor?: string | null;
+    /**
+     * Backup Id
+     */
+    backup_id?: string | null;
+    /**
+     * Downtime S
+     */
+    downtime_s?: number | null;
+    /**
+     * Duration S
+     */
+    duration_s?: number;
+    /**
+     * Ended At
+     */
+    ended_at: string;
+    /**
+     * From Sha
+     */
+    from_sha?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind?: 'deploy' | 'restart' | 'rollback';
+    /**
+     * Merged At
+     */
+    merged_at?: string | null;
+    /**
+     * Migrations Applied
+     */
+    migrations_applied?: boolean;
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Result
+     */
+    result: 'deployed' | 'rolled_back' | 'failed_down' | 'deferred' | 'skipped' | 'superseded' | 'no_runtime_change' | 'aborted';
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Trigger
+     */
+    trigger?: 'auto' | 'manual';
 };
 
 /**
@@ -6577,7 +7394,7 @@ export type IngestRequest = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options';
     /**
      * Markets
      */
@@ -7183,6 +8000,10 @@ export type Job = {
      */
     finished_at?: string | null;
     /**
+     * Held
+     */
+    held?: boolean;
+    /**
      * Id
      */
     id: string;
@@ -7204,6 +8025,10 @@ export type Job = {
     params: {
         [key: string]: unknown;
     };
+    /**
+     * Parked
+     */
+    parked?: boolean;
     /**
      * Progress
      */
@@ -7846,6 +8671,10 @@ export type LabRunRequest = {
      */
     objective?: 'sharpe' | 'cagr' | 'final_return' | 'sortino' | 'calmar' | 'sharpe_dd' | 'multi' | 'cv_sharpe' | 'cv_cagr' | 'cv_final_return';
     /**
+     * Open Lockbox Reason
+     */
+    open_lockbox_reason?: string | null;
+    /**
      * Preflight
      */
     preflight?: boolean | null;
@@ -8103,6 +8932,26 @@ export type LabTrialView = {
 };
 
 /**
+ * LanguageRequest
+ */
+export type LanguageRequest = {
+    /**
+     * Language
+     */
+    language: 'en' | 'el' | null;
+};
+
+/**
+ * LanguageView
+ */
+export type LanguageView = {
+    /**
+     * Language
+     */
+    language: 'en' | 'el' | null;
+};
+
+/**
  * LargeOrderView
  *
  * A large opening order (REQ-PORT-PRE-14): type ``notional`` back as
@@ -8220,6 +9069,10 @@ export type LeaderboardRow = {
      * Rank
      */
     rank: number;
+    /**
+     * Review Due
+     */
+    review_due?: boolean;
     /**
      * Status
      */
@@ -8950,6 +9803,68 @@ export type LiveStageView = {
 };
 
 /**
+ * LockboxOpeningView
+ */
+export type LockboxOpeningView = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Lockbox Start
+     */
+    lockbox_start: string;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Opened By
+     */
+    opened_by: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Strategy Class
+     */
+    strategy_class: string;
+    /**
+     * Window End
+     */
+    window_end: string;
+    /**
+     * Window Start
+     */
+    window_start: string;
+};
+
+/**
+ * LockboxView
+ *
+ * ``GET /api/lab/lockbox``.
+ */
+export type LockboxView = {
+    /**
+     * Months
+     */
+    months: number;
+    /**
+     * Openings
+     */
+    openings: Array<LockboxOpeningView>;
+    /**
+     * Start
+     */
+    start?: string | null;
+};
+
+/**
  * LoginRequest
  */
 export type LoginRequest = {
@@ -8979,6 +9894,10 @@ export type LoginView = {
      * Next Step
      */
     next_step: 'enrol' | 'verify';
+    /**
+     * Passkey
+     */
+    passkey?: boolean;
     /**
      * User Id
      */
@@ -9452,6 +10371,10 @@ export type ManualOrderResult = {
      */
     duplicate?: boolean;
     /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
+    /**
      * Fill Price
      */
     fill_price?: number | null;
@@ -9813,6 +10736,10 @@ export type MarketSessionsView = {
      */
     is_open: boolean;
     next: SessionTimesView;
+    /**
+     * Time Zone
+     */
+    time_zone?: string;
     today: SessionTimesView | null;
 };
 
@@ -9881,6 +10808,14 @@ export type MeView = {
      */
     email: string | null;
     /**
+     * Idle Sign Out Seconds
+     */
+    idle_sign_out_seconds?: number | null;
+    /**
+     * Language
+     */
+    language?: 'en' | 'el' | null;
+    /**
      * Mfa Enrolled
      */
     mfa_enrolled: boolean;
@@ -9888,6 +10823,10 @@ export type MeView = {
      * Mfa Fresh
      */
     mfa_fresh: boolean;
+    /**
+     * Passkeys
+     */
+    passkeys?: number;
     role: Role;
     /**
      * Scopes
@@ -10208,7 +11147,7 @@ export type MfaView = {
     /**
      * Method
      */
-    method: 'totp' | 'recovery_code';
+    method: 'totp' | 'recovery_code' | 'passkey';
     /**
      * Recovery Codes
      */
@@ -10217,6 +11156,24 @@ export type MfaView = {
      * Recovery Codes Left
      */
     recovery_codes_left: number;
+};
+
+/**
+ * Migrations
+ *
+ * Migrations by store: file stems (``"068_drain"``) or the version
+ * numbers the stores record (``68``). Compare with :meth:`all`, which
+ * keeps only the leading number of each.
+ */
+export type Migrations = {
+    /**
+     * Lake
+     */
+    lake?: Array<string>;
+    /**
+     * State
+     */
+    state?: Array<string>;
 };
 
 /**
@@ -10312,6 +11269,12 @@ export type ModelSlotView = {
      */
     busy_message: string | null;
     /**
+     * Default Model
+     *
+     * The catalog id of the default model.
+     */
+    default_model?: string | null;
+    /**
      * Health
      */
     health: Array<HealthItemView>;
@@ -10383,6 +11346,12 @@ export type ModelStateView = {
      * Failed Until
      */
     failed_until: string | null;
+    /**
+     * Hint
+     *
+     * One line the picker shows under the name.
+     */
+    hint?: string;
     /**
      * Id
      */
@@ -10589,6 +11558,20 @@ export type NoteRequest = {
      * Note
      */
     note: string;
+};
+
+/**
+ * NoticeResult
+ */
+export type NoticeResult = {
+    /**
+     * Notification Ids
+     */
+    notification_ids: Array<number>;
+    /**
+     * Sent
+     */
+    sent: boolean;
 };
 
 /**
@@ -11272,6 +12255,38 @@ export type OrderCancelResult = {
 };
 
 /**
+ * OrderCostEstimate
+ *
+ * What one order should cost, in the portfolio's currency.
+ */
+export type OrderCostEstimate = {
+    /**
+     * Fees
+     *
+     * Commissions and fees.
+     */
+    fees: number;
+    /**
+     * Model
+     *
+     * cost_model: the [backtest.costs] model; flat: the legacy slippage and fee.
+     */
+    model: 'cost_model' | 'flat';
+    /**
+     * Spread And Impact
+     *
+     * Money lost to the bid-ask spread and market impact (slippage).
+     */
+    spread_and_impact: number;
+    /**
+     * Total
+     *
+     * spread_and_impact plus fees.
+     */
+    total: number;
+};
+
+/**
  * OrderDraftApproval
  */
 export type OrderDraftApproval = {
@@ -11366,6 +12381,10 @@ export type OrderDraftView = {
      * Decision Note
      */
     decision_note: string | null;
+    /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
     /**
      * Expires At
      */
@@ -11576,6 +12595,28 @@ export type PageAlertView = {
      * Items
      */
     items: Array<AlertView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[AuditEntryView]
+ */
+export type PageAuditEntryView = {
+    /**
+     * Items
+     */
+    items: Array<AuditEntryView>;
     /**
      * Limit
      */
@@ -12119,6 +13160,28 @@ export type PageOrderView = {
 };
 
 /**
+ * Page[PasskeyView]
+ */
+export type PagePasskeyView = {
+    /**
+     * Items
+     */
+    items: Array<PasskeyView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[PlaybookView]
  */
 export type PagePlaybookView = {
@@ -12368,6 +13431,28 @@ export type PageScreenAlertView = {
      * Items
      */
     items: Array<ScreenAlertView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[SessionView]
+ */
+export type PageSessionView = {
+    /**
+     * Items
+     */
+    items: Array<SessionView>;
     /**
      * Limit
      */
@@ -12997,6 +14082,75 @@ export type ParentOrderView = {
 };
 
 /**
+ * PasskeyAddRequest
+ */
+export type PasskeyAddRequest = {
+    /**
+     * Credential
+     */
+    credential: {
+        [key: string]: unknown;
+    };
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * PasskeyAnswerRequest
+ */
+export type PasskeyAnswerRequest = {
+    /**
+     * Credential
+     */
+    credential: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * PasskeyOptionsView
+ *
+ * WebAuthn options for ``navigator.credentials.create`` or ``get``
+ * (the JSON form, binary fields as base64url).
+ */
+export type PasskeyOptionsView = {
+    /**
+     * Options
+     */
+    options: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * PasskeyView
+ */
+export type PasskeyView = {
+    /**
+     * Backed Up
+     */
+    backed_up: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * PasswordChangeRequest
  */
 export type PasswordChangeRequest = {
@@ -13046,6 +14200,24 @@ export type PasswordRulesView = {
      * Min
      */
     min: number;
+};
+
+/**
+ * PauseInfo
+ */
+export type PauseInfo = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * By
+     */
+    by: string;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -13468,6 +14640,344 @@ export type PlateauOverlayView = {
      * Y Range
      */
     y_range?: Array<number> | null;
+};
+
+/**
+ * PlatformContainer
+ */
+export type PlatformContainer = {
+    /**
+     * Blk Read Per S
+     */
+    blk_read_per_s: number | null;
+    /**
+     * Blk Write Per S
+     */
+    blk_write_per_s: number | null;
+    /**
+     * Cpu Pct
+     */
+    cpu_pct: number | null;
+    /**
+     * Crashes Recent
+     */
+    crashes_recent: number;
+    /**
+     * Health
+     */
+    health: string | null;
+    /**
+     * Image Digest
+     */
+    image_digest: string | null;
+    /**
+     * Last Exit Code
+     */
+    last_exit_code: number | null;
+    /**
+     * Mem Limit Mb
+     */
+    mem_limit_mb: number | null;
+    /**
+     * Mem Mb
+     */
+    mem_mb: number | null;
+    /**
+     * Mem Pct
+     */
+    mem_pct: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Net Rx Per S
+     */
+    net_rx_per_s: number | null;
+    /**
+     * Net Tx Per S
+     */
+    net_tx_per_s: number | null;
+    /**
+     * Ooms Recent
+     */
+    ooms_recent: number;
+    /**
+     * Restarts 24H
+     */
+    restarts_24h: number;
+    /**
+     * Service
+     */
+    service: string;
+    /**
+     * State
+     */
+    state: string;
+};
+
+/**
+ * PlatformDisk
+ */
+export type PlatformDisk = {
+    /**
+     * Free Gb
+     */
+    free_gb: number | null;
+    /**
+     * Free Pct
+     */
+    free_pct: number | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Readable
+     */
+    readable: boolean;
+    /**
+     * Total Gb
+     */
+    total_gb: number | null;
+};
+
+/**
+ * PlatformGpu
+ */
+export type PlatformGpu = {
+    /**
+     * Power W
+     */
+    power_w: number | null;
+    /**
+     * Temp C
+     */
+    temp_c: number | null;
+    /**
+     * Util Pct
+     */
+    util_pct: number | null;
+    /**
+     * Vram Total Mb
+     */
+    vram_total_mb: number | null;
+    /**
+     * Vram Used Mb
+     */
+    vram_used_mb: number | null;
+};
+
+/**
+ * PlatformHistoryView
+ */
+export type PlatformHistoryView = {
+    /**
+     * Hours
+     */
+    hours: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Points
+     */
+    points: Array<[
+        number,
+        number
+    ]>;
+};
+
+/**
+ * PlatformHost
+ */
+export type PlatformHost = {
+    /**
+     * Age Seconds
+     */
+    age_seconds: number | null;
+    /**
+     * Cpu Pct
+     */
+    cpu_pct: number | null;
+    /**
+     * Disks
+     */
+    disks: Array<PlatformDisk>;
+    /**
+     * Processes
+     */
+    processes: Array<PlatformProcess>;
+    /**
+     * Ram Available Gb
+     */
+    ram_available_gb: number | null;
+    /**
+     * Ram Total Gb
+     */
+    ram_total_gb: number | null;
+    /**
+     * Ram Used Pct
+     */
+    ram_used_pct: number | null;
+    /**
+     * Swap Used Gb
+     */
+    swap_used_gb: number | null;
+    /**
+     * Vm Rss Gb
+     */
+    vm_rss_gb: number | null;
+    /**
+     * Vm Running
+     */
+    vm_running: boolean | null;
+};
+
+/**
+ * PlatformLogFile
+ */
+export type PlatformLogFile = {
+    /**
+     * Errors
+     */
+    errors: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Readable
+     */
+    readable: boolean;
+    /**
+     * Warnings
+     */
+    warnings: number;
+};
+
+/**
+ * PlatformLogsView
+ */
+export type PlatformLogsView = {
+    /**
+     * File
+     */
+    file: string;
+    /**
+     * Level
+     */
+    level: 'error' | 'warning' | null;
+    /**
+     * Lines
+     */
+    lines: Array<string>;
+};
+
+/**
+ * PlatformPart
+ */
+export type PlatformPart = {
+    /**
+     * Age Seconds
+     */
+    age_seconds: number | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * State
+     */
+    state: 'up' | 'degraded' | 'down' | 'off' | 'unknown';
+};
+
+/**
+ * PlatformProcess
+ */
+export type PlatformProcess = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rss Mb
+     */
+    rss_mb: number;
+};
+
+/**
+ * PlatformView
+ */
+export type PlatformView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Clock Skew Seconds
+     */
+    clock_skew_seconds: number | null;
+    /**
+     * Gpus
+     */
+    gpus: Array<PlatformGpu>;
+    host: PlatformHost | null;
+    /**
+     * Log Files
+     */
+    log_files: Array<PlatformLogFile>;
+    /**
+     * Overall
+     */
+    overall: 'up' | 'degraded' | 'down' | 'off' | 'unknown' | null;
+    /**
+     * Parts
+     */
+    parts: Array<PlatformPart>;
+    /**
+     * Reachable
+     */
+    reachable: boolean;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Services
+     */
+    services: Array<PlatformContainer>;
+    /**
+     * Setup
+     */
+    setup: 'ok' | 'not_set_up' | 'unreachable' | 'refused';
+    /**
+     * Sparks
+     */
+    sparks: {
+        [key: string]: Array<number>;
+    };
+    /**
+     * Updating
+     */
+    updating: boolean;
 };
 
 /**
@@ -14123,7 +15633,7 @@ export type PreferenceItem = {
     /**
      * Category
      */
-    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert';
+    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy';
     /**
      * Channel
      */
@@ -14192,6 +15702,14 @@ export type PreferencesView = {
      * Webhook
      */
     webhook: string | null;
+    /**
+     * Webhook Signed
+     */
+    webhook_signed?: boolean;
+    /**
+     * Webhook Signing Secret
+     */
+    webhook_signing_secret?: string | null;
 };
 
 /**
@@ -14452,9 +15970,21 @@ export type PriceAlertCreate = {
      */
     condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
     /**
+     * Cooldown Hours
+     *
+     * Hours an `every` alert waits after firing before it fires again.
+     */
+    cooldown_hours?: number | null;
+    /**
      * Enabled
      */
     enabled?: boolean;
+    /**
+     * Expires On
+     *
+     * The last day the alert is checked; null for no end.
+     */
+    expires_on?: string | null;
     /**
      * Level
      *
@@ -14475,6 +16005,12 @@ export type PriceAlertCreate = {
      * Ticker
      */
     ticker?: string | null;
+    /**
+     * Trigger Mode
+     *
+     * once (the default) turns the alert off after it fires; every fires on each crossing after a cooldown.
+     */
+    trigger_mode?: 'once' | 'every';
     /**
      * Watchlist Id
      */
@@ -14544,6 +16080,14 @@ export type PriceAlertRunView = {
      */
     checked: number;
     /**
+     * Cooled Down
+     */
+    cooled_down?: number;
+    /**
+     * Expired
+     */
+    expired?: number;
+    /**
      * Fired
      */
     fired: number;
@@ -14564,14 +16108,27 @@ export type PriceAlertRunView = {
 /**
  * PriceAlertUpdate
  *
- * Change the name, the thresholds or switch the rule on or off. The
- * target and the condition stay (make a new rule for another one).
+ * Change the name, the thresholds, how often it fires, its end date or
+ * switch the rule on or off. The target and the condition stay (make a
+ * new rule for another one).
  */
 export type PriceAlertUpdate = {
+    /**
+     * Cooldown Hours
+     *
+     * Hours an `every` alert waits after firing before it fires again.
+     */
+    cooldown_hours?: number | null;
     /**
      * Enabled
      */
     enabled?: boolean | null;
+    /**
+     * Expires On
+     *
+     * The last day the alert is checked; null for no end.
+     */
+    expires_on?: string | null;
     /**
      * Level
      *
@@ -14589,6 +16146,10 @@ export type PriceAlertUpdate = {
      */
     pct?: number | null;
     /**
+     * Trigger Mode
+     */
+    trigger_mode?: 'once' | 'every' | null;
+    /**
      * Window Days
      *
      * Calendar days the move is measured over.
@@ -14605,6 +16166,10 @@ export type PriceAlertView = {
      */
     condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
     /**
+     * Cooldown Hours
+     */
+    cooldown_hours?: number | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -14612,6 +16177,10 @@ export type PriceAlertView = {
      * Enabled
      */
     enabled: boolean;
+    /**
+     * Expires On
+     */
+    expires_on?: string | null;
     /**
      * Id
      */
@@ -14652,6 +16221,10 @@ export type PriceAlertView = {
      * Times Fired
      */
     times_fired?: number;
+    /**
+     * Trigger Mode
+     */
+    trigger_mode?: 'once' | 'every';
     /**
      * Updated At
      */
@@ -14861,6 +16434,10 @@ export type ProblemDetails = {
      * Next Step
      */
     next_step?: string | null;
+    /**
+     * Provider
+     */
+    provider?: string | null;
     /**
      * Risk Adjustments
      */
@@ -15488,6 +17065,36 @@ export type QuotaUseView = {
 };
 
 /**
+ * Readiness
+ *
+ * ``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).
+ */
+export type Readiness = {
+    /**
+     * Backfill Running
+     */
+    backfill_running?: boolean;
+    /**
+     * Blockers
+     */
+    blockers?: Array<Blocker>;
+    drain?: DrainStatus | null;
+    migrations?: Migrations;
+    /**
+     * Next Trading Fire At
+     */
+    next_trading_fire_at?: string | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+    /**
+     * Version
+     */
+    version?: string | null;
+};
+
+/**
  * RealMoneyGrantRequest
  */
 export type RealMoneyGrantRequest = {
@@ -15692,6 +17299,30 @@ export type RegenerateRequest = {
      * Withdrawdraftids
      */
     withdrawDraftIds?: Array<string>;
+};
+
+/**
+ * ReleaseRef
+ *
+ * A release as the console shows it: never its folder on the PC.
+ */
+export type ReleaseRef = {
+    /**
+     * Pr
+     */
+    pr: number | null;
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Since
+     */
+    since: string | null;
+    /**
+     * Title
+     */
+    title: string | null;
 };
 
 /**
@@ -16168,6 +17799,57 @@ export type ResumeChecksView = {
 };
 
 /**
+ * ResumeItem
+ */
+export type ResumeItem = {
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Outcome
+     */
+    outcome: 'resumed' | 'pending' | 'not_resumed';
+    /**
+     * Paused As
+     */
+    paused_as: 'busy' | 'held' | 'parked' | 'quiet' | 'finished';
+    /**
+     * Reason
+     */
+    reason?: string | null;
+};
+
+/**
+ * ResumeReport
+ *
+ * ``GET /api/ops/drain/resume-report``: after a start, what the last
+ * drain paused and what resumed (CD-58).
+ */
+export type ResumeReport = {
+    /**
+     * Complete
+     */
+    complete?: boolean;
+    /**
+     * Drain Id
+     */
+    drain_id?: string | null;
+    /**
+     * Items
+     */
+    items?: Array<ResumeItem>;
+};
+
+/**
  * ResumeRequest
  */
 export type ResumeRequest = {
@@ -16330,6 +18012,18 @@ export type RetryRequest = {
      * Clientmessageid
      */
     clientMessageId: string;
+};
+
+/**
+ * ReviewRequest
+ *
+ * Body of ``POST /api/strategies/{id}/review``.
+ */
+export type ReviewRequest = {
+    /**
+     * Notes
+     */
+    notes?: string;
 };
 
 /**
@@ -16672,6 +18366,63 @@ export type RiskView = {
 export type Role = 'viewer' | 'trader' | 'admin';
 
 /**
+ * RollbackBody
+ */
+export type RollbackBody = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log and the deploy history.
+     */
+    reason: string;
+};
+
+/**
+ * RollbackOption
+ */
+export type RollbackOption = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
+    target: ReleaseRef | null;
+};
+
+/**
+ * Roster
+ *
+ * ``GET /api/deploy/roster`` and ``roster.json``: admin Telegram chats.
+ */
+export type Roster = {
+    /**
+     * Admins
+     */
+    admins?: Array<RosterEntry>;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+};
+
+/**
+ * RosterEntry
+ */
+export type RosterEntry = {
+    /**
+     * Chat Id
+     */
+    chat_id: string;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * RuleSettings
  */
 export type RuleSettings = {
@@ -16772,6 +18523,28 @@ export type RunNowView = {
      * Status
      */
     status?: string;
+};
+
+/**
+ * RunningRelease
+ */
+export type RunningRelease = {
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Since
+     */
+    since?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
 };
 
 /**
@@ -17492,6 +19265,54 @@ export type SessionTimesView = {
      * Pre Open
      */
     pre_open: string;
+};
+
+/**
+ * SessionView
+ */
+export type SessionView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Current
+     */
+    current: boolean;
+    /**
+     * Device
+     */
+    device: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string;
+    /**
+     * Place
+     */
+    place: string;
+};
+
+/**
+ * SessionsRevokedView
+ */
+export type SessionsRevokedView = {
+    /**
+     * Signed Out
+     */
+    signed_out: number;
 };
 
 /**
@@ -18907,6 +20728,16 @@ export type StopCooldownSettings = {
 };
 
 /**
+ * StopEngineBookRequest
+ */
+export type StopEngineBookRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * StopGuardSettings
  */
 export type StopGuardSettings = {
@@ -19011,6 +20842,10 @@ export type StrategyDetail = {
      */
     retrainable?: boolean;
     /**
+     * The periodic review: next date and whether it is due (approved only).
+     */
+    review?: StrategyReviewView;
+    /**
      * Set for a starter strategy: its plain title and summary.
      */
     starter?: StarterLabelView | null;
@@ -19084,6 +20919,34 @@ export type StrategyRef = {
      * Strategy Id
      */
     strategy_id?: string | null;
+};
+
+/**
+ * StrategyReviewView
+ *
+ * The periodic review of an approved strategy (REQ-STRAT-MON-4).
+ */
+export type StrategyReviewView = {
+    /**
+     * Approved At
+     */
+    approved_at?: string | null;
+    /**
+     * Due
+     */
+    due?: boolean;
+    /**
+     * Last Reviewed At
+     */
+    last_reviewed_at?: string | null;
+    /**
+     * Last Reviewed By
+     */
+    last_reviewed_by?: string | null;
+    /**
+     * Next Review On
+     */
+    next_review_on?: string | null;
 };
 
 /**
@@ -19225,6 +21088,10 @@ export type StrategySummary = {
      * Retrainable
      */
     retrainable?: boolean;
+    /**
+     * The periodic review: next date and whether it is due (approved only).
+     */
+    review?: StrategyReviewView;
     /**
      * Set for a starter strategy: its plain title and summary.
      */
@@ -19699,6 +21566,10 @@ export type SweepRequest = {
      */
     objective?: 'sharpe' | 'cagr' | 'final_return' | 'sortino' | 'calmar' | 'sharpe_dd' | 'multi' | 'cv_sharpe' | 'cv_cagr' | 'cv_final_return';
     /**
+     * Open Lockbox Reason
+     */
+    open_lockbox_reason?: string | null;
+    /**
      * Preflight
      */
     preflight?: boolean | null;
@@ -20162,7 +22033,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday';
     /**
      * Help
      */
@@ -21014,6 +22885,16 @@ export type TicketView = {
      */
     decision_reason: string | null;
     /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
+    /**
+     * Exchange Time Zone
+     *
+     * The IANA zone of the ticker's exchange, for the send-by tooltip.
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Expires At
      *
      * The submit deadline: unsent, it expires.
@@ -21136,7 +23017,7 @@ export type TokenCreateRequest = {
     /**
      * Expires In Days
      */
-    expires_in_days?: number | null;
+    expires_in_days?: number;
     /**
      * Name
      */
@@ -22620,6 +24501,44 @@ export type VersionInfoView = {
 };
 
 /**
+ * VersionView
+ *
+ * What the app runs: the package version and, when known, the commit.
+ */
+export type VersionView = {
+    /**
+     * Built At
+     */
+    built_at?: string | null;
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+    /**
+     * Short Sha
+     */
+    short_sha?: string | null;
+    /**
+     * Source
+     *
+     * release: a deployed release folder. checkout: a git checkout. unknown: neither.
+     */
+    source: 'release' | 'checkout' | 'unknown';
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
  * WalkForwardConfig
  *
  * Walk-forward settings. ``test_days=None`` splits the dataset's
@@ -22739,6 +24658,18 @@ export type WatchlistView = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * WebhookSecretView
+ *
+ * A new webhook signing secret, shown this once.
+ */
+export type WebhookSecretView = {
+    /**
+     * Secret
+     */
+    secret: string;
 };
 
 /**
@@ -23450,7 +25381,7 @@ export type ListAlertsData = {
         /**
          * Category
          */
-        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert'> | null;
+        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy'> | null;
         /**
          * Limit
          *
@@ -27179,6 +29110,205 @@ export type WarmAssistantModelResponses = {
 
 export type WarmAssistantModelResponse = WarmAssistantModelResponses[keyof WarmAssistantModelResponses];
 
+export type ListAuditLogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * User Id
+         *
+         * the person
+         */
+        user_id?: string | null;
+        /**
+         * Action
+         *
+         * an action, or a prefix ending in '.' (auth.)
+         */
+        action?: string | null;
+        /**
+         * Target Kind
+         */
+        target_kind?: string | null;
+        /**
+         * Target Id
+         */
+        target_id?: string | null;
+        /**
+         * Since
+         *
+         * first day, UTC
+         */
+        since?: string | null;
+        /**
+         * Until
+         *
+         * last day, UTC
+         */
+        until?: string | null;
+    };
+    url: '/api/audit';
+};
+
+export type ListAuditLogErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAuditLogError = ListAuditLogErrors[keyof ListAuditLogErrors];
+
+export type ListAuditLogResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageAuditEntryView;
+};
+
+export type ListAuditLogResponse = ListAuditLogResponses[keyof ListAuditLogResponses];
+
+export type ExportAuditLogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * User Id
+         *
+         * the person
+         */
+        user_id?: string | null;
+        /**
+         * Action
+         *
+         * an action, or a prefix ending in '.' (auth.)
+         */
+        action?: string | null;
+        /**
+         * Target Kind
+         */
+        target_kind?: string | null;
+        /**
+         * Target Id
+         */
+        target_id?: string | null;
+        /**
+         * Since
+         *
+         * first day, UTC
+         */
+        since?: string | null;
+        /**
+         * Until
+         *
+         * last day, UTC
+         */
+        until?: string | null;
+    };
+    url: '/api/audit/export';
+};
+
+export type ExportAuditLogErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportAuditLogError = ExportAuditLogErrors[keyof ExportAuditLogErrors];
+
+export type ExportAuditLogResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportAuditLogResponse = ExportAuditLogResponses[keyof ExportAuditLogResponses];
+
+export type GetAuditFacetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/audit/facets';
+};
+
+export type GetAuditFacetsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAuditFacetsError = GetAuditFacetsErrors[keyof GetAuditFacetsErrors];
+
+export type GetAuditFacetsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuditFacetsView;
+};
+
+export type GetAuditFacetsResponse = GetAuditFacetsResponses[keyof GetAuditFacetsResponses];
+
 export type CheckAuthData = {
     body?: never;
     path?: never;
@@ -27531,6 +29661,55 @@ export type GetMeResponses = {
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
+export type SetMyLanguageData = {
+    body: LanguageRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/language';
+};
+
+export type SetMyLanguageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyLanguageError = SetMyLanguageErrors[keyof SetMyLanguageErrors];
+
+export type SetMyLanguageResponses = {
+    /**
+     * Successful Response
+     */
+    200: LanguageView;
+};
+
+export type SetMyLanguageResponse = SetMyLanguageResponses[keyof SetMyLanguageResponses];
+
 export type GetMyRealMoneyData = {
     body?: never;
     path?: never;
@@ -27727,6 +29906,316 @@ export type VerifyMfaResponses = {
 
 export type VerifyMfaResponse = VerifyMfaResponses[keyof VerifyMfaResponses];
 
+export type ListPasskeysData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/auth/passkeys';
+};
+
+export type ListPasskeysErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPasskeysError = ListPasskeysErrors[keyof ListPasskeysErrors];
+
+export type ListPasskeysResponses = {
+    /**
+     * Successful Response
+     */
+    200: PagePasskeyView;
+};
+
+export type ListPasskeysResponse = ListPasskeysResponses[keyof ListPasskeysResponses];
+
+export type AddPasskeyData = {
+    body: PasskeyAddRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/passkeys';
+};
+
+export type AddPasskeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddPasskeyError = AddPasskeyErrors[keyof AddPasskeyErrors];
+
+export type AddPasskeyResponses = {
+    /**
+     * Successful Response
+     */
+    201: PasskeyView;
+};
+
+export type AddPasskeyResponse = AddPasskeyResponses[keyof AddPasskeyResponses];
+
+export type StartPasskeyRegistrationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/passkeys/options';
+};
+
+export type StartPasskeyRegistrationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartPasskeyRegistrationError = StartPasskeyRegistrationErrors[keyof StartPasskeyRegistrationErrors];
+
+export type StartPasskeyRegistrationResponses = {
+    /**
+     * Successful Response
+     */
+    200: PasskeyOptionsView;
+};
+
+export type StartPasskeyRegistrationResponse = StartPasskeyRegistrationResponses[keyof StartPasskeyRegistrationResponses];
+
+export type VerifyPasskeyData = {
+    body: PasskeyAnswerRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/passkeys/verify';
+};
+
+export type VerifyPasskeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type VerifyPasskeyError = VerifyPasskeyErrors[keyof VerifyPasskeyErrors];
+
+export type VerifyPasskeyResponses = {
+    /**
+     * Successful Response
+     */
+    200: MfaView;
+};
+
+export type VerifyPasskeyResponse = VerifyPasskeyResponses[keyof VerifyPasskeyResponses];
+
+export type StartPasskeyVerificationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/passkeys/verify/options';
+};
+
+export type StartPasskeyVerificationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartPasskeyVerificationError = StartPasskeyVerificationErrors[keyof StartPasskeyVerificationErrors];
+
+export type StartPasskeyVerificationResponses = {
+    /**
+     * Successful Response
+     */
+    200: PasskeyOptionsView;
+};
+
+export type StartPasskeyVerificationResponse = StartPasskeyVerificationResponses[keyof StartPasskeyVerificationResponses];
+
+export type RemovePasskeyData = {
+    body?: never;
+    path: {
+        /**
+         * Passkey Id
+         */
+        passkey_id: string;
+    };
+    query?: never;
+    url: '/api/auth/passkeys/{passkey_id}';
+};
+
+export type RemovePasskeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RemovePasskeyError = RemovePasskeyErrors[keyof RemovePasskeyErrors];
+
+export type RemovePasskeyResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemovePasskeyResponse = RemovePasskeyResponses[keyof RemovePasskeyResponses];
+
 export type ChangePasswordData = {
     body: PasswordChangeRequest;
     path?: never;
@@ -27922,6 +30411,169 @@ export type RegenerateRecoveryCodesResponses = {
 };
 
 export type RegenerateRecoveryCodesResponse = RegenerateRecoveryCodesResponses[keyof RegenerateRecoveryCodesResponses];
+
+export type ListSessionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/auth/sessions';
+};
+
+export type ListSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListSessionsError = ListSessionsErrors[keyof ListSessionsErrors];
+
+export type ListSessionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSessionView;
+};
+
+export type ListSessionsResponse = ListSessionsResponses[keyof ListSessionsResponses];
+
+export type SignOutOtherSessionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sessions/sign-out-others';
+};
+
+export type SignOutOtherSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignOutOtherSessionsError = SignOutOtherSessionsErrors[keyof SignOutOtherSessionsErrors];
+
+export type SignOutOtherSessionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionsRevokedView;
+};
+
+export type SignOutOtherSessionsResponse = SignOutOtherSessionsResponses[keyof SignOutOtherSessionsResponses];
+
+export type SignOutSessionData = {
+    body?: never;
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/api/auth/sessions/{session_id}';
+};
+
+export type SignOutSessionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignOutSessionError = SignOutSessionErrors[keyof SignOutSessionErrors];
+
+export type SignOutSessionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SignOutSessionResponse = SignOutSessionResponses[keyof SignOutSessionResponses];
 
 export type GetSignupConfigData = {
     body?: never;
@@ -31290,6 +33942,510 @@ export type OpenDemoPortfolioResponses = {
 
 export type OpenDemoPortfolioResponse = OpenDemoPortfolioResponses[keyof OpenDemoPortfolioResponses];
 
+export type StartDeployBackupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/backup';
+};
+
+export type StartDeployBackupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartDeployBackupError = StartDeployBackupErrors[keyof StartDeployBackupErrors];
+
+export type StartDeployBackupResponses = {
+    /**
+     * Successful Response
+     */
+    202: DeployBackupView;
+};
+
+export type StartDeployBackupResponse = StartDeployBackupResponses[keyof StartDeployBackupResponses];
+
+export type GetDeployBackupData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/deploy/backup/{job_id}';
+};
+
+export type GetDeployBackupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployBackupError = GetDeployBackupErrors[keyof GetDeployBackupErrors];
+
+export type GetDeployBackupResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeployBackupView;
+};
+
+export type GetDeployBackupResponse = GetDeployBackupResponses[keyof GetDeployBackupResponses];
+
+export type VerifyDeployBackupData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/deploy/backup/{job_id}/verify';
+};
+
+export type VerifyDeployBackupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type VerifyDeployBackupError = VerifyDeployBackupErrors[keyof VerifyDeployBackupErrors];
+
+export type VerifyDeployBackupResponses = {
+    /**
+     * Successful Response
+     */
+    200: StonksAppBackupsVerifyView;
+};
+
+export type VerifyDeployBackupResponse = VerifyDeployBackupResponses[keyof VerifyDeployBackupResponses];
+
+export type SetDeployBannerData = {
+    body: BannerRequest;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/banner';
+};
+
+export type SetDeployBannerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetDeployBannerError = SetDeployBannerErrors[keyof SetDeployBannerErrors];
+
+export type SetDeployBannerResponses = {
+    /**
+     * Successful Response
+     */
+    200: BannerView;
+};
+
+export type SetDeployBannerResponse = SetDeployBannerResponses[keyof SetDeployBannerResponses];
+
+export type PostDeployNoticeData = {
+    body: DeployNotice;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/notice';
+};
+
+export type PostDeployNoticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostDeployNoticeError = PostDeployNoticeErrors[keyof PostDeployNoticeErrors];
+
+export type PostDeployNoticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: NoticeResult;
+};
+
+export type PostDeployNoticeResponse = PostDeployNoticeResponses[keyof PostDeployNoticeResponses];
+
+export type GetDeployReadinessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/readiness';
+};
+
+export type GetDeployReadinessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployReadinessError = GetDeployReadinessErrors[keyof GetDeployReadinessErrors];
+
+export type GetDeployReadinessResponses = {
+    /**
+     * Successful Response
+     */
+    200: Readiness;
+};
+
+export type GetDeployReadinessResponse = GetDeployReadinessResponses[keyof GetDeployReadinessResponses];
+
+export type GetDeployRosterData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/roster';
+};
+
+export type GetDeployRosterErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployRosterError = GetDeployRosterErrors[keyof GetDeployRosterErrors];
+
+export type GetDeployRosterResponses = {
+    /**
+     * Successful Response
+     */
+    200: Roster;
+};
+
+export type GetDeployRosterResponse = GetDeployRosterResponses[keyof GetDeployRosterResponses];
+
+export type GetDeploysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploys';
+};
+
+export type GetDeploysErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeploysError = GetDeploysErrors[keyof GetDeploysErrors];
+
+export type GetDeploysResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeploysView;
+};
+
+export type GetDeploysResponse = GetDeploysResponses[keyof GetDeploysResponses];
+
+export type GetDeployBannerData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/banner';
+};
+
+export type GetDeployBannerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployBannerError = GetDeployBannerErrors[keyof GetDeployBannerErrors];
+
+export type GetDeployBannerResponses = {
+    /**
+     * Response Getdeploybanner
+     *
+     * Successful Response
+     */
+    200: BannerView | null;
+};
+
+export type GetDeployBannerResponse = GetDeployBannerResponses[keyof GetDeployBannerResponses];
+
+export type SendDeployCommandData = {
+    body: DeployCommandBody;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/commands';
+};
+
+export type SendDeployCommandErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SendDeployCommandError = SendDeployCommandErrors[keyof SendDeployCommandErrors];
+
+export type SendDeployCommandResponses = {
+    /**
+     * Successful Response
+     */
+    202: DeployCommand;
+};
+
+export type SendDeployCommandResponse = SendDeployCommandResponses[keyof SendDeployCommandResponses];
+
+export type RollbackDeployData = {
+    body: RollbackBody;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/rollback';
+};
+
+export type RollbackDeployErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RollbackDeployError = RollbackDeployErrors[keyof RollbackDeployErrors];
+
+export type RollbackDeployResponses = {
+    /**
+     * Successful Response
+     */
+    202: DeployCommand;
+};
+
+export type RollbackDeployResponse = RollbackDeployResponses[keyof RollbackDeployResponses];
+
+export type GetAppVersionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/version';
+};
+
+export type GetAppVersionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAppVersionError = GetAppVersionErrors[keyof GetAppVersionErrors];
+
+export type GetAppVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: VersionView;
+};
+
+export type GetAppVersionResponse = GetAppVersionResponses[keyof GetAppVersionResponses];
+
 export type ListExecutionAlgosData = {
     body?: never;
     path?: never;
@@ -34366,6 +37522,47 @@ export type GetLedgerRunResponses = {
 
 export type GetLedgerRunResponse = GetLedgerRunResponses[keyof GetLedgerRunResponses];
 
+export type GetLabLockboxData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/lab/lockbox';
+};
+
+export type GetLabLockboxErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLabLockboxError = GetLabLockboxErrors[keyof GetLabLockboxErrors];
+
+export type GetLabLockboxResponses = {
+    /**
+     * Successful Response
+     */
+    200: LockboxView;
+};
+
+export type GetLabLockboxResponse = GetLabLockboxResponses[keyof GetLabLockboxResponses];
+
 export type ListLabObjectivesData = {
     body?: never;
     path?: never;
@@ -35899,6 +39096,47 @@ export type ListNotificationsResponses = {
 
 export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
 
+export type ClearNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/clear';
+};
+
+export type ClearNotificationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClearNotificationsError = ClearNotificationsErrors[keyof ClearNotificationsErrors];
+
+export type ClearNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MarkReadView;
+};
+
+export type ClearNotificationsResponse = ClearNotificationsResponses[keyof ClearNotificationsResponses];
+
 export type GetNotificationPreferencesData = {
     body?: never;
     path?: never;
@@ -36149,6 +39387,47 @@ export type SetNotificationWebhookResponses = {
 
 export type SetNotificationWebhookResponse = SetNotificationWebhookResponses[keyof SetNotificationWebhookResponses];
 
+export type RotateWebhookSecretData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/webhook/secret';
+};
+
+export type RotateWebhookSecretErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RotateWebhookSecretError = RotateWebhookSecretErrors[keyof RotateWebhookSecretErrors];
+
+export type RotateWebhookSecretResponses = {
+    /**
+     * Successful Response
+     */
+    200: WebhookSecretView;
+};
+
+export type RotateWebhookSecretResponse = RotateWebhookSecretResponses[keyof RotateWebhookSecretResponses];
+
 export type GetOnboardingData = {
     body?: never;
     path?: never;
@@ -36319,6 +39598,301 @@ export type GetSystemChecklistResponses = {
 };
 
 export type GetSystemChecklistResponse = GetSystemChecklistResponses[keyof GetSystemChecklistResponses];
+
+export type GetDrainData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain';
+};
+
+export type GetDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDrainError = GetDrainErrors[keyof GetDrainErrors];
+
+export type GetDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+    /**
+     * No drain yet
+     */
+    204: void;
+};
+
+export type GetDrainResponse = GetDrainResponses[keyof GetDrainResponses];
+
+export type StartDrainData = {
+    body: DrainRequest;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain';
+};
+
+export type StartDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartDrainError = StartDrainErrors[keyof StartDrainErrors];
+
+export type StartDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type StartDrainResponse = StartDrainResponses[keyof StartDrainResponses];
+
+export type CancelDrainData = {
+    body: DrainCancelBody;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/cancel';
+};
+
+export type CancelDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CancelDrainError = CancelDrainErrors[keyof CancelDrainErrors];
+
+export type CancelDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type CancelDrainResponse = CancelDrainResponses[keyof CancelDrainResponses];
+
+export type ExitDrainedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/exit';
+};
+
+export type ExitDrainedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExitDrainedError = ExitDrainedErrors[keyof ExitDrainedErrors];
+
+export type ExitDrainedResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type ExitDrainedResponse = ExitDrainedResponses[keyof ExitDrainedResponses];
+
+export type ForceDrainData = {
+    body: DrainForceBody;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/force';
+};
+
+export type ForceDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ForceDrainError = ForceDrainErrors[keyof ForceDrainErrors];
+
+export type ForceDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type ForceDrainResponse = ForceDrainResponses[keyof ForceDrainResponses];
+
+export type ReleaseDrainData = {
+    body: DrainReleaseBody;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/release';
+};
+
+export type ReleaseDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReleaseDrainError = ReleaseDrainErrors[keyof ReleaseDrainErrors];
+
+export type ReleaseDrainResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReleaseDrainResponse = ReleaseDrainResponses[keyof ReleaseDrainResponses];
+
+export type GetDrainResumeReportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/resume-report';
+};
+
+export type GetDrainResumeReportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDrainResumeReportError = GetDrainResumeReportErrors[keyof GetDrainResumeReportErrors];
+
+export type GetDrainResumeReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: ResumeReport;
+    /**
+     * Nothing was paused
+     */
+    204: void;
+};
+
+export type GetDrainResumeReportResponse = GetDrainResumeReportResponses[keyof GetDrainResumeReportResponses];
 
 export type StartOptionsBacktestData = {
     body: OptionsBacktestRequest;
@@ -37278,6 +40852,151 @@ export type PlanRebalanceResponses = {
 };
 
 export type PlanRebalanceResponse = PlanRebalanceResponses[keyof PlanRebalanceResponses];
+
+export type GetPlatformData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/platform';
+};
+
+export type GetPlatformErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlatformError = GetPlatformErrors[keyof GetPlatformErrors];
+
+export type GetPlatformResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlatformView;
+};
+
+export type GetPlatformResponse = GetPlatformResponses[keyof GetPlatformResponses];
+
+export type GetPlatformHistoryData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Key
+         */
+        key: string;
+        /**
+         * Hours
+         */
+        hours?: number;
+    };
+    url: '/api/platform/history';
+};
+
+export type GetPlatformHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlatformHistoryError = GetPlatformHistoryErrors[keyof GetPlatformHistoryErrors];
+
+export type GetPlatformHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlatformHistoryView;
+};
+
+export type GetPlatformHistoryResponse = GetPlatformHistoryResponses[keyof GetPlatformHistoryResponses];
+
+export type GetPlatformLogsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * File
+         */
+        file: string;
+        /**
+         * Level
+         */
+        level?: 'error' | 'warning' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/platform/logs';
+};
+
+export type GetPlatformLogsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlatformLogsError = GetPlatformLogsErrors[keyof GetPlatformLogsErrors];
+
+export type GetPlatformLogsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlatformLogsView;
+};
+
+export type GetPlatformLogsResponse = GetPlatformLogsResponses[keyof GetPlatformLogsResponses];
 
 export type GetPnlData = {
     body?: never;
@@ -39683,6 +43402,47 @@ export type GetScheduleResponses = {
 
 export type GetScheduleResponse = GetScheduleResponses[keyof GetScheduleResponses];
 
+export type GetMarketHoursData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/schedule/market';
+};
+
+export type GetMarketHoursErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMarketHoursError = GetMarketHoursErrors[keyof GetMarketHoursErrors];
+
+export type GetMarketHoursResponses = {
+    /**
+     * Successful Response
+     */
+    200: MarketSessionsView;
+};
+
+export type GetMarketHoursResponse = GetMarketHoursResponses[keyof GetMarketHoursResponses];
+
 export type RunScheduledJobNowData = {
     body: RunNowRequest;
     path: {
@@ -41752,6 +45512,55 @@ export type RetireStrategyResponses = {
 
 export type RetireStrategyResponse = RetireStrategyResponses[keyof RetireStrategyResponses];
 
+export type MarkStrategyReviewedData = {
+    /**
+     * Body
+     */
+    body?: ReviewRequest | null;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/review';
+};
+
+export type MarkStrategyReviewedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MarkStrategyReviewedError = MarkStrategyReviewedErrors[keyof MarkStrategyReviewedErrors];
+
+export type MarkStrategyReviewedResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyDetail;
+};
+
+export type MarkStrategyReviewedResponse = MarkStrategyReviewedResponses[keyof MarkStrategyReviewedResponses];
+
 export type ShadowStrategyData = {
     /**
      * Body
@@ -42166,6 +45975,98 @@ export type SwapModelVersionResponses = {
 };
 
 export type SwapModelVersionResponse = SwapModelVersionResponses[keyof SwapModelVersionResponses];
+
+export type ListEngineBooksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/stream/engine-books';
+};
+
+export type ListEngineBooksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListEngineBooksError = ListEngineBooksErrors[keyof ListEngineBooksErrors];
+
+export type ListEngineBooksResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineBooksView;
+};
+
+export type ListEngineBooksResponse = ListEngineBooksResponses[keyof ListEngineBooksResponses];
+
+export type StopEngineBookData = {
+    body: StopEngineBookRequest;
+    path: {
+        /**
+         * Book Id
+         */
+        book_id: string;
+    };
+    query?: never;
+    url: '/api/stream/engine-books/{book_id}/stop';
+};
+
+export type StopEngineBookErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopEngineBookError = StopEngineBookErrors[keyof StopEngineBookErrors];
+
+export type StopEngineBookResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineBookView;
+};
+
+export type StopEngineBookResponse = StopEngineBookResponses[keyof StopEngineBookResponses];
 
 export type GetStreamStatusData = {
     body?: never;

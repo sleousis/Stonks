@@ -1,4 +1,4 @@
-<app-page-header title="Calendar" [description]="standfirst()" />
+<app-page-header [title]="'Calendar' | t" [description]="standfirst()" />
 <app-data-plan-note kind="calendars" />
 
 <div class="layout">
@@ -12,7 +12,7 @@
       [attr.aria-expanded]="filtersOpen()"
       (click)="filtersOpen.set(!filtersOpen())"
     >
-      <span class="filters-toggle-label">Filters</span>
+      <span class="filters-toggle-label">{{ 'Filters' | t }}</span>
       <span class="filters-summary">{{ filterSummary() }}</span>
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
@@ -21,11 +21,11 @@
     <div id="cal-filters" class="filters-body" [class.open]="filtersOpen()">
       <section class="page-section">
         <header class="section-head">
-          <h2 id="cal-filter-title">Whose events</h2>
+          <h2 id="cal-filter-title">{{ 'Whose events' | t }}</h2>
         </header>
         <form class="section-body form" novalidate (submit)="$event.preventDefault(); apply()">
           <app-segmented
-            label="Whose events"
+            [label]="'Whose events' | t"
             [options]="scopes"
             [value]="scope()"
             (valueChange)="scope.set($any($event))"
@@ -33,13 +33,13 @@
 
           @if (scope() === 'watchlists') {
             <div class="field">
-              <label for="cal-watchlist">List</label>
+              <label for="cal-watchlist">{{ 'List' | t }}</label>
               <select
                 id="cal-watchlist"
                 class="input"
                 (change)="watchlistId.set($any($event.target).value || null)"
               >
-                <option value="" [selected]="!watchlistId()">All your lists</option>
+                <option value="" [selected]="!watchlistId()">{{ 'All your lists' | t }}</option>
                 @for (w of watchlists.lists(); track w.id) {
                   <option [value]="w.id" [selected]="watchlistId() === w.id">{{ w.name }}</option>
                 }
@@ -47,21 +47,23 @@
             </div>
           } @else if (scope() === 'tickers') {
             <app-ticker-input
-              label="Tickers"
+              [label]="'Tickers' | t"
               idPrefix="cal-tickers"
-              hint="Type to search, paste a list, or add one of your lists or an index."
+              [hint]="'Type to search, paste a list, or add one of your lists or an index.' | t"
               [tickers]="tickerDraft()"
               (tickersChange)="setTickers($event)"
             />
           } @else if (scope() === 'holdings') {
-            <p class="hint">What your portfolios hold now.</p>
+            <p class="hint">{{ 'What your portfolios hold now.' | t }}</p>
           } @else {
-            <p class="hint">Every event we have. Economic releases show for every choice.</p>
+            <p class="hint">
+              {{ 'Every event we have. Economic releases show for every choice.' | t }}
+            </p>
           }
 
           <div class="dates">
             <div class="field">
-              <label for="cal-start">From</label>
+              <label for="cal-start">{{ 'From' | t }}</label>
               <input
                 id="cal-start"
                 class="input num"
@@ -71,7 +73,7 @@
               />
             </div>
             <div class="field">
-              <label for="cal-end">To</label>
+              <label for="cal-end">{{ 'To' | t }}</label>
               <input
                 id="cal-end"
                 class="input num"
@@ -86,7 +88,7 @@
           }
           @if (scope() === 'tickers') {
             <div class="actions">
-              <button type="submit" class="btn">Show events</button>
+              <button type="submit" class="btn">{{ 'Show events' | t }}</button>
             </div>
           }
         </form>
@@ -95,7 +97,7 @@
       @if (tab() === 'economic' || tab() === 'all') {
         <form class="countries" novalidate (submit)="$event.preventDefault(); applyCountries()">
           <div class="field">
-            <label for="cal-countries">Countries</label>
+            <label for="cal-countries">{{ 'Countries' | t }}</label>
             <input
               id="cal-countries"
               class="input num"
@@ -107,9 +109,9 @@
               (input)="countriesText.set($any($event.target).value)"
               (change)="applyCountries()"
             />
-            <span id="cal-countries-hint" class="hint"
-              >Two-letter codes for economic releases. Leave empty for every country.</span
-            >
+            <span id="cal-countries-hint" class="hint">{{
+              'Two-letter codes for economic releases. Leave empty for every country.' | t
+            }}</span>
           </div>
         </form>
       }
@@ -119,7 +121,7 @@
   <div class="main">
     <div class="show">
       <app-segmented
-        label="Show"
+        [label]="'Show' | t"
         [options]="tabOptions()"
         [value]="tab()"
         (valueChange)="pickTab($any($event))"
@@ -139,7 +141,7 @@
           </h2>
           @if (tab() !== 'all') {
             <app-segmented
-              label="View"
+              [label]="'View' | t"
               [options]="views"
               [value]="view()"
               (valueChange)="pickView($any($event))"
@@ -149,49 +151,58 @@
         <div class="section-body">
           @if (!query()) {
             <app-empty-state
-              title="Name some tickers"
-              message="Type the tickers whose events you want, then show them."
+              [title]="'Name some tickers' | t"
+              [message]="'Type the tickers whose events you want, then show them.' | t"
             />
           } @else if (shown().error(); as err) {
             <app-error-state
-              title="Could not load the calendar"
+              [title]="'Could not load the calendar' | t"
               [error]="err"
               (retry)="shown().reload()"
             />
           } @else if (!shown().hasValue()) {
-            <app-loading-state label="Loading the calendar" [rows]="6" />
+            <app-loading-state [label]="'Loading the calendar' | t" [rows]="6" />
           } @else {
             @if (shown().value()!.truncated) {
               <p class="callout note" data-tone="warn" role="status">
-                Only the first events show. Pick fewer days or fewer tickers to see them all.
+                {{
+                  'Only the first events show. Pick fewer days or fewer tickers to see them all.'
+                    | t
+                }}
               </p>
             }
             @if (eventCount() === 0) {
               @switch (tab()) {
                 @case ('earnings') {
-                  <app-empty-state title="No earnings in these days" [message]="emptyMessage()" />
+                  <app-empty-state
+                    [title]="'No earnings in these days' | t"
+                    [message]="emptyMessage()"
+                  />
                 }
                 @case ('dividends') {
                   <app-empty-state
-                    title="No ex-dividend dates in these days"
+                    [title]="'No ex-dividend dates in these days' | t"
                     [message]="emptyMessage()"
                   />
                 }
                 @case ('economic') {
                   <app-empty-state
-                    title="No economic releases in these days"
-                    message="Releases arrive with the morning calendar update. Try more days or other countries."
+                    [title]="'No economic releases in these days' | t"
+                    [message]="
+                      'Releases arrive with the morning calendar update. Try more days or other countries.'
+                        | t
+                    "
                   />
                 }
                 @case ('filings') {
                   <app-empty-state
-                    title="No filings in these days"
+                    [title]="'No filings in these days' | t"
                     [message]="filingsEmptyMessage()"
                   />
                 }
                 @default {
                   <app-empty-state
-                    title="Nothing coming up in these days"
+                    [title]="'Nothing coming up in these days' | t"
                     [message]="emptyMessage()"
                   />
                 }
@@ -201,7 +212,7 @@
               @switch (tab()) {
                 @case ('earnings') {
                   <app-data-table
-                    caption="Earnings reports"
+                    [caption]="'Earnings reports' | t"
                     [rows]="v.earnings"
                     [columns]="earningsColumns"
                     [rowKey]="earningsKey"
@@ -217,7 +228,7 @@
                 }
                 @case ('dividends') {
                   <app-data-table
-                    caption="Ex-dividend dates"
+                    [caption]="'Ex-dividend dates' | t"
                     [rows]="v.dividends"
                     [columns]="dividendColumns"
                     [rowKey]="dividendKey"
@@ -233,7 +244,7 @@
                 }
                 @case ('economic') {
                   <app-data-table
-                    caption="Economic releases"
+                    [caption]="'Economic releases' | t"
                     [rows]="v.economic"
                     [columns]="economicColumns"
                     [rowKey]="economicKey"
@@ -244,7 +255,7 @@
                 @case ('filings') {
                   @let filings = v.filings ?? [];
                   <app-data-table
-                    caption="SEC filings"
+                    [caption]="'SEC filings' | t"
                     [rows]="filings"
                     [columns]="filingColumns"
                     [rowKey]="filingKey"
@@ -265,7 +276,9 @@
                           rel="noopener noreferrer"
                           >{{ f.form
                           }}<span class="visually-hidden">
-                            of {{ f.ticker }} on SEC, opens in a new tab</span
+                            {{
+                              'of {ticker} on SEC, opens in a new tab' | t: { ticker: f.ticker }
+                            }}</span
                           ></a
                         >
                       } @else {
@@ -284,14 +297,17 @@
                       <span class="day-rel">{{ rel }}</span>
                     }
                     <span class="day-count num"
-                      >{{ d.items.length }} <span class="visually-hidden">events</span></span
+                      >{{ d.items.length }}
+                      <span class="visually-hidden">{{ 'events' | t }}</span></span
                     >
                   </h3>
                   <ul class="events">
                     @for (e of d.items; track e.key) {
                       <li class="event" [attr.data-kind]="e.kind">
                         <span class="when num">{{ e.when }}</span>
-                        <span class="kind" [attr.data-kind]="e.kind">{{ kindLabels[e.kind] }}</span>
+                        <span class="kind" [attr.data-kind]="e.kind">{{
+                          kindLabels[e.kind] | t
+                        }}</span>
                         <div class="what">
                           <p class="title">
                             @if (e.ticker) {
@@ -306,8 +322,8 @@
                             }
                             @if (e.importance) {
                               <span class="importance" [attr.data-level]="e.importance"
-                                >{{ e.importance
-                                }}<span class="visually-hidden"> importance</span></span
+                                >{{ e.importance | t
+                                }}<span class="visually-hidden"> {{ 'importance' | t }}</span></span
                               >
                             }
                           </p>
@@ -319,7 +335,7 @@
                           <dl class="figures">
                             @for (f of e.figures; track f.label) {
                               <div>
-                                <dt>{{ f.label }}</dt>
+                                <dt>{{ f.label | t }}</dt>
                                 <dd class="num">{{ f.value }}</dd>
                               </div>
                             }
@@ -332,12 +348,17 @@
                                 [href]="href"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                >Open on SEC<span class="visually-hidden">
-                                  : {{ e.form }} of {{ e.ticker }}, opens in a new tab</span
+                                >{{ 'Open on SEC' | t
+                                }}<span class="visually-hidden">
+                                  :
+                                  {{
+                                    '{form} of {ticker}, opens in a new tab'
+                                      | t: { form: e.form ?? '', ticker: e.ticker ?? '' }
+                                  }}</span
                                 ></a
                               >
                             } @else {
-                              <span class="muted">No link</span>
+                              <span class="muted">{{ 'No link' | t }}</span>
                             }
                           </div>
                         }
@@ -348,8 +369,12 @@
               }
               @if (eventCount() > limit()) {
                 <div class="more">
-                  <button type="button" class="btn" (click)="showMore()">Show more</button>
-                  <span class="muted num-text">{{ limit() }} of {{ eventCount() }}</span>
+                  <button type="button" class="btn" (click)="showMore()">
+                    {{ 'Show more' | t }}
+                  </button>
+                  <span class="muted num-text">{{
+                    '{shown} of {total}' | t: { shown: limit(), total: eventCount() }
+                  }}</span>
                 </div>
               }
             }

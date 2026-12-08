@@ -8,6 +8,9 @@ import {
   signal,
 } from '@angular/core';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /**
  * Live JSON of the spec being built. Read-only by default; the "Edit JSON"
  * toggle makes it editable, and "Apply" parses the text and hands the object
@@ -16,6 +19,7 @@ import {
 @Component({
   selector: 'app-spec-json',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     <div class="bar">
       <label class="check">
@@ -24,18 +28,20 @@ import {
           [checked]="editing()"
           (change)="setEditing($any($event.target).checked)"
         />
-        Edit JSON
+        {{ 'Edit JSON' | t }}
       </label>
       @if (editing()) {
         <div class="actions">
-          <button type="button" class="btn" [disabled]="!dirty()" (click)="revert()">Revert</button>
+          <button type="button" class="btn" [disabled]="!dirty()" (click)="revert()">
+            {{ 'Revert' | t }}
+          </button>
           <button type="button" class="btn btn-primary" [disabled]="!dirty()" (click)="applyText()">
-            Apply
+            {{ 'Apply' | t }}
           </button>
         </div>
       }
     </div>
-    <label class="visually-hidden" for="spec-json-text">Rule spec as JSON</label>
+    <label class="visually-hidden" for="spec-json-text">{{ 'Rule spec as JSON' | t }}</label>
     <textarea
       id="spec-json-text"
       class="json"
@@ -52,7 +58,9 @@ import {
     @if (parseError(); as e) {
       <p id="spec-json-error" class="error" role="alert">{{ e }}</p>
     } @else if (editing()) {
-      <p class="hint">Apply to load the JSON into the builder; the API validates it there.</p>
+      <p class="hint">
+        {{ 'Apply to load the JSON into the builder; the API validates it there.' | t }}
+      </p>
     }
   `,
   styles: `
@@ -133,11 +141,13 @@ export class SpecJson {
     try {
       parsed = JSON.parse(this.text());
     } catch (e) {
-      this.parseError.set(`Not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
+      this.parseError.set(
+        t('Not valid JSON: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      );
       return;
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      this.parseError.set('A rule spec must be a JSON object.');
+      this.parseError.set(t('A rule spec must be a JSON object.'));
       return;
     }
     this.parseError.set(null);

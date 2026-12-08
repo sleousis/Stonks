@@ -18,6 +18,8 @@ import { Router } from '@angular/router';
 import type { ParameterInfo } from '../../api/models';
 import { formatNumber } from '../../core/format/format';
 import { glossaryUrl } from '../../core/help/glossary-path';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HelpTip } from '../ui/help-tip';
 import { Segmented, type SegmentOption } from '../ui/segmented';
 import { TrialScatter } from './trial-scatter';
@@ -93,12 +95,25 @@ interface GroupView {
 
 let nextId = 0;
 
+/** The fixed columns' names in a sentence ("Sorted by score"). */
+const SORT_WORDS: Readonly<Record<string, string>> = {
+  score: msg('score'),
+  trades: msg('trades'),
+};
+
+function sortLabel(key: string, label: string): string {
+  const word = SORT_WORDS[key];
+  return word ? t(word) : label;
+}
+
 /** "18 trades, Done", "1 trade, Done", or "Error" when the count is unknown. */
-export function metaLine(t: TrialRow): string {
-  const outcome = t.status === 'ok' ? 'Done' : 'Error';
-  if (typeof t.n_trades !== 'number') return outcome;
-  const n = formatNumber(t.n_trades, { digits: 0 });
-  return `${n} ${t.n_trades === 1 ? 'trade' : 'trades'}, ${outcome}`;
+export function metaLine(row: TrialRow): string {
+  const outcome = row.status === 'ok' ? t('Done') : t('Error');
+  if (typeof row.n_trades !== 'number') return outcome;
+  const n = formatNumber(row.n_trades, { digits: 0 });
+  return row.n_trades === 1
+    ? t('{n} trade, {outcome}', { n, outcome })
+    : t('{n} trades, {outcome}', { n, outcome });
 }
 
 /**
@@ -114,7 +129,7 @@ export function metaLine(t: TrialRow): string {
 @Component({
   selector: 'app-trials-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, HelpTip, Segmented, TrialScatter],
+  imports: [NgTemplateOutlet, HelpTip, Segmented, TrialScatter, TranslatePipe],
   templateUrl: './trials-table.html',
   styleUrl: './trials-table.scss',
 })
@@ -122,7 +137,7 @@ export class TrialsTable {
   readonly data = input.required<TrialsData>();
   /** The run is still going: the best tag reads "Best so far", and a new best is announced. */
   readonly live = input(false);
-  readonly caption = input('Trials, best first');
+  readonly caption = input(msg('Trials, best first'));
   /** What a row is called (Lab history says "setting tried", keeping "trial" for On trial). */
   readonly words = input<TrialWords>(TRIAL_WORDS);
 
@@ -133,17 +148,18 @@ export class TrialsTable {
     () => new Map((this.data().parameters ?? []).map((p) => [p.name, p])),
   );
   protected readonly best = computed(() => bestTrialIndex(this.data()));
-  protected readonly bestLabel = computed(() => (this.live() ? 'Best so far' : 'Best'));
+  protected readonly bestLabel = computed(() => (this.live() ? t('Best so far') : t('Best')));
   protected readonly objectiveLabel = computed(
     () => this.data().objective_label ?? this.data().objective ?? null,
   );
   protected readonly scoreHelpUrl = glossaryUrl('is_score');
-  protected readonly scoreHelp = computed(
-    () =>
-      `How ${this.words().self} did on the train window, by the run's objective. Higher is better.`,
+  protected readonly scoreHelp = computed(() =>
+    t("How {self} did on the train window, by the run's objective. Higher is better.", {
+      self: this.words().self,
+    }),
   );
-  protected readonly tradesHelp = computed(
-    () => `Trades ${this.words().self} made in the train window.`,
+  protected readonly tradesHelp = computed(() =>
+    t('Trades {self} made in the train window.', { self: this.words().self }),
   );
 
   /** The tuned settings in spec order, each with its column digits. */
@@ -177,8 +193,8 @@ export class TrialsTable {
   // ---- view and order ------------------------------------------------------------
 
   protected readonly viewOptions: readonly SegmentOption<View>[] = [
-    { value: 'table', label: 'Table' },
-    { value: 'scatter', label: 'By setting' },
+    { value: 'table', label: msg('Table') },
+    { value: 'scatter', label: msg('By setting') },
   ];
   protected readonly view = signal<View>('table');
   /** "By setting" earns its place only with enough trials whose scores differ. */
@@ -206,7 +222,11 @@ export class TrialsTable {
   protected readonly rangeLabel = computed(() => {
     const total = this.data().trials.length;
     const start = this.page() * PAGE_SIZE + 1;
-    return `${start}–${Math.min(total, start + PAGE_SIZE - 1)} of ${total}`;
+    return t('{start}–{end} of {total}', {
+      start,
+      end: Math.min(total, start + PAGE_SIZE - 1),
+      total,
+    });
   });
 
   private readonly scores = computed(() =>
@@ -263,7 +283,11 @@ export class TrialsTable {
     this.sort.set({ key, dir });
     this.page.set(0);
     this.sortMessage.set(
-      `Sorted by ${label}, ${dir === 'asc' ? 'ascending' : 'descending'}. The best stays first.`,
+      dir === 'asc'
+        ? t('Sorted by {label}, ascending. The best stays first.', { label: sortLabel(key, label) })
+        : t('Sorted by {label}, descending. The best stays first.', {
+            label: sortLabel(key, label),
+          }),
     );
   }
 
@@ -364,7 +388,9 @@ export class TrialsTable {
       if (!trial) return;
       this.lastSaid = Date.now();
       const name = this.words().ref(trial.trial_index + 1);
-      this.announcement.set(`New best: ${name}, score ${scoreText(trial.score)}`);
+      this.announcement.set(
+        t('New best: {name}, score {score}', { name, score: scoreText(trial.score) }),
+      );
     }, wait);
   }
 }
