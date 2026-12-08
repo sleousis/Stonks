@@ -5,7 +5,8 @@ name: Console cache
 # caches saved on main, and E2E runs on main are often cancelled while
 # they wait (a newer push replaces the pending run), so they rarely got as
 # far as saving it. This small job has no concurrency group, so no run is
-# replaced, and it skips the build when the key is already saved.
+# replaced, and it skips the build when the key is already saved. The
+# daily run saves the key again if GitHub evicted it (unused for 7 days).
 #
 # The key must match the one in e2e.yml exactly: the Node major and a hash
 # of web/ without node_modules and dist, taken before anything is built.
@@ -16,6 +17,8 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/console-cache.yml"
+  schedule:
+    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:

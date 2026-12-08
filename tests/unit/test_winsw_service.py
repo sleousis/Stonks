@@ -153,7 +153,9 @@ def test_the_host_runs_the_release_the_deployer_marks_current(tmp_path):
 
 @needs_powershell
 def test_after_a_drained_stop_the_host_ends_the_launcher_and_exits_clean(tmp_path):
-    service = _service(tmp_path, port=_free_port(), launcher="while ($true) { Start-Sleep 1 }")
+    started = tmp_path / "launcher-started"
+    launcher = f"Set-Content -LiteralPath '{started}' -Value up\nwhile ($true) {{ Start-Sleep 1 }}"
+    service = _service(tmp_path, port=_free_port(), launcher=launcher)
     hold = tmp_path / "deploy" / "control" / "hold"
     hold.parent.mkdir(parents=True)
     host = subprocess.Popen(
@@ -170,9 +172,15 @@ def test_after_a_drained_stop_the_host_ends_the_launcher_and_exits_clean(tmp_pat
         text=True,
     )
     try:
-        # The stop script marks the stop and holds the launcher; the app's
-        # port is already free (it exited after the drain).
-        time.sleep(4)
+        # The host clears stale stop markers when it starts, so mark the stop
+        # only once its launcher runs (a fixed sleep lost that race on a busy
+        # CI runner). The stop script marks the stop and holds the launcher;
+        # the app's port is already free (it exited after the drain).
+        deadline = time.monotonic() + 60
+        while not started.exists():
+            assert host.poll() is None, host.stdout.read() if host.stdout else ""
+            assert time.monotonic() < deadline, "the launcher never started"
+            time.sleep(0.1)
         hold.write_text("winsw-stop", encoding="utf-8")
         (service / "stopping").write_text("now", encoding="utf-8")
         assert host.wait(timeout=60) == 0
