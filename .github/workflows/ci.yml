@@ -411,6 +411,8 @@ jobs:
       # pushes the main-branch image (docs/images.md).
       - name: Smoke test the image
         run: bash deploy/scripts/image-smoke.sh stonks:ci
+      - name: No secret in docker inspect or logs (secret files, REQ-OPS-DEP-33)
+        run: python3 tools/secret_leak_check.py run --image stonks:ci
 
   # On main always; on a pull request only when deploy/ or infra/ changed.
   deploy-lint:

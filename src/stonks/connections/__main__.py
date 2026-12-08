@@ -97,12 +97,9 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    try:
-        from dotenv import load_dotenv
+    from stonks.env_secrets import load_env
 
-        load_dotenv(override=False)
-    except ImportError:  # pragma: no cover
-        pass
+    load_env()
     args = _parser().parse_args(argv)
     from stonks.config import load_settings
 
