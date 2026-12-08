@@ -144,7 +144,7 @@ def _memory_notice(context: AppContext, text: str) -> None:
         title="Jobs stopped: app memory",
         body=text,
         audience=Audience.admins(),
-        deep_link="/jobs",
+        deep_link="/ops/jobs",
     )
     with context.state() as state:
         configured_router(state).publish(event)

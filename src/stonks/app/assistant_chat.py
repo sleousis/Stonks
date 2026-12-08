@@ -120,6 +120,11 @@ def _not_found(conversation_id: str) -> ChatError:
     return ChatError(f"no conversation {conversation_id!r}", code="not_found", status=404)
 
 
+#: How long ``POST /warm`` waits for the load before it answers; the load
+#: itself goes on in the background.
+WARM_WAIT_SECONDS = 1.0
+
+
 def _now_ms() -> int:
     return int(time.time() * 1000)
 
@@ -394,6 +399,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 )
         if cfg.num_ctx < CONTEXT_FLOOR:
             context_ok = False
+        since = self._probe().loading_since(cfg.model_name) if info is not None else None
+        if since is not None:
+            loaded = False
         return AssistantStatusView(
             remote_model=self.remote_model(),
             configured=cfg.enabled,
@@ -401,6 +409,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             model_digest=(info.digest if info else None) if is_admin else None,
             reachable=reachable,
             loaded=loaded,
+            loading=since is not None,
+            loading_since=datetime.fromtimestamp(since, UTC) if since is not None else None,
             gpu_share=gpu_share,
             context_floor_ok=context_ok,
             ollama_version=info.version if info else None,
@@ -422,8 +432,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         )
 
     async def warm(self, principal: Principal) -> None:
-        """Load the model now (no generation): at most once a minute, never
-        while someone else's turn holds the model."""
+        """Start loading the model (no generation) and return within about a
+        second: at most once a minute, never while someone else's turn holds
+        the model. The load runs on in the background with no read timeout,
+        because Ollama aborts a load whose client leaves (incident
+        2026-12-08); the status says ``loading`` meanwhile, and a turn's
+        switch joins the same load."""
         require(principal, Permission.READ)
         cfg = self.config
         if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
@@ -438,11 +452,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             # busy server it did not know about (2026-12-08, CHAT-FAIL-32)
             slot.warm(cfg.model_name, requester_id=principal.user_id)
             return
-        import anyio
-
-        with anyio.move_on_after(cfg.first_byte_timeout_seconds):
-            await self._probe().warm(cfg.model_name, cfg.keep_alive)
-        self._info_cache = None
+        if await self._probe().warm(cfg.model_name, cfg.keep_alive, wait_seconds=WARM_WAIT_SECONDS):
+            self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
         require(principal, Permission.READ)

@@ -34,6 +34,10 @@ export interface AssistantStatus {
   maxSteps: number;
   /** Seconds until the server tries the model again, when offline. */
   retryInS: number | null;
+  /** A load of the model runs on the server now (it is never cut short). */
+  loading?: boolean;
+  /** When that load started (ISO time). */
+  loadingSince?: string | null;
 }
 
 export interface AttachmentLimits {

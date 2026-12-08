@@ -699,6 +699,42 @@ export function setLocal(
   return { ...s, messages: replaceAt(s.messages, i, { ...m, local, id: id ?? m.id }) };
 }
 
+/** The turn a send started, as the server answered it (`SendResult.turn`). */
+export interface SentTurn {
+  id: string;
+  kind: string;
+  status: string;
+}
+
+const LIVE_TURN = new Set(['running', 'waiting', 'queued']);
+
+/**
+ * Start the run as soon as the send is accepted, before RUN_STARTED arrives,
+ * so the status line and Stop show at once (CHAT-STREAM-4). Without it a slow
+ * or stuck stream left the page with no feedback at all (incident 2026-12-08).
+ * RUN_STARTED for the same run then takes over; a refetch with no running
+ * turn clears it.
+ */
+export function startSentRun(
+  s: ChatState,
+  turn: SentTurn | null | undefined,
+  userMessageId: number | null | undefined,
+  at: number,
+): ChatState {
+  if (!turn || s.run || !LIVE_TURN.has(turn.status) || !userMessageId) return s;
+  return {
+    ...s,
+    run: {
+      runId: turn.id,
+      kind: turn.kind,
+      startedAt: at,
+      userMessageId,
+      answerKey: `r:${turn.id}`,
+    },
+    status: null,
+  };
+}
+
 export function removeLocal(s: ChatState, clientMessageId: string): ChatState {
   return {
     ...s,
