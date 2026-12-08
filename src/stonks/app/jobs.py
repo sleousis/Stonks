@@ -1445,12 +1445,14 @@ class JobRunner:
             job_id, "failed", error=ctx.abort_reason, progress_json=self._frozen(ctx, "failed")
         )
 
-    def abort_research(self, reason: str) -> list[str]:
+    def abort_research(self, reason: str, *, started_after: datetime | None = None) -> list[str]:
         """Stop every running research job of this process that can stop
         (cancellable, not an operator job): each ends ``failed`` with
         ``reason`` at its next checkpoint, and a lake query it is in is
-        interrupted. Ticks, ingests and backups are never touched. Returns
-        the ids asked to stop (jobs already asked are left out)."""
+        interrupted. Ticks, ingests and backups are never touched. With
+        ``started_after``, only jobs that started later are stopped (the
+        memory guard's trip, app/memory_guard.py). Returns the ids asked to
+        stop (jobs already asked are left out)."""
         with self._guard:
             contexts = dict(self._contexts)
         asked: list[str] = []
@@ -1461,10 +1463,18 @@ class JobRunner:
             if reg is None or not reg.cancellable or reg.operation:
                 continue
             try:
-                if self._store.get(job_id).status != "running":
-                    continue
+                job = self._store.get(job_id)
             except Exception:  # an unreadable row: stop it anyway
-                pass
+                job = None
+            if job is not None:
+                if job.status != "running":
+                    continue
+                if (
+                    started_after is not None
+                    and job.started_at is not None
+                    and job.started_at <= started_after
+                ):
+                    continue
             ctx.request_abort(reason)
             asked.append(job_id)
         return asked

@@ -1,7 +1,9 @@
 [lake]
 path = "data/lake.duckdb"
 # DuckDB memory cap for the lake and every scratch DuckDB database, a size
-# like "8GB" (docs/operations.md, Memory). Empty: a quarter of RAM.
+# like "8GB" (docs/operations.md, Memory). Empty: DuckDB's own default
+# (80 percent of RAM) or half of RAM, the larger. A bad value is ignored
+# with a warning at start.
 duckdb_memory_limit = ""
 # DuckDB threads; 0 is one per core.
 duckdb_threads = 0

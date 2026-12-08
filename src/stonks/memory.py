@@ -10,10 +10,42 @@ any failure, gives ``None`` and the caller skips its check.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
 GB = 2**30
+
+#: A memory size DuckDB's ``memory_limit`` takes, like ``8GB`` or ``768MiB``.
+_SIZE = re.compile(r"^\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$", re.IGNORECASE)
+#: What DuckDB shows for a size (``current_setting('memory_limit')``).
+_SHOWN = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(bytes?|B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)\s*$", re.I)
+_UNITS = {
+    "b": 1,
+    "byte": 1,
+    "bytes": 1,
+    "kb": 10**3,
+    "mb": 10**6,
+    "gb": 10**9,
+    "tb": 10**12,
+    "kib": 2**10,
+    "mib": 2**20,
+    "gib": 2**30,
+    "tib": 2**40,
+}
+
+
+def is_size(text: str) -> bool:
+    """True for a size like ``8GB`` or ``768MiB`` (``8G`` is refused)."""
+    return bool(_SIZE.match(text.strip()))
+
+
+def size_bytes(text: str) -> int | None:
+    """Bytes in a size as DuckDB shows it (``"25.0 GiB"``), or ``None``."""
+    found = _SHOWN.match(text)
+    if not found:
+        return None
+    return int(float(found.group(1)) * _UNITS[found.group(2).lower()])
 
 
 def process_private_bytes() -> int | None:

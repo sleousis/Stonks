@@ -246,11 +246,34 @@ class LakeConfig(BaseModel):
     path: Path = Path("data/lake.duckdb")
     bars: LakeBarsConfig = LakeBarsConfig()
     # DuckDB ``memory_limit`` of the lake and of every scratch DuckDB
-    # database (a size like "8GB"). Empty: a quarter of RAM
-    # (store/duck.py). DuckDB's own default would be 80 percent.
+    # database (a size like "8GB"). Empty: DuckDB's own default (80
+    # percent of RAM) or half of RAM, the larger (store/duck.py). A bad
+    # value is refused here; at startup :class:`Settings` drops it with a
+    # warning so the app still starts (P49).
     duckdb_memory_limit: str = Field(default="", max_length=16)
     # DuckDB ``threads``; 0 keeps DuckDB's default (one per core).
     duckdb_threads: int = Field(default=0, ge=0)
+
+    @field_validator("duckdb_memory_limit")
+    @classmethod
+    def _memory_size(cls, value: str) -> str:
+        return check_memory_size(value)
+
+
+def check_memory_size(value: str) -> str:
+    """``value`` stripped, or a plain error when it is not a size like 8GB."""
+    from pydantic_core import PydanticCustomError
+
+    from stonks.memory import is_size
+
+    text = value.strip()
+    if text and not is_size(text):
+        raise PydanticCustomError(
+            "memory_size",
+            "duckdb_memory_limit {value!r} is not a size like 8GB (or empty for the default)",
+            {"value": value},
+        )
+    return text
 
 
 class JobsConfig(BaseModel):
@@ -740,6 +763,30 @@ class IngestConfig(BaseModel):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_bad_memory_limit(cls, data: Any) -> Any:
+        """P49: a malformed ``[lake] duckdb_memory_limit`` never stops the
+        app from starting. It falls back to the default with a warning;
+        :class:`LakeConfig` alone (a console or shell change) refuses it."""
+        if not isinstance(data, dict):
+            return data
+        lake = data.get("lake")
+        if not isinstance(lake, dict) or "duckdb_memory_limit" not in lake:
+            return data
+        value = lake["duckdb_memory_limit"]
+        try:
+            check_memory_size(value if isinstance(value, str) else "")
+            if not isinstance(value, str):
+                raise ValueError(value)
+        except ValueError:
+            logging.getLogger("stonks.config").warning(
+                "[lake] duckdb_memory_limit %r is not a size like 8GB; using the default",
+                value,
+            )
+            data = {**data, "lake": {k: v for k, v in lake.items() if k != "duckdb_memory_limit"}}
+        return data
 
     lake: LakeConfig = LakeConfig()
     state: StateConfig = StateConfig()

@@ -11,17 +11,24 @@ connection directly.
 rows (``complete()``). It never cancels: ``abort()`` would fail an open
 transaction after a statement that writes.
 
-Memory caps. DuckDB's own default lets one database take 80 percent of
-RAM. Every connection Stonks opens goes through :func:`apply_limits`
-(the lake) or :func:`connect_memory` (scratch in-memory databases), which
-set ``memory_limit`` (``[lake] duckdb_memory_limit``, else
-:data:`DEFAULT_MEMORY_FRACTION` of RAM) and, when configured, ``threads``.
-The app sets the values once at start (:func:`configure_limits`).
+Memory caps. Every connection Stonks opens goes through
+:func:`apply_limits` (the lake) or :func:`connect_memory` (scratch
+in-memory databases). With ``[lake] duckdb_memory_limit`` set, that is the
+``memory_limit``. Without it, DuckDB keeps the larger of its own default
+(80 percent of RAM) and :data:`DEFAULT_MEMORY_FRACTION` of RAM: the
+2026-12-08 incident was Python heap, so DuckDB is not squeezed by default.
+``threads`` is set only when configured.
+
+One owner per process. ``memory_limit`` belongs to a DuckDB database, and a
+process shares one database per lake file across its connections, so the
+value is process wide: the app sets it from ``[lake]`` at start
+(:func:`configure_limits`), and the CLI backfill, which owns its process,
+sets its own ``[ingest.backfill]`` values the same way. The in-app
+backfill sets nothing, so it never fights the app's lake value.
 """
 
 from __future__ import annotations
 
-import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -29,23 +36,24 @@ from contextlib import contextmanager
 import duckdb
 import pandas as pd
 
-from stonks.memory import total_ram_bytes
+from stonks.memory import is_size, size_bytes, total_ram_bytes
 
-#: Share of RAM one DuckDB database may use when no limit is configured.
-DEFAULT_MEMORY_FRACTION = 0.25
-_SIZE = re.compile(r"^\s*\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)\s*$", re.IGNORECASE)
+#: Without a setting, DuckDB may use at least this share of RAM (its own
+#: default, 80 percent, wins when larger).
+DEFAULT_MEMORY_FRACTION = 0.5
 _limits_lock = threading.Lock()
 _memory_limit: str = ""
 _threads: int = 0
 
 
 def configure_limits(memory_limit: str = "", threads: int = 0) -> None:
-    """Set the ``memory_limit`` (a size like ``"4GB"``; empty: a share of
-    RAM) and ``threads`` (0: DuckDB's default) of every later connection."""
+    """Set the ``memory_limit`` (a size like ``"4GB"``; empty: DuckDB's
+    default or half of RAM, the larger) and ``threads`` (0: DuckDB's
+    default) of every later connection in this process."""
     global _memory_limit, _threads
     text = memory_limit.strip()
-    if text and not _SIZE.match(text):
-        raise ValueError(f"duckdb memory limit {memory_limit!r} is not a size like 4GB")
+    if text and not is_size(text):
+        raise ValueError(f"duckdb memory limit {memory_limit!r} is not a size like 8GB")
     if threads < 0:
         raise ValueError(f"duckdb threads must be 0 or more, got {threads}")
     with _limits_lock:
@@ -53,22 +61,31 @@ def configure_limits(memory_limit: str = "", threads: int = 0) -> None:
 
 
 def memory_limit() -> str | None:
-    """The ``memory_limit`` new connections get, or ``None`` when neither a
-    setting nor the machine's RAM is known (DuckDB's default then)."""
-    if _memory_limit:
-        return _memory_limit
+    """The configured ``memory_limit``, or ``None`` when none is set (the
+    default then applies, see :func:`apply_limits`)."""
+    return _memory_limit or None
+
+
+def _floor_bytes() -> int | None:
     total = total_ram_bytes()
-    if not total:
-        return None
-    return f"{int(total * DEFAULT_MEMORY_FRACTION) // 2**20}MiB"
+    return int(total * DEFAULT_MEMORY_FRACTION) if total else None
 
 
 def apply_limits(con: duckdb.DuckDBPyConnection) -> None:
     """Set the configured memory limit and threads on ``con``. Both are
-    per database, so this caps every connection to the same file."""
-    limit = memory_limit()
+    per database, so this caps every connection to the same file. With no
+    limit configured, the connection keeps DuckDB's value unless half of
+    RAM is larger."""
+    limit = _memory_limit
     if limit:
         con.execute(f"SET memory_limit = '{limit}'")
+    else:
+        floor = _floor_bytes()
+        # fetchall reads the result to its end (the one-result rule above)
+        rows = con.execute("SELECT current_setting('memory_limit')").fetchall()
+        current = size_bytes(str(rows[0][0])) if rows else None
+        if floor and current is not None and floor > current:
+            con.execute(f"SET memory_limit = '{floor // 2**20}MiB'")
     if _threads:
         con.execute(f"SET threads = {_threads}")
 

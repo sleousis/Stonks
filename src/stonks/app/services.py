@@ -129,6 +129,24 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
     )
 
 
+def _memory_notice(context: AppContext, text: str) -> None:
+    """One admin notice per memory guard trip (app/memory_guard.py)."""
+    from stonks.notify.events import Audience, Event
+    from stonks.notify.router import configured_router
+
+    event = Event(
+        category="system",
+        level="error",
+        urgency="high",
+        title="Jobs stopped: app memory",
+        body=text,
+        audience=Audience.admins(),
+        deep_link="/jobs",
+    )
+    with context.state() as state:
+        configured_router(state).publish(event)
+
+
 def _configured_secrets(context: AppContext) -> list[str]:
     return configured_secrets(context.settings)
 
@@ -359,6 +377,7 @@ class Services:
                 runner,
                 limit=lambda: context.settings.jobs.memory_limit_bytes(),
                 interval=lambda: context.settings.jobs.memory_check_seconds,
+                notify=lambda text: _memory_notice(context, text),
             )
         )
         catalog = CatalogService(

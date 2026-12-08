@@ -46,13 +46,21 @@ OVERRIDES_TTL_SECONDS = 2.0
 
 def _configure_duckdb(settings: Settings) -> None:
     """Cap DuckDB's memory and threads for every connection this process
-    opens (``[lake] duckdb_memory_limit``, ``duckdb_threads``)."""
+    opens (``[lake] duckdb_memory_limit``, ``duckdb_threads``). P49: a bad
+    value never stops the app; it falls back to the default with a
+    warning."""
     from stonks.store.duck import configure_limits
 
-    configure_limits(
-        memory_limit=settings.lake.duckdb_memory_limit,
-        threads=settings.lake.duckdb_threads,
-    )
+    memory = settings.lake.duckdb_memory_limit
+    threads = settings.lake.duckdb_threads
+    try:
+        configure_limits(memory_limit=memory, threads=threads)
+    except ValueError as exc:
+        _log.warning("lake.duckdb_limits_ignored", error=str(exc))
+        try:
+            configure_limits(threads=threads)
+        except ValueError:
+            configure_limits()
 
 
 class AppContext:
