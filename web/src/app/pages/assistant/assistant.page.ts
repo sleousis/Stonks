@@ -44,6 +44,8 @@ import { SkillStore } from './skills/skill-store';
 import { ChatList } from './shell/chat-list';
 import { ChatListStore } from './shell/chat-list-store';
 import { Announcer } from './chat/announcer';
+import { ChatCommandBus, type CommandRequest } from './chat/commands';
+import { ViewPrefs } from './chat/view-prefs';
 import { ChatView } from './chat/chat-view';
 import { ContextMeter } from './shell/context-meter';
 import { COPY, copy } from './shell/copy';
@@ -189,7 +191,11 @@ export class AssistantPage {
   readonly traceError = signal<unknown>(null);
   /** A skill picked before the first message; applied when the chat is stored. */
   readonly pendingSkill = signal<{ id: string; name: string } | null>(null);
+  /** The title is an input for /rename (spec 5.7). */
+  readonly renaming = signal(false);
   readonly mac = isMac();
+  private readonly bus = inject(ChatCommandBus);
+  private readonly viewPrefs = inject(ViewPrefs);
   private lastWarm = 0;
 
   readonly keyboardOpen = computed(() => this.keyboard.open());
@@ -253,6 +259,10 @@ export class AssistantPage {
         if (id) this.phoneView.set('chat');
       });
     });
+
+    // Slash commands and keys the page carries out (sheets, the list, copy).
+    const offBus = this.bus.listen((r) => this.onCommand(r));
+    inject(DestroyRef).onDestroy(offBus);
 
     const onKey = (e: KeyboardEvent) => this.onKey(e);
     const onTouchStart = (e: TouchEvent) => this.onTouchStart(e);
@@ -544,7 +554,91 @@ export class AssistantPage {
       case 'prev-region':
         this.moveRegion(action === 'next-region' ? 1 : -1);
         break;
+      case 'thinking':
+        this.bus.run({ id: 'think', arg: '' });
+        break;
+      case 'mode':
+        this.bus.run({ id: 'mode', arg: '' });
+        break;
+      case 'verbose':
+        this.viewPrefs.toggleVerbose();
+        break;
+      case 'plan':
+        this.viewPrefs.togglePlan();
+        break;
+      case 'model':
+        this.models.requestOpen();
+        break;
     }
+  }
+
+  /** Page commands from the slash palette (spec 5.7). Composer commands are not ours. */
+  onCommand(r: CommandRequest): boolean {
+    switch (r.id) {
+      case 'new':
+        this.newChat();
+        return true;
+      case 'compact':
+        void this.summarize();
+        return true;
+      case 'context':
+        this.sheet.set('more');
+        return true;
+      case 'model':
+        this.models.requestOpen();
+        return true;
+      case 'tools':
+        this.openSheet('tools');
+        return true;
+      case 'skills':
+        this.skillMenu.openMenu(this.id(), '');
+        return true;
+      case 'skill':
+        if (r.skill) void this.pickSkill(r.skill);
+        return true;
+      case 'copy': {
+        const n = Number.parseInt(r.arg, 10);
+        void this.copyLast(Number.isFinite(n) && n > 0 ? n : 1);
+        return true;
+      }
+      case 'export':
+        void this.exportChat();
+        return true;
+      case 'rename':
+        if (this.id()) {
+          this.renaming.set(true);
+          queueMicrotask(() =>
+            (this.host.nativeElement as HTMLElement)
+              .querySelector<HTMLInputElement>('#chat-rename')
+              ?.select(),
+          );
+        }
+        return true;
+      case 'usage':
+        this.sheet.set('envelope');
+        return true;
+      case 'help':
+      case 'shortcuts':
+        this.sheet.set('shortcuts');
+        return true;
+      case 'verbose':
+        this.viewPrefs.toggleVerbose();
+        return true;
+      case 'plan_card':
+        this.viewPrefs.togglePlan();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  protected async saveRename(value: string): Promise<void> {
+    if (!this.renaming()) return;
+    this.renaming.set(false);
+    const id = this.id();
+    const title = value.trim();
+    if (id && title && title !== this.chat()?.title) await this.list.rename(id, title);
+    this.focusComposer();
   }
 
   focusComposer(): void {
@@ -552,13 +646,13 @@ export class AssistantPage {
     el.querySelector<HTMLTextAreaElement>('.chat textarea')?.focus();
   }
 
-  /** Copy the last answer as plain text and say so (CHAT-KEY-1). */
-  private async copyLast(): Promise<void> {
+  /** Copy the last answer, or the Nth from the end, as plain text and say so (CHAT-KEY-1). */
+  private async copyLast(nth = 1): Promise<void> {
     const el = this.host.nativeElement as HTMLElement;
     const answers = el.querySelectorAll<HTMLElement>(
       '.msg[data-role="assistant"], [data-message-role="assistant"]',
     );
-    const last = answers[answers.length - 1];
+    const last = answers[answers.length - nth];
     if (!last) return;
     try {
       await navigator.clipboard.writeText(last.innerText.trim());

@@ -1,0 +1,148 @@
+"""The composer's keys, end to end (spec 5): the slash palette, the "?"
+shortcut sheet, prompt history with Up and Esc Esc, history search, the
+mode cycle and the phone footer. Hardware-key journeys run on desktop; the
+footer journey runs on a phone, where every key action has a tap.
+
+The stack serves the assistant from :mod:`tests.e2e.fake_assistant`.
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from tests.e2e.conftest import Visit
+from tests.e2e.test_chat_core import chat_view, composer, send
+from tests.e2e.test_chat_shell import chat_person
+
+pytestmark = pytest.mark.e2e
+
+PHONE = {"width": 390, "height": 844}
+
+
+def desktop_only(viewport: str) -> None:
+    if viewport == "phone":
+        pytest.skip("hardware keys are a desktop journey")
+
+
+def wait_idle(page: Page, timeout: int = 30_000) -> None:
+    expect(page.locator("app-composer button.send")).not_to_have_attribute(
+        "data-mode", "stop", timeout=timeout
+    )
+    expect(page.locator("app-message-answer [aria-busy='true']")).to_have_count(0, timeout=timeout)
+
+
+def open_keys(visit: Visit) -> Page:
+    page = chat_view(visit)
+    composer(page).click()
+    return page
+
+
+def test_slash_palette_filters_by_word_start_and_sends_a_typo(browse, stack, viewport):
+    """Spec 5.7, acceptance 5.10.4: "/" opens an inline list (no dialog),
+    "/expo" highlights /export, a typo highlights nothing and Esc closes."""
+    desktop_only(viewport)
+    page = open_keys(browse(chat_person(stack, viewport, "keys-palette")))
+    box = composer(page)
+    box.press_sequentially("/")
+    palette = page.get_by_role("listbox", name="Commands and skills")
+    expect(palette).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(palette.get_by_role("option", name=re.compile(r"^/new"))).to_be_visible()
+    box.press_sequentially("expo")
+    expect(palette.locator("[role='option'][aria-selected='true']")).to_contain_text("/export")
+    box.press_sequentially("x")
+    expect(page.get_by_text('No commands match "expox"')).to_be_visible()
+    expect(box).not_to_have_attribute("aria-activedescendant", re.compile(".+"))
+    box.press("Escape")
+    expect(page.get_by_role("listbox", name="Commands and skills")).to_have_count(0)
+    expect(box).to_have_value("/expox")
+
+
+def test_question_mark_opens_the_shortcut_sheet(browse, stack, viewport):
+    """Spec 5.3: "?" in an empty box opens the shortcut sheet with every key."""
+    desktop_only(viewport)
+    page = open_keys(browse(chat_person(stack, viewport, "keys-sheet")))
+    composer(page).press("?")
+    sheet = page.get_by_role("dialog", name="Keyboard shortcuts")
+    expect(sheet).to_be_visible()
+    expect(sheet).to_contain_text("Esc Esc")
+    expect(sheet).to_contain_text("Alt+R")
+    expect(sheet).to_contain_text("Shift+Tab or Alt+M")
+    page.keyboard.press("Escape")
+    expect(sheet).to_be_hidden()
+    expect(composer(page)).to_have_value("")
+
+
+def test_up_walks_history_and_esc_esc_clears_then_up_restores(browse, stack, viewport):
+    """Spec 5.3, acceptance 5.10.2: Up brings back what you sent; Esc Esc
+    clears a draft and Up brings the cleared draft back first."""
+    desktop_only(viewport)
+    page = open_keys(browse(chat_person(stack, viewport, "keys-history")))
+    send(page, "What is in my portfolio?")
+    wait_idle(page)
+    box = composer(page)
+    box.press("ArrowUp")
+    expect(box).to_have_value("What is in my portfolio?")
+    box.press("ArrowDown")
+    expect(box).to_have_value("")
+    box.fill("half a thought")
+    box.press("Escape")
+    box.press("Escape")
+    expect(box).to_have_value("")
+    box.press("ArrowUp")
+    expect(box).to_have_value("half a thought")
+
+
+def test_history_search_puts_a_match_in_the_box(browse, stack, viewport):
+    """Spec 5.7: Alt+R opens history search; typing filters, Enter takes it."""
+    desktop_only(viewport)
+    page = open_keys(browse(chat_person(stack, viewport, "keys-search")))
+    send(page, "Show my drawdown")
+    wait_idle(page)
+    composer(page).press("Alt+r")
+    search = page.get_by_role("combobox", name="Search what you asked")
+    expect(search).to_be_focused()
+    search.press_sequentially("drawdown")
+    expect(page.get_by_role("option", name=re.compile("Show my drawdown"))).to_be_visible()
+    search.press("Enter")
+    expect(composer(page)).to_have_value("Show my drawdown")
+    expect(composer(page)).to_be_focused()
+
+
+def test_shift_tab_cycles_the_mode(browse, stack, viewport):
+    """Spec 5.5: Shift+Tab in an empty box changes the footer's mode pill."""
+    desktop_only(viewport)
+    page = open_keys(browse(chat_person(stack, viewport, "keys-mode")))
+    pill = page.locator("app-composer-footer button.mode")
+    expect(pill).to_contain_text("Ask before changes")
+    composer(page).press("Shift+Tab")
+    expect(pill).to_contain_text("Changes without asking")
+    expect(composer(page)).to_be_focused()
+
+
+def test_phone_footer_reaches_every_key_action(browse, stack, viewport):
+    """Spec 5.6, acceptance 5.10.8: on a phone the mode pill is 44 px, More
+    holds Show all steps, History and Shortcuts, and nothing scrolls sideways."""
+    if viewport != "phone":
+        pytest.skip("phone layout")
+    visit = browse(chat_person(stack, viewport, "keys-phone"))
+    page = visit.page
+    page.set_viewport_size(PHONE)
+    page = chat_view(visit)
+    pill = page.locator("app-composer-footer button.mode")
+    box = pill.bounding_box()
+    assert box is not None and box["height"] >= 44
+    more = page.locator("app-composer-footer button.more")
+    more.click()
+    footer = page.locator("app-composer-footer")
+    expect(footer.get_by_role("switch", name="Show all steps")).to_be_visible()
+    expect(footer.get_by_role("button", name="History")).to_be_visible()
+    page.locator("app-composer-footer").get_by_role("button", name="Shortcuts").click()
+    expect(page.get_by_role("dialog", name="Keyboard shortcuts")).to_be_visible()
+    width = page.evaluate(
+        "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    )
+    assert width <= 0

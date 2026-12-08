@@ -245,7 +245,7 @@ describe('Composer', () => {
     expect(document.activeElement).toBe(box);
   });
 
-  it('CHAT-QUEUE-3: Escape with a queue hands the queue back; returned text lands in the box', async () => {
+  it('CHAT-QUEUE: Up in an empty box hands the queue back; returned text lands in the box', async () => {
     const { f, box, session } = setup();
     session.state.update((s) => ({
       ...s,
@@ -266,7 +266,7 @@ describe('Composer', () => {
     }));
     f.detectChanges();
     box.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
     );
     await Promise.resolve();
     expect(session.returnQueue).toHaveBeenCalled();
@@ -275,10 +275,196 @@ describe('Composer', () => {
     expect(box.value).toBe('later');
   });
 
-  it('CHAT-SKILL: "/" in an empty box opens the skill menu', () => {
-    const { box, openMenu } = setup();
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }));
-    expect(openMenu).toHaveBeenCalledWith('cnv_1', '');
+  it('CHAT-QUEUE: Escape while a turn runs stops it and the queue stays', async () => {
+    const { f, box, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      run: runningState,
+      queue: {
+        ...s.queue,
+        items: [
+          {
+            id: 'q1',
+            clientMessageId: 'c',
+            text: 'later',
+            attachmentIds: [],
+            contextRefs: [],
+            state: 'queued',
+            createdAt: 0,
+          },
+        ],
+      },
+    }));
+    f.detectChanges();
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    expect(session.stop).toHaveBeenCalledWith('composer');
+    expect(session.returnQueue).not.toHaveBeenCalled();
+  });
+
+  it('spec 5.7: "/" at the start opens the command palette as an inline list, and "/expo" highlights /export', () => {
+    const { f, el, box, type } = setup();
+    type('/');
+    expect(el.querySelector('app-command-palette [role="listbox"]')).toBeTruthy();
+    expect(el.querySelector('dialog')).toBeNull();
+    type('/expo');
+    const active = box.getAttribute('aria-activedescendant')!;
+    expect(el.querySelector(`#${active}`)?.textContent).toContain('/export');
+    type('/exprot');
+    f.detectChanges();
+    expect(box.getAttribute('aria-activedescendant')).toBeNull();
+    expect(el.querySelector('app-command-palette')?.textContent).toContain('No commands match');
+  });
+
+  it('spec 5.7: Enter on a typo sends it as typed; an unknown /word alone is refused inline', async () => {
+    const { f, el, box, type, session } = setup();
+    type('/exprot the chat');
+    box.setSelectionRange(16, 16);
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    expect(session.send).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '/exprot the chat' }),
+    );
+    type('/nosuch');
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    f.detectChanges();
+    expect(session.send).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('.why')?.textContent).toContain('Unknown command: /nosuch');
+  });
+
+  it('spec 5.7: a picked command runs and does not send', async () => {
+    const { f, box, type, session } = setup();
+    type('/think');
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    f.detectChanges();
+    expect(session.setThinking).toHaveBeenCalledWith(true);
+    expect(session.send).not.toHaveBeenCalled();
+    expect(box.value).toBe('');
+  });
+
+  it('spec 5.3: Esc Esc clears the draft and says so; Up brings it back first', async () => {
+    const { f, box, type, said } = setup();
+    type('half a thought');
+    const esc = () =>
+      box.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    esc();
+    esc();
+    f.detectChanges();
+    expect(box.value).toBe('');
+    expect(said).toContain('Draft cleared. Press Up to bring it back.');
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    f.detectChanges();
+    expect(box.value).toBe('half a thought');
+    expect(said).toContain('Draft restored');
+  });
+
+  it('spec 5.3: Up walks prompt history, consecutive duplicates once, and Down restores the draft', async () => {
+    const { f, box, type } = setup();
+    for (const text of ['first', 'second', 'second']) {
+      type(text);
+      await f.componentInstance.submit();
+    }
+    type('draft');
+    box.setSelectionRange(0, 0);
+    const key = (k: string) =>
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    key('ArrowUp');
+    expect(box.value).toBe('second');
+    key('ArrowUp');
+    expect(box.value).toBe('first');
+    key('ArrowUp');
+    expect(box.value).toBe('first');
+    box.setSelectionRange(box.value.length, box.value.length);
+    key('ArrowDown');
+    expect(box.value).toBe('second');
+    box.setSelectionRange(box.value.length, box.value.length);
+    key('ArrowDown');
+    expect(box.value).toBe('draft');
+  });
+
+  it('spec 5.3: Ctrl+Enter during a running answer sends now (steer)', async () => {
+    const { f, box, type, session } = setup();
+    session.state.update((s) => ({ ...s, run: runningState }));
+    f.detectChanges();
+    type('also check MSFT');
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(session.sendNow).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'also check MSFT' }),
+    );
+  });
+
+  it('spec 5.5: Shift+Tab in an empty box cycles the mode and says it once', async () => {
+    const { f, el, box, session, said } = setup();
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    f.detectChanges();
+    expect(session.setMode).toHaveBeenCalledWith('auto');
+    expect(said.filter((x) => x === 'Mode: Changes without asking').length).toBe(1);
+    expect(el.querySelector('app-composer-footer .mode')?.textContent).toContain(
+      'Changes without asking',
+    );
+  });
+
+  it('spec 5.3: the stash key stores the box and brings it back', () => {
+    const { f, box, type, said } = setup();
+    type('park this');
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 's',
+        code: 'KeyS',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    f.detectChanges();
+    expect(box.value).toBe('');
+    expect(said).toContain('Stashed');
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 's',
+        code: 'KeyS',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    f.detectChanges();
+    expect(box.value).toBe('park this');
+  });
+
+  it('spec 5.8: invisible characters are stripped on send, with a notice', async () => {
+    const { f, el, type, session } = setup();
+    type('AA\u200BPL');
+    await f.componentInstance.submit();
+    f.detectChanges();
+    expect(session.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'AAPL' }));
+    expect(el.querySelector('.why')?.textContent).toBe('Removed 1 invisible character.');
   });
 
   it('CHAT-CONV-4: the draft is saved per chat and loaded back', async () => {
@@ -385,18 +571,6 @@ describe('Composer', () => {
     f.detectChanges();
     expect((el.querySelector('.send') as HTMLElement).getAttribute('aria-disabled')).toBe('true');
     expect(el.querySelector('.why')?.textContent).toBe(COPY['C-QUEUE-full']);
-  });
-
-  it('CHAT-QUEUE-15: Up while a turn runs says why in the reason line', async () => {
-    const { f, el, box, session } = setup();
-    session.state.update((s) => ({ ...s, run: runningState }));
-    f.detectChanges();
-    box.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
-    );
-    await Promise.resolve();
-    f.detectChanges();
-    expect(el.querySelector('.why')?.textContent).toBe(COPY['C-EDIT-3']);
   });
 
   it('CHAT-CONV-10: the Thinking switch goes through the session, which saves it on the chat', () => {

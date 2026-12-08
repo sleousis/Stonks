@@ -59,12 +59,43 @@
                 />
               </svg>
             </button>
-            <h2 id="chat-title" class="chat-title">{{ title() }}</h2>
+            @if (renaming()) {
+              <form class="rename" (submit)="$event.preventDefault(); saveRename(renameBox.value)">
+                <label class="visually-hidden" for="chat-rename">{{ 'Chat name' | t }}</label>
+                <input
+                  #renameBox
+                  id="chat-rename"
+                  class="input"
+                  maxlength="80"
+                  [value]="chat()?.title ?? ''"
+                  (keydown.escape)="
+                    $event.preventDefault(); $event.stopPropagation(); renaming.set(false)
+                  "
+                  (blur)="saveRename(renameBox.value)"
+                />
+              </form>
+              <h2 id="chat-title" class="visually-hidden">{{ title() }}</h2>
+            } @else {
+              <h2 id="chat-title" class="chat-title">{{ title() }}</h2>
+            }
+            <app-header-chips
+              class="chips-phone"
+              [status]="status.status()"
+              [chat]="headerChat()"
+              [researchOnly]="status.envelopeResearchOnly()"
+              [contextPct]="chat()?.contextPct ?? null"
+              [timeZone]="timeZone()"
+              [compact]="true"
+              [summarizing]="summarizing()"
+              (opened)="openSheet($event)"
+              (summarize)="summarize()"
+            />
             <button type="button" class="btn new-btn" (click)="newChat()">
               {{ 'New chat' | t }}
             </button>
           </div>
           <app-header-chips
+            class="chips-full"
             [status]="status.status()"
             [chat]="headerChat()"
             [researchOnly]="status.envelopeResearchOnly()"

@@ -87,4 +87,46 @@ describe('matchPageShortcut', () => {
         .join(' '),
     ).toContain('Cmd+K');
   });
+
+  it('spec 5.3: chat chords are Alt+letter off a Mac and Ctrl+letter on a Mac', () => {
+    const k = (code: string, mods: Partial<KeyboardEventInit>) =>
+      key(code.slice(3).toLowerCase(), { code, ...mods }, field);
+    expect(matchPageShortcut(k('KeyT', { altKey: true }), ctx())).toBe('thinking');
+    expect(matchPageShortcut(k('KeyO', { altKey: true }), ctx())).toBe('verbose');
+    expect(matchPageShortcut(k('KeyT', { altKey: true, shiftKey: true }), ctx())).toBe('plan');
+    expect(matchPageShortcut(k('KeyP', { altKey: true }), ctx())).toBe('model');
+    expect(matchPageShortcut(k('KeyM', { altKey: true }), ctx())).toBe('mode');
+    const mac = ctx({ mac: true });
+    expect(matchPageShortcut(k('KeyT', { ctrlKey: true, shiftKey: true }), mac)).toBe('thinking');
+    expect(matchPageShortcut(k('KeyO', { ctrlKey: true }), mac)).toBe('verbose');
+    expect(matchPageShortcut(k('KeyT', { ctrlKey: true }), mac)).toBe('plan');
+    expect(matchPageShortcut(k('KeyP', { ctrlKey: true, shiftKey: true }), mac)).toBe('model');
+    expect(matchPageShortcut(k('KeyM', { ctrlKey: true }), mac)).toBe('mode');
+  });
+
+  it('spec 5.2: never Ctrl+T, Ctrl+W, Ctrl+N off a Mac, Cmd on a Mac, Option letters or AltGr', () => {
+    for (const code of ['KeyT', 'KeyW', 'KeyN', 'KeyL', 'KeyO']) {
+      expect(matchPageShortcut(key('x', { code, ctrlKey: true }, field), ctx())).toBe(null);
+    }
+    expect(
+      matchPageShortcut(key('t', { code: 'KeyT', metaKey: true }, field), ctx({ mac: true })),
+    ).toBe(null);
+    expect(
+      matchPageShortcut(key('†', { code: 'KeyT', altKey: true }, field), ctx({ mac: true })),
+    ).toBe(null);
+    // Windows reports AltGr as Ctrl+Alt: a Polish "ó" stays a character.
+    expect(
+      matchPageShortcut(key('ó', { code: 'KeyO', ctrlKey: true, altKey: true }, field), ctx()),
+    ).toBe(null);
+  });
+
+  it('CHAT-KEY-6: the sheet rows for both platforms (snapshot)', () => {
+    expect(SHORTCUT_SHEET(false).map((r) => `${r.keys} = ${r.action}`)).toMatchSnapshot();
+    expect(SHORTCUT_SHEET(true).map((r) => `${r.keys} = ${r.action}`)).toMatchSnapshot();
+  });
+
+  it('F15: only single keys say they can be turned off', () => {
+    const single = SHORTCUT_SHEET(false).filter((r) => r.single);
+    expect(single.map((r) => r.keys).sort()).toEqual(['/', '?']);
+  });
 });

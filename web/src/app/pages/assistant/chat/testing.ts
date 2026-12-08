@@ -311,6 +311,21 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     feedback: vi.fn(async () => undefined),
     open: vi.fn(async () => undefined),
     dispose: vi.fn(),
+    // ---- keys (composer)
+    mode: computed(() => {
+      const c = state().conversation;
+      return c.mode ?? (c.askBeforeChange === false ? 'auto' : 'ask');
+    }),
+    setMode: vi.fn(async (mode: 'ask' | 'auto' | 'research') => {
+      state.update((st) => ({ ...st, conversation: { ...st.conversation, mode } }));
+      return true;
+    }),
+    sendNow: vi.fn(async () => undefined),
+    btw: vi.fn(
+      async () =>
+        ({ text: 'Side answer' }) as { text: string } | { waiting: true } | { error: string },
+    ),
+    summarizeRange: vi.fn(async () => true),
   };
   return s;
 }

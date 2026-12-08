@@ -153,11 +153,11 @@ export function recallScroll(key: string): number | null {
           (editLastQueued)="queueRef()?.editLast()"
           (cancelEdit)="cancelEdits()"
           (sent)="onSent()"
+          (rewindEdit)="editingId.set($event.messageId)"
         >
           <ng-container stkComposerTray><ng-content select="[stkComposerTray]" /></ng-container>
           <ng-container stkComposerTools><ng-content select="[stkComposerTools]" /></ng-container>
         </app-composer>
-        <p class="check">{{ checkLine }}</p>
       </div>
     </div>
   `,
@@ -210,17 +210,10 @@ export function recallScroll(key: string): number | null {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    .loading,
-    .check {
-      color: var(--muted);
-      font-size: var(--text-xs);
-    }
     .loading {
       padding: var(--space-8) 0;
-      text-align: center;
-    }
-    .check {
-      margin: var(--space-1) 0 0;
+      color: var(--muted);
+      font-size: var(--text-xs);
       text-align: center;
     }
     .load-error {
@@ -280,7 +273,6 @@ export class ChatView {
   protected readonly transcriptRef = viewChild(Transcript);
   protected readonly queueRef = viewChild(QueuePanel);
 
-  protected readonly checkLine = COPY['C-NOTICE-2'];
   protected readonly editingId = signal<number | null>(null);
   protected readonly queueEditId = signal<string | null>(null);
   protected readonly deciding = signal(false);
