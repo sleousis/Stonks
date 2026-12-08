@@ -1,6 +1,6 @@
 # Operations
 
-How to run Stonks every day and know when something breaks. Server setup, updates, off-server backups and host monitoring are in [deploy.md](deploy.md). Incident steps are in the [runbooks](#runbooks).
+How to run Stonks every day and know when something breaks. Server setup, updates, off-server backups and host monitoring are in [deploy.md](deploy.md). Incident steps are in the [runbooks](#runbooks). The platform watcher outside the app (CPU, RAM, disks, GPU, containers, logs) is in [monitoring.md](monitoring.md).
 
 Stonks needs no broker. To get a strategy's signals on Telegram with no broker at all, follow [without-a-broker.md](without-a-broker.md).
 
@@ -364,6 +364,10 @@ uv run stonks backup prune
 `python -m stonks.ops <command>` is the same tool without the rest of the CLI. It also has `restore-snapshot` and `check-restore`, which the off-server restore scripts use.
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
+
+Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. Verify compares the bar files' sizes against the index in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
+
+A backup job shows its steps in the console (state, lake, bar files, manifest, verify, prune) with counts. Cancel stops it within seconds, except during the single DuckDB copy of `lake.duckdb`. A cancelled or failed backup is renamed `<id>.deleting` and removed in the background. The next backup removes any `.deleting` folder left behind. Pruned backups are removed the same way. A `<id>.partial` folder left by a crash or a forced restart is never listed. It holds no data of its own (hard links), and you can delete it by hand.
 
 Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at least 7 years). Orders, fills, tickets, halts, stage changes, kill switch drills and reconcile reports stay in the state DB for good: a database trigger refuses any delete, so no retention job can remove them, and every backup holds the whole state DB. Backup pruning only removes old backup folders, never rows. An account deletion keeps orders and fills under a pseudonymous id.
 
