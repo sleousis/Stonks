@@ -11,7 +11,8 @@ Stonks 1.0.0 runs on the owner's Windows PC, not on a server. A hidden scheduled
 | Task | Command (PowerShell, from `C:\Git\Stonks`) |
 |------|-------------------------------------------|
 | Is the app up? | `curl http://127.0.0.1:8001/api/health` |
-| Start or stop it | `Start-ScheduledTask -TaskName 'Stonks app'`, `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Start it | `Start-ScheduledTask -TaskName 'Stonks app'` |
+| Restart it, losing nothing | `restart-app.ps1 -Reason "..."` in the deploy home's `bin\` (drains first). Never `Stop-ScheduledTask` while it works. |
 | Backfill progress | `uv run stonks ingest backfill status --server http://127.0.0.1:8001` |
 | Pause or resume the backfill | `uv run stonks ingest backfill pause --server http://127.0.0.1:8001`, then `resume` |
 | Backup while it runs | `uv run stonks backup backup --server http://127.0.0.1:8001` |
@@ -22,7 +23,7 @@ Rules for this setup:
 
 - The app is the lake's only writer, and DuckDB lets no other process open the lake while it runs. CLI commands that use the lake go through `--server` or the API, or wait until the task is stopped.
 - Commands for this app need `$env:STONKS_DATA_DIR` set to the same folder, and an admin `STONKS_API_TOKEN` when they call the app.
-- Pause the backfill before stopping the task. A hard stop is safe (the crash guard retries a unit left in flight), but a pause stops between two write batches.
+- Every restart goes through Prepare for restart (the drain, `POST /api/ops/drain`): new jobs are held, an ingest parks between batches with the tickers left, the backfill finishes its unit and stops, a lab run is waited for, chat streams pause between two events, and new orders are refused until the update is over. A tick running or due, a submit window, the intraday engine or a restore refuses the drain. Once drained the app exits with code 75 and its launcher starts it again; held and parked work resumes and admins get one notice listing it. See [design/auto-deploy.md](design/auto-deploy.md#12-graceful-drain-restart-without-losing-anything).
 - The task starts at sign-in, so the PC must stay on and signed in for the daily jobs.
 - The start script sets `STONKS_SCHEDULER_BACKEND=in_process`, so the app runs the scheduled jobs. Without it no job fires on its own.
 - A hard stop (or an out-of-memory kill) leaves the data update in flight marked running. The next start, and every health run, closes such rows as `interrupted`, so they never count as stuck.

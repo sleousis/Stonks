@@ -377,7 +377,7 @@ def test_restore_refuses_backup_from_newer_schema(tmp_path):
     src = _seed(tmp_path / "data")
     backup = create_backup(src, tmp_path / "backups")
     with DuckDBLake(backup / "lake" / "lake.duckdb") as lake:
-        lake.con.execute("INSERT INTO schema_migrations VALUES (999, now())")
+        lake.con.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (999, now())")
     _refresh_manifest(backup)
     dst = _fresh(tmp_path / "restored")
     with pytest.raises(RestoreError, match="newer"):

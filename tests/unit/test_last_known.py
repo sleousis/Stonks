@@ -196,25 +196,23 @@ def test_a_joiner_gets_its_own_reads_failure_when_a_new_read_starts_meanwhile(mo
 
 
 def test_a_failed_read_is_logged_even_with_nothing_known(monkeypatch):
-    # record on the module logger itself: structlog caches loggers on first use,
-    # so capture_logs misses them once another test in the worker has logged
-    import stonks.app.last_known as module
+    import structlog
+    from structlog.testing import capture_logs
 
-    events: list[str] = []
+    from stonks.app import last_known
 
-    class _Recorder:
-        def warning(self, event: str, **_kw: object) -> None:
-            events.append(event)
-
-    monkeypatch.setattr(module, "_log", _Recorder())
     cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0)
 
     def broken() -> int:
         raise RuntimeError("no tables")
 
-    with pytest.raises(RuntimeError):
+    with capture_logs() as logs, pytest.raises(RuntimeError):
+        # The module logger may already be bound to the processors of an
+        # earlier test in this worker (structlog caches on first use), and
+        # then writes past capture_logs; a fresh one reads the capture.
+        monkeypatch.setattr(last_known, "_log", structlog.get_logger(last_known.__name__))
         cache.get(broken)
-    assert "last_known.read_failed" in events
+    assert any(e["event"] == "last_known.read_failed" for e in logs)
 
 
 def test_start_begins_a_read_without_waiting_and_peek_serves_it():

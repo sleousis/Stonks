@@ -86,11 +86,16 @@ class BackupService:
     def __init__(self, context: AppContext, runner: JobRunner) -> None:
         self._ctx = context
         self._runner = runner
-        runner.register(BACKUP_JOB, self._handle, lock="lake_write")
-        runner.register(RESTORE_JOB, self._handle_restore, lock="lake_write")
+        runner.register(BACKUP_JOB, self._handle, lock="lake_write", restart="wait")
+        # A restore is never started again by itself after a restart.
+        runner.register(
+            RESTORE_JOB, self._handle_restore, lock="lake_write", restart="wait", requeue=False
+        )
 
-    def submit(self, *, owner_id: str | None = None) -> Job:
-        return self._runner.submit(BACKUP_JOB, {}, owner_id=owner_id)
+    def submit(self, *, owner_id: str | None = None, during_drain: bool = False) -> Job:
+        """Queue a backup. ``during_drain``: the deploy's own backup, the one
+        job a drained app still starts (REQ-OPS-CD-18)."""
+        return self._runner.submit(BACKUP_JOB, {}, owner_id=owner_id, during_drain=during_drain)
 
     def run(self, *, cancel: Callable[[], None] | None = None) -> BackupResultView:
         """Back up through the server's lake. ``cancel`` (the job's

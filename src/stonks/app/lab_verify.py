@@ -79,7 +79,9 @@ class LabVerifyService:
         self._runner = runner
         self._objectives = objectives
         if runner is not None:
-            runner.register(VERIFY_JOB, self._handle, cancellable=True, operation=False)
+            runner.register(
+                VERIFY_JOB, self._handle, cancellable=True, operation=False, restart="wait"
+            )
 
     def submit(self, request: VerifyRequest, *, owner_id: str | None = None) -> Job:
         if self._runner is None:  # pragma: no cover - wiring error
