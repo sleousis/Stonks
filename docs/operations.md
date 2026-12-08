@@ -319,6 +319,25 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 - A remote worker takes lab runs and sweeps. Studio lab runs and lab runs of a registered strategy wait for a worker on the server. If one waits too long, `python -m stonks.lab.offload status` shows it queued; start the `lab-worker` service or run the job with `STONKS_LAB_EXECUTOR=in_process`.
 - Revoke a worker's token in Profile. Its running job then fails after `lease_seconds`, like a lost worker.
 
+## Memory
+
+On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Four things now stop that.
+
+- **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
+- **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
+- **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. DuckDB spills to disk or fails one query instead of taking the machine.
+- **A memory guard watches the app.** Every few seconds it reads the app's private memory. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`.
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `[lake] duckdb_memory_limit` | `""` | DuckDB memory cap, a size like `"8GB"`. Empty is a quarter of RAM. |
+| `[lake] duckdb_threads` | `0` | DuckDB threads. 0 is one per core. |
+| `[jobs] memory_limit_gb` | `0` | The guard's limit in GB. 0 uses `memory_fraction`. |
+| `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
+| `[jobs] memory_check_seconds` | `5` | How often the guard reads the app's memory. |
+
+The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. Jobs on a lab worker (`[lab.offload]`) run in their own process and are capped there by `worker_memory_gb`.
+
 ## Trial ledger
 
 Every lab run is a row in `lab_runs` and every trial a row in `lab_trials` (P2). The deflated Sharpe and PBO read these counts, so the ledger must not miss a trial.

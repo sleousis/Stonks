@@ -350,6 +350,17 @@ class Services:
         runner.store.stall_after_seconds = lambda: (
             60.0 * context.settings.production.health.stalled_lab_job_minutes
         )
+        # [jobs]: stop research jobs before they take the app down (the
+        # 2026-12-08 memory incident, docs/operations.md)
+        from stonks.app.memory_guard import MemoryGuard
+
+        runner.watch_memory(
+            MemoryGuard(
+                runner,
+                limit=lambda: context.settings.jobs.memory_limit_bytes(),
+                interval=lambda: context.settings.jobs.memory_check_seconds,
+            )
+        )
         catalog = CatalogService(
             sources=list(strategy_sources)
             if strategy_sources is not None

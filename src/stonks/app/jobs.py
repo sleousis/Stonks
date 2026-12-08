@@ -37,13 +37,19 @@ Concurrency model
   :meth:`JobStore.recover_interrupted` at the next startup.
 - **Cancellation.** A ``queued`` job can always be cancelled (it never
   runs). A ``running`` job can be cancelled only when its kind was
-  registered ``cancellable`` (lab runs): cancellation is cooperative — the
-  handler checks :meth:`JobContext.check_cancelled` between tuning trials
-  and survival tests. A handler may also name calls to make on cancel
+  registered ``cancellable`` (lab runs, backtests, sweeps): cancellation is
+  cooperative — the handler checks :meth:`JobContext.check_cancelled`
+  between tuning trials and survival tests, and the runner binds that check
+  for :func:`stonks.core.cancel.checkpoint`, which the backtest bar loop
+  calls on every bar. A handler may also name calls to make on cancel
   (:meth:`JobContext.interrupting`, the lab run's ``lake.interrupt``), so
   one long lake query cannot hold the worker; whatever the interrupted call
   raises then ends the job ``cancelled``. Ticks and ingests are never
   interrupted mid-way (a half-applied tick is worse than a finished one).
+- **Memory guard** (``app/memory_guard.py``). When the process's private
+  memory passes ``[jobs]`` limit, :meth:`JobRunner.abort_research` stops
+  every running cancellable research job the same way; each ends
+  ``failed`` with a plain sentence (:meth:`JobContext.request_abort`).
 - **Shutdown** cancels queued jobs and asks cancellable running jobs to
   stop; other running jobs finish. See :meth:`JobRunner.shutdown` for why
   ``wait=False`` does not make the process exit earlier.
@@ -80,6 +86,7 @@ from pydantic import BaseModel
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import to_jsonable
+from stonks.core.cancel import cancellation
 from stonks.core.progress import (
     ProgressTracker,
     StepHandle,
@@ -651,6 +658,9 @@ class JobContext:
     #: Called by :meth:`request_cancel` (see :meth:`interrupting`).
     _interrupters: list[Callable[[], None]] = field(default_factory=list, repr=False)
     _interrupt_guard: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    #: Why the app stopped this job (the memory guard), or ``None`` for a
+    #: plain cancel. A stopped job ends ``failed`` with this as its error.
+    abort_reason: str | None = None
 
     def progress(self, fraction: float, message: str | None = None) -> None:
         """The legacy call: the overall fraction is at least ``fraction``
@@ -703,6 +713,13 @@ class JobContext:
                 callback()
             except Exception as exc:
                 _log.warning("job.interrupt_failed", job_id=self.job_id, error=str(exc))
+
+    def request_abort(self, reason: str) -> None:
+        """Stop the job like a cancel, but end it ``failed`` with ``reason``
+        (a plain sentence): the app stopped it, nobody asked to."""
+        if self.abort_reason is None:
+            self.abort_reason = reason
+        self.request_cancel()
 
     @contextmanager
     def interrupting(self, callback: Callable[[], None]) -> Iterator[None]:
@@ -913,10 +930,18 @@ class JobRunner:
         self._stopping = threading.Event()
         #: Set while the app drains for a restart: new jobs are held.
         self._holding = threading.Event()
+        #: The memory guard watching this runner's jobs (:meth:`watch_memory`).
+        self._memory_guard: Any = None
 
     @property
     def store(self) -> JobStore:
         return self._store
+
+    def watch_memory(self, guard: Any) -> None:
+        """Start ``guard`` (an :class:`~stonks.app.memory_guard.MemoryGuard`
+        over this runner); :meth:`shutdown` stops it."""
+        self._memory_guard = guard
+        guard.start()
 
     @property
     def lab_executor(self) -> LabExecutor:
@@ -1243,9 +1268,9 @@ class JobRunner:
         """Stop accepting work.
 
         - Jobs that never started are cancelled.
-        - Running ``cancellable`` jobs (lab runs) are asked to stop and end
-          ``cancelled`` at their next checkpoint.
-        - Other running jobs (ticks, ingests, backtests) run to completion.
+        - Running ``cancellable`` jobs (lab runs, backtests, sweeps) are asked
+          to stop and end ``cancelled`` at their next checkpoint.
+        - Other running jobs (ticks, ingests) run to completion.
 
         ``wait=False`` returns without joining workers, but it cannot make
         the process exit sooner: ``concurrent.futures`` joins every worker
@@ -1260,6 +1285,8 @@ class JobRunner:
         (docs/design/auto-deploy.md section 12).
         """
         self._stopping.set()
+        if self._memory_guard is not None:
+            self._memory_guard.stop()
         with self._guard:
             pending = dict(self._futures)
             contexts = dict(self._contexts)
@@ -1410,6 +1437,38 @@ class JobRunner:
         log.error("job.crashed", error=message, error_type=type(exc).__name__, traceback=trace)
         self._finish_crashed(job_id, message, self._frozen(ctx, "failed"))
 
+    def _abort(self, job_id: str, ctx: JobContext, log: Any) -> None:
+        """End a job the app stopped (the memory guard): ``failed`` with
+        the plain reason."""
+        log.warning("job.aborted", reason=ctx.abort_reason)
+        self._finish_safely(
+            job_id, "failed", error=ctx.abort_reason, progress_json=self._frozen(ctx, "failed")
+        )
+
+    def abort_research(self, reason: str) -> list[str]:
+        """Stop every running research job of this process that can stop
+        (cancellable, not an operator job): each ends ``failed`` with
+        ``reason`` at its next checkpoint, and a lake query it is in is
+        interrupted. Ticks, ingests and backups are never touched. Returns
+        the ids asked to stop (jobs already asked are left out)."""
+        with self._guard:
+            contexts = dict(self._contexts)
+        asked: list[str] = []
+        for job_id, ctx in contexts.items():
+            if ctx.abort_reason is not None:
+                continue
+            reg = self._registration_for(job_id)
+            if reg is None or not reg.cancellable or reg.operation:
+                continue
+            try:
+                if self._store.get(job_id).status != "running":
+                    continue
+            except Exception:  # an unreadable row: stop it anyway
+                pass
+            ctx.request_abort(reason)
+            asked.append(job_id)
+        return asked
+
     def _run(self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext) -> None:
         log = _log.bind(job_id=job_id, kind=kind)
         try:
@@ -1446,12 +1505,17 @@ class JobRunner:
         self._writer.add(ctx)
         self._writer.start()
         try:
-            with tracking(ctx.tracker):
+            # core.cancel.checkpoint() anywhere below (the backtest bar loop)
+            # stops the job once it is cancelled or aborted
+            with tracking(ctx.tracker), cancellation(ctx.check_cancelled):
                 result = reg.handler(params, ctx)
         except JobParked as parked:
             self._park(job_id, ctx, parked.resume, log)
             return
         except JobCancelled:
+            if ctx.abort_reason is not None:
+                self._abort(job_id, ctx, log)
+                return
             if ctx.park_requested:
                 # Its cancel checkpoint was the safe point: run it again.
                 self._park(job_id, ctx, None, log)
@@ -1467,6 +1531,9 @@ class JobRunner:
         except Exception as exc:
             if not ctx.cancel_requested:
                 self._fail(job_id, ctx, log, exc)
+                return
+            if ctx.abort_reason is not None:
+                self._abort(job_id, ctx, log)
                 return
             # the cancel interrupted a running call (a lake query, P49)
             log.info("job.cancelled_while_running", interrupted=type(exc).__name__)

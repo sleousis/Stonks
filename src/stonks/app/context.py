@@ -44,6 +44,17 @@ SourceFactory = Callable[[], DataSource]
 OVERRIDES_TTL_SECONDS = 2.0
 
 
+def _configure_duckdb(settings: Settings) -> None:
+    """Cap DuckDB's memory and threads for every connection this process
+    opens (``[lake] duckdb_memory_limit``, ``duckdb_threads``)."""
+    from stonks.store.duck import configure_limits
+
+    configure_limits(
+        memory_limit=settings.lake.duckdb_memory_limit,
+        threads=settings.lake.duckdb_threads,
+    )
+
+
 class AppContext:
     def __init__(self, settings: Settings, *, source_factory: SourceFactory | None = None) -> None:
         self._base = settings
@@ -53,6 +64,7 @@ class AppContext:
         self._lock = threading.Lock()
         self._source_factory = source_factory
         self._anchor: DuckDBLake | None = None
+        _configure_duckdb(settings)
 
     # ---- settings ----------------------------------------------------------
 
@@ -69,6 +81,7 @@ class AppContext:
     @settings.setter
     def settings(self, value: Settings) -> None:
         self._base = value
+        _configure_duckdb(value)
         self.invalidate_settings()
 
     @property

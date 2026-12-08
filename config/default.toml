@@ -1,11 +1,24 @@
 [lake]
 path = "data/lake.duckdb"
+# DuckDB memory cap for the lake and every scratch DuckDB database, a size
+# like "8GB" (docs/operations.md, Memory). Empty: a quarter of RAM.
+duckdb_memory_limit = ""
+# DuckDB threads; 0 is one per core.
+duckdb_threads = 0
 
 # Bar store: "duckdb" (table in the lake file) or "parquet" (partitioned
 # files under <lake dir>/bars, readable while `stonks serve` runs). Switch with
 # `uv run python -m stonks.store.bars_migrate` (see docs/architecture.md).
 [lake.bars]
 backend = "duckdb"
+
+# The job memory guard: when the app's private memory passes the limit, every
+# running backtest, lab run and sweep stops with a plain error. 0 GB uses
+# memory_fraction of RAM; both 0 turn the guard off.
+[jobs]
+memory_limit_gb = 0.0
+memory_fraction = 0.5
+memory_check_seconds = 5.0
 
 [state]
 path = "data/state.sqlite"

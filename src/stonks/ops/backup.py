@@ -59,6 +59,7 @@ import duckdb
 from stonks.logging import get_logger
 from stonks.ops.config import BackupRetention
 from stonks.store.bars import ParquetBarStore
+from stonks.store.duck import connect_memory
 from stonks.store.lake import DuckDBLake
 from stonks.store.queries import fetch_scalar
 
@@ -308,7 +309,7 @@ def _backup_lake(paths: DataPaths, dst: Path, lake: DuckDBLake | None) -> dict[s
         con = lake.con.cursor()
         source = fetch_scalar(con, "SELECT current_database()")
     else:
-        con = duckdb.connect()
+        con = connect_memory()
         source = f"stonks_src_{uuid.uuid4().hex[:12]}"
         try:
             con.execute(f"ATTACH {_lit(paths.lake)} AS {source} (READ_ONLY)")
@@ -330,7 +331,7 @@ def _backup_lake(paths: DataPaths, dst: Path, lake: DuckDBLake | None) -> dict[s
     finally:
         con.close()
     if backend == "parquet":
-        reader = duckdb.connect()
+        reader = connect_memory()
         try:
             store = ParquetBarStore(paths.bars_root, reader, read_only=True)
             store.export_partitions(dst.parent / "bars")
