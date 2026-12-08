@@ -34,6 +34,7 @@ import {
   SESSION_PORT,
   SHEET_STACK,
   SKILL_PORT,
+  MODEL_PORT,
   STATUS_PORT,
 } from './contracts';
 import { SkillEditor } from './skills/skill-editor';
@@ -58,6 +59,7 @@ import { SettingsSheet } from './shell/settings-sheet';
 import { SheetStack } from './shell/sheet-stack';
 import { ShortcutSheet } from './shell/shortcut-sheet';
 import { type PageShortcut, isMac, matchPageShortcut } from './shell/shortcuts';
+import { ModelSlotStore } from './shell/model-slot-store';
 import { StatusStore } from './shell/status-store';
 import { type ToolsChange, ToolsSheet } from './shell/tools-sheet';
 import { TraceSheet } from './shell/trace-sheet';
@@ -113,6 +115,8 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
     KeyboardViewport,
     SkillStore,
     SkillMenuState,
+    ModelSlotStore,
+    { provide: MODEL_PORT, useExisting: ModelSlotStore },
     { provide: STATUS_PORT, useExisting: StatusStore },
     { provide: ATTACHMENTS_PORT, useExisting: AttachmentStore },
     { provide: SESSION_PORT, useExisting: SessionGuard },
@@ -125,6 +129,7 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
 })
 export class AssistantPage {
   protected readonly status = inject(StatusStore);
+  protected readonly models = inject(ModelSlotStore);
   protected readonly list = inject(ChatListStore);
   protected readonly skillMenu = inject(SkillMenuState);
   private readonly attachments = inject(AttachmentStore);
@@ -227,6 +232,7 @@ export class AssistantPage {
 
   constructor() {
     this.status.start();
+    void this.models.start();
     void this.list.load();
     void this.loadStarters();
     void this.loadPrefs();
@@ -324,6 +330,11 @@ export class AssistantPage {
   warm(now = Date.now()): void {
     if (now - this.lastWarm < WARM_EVERY_MS) return;
     this.lastWarm = now;
+    // With a managed slot, warming goes through it, for the open chat's model (CHAT-MODEL-27).
+    if (this.models.managed()) {
+      this.models.warm(this.headerChat()?.model ?? null);
+      return;
+    }
     void this.api.warm().catch(() => undefined);
   }
 
@@ -373,7 +384,7 @@ export class AssistantPage {
   }
 
   /** Thinking as the server confirmed it, so the header chip and the Tools sheet agree (CHAT-CONV-10). */
-  protected onSettings(change: { thinking?: boolean }): void {
+  protected onSettings(change: { thinking?: boolean; model?: string | null }): void {
     const id = this.id();
     if (!id) return;
     this.list.touch(id, change);

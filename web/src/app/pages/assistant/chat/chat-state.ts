@@ -32,7 +32,7 @@ export type AnswerPart =
   | { kind: 'text'; messageId: number; text: string; streaming: boolean }
   | { kind: 'tools'; ids: string[] };
 
-export type LocalSendState = 'sending' | 'failed' | 'held_uploads' | 'held_offline';
+export type LocalSendState = 'sending' | 'failed' | 'held_uploads' | 'held_offline' | 'held_model';
 
 export interface ContextRefChip {
   kind: string;
@@ -42,6 +42,10 @@ export interface ContextRefChip {
 
 export interface AnswerInfo {
   model?: string;
+  /** The model that answered, as the picker names it (CHAT-MODEL-10). */
+  modelLabel?: string;
+  /** The answer ran with Thinking on. */
+  thinking?: boolean;
   skill?: string;
   skillVersion?: number;
   instructionsVersion?: number;
@@ -65,6 +69,8 @@ export interface ChatMessage {
   attachmentIds: string[];
   contextRefs: ContextRefChip[];
   local: LocalSendState | null;
+  /** The model a held message waits for (CHAT-MODEL-8). */
+  heldFor?: string;
   runId: string | null;
   streaming: boolean;
   parts: AnswerPart[];
@@ -218,6 +224,20 @@ function updateAnswer(
   const i = findAnswer(state, runId);
   if (i < 0) return state;
   return { ...state, messages: replaceAt(state.messages, i, update(state.messages[i])) };
+}
+
+/**
+ * Names the model on a live answer, which the stream does not carry (CHAT-MODEL-10).
+ * Info the server sent wins: this only fills an answer that has none.
+ */
+export function stampAnswerModel(
+  state: ChatState,
+  runId: string,
+  info: Pick<AnswerInfo, 'model' | 'modelLabel' | 'thinking'>,
+): ChatState {
+  const i = findAnswer(state, runId);
+  if (i < 0 || state.messages[i].info?.modelLabel) return state;
+  return updateAnswer(state, runId, (m) => ({ ...m, info: { ...m.info, ...info } }));
 }
 
 function updateAnswerByMessageId(
@@ -642,6 +662,7 @@ export function addLocalUser(
     local: LocalSendState;
     parentId: number | null;
     replaceFromId?: number | null;
+    heldFor?: string;
   },
 ): ChatState {
   let messages = s.messages;
@@ -661,6 +682,7 @@ export function addLocalUser(
     local: m.local,
     parentId: m.parentId,
   });
+  if (m.heldFor) msg.heldFor = m.heldFor;
   if (existing >= 0) return { ...s, messages: replaceAt(messages, existing, msg) };
   return { ...s, messages: [...messages, msg] };
 }
@@ -727,6 +749,7 @@ export interface DetailLike {
   } | null;
   runningTurn?: { id: string; startedAt: string; kind: string } | null;
   thinking?: boolean;
+  model?: string | null;
   askBeforeChange?: boolean;
   title?: string;
 }
@@ -884,6 +907,7 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
     conversation: {
       ...(previous?.conversation ?? {}),
       thinking: detail.thinking,
+      model: detail.model ?? null,
       askBeforeChange: detail.askBeforeChange,
       title: detail.title,
     },
