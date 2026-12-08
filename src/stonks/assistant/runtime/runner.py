@@ -28,7 +28,8 @@ from anyio.abc import TaskGroup
 
 from stonks.assistant.chat_loop import ChatTurn, SessionRevoked, TurnDeadline, TurnState
 from stonks.assistant.chat_store import ChatStore, now_iso
-from stonks.assistant.errors import classify, detail
+from stonks.assistant.errors import Failure, classify, detail
+from stonks.assistant.errors import failure as failure_of
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ModelError, ToolCall
 from stonks.assistant.runtime.eventlog import EventLog
@@ -248,9 +249,7 @@ class AssistantRuntime:
             try:
                 await self._finish(plan, turn, running, failure, run_event, started)
             except Exception as exc:  # the end must never raise
-                _log.error(
-                    "assistant.finish_failed", turn_id=plan.turn_id, error=type(exc).__name__
-                )
+                _log.error("assistant.finish_failed", turn_id=plan.turn_id, error=detail(exc))
                 self._release(plan, "failed", "internal")
             finally:
                 if cleanup is not None:
@@ -277,30 +276,34 @@ class AssistantRuntime:
         started: float,
     ) -> None:
         state = turn.state if turn is not None else TurnState()
-        error: dict[str, Any] | None = None
+        error: Failure | None = None
         error_detail: str | None = None
         if running.stop_requested and failure is None:
             ending = "stopped"
         elif failure is not None:
             if isinstance(failure, TurnDeadline):
-                ending, error = "deadline", {"code": "turn_deadline"}
+                ending, error = "deadline", failure_of("turn_deadline")
             elif isinstance(failure, SessionRevoked):
-                ending, error = "refused", {"code": "session_revoked"}
+                ending, error = "refused", failure_of("session_revoked")
             else:
-                f = classify(failure)
-                ending, error = "refused", {"code": f.code}
-                if not isinstance(failure, ModelError):
-                    _log.error(
-                        "assistant.turn_failed", turn_id=plan.turn_id, error=type(failure).__name__
-                    )
+                ending, error = "refused", classify(failure)
             error_detail = detail(failure)
+            # every failure is in the server log with its turn (CHAT-FAIL-33)
+            _log.error(
+                "assistant.turn_failed",
+                turn_id=plan.turn_id,
+                conversation_id=plan.conversation_id,
+                code=error.code,
+                error=error_detail,
+                model_error=isinstance(failure, ModelError),
+            )
         else:
             ending = state.ending or "answered"
         if turn is not None:
             self._close_partial(turn, ending, error is not None)
             self._cancel_open_calls(turn)
         if error is not None:
-            self._keep_error(plan, state, error["code"])
+            self._keep_error(plan, state, error)
         if self._finisher is not None and turn is not None:
             try:
                 with anyio.move_on_after(5):
@@ -320,7 +323,7 @@ class AssistantRuntime:
             plan.turn_id,
             status=status,
             outcome=ending,
-            error_code=error["code"] if error else None,
+            error_code=error.code if error else None,
             error_detail=error_detail,
             trace=state.trace,
             draft_ids=state.draft_ids,
@@ -340,12 +343,13 @@ class AssistantRuntime:
         self._record(ending, ttft_ms, tps, state.load_ms)
         assistant_id = state.text_message_id or state.step_message_id
         if error is not None:
-            from stonks.assistant.errors import failure as failure_of
-
-            f = failure_of(error["code"])
             run_event(
                 "error",
-                {"message": f.message, "code": f.code, "partialKept": bool(state.text.strip())},
+                {
+                    "message": error.message,
+                    "code": error.code,
+                    "partialKept": bool(state.text.strip()),
+                },
             )
         elif ending in ("awaiting_confirm", "awaiting_input"):
             run_event(
@@ -369,12 +373,9 @@ class AssistantRuntime:
         elif waiting:
             self.emit_queue(plan.conversation_id)
 
-    def _keep_error(self, plan: TurnPlan, state: TurnState, code: str) -> None:
+    def _keep_error(self, plan: TurnPlan, state: TurnState, f: Failure) -> None:
         """The error stays on the turn's answer (a new empty one if none), so
         a reload shows it too."""
-        from stonks.assistant.errors import failure as failure_of
-
-        f = failure_of(code)
         mid = state.text_message_id or state.step_message_id
         if mid is None:
             conv = self.store.conversation(plan.conversation_id)
