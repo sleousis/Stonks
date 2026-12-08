@@ -1535,6 +1535,13 @@ class JobRunner:
             if ctx.abort_reason is not None:
                 self._abort(job_id, ctx, log)
                 return
+            if ctx.park_requested:
+                # A drain's park interrupted a lake query (backtests and
+                # sweeps now take that path too): run it again after the
+                # start, never end it cancelled.
+                log.info("job.parked_while_running", interrupted=type(exc).__name__)
+                self._park(job_id, ctx, None, log)
+                return
             # the cancel interrupted a running call (a lake query, P49)
             log.info("job.cancelled_while_running", interrupted=type(exc).__name__)
             self._finish_safely(

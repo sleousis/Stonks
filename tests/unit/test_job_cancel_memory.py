@@ -208,3 +208,34 @@ def test_the_guard_thread_samples_until_stopped(store):
     count = len(samples)
     time.sleep(0.05)
     assert len(samples) == count
+
+
+def test_a_drain_that_interrupts_a_lake_query_parks_the_job(store):
+    """A park for a restart cancels a cancellable ``wait`` job, which
+    interrupts the lake query it is in. The interrupted call raises a plain
+    error: the job must go back to queued, not end cancelled."""
+    runner = JobRunner(store, max_workers=1)
+    interrupted = {"flag": False}
+
+    def handler(params, ctx):
+        def interrupt() -> None:
+            interrupted["flag"] = True
+
+        with ctx.interrupting(interrupt):
+            while not interrupted["flag"]:
+                time.sleep(0.01)
+            raise RuntimeError("INTERRUPT Error: Interrupted!")  # what DuckDB raises
+
+    runner.register("backtest", handler, cancellable=True, restart="wait")
+    try:
+        job = runner.submit("backtest", {})
+        _wait_running(runner, job.id)
+        assert runner.request_park(long_jobs="checkpoint") == [job.id]
+        deadline = time.monotonic() + 10
+        while runner.store.get(job.id).status == "running":
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        parked = runner.store.get(job.id)
+    finally:
+        runner.shutdown(keep_queued=True)
+    assert parked.status == "queued"
