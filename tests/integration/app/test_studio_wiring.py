@@ -110,6 +110,53 @@ def test_registered_code_strategy_loads_in_a_fresh_process(settings, seeded):
     assert not any(isinstance(f, UserStrategyFinder) for f in sys.meta_path)
 
 
+def _set_switch(services: Services, value: bool) -> None:
+    from stonks.config_overrides import OverrideStore
+
+    with services.context.state() as state:
+        OverrideStore(state).set(
+            "api.allow_code_strategies", value, actor="user:admin", reason="test"
+        )
+    services.context.invalidate_settings()
+
+
+def test_the_console_switch_opens_code_strategies_without_a_restart(settings, seeded):
+    settings.api.allow_code_strategies = True
+    sid = _register_code_strategy(settings)
+    settings.api.allow_code_strategies = False
+
+    fresh = Services.create(AppContext(settings))
+    fresh.start()
+    try:
+        assert fresh.studio.capabilities().code_strategies is False
+        _set_switch(fresh, True)
+        assert fresh.studio.capabilities().code_strategies is True
+        draft = fresh.studio.create_draft(
+            DraftCreate(name="Up again", kind="code", source_code=GOOD_CODE, spec={"edge": 0.02})
+        )
+        assert fresh.studio.validate_draft(draft.id, ValidateRequest()).valid
+        with fresh.context.registry() as registry:
+            strategy = registry.load(sid)
+        assert type(strategy).__name__ == "AlwaysUp"
+    finally:
+        fresh.shutdown()
+
+
+def test_the_console_switch_closes_new_loads_again(settings, seeded):
+    settings.api.allow_code_strategies = True
+    sid = _register_code_strategy(settings)
+
+    fresh = Services.create(AppContext(settings))
+    fresh.start()
+    try:
+        _set_switch(fresh, False)
+        assert fresh.studio.capabilities().code_strategies is False
+        with fresh.context.registry() as registry, pytest.raises(ImportError):
+            registry.load(sid)
+    finally:
+        fresh.shutdown()
+
+
 def test_registered_code_strategy_stays_unloadable_when_code_is_disabled(settings, seeded):
     settings.api.allow_code_strategies = True
     sid = _register_code_strategy(settings)

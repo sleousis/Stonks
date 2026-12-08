@@ -549,7 +549,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Create a Studio draft (saved, not registered, never traded). Rule\ndrafts take a spec; code drafts take source_code and are refused (403)\nunless the API allows code strategies.",
+      "description": "Create a Studio draft (saved, not registered, never traded). Rule\ndrafts take a spec; code drafts (kind code) take source_code, run only\nin the sandbox and are refused (403) unless get_studio_capabilities\nsays code_strategies is true. Test a draft with validate_draft.",
       "input_schema": {
         "properties": {
           "kind": {
@@ -578,7 +578,7 @@
               }
             ],
             "default": null,
-            "description": "Python source of a code draft (API must allow code strategies)",
+            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
             "title": "Source Code"
           },
           "spec": {
@@ -3615,7 +3615,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "What the Studio allows on this server: whether code drafts are allowed (an operator setting MCP cannot change) and the draft kinds you can create.",
+      "description": "What the Studio allows on this server: whether Python code drafts are allowed (code_strategies, an admin setting MCP cannot change) and the draft kinds you can create.",
       "input_schema": {
         "properties": {},
         "title": "toolArguments",
@@ -10197,7 +10197,7 @@
               }
             ],
             "default": null,
-            "description": "Python source of a code draft (API must allow code strategies)",
+            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
             "title": "Source Code"
           },
           "spec": {
@@ -10643,7 +10643,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Validate a draft and smoke-run it (on lake tickers or synthetic data).\nSaves nothing, but a code draft's Python runs inside the API server.",
+      "description": "Validate a draft and smoke-run it (on lake tickers or synthetic data).\nSaves nothing. A code draft's Python runs in the sandbox on sample data.",
       "input_schema": {
         "properties": {
           "as_of": {

@@ -263,8 +263,10 @@ def build_worker(
     context = SnapshotContext(local, snapshots)
     context.start()
     services = Services.create(context)
-    if local.api.allow_code_strategies:
-        install_for(local)
+    # The switch with its console override; once installed, the hook reads
+    # it again on every import, so switching it off closes new loads.
+    if context.settings.api.allow_code_strategies:
+        install_for(local, enabled=lambda: context.settings.api.allow_code_strategies)
     cpus = local.lab.parallel.resolved_workers()
     return LabWorker(
         offload,

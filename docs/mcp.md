@@ -315,10 +315,13 @@ stops at its next trial).
 Connecting, linking and removing a broker are console-only: they carry
 credentials and need a fresh second factor.
 
-Code drafts (`kind: "code"`) run Python inside the API server. The API answers
-403 unless `[api] allow_code_strategies = true`; the Studio tools pass that
-refusal on, saying that an operator has to change the setting and that MCP
-cannot.
+Code drafts (`kind: "code"`) are Python that runs only in the sandbox (no
+network, no secrets, no data files, see docs/security.md#code-strategies).
+`get_studio_capabilities` says whether they are on. The API answers 403
+unless `[api] allow_code_strategies` is on, in TOML or as an admin's console
+setting; the Studio tools pass that refusal on, saying that an admin has to
+turn it on and that MCP cannot. In the assistant chat a code draft is shown
+to the person and saved only if they confirm.
 
 Resource: `stonks://portfolio/summary` (cash, total value, positions).
 
