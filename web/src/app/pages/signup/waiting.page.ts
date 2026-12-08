@@ -10,6 +10,8 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../api/auth.service';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from './public-sheet';
 import { COPY } from './signup-copy';
 import { SignupState } from './signup-state';
@@ -22,15 +24,15 @@ import { SignupState } from './signup-state';
 @Component({
   selector: 'app-signup-waiting-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, RouterLink],
+  imports: [PublicSheet, RouterLink, TranslatePipe],
   template: `
-    <app-public-sheet heading="Waiting for approval" headingId="waiting-title">
+    <app-public-sheet [heading]="waitingTitle" headingId="waiting-title">
       @if (known() === null) {
-        <p class="quiet-line" role="status">One moment…</p>
+        <p class="quiet-line" role="status">{{ 'One moment…' | t }}</p>
       } @else {
-        <p class="lead">{{ known() ? copy.D17.email : copy.D17.noEmail }}</p>
+        <p class="lead">{{ (known() ? copy.D17.email : copy.D17.noEmail) | t }}</p>
       }
-      <a class="btn btn-primary wide" routerLink="/login">Back to sign-in</a>
+      <a class="btn btn-primary wide" routerLink="/login">{{ 'Back to sign-in' | t }}</a>
     </app-public-sheet>
   `,
 })
@@ -50,6 +52,7 @@ export class SignupWaitingPage {
     return (this.config.hasValue() ? this.config.value() : null)?.email_available ?? false;
   });
   protected readonly copy = COPY;
+  protected readonly waitingTitle = msg('Waiting for approval');
   private readonly sheet = viewChild.required(PublicSheet);
 
   constructor() {

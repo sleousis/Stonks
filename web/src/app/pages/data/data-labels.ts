@@ -1,4 +1,5 @@
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { msg, t } from '../../core/i18n/translate';
 
 /**
  * Trader words for data updates (UX-19, UX-66): the data providers, what an
@@ -15,40 +16,41 @@ export const SOURCE_LABELS: Readonly<Record<string, string>> = {
 export function sourceLabel(id: string | null | undefined): string {
   if (!id) return '';
   // The canned source of a demo install: never "Fake".
-  if (id === 'fake') return 'Demo data';
+  if (id === 'fake') return t('Demo data');
   return SOURCE_LABELS[id] ?? humanize(id);
 }
 
 /** Exchange codes our data uses, in words. An unknown code shows as it is. */
 export const EXCHANGE_LABELS: Readonly<Record<string, string>> = {
-  AS: 'Amsterdam',
-  AT: 'Athens',
-  BR: 'Brussels',
-  CC: 'Crypto',
-  COMM: 'Commodities',
-  CO: 'Copenhagen',
-  F: 'Frankfurt',
-  FOREX: 'Currencies',
-  HE: 'Helsinki',
-  INDX: 'Indices',
-  IR: 'Dublin',
-  LIS: 'Lisbon',
-  LSE: 'London',
-  MC: 'Madrid',
-  MI: 'Milan',
-  OL: 'Oslo',
-  PA: 'Paris',
-  ST: 'Stockholm',
-  SW: 'Swiss',
-  TO: 'Toronto',
-  VI: 'Vienna',
-  XETRA: 'Xetra',
+  AS: msg('Amsterdam'),
+  AT: msg('Athens'),
+  BR: msg('Brussels'),
+  CC: msg('Crypto'),
+  COMM: msg('Commodities'),
+  CO: msg('Copenhagen'),
+  F: msg('Frankfurt'),
+  FOREX: msg('Currencies'),
+  HE: msg('Helsinki'),
+  INDX: msg('Indices'),
+  IR: msg('Dublin'),
+  LIS: msg('Lisbon'),
+  LSE: msg('London'),
+  MC: msg('Madrid'),
+  MI: msg('Milan'),
+  OL: msg('Oslo'),
+  PA: msg('Paris'),
+  ST: msg('Stockholm'),
+  SW: msg('Swiss'),
+  TO: msg('Toronto'),
+  VI: msg('Vienna'),
+  XETRA: msg('Xetra'),
 };
 
 /** "Brussels" for `BR`; `US` and unknown codes as they are. */
 export function exchangeLabel(code: string | null | undefined): string {
   if (!code) return '';
-  return EXCHANGE_LABELS[code.toUpperCase()] ?? code;
+  const label = EXCHANGE_LABELS[code.toUpperCase()];
+  return label ? t(label) : code;
 }
 
 /** A row's kind: funds read "Fund (ETF)", not "Stocks". */
@@ -56,7 +58,7 @@ export function instrumentClassLabel(r: {
   asset_class: string | null | undefined;
   security_type?: string | null;
 }): string {
-  if (r.security_type === 'etf' || r.security_type === 'fund') return 'Fund (ETF)';
+  if (r.security_type === 'etf' || r.security_type === 'fund') return t('Fund (ETF)');
   return assetClassLabel(r.asset_class);
 }
 
@@ -64,13 +66,13 @@ export function instrumentClassLabel(r: {
 const COMMON_INTERVALS = ['1m', '5m', '15m', '1h', '1d', '1w', '1mo'];
 
 const INTERVAL_LABELS: Readonly<Record<string, string>> = {
-  '1m': '1 minute',
-  '5m': '5 minutes',
-  '15m': '15 minutes',
-  '1h': '1 hour',
-  '1d': 'Daily',
-  '1w': 'Weekly',
-  '1mo': 'Monthly',
+  '1m': msg('1 minute'),
+  '5m': msg('5 minutes'),
+  '15m': msg('15 minutes'),
+  '1h': msg('1 hour'),
+  '1d': msg('Daily'),
+  '1w': msg('Weekly'),
+  '1mo': msg('Monthly'),
 };
 
 /** The common intervals the server knows, plus `current` when it is another one. */
@@ -82,56 +84,60 @@ export function commonIntervals(codes: readonly string[], current: string): stri
 
 /** "Daily" for `1d`; an uncommon code as it is. */
 export function intervalLabel(code: string): string {
-  return INTERVAL_LABELS[code] ?? code;
+  const label = INTERVAL_LABELS[code];
+  return label ? t(label) : code;
 }
 
 export const KIND_LABELS: Readonly<Record<string, string>> = {
-  prices: 'Daily prices',
-  intraday: 'Intraday bars',
-  fundamentals: 'Fundamentals',
-  metadata: 'Company details',
-  macro: 'Economic data',
-  tvl: 'DeFi value locked',
-  exchanges: 'Exchange lists',
-  aggregate: 'Combined bars',
-  borrow: 'Borrow rates',
+  prices: msg('Daily prices'),
+  intraday: msg('Intraday bars'),
+  fundamentals: msg('Fundamentals'),
+  metadata: msg('Company details'),
+  macro: msg('Economic data'),
+  tvl: msg('DeFi value locked'),
+  exchanges: msg('Exchange lists'),
+  aggregate: msg('Combined bars'),
+  borrow: msg('Borrow rates'),
 };
 
 /** "Daily prices" for `prices`; an unknown kind is humanized. */
 export function kindLabel(kind: string | null | undefined): string {
   if (!kind) return '';
-  return KIND_LABELS[kind] ?? humanize(kind);
+  const label = KIND_LABELS[kind];
+  return label ? t(label) : humanize(kind);
 }
 
 /** Asset classes in words: "Stocks", never the lower-case id "equity". */
 export const ASSET_CLASS_LABELS: Readonly<Record<string, string>> = {
-  equity: 'Stocks',
-  crypto: 'Crypto',
-  commodity: 'Commodities',
-  bond: 'Bonds',
+  equity: msg('Stocks'),
+  crypto: msg('Crypto'),
+  commodity: msg('Commodities'),
+  bond: msg('Bonds'),
 };
 
 export function assetClassLabel(cls: string | null | undefined): string {
   if (!cls) return '';
-  return ASSET_CLASS_LABELS[cls] ?? humanize(cls);
+  const label = ASSET_CLASS_LABELS[cls];
+  return label ? t(label) : humanize(cls);
 }
 
 /** How a data update ended, for status pills. */
 export const RUN_STATUS_LABELS: Readonly<Record<string, string>> = {
-  running: 'Running',
-  ok: 'Done',
-  partial: 'Partly done',
-  error: 'Failed',
-  interrupted: 'Interrupted',
+  running: msg('Running'),
+  ok: msg('Done'),
+  partial: msg('Partly done'),
+  error: msg('Failed'),
+  interrupted: msg('Interrupted'),
 };
 
 export function runStatusLabel(status: string | null | undefined): string {
-  if (!status) return 'Unknown';
-  return RUN_STATUS_LABELS[status] ?? humanize(status);
+  if (!status) return t('Unknown');
+  const label = RUN_STATUS_LABELS[status];
+  return label ? t(label) : humanize(status);
 }
 
 function tickers(n: number): string {
-  return `${n} ${n === 1 ? 'ticker' : 'tickers'}`;
+  return n === 1 ? t('{n} ticker', { n }) : t('{n} tickers', { n });
 }
 
 /** "Updated 2 tickers.", "Updated 1 ticker. 1 ticker failed." or "Could not update 3 tickers." */
@@ -141,7 +147,7 @@ export function updateOutcome(r: {
 }): string {
   const ok = r.tickers_ok ?? 0;
   const failed = r.tickers_failed ?? 0;
-  if (!failed) return `Updated ${tickers(ok)}.`;
-  if (!ok) return `Could not update ${tickers(failed)}.`;
-  return `Updated ${tickers(ok)}. ${tickers(failed)} failed.`;
+  if (!failed) return t('Updated {tickers}.', { tickers: tickers(ok) });
+  if (!ok) return t('Could not update {tickers}.', { tickers: tickers(failed) });
+  return t('Updated {ok}. {failed} failed.', { ok: tickers(ok), failed: tickers(failed) });
 }

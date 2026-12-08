@@ -5,13 +5,15 @@ import { COPY, copy } from './copy';
 import { envelopeText } from './header-chips';
 import type { AssistantStatus } from './models';
 import { PanelSheet } from './panel-sheet';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /** The scope words a halt row carries: "your portfolios", "everyone", "Main". */
 export function haltScope(status: AssistantStatus | null): string | null {
   const h = status?.halts[0];
   if (!h) return null;
-  if (h.scope === 'global') return 'everyone';
-  if (h.scope === 'user') return 'your portfolios';
+  if (h.scope === 'global') return t('everyone');
+  if (h.scope === 'user') return t('your portfolios');
   return h.scope;
 }
 
@@ -24,7 +26,7 @@ export function haltScope(status: AssistantStatus | null): string | null {
 @Component({
   selector: 'app-envelope-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet, KillSheet],
+  imports: [TranslatePipe, PanelSheet, KillSheet],
   template: `
     <app-panel-sheet [open]="open()" [title]="title" (dismiss)="dismiss.emit()">
       <p class="now">
@@ -34,19 +36,23 @@ export function haltScope(status: AssistantStatus | null): string | null {
         <p class="callout" data-tone="loss">{{ haltText(scope) }}</p>
       }
       <ul class="can">
-        <li>Reads your Stonks data with your permissions.</li>
+        <li>{{ 'Reads your Stonks data with your permissions.' | t }}</li>
         @if (writes().length) {
           <li>
-            Runs these without asking, unless Ask before any change is on:
-            {{ writes().join(', ') }}.
+            {{
+              'Runs these without asking, unless Ask before any change is on: {names}.'
+                | t: { names: writes().join(', ') }
+            }}
           </li>
         }
         @if (researchOnly()) {
-          <li>Cannot suggest orders now.</li>
+          <li>{{ 'Cannot suggest orders now.' | t }}</li>
         } @else {
-          <li>Can suggest orders. Only you approve them, in Approvals, with your code.</li>
+          <li>
+            {{ 'Can suggest orders. Only you approve them, in Approvals, with your code.' | t }}
+          </li>
         }
-        <li>Never places an order.</li>
+        <li>{{ 'Never places an order.' | t }}</li>
       </ul>
       @if (canStop()) {
         <button type="button" class="btn btn-danger" (click)="killOpen.set(true)">

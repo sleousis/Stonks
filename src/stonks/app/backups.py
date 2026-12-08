@@ -16,6 +16,7 @@ data. Switching to it means stopping every Stonks process first (see
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -96,9 +97,12 @@ class BackupService:
         job a drained app still starts (REQ-OPS-CD-18)."""
         return self._runner.submit(BACKUP_JOB, {}, owner_id=owner_id, during_drain=during_drain)
 
-    def run(self) -> BackupResultView:
+    def run(self, *, cancel: Callable[[], None] | None = None) -> BackupResultView:
+        """Back up through the server's lake. ``cancel`` (the job's
+        ``check_cancelled``) is called in every loop of the backup, so a
+        cancelled job stops in seconds and leaves no backup (P49)."""
         with self._ctx.lake() as lake:
-            result = run_configured_backup(self._ctx.settings, lake=lake)
+            result = run_configured_backup(self._ctx.settings, lake=lake, cancel=cancel)
         return BackupResultView(backup_id=result.ref.id, pruned=result.pruned)
 
     # ---- backups on disk -------------------------------------------------------------
@@ -160,8 +164,9 @@ class BackupService:
             raise NotFoundError(f"no backup {backup_id!r}") from None
 
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> BackupResultView:
-        with step("backup", "Copying the lake and state"):
-            return self.run()
+        # The backup reports its own steps (state, lake, bars, manifest,
+        # verify, prune) under the job's root.
+        return self.run(cancel=ctx.check_cancelled)
 
     def _handle_restore(self, params: dict[str, Any], ctx: JobContext) -> RestoreResultView:
         backup_id = str(params["backup_id"])

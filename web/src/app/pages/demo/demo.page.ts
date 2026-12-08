@@ -15,6 +15,8 @@ import { DemoService } from '../../api/demo.service';
 import type { DemoPortfolioView, DemoPositionView } from '../../api/models';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatMoney, formatPercent, toneClass } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -23,14 +25,14 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
 const COLUMNS: TableColumn<DemoPositionView>[] = [
-  { key: 'ticker', label: 'Ticker', mobile: 'title' },
-  { key: 'name', label: 'Name', mobile: 'inline' },
-  { key: 'quantity', label: 'Shares', format: 'number' },
-  { key: 'price', label: 'Price', format: 'money' },
-  { key: 'value', label: 'Value', format: 'money', mobile: 'figure' },
-  { key: 'weight', label: 'Weight', format: 'percent' },
-  { key: 'pnl', label: 'P&L', format: 'signedMoney', tone: true },
-  { key: 'pnl_pct', label: 'Return', format: 'signedPercent', tone: true, mobile: 'figure' },
+  { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+  { key: 'name', label: msg('Name'), mobile: 'inline' },
+  { key: 'quantity', label: msg('Shares'), format: 'number' },
+  { key: 'price', label: msg('Price'), format: 'money' },
+  { key: 'value', label: msg('Value'), format: 'money', mobile: 'figure' },
+  { key: 'weight', label: msg('Weight'), format: 'percent' },
+  { key: 'pnl', label: msg('P&L'), format: 'signedMoney', tone: true },
+  { key: 'pnl_pct', label: msg('Return'), format: 'signedPercent', tone: true, mobile: 'figure' },
 ];
 
 /**
@@ -51,25 +53,35 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
     EmptyState,
     ErrorState,
     LoadingState,
+    TranslatePipe,
   ],
   template: `
     <app-page-header
-      title="Demo portfolio"
-      description="A sample paper book to look around in. The instruments and prices are made up."
+      [title]="'Demo portfolio' | t"
+      [description]="
+        'A sample paper book to look around in. The instruments and prices are made up.' | t
+      "
     />
 
     @if (demo.error(); as err) {
-      <app-error-state title="Could not load the demo" [error]="err" (retry)="demo.reload()" />
+      <app-error-state
+        [title]="'Could not load the demo' | t"
+        [error]="err"
+        (retry)="demo.reload()"
+      />
     } @else if (!demo.hasValue()) {
-      <app-loading-state label="Loading the demo" [rows]="4" />
+      <app-loading-state [label]="'Loading the demo' | t" [rows]="4" />
     } @else if (!view()?.exists) {
       <div class="start">
         <app-empty-state
-          title="See Stonks with sample data"
-          message="Open a demo portfolio: five made-up holdings and a year of made-up prices. It never touches your real books, and you can remove it at any time."
+          [title]="'See Stonks with sample data' | t"
+          [message]="
+            'Open a demo portfolio: five made-up holdings and a year of made-up prices. It never touches your real books, and you can remove it at any time.'
+              | t
+          "
         >
           <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="openDemo()">
-            {{ busy() ? 'Opening…' : 'Open the demo' }}
+            {{ busy() ? ('Opening…' | t) : ('Open the demo' | t) }}
           </button>
         </app-empty-state>
       </div>
@@ -77,15 +89,15 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
       @let d = view()!;
       <p class="band demo-band" role="note">
         <app-mode-stamp [live]="false" />
-        <span class="label">{{ d.label }}</span>
-        <span class="why"
-          >Nothing here is real. The figures are generated and no order can use them.</span
-        >
+        <span class="label">{{ d.label | t }}</span>
+        <span class="why">{{
+          'Nothing here is real. The figures are generated and no order can use them.' | t
+        }}</span>
       </p>
 
       <section class="overview" aria-labelledby="demo-value">
         <div class="main">
-          <h2 id="demo-value" class="ov-title">Value</h2>
+          <h2 id="demo-value" class="ov-title">{{ 'Value' | t }}</h2>
           <p class="headline-figure">{{ money(d.total_value) }}</p>
           <p class="change">
             <span class="pill num" [attr.data-tone]="tone(d.day_change)">{{
@@ -94,36 +106,36 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
             @if (dayPct(); as p) {
               <span class="num" [class]="tone(d.day_change)">{{ p }}</span>
             }
-            <span class="when">on the last sample day</span>
+            <span class="when">{{ 'on the last sample day' | t }}</span>
           </p>
           <div class="curve">
             <app-time-series-chart
-              ariaLabel="Demo portfolio value over the year (sample data)"
+              [ariaLabel]="'Demo portfolio value over the year (sample data)' | t"
               [summary]="summary()"
               [series]="series()"
               [height]="240"
             />
             <p class="hint">
-              Marked <span class="num">{{ day(d.as_of) }}</span>
+              {{ 'Marked' | t }} <span class="num">{{ day(d.as_of) }}</span>
             </p>
           </div>
         </div>
-        <aside class="facts" aria-label="Demo facts">
+        <aside class="facts" [attr.aria-label]="'Demo facts' | t">
           <dl class="fact-list">
             <div>
-              <dt>Return</dt>
+              <dt>{{ 'Return' | t }}</dt>
               <dd [class]="tone(d.total_return)">{{ pct(d.total_return) }}</dd>
             </div>
             <div>
-              <dt>Started with</dt>
+              <dt>{{ 'Started with' | t }}</dt>
               <dd>{{ money(d.start_value) }}</dd>
             </div>
             <div>
-              <dt>Cash</dt>
+              <dt>{{ 'Cash' | t }}</dt>
               <dd>{{ money(d.cash) }}</dd>
             </div>
             <div>
-              <dt>Holdings</dt>
+              <dt>{{ 'Holdings' | t }}</dt>
               <dd>{{ d.positions?.length ?? 0 }}</dd>
             </div>
           </dl>
@@ -133,24 +145,24 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
       <section class="page-section section-flush" aria-labelledby="demo-holdings">
         <header class="section-head">
           <h2 id="demo-holdings">
-            Holdings <span class="count num">{{ d.positions?.length ?? 0 }}</span>
+            {{ 'Holdings' | t }} <span class="count num">{{ d.positions?.length ?? 0 }}</span>
           </h2>
         </header>
         <app-data-table
-          caption="Demo holdings (sample data)"
+          [caption]="'Demo holdings (sample data)' | t"
           [rows]="d.positions ?? []"
           [columns]="columns"
           [rowKey]="rowKey"
         />
       </section>
 
-      <section class="band next" aria-label="Your own portfolio">
-        <p>Ready for your own? Open a portfolio, or bring a broker's history in.</p>
+      <section class="band next" [attr.aria-label]="'Your own portfolio' | t">
+        <p>{{ "Ready for your own? Open a portfolio, or bring a broker's history in." | t }}</p>
         <div class="actions">
-          <a class="btn btn-primary" routerLink="/welcome">Set up your own</a>
-          <a class="btn" routerLink="/connections/import">Import a CSV statement</a>
+          <a class="btn btn-primary" routerLink="/welcome">{{ 'Set up your own' | t }}</a>
+          <a class="btn" routerLink="/connections/import">{{ 'Import a CSV statement' | t }}</a>
           <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="remove()">
-            Remove the demo
+            {{ 'Remove the demo' | t }}
           </button>
         </div>
       </section>
@@ -284,7 +296,7 @@ export class DemoPage {
   protected readonly series = computed<ChartSeries[]>(() => [
     {
       id: 'value',
-      label: 'Value (sample)',
+      label: t('Value (sample)'),
       kind: 'line',
       color: 'primary',
       format: 'money',
@@ -295,7 +307,11 @@ export class DemoPage {
   protected readonly summary = computed(() => {
     const d = this.view();
     if (!d?.exists) return null;
-    return `Sample data: from ${formatMoney(d.start_value)} to ${formatMoney(d.total_value)}, ${formatPercent(d.total_return, { signed: true })}.`;
+    return t('Sample data: from {start} to {end}, {change}.', {
+      start: formatMoney(d.start_value),
+      end: formatMoney(d.total_value),
+      change: formatPercent(d.total_return, { signed: true }),
+    });
   });
 
   protected readonly dayPct = computed(() => {
@@ -347,9 +363,9 @@ export class DemoPage {
 
   protected async remove(): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: 'Remove the demo portfolio?',
-      message: 'Only the sample goes. Nothing real changes. You can open a new one later.',
-      confirmLabel: 'Remove demo',
+      title: t('Remove the demo portfolio?'),
+      message: t('Only the sample goes. Nothing real changes. You can open a new one later.'),
+      confirmLabel: t('Remove demo'),
     });
     if (!ok) return;
     this.busy.set(true);

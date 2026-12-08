@@ -137,3 +137,26 @@ def test_a_failed_online_backup_never_stops_the_writers():
     fail_branch = fail_branch[: fail_branch.index("\nfi\n")]
     assert "stop_writers" not in fail_branch
     assert "exit 1" in fail_branch
+
+
+def test_the_backup_job_hands_its_cancel_checkpoint_to_the_backup():
+    """P49: a cancelled backup job must stop inside the backup's loops, not
+    after them (the 2026-12-07 job could not be cancelled for ten hours)."""
+    from stonks.app.backups import BackupService
+
+    service = BackupService.__new__(BackupService)
+    seen: dict = {}
+
+    def run(*, cancel=None):
+        seen["cancel"] = cancel
+        return "ok"
+
+    service.run = run  # type: ignore[method-assign]
+
+    class Ctx:
+        def check_cancelled(self) -> None:
+            return None
+
+    ctx = Ctx()
+    assert service._handle({}, ctx) == "ok"  # type: ignore[arg-type]
+    assert seen["cancel"] == ctx.check_cancelled

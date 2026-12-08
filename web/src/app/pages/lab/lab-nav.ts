@@ -3,6 +3,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
 
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 export interface LabSection {
   path: string;
   label: string;
@@ -15,35 +18,35 @@ export interface LabSection {
 
 /** The Lab's screens, as links so each has its own address. */
 export const LAB_SECTIONS: readonly LabSection[] = [
-  { path: '/lab', label: 'Test a strategy', exact: true },
-  { path: '/lab/ledger', label: 'Lab history', exact: false },
+  { path: '/lab', label: msg('Test a strategy'), exact: true },
+  { path: '/lab/ledger', label: msg('Lab history'), exact: false },
   {
     path: '/lab/sweeps',
-    label: 'Sweep',
+    label: msg('Sweep'),
     exact: false,
     more: true,
-    what: 'Try one strategy over many settings at once.',
+    what: msg('Try one strategy over many settings at once.'),
   },
   {
     path: '/lab/signal-ic',
-    label: 'Signal check',
+    label: msg('Signal check'),
     exact: false,
     more: true,
-    what: 'Does a signal say anything about the days after it?',
+    what: msg('Does a signal say anything about the days after it?'),
   },
   {
     path: '/lab/factors',
-    label: 'Factors',
+    label: msg('Factors'),
     exact: false,
     more: true,
-    what: 'Measures that rank stocks, and how well each ranked them.',
+    what: msg('Measures that rank stocks, and how well each ranked them.'),
   },
   {
     path: '/lab/research',
-    label: 'Research sessions',
+    label: msg('Research sessions'),
     exact: false,
     more: true,
-    what: 'Let the assistant propose and test ideas within a budget.',
+    what: msg('Let the assistant propose and test ideas within a budget.'),
   },
 ];
 
@@ -57,9 +60,9 @@ export const LAB_SECTIONS: readonly LabSection[] = [
 @Component({
   selector: 'app-lab-nav',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, TranslatePipe],
   template: `
-    <nav class="lab-nav" aria-label="Lab screens">
+    <nav class="lab-nav" [attr.aria-label]="'Lab screens' | t">
       <div class="row">
         <ul>
           @for (s of tabs(); track s.path) {
@@ -69,7 +72,7 @@ export const LAB_SECTIONS: readonly LabSection[] = [
                 routerLinkActive="active"
                 ariaCurrentWhenActive="page"
                 [routerLinkActiveOptions]="{ exact: s.exact }"
-                >{{ s.label }}</a
+                >{{ s.label | t }}</a
               >
             </li>
           }
@@ -81,7 +84,7 @@ export const LAB_SECTIONS: readonly LabSection[] = [
           [attr.aria-expanded]="open()"
           (click)="open.set(!open())"
         >
-          More tools
+          {{ 'More tools' | t }}
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path
               d="M3 4.5 6 7.5l3-3"
@@ -94,11 +97,11 @@ export const LAB_SECTIONS: readonly LabSection[] = [
           </svg>
         </button>
       </div>
-      <ul id="lab-more-tools" class="more" [hidden]="!open()" aria-label="More tools">
+      <ul id="lab-more-tools" class="more" [hidden]="!open()" [attr.aria-label]="'More tools' | t">
         @for (s of menu(); track s.path) {
           <li>
-            <a [routerLink]="s.path" (click)="open.set(false)">{{ s.label }}</a>
-            <span class="what">{{ s.what }}</span>
+            <a [routerLink]="s.path" (click)="open.set(false)">{{ s.label | t }}</a>
+            <span class="what">{{ s.what | t }}</span>
           </li>
         }
       </ul>

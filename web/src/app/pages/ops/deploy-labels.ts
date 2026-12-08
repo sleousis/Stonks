@@ -1,20 +1,21 @@
 import type { HistoryRecord, VersionView } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
 
 /** The deployer's phase in plain words (docs/design/auto-deploy.md section 6). */
 const PHASE_WORDS: Readonly<Record<string, string>> = {
-  idle: 'Up to date',
-  waiting_checks: 'Waiting for checks on main',
-  quiet: 'Waiting for more merges',
-  deferred: 'Put off',
-  building: 'Building the new version',
-  rehearsing: 'Trying the new version',
-  draining: 'Preparing to restart',
-  backing_up: 'Taking a backup',
-  swapping: 'Restarting',
-  gate: 'Checking health',
-  rolling_back: 'Rolling back',
-  failed_down: 'Stopped after a failed update',
+  idle: msg('Up to date'),
+  waiting_checks: msg('Waiting for checks on main'),
+  quiet: msg('Waiting for more merges'),
+  deferred: msg('Put off'),
+  building: msg('Building the new version'),
+  rehearsing: msg('Trying the new version'),
+  draining: msg('Preparing to restart'),
+  backing_up: msg('Taking a backup'),
+  swapping: msg('Restarting'),
+  gate: msg('Checking health'),
+  rolling_back: msg('Rolling back'),
+  failed_down: msg('Stopped after a failed update'),
 };
 
 /** Phases where an update is under way: Deploy now and Roll back wait. */
@@ -29,8 +30,10 @@ export const BUSY_PHASES: ReadonlySet<string> = new Set([
 ]);
 
 export function phaseWords(phase: string | null | undefined): string {
-  if (!phase) return 'Unknown';
-  return PHASE_WORDS[phase] ?? phase[0].toUpperCase() + phase.slice(1).replaceAll('_', ' ');
+  if (!phase) return t('Unknown');
+  const known = PHASE_WORDS[phase];
+  if (known) return t(known);
+  return phase[0].toUpperCase() + phase.slice(1).replaceAll('_', ' ');
 }
 
 export function phaseTone(phase: string | null | undefined): PillTone {
@@ -42,18 +45,19 @@ export function phaseTone(phase: string | null | undefined): PillTone {
 }
 
 const RESULTS: Readonly<Record<HistoryRecord['result'], { words: string; tone: PillTone }>> = {
-  deployed: { words: 'Deployed', tone: 'positive' },
-  rolled_back: { words: 'Rolled back', tone: 'warn' },
-  failed_down: { words: 'Failed, stopped', tone: 'negative' },
-  deferred: { words: 'Put off', tone: 'neutral' },
-  skipped: { words: 'Skipped', tone: 'warn' },
-  superseded: { words: 'Superseded', tone: 'neutral' },
-  no_runtime_change: { words: 'Docs only', tone: 'neutral' },
-  aborted: { words: 'Aborted', tone: 'negative' },
+  deployed: { words: msg('Deployed'), tone: 'positive' },
+  rolled_back: { words: msg('Rolled back'), tone: 'warn' },
+  failed_down: { words: msg('Failed, stopped'), tone: 'negative' },
+  deferred: { words: msg('Put off'), tone: 'neutral' },
+  skipped: { words: msg('Skipped'), tone: 'warn' },
+  superseded: { words: msg('Superseded'), tone: 'neutral' },
+  no_runtime_change: { words: msg('Docs only'), tone: 'neutral' },
+  aborted: { words: msg('Aborted'), tone: 'negative' },
 };
 
 export function resultWords(result: HistoryRecord['result']): string {
-  return RESULTS[result]?.words ?? result;
+  const words = RESULTS[result]?.words;
+  return words ? t(words) : result;
 }
 
 export function resultTone(result: HistoryRecord['result']): PillTone {
@@ -64,7 +68,7 @@ export function resultTone(result: HistoryRecord['result']): PillTone {
 export function releaseText(
   ref: { sha: string; pr?: number | null; title?: string | null } | null | undefined,
 ): string {
-  if (!ref) return 'None';
+  if (!ref) return t('None');
   const short = ref.sha.slice(0, 7);
   const pr = ref.pr ? `#${ref.pr}` : '';
   const title = ref.title ? ` ${ref.title}` : '';
@@ -90,16 +94,16 @@ export function secondsText(seconds: number | null | undefined): string {
 
 /** The console's and the CLI's commands in words. */
 export const COMMAND_WORDS: Readonly<Record<string, string>> = {
-  pause: 'Pause',
-  resume: 'Resume',
-  deploy_now: 'Deploy now',
-  rollback: 'Roll back',
-  restart: 'Restart',
+  pause: msg('Pause'),
+  resume: msg('Resume'),
+  deploy_now: msg('Deploy now'),
+  rollback: msg('Roll back'),
+  restart: msg('Restart'),
 };
 
 /** Restarts and manual rollbacks are in the history too; they are not deploys. */
 export const KIND_WORDS: Readonly<Record<string, string>> = {
   deploy: '',
-  restart: 'Restart',
-  rollback: 'Roll back',
+  restart: msg('Restart'),
+  rollback: msg('Roll back'),
 };

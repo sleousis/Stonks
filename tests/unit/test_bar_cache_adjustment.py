@@ -172,3 +172,32 @@ def test_last_n_arrays_are_the_last_n_bars_columns_bit_for_bit(lake, basis, i, n
 def test_last_n_arrays_of_an_unknown_ticker_are_empty(lake):
     stamps, cols = BarCache(lake).last_n_arrays("NOPE.US", Interval.DAY_1, _as_of(5), 5, ("close",))
     assert len(stamps) == 0 and len(cols["close"]) == 0
+
+
+def test_price_factor_marks_the_adjustment_basis_of_a_read(lake):
+    """Reads with equal factors return bit-identical adjusted values for the
+    bars they share; the factor changes when the cutoff crosses the split."""
+    cache = BarCache(lake)
+    f = [cache.price_factor("X.US", Interval.DAY_1, _as_of(i)) for i in (20, 29, 30, 39)]
+    assert f[0] == f[1] != f[2] == f[3]
+    a = cache.last_n_bars("X.US", Interval.DAY_1, _as_of(29), 30)
+    b = cache.last_n_bars("X.US", Interval.DAY_1, _as_of(20), 21)
+    assert a["close"].to_numpy()[:21].tolist() == b["close"].to_numpy().tolist()
+    c = cache.last_n_bars("X.US", Interval.DAY_1, _as_of(39), 40)
+    d = cache.last_n_bars("X.US", Interval.DAY_1, _as_of(30), 31)
+    assert c["close"].to_numpy()[:31].tolist() == d["close"].to_numpy().tolist()
+
+
+def test_price_factor_of_an_unknown_ticker_is_one(lake):
+    assert BarCache(lake).price_factor("NOPE.US", Interval.DAY_1, _as_of(5)) == 1.0
+
+
+def test_clamped_views_share_one_unclamped_cache(lake):
+    from stonks.store.pit import PitSession
+
+    base = BarCache(lake)
+    session = PitSession(lake)
+    v1 = base.clamped(session.at(_as_of(10)))
+    v2 = v1.clamped(session.at(_as_of(20)))
+    assert base.unclamped is base
+    assert v1.unclamped is base and v2.unclamped is base

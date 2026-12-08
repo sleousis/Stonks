@@ -14,6 +14,7 @@ import {
 import { Router } from '@angular/router';
 
 import { findGlossary, glossaryUrl } from '../../core/help/glossary';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 let nextId = 0;
 
@@ -39,6 +40,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-help-tip',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.empty]': '!match()' },
   template: `
@@ -48,7 +50,7 @@ let nextId = 0;
         type="button"
         class="trigger"
         [attr.popovertarget]="id"
-        [attr.aria-label]="'What is ' + m.entry.term + '?'"
+        [attr.aria-label]="'What is {term}?' | t: { term: m.entry.term | t }"
       >
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.3" />
@@ -68,14 +70,16 @@ let nextId = 0;
         popover
         role="dialog"
         [id]="id"
-        [attr.aria-label]="m.entry.term"
+        [attr.aria-label]="m.entry.term | t"
         (toggle)="onToggle($event)"
       >
         @if (open()) {
-          <span class="term">{{ m.entry.term }}</span>
-          <span class="text">{{ m.entry.short }}</span>
+          <span class="term">{{ m.entry.term | t }}</span>
+          <span class="text">{{ m.entry.short | t }}</span>
           @if (m.key) {
-            <a class="more" [href]="href()" (click)="openGlossary($event)">More in the glossary</a>
+            <a class="more" [href]="href()" (click)="openGlossary($event)">{{
+              'More in the glossary' | t
+            }}</a>
           }
         }
       </span>

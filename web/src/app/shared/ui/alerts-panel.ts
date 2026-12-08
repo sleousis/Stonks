@@ -2,23 +2,28 @@ import { ChangeDetectionStrategy, Component, inject, input, resource, signal } f
 
 import { AlertsService } from '../../api/alerts.service';
 import { formatAgo, formatDateTime } from '../../core/format/format';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { keepLatest } from './data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { type PillTone, StatusPill } from './status-pill';
 
 const LEVELS: Record<string, { tone: PillTone; label: string }> = {
-  info: { tone: 'info', label: 'Info' },
-  warning: { tone: 'warn', label: 'Warning' },
-  warn: { tone: 'warn', label: 'Warning' },
-  error: { tone: 'negative', label: 'Error' },
-  critical: { tone: 'negative', label: 'Critical' },
+  info: { tone: 'info', label: msg('Info') },
+  warning: { tone: 'warn', label: msg('Warning') },
+  warn: { tone: 'warn', label: msg('Warning') },
+  error: { tone: 'negative', label: msg('Error') },
+  critical: { tone: 'negative', label: msg('Critical') },
 };
 
 /** Tone (shape and colour) and word for an alert or notification level. */
 export function levelPill(level: string | null | undefined): { tone: PillTone; label: string } {
   const key = (level ?? '').toLowerCase();
   return (
-    LEVELS[key] ?? { tone: 'neutral', label: key ? key[0].toUpperCase() + key.slice(1) : 'Info' }
+    LEVELS[key] ?? {
+      tone: 'neutral',
+      label: key ? key[0].toUpperCase() + key.slice(1) : msg('Info'),
+    }
   );
 }
 
@@ -35,23 +40,30 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
 @Component({
   selector: 'app-alerts-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, LoadingState, EmptyState, ErrorState],
+  imports: [StatusPill, LoadingState, EmptyState, ErrorState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="alerts-title">
       <div class="panel-head">
-        <h2 id="alerts-title">System alerts</h2>
+        <h2 id="alerts-title">{{ 'System alerts' | t }}</h2>
       </div>
       @let page = shown();
       @if (alerts.error(); as err) {
-        <app-error-state title="Could not load alerts" [error]="err" (retry)="alerts.reload()" />
+        <app-error-state
+          [title]="'Could not load alerts' | t"
+          [error]="err"
+          (retry)="alerts.reload()"
+        />
       } @else if (!page) {
-        <app-loading-state label="Loading alerts" [rows]="4" />
+        <app-loading-state [label]="'Loading alerts' | t" [rows]="4" />
       } @else if (page.items.length === 0) {
         <app-empty-state
           tone="good"
           compact
-          title="No system alerts"
-          message="Problems the server notices, like missing data, a failed run or a broker it cannot reach, show here."
+          [title]="'No system alerts' | t"
+          [message]="
+            'Problems the server notices, like missing data, a failed run or a broker it cannot reach, show here.'
+              | t
+          "
         />
       } @else {
         <ul class="alerts" [attr.aria-busy]="alerts.isLoading()" [class.busy]="alerts.isLoading()">
@@ -79,26 +91,31 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
           }
         </ul>
         @if (page.total > page.items.length) {
-          <nav class="pager" aria-label="Alert pages">
+          <nav class="pager" [attr.aria-label]="'Alert pages' | t">
             <button
               type="button"
               class="btn"
               [disabled]="page.offset === 0 || alerts.isLoading()"
               (click)="offset.set(max(0, page.offset - limit()))"
             >
-              Newer
+              {{ 'Newer' | t }}
             </button>
-            <span class="muted range"
-              >{{ page.offset + 1 }} to {{ page.offset + page.items.length }} of
-              {{ page.total }}</span
-            >
+            <span class="muted range">{{
+              '{from} to {to} of {total}'
+                | t
+                  : {
+                      from: page.offset + 1,
+                      to: page.offset + page.items.length,
+                      total: page.total,
+                    }
+            }}</span>
             <button
               type="button"
               class="btn"
               [disabled]="page.offset + page.items.length >= page.total || alerts.isLoading()"
               (click)="offset.set(page.offset + limit())"
             >
-              Older
+              {{ 'Older' | t }}
             </button>
           </nav>
         }

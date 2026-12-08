@@ -8,7 +8,7 @@
   <section class="page-section" aria-labelledby="active-title">
     <div class="section-head">
       <h2 id="active-title">
-        Active halts
+        {{ 'Active halts' | t }}
         @if (halts.hasValue()) {
           <span class="count num">{{ active().length }}</span>
         }
@@ -16,34 +16,46 @@
       </h2>
       @if (halts.hasValue()) {
         @if (killOn()) {
-          <app-status-pill status="halted" label="Trading stopped" />
+          <app-status-pill status="halted" [label]="'Trading stopped' | t" />
         } @else if (active().length) {
-          <app-status-pill status="warn" tone="warn" [label]="active().length + ' active'" />
+          <app-status-pill
+            status="warn"
+            tone="warn"
+            [label]="'{n} active' | t: { n: active().length }"
+          />
         }
       }
     </div>
     @if (halts.error(); as err) {
-      <app-error-state title="Could not load halts" [error]="err" (retry)="halts.reload()" />
+      <app-error-state
+        [title]="'Could not load halts' | t"
+        [error]="err"
+        (retry)="halts.reload()"
+      />
     } @else if (!halts.hasValue()) {
-      <app-loading-state label="Loading halts" [rows]="2" />
+      <app-loading-state [label]="'Loading halts' | t" [rows]="2" />
     } @else if (active().length === 0) {
       <!-- One quiet line: the standfirst already says trading is not halted (F87). -->
       <p class="quiet-line">
-        Halts appear here when someone uses Stop trading, a circuit breaker trips, or health finds
-        stale data.
+        {{
+          'Halts appear here when someone uses Stop trading, a circuit breaker trips, or health finds stale data.'
+            | t
+        }}
       </p>
     } @else {
       @if (active().length > 1) {
         <div class="field halt-sort">
-          <label for="halt-sort">Sort by</label>
+          <label for="halt-sort">{{ 'Sort by' | t }}</label>
           <select id="halt-sort" class="input" (change)="activeSort.set($any($event.target).value)">
             @for (o of sortOptions; track o.value) {
-              <option [value]="o.value" [selected]="activeSort() === o.value">{{ o.label }}</option>
+              <option [value]="o.value" [selected]="activeSort() === o.value">
+                {{ o.label | t }}
+              </option>
             }
           </select>
         </div>
       }
-      <ul class="halt-list" aria-label="Active halts">
+      <ul class="halt-list" [attr.aria-label]="'Active halts' | t">
         @for (h of active(); track h.id) {
           <li class="halt" [attr.data-kind]="h.kind">
             <svg class="halt-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -61,21 +73,21 @@
                 <app-status-pill
                   status="halted"
                   [tone]="h.kind === 'kill' ? 'negative' : 'warn'"
-                  [label]="kindLabel[h.kind]"
+                  [label]="kindLabel[h.kind] | t"
                 />
                 <span class="halt-scope">{{ scopeText(h) }}</span>
               </p>
               <dl class="halt-facts">
                 <div>
-                  <dt>Stops</dt>
-                  <dd>{{ stopsLabel[h.halt] }}</dd>
+                  <dt>{{ 'Stops' | t }}</dt>
+                  <dd>{{ stopsLabel[h.halt] | t }}</dd>
                 </div>
                 <div>
-                  <dt>Reason</dt>
-                  <dd>{{ h.reason }}</dd>
+                  <dt>{{ 'Reason' | t }}</dt>
+                  <dd>{{ h.reason | t }}</dd>
                 </div>
                 <div>
-                  <dt>Started</dt>
+                  <dt>{{ 'Started' | t }}</dt>
                   <dd class="started">{{ started(h) }}</dd>
                 </div>
               </dl>
@@ -89,7 +101,7 @@
                   [attr.aria-busy]="busyId() === h.id"
                   (click)="resume(h)"
                 >
-                  Resume trading
+                  {{ 'Resume trading' | t }}
                 </button>
               } @else {
                 <button
@@ -99,7 +111,7 @@
                   [attr.aria-busy]="busyId() === h.id"
                   (click)="clear(h)"
                 >
-                  Clear
+                  {{ 'Clear' | t }}
                 </button>
               }
               <app-permission-note [permission]="endPermission(h)" />
@@ -114,15 +126,18 @@
        The big red Stop lives in the bar at the top of every page. -->
   <p class="kill-more">
     <button type="button" class="btn btn-ghost" [disabled]="!canKill()" (click)="stop()">
-      Stop trading…
+      {{ 'Stop trading…' | t }}
     </button>
     <span class="muted">
       @if (killHere()) {
-        Stop another portfolio, or every order.
+        {{ 'Stop another portfolio, or every order.' | t }}
       } @else {
-        It starts on {{ onScreen() }}. Stop trading is also in the bar at the top of every page.
+        {{
+          'It starts on {portfolio}. Stop trading is also in the bar at the top of every page.'
+            | t: { portfolio: onScreen() }
+        }}
         @if (anyLive()) {
-          Resuming real money needs the typed words RESUME TRADING and a fresh code.
+          {{ 'Resuming real money needs the typed words RESUME TRADING and a fresh code.' | t }}
         }
       }
     </span>
@@ -139,26 +154,26 @@
     <section class="page-section" aria-labelledby="past-title">
       <div class="section-head">
         <h2 id="past-title">
-          Past halts
+          {{ 'Past halts' | t }}
           @if (halts.hasValue()) {
             <span class="count num">{{ past().length }}</span>
           }
         </h2>
       </div>
       @if (halts.error()) {
-        <p class="muted past-note">Past halts show once the list loads.</p>
+        <p class="muted past-note">{{ 'Past halts show once the list loads.' | t }}</p>
       } @else if (!halts.hasValue()) {
-        <app-loading-state label="Loading past halts" [rows]="3" />
+        <app-loading-state [label]="'Loading past halts' | t" [rows]="3" />
       } @else {
         <app-data-table
-          caption="Past halts"
+          [caption]="'Past halts' | t"
           [rows]="past()"
           [columns]="pastColumns"
           [rowKey]="haltKey"
           [initialSort]="{ key: 'tripped_at', dir: 'desc' }"
           [empty]="{
-            title: 'No past halts',
-            message: 'Halts that ended, by hand or on their own, are listed here.',
+            title: 'No past halts' | t,
+            message: 'Halts that ended, by hand or on their own, are listed here.' | t,
           }"
         />
       }

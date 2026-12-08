@@ -14,6 +14,7 @@ import {
 import { FactorsService } from '../../../api/factors.service';
 import type { ExpressionCheckView } from '../../../api/models';
 import { warmupText } from './factor-requests';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ValueText } from '../../../shared/ui/value-text';
 
 /** How long typing must pause before the formula is checked. */
@@ -56,10 +57,10 @@ export const FORMULA_FUNCTIONS = [
 @Component({
   selector: 'app-formula-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText],
+  imports: [ValueText, TranslatePipe],
   template: `
     <div class="field">
-      <label for="formula-text">Formula</label>
+      <label for="formula-text">{{ 'Formula' | t }}</label>
       <textarea
         id="formula-text"
         class="input mono"
@@ -77,43 +78,47 @@ export const FORMULA_FUNCTIONS = [
 
     <div id="formula-status" class="status" role="status" aria-live="polite">
       @if (!text().trim()) {
-        <span class="muted">Type a formula to check it.</span>
+        <span class="muted">{{ 'Type a formula to check it.' | t }}</span>
       } @else if (checking()) {
-        <span class="muted">Checking the formula</span>
+        <span class="muted">{{ 'Checking the formula' | t }}</span>
       } @else if (failed()) {
-        <span class="bad">Could not check the formula right now. Try again in a moment.</span>
+        <span class="bad">{{
+          'Could not check the formula right now. Try again in a moment.' | t
+        }}</span>
       } @else if (check(); as c) {
         @if (c.ok) {
-          <span class="good">Looks good.</span>
+          <span class="good">{{ 'Looks good.' | t }}</span>
           <dl class="facts">
             <div>
-              <dt>Reads as</dt>
+              <dt>{{ 'Reads as' | t }}</dt>
               <dd class="mono">{{ c.canonical }}</dd>
             </div>
             <div>
-              <dt>Warm-up</dt>
+              <dt>{{ 'Warm-up' | t }}</dt>
               <dd class="num"><app-value [text]="warmup(c.lookback_bars)" /></dd>
             </div>
           </dl>
         } @else {
-          <span class="bad">{{ c.error || 'This formula does not work.' }}</span>
+          <span class="bad">{{ c.error || ('This formula does not work.' | t) }}</span>
         }
       }
     </div>
 
     <details id="formula-help" class="help">
       <summary>
-        <span class="disclosure-chev" aria-hidden="true"></span>Fields and functions
+        <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Fields and functions' | t }}
       </summary>
       <p>
-        Fields: <span class="mono">{{ fields }}</span>
+        {{ 'Fields:' | t }} <span class="mono">{{ fields }}</span>
       </p>
       <p>
-        Functions: <span class="mono">{{ functions }}</span>
+        {{ 'Functions:' | t }} <span class="mono">{{ functions }}</span>
       </p>
       <p>
-        A formula may not read ahead: Ref with a negative offset is refused. Compare prices as
-        ratios, such as $close / Ref($close, 20), so a later split does not change the value.
+        {{
+          'A formula may not read ahead: Ref with a negative offset is refused. Compare prices as ratios, such as $close / Ref($close, 20), so a later split does not change the value.'
+            | t
+        }}
       </p>
     </details>
   `,

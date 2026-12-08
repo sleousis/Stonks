@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { Verdict, VerdictLevel } from '../strategy-verdict';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { StatusPill } from './status-pill';
 
 /**
@@ -32,7 +34,7 @@ export const REASONS_SHOWN = 4;
 @Component({
   selector: 'app-strategy-verdict',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill],
+  imports: [StatusPill, TranslatePipe],
   host: { '[class.compact]': 'compact()', '[attr.data-level]': 'verdict().level' },
   template: `
     @if (compact()) {
@@ -40,29 +42,31 @@ export const REASONS_SHOWN = 4;
     } @else {
       <section class="verdict" [attr.aria-labelledby]="id + '-title'">
         <h2 class="verdict-head" [id]="id + '-title'">
-          <span class="visually-hidden">{{ heading() }}: </span>
+          <span class="visually-hidden">{{ heading() | t }}: </span>
           <app-status-pill class="headline" [status]="pill()" [label]="verdict().label" />
         </h2>
         @if (verdict().reasons.length) {
           <ul class="reasons">
             @for (r of firstReasons(); track $index) {
-              <li>{{ r }}</li>
+              <li>{{ r | t }}</li>
             }
           </ul>
         }
         @if (details() || moreReasons().length) {
           <details class="details">
             <summary>
-              Details
+              {{ 'Details' | t }}
               @if (moreReasons().length) {
-                <span class="more">({{ moreReasons().length }} more reasons)</span>
+                <span class="more">{{
+                  '({count} more reasons)' | t: { count: moreReasons().length }
+                }}</span>
               }
             </summary>
             <div class="details-body">
               @if (moreReasons().length) {
                 <ul class="reasons">
                   @for (r of moreReasons(); track $index) {
-                    <li>{{ r }}</li>
+                    <li>{{ r | t }}</li>
                   }
                 </ul>
               }
@@ -137,7 +141,7 @@ export const REASONS_SHOWN = 4;
 export class StrategyVerdict {
   readonly verdict = input.required<Verdict>();
   /** The hidden heading read before the verdict ("Verdict"). */
-  readonly heading = input('Verdict');
+  readonly heading = input(msg('Verdict'));
   /** Show the "Details" fold with the projected `[details]` content. */
   readonly details = input(false, { transform: (v: boolean | '') => v !== false });
   /** The pill alone. */

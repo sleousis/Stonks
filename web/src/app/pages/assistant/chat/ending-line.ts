@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import type { Ending, ErrorCode, Outcome } from '../../../api/assistant-events';
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 export type EndingAction = 'retry' | 'continue' | 'keep_going' | 'undo' | null;
 
@@ -36,7 +38,7 @@ export function endingView(
       text,
       fix,
       action,
-      actionLabel: action === 'retry' ? 'Retry' : null,
+      actionLabel: action === 'retry' ? t('Retry') : null,
       failure: true,
     });
     switch (error.code) {
@@ -55,7 +57,7 @@ export function endingView(
       case 'model_overloaded':
         return fail(COPY['C-ERR-13'](retryAfter(error.retryAfterMs)), null);
       case 'model_not_found':
-        return fail(COPY['C-ERR-11'], null, isAdmin ? error.message : 'Ask your admin.');
+        return fail(COPY['C-ERR-11'], null, isAdmin ? error.message : t('Ask your admin.'));
       case 'model_oom':
         return fail(COPY['C-ERR-12']);
       case 'invalid_history':
@@ -65,7 +67,7 @@ export function endingView(
       case 'context_overflow':
         return fail(COPY['C-MEM-3'], null);
       default:
-        return fail(error.message || 'The answer failed.');
+        return fail(error.message || t('The answer failed.'));
     }
   }
   const muted = (text: string, action: EndingAction, label: string | null): EndingView => ({
@@ -82,24 +84,24 @@ export function endingView(
         ? muted(
             COPY['C-END-6-changes'](changes.length, changes.map((c) => c.summary).join(', ')),
             'retry',
-            'Retry',
+            t('Retry'),
           )
-        : muted(COPY['C-END-6'], 'retry', 'Retry');
+        : muted(COPY['C-END-6'], 'retry', t('Retry'));
     }
     case 'length':
-      return muted(COPY['C-END-1'], 'continue', 'Continue');
+      return muted(COPY['C-END-1'], 'continue', t('Continue'));
     case 'empty_reasoning':
-      return muted(COPY['C-END-2'], 'retry', 'Retry');
+      return muted(COPY['C-END-2'], 'retry', t('Retry'));
     case 'max_steps':
-      return muted(COPY['C-END-3'](maxSteps), 'keep_going', 'Keep going');
+      return muted(COPY['C-END-3'](maxSteps), 'keep_going', t('Keep going'));
     case 'loop_detected':
       return muted(COPY['C-END-4'], null, null);
     case 'repetition_stopped':
-      return muted(COPY['C-END-5'], 'retry', 'Retry');
+      return muted(COPY['C-END-5'], 'retry', t('Retry'));
     case 'deadline':
-      return { ...muted(COPY['C-ERR-5'], 'retry', 'Retry'), failure: true };
+      return { ...muted(COPY['C-ERR-5'], 'retry', t('Retry')), failure: true };
     case 'interrupted':
-      return { ...muted(COPY['C-ERR-8'], 'retry', 'Retry'), failure: true };
+      return { ...muted(COPY['C-ERR-8'], 'retry', t('Retry')), failure: true };
     case 'awaiting_confirm':
       return muted(COPY['C-CONF-5'], null, null);
     case 'awaiting_input':
@@ -115,6 +117,7 @@ export function endingView(
  * callout with a hairline all the way round.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-ending-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -123,7 +126,7 @@ export function endingView(
         class="ending"
         [class.failure]="v.failure"
         [attr.role]="v.failure ? 'group' : null"
-        [attr.aria-label]="v.failure ? 'Answer failed' : null"
+        [attr.aria-label]="v.failure ? ('Answer failed' | t) : null"
       >
         <p class="text">{{ v.text }}</p>
         @if (v.fix) {

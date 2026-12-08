@@ -20,6 +20,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AgoPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -75,6 +77,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     DraftTest,
     DraftShip,
     AgoPipe,
+    TranslatePipe,
   ],
   templateUrl: './draft.page.html',
   styleUrl: './draft.page.scss',
@@ -142,9 +145,9 @@ export class DraftPage {
       const v: unknown = JSON.parse(this.paramsText());
       return typeof v === 'object' && v !== null && !Array.isArray(v)
         ? null
-        : 'Parameters must be a JSON object.';
+        : t('Parameters must be a JSON object.');
     } catch {
-      return 'Parameters are not valid JSON.';
+      return t('Parameters are not valid JSON.');
     }
   });
 
@@ -203,8 +206,8 @@ export class DraftPage {
     const err = this.validation.error();
     if (!err) return null;
     return err instanceof ApiError && err.isAuth
-      ? 'Sign in again to check the rules on the server. The checks in this page still run.'
-      : 'Could not reach the server to check the rules. The checks in this page still run.';
+      ? t('Sign in again to check the rules on the server. The checks in this page still run.')
+      : t('Could not reach the server to check the rules. The checks in this page still run.');
   });
 
   protected readonly smoke = signal<DraftValidation | null>(null);
@@ -232,7 +235,7 @@ export class DraftPage {
 
   protected applyJson(raw: Record<string, unknown>): void {
     this.spec.set(toDoc(raw));
-    this.toasts.info('Loaded the JSON into the builder.');
+    this.toasts.info(t('Loaded the JSON into the builder.'));
   }
 
   protected onDraftChanged(next: Draft): void {
@@ -241,9 +244,9 @@ export class DraftPage {
 
   // ---- tabs ------------------------------------------------------------------
   protected readonly tabs: { id: DraftTab; label: string }[] = [
-    { id: 'build', label: 'Build' },
-    { id: 'test', label: 'Test' },
-    { id: 'ship', label: 'Ship' },
+    { id: 'build', label: msg('Build') },
+    { id: 'test', label: msg('Test') },
+    { id: 'ship', label: msg('Ship') },
   ];
 
   protected onTabKey(event: KeyboardEvent): void {
@@ -288,7 +291,7 @@ export class DraftPage {
     if (!this.dirty()) return true;
     if (!this.canLab()) return false;
     if (d.kind === 'code' && this.paramsError()) {
-      this.toasts.error(this.paramsError() ?? '', 'Cannot save');
+      this.toasts.error(this.paramsError() ?? '', t('Cannot save'));
       return false;
     }
     // Snapshot what is sent: edits typed during the request stay unsaved.
@@ -309,7 +312,7 @@ export class DraftPage {
       } else {
         this.savedJson.set(specSent);
       }
-      this.toasts.success(`Saved ${next.name}.`);
+      this.toasts.success(t('Saved {name}.', { name: next.name }));
       return true;
     } catch {
       // The error interceptor already showed the API's message.
@@ -321,9 +324,9 @@ export class DraftPage {
 
   async discard(): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: 'Discard unsaved changes?',
-      message: 'The draft goes back to its last saved version.',
-      confirmLabel: 'Discard',
+      title: t('Discard unsaved changes?'),
+      message: t('The draft goes back to its last saved version.'),
+      confirmLabel: t('Discard'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -377,7 +380,7 @@ export class DraftPage {
       const next = await this.studio.update(d.id, { name });
       this.draft.set(next);
       this.closeRename();
-      this.toasts.success(`Renamed to ${next.name}.`);
+      this.toasts.success(t('Renamed to {name}.', { name: next.name }));
     } catch {
       // The error interceptor already showed the API's message.
     }
@@ -410,10 +413,10 @@ export class DraftPage {
   async canLeave(): Promise<boolean> {
     if (!this.dirty()) return true;
     return this.confirm.confirm({
-      title: 'Leave without saving?',
-      message: 'Your changes to this draft have not been saved and will be lost.',
-      confirmLabel: 'Leave',
-      cancelLabel: 'Stay',
+      title: t('Leave without saving?'),
+      message: t('Your changes to this draft have not been saved and will be lost.'),
+      confirmLabel: t('Leave'),
+      cancelLabel: t('Stay'),
       tone: 'danger',
     });
   }

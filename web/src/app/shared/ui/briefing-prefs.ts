@@ -10,6 +10,8 @@ import {
 import { BriefingsService } from '../../api/briefings.service';
 import type { BriefingPrefsView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
@@ -17,11 +19,15 @@ import { ErrorState, LoadingState } from './states';
 type Kind = 'pre_open' | 'post_close';
 
 export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string }[] = [
-  { value: 'pre_open', label: 'Before the open', help: 'Your books, risk and orders for the day.' },
+  {
+    value: 'pre_open',
+    label: msg('Before the open'),
+    help: msg('Your books, risk and orders for the day.'),
+  },
   {
     value: 'post_close',
-    label: 'After the close',
-    help: 'The day: P&L, fills, signals and halts.',
+    label: msg('After the close'),
+    help: msg('The day: P&L, fills, signals and halts.'),
   },
 ];
 
@@ -32,24 +38,30 @@ export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string
 @Component({
   selector: 'app-briefing-prefs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState, PermissionNote],
+  imports: [ErrorState, LoadingState, PermissionNote, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="briefings-title">
       <div class="panel-head">
-        <h3 id="briefings-title">Briefings</h3>
+        <h3 id="briefings-title">{{ 'Briefings' | t }}</h3>
       </div>
       @if (prefs.error(); as err) {
-        <app-error-state title="Could not load briefings" [error]="err" (retry)="prefs.reload()" />
+        <app-error-state
+          [title]="'Could not load briefings' | t"
+          [error]="err"
+          (retry)="prefs.reload()"
+        />
       } @else if (!prefs.hasValue()) {
-        <app-loading-state label="Loading briefings" [rows]="2" />
+        <app-loading-state [label]="'Loading briefings' | t" [rows]="2" />
       } @else {
         <div class="panel-body">
           <p class="lead">
-            A short note from the assistant through your alert channels. Research only: it reads and
-            never changes anything.
+            {{
+              'A short note from the assistant through your alert channels. Research only: it reads and never changes anything.'
+                | t
+            }}
           </p>
           @if (!prefs.value().available) {
-            <p class="note">Briefings are off on this install.</p>
+            <p class="note">{{ 'Briefings are off on this install.' | t }}</p>
           }
           @for (k of kinds; track k.value) {
             <label class="switch">
@@ -60,8 +72,8 @@ export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string
                 (change)="toggle(prefs.value(), k.value, $any($event.target).checked)"
               />
               <span>
-                <strong>{{ k.label }}</strong>
-                <span class="muted"> {{ k.help }}</span>
+                <strong>{{ k.label | t }}</strong>
+                <span class="muted"> {{ k.help | t }}</span>
               </span>
             </label>
           }
@@ -125,9 +137,9 @@ export class BriefingPrefs {
         post_close: kind === 'post_close' ? checked : p.post_close,
       };
       this.prefs.set(await this.api.save(next));
-      this.toasts.success(checked ? 'Briefing on.' : 'Briefing off.');
+      this.toasts.success(checked ? t('Briefing on.') : t('Briefing off.'));
     } catch {
-      this.toasts.error('Could not save the briefing setting.');
+      this.toasts.error(t('Could not save the briefing setting.'));
       this.prefs.reload();
     } finally {
       this.busy.set(false);

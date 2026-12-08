@@ -8,6 +8,8 @@ import {
 } from '@angular/core';
 
 import { LanguageSwitch } from '../../core/i18n/language-switch';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BrandLockup } from '../../shared/ui/brand-mark';
 
 /**
@@ -25,23 +27,23 @@ import { BrandLockup } from '../../shared/ui/brand-mark';
   selector: 'app-public-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [BrandLockup, LanguageSwitch],
+  imports: [BrandLockup, LanguageSwitch, TranslatePipe],
   template: `
     <div class="ps-wrap">
       <app-language-switch class="ps-lang" />
-      <a class="ps-brand" href="/landing" aria-label="Stonks home">
+      <a class="ps-brand" href="/landing" [attr.aria-label]="'Stonks home' | t">
         <app-brand-lockup [height]="24" />
       </a>
       <section class="ps-card" [class.ps-wide]="wide()" [attr.aria-labelledby]="headingId()">
         <header class="ps-head">
           <div>
-            <h1 [id]="headingId()" #headingRef tabindex="-1">{{ heading() }}</h1>
+            <h1 [id]="headingId()" #headingRef tabindex="-1">{{ heading() | t }}</h1>
             @if (subtitle()) {
-              <p class="ps-sub">{{ subtitle() }}</p>
+              <p class="ps-sub">{{ subtitle() | t }}</p>
             }
           </div>
           <!-- A stamp that names the door, never PAPER or LIVE: nothing here moves money. -->
-          <span class="door-stamp" aria-hidden="true">{{ stamp() }}</span>
+          <span class="door-stamp" aria-hidden="true">{{ stamp() | t }}</span>
         </header>
         <div class="ps-body">
           <ng-content />
@@ -57,7 +59,7 @@ import { BrandLockup } from '../../shared/ui/brand-mark';
 export class PublicSheet {
   readonly heading = input.required<string>();
   readonly subtitle = input<string>('');
-  readonly stamp = input<string>('Account');
+  readonly stamp = input<string>(msg('Account'));
   readonly headingId = input<string>('page-title');
   /** A wider sheet for reading (the legal texts). */
   readonly wide = input(false);

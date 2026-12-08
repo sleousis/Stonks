@@ -14,6 +14,8 @@ import {
   untracked,
 } from '@angular/core';
 
+import { t } from '../core/i18n/translate';
+
 /** What `autoRefresh` needs from a resource. `resource()` refs fit. */
 export interface Reloadable {
   reload(): unknown;
@@ -139,9 +141,9 @@ export function autoRefresh(
 export function updatedLabel(at: number | null, now: number): string {
   if (at === null) return '';
   const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 60) return 'Updated just now';
-  if (s < 3600) return `Updated ${Math.floor(s / 60)} min ago`;
-  return `Updated ${Math.floor(s / 3600)} h ago`;
+  if (s < 60) return t('Updated just now');
+  if (s < 3600) return t('Updated {m} min ago', { m: Math.floor(s / 60) });
+  return t('Updated {h} h ago', { h: Math.floor(s / 3600) });
 }
 
 /** The small "Updated 2 min ago" line under a page title. */

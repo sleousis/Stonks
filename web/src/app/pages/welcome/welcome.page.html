@@ -1,43 +1,51 @@
-<app-page-header title="Get set up" [description]="standfirst()" />
+<app-page-header [title]="'Get set up' | t" [description]="standfirst()" />
 
 <!-- Steps lead; on wide screens the install checks sit beside them for admins. -->
 <div class="welcome" [class.cols]="session.isAdmin()">
   <div class="main">
     <p class="demo-note callout">
-      Just looking? <a routerLink="/demo" [queryParams]="{ open: 1 }">Open the demo portfolio</a>:
-      sample holdings and prices, never mixed with your own portfolios.
+      {{ 'Just looking?' | t }}
+      <a routerLink="/demo" [queryParams]="{ open: 1 }">{{ 'Open the demo portfolio' | t }}</a>{{
+        ': sample holdings and prices, never mixed with your own portfolios.' | t
+      }}
     </p>
     @if (guide.error(); as err) {
-      <app-error-state title="Could not load your steps" [error]="err" (retry)="guide.reload()" />
+      <app-error-state
+        [title]="'Could not load your steps' | t"
+        [error]="err"
+        (retry)="guide.reload()"
+      />
     } @else if (!guide.hasValue()) {
-      <app-loading-state label="Loading your steps" [rows]="5" />
+      <app-loading-state [label]="'Loading your steps' | t" [rows]="5" />
     } @else {
       @let view = guide.value();
       @if (view.dismissed) {
         <p class="note callout" data-tone="info">
-          You closed this guide. It stays here if you want it.
+          {{ 'You closed this guide. It stays here if you want it.' | t }}
           <button
             type="button"
             class="btn btn-tertiary"
             [disabled]="busy() === 'reopen'"
             (click)="reopen()"
           >
-            Show it on Today again
+            {{ 'Show it on Today again' | t }}
           </button>
         </p>
       }
       @if (complete()) {
         <app-empty-state
           tone="good"
-          title="You are set up"
-          message="Signals from the strategies you follow show on Today after each daily run."
+          [title]="'You are set up' | t"
+          [message]="
+            'Signals from the strategies you follow show on Today after each daily run.' | t
+          "
         >
-          <a routerLink="/" class="btn btn-primary">Go to Today</a>
+          <a routerLink="/" class="btn btn-primary">{{ 'Go to Today' | t }}</a>
         </app-empty-state>
       }
 
       <header class="section-head steps-head">
-        <h2>Your steps</h2>
+        <h2>{{ 'Your steps' | t }}</h2>
       </header>
       <ol class="steps">
         @for (s of steps(); track s.id; let i = $index) {
@@ -60,10 +68,10 @@
                 (click)="toggle(s.id)"
               >
                 <span class="step-text">
-                  <span class="step-title">{{ copy[s.id].title }}</span>
+                  <span class="step-title">{{ copy[s.id].title | t }}</span>
                   @if (open() !== s.id) {
                     <span class="step-lead">{{
-                      s.state === 'done' ? copy[s.id].done : copy[s.id].lead
+                      (s.state === 'done' ? copy[s.id].done : copy[s.id].lead) | t
                     }}</span>
                   }
                 </span>
@@ -78,7 +86,7 @@
                           ? 'optional'
                           : 'to_do'
                   "
-                  [label]="tagWord(s)"
+                  [label]="tagWord(s) | t"
                 />
                 <svg
                   class="chev"
@@ -97,12 +105,16 @@
               </button>
               @if (open() === s.id) {
                 <div class="step-panel" [id]="'step-' + s.id">
-                  <p class="lead">{{ s.state === 'done' ? copy[s.id].done : copy[s.id].lead }}</p>
+                  <p class="lead">
+                    {{ (s.state === 'done' ? copy[s.id].done : copy[s.id].lead) | t }}
+                  </p>
 
                   @switch (s.id) {
                     @case ('account') {
                       @if (s.state !== 'done') {
-                        <a routerLink="/profile" class="btn btn-primary">Open your profile</a>
+                        <a routerLink="/profile" class="btn btn-primary">{{
+                          'Open your profile' | t
+                        }}</a>
                       }
                     }
                     @case ('portfolio') {
@@ -134,7 +146,7 @@
                           (submit)="createPortfolio($event)"
                         >
                           <div class="field">
-                            <label for="wp-name">New paper portfolio</label>
+                            <label for="wp-name">{{ 'New paper portfolio' | t }}</label>
                             <input
                               id="wp-name"
                               class="input"
@@ -144,7 +156,7 @@
                             />
                           </div>
                           <div class="field">
-                            <label for="wp-cash">Starting cash</label>
+                            <label for="wp-cash">{{ 'Starting cash' | t }}</label>
                             <input
                               id="wp-cash"
                               class="input num"
@@ -155,14 +167,16 @@
                           </div>
                           <div class="actions">
                             <button type="submit" class="btn btn-primary" [disabled]="!!busy()">
-                              Open paper portfolio
+                              {{ 'Open paper portfolio' | t }}
                             </button>
                           </div>
                         </form>
                       } @else if (!portfolios.options().length) {
                         <p class="muted">
-                          This sign-in cannot open a portfolio. Sign in with your password to open
-                          one.
+                          {{
+                            'This sign-in cannot open a portfolio. Sign in with your password to open one.'
+                              | t
+                          }}
                         </p>
                       }
                     }
@@ -170,7 +184,7 @@
                       @if (session.can('portfolio.manage')) {
                         <form class="form-grid inline-form" (submit)="createWatchlist($event)">
                           <div class="field">
-                            <label for="wd-name">List name</label>
+                            <label for="wd-name">{{ 'List name' | t }}</label>
                             <input
                               id="wd-name"
                               class="input"
@@ -180,50 +194,54 @@
                             />
                           </div>
                           <app-ticker-input
-                            label="Tickers"
+                            [label]="'Tickers' | t"
                             idPrefix="wd-tickers"
                             [allowSave]="false"
-                            hint="Type to search, paste a list, or add a whole index."
+                            [hint]="'Type to search, paste a list, or add a whole index.' | t"
                             [tickers]="listTickers()"
                             (tickersChange)="listTickers.set($event)"
                             (unresolvedChange)="listUnknown.set($event)"
                           />
                           <div class="actions">
                             <button type="submit" class="btn btn-primary" [disabled]="!!busy()">
-                              Save list
+                              {{ 'Save list' | t }}
                             </button>
                             <!-- Universes is an admin page: traders keep to their watchlists (F11). -->
                             @if (session.isAdmin()) {
-                              <a routerLink="/universes" class="btn btn-tertiary"
-                                >Use a universe instead</a
-                              >
+                              <a routerLink="/universes" class="btn btn-tertiary">{{
+                                'Use a universe instead' | t
+                              }}</a>
                             }
                           </div>
                         </form>
                       } @else {
                         @if (session.isAdmin()) {
-                          <a routerLink="/universes" class="btn">See the universes</a>
+                          <a routerLink="/universes" class="btn">{{ 'See the universes' | t }}</a>
                         } @else {
-                          <a routerLink="/watchlists" class="btn">See the watchlists</a>
+                          <a routerLink="/watchlists" class="btn">{{ 'See the watchlists' | t }}</a>
                         }
                       }
                     }
                     @case ('follow') {
                       @if (strategies.hasValue() && strategies.value().length === 0) {
                         <p class="muted">
-                          No strategy is ready to follow yet. Strategies show here once they are put
-                          on trial.
+                          {{
+                            'No strategy is ready to follow yet. Strategies show here once they are put on trial.'
+                              | t
+                          }}
                         </p>
                       } @else if (session.can('paper.manage')) {
                         <form class="form-grid inline-form" (submit)="follow($event)">
                           <div class="field">
-                            <label for="wf-strategy">Strategy</label>
+                            <label for="wf-strategy">{{ 'Strategy' | t }}</label>
                             <select
                               id="wf-strategy"
                               class="input"
                               (change)="followStrategy.set($any($event.target).value)"
                             >
-                              <option value="" [selected]="!followStrategy()">Pick one</option>
+                              <option value="" [selected]="!followStrategy()">
+                                {{ 'Pick one' | t }}
+                              </option>
                               @for (st of strategies.value() ?? []; track st.id) {
                                 <option [value]="st.id" [selected]="followStrategy() === st.id">
                                   {{ strategyName(st) }} ({{ statusWord(st.status) }})
@@ -232,7 +250,7 @@
                             </select>
                           </div>
                           <fieldset class="modes">
-                            <legend>How</legend>
+                            <legend>{{ 'How' | t }}</legend>
                             <label class="mode check">
                               <input
                                 type="radio"
@@ -240,7 +258,7 @@
                                 [checked]="followMode() === 'notify'"
                                 (change)="followMode.set('notify')"
                               />
-                              Alerts only
+                              {{ 'Alerts only' | t }}
                             </label>
                             <label class="mode check">
                               <input
@@ -249,12 +267,12 @@
                                 [checked]="followMode() === 'paper'"
                                 (change)="followMode.set('paper')"
                               />
-                              Paper
+                              {{ 'Paper' | t }}
                             </label>
                           </fieldset>
                           @if (followMode() === 'paper' && portfolios.options().length > 1) {
                             <div class="field">
-                              <label for="wf-book">Portfolio</label>
+                              <label for="wf-book">{{ 'Portfolio' | t }}</label>
                               <select
                                 id="wf-book"
                                 class="input"
@@ -270,22 +288,22 @@
                           }
                           <div class="actions">
                             <button type="submit" class="btn btn-primary" [disabled]="!!busy()">
-                              Follow
+                              {{ 'Follow' | t }}
                             </button>
-                            <a routerLink="/leaderboard" class="btn btn-tertiary"
-                              >Compare strategies</a
-                            >
+                            <a routerLink="/leaderboard" class="btn btn-tertiary">{{
+                              'Compare strategies' | t
+                            }}</a>
                           </div>
                         </form>
                         @if (!session.can('portfolio.trade')) {
-                          <p class="muted">{{ liveNeedsTrader }}</p>
+                          <p class="muted">{{ liveNeedsTrader | t }}</p>
                         }
                       }
                     }
                     @case ('alerts') {
                       <div class="channels">
                         <app-notification-settings
-                          title="This device"
+                          [title]="'This device' | t"
                           (turnedOn)="guide.reload()"
                         />
                         <app-telegram-link (linked)="guide.reload()" />
@@ -294,7 +312,7 @@
                   }
 
                   @if (formError(); as e) {
-                    <p class="error" role="alert">{{ e }}</p>
+                    <p class="error" role="alert">{{ e | t }}</p>
                   }
 
                   @if (!s.derived) {
@@ -307,7 +325,7 @@
                             [disabled]="!!busy()"
                             (click)="mark(s.id, 'done')"
                           >
-                            Mark as done
+                            {{ 'Mark as done' | t }}
                           </button>
                         }
                         <button
@@ -316,7 +334,7 @@
                           [disabled]="!!busy()"
                           (click)="mark(s.id, 'skipped')"
                         >
-                          Skip this step
+                          {{ 'Skip this step' | t }}
                         </button>
                       } @else {
                         <button
@@ -325,7 +343,7 @@
                           [disabled]="!!busy()"
                           (click)="mark(s.id, 'todo')"
                         >
-                          Undo
+                          {{ 'Undo' | t }}
                         </button>
                       }
                     </div>
@@ -340,9 +358,9 @@
       @if (!view.dismissed) {
         <div class="foot">
           <button type="button" class="btn" [disabled]="busy() === 'close'" (click)="close()">
-            Close Get set up
+            {{ 'Close Get set up' | t }}
           </button>
-          <span class="muted">Open it again from Get set up in your account menu.</span>
+          <span class="muted">{{ 'Open it again from Get set up in your account menu.' | t }}</span>
         </div>
       }
     }
@@ -351,19 +369,21 @@
   @if (session.isAdmin()) {
     <aside class="page-section system" aria-labelledby="system-title">
       <header class="section-head">
-        <h2 id="system-title">Your install</h2>
+        <h2 id="system-title">{{ 'Your install' | t }}</h2>
         @if (system.hasValue()) {
-          <span class="muted">{{ system.value().complete ? 'Ready' : 'Needs attention' }}</span>
+          <span class="muted">{{
+            system.value().complete ? ('Ready' | t) : ('Needs attention' | t)
+          }}</span>
         }
       </header>
       @if (system.error(); as err) {
         <app-error-state
-          title="Could not check the install"
+          [title]="'Could not check the install' | t"
           [error]="err"
           (retry)="system.reload()"
         />
       } @else if (!system.hasValue()) {
-        <app-loading-state label="Checking the install" [rows]="2" />
+        <app-loading-state [label]="'Checking the install' | t" [rows]="2" />
       } @else {
         <ul class="checks">
           @for (c of system.value().checks; track c.id) {
@@ -382,13 +402,15 @@
               </span>
               <div class="check-text">
                 <span class="check-title">
-                  {{ systemCopy[c.id].title }}
-                  <span class="visually-hidden">{{ c.done ? ': ready' : ': not ready' }}</span>
+                  {{ systemCopy[c.id].title | t }}
+                  <span class="visually-hidden"
+                    >: {{ c.done ? ('ready' | t) : ('not ready' | t) }}</span
+                  >
                 </span>
-                <span class="check-detail">{{ c.detail }}</span>
+                <span class="check-detail">{{ c.detail | t }}</span>
                 @if (!c.done) {
                   <a class="check-fix" [routerLink]="systemCopy[c.id].link">{{
-                    systemCopy[c.id].fix
+                    systemCopy[c.id].fix | t
                   }}</a>
                 }
               </div>

@@ -7,6 +7,8 @@ import { ModeStamp } from '../../../shared/ui/mode-stamp';
 import { ContextMeter } from './context-meter';
 import { COPY, copy, hhmm } from './copy';
 import type { AssistantStatus, ChatSummary } from './models';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { msg, t } from '../../../core/i18n/translate';
 
 export type ChipSheet = 'envelope' | 'skill' | 'portfolio' | 'model' | 'tools' | 'more';
 
@@ -34,7 +36,7 @@ export function envelopeText(
 @Component({
   selector: 'app-header-chips',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, ContextMeter],
+  imports: [TranslatePipe, ModeStamp, ContextMeter],
   host: { '[attr.data-compact]': 'compact() || null' },
   template: `
     @if (compact()) {
@@ -42,18 +44,18 @@ export function envelopeText(
         type="button"
         class="chip"
         (click)="opened.emit('more')"
-        [attr.aria-label]="'Chat settings: ' + summary()"
+        [attr.aria-label]="'Chat settings: {summary}' | t: { summary: summary() }"
       >
         <span class="text">{{ summary() }}</span>
       </button>
     } @else {
-      <ul class="chips" aria-label="This chat">
+      <ul class="chips" [attr.aria-label]="'This chat' | t">
         <li>
           <button
             type="button"
             class="chip env"
             [attr.data-tone]="envTone()"
-            [attr.aria-label]="'What the assistant can do: ' + envText()"
+            [attr.aria-label]="'What the assistant can do: {text}' | t: { text: envText() }"
             (click)="opened.emit('envelope')"
           >
             <span class="text">{{ envText() }}</span>
@@ -64,7 +66,7 @@ export function envelopeText(
             type="button"
             class="chip"
             [class.unset]="!chat()?.skillName"
-            [attr.aria-label]="'Skill: ' + skillText()"
+            [attr.aria-label]="'Skill: {name}' | t: { name: skillText() }"
             (click)="opened.emit('skill')"
           >
             <span class="text">{{ skillText() }}</span>
@@ -76,7 +78,9 @@ export function envelopeText(
               type="button"
               class="chip"
               [attr.aria-label]="
-                'Portfolio: ' + name + (chat()?.portfolioLive ? ', LIVE' : ', PAPER')
+                chat()?.portfolioLive
+                  ? ('Portfolio: {name}, LIVE' | t: { name })
+                  : ('Portfolio: {name}, PAPER' | t: { name })
               "
               (click)="opened.emit('portfolio')"
             >
@@ -94,10 +98,10 @@ export function envelopeText(
               (click)="openModel()"
             >
               <!-- The name is the visible text (label in name, WCAG 2.5.3). -->
-              <span class="visually-hidden">Model: </span>
+              <span class="visually-hidden">{{ 'Model:' | t }} </span>
               <span class="text">{{ model }}</span>
               @for (b of badges(); track b) {
-                <span class="badge"> {{ b }}</span>
+                <span class="badge"> {{ b | t }}</span>
               }
             </button>
           </li>
@@ -108,7 +112,7 @@ export function envelopeText(
               type="button"
               class="chip"
               (click)="opened.emit('tools')"
-              aria-label="Thinking is on"
+              [attr.aria-label]="'Thinking is on' | t"
             >
               <span class="text">{{ thinking }}</span>
             </button>
@@ -127,7 +131,7 @@ export function envelopeText(
           <button
             type="button"
             class="chip more"
-            aria-label="More chat settings"
+            [attr.aria-label]="'More chat settings' | t"
             (click)="opened.emit('more')"
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -283,15 +287,15 @@ export class HeaderChips {
   protected readonly badges = computed(() => {
     const caps = this.status()?.capabilities;
     const out: string[] = [];
-    if (caps?.tools) out.push('Tools');
-    if (caps?.vision) out.push('Images');
-    if (caps?.thinking) out.push('Thinking');
+    if (caps?.tools) out.push(msg('Tools'));
+    if (caps?.vision) out.push(msg('Images'));
+    if (caps?.thinking) out.push(msg('Thinking'));
     return out;
   });
   protected readonly summary = computed(() => {
     const parts = [this.envText(), this.skillText()];
     const name = this.chat()?.portfolioName;
-    if (name) parts.push(`${name} ${this.chat()?.portfolioLive ? 'LIVE' : 'PAPER'}`);
+    if (name) parts.push(`${name} ${this.chat()?.portfolioLive ? t('LIVE') : t('PAPER')}`);
     return parts.join(' · ');
   });
 }

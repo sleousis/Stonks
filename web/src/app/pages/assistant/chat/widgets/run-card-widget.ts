@@ -16,22 +16,24 @@ import { JobsService, type LiveJobHandle } from '../../../../core/jobs/jobs.serv
 import { elapsed } from '../status-line';
 import { asRunCard, type RunCardData } from './widget-data';
 import { WIDGET_STYLES } from './widget-styles';
+import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
+import { msg, t } from '../../../../core/i18n/translate';
 
 const VERDICT: Record<string, string> = {
-  passed: 'Survival tests passed',
-  failed: 'Survival tests failed',
-  not_run: 'Survival tests not run',
+  passed: msg('Survival tests passed'),
+  failed: msg('Survival tests failed'),
+  not_run: msg('Survival tests not run'),
 };
 
 /** The words for a finished run (CHAT-GENUI-13): verdict, deflated Sharpe or PBO, trial count. */
 export function finishedLines(d: RunCardData): string[] {
-  const lines = [VERDICT[d.verdict ?? 'not_run'] ?? VERDICT['not_run']];
+  const lines = [t(VERDICT[d.verdict ?? 'not_run'] ?? VERDICT['not_run'])];
   if (d.deflatedSharpe !== null && d.deflatedSharpe !== undefined)
-    lines.push(`Deflated Sharpe ${formatNumber(d.deflatedSharpe)}`);
+    lines.push(t('Deflated Sharpe {value}', { value: formatNumber(d.deflatedSharpe) }));
   if (d.pbo !== null && d.pbo !== undefined) lines.push(`PBO ${formatNumber(d.pbo)}`);
   const trials = d.trials ?? d.trialsDone;
   if (trials !== null && trials !== undefined)
-    lines.push(`${formatNumber(trials)} ${trials === 1 ? 'trial' : 'trials'}`);
+    lines.push(t(trials === 1 ? msg('{n} trial') : msg('{n} trials'), { n: formatNumber(trials) }));
   return lines;
 }
 
@@ -40,10 +42,10 @@ export function progressLine(
   done: number | null | undefined,
   budget: number | null | undefined,
 ): string {
-  if (done === null || done === undefined) return 'Starting';
+  if (done === null || done === undefined) return t('Starting');
   return budget
-    ? `${formatNumber(done)} of ${formatNumber(budget)} trials`
-    : `${formatNumber(done)} trials`;
+    ? t('{done} of {budget} trials', { done: formatNumber(done), budget: formatNumber(budget) })
+    : t('{n} trials', { n: formatNumber(done) });
 }
 
 /**
@@ -54,10 +56,10 @@ export function progressLine(
 @Component({
   selector: 'app-run-card-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [TranslatePipe, RouterLink],
   template: `
     @if (data(); as d) {
-      <section class="run" [attr.aria-label]="'Lab run, ' + d.strategy">
+      <section class="run" [attr.aria-label]="'Lab run, {name}' | t: { name: d.strategy }">
         <header class="head">
           <span class="name">{{ d.strategy }}</span>
           <span class="state">{{ stateWord() }}</span>
@@ -82,11 +84,11 @@ export function progressLine(
           }
           @if (jobId()) {
             <button type="button" class="ghost" [disabled]="cancelling()" (click)="cancel()">
-              {{ cancelling() ? 'Cancelling' : 'Cancel' }}
+              {{ cancelling() ? ('Cancelling' | t) : ('Cancel' | t) }}
             </button>
           }
           @if (cancelError()) {
-            <p class="line err">Cannot cancel right now. Try again.</p>
+            <p class="line err">{{ 'Cannot cancel right now. Try again.' | t }}</p>
           }
         } @else {
           <ul class="facts">
@@ -96,7 +98,7 @@ export function progressLine(
           </ul>
         }
         @if (d.runId) {
-          <a class="ghost" [routerLink]="['/lab/ledger', d.runId]">Open in Lab</a>
+          <a class="ghost" [routerLink]="['/lab/ledger', d.runId]">{{ 'Open in Lab' | t }}</a>
         }
       </section>
     }
@@ -185,14 +187,14 @@ export class RunCardWidget {
   protected readonly stateWord = computed(() => {
     const s = this.status();
     return s === 'succeeded'
-      ? 'Finished'
+      ? t('Finished')
       : s === 'failed'
-        ? 'Failed'
+        ? t('Failed')
         : s === 'cancelled'
-          ? 'Cancelled'
+          ? t('Cancelled')
           : s === 'queued'
-            ? 'Queued'
-            : 'Running';
+            ? t('Queued')
+            : t('Running');
   });
   protected readonly pct = computed(() => {
     const d = this.data();
@@ -201,23 +203,26 @@ export class RunCardWidget {
     return d?.trialsBudget && d.trialsDone ? Math.round((d.trialsDone / d.trialsBudget) * 100) : 0;
   });
   protected readonly progress = computed(() => {
-    const msg = this.live()?.message();
-    if (msg) return msg;
+    const note = this.live()?.message();
+    if (note) return note;
     const d = this.data();
     return progressLine(d?.trialsDone, d?.trialsBudget);
   });
   protected readonly best = computed(() => {
     const d = this.data();
     return d?.bestObjective !== null && d?.bestObjective !== undefined
-      ? `Best ${d.objectiveName ?? 'score'} ${formatNumber(d.bestObjective)}`
+      ? t('Best {name} {value}', {
+          name: d.objectiveName ?? t('score'),
+          value: formatNumber(d.bestObjective),
+        })
       : '';
   });
   protected readonly timing = computed(() => {
     const d = this.data();
     const parts: string[] = [];
-    if (d?.elapsedS) parts.push(`${elapsed(d.elapsedS * 1000)} elapsed`);
+    if (d?.elapsedS) parts.push(t('{time} elapsed', { time: elapsed(d.elapsedS * 1000) }));
     const eta = this.live()?.eta() ?? d?.etaS;
-    if (eta) parts.push(`about ${elapsed(eta * 1000)} left`);
+    if (eta) parts.push(t('about {time} left', { time: elapsed(eta * 1000) }));
     return parts.join(', ');
   });
   protected readonly finished = computed(() => {

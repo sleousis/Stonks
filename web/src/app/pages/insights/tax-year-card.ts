@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, inject, input, resource } from '@an
 import { TaxService } from '../../api/tax.service';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * The tax owed so far this year (on a paper portfolio, what it would be):
@@ -13,53 +15,61 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 @Component({
   selector: 'app-tax-year-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState],
+  imports: [TranslatePipe, ErrorState, LoadingState],
   template: `
     <section class="page-section" aria-labelledby="tax-year-title">
       <div class="section-head">
-        <h2 id="tax-year-title">{{ paper() ? 'Tax if this were real' : 'Tax owed this year' }}</h2>
+        <h2 id="tax-year-title">
+          {{ paper() ? ('Tax if this were real' | t) : ('Tax owed this year' | t) }}
+        </h2>
       </div>
       <div class="section-body">
         @if (year.error(); as err) {
-          <app-error-state
-            title="Could not estimate this year's tax"
-            [error]="err"
-            (retry)="year.reload()"
-          />
+          <app-error-state [title]="couldNotEstimate | t" [error]="err" (retry)="year.reload()" />
         } @else if (!year.hasValue()) {
-          <app-loading-state label="Estimating this year's tax" [rows]="2" />
+          <app-loading-state [label]="estimating | t" [rows]="2" />
         } @else {
           @let y = year.value();
           <p class="owed">
             <span class="big headline-figure">{{ money(y.estimated_tax, y.base_currency) }}</span>
-            <span class="muted">estimated on {{ num(y.disposals) }} sales in {{ y.year }}</span>
+            <span class="muted">{{
+              'estimated on {n} sales in {year}' | t: { n: num(y.disposals), year: y.year }
+            }}</span>
           </p>
           <dl class="sums">
             <div>
-              <dt>Short term gain</dt>
+              <dt>{{ 'Short term gain' | t }}</dt>
               <dd class="num" [class]="tone(y.short_term_gain)">
                 {{ money(y.short_term_gain, y.base_currency) }}
               </dd>
             </div>
             <div>
-              <dt>Long term gain</dt>
+              <dt>{{ 'Long term gain' | t }}</dt>
               <dd class="num" [class]="tone(y.long_term_gain)">
                 {{ money(y.long_term_gain, y.base_currency) }}
               </dd>
             </div>
             <div>
-              <dt>Tax rates</dt>
+              <dt>{{ 'Tax rates' | t }}</dt>
               <dd>
-                Short term {{ pct(y.rates.short_term) }}, long term {{ pct(y.rates.long_term) }}
+                {{
+                  'Short term {short}, long term {long}'
+                    | t: { short: pct(y.rates.short_term), long: pct(y.rates.long_term) }
+                }}
               </dd>
             </div>
           </dl>
           @if (y.unconverted > 0) {
             <p class="muted">
-              {{ num(y.unconverted) }} sales are left out: no exchange rate converts them.
+              {{
+                '{n} sales are left out: no exchange rate converts them.'
+                  | t: { n: num(y.unconverted) }
+              }}
             </p>
           }
-          <p class="muted">An estimate at the rates in your settings, not tax advice.</p>
+          <p class="muted">
+            {{ 'An estimate at the rates in your settings, not tax advice.' | t }}
+          </p>
         }
       </div>
     </section>
@@ -105,6 +115,8 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
   `,
 })
 export class TaxYearCard {
+  protected readonly couldNotEstimate = msg("Could not estimate this year's tax");
+  protected readonly estimating = msg("Estimating this year's tax");
   private readonly api = inject(TaxService);
 
   /** The portfolio shown; a change reloads the estimate. */

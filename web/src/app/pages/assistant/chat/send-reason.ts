@@ -1,5 +1,6 @@
 import type { SendBlock } from '../contracts';
 import { COPY } from './copy';
+import { t } from '../../../core/i18n/translate';
 
 export const MAX_CHARS = 8000;
 export const COUNTER_FROM = Math.floor(MAX_CHARS * 0.8);
@@ -59,11 +60,11 @@ function blockReason(b: SendBlock, c: SendContext): string {
     case 'model_offline':
       return COPY['C-SEND-5'](Math.max(1, Math.ceil(((b.until ?? c.now) - c.now) / 1000)));
     case 'rate_limited':
-      return COPY['C-SEND-6'](at || 'a minute');
+      return COPY['C-SEND-6'](at || t('a minute'));
     case 'daily_cap':
-      return COPY['C-SEND-7'](at || 'midnight');
+      return COPY['C-SEND-7'](at || t('midnight'));
     case 'frozen':
-      return COPY['C-ENV-3'](at, b.text ?? 'too many changes in a row');
+      return COPY['C-ENV-3'](at, b.text ?? t('too many changes in a row'));
     case 'not_configured':
       return COPY['C-STATE-not-configured'];
     case 'remote_model':

@@ -37,6 +37,7 @@ import {
 } from './chat-state';
 import { COPY } from './copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
+import { t } from '../../../core/i18n/translate';
 
 /** Frame scheduler for the event batcher (tests pass a synchronous one). */
 export const CHAT_FRAME_SCHEDULER = new InjectionToken<FrameScheduler>('CHAT_FRAME_SCHEDULER', {
@@ -54,17 +55,17 @@ export const PAGE_SIZE = 40;
 
 export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(
-      () => reject(new ApiError(0, 'Timeout', 'The server did not answer in time. Try again.')),
+    const timer = setTimeout(
+      () => reject(new ApiError(0, 'Timeout', t('The server did not answer in time. Try again.'))),
       ms,
     );
     p.then(
       (v) => {
-        clearTimeout(t);
+        clearTimeout(timer);
         resolve(v);
       },
       (e) => {
-        clearTimeout(t);
+        clearTimeout(timer);
         reject(e);
       },
     );
@@ -306,7 +307,7 @@ export class ChatSession {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate())) {
         return this.open(conversationId, draftKey, focusMessageId);
       }
-      this.loadError.set(e instanceof ApiError ? e.message : 'Cannot load this chat.');
+      this.loadError.set(e instanceof ApiError ? e.message : t('Cannot load this chat.'));
     } finally {
       this.loading.set(false);
     }
@@ -467,7 +468,7 @@ export class ChatSession {
       this._state.update((s) => prependPage(s, older));
       this.hasMore.set(!!detail.hasMore);
     } catch (e) {
-      this.olderError.set(e instanceof ApiError ? e.message : 'Cannot load older messages.');
+      this.olderError.set(e instanceof ApiError ? e.message : t('Cannot load older messages.'));
     } finally {
       this.loadingOlder.set(false);
     }
@@ -710,7 +711,7 @@ export class ChatSession {
           },
         }));
         this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
-        const reason = e instanceof ApiError ? e.message : 'the server did not answer';
+        const reason = e instanceof ApiError ? e.message : t('the server did not answer');
         this.announcer.announce(COPY['C-QUEUE-bounced'](reason));
       } else if (out.editOf != null) {
         // An edit that failed: the old branch comes back and the edit reopens (CHAT-CONV-19).
@@ -933,7 +934,9 @@ export class ChatSession {
     } catch (e) {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate()))
         return this.turnCall(call);
-      this.announcer.announce(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+      this.announcer.announce(
+        e instanceof ApiError ? e.message : t('That did not work. Try again.'),
+      );
       return false;
     }
   }
@@ -1008,7 +1011,7 @@ export class ChatSession {
       return c.id;
     } catch (e) {
       this.announcer.announce(
-        e instanceof ApiError ? e.message : 'Cannot copy this chat. Try again.',
+        e instanceof ApiError ? e.message : t('Cannot copy this chat. Try again.'),
       );
       return null;
     }
@@ -1057,7 +1060,7 @@ export class ChatSession {
     } catch (e) {
       this._state.update((s) => ({ ...s, conversation: { ...s.conversation, thinking: before } }));
       this.announcer.announce(
-        e instanceof ApiError ? e.message : 'Could not change Thinking. Try again.',
+        e instanceof ApiError ? e.message : t('Could not change Thinking. Try again.'),
       );
     }
   }
@@ -1083,7 +1086,7 @@ export class ChatSession {
       } catch (e) {
         this._state.update((s) => ({ ...s, conversation: { ...s.conversation, model: before } }));
         this.announcer.announce(
-          e instanceof ApiError ? e.message : 'Could not change the model. Try again.',
+          e instanceof ApiError ? e.message : t('Could not change the model. Try again.'),
         );
         return;
       }

@@ -1,15 +1,15 @@
 <!-- Setup --------------------------------------------------------------------->
 <section class="panel" aria-labelledby="test-setup-title">
   <div class="panel-head">
-    <h2 id="test-setup-title">Test setup</h2>
-    <span class="muted">Shared by the backtest and the lab run</span>
+    <h2 id="test-setup-title">{{ 'Test setup' | t }}</h2>
+    <span class="muted">{{ 'Shared by the backtest and the lab run' | t }}</span>
   </div>
   <div class="panel-body">
     <div class="form-grid form-grid-2 wide">
       <app-ticker-input
         class="span-all"
         idPrefix="t-tickers"
-        label="Tickers"
+        [label]="'Tickers' | t"
         [tickers]="tickers()"
         [error]="submitted() ? tickersError() : null"
         [hint]="tickersHint()"
@@ -17,7 +17,7 @@
         (unresolvedChange)="unresolved.set($event)"
       />
       <div class="field">
-        <label for="t-start">From</label>
+        <label for="t-start">{{ 'From' | t }}</label>
         <input
           id="t-start"
           class="input"
@@ -28,7 +28,7 @@
         />
       </div>
       <div class="field">
-        <label for="t-end">To</label>
+        <label for="t-end">{{ 'To' | t }}</label>
         <input
           id="t-end"
           class="input"
@@ -42,7 +42,7 @@
         }
       </div>
       <div class="field">
-        <label for="t-cash">Starting cash ($)</label>
+        <label for="t-cash">{{ 'Starting cash ($)' | t }}</label>
         <input
           id="t-cash"
           class="input"
@@ -57,7 +57,9 @@
     </div>
     <!-- Costs, candle size and how often it decides: sensible defaults, tucked away (NB-07). -->
     <details class="more">
-      <summary><span class="disclosure-chev" aria-hidden="true"></span>More options</summary>
+      <summary>
+        <span class="disclosure-chev" aria-hidden="true"></span>{{ 'More options' | t }}
+      </summary>
       <div class="form-grid form-grid-2 wide">
         <app-cost-field
           idPrefix="t"
@@ -68,7 +70,7 @@
           (patch)="patchCost($event)"
         />
         <div class="field">
-          <label for="t-interval">Each candle is</label>
+          <label for="t-interval">{{ 'Each candle is' | t }}</label>
           <select id="t-interval" class="input" (change)="interval.set($any($event.target).value)">
             @for (iv of intervals; track iv) {
               <option [selected]="iv === interval()" [value]="iv">{{ intervalWord(iv) }}</option>
@@ -76,7 +78,7 @@
           </select>
         </div>
         <div class="field">
-          <label for="t-rebalance">Decide every (candles)</label>
+          <label for="t-rebalance">{{ 'Decide every (candles)' | t }}</label>
           <input
             id="t-rebalance"
             class="input"
@@ -96,7 +98,7 @@
 <!-- Backtest ------------------------------------------------------------------>
 <section class="panel" aria-labelledby="bt-title">
   <div class="panel-head">
-    <h2 id="bt-title">Backtest</h2>
+    <h2 id="bt-title">{{ 'Backtest' | t }}</h2>
     <button
       type="button"
       class="btn"
@@ -105,7 +107,7 @@
       [attr.aria-busy]="btBusy()"
       (click)="runBacktest()"
     >
-      {{ btBusy() ? 'Running…' : 'Run backtest' }}
+      {{ btBusy() ? ('Running…' | t) : ('Run backtest' | t) }}
     </button>
   </div>
   @if (!canLab()) {
@@ -118,11 +120,13 @@
         <app-status-pill [status]="bt.status() ?? 'queued'" />
         <span class="job-message">{{ jobText(bt) }}</span>
         @if (isRunning(bt)) {
-          <button type="button" class="btn btn-tertiary" (click)="cancel(bt)">Cancel</button>
+          <button type="button" class="btn btn-tertiary" (click)="cancel(bt)">
+            {{ 'Cancel' | t }}
+          </button>
         }
       </div>
       @if (isRunning(bt)) {
-        <label class="visually-hidden" for="bt-progress">Backtest progress</label>
+        <label class="visually-hidden" for="bt-progress">{{ 'Backtest progress' | t }}</label>
         <progress id="bt-progress" max="1" [value]="bt.progress()">
           {{ percent(bt.progress(), { digits: 0 }) }}
         </progress>
@@ -136,8 +140,10 @@
     <div class="panel-body">
       @if (noTrades(r)) {
         <p class="no-trades" role="status">
-          No trades: the buy rule was never true on these tickers and dates. Try more tickers, a
-          longer window or a looser rule.
+          {{
+            'No trades: the buy rule was never true on these tickers and dates. Try more tickers, a longer window or a looser rule.'
+              | t
+          }}
         </p>
       } @else {
         <app-backtest-result [result]="r" />
@@ -145,8 +151,10 @@
     </div>
   } @else if (!bt) {
     <p class="panel-body muted">
-      Replays the saved rules over the tickers and dates above, one decision per day (or bar), with
-      orders filling at the next open. A first look, not proof.
+      {{
+        'Replays the saved rules over the tickers and dates above, one decision per day (or bar), with orders filling at the next open. A first look, not proof.'
+          | t
+      }}
     </p>
   }
 </section>
@@ -154,7 +162,7 @@
 <!-- Lab run ------------------------------------------------------------------->
 <section class="panel" aria-labelledby="lab-title">
   <div class="panel-head">
-    <h2 id="lab-title">Lab run</h2>
+    <h2 id="lab-title">{{ 'Lab run' | t }}</h2>
     <button
       type="button"
       class="btn"
@@ -163,7 +171,7 @@
       [attr.aria-busy]="labBusy()"
       (click)="runLab()"
     >
-      {{ labBusy() ? 'Running…' : 'Run lab' }}
+      {{ labBusy() ? ('Running…' | t) : ('Run lab' | t) }}
     </button>
   </div>
   @if (!canLab()) {
@@ -171,8 +179,8 @@
   }
   <div class="panel-body lab-options">
     <fieldset class="plain">
-      <legend>Robustness tests <app-help-tip term="robustness_tests" /></legend>
-      <div class="suites" role="radiogroup" aria-label="Test suite">
+      <legend>{{ 'Robustness tests' | t }} <app-help-tip term="robustness_tests" /></legend>
+      <div class="suites" role="radiogroup" [attr.aria-label]="'Test suite' | t">
         @for (s of suites(); track s.id) {
           <label class="check suite" [class.chosen]="suite() === s.id">
             <input
@@ -184,8 +192,8 @@
               (change)="setSuite(s.id)"
             />
             <span>
-              <span class="suite-name">{{ s.label }}</span>
-              <span class="hint" [id]="'t-suite-' + s.id + '-hint'">{{ s.description }}</span>
+              <span class="suite-name">{{ s.label | t }}</span>
+              <span class="hint" [id]="'t-suite-' + s.id + '-hint'">{{ s.description | t }}</span>
             </span>
           </label>
         }
@@ -200,37 +208,39 @@
                 (change)="toggleTest(t.id, $any($event.target).checked)"
               />
               <span>
-                <span class="test-name">{{ t.label }}</span>
-                <span class="hint">{{ t.hint }}</span>
+                <span class="test-name">{{ t.label | t }}</span>
+                <span class="hint">{{ t.hint | t }}</span>
               </span>
             </label>
           }
         </div>
       } @else {
         <p class="suite-list">
-          <span class="muted">Runs:</span>
+          <span class="muted">{{ 'Runs:' | t }}</span>
           @for (t of runTests(); track t.id) {
-            <span class="chip">{{ t.label }}</span>
+            <span class="chip">{{ t.label | t }}</span>
           }
         </p>
       }
       @if (!runTests().length) {
-        <p class="error">Pick at least one robustness test.</p>
+        <p class="error">{{ 'Pick at least one robustness test.' | t }}</p>
       }
     </fieldset>
     <details class="more">
-      <summary><span class="disclosure-chev" aria-hidden="true"></span>More options</summary>
+      <summary>
+        <span class="disclosure-chev" aria-hidden="true"></span>{{ 'More options' | t }}
+      </summary>
       <div class="field objective">
-        <label for="t-objective">Pick the best settings by</label>
+        <label for="t-objective">{{ 'Pick the best settings by' | t }}</label>
         <select
           id="t-objective"
           class="input"
           [value]="objective()"
           (change)="objective.set($any($event.target).value)"
         >
-          <option value="sharpe">Steadiest return (Sharpe ratio)</option>
-          <option value="cagr">Growth per year</option>
-          <option value="final_return">Total return</option>
+          <option value="sharpe">{{ 'Steadiest return (Sharpe ratio)' | t }}</option>
+          <option value="cagr">{{ 'Growth per year' | t }}</option>
+          <option value="final_return">{{ 'Total return' | t }}</option>
         </select>
       </div>
     </details>
@@ -242,11 +252,13 @@
         <app-status-pill [status]="lr.status() ?? 'queued'" />
         <span class="job-message">{{ jobText(lr) }}</span>
         @if (isRunning(lr)) {
-          <button type="button" class="btn btn-tertiary" (click)="cancel(lr)">Cancel</button>
+          <button type="button" class="btn btn-tertiary" (click)="cancel(lr)">
+            {{ 'Cancel' | t }}
+          </button>
         }
       </div>
       @if (isRunning(lr)) {
-        <label class="visually-hidden" for="lab-progress">Lab run progress</label>
+        <label class="visually-hidden" for="lab-progress">{{ 'Lab run progress' | t }}</label>
         <progress id="lab-progress" max="1" [value]="lr.progress()">
           {{ percent(lr.progress(), { digits: 0 }) }}
         </progress>
@@ -262,8 +274,10 @@
     </div>
   } @else if (!lr) {
     <p class="panel-body muted">
-      Tries a few settings, then runs the robustness tests on the best one to see whether the result
-      holds up or is luck. You get a plain verdict.
+      {{
+        'Tries a few settings, then runs the robustness tests on the best one to see whether the result holds up or is luck. You get a plain verdict.'
+          | t
+      }}
     </p>
   }
 </section>

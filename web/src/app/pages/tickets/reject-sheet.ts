@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, linkedSignal, signal } from '@angular/core';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { Sheet } from '../../shared/ui/sheet';
 
 interface Open {
@@ -21,7 +22,7 @@ export const MIN_REASON = 3;
 @Component({
   selector: 'app-reject-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [TranslatePipe, Sheet],
   template: `
     <app-sheet
       [open]="!!current()"
@@ -31,12 +32,14 @@ export const MIN_REASON = 3;
     >
       @if (current(); as req) {
         <form class="sheet-form" novalidate (submit)="$event.preventDefault(); answer(true)">
-          <h2 id="reject-title">Reject {{ req.what }}?</h2>
+          <h2 id="reject-title">{{ 'Reject {what}?' | t: { what: req.what } }}</h2>
           <p id="reject-message" class="sheet-message">
-            Nothing goes to your broker for this ticket. The next trading run decides again.
+            {{
+              'Nothing goes to your broker for this ticket. The next trading run decides again.' | t
+            }}
           </p>
           <div class="field">
-            <label for="reject-reason">Reason</label>
+            <label for="reject-reason">{{ 'Reason' | t }}</label>
             <textarea
               id="reject-reason"
               class="input"
@@ -48,20 +51,22 @@ export const MIN_REASON = 3;
               (input)="reason.set($any($event.target).value)"
             ></textarea>
             @if (tried() && short()) {
-              <p id="reject-reason-hint" class="error" role="alert">Say why, in a few words.</p>
+              <p id="reject-reason-hint" class="error" role="alert">
+                {{ 'Say why, in a few words.' | t }}
+              </p>
             } @else {
-              <p id="reject-reason-hint" class="hint">Kept in the audit log.</p>
+              <p id="reject-reason-hint" class="hint">{{ 'Kept in the audit log.' | t }}</p>
             }
           </div>
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="answer(false)">Keep it</button>
+            <button type="button" class="btn" (click)="answer(false)">{{ 'Keep it' | t }}</button>
             <button
               type="submit"
               class="btn"
               [class.btn-danger]="req.live"
               [class.btn-primary]="!req.live"
             >
-              Reject
+              {{ 'Reject' | t }}
             </button>
           </div>
         </form>

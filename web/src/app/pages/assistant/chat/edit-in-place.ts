@@ -10,17 +10,19 @@ import {
 } from '@angular/core';
 
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
  * Edit a sent message where it stands (CHAT-QUEUE-6): Send edit reruns from
  * that point as a new version; Cancel or Escape leaves it as it was.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-edit-in-place',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="edit" (submit)="$event.preventDefault(); send()">
-      <label class="visually-hidden" [for]="id">Edit your message</label>
+      <label class="visually-hidden" [for]="id">{{ 'Edit your message' | t }}</label>
       <textarea
         #box
         [id]="id"
