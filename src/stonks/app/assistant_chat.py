@@ -188,21 +188,29 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         """The model slot around one model call: a turn waits while its
         chat's model loads and sees each phase (CHAT-MODEL-3). Off for a test
         model or transport, or when no slot manages the server."""
-        slot = getattr(self._legacy, "slot", None)
         conv = self.store.conversation(conversation_id) if conversation_id else None
         cfg = self.config_for(conv)
-        if (
-            slot is None
-            or not cfg.enabled
-            or self.transport is not None
-            or self._custom_model_factory()
-        ):
+        slot = self._managing_slot(cfg)
+        if slot is None:
             yield
             return
         from stonks.app.assistant import slot_gate
 
         async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
             yield
+
+    def _managing_slot(self, cfg: AssistantConfig) -> Any:
+        """The model slot when it manages this server's loads, else None
+        (a test model or transport, or no slot)."""
+        slot = getattr(self._legacy, "slot", None)
+        if (
+            slot is None
+            or not cfg.enabled
+            or self.transport is not None
+            or self._custom_model_factory()
+        ):
+            return None
+        return slot
 
     def _custom_model_factory(self) -> bool:
         from stonks.app.assistant import default_model
@@ -424,6 +432,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if now - self._warmed_at < 60 or self.runtime.scheduler.busy_for_other(principal.user_id):
             return
         self._warmed_at = now
+        slot = self._managing_slot(cfg)
+        if slot is not None:
+            # the slot loads it: a load beside the slot made turns meet a
+            # busy server it did not know about (2026-12-08, CHAT-FAIL-32)
+            slot.warm(cfg.model_name, requester_id=principal.user_id)
+            return
         import anyio
 
         with anyio.move_on_after(cfg.first_byte_timeout_seconds):
