@@ -59,6 +59,7 @@ forecasters = ["stonks[chronos,timesfm,kronos]"]
 
 [project.scripts]
 stonks = "stonks.cli:main"
+stonks-deploy = "stonks.autodeploy.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -87,6 +88,9 @@ testpaths = ["tests"]
 # --allow-hosts: sockets may only connect to loopback (TT-05, pytest-socket).
 # Tests marked live get the network back (tests/conftest.py).
 addopts = "-ra --strict-markers --allow-hosts=127.0.0.1,::1,localhost"
+# A test stuck for 10 minutes dumps every thread's stack, so a CI hang names
+# its test instead of only hitting the job time limit.
+faulthandler_timeout = 600
 markers = [
     "live: tests that hit real external APIs (gated by STONKS_RUN_LIVE_TESTS=1)",
     "e2e: browser journeys over a seeded stack (opt in with -m e2e; see docs/testing.md)",
@@ -147,6 +151,7 @@ known-first-party = ["stonks", "tests", "tools"]
 # Command-line entry points and dev tools print to stdout.
 "src/stonks/**/__main__.py" = ["T201"]
 "src/stonks/api/docs.py" = ["T201"]
+"src/stonks/autodeploy/cli.py" = ["T201"]
 "src/stonks/api/openapi.py" = ["T201"]
 "src/stonks/mcp/docs.py" = ["T201"]
 "src/stonks/store/bars_migrate.py" = ["T201"]

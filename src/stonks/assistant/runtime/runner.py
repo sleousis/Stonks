@@ -77,9 +77,9 @@ class _Running:
     done: anyio.Event = field(default_factory=anyio.Event)
 
 
-#: A model slot hold for one model call: ``gate(owner_id, emit)``.
+#: A model slot hold for one model call: ``gate(owner_id, emit, conversation_id)``.
 ModelGate = Callable[
-    [str, Callable[[str, dict[str, Any]], None]], AbstractAsyncContextManager[None]
+    [str, Callable[[str, dict[str, Any]], None], str], AbstractAsyncContextManager[None]
 ]
 
 
@@ -224,7 +224,7 @@ class AssistantRuntime:
                 if self.gate is None:
                     yield
                 else:  # the model slot: wait for this chat's model to load
-                    async with self.gate(plan.owner_id, run_event):
+                    async with self.gate(plan.owner_id, run_event, plan.conversation_id):
                         yield
 
         with running.scope:

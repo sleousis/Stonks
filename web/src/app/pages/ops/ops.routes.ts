@@ -33,6 +33,13 @@ export default [
     loadComponent: () => import('./jobs.page').then((m) => m.JobsPage),
   },
   {
+    // Automatic updates on the home PC (REQ-OPS-CD-26), admins only.
+    path: 'deploys',
+    canActivate: [adminGuard],
+    title: 'Deploys',
+    loadComponent: () => import('./deploys.page').then((m) => m.DeploysPage),
+  },
+  {
     path: 'data-quality',
     canActivate: [adminGuard],
     title: 'Data quality',

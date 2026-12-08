@@ -505,3 +505,34 @@ describe('answer versions (CHAT-MSG-5)', () => {
     expect(versionOf(s.messages[0], s.versions)).toBeNull();
   });
 });
+
+describe('stampAnswerModel (CHAT-MODEL-10)', () => {
+  it('names the model on a live answer and never overrides what the server sent', async () => {
+    const { stampAnswerModel, reduce, initialState } = await import('./chat-state');
+    let s = reduce(initialState('cnv_1'), {
+      type: 'RUN_STARTED',
+      runId: 'run_1',
+      threadId: 'cnv_1',
+      input: { kind: 'message', userMessageId: 1 },
+    } as never);
+    s = stampAnswerModel(s, 'run_1', { model: 'qwen', modelLabel: 'Qwen3.5 9B', thinking: true });
+    const answer = s.messages.find((m) => m.role === 'assistant')!;
+    expect(answer.info).toMatchObject({ modelLabel: 'Qwen3.5 9B', thinking: true });
+    const again = stampAnswerModel(s, 'run_1', { model: 'gemma', modelLabel: 'Gemma 4 12B' });
+    expect(again.messages.find((m) => m.role === 'assistant')!.info?.modelLabel).toBe('Qwen3.5 9B');
+  });
+});
+
+describe('stampAnswerModel keeps the same state when there is nothing to do', () => {
+  it('returns the input state for an answer already named', async () => {
+    const { stampAnswerModel, reduce, initialState } = await import('./chat-state');
+    let s = reduce(initialState('cnv_1'), {
+      type: 'RUN_STARTED',
+      runId: 'run_1',
+      threadId: 'cnv_1',
+      input: { kind: 'message', userMessageId: 1 },
+    } as never);
+    s = stampAnswerModel(s, 'run_1', { modelLabel: 'Qwen3.5 9B' });
+    expect(stampAnswerModel(s, 'run_1', { modelLabel: 'Gemma 4 12B' })).toBe(s);
+  });
+});
