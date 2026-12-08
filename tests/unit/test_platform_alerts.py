@@ -176,13 +176,17 @@ def test_the_job_tells_each_admin_once_then_the_clear(tmp_path, state):
     for _ in range(3):  # every 5 minutes, the same episode
         status, detail = run_job(settings, NOW, fetch=fetch, environ=env, publish=router.publish)
         assert status == "succeeded"
+    admins = {r["id"] for r in state.sql("SELECT id FROM users WHERE role = 'admin'")}
+    assert "u_admin" in admins
     rows = state.sql("SELECT user_id, title, level FROM notification_outbox ORDER BY id")
-    assert [(r["user_id"], r["level"]) for r in rows] == [("u_admin", "warning")]
+    # one warning per admin, none to the trader, never repeated
+    assert sorted(r["user_id"] for r in rows) == sorted(admins)
+    assert {r["level"] for r in rows} == {"warning"}
 
     answer["body"] = _alerts(cleared=[_row("host_ram_low", cleared_at="2026-12-08T11:40:00+00:00")])
     run_job(settings, NOW, fetch=fetch, environ=env, publish=router.publish)
     run_job(settings, NOW, fetch=fetch, environ=env, publish=router.publish)
-    rows = state.sql("SELECT level, title FROM notification_outbox ORDER BY id")
+    rows = state.sql("SELECT level FROM notification_outbox WHERE user_id = 'u_admin' ORDER BY id")
     assert [r["level"] for r in rows] == ["warning", "info"]
 
 

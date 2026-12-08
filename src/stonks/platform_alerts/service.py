@@ -206,7 +206,7 @@ def backup_event(newest: datetime | None, now: datetime, late_hours: float) -> E
         body=f"The newest backup is {hours} hours old. Check the backup job on the Schedule page.",
         audience=Audience.admins(),
         dedupe_key=f"{KEY_PREFIX}:backup_late:{newest.isoformat()}",
-        deep_link="/ops",
+        deep_link="/ops/schedule",
     )
 
 
