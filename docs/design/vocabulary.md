@@ -102,6 +102,7 @@ A job is work Stonks does in the background: a lab run, a backtest, a data updat
 | Waiting for a worker | A job that has not started yet. |
 | All jobs | Opens the Jobs page. |
 | Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
+| Kept for 30 days | A finished job and its log stay on the Jobs page for 30 days, then are deleted. An old link to it says "This no longer exists". |
 | Failed after 4 tries | The end of an alert for a data job that retried on its own (a price update, the calendars) and still failed. Only the last try alerts. |
 | Stonks keeps crashing | The alert every admin gets when the app crashed 3 times within an hour and the Windows service restarted it each time. |
 | Windows service | How the home PC runs Stonks: it starts with the PC, nobody needs to sign in, and it opens no window. A stop waits for running work (the drain). |
@@ -177,6 +178,8 @@ An error says what happened and what to do. The title comes from the status, nev
 | 403, the code prompt closed | This needs a code from your authenticator app |
 | 404 | This no longer exists |
 | 409 | This was not done |
+| 413 | This is too large |
+| 429 | Too many tries |
 | 503 | Stonks is busy. Try again in a minute |
 | Other 5xx | Something went wrong on the server. Try again |
 | No connection | Cannot reach Stonks |

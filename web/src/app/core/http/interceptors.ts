@@ -28,6 +28,37 @@ export function quietError<T extends object>(err: T): T {
   return err;
 }
 
+/** The header that makes a POST run once (REQ-API-WRITE-2). */
+export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
+
+/**
+ * A fresh random key. `crypto.randomUUID` needs a secure context, which a
+ * family install over plain http on the home network is not, so the key is
+ * built from `getRandomValues` (available everywhere).
+ */
+export function newIdempotencyKey(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && 'getRandomValues' in crypto) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Every same-origin POST carries an `Idempotency-Key`: the server refuses a
+ * console POST without one, and a repeat of the same request (a retry after a
+ * dropped connection) gets the first answer instead of acting twice. A caller
+ * that sets its own key (the order ticket) keeps it.
+ */
+export const idempotencyInterceptor: HttpInterceptorFn = (req, next) => {
+  if (req.method !== 'POST' || !isApiRequest(req) || req.headers.has(IDEMPOTENCY_HEADER)) {
+    return next(req);
+  }
+  return next(req.clone({ setHeaders: { [IDEMPOTENCY_HEADER]: newIdempotencyKey() } }));
+};
+
 /** Same-origin `/api/...` only: the token must never go to another host. */
 export function isApiRequest(req: HttpRequest<unknown>): boolean {
   if (req.url.startsWith('/api/') || req.url === '/api') return true;
