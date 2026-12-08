@@ -76,6 +76,25 @@ describe('TicketActions.approveRun', () => {
 
   const run = () => ticketRuns([ticket(), ticket({ id: 'tk2' }), ticket({ id: 'tk3' })], BOOKS)[0];
 
+  it('sums the costs and gives the exchange time of the send-by (REQ-UX-MONEY-8, DS-7)', async () => {
+    const costs = { spread_and_impact: 0.5, fees: 1, total: 1.5, model: 'cost_model' as const };
+    const zoned = ticketRuns(
+      [
+        ticket({ estimated_costs: costs, exchange_time_zone: 'America/New_York' }),
+        ticket({ id: 'tk2', estimated_costs: costs, exchange_time_zone: 'America/New_York' }),
+      ],
+      BOOKS,
+    )[0];
+    await TestBed.inject(TicketActions).approveRun(zoned);
+    const lines = confirm.mock.calls[0][0].ticket.lines as {
+      label: string;
+      value: string;
+      title?: string;
+    }[];
+    expect(lines.find((l) => l.label === 'Costs and fees')?.value).toMatch(/^about .*3\.00$/);
+    expect(lines.find((l) => l.label === 'Send by')?.title).toBe('Exchange time: 09:00 New York');
+  });
+
   it('shows the run ticket, then asks for the code, then approves every order in one call', async () => {
     const done = await TestBed.inject(TicketActions).approveRun(run());
     const options = confirm.mock.calls[0][0];
@@ -87,6 +106,7 @@ describe('TicketActions.approveRun', () => {
       'Portfolio',
       'Orders',
       'About',
+      'Costs and fees',
       'Send by',
     ]);
     expect(options.ticket.lines[1].value).toBe('3');
