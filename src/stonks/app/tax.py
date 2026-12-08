@@ -22,6 +22,7 @@ from stonks.app.errors import ConflictError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, load_fx_rates
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
@@ -42,8 +43,8 @@ from stonks.tax import (
     to_csv,
 )
 from stonks.tax.preview import preview_trade, year_tax
+from stonks.tax.regimes import Domicile, dividend_contribution, regime
 
-Jurisdiction = Literal["us", "eu", "uk"]
 LotMethod = Literal["fifo", "specific"]
 Currency = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
 Who = Principal | Scope
@@ -54,11 +55,19 @@ _EPS = 1e-9
 class TaxSettingsView(BaseModel):
     portfolio_id: str
     base_currency: str = Field(description="Reporting currency of values, P&L and exports.")
-    jurisdiction: Jurisdiction = Field(description="us applies wash sales when switched on.")
+    jurisdiction: Jurisdiction = Field(
+        description="us applies wash sales when switched on; cy (Cyprus) exempts gains on"
+        " listed securities."
+    )
     lot_method: LotMethod = Field(
         description="fifo, or specific: your picks first, then FIFO for the rest."
     )
     wash_sales: bool = Field(description="US wash sale adjustment (us jurisdiction only).")
+    domicile: Domicile = Field(
+        default="non_domiciled",
+        description="cy only: domiciled owners pay the Special Defence Contribution on"
+        " dividends, non-domiciled owners do not.",
+    )
     updated_at: datetime | None = None
     locked: bool = Field(
         default=False,
@@ -66,6 +75,12 @@ class TaxSettingsView(BaseModel):
             "True while the portfolio trades real money: the base currency and jurisdiction"
             " are the live account profile's too and cannot change."
         ),
+    )
+    exemption: str | None = Field(
+        default=None, description="The rule that exempts gains in this jurisdiction, if any."
+    )
+    adviser_note: str | None = Field(
+        default=None, description="What an adviser should confirm that the estimate cannot."
     )
 
 
@@ -76,6 +91,7 @@ class TaxSettingsUpdate(BaseModel):
     jurisdiction: Jurisdiction | None = None
     lot_method: LotMethod | None = None
     wash_sales: bool | None = None
+    domicile: Domicile | None = None
 
 
 class LotPick(BaseModel):
@@ -143,6 +159,7 @@ class TaxPreviewView(BaseModel):
     )
     wash_sale_warning: str | None = None
     rates: TaxRatesView
+    exempt: bool = Field(default=False, description="The jurisdiction exempts these gains.")
 
 
 class TaxYearView(BaseModel):
@@ -159,7 +176,46 @@ class TaxYearView(BaseModel):
     estimated_tax: float
     disposals: int
     unconverted: int = Field(description="Disposals left out for want of an FX rate.")
-    rates: TaxRatesView
+    rates: TaxRatesView = Field(description="The rates of this year (rates carry their year).")
+    exempt: bool = Field(
+        default=False, description="The jurisdiction exempts these gains: the estimate is 0."
+    )
+    exemption: str | None = Field(default=None, description="The rule behind the exemption.")
+    adviser_note: str | None = None
+
+
+class DividendLineView(BaseModel):
+    ticker: str
+    ex_date: date
+    currency: str
+    gross: float
+    withholding: float
+    net: float
+    gross_base: float | None = Field(description="Null when no FX rate converts it.")
+    contribution: float | None = Field(
+        description="Special Defence Contribution in the base currency (cy, domiciled)."
+    )
+
+
+class DividendYearView(BaseModel):
+    """Dividends with an ex-date in ``year`` and what they owe beyond the
+    withholding, in the base currency. Under cy a domiciled owner pays the
+    Special Defence Contribution at the rate of the dividend's year; a
+    non-domiciled owner pays none. An estimate, not tax advice."""
+
+    portfolio_id: str
+    year: int
+    base_currency: str
+    jurisdiction: Jurisdiction
+    domicile: Domicile
+    contribution_rate: float = Field(description="The SDC rate of this year (0 when none).")
+    gross: float
+    withholding: float
+    net: float
+    contribution: float
+    dividends: list[DividendLineView]
+    unconverted: int = Field(description="Dividends left out for want of an FX rate.")
+    note: str | None = Field(default=None, description="The contribution rule, when one applies.")
 
 
 def _now() -> str:
@@ -201,15 +257,17 @@ class TaxService:
             now = _now()
             state.execute(
                 "INSERT INTO portfolio_tax_settings (portfolio_id, jurisdiction, lot_method,"
-                " wash_sales, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)"
+                " wash_sales, domicile, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT (portfolio_id) DO UPDATE SET jurisdiction = excluded.jurisdiction,"
                 " lot_method = excluded.lot_method, wash_sales = excluded.wash_sales,"
+                " domicile = excluded.domicile,"
                 " updated_at = excluded.updated_at, updated_by = excluded.updated_by",
                 [
                     portfolio_id,
                     merged.jurisdiction,
                     merged.lot_method,
                     int(merged.wash_sales),
+                    merged.domicile,
                     now,
                     _actor(who),
                 ],
@@ -378,7 +436,8 @@ class TaxService:
             after_tax_proceeds=got.after_tax_proceeds,
             year_tax_change=got.year_tax_change,
             wash_sale_warning=got.wash_sale_warning,
-            rates=TaxRatesView(**got.rates.model_dump()),
+            rates=TaxRatesView(short_term=got.rates.short_term, long_term=got.rates.long_term),
+            exempt=got.exempt,
         )
 
     def year(self, portfolio_id: str, year: int | None = None) -> TaxYearView:
@@ -402,6 +461,7 @@ class TaxService:
             splits=inputs.splits,
             to_base=to_base,
         )
+        rules = regime(inputs.settings.jurisdiction)
         return TaxYearView(
             portfolio_id=portfolio_id,
             year=year,
@@ -413,7 +473,10 @@ class TaxService:
             estimated_tax=got.estimated_tax,
             disposals=got.disposals,
             unconverted=got.unconverted,
-            rates=TaxRatesView(**got.rates.model_dump()),
+            rates=TaxRatesView(short_term=got.rates.short_term, long_term=got.rates.long_term),
+            exempt=got.exempt,
+            exemption=rules.exemption if got.exempt else None,
+            adviser_note=rules.adviser_note,
         )
 
     # ---- exports ----------------------------------------------------------------------
@@ -527,6 +590,7 @@ class TaxService:
                 jurisdiction=view.jurisdiction,
                 lot_method=view.lot_method,
                 wash_sales=view.wash_sales,
+                domicile=view.domicile,
             ),
             fills=fills,
             picks=picks,
@@ -538,6 +602,74 @@ class TaxService:
         ledger: gross = per share x shares held, net = the cash credited,
         withholding = gross - net."""
         _check_year(year)
+        view, events = self._dividend_events(portfolio_id, year)
+        fx = self._fx({e.currency for e in events if e.currency}, view.base_currency)
+        return to_csv(DIVIDEND_COLUMNS, dividend_rows(events, year, view.base_currency, fx))
+
+    def dividend_year(self, portfolio_id: str, year: int | None = None) -> DividendYearView:
+        """The year's dividends in the base currency with the contribution
+        they owe (REQ-BOOKS-TAX-17): read on every call, so a domicile
+        change shows at once."""
+        year = year or datetime.now(UTC).year
+        _check_year(year)
+        view, events = self._dividend_events(portfolio_id, year)
+        base = view.base_currency
+        fx = self._fx({e.currency for e in events if e.currency}, base)
+        rate = dividend_contribution(
+            view.jurisdiction, view.domicile, year, self._ctx.settings.tax.sdc_rates
+        )
+        lines: list[DividendLineView] = []
+        gross = withholding = net = contribution = 0.0
+        missing = 0
+        for e in sorted(events, key=lambda x: (x.ex_date, x.ticker)):
+            if e.ex_date.year != year:
+                continue
+            ccy = e.currency or base
+            g = fx.convert(e.gross, ccy, base, e.ex_date)
+            w = fx.convert(e.withholding, ccy, base, e.ex_date)
+            n = fx.convert(e.net, ccy, base, e.ex_date)
+            c = None if g is None else g * rate
+            lines.append(
+                DividendLineView(
+                    ticker=e.ticker,
+                    ex_date=e.ex_date,
+                    currency=ccy,
+                    gross=e.gross,
+                    withholding=e.withholding,
+                    net=e.net,
+                    gross_base=g,
+                    contribution=c,
+                )
+            )
+            if g is None or w is None or n is None or c is None:
+                missing += 1
+                continue
+            gross, withholding, net, contribution = (
+                gross + g,
+                withholding + w,
+                net + n,
+                contribution + c,
+            )
+        rules = regime(view.jurisdiction)
+        return DividendYearView(
+            portfolio_id=portfolio_id,
+            year=year,
+            base_currency=base,
+            jurisdiction=view.jurisdiction,
+            domicile=view.domicile,
+            contribution_rate=rate,
+            gross=gross,
+            withholding=withholding,
+            net=net,
+            contribution=contribution,
+            dividends=lines,
+            unconverted=missing,
+            note=rules.dividend_contribution,
+        )
+
+    def _dividend_events(
+        self, portfolio_id: str, year: int
+    ) -> tuple[TaxSettingsView, list[DividendEvent]]:
         with self._ctx.state() as state:
             view = _settings_view(state, portfolio_id)
             rows = state.sql(
@@ -561,8 +693,7 @@ class TaxService:
             if abs(float(r["quantity_before"])) > _EPS
         ]
         events.extend(imported)
-        fx = self._fx({e.currency for e in events if e.currency}, view.base_currency)
-        return to_csv(DIVIDEND_COLUMNS, dividend_rows(events, year, view.base_currency, fx))
+        return view, events
 
     # ---- lake reads -----------------------------------------------------------------
 
@@ -737,7 +868,8 @@ def _is_locked(state: SqliteState, portfolio_id: str) -> bool:
 def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
     base = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
     row = state.sql(
-        "SELECT jurisdiction, lot_method, wash_sales, updated_at FROM portfolio_tax_settings"
+        "SELECT jurisdiction, lot_method, wash_sales, domicile, updated_at"
+        " FROM portfolio_tax_settings"
         " WHERE portfolio_id = ?",
         [portfolio_id],
     )
@@ -753,14 +885,18 @@ def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
             locked=locked,
         )
     r = row[0]
+    rules = regime(r["jurisdiction"])
     return TaxSettingsView(
         portfolio_id=portfolio_id,
         base_currency=currency,
         jurisdiction=r["jurisdiction"],
         lot_method=r["lot_method"],
         wash_sales=bool(r["wash_sales"]),
+        domicile=r["domicile"],
         updated_at=datetime.fromisoformat(r["updated_at"]),
         locked=locked,
+        exemption=rules.exemption,
+        adviser_note=rules.adviser_note,
     )
 
 

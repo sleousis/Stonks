@@ -107,6 +107,7 @@ A **clean week** is five sessions with zero unresolved drift at every end-of-day
 ### Why ib_async and IB Gateway
 
 - `ib_async` is the maintained successor of `ib_insync` (BSD-2, Python 3.10 or newer). It speaks the TWS API protocol itself, so IBKR's own `ibapi` package is not needed. It gives `qualifyContracts`, `placeOrder`, `cancelOrder`, `whatIfOrder`, `reqExecutions`, `fills`, commission reports, `accountSummary`, `positions`, `openTrades` and events for errors and disconnects.
+- We use `ib_async` 3. It speaks the protobuf protocol and connects only to TWS or IB Gateway 10.51 or later, so the pinned gateway image must stay at 10.51 or newer. It types prices and quantities as `Decimal` and unset values as `None`. `ib_async_client.py` sends our floats as the decimals they print as and maps `None` back to the values the rest of the broker expects. A snapshot whose market data type IBKR has not reported counts as delayed, never live.
 - IB Gateway is the headless-friendly login process for the TWS API. TWS is the full desktop app. Both listen on a socket and need a logged-in IBKR session. We run IB Gateway, controlled by IBC, in the `gnzsnz/ib-gateway` Docker image.
 - The Client Portal Web API is the other option. It needs its own gateway and a browser login too, and `ib_async` does not cover it. We don't use it.
 

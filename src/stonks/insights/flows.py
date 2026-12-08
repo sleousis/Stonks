@@ -72,8 +72,12 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
                 )
             )
     if _has_table(state, "broker_activities"):
+        from stonks.connections.activity_match import matched_import_ids
+
+        # an imported row a sync also brought counts once (REQ-BOOKS-IMP-12)
+        doubled = matched_import_ids(state, portfolio_id)
         for r in state.sql(
-            "SELECT a.trade_date, a.kind, a.amount, a.description, a.currency,"
+            "SELECT a.id, a.trade_date, a.kind, a.amount, a.description, a.currency,"
             " acct.currency AS account_currency FROM broker_activities a"
             " LEFT JOIN broker_accounts acct ON acct.connection_id = a.connection_id"
             " AND acct.external_account_id = a.external_account_id"
@@ -83,7 +87,7 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
             [portfolio_id],
         ):
             amount = abs(float(r["amount"]))
-            if amount <= 0:
+            if amount <= 0 or int(r["id"]) in doubled:
                 continue
             account = _code(r["account_currency"], base)
             out.append(

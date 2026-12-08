@@ -47,6 +47,10 @@ CATALOGS = {
     "/api/calendars/push/calendars",
     # One row per retention rule: set by the code (docs/retention.md).
     "/api/ops/retention",
+    # At most 3 screenshots per trade review (a trigger caps them), and at
+    # most one day note per trading day, asked for by month.
+    "/api/journal/trades/{trade_id}/images",
+    "/api/journal/days",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

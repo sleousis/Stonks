@@ -272,6 +272,13 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Clear feed | Hide every alert in your feed. Stonks keeps its own copy for the audit trail. |
 | Signing secret | The key Stonks signs each webhook with, so the receiver can prove it came from Stonks. Shown once. |
 | Costs and fees, about | The ticket line with the cost model's estimate for the order: the spread and market impact plus commissions and fees. On every order ticket, paper included. |
+| Cyprus, Domiciled, Non-domiciled | Where you file tax (`cy`) and whether you are domiciled in Cyprus for the Defence contribution. |
+| Defence contribution | Cyprus Special Defence Contribution on dividends of a domiciled person, at the rate of the dividend's year. |
+| Real money, Paper (in admin totals) | The two sums admin totals show, each book converted to EUR. Never added together. |
+| Real money since (a day) | The day a portfolio moved to real money: its profit, loss and returns count from then. |
+| Earlier results | A portfolio's paper history before real money, kept readable and labelled Paper. |
+| Day note | One note per trading day: the plan before the session and the review after it. |
+| Screenshots | Up to 3 chart images kept with a trade's review, seen only by you. |
 | Live caps | The real-money limits: 5,000 per order, 25,000 a day and a price within 5% (the price band), in the portfolio currency. |
 | Large order check | An order above 10% of the portfolio or 5 times your usual order: you type its amount to place it (was "fat-finger check"). |
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |

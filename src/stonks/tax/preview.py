@@ -26,6 +26,7 @@ from stonks.tax.lots import (
     TaxSplit,
     realized_disposals,
 )
+from stonks.tax.regimes import regime
 from stonks.tax.settings import TaxRates, TaxRatesConfig
 
 __all__ = ["PreviewLot", "TaxPreview", "YearTax", "preview_trade", "year_tax"]
@@ -74,6 +75,7 @@ class TaxPreview:
     year_tax_change: float
     wash_sale_warning: str | None
     rates: TaxRates
+    exempt: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,9 +89,13 @@ class YearTax:
     rates: TaxRates
     #: Disposals left out because no FX rate converts their gain.
     unconverted: int = 0
+    #: The jurisdiction exempts these gains: the estimate is 0.
+    exempt: bool = False
 
 
-def _tax(short: float, long: float, rates: TaxRates) -> float:
+def _tax(short: float, long: float, rates: TaxRates, *, exempt: bool = False) -> float:
+    if exempt:
+        return 0.0
     if short < 0 < long:
         long, short = long + short, 0.0
     elif long < 0 < short:
@@ -141,16 +147,18 @@ def year_tax(
         d for d in realized_disposals(upto, settings, picks, splits) if d.disposed.year == year
     ]
     short, long, wash, n, missing = _split(disposals, to_base)
-    chosen = rates.for_jurisdiction(settings.jurisdiction)
+    chosen = rates.for_jurisdiction(settings.jurisdiction, year)
+    exempt = regime(settings.jurisdiction).gains_exempt
     return YearTax(
         year=year,
         short_term_gain=short,
         long_term_gain=long,
         wash_sale_disallowed=wash,
-        estimated_tax=_tax(short, long, chosen),
+        estimated_tax=_tax(short, long, chosen, exempt=exempt),
         disposals=n,
         rates=chosen,
         unconverted=missing,
+        exempt=exempt,
     )
 
 
@@ -193,8 +201,9 @@ def preview_trade(
     disposals = realized_disposals(after, settings, all_picks, split_list)
     mine = [d for d in disposals if d.close_fill_id == trade_id]
     short, long, wash, _, _ = _split(mine)
-    chosen = rates.for_jurisdiction(settings.jurisdiction)
-    own_tax = _tax(max(short, 0.0), max(long, 0.0), chosen)
+    chosen = rates.for_jurisdiction(settings.jurisdiction, when.year)
+    exempt = regime(settings.jurisdiction).gains_exempt
+    own_tax = _tax(max(short, 0.0), max(long, 0.0), chosen, exempt=exempt)
     year = when.year
     with_trade = year_tax(after, settings, rates, year=year, picks=all_picks, splits=split_list)
     without = year_tax(before, settings, rates, year=year, picks=all_picks, splits=split_list)
@@ -230,6 +239,7 @@ def preview_trade(
         year_tax_change=with_trade.estimated_tax - without.estimated_tax,
         wash_sale_warning=_wash_warning(settings, mine, disposals, trade, wash),
         rates=chosen,
+        exempt=exempt,
     )
 
 
