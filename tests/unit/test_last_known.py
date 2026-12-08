@@ -195,8 +195,11 @@ def test_a_joiner_gets_its_own_reads_failure_when_a_new_read_starts_meanwhile(mo
     assert cache.wait_idle(WAIT)
 
 
-def test_a_failed_read_is_logged_even_with_nothing_known():
+def test_a_failed_read_is_logged_even_with_nothing_known(monkeypatch):
+    import structlog
     from structlog.testing import capture_logs
+
+    from stonks.app import last_known
 
     cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0)
 
@@ -204,6 +207,10 @@ def test_a_failed_read_is_logged_even_with_nothing_known():
         raise RuntimeError("no tables")
 
     with capture_logs() as logs, pytest.raises(RuntimeError):
+        # The module logger may already be bound to the processors of an
+        # earlier test in this worker (structlog caches on first use), and
+        # then writes past capture_logs; a fresh one reads the capture.
+        monkeypatch.setattr(last_known, "_log", structlog.get_logger(last_known.__name__))
         cache.get(broken)
     assert any(e["event"] == "last_known.read_failed" for e in logs)
 

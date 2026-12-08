@@ -66,6 +66,12 @@ const SCOPES: readonly ScopeOption[] = [
     roles: ADMINS,
   },
   {
+    value: 'deploy_agent',
+    label: 'Deployer',
+    help: 'For the deployer on the home PC, alone: update notices. Asks for a code.',
+    roles: ADMINS,
+  },
+  {
     value: 'status_probe',
     label: 'Status page',
     help: 'For the public status page, alone. Reads health only.',
@@ -270,6 +276,7 @@ export class ProfilePage {
     lab: [false],
     admin: [false],
     lab_worker: [false],
+    deploy_agent: [false],
     status_probe: [false],
     expires: ['365'],
   });

@@ -204,6 +204,8 @@ class BackfillJobService:
             "backfill-status", wait_seconds=STATUS_WAIT_SECONDS
         )
         self._progress = _PhaseProgress()
+        #: Stopped for a restart: the wish stays ``running`` (CD-47).
+        self._drained = False
 
     def use_source(
         self,
@@ -294,6 +296,42 @@ class BackfillJobService:
         thread.join(timeout)
         if thread.is_alive():
             _log.warning("backfill_job.stop_timed_out", timeout=timeout)
+
+    def drain_stop(self) -> bool:
+        """Prepare for a restart (REQ-OPS-CD-47): end the run after its batch
+        in flight, with no unit left in flight, and keep the wish
+        ``running`` so the next start (or a lifted drain) carries on.
+        Returns whether it was running."""
+        with self._lock:
+            if not self._alive():
+                return False
+            self._stop.set()
+            self._drained = True
+        _log.info("backfill_job.drain_stop")
+        return True
+
+    def running_thread(self) -> bool:
+        with self._lock:
+            return self._alive()
+
+    def drain_restart(self) -> None:
+        """The drain was lifted: start again from the saved wish once the
+        stopped run has ended. Never raises."""
+        if not self._drained:
+            return
+        self._drained = False
+
+        def again() -> None:
+            self.wait(STOP_TIMEOUT_SECONDS)
+            saved = self._load()
+            if saved is None or saved[0] != "running":
+                return
+            try:
+                self._start(self._request or saved[1] or BackfillStartRequest())
+            except Exception as exc:  # logged; the next start tries again
+                _log.error("backfill_job.restart_failed", error=str(exc))
+
+        threading.Thread(target=again, name="stonks-backfill-undrain", daemon=True).start()
 
     def wait(self, timeout: float | None = None) -> bool:
         """Wait for the run to end; ``True`` once nothing runs."""
