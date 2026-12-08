@@ -64,14 +64,14 @@ from stonks.app.signals import SignalService
 from stonks.app.status_board import StatusBoardService
 from stonks.app.strategies import StrategyService
 from stonks.app.stream_tokens import IssuedStreamToken, StreamTokenSigner
-from stonks.app.studio import RuleStrategySource, StudioService, user_strategies_dir
+from stonks.app.studio import RuleStrategySource, StudioService
 from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
 from stonks.app.ticks import TickService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
-from stonks.app.user_strategies import UserStrategyFinder, install, uninstall
+from stonks.app.user_strategies import UserStrategyFinder, install_for, uninstall
 from stonks.auth.notices import configured_notifier
 from stonks.auth.passwords import PasswordPolicy
 from stonks.auth.policy import Permission, require
@@ -513,7 +513,7 @@ class Services:
         self._recover_interrupted_ingest()
         settings = self.context.settings
         if settings.api.allow_code_strategies and self._user_finder is None:
-            self._user_finder = install(user_strategies_dir(settings))
+            self._user_finder = install_for(settings)
         # The model slot reads what the model server holds in the background
         # and marks switches a previous process left open (CHAT-MODEL-22).
         self.assistant.start()

@@ -58,9 +58,9 @@ def _call[T](services: Any, fn: Callable[[StudioService], T]) -> T:
 
 def _guard_code(services: Any, principal: Principal, draft_id: str) -> None:
     """The draft must be the caller's (404 otherwise; admins reach every
-    draft), and code drafts are admin-only (design section 10)."""
+    draft), and code drafts need ``strategy.code`` (traders and admins, REQ-STRAT-CODE-2)."""
     draft = _call(services, lambda s: s.get_draft(draft_id, principal))
-    if draft.kind == "code":
+    if draft.kind == "code":  # traders and admins; the code runs sandboxed
         require(principal, Permission.CODE_STRATEGIES)
 
 

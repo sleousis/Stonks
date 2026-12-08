@@ -1093,3 +1093,16 @@ telegram_down_minutes = 15
 state_slow_seconds = 0.2
 backup_late_hours = 26
 backup_down_hours = 72
+
+[sandbox]
+# Code strategies ([api] allow_code_strategies) run in a locked-down worker
+# process: no secrets, no network, no other processes, no reads of the data
+# directory, writes only in its own temp directory (docs/security.md).
+kind = "subprocess"
+memory_mb = 2048              # memory the worker may commit
+cpu_seconds = 3600            # CPU time over the worker's life
+call_timeout_seconds = 60     # one score, decision or smoke step
+fit_timeout_seconds = 600     # one fit
+start_timeout_seconds = 60    # start the worker and load the module
+max_message_mb = 64           # the largest reply the worker may send
+max_artifact_mb = 64          # the largest saved strategy it may hand back
