@@ -10,6 +10,11 @@ from stonks.autodeploy.pipeline import Deferred, DeployRequest, Done
 from .fakes import ReleaseBehaviour
 from .harness import NEW, OLD, make_harness
 
+#: A release that migrates the lake: the deploy takes the app's full backup.
+LAKE_MIGRATION = Migrations(state=["001_init"], lake=["001_init", "002_more"])
+#: A release that migrates only the state DB: a state snapshot is enough.
+STATE_MIGRATION = Migrations(state=["001_init", "078_drain"], lake=["001_init"])
+
 
 def _done(outcome) -> Done:
     assert isinstance(outcome, Done), outcome
@@ -19,6 +24,7 @@ def _done(outcome) -> Done:
 def test_happy_deploy_drains_backs_up_swaps_gates_and_resumes(tmp_path: Path) -> None:
     """REQ-OPS-CD-10, CD-15, CD-18, CD-19, CD-20, CD-58, CD-62."""
     h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
     done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
     assert done.record.result == "deployed"
     assert done.record.backup_id == "b-20261206-1200"
@@ -95,6 +101,7 @@ def test_refused_drain_defers(tmp_path: Path) -> None:
 def test_backup_failure_undrains_and_aborts(tmp_path: Path) -> None:
     """REQ-OPS-CD-18."""
     h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
     h.app.backup_fails = True
     done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
     assert done.record.result == "aborted"
@@ -168,7 +175,9 @@ def test_gate_failure_without_migration_rolls_back(tmp_path: Path) -> None:
 def test_gate_failure_after_a_migration_stays_down(tmp_path: Path) -> None:
     """REQ-OPS-CD-22: never an old release on a migrated store, never a restore by itself."""
     h = make_harness(tmp_path)
-    h.builder.migrations[NEW] = Migrations(state=["001_init", "068_drain"], lake=["001_init"])
+    h.builder.migrations[NEW] = Migrations(
+        state=["001_init", "068_drain"], lake=["001_init", "002_more"]
+    )
     h.app.behaviours[NEW] = ReleaseBehaviour(mode="unhealthy")
     done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
     assert done.record.result == "failed_down" and done.record.migrations_applied
@@ -222,6 +231,7 @@ def test_manual_rollback_refused_after_a_migration(tmp_path: Path) -> None:
     """REQ-OPS-CD-27."""
     h = make_harness(tmp_path)
     h.builder.migrations[NEW] = Migrations(state=["001_init", "068_drain"], lake=["001_init"])
+    _state_db(tmp_path / "data" / "state.sqlite")
     _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
     refused = h.pipeline.manual_rollback("ana", "bad numbers")
     assert isinstance(refused, Deferred) and "restore on the PC" in refused.reason
@@ -335,6 +345,7 @@ def test_gate_failure_after_a_migration_keeps_a_release_that_serves(tmp_path: Pa
     older one could not run on the stores anyway); held work resumes."""
     h = make_harness(tmp_path)
     h.builder.migrations[NEW] = Migrations(state=["001_init", "068_drain"], lake=["001_init"])
+    _state_db(tmp_path / "data" / "state.sqlite")
     h.app.behaviours[NEW] = ReleaseBehaviour(sha_override="e" * 40)
     done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
     assert done.record.result == "failed_down" and done.record.migrations_applied
@@ -430,3 +441,133 @@ def test_cutover_refuses_while_the_app_runs(tmp_path: Path) -> None:
     outcome = h.pipeline.cutover(NEW, "owner", "first release")
     assert isinstance(outcome, Deferred) and "still runs" in outcome.reason
     assert h.builder.builds == []
+
+
+def _state_db(path: Path, rows: int = 3) -> None:
+    import sqlite3
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE IF NOT EXISTS t (n INTEGER)")
+    con.executemany("INSERT INTO t VALUES (?)", [(i,) for i in range(rows)])
+    con.commit()
+    con.close()
+
+
+def test_a_release_without_migrations_takes_no_backup(tmp_path: Path) -> None:
+    """REQ-OPS-CD-18: no store changes, so a rollback needs no restore and
+    the app is not held drained behind an hours-long lake backup."""
+    h = make_harness(tmp_path)
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "deployed"
+    assert done.record.backup_id is None
+    assert not any(e.startswith("backup") for e in h.app.events)
+    assert not (h.home / "snapshots").exists()
+
+
+def test_state_migrations_take_a_state_snapshot_once_the_app_exited(tmp_path: Path) -> None:
+    """REQ-OPS-CD-18: only state migrations, so the deployer copies the
+    state DB while the app is stopped, between its exit and the new start."""
+    import sqlite3
+
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = STATE_MIGRATION
+    _state_db(tmp_path / "data" / "state.sqlite", rows=4)
+    seen: list[bool] = []
+    real = h.pipeline._take_snapshot
+
+    def spy(run):
+        seen.append(h.app.up)
+        return real(run)
+
+    h.pipeline._take_snapshot = spy  # type: ignore[method-assign]
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "deployed", done.record.reason
+    assert seen == [False], "the snapshot is taken only while the app is stopped"
+    assert done.record.backup_id == f"state-{done.record.id}"
+    assert not any(e.startswith("backup") for e in h.app.events)
+    copy = h.home / "snapshots" / done.record.backup_id / "state.sqlite"
+    con = sqlite3.connect(copy)
+    assert con.execute("SELECT COUNT(*) FROM t").fetchone()[0] == 4
+    con.close()
+    assert h.current().sha == NEW
+
+
+def test_a_failed_snapshot_starts_the_running_release_again(tmp_path: Path) -> None:
+    """Nothing is lost: the drained app exited cleanly, its pointer never
+    moved, and the launcher starts it again with the work it parked."""
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = STATE_MIGRATION  # and no state DB to copy
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "aborted"
+    assert "snapshot" in (done.record.reason or "")
+    assert h.current().sha == OLD
+    assert not (h.home / HOLD_FILE).exists()
+    h.clock.sleep(10)
+    assert h.app.up and h.app.sha == OLD
+    assert f"start {NEW[:7]}" not in h.app.events
+    assert h.runner.force_stops == []
+
+
+def test_cutover_takes_a_state_snapshot_when_the_lake_is_current(tmp_path: Path) -> None:
+    """Section 10: the stopped stores are read (read only) with the
+    release's own Python; with no new lake migration a state snapshot
+    replaces the hours-long full backup."""
+    import json as _json
+
+    from stonks.autodeploy.contract import CURRENT_POINTER
+    from stonks.autodeploy.system import RunResult
+
+    h = make_harness(tmp_path)
+    (h.home / CURRENT_POINTER).unlink()
+    h.app.up = False
+    h.builder.shell = h.shell  # type: ignore[attr-defined]
+    h.builder.migrations[NEW] = STATE_MIGRATION
+    _state_db(tmp_path / "data" / "state.sqlite")
+    h.shell.on(
+        lambda a: len(a) > 2 and a[1] == "-c" and "schema_migrations" in a[2],
+        RunResult(0, _json.dumps({"state": [1], "lake": [1]}), ""),
+    )
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "deployed", done.record.reason
+    assert (done.record.backup_id or "").startswith("state-")
+    assert not any(c["args"][1:3] == ["backup", "backup"] for c in h.shell.calls)
+
+
+def test_the_owner_restores_a_state_snapshot_and_rolls_back(tmp_path: Path) -> None:
+    """REQ-OPS-CD-23: out of failed-down with the state snapshot the deploy
+    took; the data it replaces is moved aside, the previous release runs."""
+    import sqlite3
+
+    from stonks.autodeploy.contract import RESTORE_PHRASE
+    from stonks.autodeploy.rollback import restore_and_roll_back
+
+    h = make_harness(tmp_path)
+    state = tmp_path / "data" / "state.sqlite"
+    _state_db(state, rows=2)
+    h.builder.migrations[NEW] = STATE_MIGRATION
+    h.app.behaviours[NEW] = ReleaseBehaviour(mode="unhealthy")
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "failed_down"
+    snap = done.record.backup_id
+    assert snap and snap.startswith("state-")
+    _state_db(state, rows=5)  # what the failed release wrote
+    h.clock.sleep(60)
+    result = restore_and_roll_back(
+        shell=h.shell,
+        swapper=h.swapper,
+        gate=h.pipeline.gate,
+        previous=h.swapper.pointers.previous(),
+        backup_id=snap,
+        phrase=RESTORE_PHRASE,
+        data_dir=tmp_path / "data",
+        env={},
+        deploy_id="rst-1",
+    )
+    assert result.ok, result.reason
+    con = sqlite3.connect(state)
+    assert con.execute("SELECT COUNT(*) FROM t").fetchone()[0] == 2
+    con.close()
+    assert list((tmp_path / "data").glob("state.sqlite.pre-restore-*"))
+    assert not any(c["args"][1:3] == ["backup", "restore"] for c in h.shell.calls)
+    assert h.app.up and h.app.sha == OLD

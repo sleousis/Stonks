@@ -984,7 +984,7 @@ The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eod
    powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -RepointAppTask
    ```
 
-3. Install the newest green `main` commit while the app is stopped: `stonks-deploy cutover --reason "first release"`. It builds and rehearses the release, takes a verified backup with the stopped app's data, writes `current.json` and starts the task. The health gate then checks it like any update. The backfill resumes by itself (its saved wish).
+3. Install the newest green `main` commit while the app is stopped: `stonks-deploy cutover --reason "first release"`. It builds and rehearses the release, reads (read only) which migrations the stopped stores hold, backs up what the release would change (a state snapshot when only state migrations are new, otherwise a full verified backup), writes `current.json` and starts the task. The health gate then checks it like any update. The backfill resumes by itself (its saved wish).
 4. Resume automatic deploys: `stonks-deploy resume` (or Resume on the Deploys page).
 
 The dev checkout is never a release and never a rollback target.
@@ -998,14 +998,14 @@ After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sy
 3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
 4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now.
 5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
-6. Takes a verified backup through the app.
+6. Backs up what the release can change. No new migration: no backup, a rollback just starts the previous release. Only state migrations: once the app has exited, the deployer copies `state.sqlite` into `snapshots\state-<deploy id>` in the deploy home (seconds). A lake migration: a full verified backup through the app (on a big Parquet lake this takes hours, so such a deploy may be put off).
 7. The drained app exits by itself (code 75). The deployer switches `current.json`, and the launcher starts the new release.
 8. Health gate: `/api/health` answers within 60 s, the app reports the new commit with every migration applied, and stays healthy for 2 minutes. Then held and parked work resumes and admins get a notice listing it.
 
 If the gate fails and the release changed no database, the previous release starts again by itself. If it did change one, the app stays stopped and admins get a Telegram alert with two ways out: merge a fix (it installs by itself), or restore the backup taken before the update:
 
 ```powershell
-stonks-deploy rollback --restore <backup id> --reason "bad migration"   # asks you to type RESTORE AND ROLL BACK
+stonks-deploy rollback --restore <backup id> --reason "bad migration"   # asks you to type RESTORE AND ROLL BACK; a state-... id puts the snapshot back
 ```
 
 **Restart without losing anything.** Use this, never `Stop-ScheduledTask`:

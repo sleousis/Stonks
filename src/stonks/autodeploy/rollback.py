@@ -14,6 +14,11 @@ from pathlib import Path
 from stonks.autodeploy.contract import RESTORE_PHRASE, ReleasePointer
 from stonks.autodeploy.gate import GateResult, HealthGate
 from stonks.autodeploy.rehearsal import venv_exe
+from stonks.autodeploy.snapshot import (
+    SnapshotFailed,
+    is_state_snapshot,
+    restore_state_snapshot,
+)
 from stonks.autodeploy.swap import Swapper
 from stonks.autodeploy.system import Shell
 
@@ -124,15 +129,35 @@ def restore_and_roll_back(
         return GateResult(False, "the app is running; restore only while it is stopped")
     swapper.hold_on()
     try:
-        stonks = venv_exe(Path(previous.path), "stonks")
-        result = shell.run(
-            [str(stonks), "backup", "restore", backup_id, "--data-dir", str(data_dir), "--force"],
-            cwd=Path(previous.path),
-            env=env,
-            timeout=6 * 3600,
-        )
-        if not result.ok:
-            return GateResult(False, f"the restore failed: {result.stderr.strip()[-300:]}")
+        if is_state_snapshot(backup_id):
+            # The deploy's own state snapshot (only state migrations ran).
+            try:
+                restore_state_snapshot(
+                    swapper.home / "snapshots",
+                    backup_id,
+                    data_dir / "state.sqlite",
+                    swapper.clock.now(),
+                )
+            except (SnapshotFailed, OSError) as exc:
+                return GateResult(False, f"the restore failed: {exc}")
+        else:
+            stonks = venv_exe(Path(previous.path), "stonks")
+            result = shell.run(
+                [
+                    str(stonks),
+                    "backup",
+                    "restore",
+                    backup_id,
+                    "--data-dir",
+                    str(data_dir),
+                    "--force",
+                ],
+                cwd=Path(previous.path),
+                env=env,
+                timeout=6 * 3600,
+            )
+            if not result.ok:
+                return GateResult(False, f"the restore failed: {result.stderr.strip()[-300:]}")
         before = swapper.launcher()
         swapper.pointers.set_current(previous.model_copy(update={"await_release": deploy_id}))
         swapper.stop_off()

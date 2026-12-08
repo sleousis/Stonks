@@ -286,6 +286,7 @@ class FakeApp:
         self.current_drain = None
         self.sha = behaviour.sha_override or pointer.sha
         self.migrations = behaviour.migrations or pointer.migrations
+        self._unhealthy_after = None
         if behaviour.mode == "unhealthy":
             self._unhealthy_after = self.clock.now() + timedelta(seconds=30)
 

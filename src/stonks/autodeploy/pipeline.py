@@ -29,6 +29,7 @@ from stonks.autodeploy.contract import (
     DrainOrigin,
     HistoryRecord,
     LauncherStatus,
+    Migrations,
     NoticeKind,
     ReleasePointer,
     ResumeReport,
@@ -46,6 +47,13 @@ from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
 from stonks.autodeploy.rollback import Rollback
 from stonks.autodeploy.selfupdate import SelfUpdate, deployer_changed, installer_changed
 from stonks.autodeploy.settings import DeploySettings
+from stonks.autodeploy.snapshot import (
+    BackupScope,
+    SnapshotFailed,
+    backup_scope,
+    prune_snapshots,
+    take_state_snapshot,
+)
 from stonks.autodeploy.swap import Swapper
 from stonks.autodeploy.system import Clock, SystemProbe
 
@@ -416,7 +424,7 @@ class Pipeline:
             run,
             release,
             origin="deploy",
-            backup=True,
+            backup=backup_scope(release.migrations, run.old.migrations if run.old else None),
             manual=req.trigger == "manual",
             long_jobs="checkpoint" if req.force_jobs else s.long_jobs,
         )
@@ -430,7 +438,7 @@ class Pipeline:
         target: ReleasePointer,
         *,
         origin: DrainOrigin,
-        backup: bool,
+        backup: BackupScope,
         manual: bool,
         long_jobs: str | None,
     ) -> _Switch | Deferred | Done:
@@ -461,7 +469,7 @@ class Pipeline:
         baseline = before.start_count if before else None
         backup_id: str | None = None
         if not app_up:
-            refused = self._down_app_refusal(before, backup=backup)
+            refused = self._down_app_refusal(before, backup=backup != "none")
             if refused is not None:
                 self._step(run, "readiness", "fail", blockers=[refused.label])
                 self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
@@ -491,8 +499,10 @@ class Pipeline:
                 )
             self._step(run, "drain", "end", drain_id=drained.status.id if drained.status else None)
 
-            # Backup through the app, the one job a drain lets start (CD-18, CD-62).
-            if backup:
+            # Backup through the app, the one job a drain lets start (CD-18,
+            # CD-62), when the release migrates the lake. State-only
+            # migrations get a snapshot once the app is stopped (below).
+            if backup == "full":
                 self._phase("backing_up", run)
                 self._step(run, "backup")
                 try:
@@ -538,6 +548,23 @@ class Pipeline:
             self._phase("swapping", run)
             self._step(run, "swap")
             exit_at = self.clock.now()
+
+        if backup == "state":
+            # The app is stopped and ``hold`` is on: copy the state DB.
+            self._phase("backing_up", run)
+            self._step(run, "backup")
+            try:
+                backup_id = self._take_snapshot(run)
+            except SnapshotFailed as exc:
+                # The pointers never moved: the launcher starts the running
+                # release again and the work it parked resumes.
+                self.swapper.hold_off()
+                self.swapper.start_if_needed()
+                self._step(run, "backup", "fail", error=str(exc))
+                self._notice(run, "failed", str(exc))
+                return Done(self._record(run, "aborted", str(exc)))
+            run.backup_id = backup_id
+            self._step(run, "backup", "end", backup_id=backup_id)
 
         new = target.model_copy(update={"since": self.clock.now(), "await_release": run.deploy_id})
         # The intent first (finding 12): a crash between here and the end
@@ -802,9 +829,16 @@ class Pipeline:
             self._step(run, "rehearse", "end")
             self._phase("backing_up", run)
             self._step(run, "backup")
+            stored = self.stored_migrations(Path(release.path))
+            scope = backup_scope(release.migrations, stored)
             try:
-                backup_id = self.offline_backup(Path(release.path))
-            except BackupFailed as exc:
+                if scope == "full":
+                    backup_id = self.offline_backup(Path(release.path))
+                elif scope == "state":
+                    backup_id = self._take_snapshot(run)
+                else:
+                    backup_id = None
+            except (BackupFailed, SnapshotFailed) as exc:
                 self._step(run, "backup", "fail", error=str(exc))
                 return Done(self._record(run, "aborted", str(exc)))
             run.backup_id = backup_id
@@ -834,6 +868,52 @@ class Pipeline:
             return self._after_swap(run, release, _Switch(backup_id, exit_at, None))
 
         return self._locked(run, body)
+
+    def _take_snapshot(self, run: _Run) -> str:
+        """The state snapshot (``state-<deploy id>``) while the app is stopped."""
+        root = self.home / "snapshots"
+        snap = take_state_snapshot(
+            self.s.data_dir / "state.sqlite", root, run.deploy_id, self.clock.now()
+        )
+        prune_snapshots(root, keep=max(2, self.s.keep_releases), protect={snap.id})
+        return snap.id
+
+    def stored_migrations(self, release: Path) -> Migrations | None:
+        """The migrations the stopped stores record, read only with the
+        release's own Python (it has DuckDB). None when they cannot be read."""
+        import json
+
+        from stonks.autodeploy.rehearsal import venv_exe
+
+        script = (
+            "import json,sqlite3,sys,duckdb;"
+            "s=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True);"
+            "st=[r[0] for r in s.execute('SELECT version FROM schema_migrations')];"
+            "l=duckdb.connect(sys.argv[2],read_only=True);"
+            "lk=[r[0] for r in l.execute('SELECT version FROM schema_migrations').fetchall()];"
+            "print(json.dumps({'state':st,'lake':lk}))"
+        )
+        data = self.s.data_dir
+        result = self.builder.shell.run(
+            [
+                str(venv_exe(release, "python")),
+                "-c",
+                script,
+                (data / "state.sqlite").as_posix(),
+                str(data / "lake.duckdb"),
+            ],
+            cwd=release,
+            timeout=300,
+        )
+        if not result.ok:
+            return None
+        try:
+            found = json.loads(result.stdout.strip().splitlines()[-1])
+            return Migrations(
+                state=[str(v) for v in found["state"]], lake=[str(v) for v in found["lake"]]
+            )
+        except (ValueError, KeyError, TypeError, IndexError):
+            return None
 
     def offline_backup(self, release: Path) -> str:
         """``stonks backup backup`` then ``verify`` with the release's own CLI,
@@ -899,7 +979,7 @@ class Pipeline:
                 old=current.model_dump(mode="json"),
             )
             switched = self._drain_and_switch(
-                run, current, origin="cli", backup=False, manual=True, long_jobs=None
+                run, current, origin="cli", backup="none", manual=True, long_jobs=None
             )
             if isinstance(switched, (Deferred, Done)):
                 return switched
@@ -950,7 +1030,7 @@ class Pipeline:
                 old=current.model_dump(mode="json"),
             )
             switched = self._drain_and_switch(
-                run, previous, origin="console", backup=False, manual=True, long_jobs=None
+                run, previous, origin="console", backup="none", manual=True, long_jobs=None
             )
             if isinstance(switched, (Deferred, Done)):
                 return switched
