@@ -1,6 +1,6 @@
 <section class="panel options-card" aria-labelledby="options-live-title">
   <div class="panel-head">
-    <h2 id="options-live-title">Options</h2>
+    <h2 id="options-live-title">{{ 'Options' | t }}</h2>
     @if (view.hasValue()) {
       <app-status-pill
         [status]="view.value().allowed ? 'on' : 'off'"
@@ -13,59 +13,70 @@
   <div class="panel-body stack">
     @if (view.error(); as err) {
       <app-error-state
-        title="Could not load the options state"
+        [title]="'Could not load the options state' | t"
         [error]="err"
         (retry)="view.reload()"
       />
     } @else if (!view.hasValue()) {
-      <app-loading-state label="Loading the options state" [rows]="2" />
+      <app-loading-state [label]="'Loading the options state' | t" [rows]="2" />
     } @else {
       @let v = view.value();
       <p class="headline" data-testid="options-headline">
         <strong>{{ headline(v) }}</strong>
         @if (v.allowed) {
-          <span class="muted">Option orders may open here, and each one waits for you.</span>
+          <span class="muted">{{
+            'Option orders may open here, and each one waits for you.' | t
+          }}</span>
         } @else {
-          <span class="muted">No option order opens here. Closes still go out.</span>
+          <span class="muted">{{ 'No option order opens here. Closes still go out.' | t }}</span>
         }
       </p>
       @if (!v.enabled) {
         <p class="off-line" data-testid="options-off-line">
-          Not available on this server yet. Your admin turns it on.
+          {{ 'Not available on this server yet. Your admin turns it on.' | t }}
         </p>
       }
       <!-- Off on the server (F58): one line, the rest folded away. -->
       <details class="more" [attr.open]="v.enabled ? '' : null">
-        <summary>{{ v.enabled ? 'Details' : 'Why, and the approval level' }}</summary>
+        <summary>
+          {{ v.enabled ? ('Details' | t) : ('Why, and the approval level' | t) }}
+        </summary>
         @if (v.reasons.length) {
-          <ul class="reasons callout" aria-label="Why options are off">
+          <ul class="reasons callout" [attr.aria-label]="'Why options are off' | t">
             @for (r of v.reasons; track r) {
-              <li>{{ plain(r) }}</li>
+              <li>{{ plain(r) | t }}</li>
             }
           </ul>
         }
         <dl class="facts">
           <div>
-            <dt>Approval level</dt>
+            <dt>{{ 'Approval level' | t }}</dt>
             <dd data-testid="options-level">{{ label(v.level) }}</dd>
           </div>
           <div>
-            <dt>Before expiry</dt>
+            <dt>{{ 'Before expiry' | t }}</dt>
             <dd>
-              {{ v.expiry_action === 'roll' ? 'Roll' : 'Close' }} with
-              <span class="num">{{ v.close_sessions }}</span> session(s) left
+              {{
+                v.expiry_action === 'roll'
+                  ? ('Roll with {n} session(s) left' | t: { n: v.close_sessions })
+                  : ('Close with {n} session(s) left' | t: { n: v.close_sessions })
+              }}
             </dd>
           </div>
           <div>
-            <dt>Closing orders</dt>
-            <dd>{{ v.auto_approve_closes ? 'Sent without approval' : 'Wait for approval' }}</dd>
+            <dt>{{ 'Closing orders' | t }}</dt>
+            <dd>
+              {{
+                v.auto_approve_closes ? ('Sent without approval' | t) : ('Wait for approval' | t)
+              }}
+            </dd>
           </div>
         </dl>
         @if (v.updated_at) {
           <p class="muted">
-            Level set <span class="num">{{ dateTime(v.updated_at) }}</span>
+            {{ 'Level set' | t }} <span class="num">{{ dateTime(v.updated_at) }}</span>
             @if (v.reason) {
-              . Why: {{ v.reason }}
+              . {{ 'Why: {reason}' | t: { reason: v.reason } }}
             }
           </p>
         }
@@ -76,14 +87,18 @@
           (submit)="$event.preventDefault(); save()"
           novalidate
         >
-          <h3 id="options-level-form-title">Change the approval level</h3>
+          <h3 id="options-level-form-title">{{ 'Change the approval level' | t }}</h3>
           <div class="choice">
-            <span class="choice-label">Approval level</span>
-            <app-segmented label="Options approval level" [options]="levels" [(value)]="level" />
+            <span class="choice-label">{{ 'Approval level' | t }}</span>
+            <app-segmented
+              [label]="'Options approval level' | t"
+              [options]="levels"
+              [(value)]="level"
+            />
           </div>
-          <p class="allows" aria-live="polite">{{ allows() }}</p>
+          <p class="allows" aria-live="polite">{{ allows() | t }}</p>
           <div class="field">
-            <label for="options-level-reason">Reason for the options level</label>
+            <label for="options-level-reason">{{ 'Reason for the options level' | t }}</label>
             <textarea
               id="options-level-reason"
               class="input"
@@ -102,9 +117,9 @@
             @if (tried() && reasonError(); as e) {
               <span id="options-level-reason-error" class="error">{{ e }}</span>
             } @else {
-              <span id="options-level-reason-hint" class="hint"
-                >Keep it at or below what your broker granted. You confirm with a code.</span
-              >
+              <span id="options-level-reason-hint" class="hint">{{
+                'Keep it at or below what your broker granted. You confirm with a code.' | t
+              }}</span>
             }
           </div>
           <div class="actions">
@@ -114,7 +129,7 @@
               [disabled]="!canManage() || saving() || !changed()"
               [attr.aria-busy]="saving()"
             >
-              {{ saving() ? 'Setting…' : 'Set options level' }}
+              {{ saving() ? ('Setting…' | t) : ('Set options level' | t) }}
             </button>
             <app-permission-note permission="live.manage" />
           </div>

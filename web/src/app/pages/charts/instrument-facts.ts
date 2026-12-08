@@ -3,12 +3,14 @@ import { RouterLink } from '@angular/router';
 
 import { MarketService } from '../../api/market.service';
 import { formatDate } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
 const TIMING: Record<string, string> = {
-  before: 'before the open',
-  during: 'during the session',
-  after: 'after the close',
+  before: msg('before the open'),
+  during: msg('during the session'),
+  after: msg('after the close'),
 };
 
 /** Only http and https links leave the console. */
@@ -24,27 +26,30 @@ export function webLink(url: string | null | undefined): string | null {
 @Component({
   selector: 'app-instrument-facts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LoadingState, ErrorState, EmptyState],
+  imports: [RouterLink, LoadingState, ErrorState, EmptyState, TranslatePipe],
   template: `
     <section class="page-section facts" aria-labelledby="facts-title">
       <header class="section-head">
-        <h2 id="facts-title">About {{ ticker() }}</h2>
+        <h2 id="facts-title">{{ 'About {ticker}' | t: { ticker: ticker() } }}</h2>
       </header>
       @if (info.error(); as err) {
         @if (notFound(err)) {
           <app-empty-state
-            title="No profile stored"
-            message="Stonks has prices but no profile for this ticker yet. The next metadata update adds it."
+            [title]="'No profile stored' | t"
+            [message]="
+              'Stonks has prices but no profile for this ticker yet. The next metadata update adds it.'
+                | t
+            "
           />
         } @else {
           <app-error-state
-            title="Could not load the profile"
+            [title]="'Could not load the profile' | t"
             [error]="err"
             (retry)="info.reload()"
           />
         }
       } @else if (!info.hasValue()) {
-        <app-loading-state label="Loading the profile" [rows]="4" />
+        <app-loading-state [label]="'Loading the profile' | t" [rows]="4" />
       } @else {
         @let o = info.value();
         @let universes = o.universes ?? [];
@@ -56,52 +61,53 @@ export function webLink(url: string | null | undefined): string | null {
         }
         <dl class="grid">
           <div>
-            <dt>Exchange</dt>
-            <dd>{{ o.profile.exchange ?? 'Not stored' }}</dd>
+            <dt>{{ 'Exchange' | t }}</dt>
+            <dd>{{ o.profile.exchange ?? ('Not stored' | t) }}</dd>
           </div>
           <div>
-            <dt>Currency</dt>
-            <dd>{{ o.profile.currency ?? 'Not stored' }}</dd>
+            <dt>{{ 'Currency' | t }}</dt>
+            <dd>{{ o.profile.currency ?? ('Not stored' | t) }}</dd>
           </div>
           <div>
-            <dt>Sector</dt>
-            <dd>{{ o.profile.sector ?? 'Not stored' }}</dd>
+            <dt>{{ 'Sector' | t }}</dt>
+            <dd>{{ o.profile.sector ?? ('Not stored' | t) }}</dd>
           </div>
           <div>
-            <dt>Industry</dt>
-            <dd>{{ o.profile.industry ?? 'Not stored' }}</dd>
+            <dt>{{ 'Industry' | t }}</dt>
+            <dd>{{ o.profile.industry ?? ('Not stored' | t) }}</dd>
           </div>
           <div>
-            <dt>Country</dt>
-            <dd>{{ o.profile.country ?? 'Not stored' }}</dd>
+            <dt>{{ 'Country' | t }}</dt>
+            <dd>{{ o.profile.country ?? ('Not stored' | t) }}</dd>
           </div>
           <div>
-            <dt>Next earnings</dt>
+            <dt>{{ 'Next earnings' | t }}</dt>
             <dd class="num-text">
               @if (o.next_earnings; as e) {
                 {{ date(e.report_date)
                 }}{{ e.before_after_market ? ', ' + timing(e.before_after_market) : '' }}
               } @else {
-                None in the next 4 months
+                {{ 'None in the next 4 months' | t }}
               }
             </dd>
           </div>
           <div>
-            <dt>Next ex-dividend</dt>
+            <dt>{{ 'Next ex-dividend' | t }}</dt>
             <dd class="num-text">
               @if (o.next_dividend; as d) {
                 {{ date(d.ex_date) }}
               } @else {
-                None in the next 4 months
+                {{ 'None in the next 4 months' | t }}
               }
             </dd>
           </div>
           @if (link(o.profile.web_url); as href) {
             <div>
-              <dt>Website</dt>
+              <dt>{{ 'Website' | t }}</dt>
               <dd>
                 <a [href]="href" target="_blank" rel="noopener noreferrer"
-                  >{{ href }}<span class="visually-hidden"> (opens in a new tab)</span></a
+                  >{{ href
+                  }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
                 >
               </dd>
             </div>
@@ -109,13 +115,13 @@ export function webLink(url: string | null | undefined): string | null {
         </dl>
         @if (o.profile.description) {
           <details class="about">
-            <summary>What the company does</summary>
+            <summary>{{ 'What the company does' | t }}</summary>
             <p>{{ o.profile.description }}</p>
           </details>
         }
         <div class="links">
           <div>
-            <h3>Universes</h3>
+            <h3>{{ 'Universes' | t }}</h3>
             @if (universes.length) {
               <ul>
                 @for (u of universes; track u.id) {
@@ -125,27 +131,31 @@ export function webLink(url: string | null | undefined): string | null {
                 }
               </ul>
             } @else {
-              <p class="muted">In none of the universes you can see today.</p>
+              <p class="muted">{{ 'In none of the universes you can see today.' | t }}</p>
             }
           </div>
           <div>
-            <h3>Your screens</h3>
+            <h3>{{ 'Your screens' | t }}</h3>
             @if (screens.length) {
               <ul>
                 @for (s of screens; track s.id) {
                   <li>
                     <a routerLink="/screener">{{ s.name }}</a>
-                    <span class="muted num-text"> since {{ date(s.since) }}</span>
+                    <span class="muted num-text">
+                      {{ 'since {date}' | t: { date: date(s.since) } }}</span
+                    >
                   </li>
                 }
               </ul>
             } @else {
-              <p class="muted">None of your screens with alerts matched it on their last run.</p>
+              <p class="muted">
+                {{ 'None of your screens with alerts matched it on their last run.' | t }}
+              </p>
             }
           </div>
         </div>
         @if (filings.length) {
-          <h3>Recent filings</h3>
+          <h3>{{ 'Recent filings' | t }}</h3>
           <ul class="list">
             @for (f of filings; track f.accepted_at + f.form) {
               <li>
@@ -153,7 +163,8 @@ export function webLink(url: string | null | undefined): string | null {
                 {{ f.form }}: {{ filingWhat(f) }}
                 @if (link(f.url); as href) {
                   <a [href]="href" target="_blank" rel="noopener noreferrer"
-                    >Open on SEC<span class="visually-hidden"> (opens in a new tab)</span></a
+                    >{{ 'Open on SEC' | t
+                    }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
                   >
                 }
               </li>
@@ -161,14 +172,15 @@ export function webLink(url: string | null | undefined): string | null {
           </ul>
         }
         @if (news.length) {
-          <h3>News</h3>
+          <h3>{{ 'News' | t }}</h3>
           <ul class="list">
             @for (n of news; track n.published_at + n.title) {
               <li>
                 <span class="num-text">{{ date(n.published_at) }}</span>
                 @if (link(n.url); as href) {
                   <a [href]="href" target="_blank" rel="noopener noreferrer"
-                    >{{ n.title }}<span class="visually-hidden"> (opens in a new tab)</span></a
+                    >{{ n.title
+                    }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
                   >
                 } @else {
                   {{ n.title }}
@@ -178,9 +190,9 @@ export function webLink(url: string | null | undefined): string | null {
           </ul>
         }
         <p class="more">
-          <a routerLink="/calendar" [queryParams]="{ scope: 'tickers', tickers: ticker() }"
-            >Its calendar and news</a
-          >
+          <a routerLink="/calendar" [queryParams]="{ scope: 'tickers', tickers: ticker() }">{{
+            'Its calendar and news' | t
+          }}</a>
         </p>
       }
     </section>
@@ -262,7 +274,7 @@ export class InstrumentFacts {
   }
 
   protected timing(value: string): string {
-    return TIMING[value] ?? value;
+    return TIMING[value] ? t(TIMING[value]) : value;
   }
 
   protected link(url: string | null | undefined): string | null {

@@ -2,6 +2,7 @@ import { Directive, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { t } from '../../core/i18n/translate';
 import { isAppPath, safeHref } from './sanitize';
 
 export type LinkDecision =
@@ -53,12 +54,12 @@ export class LinkGuard {
     }
     if (decision.kind !== 'external') return;
     const ok = await this.confirm.confirm({
-      title: `Open ${decision.host}?`,
+      title: t('Open {host}?', { host: decision.host }),
       message: decision.showFull
-        ? `This leaves Stonks for ${decision.url}`
-        : `This leaves Stonks for ${decision.host}.`,
-      confirmLabel: 'Open site',
-      cancelLabel: 'Stay here',
+        ? t('This leaves Stonks for {url}', { url: decision.url })
+        : t('This leaves Stonks for {host}.', { host: decision.host }),
+      confirmLabel: t('Open site'),
+      cancelLabel: t('Stay here'),
     });
     if (ok) globalThis.open?.(decision.url, '_blank', 'noopener,noreferrer');
   }

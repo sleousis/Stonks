@@ -8,13 +8,13 @@
     <header class="card-head">
       <div>
         <h1 id="login-title" #headingRef tabindex="-1">{{ heading() }}</h1>
-        <p class="card-id">Your Stonks console</p>
+        <p class="card-id">{{ 'Your Stonks console' | t }}</p>
       </div>
-      <span class="door-stamp" aria-hidden="true">Account</span>
+      <span class="door-stamp" aria-hidden="true">{{ 'Account' | t }}</span>
     </header>
     <div class="card-body">
       @if (flowStep(); as f) {
-        <ol class="flow" aria-label="Sign-in steps">
+        <ol class="flow" [attr.aria-label]="'Sign-in steps' | t">
           <li
             [attr.data-state]="f === 1 ? 'current' : 'done'"
             [attr.aria-current]="f === 1 ? 'step' : null"
@@ -26,9 +26,9 @@
                 1
               }
             </span>
-            Password
+            {{ 'Password' | t }}
             @if (f > 1) {
-              <span class="visually-hidden">, done</span>
+              <span class="visually-hidden">{{ ', done' | t }}</span>
             }
           </li>
           <li
@@ -42,9 +42,9 @@
                 2
               }
             </span>
-            Code
+            {{ 'Code' | t }}
             @if (f > 2) {
-              <span class="visually-hidden">, done</span>
+              <span class="visually-hidden">{{ ', done' | t }}</span>
             }
           </li>
         </ol>
@@ -61,14 +61,14 @@
         @case ('loading') {
           <div class="waiting">
             <app-brand-mark mode="loading" [size]="24" />
-            <p class="lead" role="status">One moment…</p>
+            <p class="lead" role="status">{{ 'One moment…' | t }}</p>
           </div>
         }
 
         @case ('password') {
           <form class="form" [formGroup]="passwordForm" (ngSubmit)="signIn()" novalidate>
             <div class="field">
-              <label for="login-email">Email</label>
+              <label for="login-email">{{ 'Email' | t }}</label>
               <input
                 id="login-email"
                 class="input"
@@ -88,11 +88,11 @@
                 "
               />
               @if (passwordForm.controls.email.touched && passwordForm.controls.email.invalid) {
-                <span id="login-email-error" class="error">Enter your email.</span>
+                <span id="login-email-error" class="error">{{ 'Enter your email.' | t }}</span>
               }
             </div>
             <div class="field">
-              <label for="login-password">Password</label>
+              <label for="login-password">{{ 'Password' | t }}</label>
               <input
                 id="login-password"
                 class="input"
@@ -112,7 +112,9 @@
               @if (
                 passwordForm.controls.password.touched && passwordForm.controls.password.invalid
               ) {
-                <span id="login-password-error" class="error">Enter your password.</span>
+                <span id="login-password-error" class="error">{{
+                  'Enter your password.' | t
+                }}</span>
               }
             </div>
             <button
@@ -121,15 +123,15 @@
               [disabled]="busy()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Signing in…' : 'Sign in' }}
+              {{ busy() ? ('Signing in…' | t) : ('Sign in' | t) }}
             </button>
-            <a class="forgot text-link" routerLink="/password/forgot">{{ copy.L5 }}</a>
+            <a class="forgot text-link" routerLink="/password/forgot">{{ copy.L5 | t }}</a>
           </form>
 
           <!-- Only while the server runs open for local work and scripts (FR-15). -->
           @if (tokenPathOpen()) {
             <details class="alt scripts" open>
-              <summary>For scripts</summary>
+              <summary>{{ 'For scripts' | t }}</summary>
               <form
                 id="token-form"
                 class="form"
@@ -138,7 +140,7 @@
                 novalidate
               >
                 <div class="field">
-                  <label for="login-token">API token</label>
+                  <label for="login-token">{{ 'API token' | t }}</label>
                   <input
                     id="login-token"
                     class="input"
@@ -150,10 +152,12 @@
                     aria-describedby="login-token-hint"
                   />
                   <span id="login-token-hint" class="hint">
-                    For local work and scripts. Kept in this tab only.
+                    {{ 'For local work and scripts. Kept in this tab only.' | t }}
                   </span>
                 </div>
-                <button type="submit" class="btn wide" [disabled]="busy()">Use token</button>
+                <button type="submit" class="btn wide" [disabled]="busy()">
+                  {{ 'Use token' | t }}
+                </button>
               </form>
             </details>
           }
@@ -164,24 +168,35 @@
              and key on the left, the steps and the code on the right. -->
           <div class="enrol">
             <ol class="steps">
-              <li>Get an authenticator app, such as Google Authenticator or 1Password.</li>
               <li>
-                On this phone, tap Add to authenticator app. On a computer, scan the code with your
-                phone, or copy the key.
+                {{ 'Get an authenticator app, such as Google Authenticator or 1Password.' | t }}
               </li>
-              <li>Enter the six digit code the app shows.</li>
+              <li>
+                {{
+                  'On this phone, tap Add to authenticator app. On a computer, scan the code with your phone, or copy the key.'
+                    | t
+                }}
+              </li>
+              <li>{{ 'Enter the six digit code the app shows.' | t }}</li>
             </ol>
             @if (enrolment(); as e) {
               <div class="key">
-                <a class="btn app-link" [href]="e.otpauth_uri">Add to authenticator app</a>
-                <app-qr-code [value]="e.otpauth_uri" label="QR code for your authenticator app" />
+                <a class="btn app-link" [href]="e.otpauth_uri">{{
+                  'Add to authenticator app' | t
+                }}</a>
+                <app-qr-code
+                  [value]="e.otpauth_uri"
+                  [label]="'QR code for your authenticator app' | t"
+                />
                 <div class="secret">
-                  <span class="secret-label">Key</span>
+                  <span class="secret-label">{{ 'Key' | t }}</span>
                   <code>{{ groupedSecret() }}</code>
                   <app-copy-button
                     [text]="e.secret"
-                    label="key"
-                    blockedText="Copy is blocked here. Select the key and copy it, or type it."
+                    [label]="'key' | t"
+                    [blockedText]="
+                      'Copy is blocked here. Select the key and copy it, or type it.' | t
+                    "
                   />
                 </div>
               </div>
@@ -193,7 +208,7 @@
               novalidate
             >
               <div class="field">
-                <label for="enrol-code">Code from the app</label>
+                <label for="enrol-code">{{ 'Code from the app' | t }}</label>
                 <input
                   id="enrol-code"
                   class="input code"
@@ -212,7 +227,9 @@
                   "
                 />
                 @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
-                  <span id="enrol-code-error" class="error">Enter the code from the app.</span>
+                  <span id="enrol-code-error" class="error">{{
+                    'Enter the code from the app.' | t
+                  }}</span>
                 }
               </div>
               <button
@@ -221,12 +238,14 @@
                 [disabled]="busy()"
                 [attr.aria-busy]="busy()"
               >
-                {{ busy() ? 'Checking…' : 'Confirm' }}
+                {{ busy() ? ('Checking…' | t) : ('Confirm' | t) }}
               </button>
             </form>
           </div>
           <div class="links">
-            <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
+            <button type="button" class="text-link quiet" (click)="startOver()">
+              {{ 'Start over' | t }}
+            </button>
           </div>
         }
 
@@ -234,14 +253,14 @@
           <p class="lead">
             {{
               useRecovery()
-                ? 'Enter one of your recovery codes. Each works once.'
-                : 'Open your authenticator app and enter the code for Stonks.'
+                ? ('Enter one of your recovery codes. Each works once.' | t)
+                : ('Open your authenticator app and enter the code for Stonks.' | t)
             }}
           </p>
           <form class="form" [formGroup]="codeForm" (ngSubmit)="verify()" novalidate>
             <div class="field">
               @if (useRecovery()) {
-                <label for="verify-recovery">Recovery code</label>
+                <label for="verify-recovery">{{ 'Recovery code' | t }}</label>
                 <input
                   id="verify-recovery"
                   class="input code"
@@ -260,7 +279,7 @@
                   "
                 />
               } @else {
-                <label for="verify-code">Code</label>
+                <label for="verify-code">{{ 'Code' | t }}</label>
                 <input
                   id="verify-code"
                   class="input code"
@@ -281,7 +300,11 @@
               }
               @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
                 <span id="verify-code-error" class="error">
-                  {{ useRecovery() ? 'Enter a recovery code.' : 'Enter the code from the app.' }}
+                  {{
+                    useRecovery()
+                      ? ('Enter a recovery code.' | t)
+                      : ('Enter the code from the app.' | t)
+                  }}
                 </span>
               }
             </div>
@@ -291,27 +314,35 @@
               [disabled]="busy()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Checking…' : 'Continue' }}
+              {{ busy() ? ('Checking…' | t) : ('Continue' | t) }}
             </button>
           </form>
           <div class="links">
             <button type="button" class="text-link" (click)="toggleRecovery()">
-              {{ useRecovery() ? 'Use the app code' : 'Lost your phone? Use a recovery code' }}
+              {{
+                useRecovery()
+                  ? ('Use the app code' | t)
+                  : ('Lost your phone? Use a recovery code' | t)
+              }}
             </button>
-            <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
+            <button type="button" class="text-link quiet" (click)="startOver()">
+              {{ 'Start over' | t }}
+            </button>
           </div>
         }
 
         @case ('codes') {
           <p class="lead">
-            If you lose your phone, each code signs you in once. Keep them somewhere safe, like a
-            password manager.
+            {{
+              'If you lose your phone, each code signs you in once. Keep them somewhere safe, like a password manager.'
+                | t
+            }}
           </p>
           <app-one-time-secret
             [values]="recoveryCodes()"
-            label="Recovery codes"
+            [label]="'Recovery codes' | t"
             filename="stonks-recovery-codes.txt"
-            warning="Shown once. You cannot see these again."
+            [warning]="'Shown once. You cannot see these again.' | t"
           />
           <label class="check">
             <input
@@ -319,7 +350,7 @@
               [checked]="savedCodes()"
               (change)="savedCodes.set(!savedCodes())"
             />
-            I saved my recovery codes
+            {{ 'I saved my recovery codes' | t }}
           </label>
           <button
             type="button"
@@ -327,7 +358,7 @@
             [disabled]="!savedCodes()"
             (click)="afterCodes()"
           >
-            Continue
+            {{ 'Continue' | t }}
           </button>
         }
 
@@ -335,7 +366,7 @@
           <p class="lead">{{ consentLead() }}</p>
           <form class="form" (submit)="$event.preventDefault(); acceptConsents()" novalidate>
             <fieldset class="consents">
-              <legend class="visually-hidden">Notices to accept</legend>
+              <legend class="visually-hidden">{{ 'Notices to accept' | t }}</legend>
               @for (d of due(); track d.kind) {
                 <div class="consent-row">
                   <label class="check">
@@ -344,13 +375,16 @@
                       [checked]="accepted().has(d.kind)"
                       (change)="toggleAccept(d.kind, $any($event.target).checked)"
                     />
-                    <span>I accept {{ legalNames[d.kind] }}, version {{ d.version }}.</span>
+                    <span>{{
+                      'I accept {name}, version {version}.'
+                        | t: { name: (legalNames[d.kind] | t), version: d.version }
+                    }}</span>
                   </label>
                   <a
                     class="text-link read"
                     [href]="'/legal/' + d.kind"
                     (click)="openNotice(d.kind, $event)"
-                    >Read {{ legalNames[d.kind] }}</a
+                    >{{ 'Read {name}' | t: { name: (legalNames[d.kind] | t) } }}</a
                   >
                 </div>
               }
@@ -361,25 +395,29 @@
               [disabled]="busy() || !allAccepted()"
               [attr.aria-busy]="busy()"
             >
-              {{ copy.C1.action }}
+              {{ copy.C1.action | t }}
             </button>
           </form>
           <div class="links">
             <button type="button" class="text-link quiet" (click)="signOut()">
-              {{ copy.C1.signOut }}
+              {{ copy.C1.signOut | t }}
             </button>
           </div>
         }
 
         @case ('push') {
           <p class="lead">
-            Get a message when a strategy has a signal, an order fills or a risk limit trips.
-            Messages carry no amounts. You can change this later in Notifications, Alert settings.
+            {{
+              'Get a message when a strategy has a signal, an order fills or a risk limit trips. Messages carry no amounts. You can change this later in Notifications, Alert settings.'
+                | t
+            }}
           </p>
           @if (push.state() === 'install-first') {
             <p class="callout">
-              On iPhone and iPad, alerts only reach the installed app. In Safari, tap Share, then
-              Add to Home Screen, and turn alerts on from Alert settings there.
+              {{
+                'On iPhone and iPad, alerts only reach the installed app. In Safari, tap Share, then Add to Home Screen, and turn alerts on from Alert settings there.'
+                  | t
+              }}
             </p>
           }
           @if (push.error(); as err) {
@@ -388,7 +426,7 @@
           @if (pushProblem(); as problem) {
             <p class="callout" data-tone="warn" role="status">{{ problem }}</p>
             <button type="button" class="btn btn-primary wide" (click)="skipPush()">
-              Continue
+              {{ 'Continue' | t }}
             </button>
           } @else {
             <div class="choices">
@@ -400,10 +438,12 @@
                   [attr.aria-busy]="push.busy()"
                   (click)="enablePush()"
                 >
-                  {{ push.busy() ? 'Asking…' : 'Turn on alerts' }}
+                  {{ push.busy() ? ('Asking…' | t) : ('Turn on alerts' | t) }}
                 </button>
               }
-              <button type="button" class="btn wide" (click)="skipPush()">Not now</button>
+              <button type="button" class="btn wide" (click)="skipPush()">
+                {{ 'Not now' | t }}
+              </button>
             </div>
           }
         }
@@ -412,10 +452,10 @@
   </section>
   @if (current() === 'password') {
     @if (signupClosed()) {
-      <p class="foot">{{ copy.D3 }}</p>
+      <p class="foot">{{ copy.D3 | t }}</p>
     } @else {
       <p class="foot">
-        <a routerLink="/signup">{{ copy.L4 }}</a>
+        <a routerLink="/signup">{{ copy.L4 | t }}</a>
       </p>
     }
   }

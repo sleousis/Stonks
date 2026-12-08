@@ -47,6 +47,8 @@ import {
   splitTickers,
 } from './options-view';
 import { ValueText } from '../../shared/ui/value-text';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * Runs an options backtest on the stored chains as a background job, with
@@ -57,6 +59,7 @@ import { ValueText } from '../../shared/ui/value-text';
   selector: 'app-options-backtest',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     ValueText,
     ParamForm,
     JobProgress,
@@ -72,14 +75,14 @@ import { ValueText } from '../../shared/ui/value-text';
     <form class="form" novalidate (submit)="$event.preventDefault(); start()">
       <div class="grid">
         <div class="field">
-          <label for="obt-strategy">Strategy</label>
+          <label for="obt-strategy">{{ 'Strategy' | t }}</label>
           <select
             id="obt-strategy"
             class="input"
             [attr.aria-invalid]="!!errors()['strategy']"
             (change)="pickStrategy($any($event.target).value)"
           >
-            <option value="" [selected]="!f.strategy">Pick a strategy</option>
+            <option value="" [selected]="!f.strategy">{{ 'Pick a strategy' | t }}</option>
             @for (s of strategies(); track s.id) {
               <option [value]="s.id" [selected]="f.strategy === s.id">
                 {{ strategyName(s.id) }}
@@ -91,16 +94,16 @@ import { ValueText } from '../../shared/ui/value-text';
           }
         </div>
         <app-ticker-input
-          label="Underlyings"
+          [label]="'Underlyings' | t"
           idPrefix="obt-underlyings"
-          hint="Underlyings with stored option chains."
+          [hint]="'Underlyings with stored option chains.' | t"
           [max]="maxUnderlyings"
           [tickers]="underlyingList()"
           [error]="errors()['underlyings'] ?? null"
           (tickersChange)="patch({ underlyings: $event.join(', ') })"
         />
         <div class="field">
-          <label for="obt-start">From</label>
+          <label for="obt-start">{{ 'From' | t }}</label>
           <input
             id="obt-start"
             class="input"
@@ -114,7 +117,7 @@ import { ValueText } from '../../shared/ui/value-text';
           }
         </div>
         <div class="field">
-          <label for="obt-end">To</label>
+          <label for="obt-end">{{ 'To' | t }}</label>
           <input
             id="obt-end"
             class="input"
@@ -128,7 +131,7 @@ import { ValueText } from '../../shared/ui/value-text';
           }
         </div>
         <div class="field">
-          <label for="obt-cash">Starting cash</label>
+          <label for="obt-cash">{{ 'Starting cash' | t }}</label>
           <input
             id="obt-cash"
             class="input num"
@@ -149,7 +152,7 @@ import { ValueText } from '../../shared/ui/value-text';
             [checked]="f.validation"
             (change)="patch({ validation: $any($event.target).checked })"
           />
-          Run the validation checks
+          {{ 'Run the validation checks' | t }}
         </label>
       </div>
 
@@ -166,7 +169,7 @@ import { ValueText } from '../../shared/ui/value-text';
 
       <div class="actions">
         <button class="btn btn-primary" type="submit" [disabled]="starting() || !canRun()">
-          {{ starting() ? 'Starting' : 'Run backtest' }}
+          {{ starting() ? ('Starting' | t) : ('Run backtest' | t) }}
         </button>
         @if (!canRun()) {
           <app-permission-note permission="lab.run" />
@@ -176,67 +179,76 @@ import { ValueText } from '../../shared/ui/value-text';
 
     @if (run.handle(); as h) {
       @if (!h.done() || h.status() !== 'succeeded') {
-        <app-job-progress label="Options backtest" [handle]="h" />
+        <app-job-progress [label]="'Options backtest' | t" [handle]="h" />
       }
       @if (run.error(); as err) {
-        <app-error-state title="Could not load the result" [error]="err" (retry)="run.retry()" />
+        <app-error-state
+          [title]="'Could not load the result' | t"
+          [error]="err"
+          (retry)="run.retry()"
+        />
       } @else if (run.loading()) {
-        <app-loading-state label="Loading the result" [rows]="4" />
+        <app-loading-state [label]="'Loading the result' | t" [rows]="4" />
       } @else if (run.result(); as r) {
         <section class="result" aria-labelledby="obt-result-title">
           <div class="result-head">
             <h3 id="obt-result-title">
-              {{ strategyName(r.strategy) }} on {{ r.underlyings.join(', ') }}
+              {{
+                '{strategy} on {underlyings}'
+                  | t: { strategy: strategyName(r.strategy), underlyings: r.underlyings.join(', ') }
+              }}
             </h3>
             @if (r.verdict !== 'not_run') {
               <app-status-pill
                 [status]="r.verdict"
-                [label]="r.verdict === 'passed' ? 'Checks passed' : 'Checks failed'"
+                [label]="r.verdict === 'passed' ? ('Checks passed' | t) : ('Checks failed' | t)"
               />
             }
           </div>
           @if (r.synthetic) {
             <p class="warn callout" data-tone="warn" role="note">
-              These chains are generated, not market quotes. The result shows the tools work and is
-              never evidence for the strategy.
+              {{
+                'These chains are generated, not market quotes. The result shows the tools work and is never evidence for the strategy.'
+                  | t
+              }}
             </p>
           }
           <dl class="figures">
             <div>
-              <dt>Return</dt>
+              <dt>{{ 'Return' | t }}</dt>
               <dd><app-value [text]="pct(r.final_return)" /></dd>
             </div>
             <div>
-              <dt>Sharpe</dt>
+              <dt>{{ 'Sharpe' | t }}</dt>
               <dd><app-value [text]="num(r.sharpe)" /></dd>
             </div>
             <div>
-              <dt>Max drawdown</dt>
+              <dt>{{ 'Max drawdown' | t }}</dt>
               <dd><app-value [text]="pct(r.max_drawdown)" /></dd>
             </div>
             <div>
-              <dt>Fills</dt>
+              <dt>{{ 'Fills' | t }}</dt>
               <dd>{{ r.fills }}</dd>
             </div>
             <div>
-              <dt>Not filled</dt>
+              <dt>{{ 'Not filled' | t }}</dt>
               <dd>{{ r.rejected }}</dd>
             </div>
             <div>
-              <dt>Days</dt>
+              <dt>{{ 'Days' | t }}</dt>
               <dd>{{ r.days }}</dd>
             </div>
           </dl>
           @if (series(r).length) {
             <app-time-series-chart
-              ariaLabel="Options backtest equity"
+              [ariaLabel]="'Options backtest equity' | t"
               [summary]="chartSummary(r)"
               [series]="series(r)"
               [height]="240"
             />
           }
           @if (r.validation.length) {
-            <h4>Validation checks</h4>
+            <h4>{{ 'Validation checks' | t }}</h4>
             <ul class="checks">
               @for (c of r.validation; track c.test_id) {
                 <li>
@@ -373,7 +385,7 @@ export class OptionsBacktest {
     const s = this.strategy();
     const errs = backtestErrors(this.form());
     if (s && Object.keys(paramErrors(s.parameters, this.params())).length) {
-      errs['params'] = 'Fix the parameters.';
+      errs['params'] = t('Fix the parameters.');
     }
     return errs;
   });
@@ -433,7 +445,7 @@ export class OptionsBacktest {
     return [
       {
         id: 'equity',
-        label: 'Equity',
+        label: t('Equity'),
         kind: 'line',
         color: 'primary',
         format: 'money',
@@ -443,7 +455,13 @@ export class OptionsBacktest {
   }
 
   protected chartSummary(r: OptionsBacktestView): string {
-    return `Equity of ${optionsStrategyName(r.strategy)} over ${r.days} days, ${r.final_return == null ? 'with no final return' : `ending at a return of ${this.pct(r.final_return)}`}.`;
+    const values = { strategy: optionsStrategyName(r.strategy), days: r.days };
+    return r.final_return == null
+      ? t('Equity of {strategy} over {days} days, with no final return.', values)
+      : t('Equity of {strategy} over {days} days, ending at a return of {return}.', {
+          ...values,
+          return: this.pct(r.final_return),
+        });
   }
 
   /** The ticker fields, so a submit waits for typed codes to be checked first. */
@@ -468,7 +486,11 @@ export class OptionsBacktest {
     } finally {
       this.starting.set(false);
     }
-    this.toasts.success(`Started the options backtest of ${optionsStrategyName(body.strategy)}.`);
+    this.toasts.success(
+      t('Started the options backtest of {strategy}.', {
+        strategy: optionsStrategyName(body.strategy),
+      }),
+    );
     await this.run.follow(jobId);
   }
 }

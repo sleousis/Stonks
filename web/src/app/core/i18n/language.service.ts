@@ -3,6 +3,7 @@ import { DOCUMENT, Injectable, effect, inject, signal, untracked } from '@angula
 import { AuthService } from '../../api/auth.service';
 import { SessionService } from '../auth/session.service';
 import { type Language, activeLanguage, browserLanguage, isLanguage } from './language';
+import { loadGreek } from './translate';
 
 export const LANGUAGE_STORAGE_KEY = 'stonks.language';
 
@@ -21,7 +22,8 @@ export const LANGUAGE_STORAGE_KEY = 'stonks.language';
  * - Sets `<html lang>` so screen readers and hyphenation follow it.
  *
  * Instantiated at startup (app.config) so the choice applies before the
- * first page renders.
+ * first page renders; `ready()` is the Greek catalogue's load, which the
+ * startup waits for so a Greek page never paints in English first.
  */
 @Injectable({ providedIn: 'root' })
 export class LanguageService {
@@ -44,6 +46,11 @@ export class LanguageService {
       const me = this.session.me();
       untracked(() => this.adoptAccount(me?.user_id ?? null, me?.language));
     });
+  }
+
+  /** Resolves once the active language's text is loaded (at once for English). */
+  ready(): Promise<void> {
+    return activeLanguage() === 'el' ? loadGreek().catch(() => undefined) : Promise.resolve();
   }
 
   set(language: Language): void {
@@ -97,6 +104,8 @@ export class LanguageService {
   }
 
   private apply(language: Language): void {
+    // A failed load leaves the English text in place; the next switch retries.
+    if (language === 'el') void loadGreek().catch(() => undefined);
     activeLanguage.set(language);
     this.document.documentElement.lang = language;
   }

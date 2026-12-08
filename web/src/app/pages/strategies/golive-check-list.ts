@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { GoLiveReport } from '../../api/models';
 import { checklistItems, traderChecks } from '../../shared/golive-checks';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -9,9 +11,9 @@ import { ValueText } from '../../shared/ui/value-text';
 
 /** Where the approval check read the trial result from, in plain words. */
 export function sourceWords(source: GoLiveReport['source']): string {
-  if (source === 'shadow') return 'its own test book';
-  if (source === 'portfolio') return 'the shared portfolio';
-  return 'nowhere yet (no trial record)';
+  if (source === 'shadow') return t('its own test book');
+  if (source === 'portfolio') return t('the shared portfolio');
+  return t('nowhere yet (no trial record)');
 }
 
 /**
@@ -23,24 +25,26 @@ export function sourceWords(source: GoLiveReport['source']): string {
 @Component({
   selector: 'app-golive-check-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, HelpTip, StatusPill, ValueText],
+  imports: [TranslatePipe, RouterLink, HelpTip, StatusPill, ValueText],
   template: `
     <p class="summary">
       @if (checks().failing.length === 0) {
-        All {{ checks().total }} checks pass.
+        {{ 'All {total} checks pass.' | t: { total: checks().total } }}
       } @else {
-        {{ checks().passed }} of {{ checks().total }} checks pass.
+        {{
+          '{passed} of {total} checks pass.' | t: { passed: checks().passed, total: checks().total }
+        }}
       }
-      <span class="source">Trial result from {{ source() }}.</span>
+      <span class="source">{{ 'Trial result from {source}.' | t: { source: source() } }}</span>
     </p>
     @if (checks().failing.length) {
-      <ul class="checks" aria-label="Checks that do not pass yet">
+      <ul class="checks" [attr.aria-label]="'Checks that do not pass yet' | t">
         @for (c of checks().failing; track c.name) {
           <li>
             <div class="check-head">
               <span class="check-label">{{ c.label }}</span>
               @if (c.failed) {
-                <app-status-pill status="fail" label="Failed" />
+                <app-status-pill status="fail" [label]="'Failed' | t" />
               } @else {
                 <app-status-pill status="not_yet" />
               }
@@ -66,9 +70,9 @@ export function sourceWords(source: GoLiveReport['source']): string {
       </ul>
     }
     <details class="checklist">
-      <summary>Before you approve</summary>
+      <summary>{{ 'Before you approve' | t }}</summary>
       <p class="muted checklist-lead">
-        What a reviewer reads before approving. It does not change the verdict.
+        {{ 'What a reviewer reads before approving. It does not change the verdict.' | t }}
       </p>
       <dl class="checklist-grid">
         @for (item of checklist(); track item.key) {

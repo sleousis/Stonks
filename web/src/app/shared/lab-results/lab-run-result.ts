@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
 
 import type { LabRunView } from '../../api/models';
 import { MISSING, formatNumber } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { humanize } from '../ui/param-form/param-spec';
 import { strategyDisplayName, strategyKindName } from '../strategy-names';
 import { splitMetrics } from '../metrics';
@@ -36,21 +38,30 @@ export function verdictSentence(
   r: Pick<LabRunView, 'verdict' | 'survival_reports' | 'robustness'>,
 ): string {
   const total = r.survival_reports.length;
-  const tests = total === 1 ? 'test' : 'tests';
   if (heldUp(r)) {
-    return (
-      `It passed ${total === 1 ? 'the' : `all ${total}`} robustness ${tests} ` +
-      'on data the search never tuned on. That makes luck less likely, not impossible.'
-    );
+    return total === 1
+      ? t(
+          'It passed the robustness test on data the search never tuned on. That makes luck less likely, not impossible.',
+        )
+      : t(
+          'It passed all {total} robustness tests on data the search never tuned on. That makes luck less likely, not impossible.',
+          { total },
+        );
   }
-  const failed = r.survival_reports.filter((t) => !t.passed).map((t) => testLabel(t.test_id));
+  const failed = r.survival_reports.filter((s) => !s.passed).map((s) => testLabel(s.test_id));
   if (!failed.length) {
-    return 'The run stopped before its robustness tests could pass.';
+    return t('The run stopped before its robustness tests could pass.');
   }
-  return (
-    `It failed ${failed.length} of ${total} robustness ${tests} ` +
-    `(${failed.join(', ')}). The good backtest may be luck or fitted to the past.`
-  );
+  const values = { n: failed.length, total, names: failed.join(', ') };
+  return total === 1
+    ? t(
+        'It failed {n} of {total} robustness test ({names}). The good backtest may be luck or fitted to the past.',
+        values,
+      )
+    : t(
+        'It failed {n} of {total} robustness tests ({names}). The good backtest may be luck or fitted to the past.',
+        values,
+      );
 }
 
 /**
@@ -64,15 +75,18 @@ export function benchmarkHeadline(r: Pick<LabRunView, 'benchmark' | 'survival_re
   const cagr = oos['cagr_oos'];
   const drop = oos['max_drawdown_oos'];
   const versus = (own: number | null | undefined, bench: number | null | undefined) =>
-    own === undefined ? pctOrNa(bench) : `${pctOrNa(own)} vs ${pctOrNa(bench)}`;
+    own === undefined
+      ? pctOrNa(bench)
+      : t('{own} vs {bench}', { own: pctOrNa(own), bench: pctOrNa(bench) });
   return [
     {
-      label: cagr === undefined ? 'Benchmark yearly return' : 'Yearly return vs benchmark',
+      label:
+        cagr === undefined ? msg('Benchmark yearly return') : msg('Yearly return vs benchmark'),
       value: versus(cagr, b.benchmark_cagr),
       help: 'cagr',
     },
     {
-      label: drop === undefined ? 'Benchmark worst drop' : 'Worst drop vs benchmark',
+      label: drop === undefined ? msg('Benchmark worst drop') : msg('Worst drop vs benchmark'),
       value: versus(drop, b.benchmark_max_dd),
       help: 'max_drawdown',
     },
@@ -109,6 +123,7 @@ function paramText(v: unknown): string {
     RouterLink,
     StatTile,
     StatusPill,
+    TranslatePipe,
   ],
   template: `
     @let r = result();
@@ -133,34 +148,40 @@ function paramText(v: unknown): string {
     <div class="summary tile-grid">
       <app-stat-tile
         bare
-        label="Settings tried"
+        [label]="'Settings tried' | t"
         [value]="count(r.n_trials_run)"
-        detail="This run"
+        [detail]="'This run' | t"
       />
       <app-stat-tile
         bare
-        label="Settings tried in all runs"
+        [label]="'Settings tried in all runs' | t"
         [value]="count(r.n_trials_class)"
-        detail="Of this strategy"
+        [detail]="'Of this strategy' | t"
       />
     </div>
     <!-- The tuned score is fitted to the past: muted detail, never the outcome. -->
-    <p class="best-score muted">Best score on past data (tuned): {{ score() }}</p>
+    <p class="best-score muted">
+      {{ 'Best score on past data (tuned): {score}' | t: { score: score() } }}
+    </p>
 
     @if (r.registered_strategy_id; as id) {
       <p class="registered">
-        Put on trial as
+        {{ 'Put on trial as' | t }}
         <a [routerLink]="['/strategies', id]">{{ displayName(id) }}</a>.
       </p>
     }
 
     @if (r.ensure_job_id && fetched()) {
       <p class="data-job">
-        Missing prices were fetched first, in a separate data job, before the tuning started.
+        {{
+          'Missing prices were fetched first, in a separate data job, before the tuning started.'
+            | t
+        }}
       </p>
     }
     <p class="ledger-link">
-      Every setting tried is kept in the <a routerLink="/lab/ledger">Lab history</a>.
+      {{ 'Every setting tried is kept in the' | t }}
+      <a routerLink="/lab/ledger">{{ 'Lab history' | t }}</a>.
     </p>
 
     @if (r.preflight) {
@@ -168,7 +189,7 @@ function paramText(v: unknown): string {
     }
 
     <section aria-labelledby="best-params-title">
-      <h3 id="best-params-title">Best settings</h3>
+      <h3 id="best-params-title">{{ 'Best settings' | t }}</h3>
       @if (params().length) {
         <dl class="params">
           @for (p of params(); track p.name) {
@@ -179,7 +200,7 @@ function paramText(v: unknown): string {
           }
         </dl>
       } @else {
-        <p class="muted">It has no settings to tune.</p>
+        <p class="muted">{{ 'It has no settings to tune.' | t }}</p>
       }
     </section>
 
@@ -187,19 +208,22 @@ function paramText(v: unknown): string {
       <section aria-labelledby="lr-bench-title">
         <!-- Its own name: a backtest result beside it (Studio's Test tab) has
              "Against the benchmark" too, and landmarks must be unique. -->
-        <h3 id="lr-bench-title">Best settings against the benchmark</h3>
+        <h3 id="lr-bench-title">{{ 'Best settings against the benchmark' | t }}</h3>
         <p class="muted bench-name">{{ benchName() }}</p>
-        <app-figure-grid label="Best settings against the benchmark" [figures]="benchHeadline()" />
+        <app-figure-grid
+          [label]="'Best settings against the benchmark' | t"
+          [figures]="benchHeadline()"
+        />
         <details class="bench-all">
-          <summary>All figures</summary>
-          <app-figure-grid label="All benchmark figures" [figures]="bench()" />
+          <summary>{{ 'All figures' | t }}</summary>
+          <app-figure-grid [label]="'All benchmark figures' | t" [figures]="bench()" />
         </details>
       </section>
     }
 
     @if (r.heatmap; as h) {
       <section aria-labelledby="lr-heatmap-result-title">
-        <h3 id="lr-heatmap-result-title">Parameter heatmap</h3>
+        <h3 id="lr-heatmap-result-title">{{ 'Parameter heatmap' | t }}</h3>
         <app-param-heatmap [heatmap]="h" />
       </section>
     }
@@ -210,7 +234,9 @@ function paramText(v: unknown): string {
 
     <ng-template #testsBlock>
       <section class="survival" aria-labelledby="survival-title">
-        <h3 id="survival-title">Robustness tests <app-help-tip term="robustness_tests" /></h3>
+        <h3 id="survival-title">
+          {{ 'Robustness tests' | t }} <app-help-tip term="robustness_tests" />
+        </h3>
         <ul class="tests">
           @for (t of tests(); track t.id) {
             <li class="test" [class.failed]="!t.passed">
@@ -226,7 +252,7 @@ function paramText(v: unknown): string {
                 <dl class="metrics">
                   @for (m of t.key; track m.key) {
                     <div>
-                      <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
+                      <dt>{{ m.label | t }} <app-help-tip [term]="m.key" /></dt>
                       <dd class="num" [class.na]="m.value === missing">
                         <app-value [text]="m.value" />
                       </dd>
@@ -236,11 +262,11 @@ function paramText(v: unknown): string {
               }
               @if (t.rest.length) {
                 <details>
-                  <summary>All figures ({{ t.rest.length }} more)</summary>
+                  <summary>{{ 'All figures ({n} more)' | t: { n: t.rest.length } }}</summary>
                   <dl class="metrics rest">
                     @for (m of t.rest; track m.key) {
                       <div>
-                        <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
+                        <dt>{{ m.label | t }} <app-help-tip [term]="m.key" /></dt>
                         <dd class="num" [class.na]="m.value === missing">
                           <app-value [text]="m.value" />
                         </dd>
@@ -251,7 +277,7 @@ function paramText(v: unknown): string {
               }
             </li>
           } @empty {
-            <li class="muted">No robustness tests ran.</li>
+            <li class="muted">{{ 'No robustness tests ran.' | t }}</li>
           }
         </ul>
       </section>

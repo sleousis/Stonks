@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { OrderView } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 
 export interface OrderStatusView {
@@ -26,35 +28,37 @@ interface StateWords {
  * `status` shares the words of its values.
  */
 export const ORDER_STATES: Record<string, StateWords> = {
-  pending: { label: 'Pending', tone: 'progress' },
+  pending: { label: msg('Pending'), tone: 'progress' },
   submitted: {
-    label: 'Sent',
+    label: msg('Sent'),
     tone: 'progress',
-    note: 'Sent to the broker, not confirmed yet.',
+    note: msg('Sent to the broker, not confirmed yet.'),
   },
   accepted: {
-    label: 'Working',
+    label: msg('Working'),
     tone: 'progress',
-    note: 'The broker has the order and it is waiting to fill.',
+    note: msg('The broker has the order and it is waiting to fill.'),
   },
-  partially_filled: { label: 'Partially filled', tone: 'warn' },
-  filled: { label: 'Filled', tone: 'positive' },
+  partially_filled: { label: msg('Partially filled'), tone: 'warn' },
+  filled: { label: msg('Filled'), tone: 'positive' },
   pending_cancel: {
-    label: 'Cancelling',
+    label: msg('Cancelling'),
     tone: 'warn',
-    note: 'Cancel sent. It can still fill until the broker confirms.',
+    note: msg('Cancel sent. It can still fill until the broker confirms.'),
   },
-  cancelled: { label: 'Cancelled', tone: 'neutral' },
+  cancelled: { label: msg('Cancelled'), tone: 'neutral' },
   expired: {
-    label: 'Expired',
+    label: msg('Expired'),
     tone: 'neutral',
-    note: 'The order ran out of time without filling.',
+    note: msg('The order ran out of time without filling.'),
   },
-  rejected: { label: 'Rejected', tone: 'negative' },
+  rejected: { label: msg('Rejected'), tone: 'negative' },
   unknown: {
-    label: 'Outcome unknown',
+    label: msg('Outcome unknown'),
     tone: 'warn',
-    note: 'The broker did not answer in time. Nothing is sent again until Stonks finds the order at the broker.',
+    note: msg(
+      'The broker did not answer in time. Nothing is sent again until Stonks finds the order at the broker.',
+    ),
   },
 };
 
@@ -63,9 +67,17 @@ export const ORDER_STATES: Record<string, StateWords> = {
  * statuses the API matches together (`status=pending,submitted,...`).
  */
 export const ORDER_STATUS_OPTIONS = [
-  { value: 'working', label: 'Working', statuses: ['pending', 'submitted', 'partially_filled'] },
-  { value: 'filled', label: 'Filled', statuses: ['filled'] },
-  { value: 'not_filled', label: 'Not filled', statuses: ['rejected', 'cancelled', 'expired'] },
+  {
+    value: 'working',
+    label: msg('Working'),
+    statuses: ['pending', 'submitted', 'partially_filled'],
+  },
+  { value: 'filled', label: msg('Filled'), statuses: ['filled'] },
+  {
+    value: 'not_filled',
+    label: msg('Not filled'),
+    statuses: ['rejected', 'cancelled', 'expired'],
+  },
 ] as const;
 
 /**
@@ -90,7 +102,7 @@ export function orderStatusView(
 ): OrderStatusView {
   const key = (state || status || '').toLowerCase();
   const known = ORDER_STATES[key];
-  const label = known?.label ?? (key ? key.replace(/_/g, ' ') : 'No status');
+  const label = known ? t(known.label) : key ? key.replace(/_/g, ' ') : t('No status');
   const text = reason?.trim() || null;
   return {
     status: key || 'none',
@@ -98,7 +110,7 @@ export function orderStatusView(
     tone: known?.tone ?? 'neutral',
     // Only a refusal needs its reason on screen; a filled order's note is noise.
     reason: key === 'rejected' || key === 'cancelled' || key === 'expired' ? text : null,
-    note: known?.note ?? null,
+    note: known?.note ? t(known.note) : null,
   };
 }
 
@@ -122,17 +134,17 @@ export function stopWords(
   const at = order.stop_price != null ? money(order.stop_price) : null;
   const trigger =
     at === null
-      ? 'Trades when the price reaches its stop.'
+      ? t('Trades when the price reaches its stop.')
       : order.side === 'sell'
-        ? `Sells if the price falls to ${at}.`
-        : `Buys back if the price rises to ${at}.`;
+        ? t('Sells if the price falls to {price}.', { price: at })
+        : t('Buys back if the price rises to {price}.', { price: at });
   return order.protective
     ? {
-        label: 'Protective stop',
+        label: t('Protective stop'),
         trigger,
-        lasts: 'Works at the broker until the position closes, and follows its size.',
+        lasts: t('Works at the broker until the position closes, and follows its size.'),
       }
-    : { label: 'Stop order', trigger, lasts: null };
+    : { label: t('Stop order'), trigger, lasts: null };
 }
 
 /** Why the ledger says the order ended in its status (`status_reason`). */
@@ -150,11 +162,13 @@ export function orderReason(order: OrderView): string | null {
 @Component({
   selector: 'app-order-status',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill],
+  imports: [StatusPill, TranslatePipe],
   template: `
     <app-status-pill [status]="view().status" [label]="view().label" [tone]="view().tone" />
     @if (view().reason; as reason) {
-      <span class="reason"><span class="visually-hidden">Reason: </span>{{ reason }}</span>
+      <span class="reason"
+        ><span class="visually-hidden">{{ 'Reason:' | t }} </span>{{ reason }}</span
+      >
     } @else if (showNote() && view().note) {
       <span class="note">{{ view().note }}</span>
     }

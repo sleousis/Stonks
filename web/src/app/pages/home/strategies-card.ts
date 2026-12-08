@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HomeStore } from './home-store';
 import { Sparkline } from '../../shared/chart/sparkline';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 interface Row {
@@ -79,13 +80,13 @@ interface Row {
         </div>
       } @else if (!store.subs.hasValue()) {
         <div class="section-body">
-          <app-loading-state label="Loading your strategies" [rows]="3" />
+          <app-loading-state [label]="'Loading your strategies' | t" [rows]="3" />
         </div>
       } @else if (rows().length === 0 && viewer()) {
         <div class="section-body">
           <app-empty-state
             [title]="'No strategies followed' | t"
-            message="As a viewer you can read every strategy, but you do not follow one."
+            [message]="'As a viewer you can read every strategy, but you do not follow one.' | t"
           >
             <a routerLink="/strategies" class="btn">{{ 'See strategies' | t }}</a>
           </app-empty-state>
@@ -94,7 +95,9 @@ interface Row {
         <div class="section-body">
           <app-empty-state
             [title]="'You follow no strategies yet' | t"
-            message="Open a strategy and press Follow to get its signals here, or trade it on paper."
+            [message]="
+              'Open a strategy and press Follow to get its signals here, or trade it on paper.' | t
+            "
           >
             <a routerLink="/strategies" class="btn btn-primary">{{ 'Follow a strategy' | t }}</a>
           </app-empty-state>
@@ -114,7 +117,9 @@ interface Row {
                   }
                   <span class="mode" [class.off]="!row.sub.enabled">{{ row.mode }}</span>
                   @if (row.portfolio) {
-                    <span class="where">In {{ row.portfolio }}</span>
+                    <span class="where">{{
+                      'In {portfolio}' | t: { portfolio: row.portfolio }
+                    }}</span>
                   }
                 </span>
               </span>
@@ -131,7 +136,10 @@ interface Row {
                 class="btn btn-ghost btn-compact change"
                 (click)="editing.set(row.sub.id)"
               >
-                Change<span class="visually-hidden"> how you follow {{ row.name }}</span>
+                {{ 'Change' | t
+                }}<span class="visually-hidden">
+                  {{ 'how you follow {name}' | t: { name: row.name } }}</span
+                >
               </button>
             </li>
           }
@@ -151,7 +159,7 @@ interface Row {
     <app-sheet [open]="!!editingRow()" labelledBy="follow-edit-title" (dismiss)="editing.set(null)">
       @if (editingRow(); as row) {
         <div class="sheet-form">
-          <h2 id="follow-edit-title">Follow {{ row.name }}</h2>
+          <h2 id="follow-edit-title">{{ 'Follow {name}' | t: { name: row.name } }}</h2>
           <app-follow-control
             [sub]="row.sub"
             [strategyName]="row.name"
@@ -323,7 +331,9 @@ export class StrategiesCard {
         ret: value == null ? null : formatPercent(value, { signed: true, digits: 2 }),
         tone: toneClass(value),
         points: record?.points ?? [],
-        mode: sub.enabled ? modeLabel(sub.mode) : `${modeLabel(sub.mode)}, paused`,
+        mode: sub.enabled
+          ? modeLabel(sub.mode)
+          : t('{mode}, paused', { mode: modeLabel(sub.mode) }),
       };
     });
   });

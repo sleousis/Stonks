@@ -7,6 +7,7 @@ import {
   input,
 } from '@angular/core';
 
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ValueText } from '../value-text';
 
 export interface RowDetailContext<T> {
@@ -64,17 +65,17 @@ export interface DetailGroup {
 @Component({
   selector: 'app-detail-groups',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText],
+  imports: [ValueText, TranslatePipe],
   template: `
     @for (group of groups(); track group.title) {
-      <section class="group" [attr.aria-label]="group.title">
+      <section class="group" [attr.aria-label]="group.title | t">
         @if (groups().length > 1 || group.title !== 'More') {
-          <p class="heading">{{ group.title }}</p>
+          <p class="heading">{{ group.title | t }}</p>
         }
         <dl>
           @for (item of group.items; track item.label) {
             <div class="item" [class.long]="item.long">
-              <dt>{{ item.label }}</dt>
+              <dt>{{ item.label | t }}</dt>
               <dd [class.num]="item.figure"><app-value [text]="item.text" /></dd>
             </div>
           }

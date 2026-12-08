@@ -3,6 +3,8 @@
  * the full feed URL, its webcal form and Google Calendar's subscribe link.
  */
 
+import { t } from '../../core/i18n/translate';
+
 /** The feed's full https URL: the server's public URL, else this origin plus the path. */
 export function feedUrl(path: string, url: string | null | undefined, origin: string): string {
   return url || `${origin.replace(/\/$/, '')}${path}`;
@@ -26,11 +28,13 @@ export function googleSubscribeUrl(httpsUrl: string): string {
 export function pushOutcome(push: string | null, reason: string | null): string | null {
   switch (push) {
     case 'connected':
-      return 'Google Calendar is connected. Pick the calendar to write to.';
+      return t('Google Calendar is connected. Pick the calendar to write to.');
     case 'declined':
-      return 'Google Calendar was not connected: the consent was cancelled.';
+      return t('Google Calendar was not connected: the consent was cancelled.');
     case 'failed':
-      return `Google Calendar was not connected: ${reason || 'something went wrong'}.`;
+      return t('Google Calendar was not connected: {reason}.', {
+        reason: reason || t('something went wrong'),
+      });
     default:
       return null;
   }

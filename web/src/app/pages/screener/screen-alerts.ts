@@ -17,15 +17,23 @@ import { formatDate } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
-export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
+export const WEEKDAYS = [
+  msg('Monday'),
+  msg('Tuesday'),
+  msg('Wednesday'),
+  msg('Thursday'),
+  msg('Friday'),
+] as const;
 
 /** "Daily" or "Weekly on Friday". */
 export function cadenceLabel(alert: Pick<ScreenAlertView, 'cadence' | 'weekday'>): string {
   if (alert.cadence === 'weekly' && alert.weekday != null) {
-    return `Weekly on ${WEEKDAYS[alert.weekday] ?? 'a weekend day'}`;
+    return t('Weekly on {day}', { day: t(WEEKDAYS[alert.weekday] ?? 'a weekend day') });
   }
-  return 'Daily';
+  return t('Daily');
 }
 
 /** The "When" select's value for a stored alert ("" when there is none). */
@@ -49,30 +57,29 @@ export function alertBody(when: string): ScreenAlertSet {
 @Component({
   selector: 'app-screen-alerts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PermissionNote, EmptyState, ErrorState, LoadingState],
+  imports: [TranslatePipe, RouterLink, PermissionNote, EmptyState, ErrorState, LoadingState],
   template: `
     <section class="page-section" aria-labelledby="alerts-title">
       <header class="section-head">
-        <h2 id="alerts-title">Screen alerts</h2>
+        <h2 id="alerts-title">{{ 'Screen alerts' | t }}</h2>
       </header>
       <div class="section-body body">
         <p class="hint intro">
-          A saved screen can tell you when new names start to match. It runs after each data
-          refresh. The first run only notes today's matches. Choose where alerts go in
-          <a routerLink="/notifications/settings">Alert settings</a>.
+          {{ intro | t }}
+          <a routerLink="/notifications/settings">{{ 'Alert settings' | t }}</a>.
         </p>
         @if (alerts.error(); as err) {
           <app-error-state
-            title="Could not load your alerts"
+            [title]="'Could not load your alerts' | t"
             [error]="err"
             (retry)="alerts.reload()"
           />
         } @else if (!alerts.hasValue()) {
-          <app-loading-state label="Loading your alerts" [rows]="2" />
+          <app-loading-state [label]="'Loading your alerts' | t" [rows]="2" />
         } @else if (screens().length === 0) {
           <app-empty-state
-            title="Save a screen first"
-            message="Then it can alert you when new names match."
+            [title]="'Save a screen first' | t"
+            [message]="'Then it can alert you when new names match.' | t"
           />
         } @else {
           <ul class="alerts">
@@ -83,25 +90,27 @@ export function alertBody(when: string): ScreenAlertSet {
                   <span class="alert-name">{{ s.name }}</span>
                   <span class="hint">
                     @if (a) {
-                      {{ label(a) }}{{ a.enabled ? '' : ', off' }}.
+                      {{ label(a) }}{{ a.enabled ? '' : (', off' | t) }}.
                       @if (a.last_as_of) {
-                        Last ran <span class="num">{{ day(a.last_as_of) }}</span>,
-                        {{ a.matched }} matched.
+                        {{ 'Last ran' | t }} <span class="num">{{ day(a.last_as_of) }}</span>,
+                        {{ '{n} matched.' | t: { n: a.matched } }}
                       } @else {
-                        Not run yet.
+                        {{ 'Not run yet.' | t }}
                       }
                     } @else {
-                      No alert.
+                      {{ 'No alert.' | t }}
                     }
                   </span>
                   @if (a?.last_error; as e) {
-                    <span class="error">The last run failed: {{ e }}</span>
+                    <span class="error">{{
+                      'The last run failed: {error}' | t: { error: e }
+                    }}</span>
                   }
                 </div>
                 <div class="alert-actions">
-                  <label class="visually-hidden" [for]="'alert-when-' + s.id"
-                    >When {{ s.name }} alerts</label
-                  >
+                  <label class="visually-hidden" [for]="'alert-when-' + s.id">{{
+                    'When {name} alerts' | t: { name: s.name }
+                  }}</label>
                   <select
                     class="input"
                     [id]="'alert-when-' + s.id"
@@ -109,15 +118,17 @@ export function alertBody(when: string): ScreenAlertSet {
                     (change)="setWhen(s, $any($event.target))"
                   >
                     @if (!a) {
-                      <option value="" selected>Choose when</option>
+                      <option value="" selected>{{ 'Choose when' | t }}</option>
                     }
-                    <option value="daily" [selected]="a?.cadence === 'daily'">Daily</option>
+                    <option value="daily" [selected]="a?.cadence === 'daily'">
+                      {{ 'Daily' | t }}
+                    </option>
                     @for (d of weekdays; track d) {
                       <option
                         [value]="$index"
                         [selected]="a?.cadence === 'weekly' && a?.weekday === $index"
                       >
-                        Weekly on {{ d }}
+                        {{ 'Weekly on {day}' | t: { day: (d | t) } }}
                       </option>
                     }
                   </select>
@@ -125,11 +136,11 @@ export function alertBody(when: string): ScreenAlertSet {
                     <button
                       type="button"
                       class="btn btn-ghost btn-compact"
-                      [attr.aria-label]="'Remove the alert on ' + s.name"
+                      [attr.aria-label]="'Remove the alert on {name}' | t: { name: s.name }"
                       [disabled]="!canEdit() || busy() === s.id"
                       (click)="remove(s)"
                     >
-                      Remove
+                      {{ 'Remove' | t }}
                     </button>
                   }
                 </div>
@@ -140,7 +151,7 @@ export function alertBody(when: string): ScreenAlertSet {
         <app-permission-note permission="notifications.manage" />
 
         @if (events.hasValue() && events.value().items.length) {
-          <h3 class="events-title">New names found</h3>
+          <h3 class="events-title">{{ 'New names found' | t }}</h3>
           <ul class="events">
             @for (e of events.value().items; track e.id) {
               <li>
@@ -268,6 +279,9 @@ export class ScreenAlerts {
   readonly screens = input.required<readonly SavedScreenView[]>();
 
   protected readonly weekdays = WEEKDAYS;
+  protected readonly intro = msg(
+    "A saved screen can tell you when new names start to match. It runs after each data refresh. The first run only notes today's matches. Choose where alerts go in",
+  );
   protected readonly busy = signal<string | null>(null);
   protected readonly alerts = resource({ loader: () => this.api.alerts() });
   protected readonly events = resource({ loader: () => this.api.alertEvents({ limit: 10 }) });
@@ -290,7 +304,12 @@ export class ScreenAlerts {
     this.busy.set(screen.id);
     try {
       const saved = await this.api.setAlert(screen.id, alertBody(when));
-      this.toasts.success(`${screen.name} alerts you ${cadenceLabel(saved).toLowerCase()}.`);
+      this.toasts.success(
+        t('{name} alerts you {when}.', {
+          name: screen.name,
+          when: cadenceLabel(saved).toLowerCase(),
+        }),
+      );
       this.alerts.reload();
     } catch {
       // The error interceptor already showed the API's message. Put the
@@ -303,9 +322,9 @@ export class ScreenAlerts {
 
   protected async remove(screen: SavedScreenView): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: `Remove the alert on ${screen.name}?`,
-      message: 'The screen stays. A new alert starts again from the names that match then.',
-      confirmLabel: 'Remove alert',
+      title: t('Remove the alert on {name}?', { name: screen.name }),
+      message: t('The screen stays. A new alert starts again from the names that match then.'),
+      confirmLabel: t('Remove alert'),
     });
     if (!ok) return;
     this.busy.set(screen.id);

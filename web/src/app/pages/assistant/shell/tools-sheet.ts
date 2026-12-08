@@ -15,6 +15,7 @@ import { errorMessage } from '../../../core/http/api-error';
 import { COPY, copy } from './copy';
 import type { ToolCatalog } from './models';
 import { PanelSheet } from './panel-sheet';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 export interface ToolsChange {
   toolCategories?: readonly string[] | null;
@@ -32,15 +33,17 @@ export interface ToolsChange {
 @Component({
   selector: 'app-tools-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet],
+  imports: [TranslatePipe, PanelSheet],
   template: `
-    <app-panel-sheet [open]="open()" title="Tools" (dismiss)="dismiss.emit()">
+    <app-panel-sheet [open]="open()" [title]="'Tools' | t" (dismiss)="dismiss.emit()">
       @if (state() === 'loading') {
-        <p class="muted" role="status">Loading tools</p>
+        <p class="muted" role="status">{{ 'Loading tools' | t }}</p>
       } @else if (state() === 'error') {
         <div class="callout" data-tone="loss" role="alert">
           <p>{{ error() }}</p>
-          <button type="button" class="btn btn-compact" (click)="load()">Retry</button>
+          <button type="button" class="btn btn-compact" (click)="load()">
+            {{ 'Retry' | t }}
+          </button>
         </div>
       } @else if (catalog(); as cat) {
         <ul class="rows">
@@ -84,9 +87,9 @@ export interface ToolsChange {
           <div class="row">
             <div class="what">
               <span class="name">{{ thinkingLabel }}</span>
-              <span class="about"
-                >The model thinks before it answers. Slower, often better on hard questions.</span
-              >
+              <span class="about">{{
+                'The model thinks before it answers. Slower, often better on hard questions.' | t
+              }}</span>
             </div>
             <button
               type="button"

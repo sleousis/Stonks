@@ -15,6 +15,8 @@ import {
 } from '@angular/core';
 
 import type { JobStatus } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { JobHandle } from '../../core/jobs/jobs.service';
 import {
   type JobProgressDoc,
@@ -58,13 +60,13 @@ export function jobText(
 ): string {
   switch (h.status()) {
     case 'running':
-      return h.message() || 'Running';
+      return h.message() || t('Running');
     case 'succeeded':
-      return 'Finished.';
+      return t('Finished.');
     case 'failed':
-      return 'Failed.';
+      return t('Failed.');
     case 'cancelled':
-      return 'Cancelled.';
+      return t('Cancelled.');
     default:
       return queuedText(lane);
   }
@@ -122,7 +124,7 @@ let nextId = 0;
 @Component({
   selector: 'app-live-progress',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, JobFailure, NgTemplateOutlet],
+  imports: [StatusPill, ErrorState, JobFailure, NgTemplateOutlet, TranslatePipe],
   template: `
     @let v = view();
     <div class="live job" [class.is-ended]="v.ended">
@@ -140,9 +142,9 @@ let nextId = 0;
         <div class="overall">
           <div class="figures">
             <span class="num pct">{{ percent() }}</span>
-            <span class="pct-of muted">{{ words.overall }}</span>
+            <span class="pct-of muted">{{ words.overall | t }}</span>
             @if (serverStalled()) {
-              <span class="stall-tag" data-tag="stalled">{{ words.stalled }}</span>
+              <span class="stall-tag" data-tag="stalled">{{ words.stalled | t }}</span>
             }
             @if (etaLine(); as eta) {
               <span class="eta num-text">{{ eta }}</span>
@@ -158,7 +160,9 @@ let nextId = 0;
               ></div>
             }
           </div>
-          <label class="visually-hidden" [for]="barId">{{ label() }} progress</label>
+          <label class="visually-hidden" [for]="barId">{{
+            '{name} progress' | t: { name: label() | t }
+          }}</label>
           <progress
             class="visually-hidden"
             [id]="barId"
@@ -194,9 +198,9 @@ let nextId = 0;
 
         @if (v.contactLost) {
           <div class="note" data-note="lost" role="status">
-            <span>{{ words.lost }}</span>
+            <span>{{ words.lost | t }}</span>
             <button type="button" class="btn btn-compact" (click)="retry()">
-              {{ words.tryAgain }}
+              {{ words.tryAgain | t }}
             </button>
           </div>
         } @else if (gone(); as g) {
@@ -206,7 +210,7 @@ let nextId = 0;
             <span>{{ s }}</span>
             @if (canRerun() && !v.cancelRequested) {
               <button type="button" class="btn btn-compact" (click)="rerun.emit()">
-                {{ words.runAgain }}
+                {{ words.runAgain | t }}
               </button>
             }
           </div>
@@ -214,7 +218,7 @@ let nextId = 0;
           <p class="note" data-note="stalled" role="status">{{ s }}</p>
         }
         @if (v.cancelRequested) {
-          <p class="stopping" data-note="stopping">{{ words.stopping }}</p>
+          <p class="stopping" data-note="stopping">{{ words.stopping | t }}</p>
         }
       }
 
@@ -224,7 +228,7 @@ let nextId = 0;
       }
       @if (result()?.error(); as err) {
         <app-error-state
-          [title]="label() + ' finished, but its result could not load'"
+          [title]="'{name} finished, but its result could not load' | t: { name: label() | t }"
           [error]="err"
           (retry)="result()?.retry()"
         />
@@ -242,7 +246,7 @@ let nextId = 0;
             <svg class="chev" viewBox="0 0 12 12" aria-hidden="true">
               <path d="M4 2.5 7.5 6 4 9.5" />
             </svg>
-            {{ v.ended ? words.timeWent : treeOpen() ? words.hide : words.show }}
+            {{ (v.ended ? words.timeWent : treeOpen() ? words.hide : words.show) | t }}
           </button>
           @if (treeOpen()) {
             <ul class="tree" [id]="treeId">
@@ -253,7 +257,7 @@ let nextId = 0;
               }
             </ul>
             @if (v.running && v.cancellable === false) {
-              <p class="muted fixed-note">{{ words.notCancellable }}</p>
+              <p class="muted fixed-note">{{ words.notCancellable | t }}</p>
             }
           }
         </div>
@@ -290,7 +294,7 @@ let nextId = 0;
             }
           </svg>
           <span class="node-label">
-            {{ n.label }}<span class="visually-hidden">, {{ statusWord(n) }}</span>
+            {{ n.label | t }}<span class="visually-hidden">, {{ statusWord(n) | t }}</span>
           </span>
           @if (nodeMeta(n); as meta) {
             <span class="node-meta num-text">{{ meta }}</span>
@@ -629,7 +633,7 @@ export class LiveProgress {
   readonly progress = input<JobProgressDoc | null>(null);
   /** The status of a bare progress document. */
   readonly status = input<JobStatus | null>(null);
-  readonly label = input('Job');
+  readonly label = input(msg('Job'));
   /** The result read after the job, to show a failed read with Try again. */
   readonly result = input<JobResult<unknown> | null>(null);
   /** Leave out the head line (status and label) when the page has its own. */
@@ -720,9 +724,9 @@ export class LiveProgress {
 
   protected readonly headText = computed(() => {
     const v = this.view();
-    if (v.status === 'running' && !v.ended) return this.label();
+    if (v.status === 'running' && !v.ended) return t(this.label());
     const h = { status: () => v.status, message: () => v.message };
-    return `${this.label()}: ${jobText(h, v.lane)}`;
+    return `${t(this.label())}: ${jobText(h, v.lane)}`;
   });
 
   protected readonly etaLine = computed(() => {
@@ -762,7 +766,7 @@ export class LiveProgress {
 
   protected readonly valueText = computed(() => {
     const lines = this.lines().map((l) => l.text);
-    const pct = `${this.percent().replace('%', '')} percent`;
+    const pct = t('{pct} percent', { pct: this.percent().replace('%', '') });
     return lines.length ? `${pct}. ${lines.join(', ')}` : pct;
   });
 

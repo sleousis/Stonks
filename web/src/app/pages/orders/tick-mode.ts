@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { TickRun, TickSummary } from '../../api/models';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 
 /** A rehearsal, or where the orders went. */
@@ -41,11 +42,11 @@ export function latestRealRunDay(runs: readonly TickRun[]): string | null {
 @Component({
   selector: 'app-tick-mode',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp],
+  imports: [ModeStamp, TranslatePipe],
   template: `
     @switch (mode()) {
       @case ('dry') {
-        <span class="dry">Dry run, nothing sent</span>
+        <span class="dry">{{ 'Dry run, nothing sent' | t }}</span>
       }
       @case ('live') {
         <app-mode-stamp [live]="true" />

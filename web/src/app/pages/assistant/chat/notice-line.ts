@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { Notice } from '../../../api/assistant-events';
 import { COPY } from './copy';
+import { t } from '../../../core/i18n/translate';
 
 function str(v: unknown, fallback = ''): string {
   return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : fallback;
@@ -14,9 +15,9 @@ export function noticeText(n: Notice): string | null {
     case 'disclaimer':
       return COPY['C-NOTICE-3'];
     case 'portfolio_changed':
-      return COPY['C-HEAD-7'](str(d['portfolio']), str(d['stamp'], 'PAPER'));
+      return COPY['C-HEAD-7'](str(d['portfolio']), t(str(d['stamp'], 'PAPER')));
     case 'skill_deleted':
-      return 'Skill deleted. This chat now runs without a skill.';
+      return t('Skill deleted. This chat now runs without a skill.');
     case 'model_fallback':
       return COPY['C-ERR-7'](str(d['requested']), str(d['used']));
     case 'across_users':
