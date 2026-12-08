@@ -130,8 +130,9 @@ def _user(state, name: str) -> str:
 def _add_rule(state, rid, owner, condition, *, ticker=None, watchlist=None, **kw) -> None:
     state.execute(
         "INSERT INTO price_alert_rules (id, owner_id, target_kind, ticker, watchlist_id,"
-        " condition, level, pct, window_days, enabled, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " condition, level, pct, window_days, enabled, created_at, updated_at,"
+        " trigger_mode, cooldown_hours, expires_on)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             rid,
             owner,
@@ -145,6 +146,9 @@ def _add_rule(state, rid, owner, condition, *, ticker=None, watchlist=None, **kw
             int(kw.get("enabled", True)),
             "2026-01-01",
             "2026-01-01",
+            kw.get("trigger_mode", "once"),
+            kw.get("cooldown_hours"),
+            kw.get("expires_on"),
         ],
     )
 
@@ -152,7 +156,9 @@ def _add_rule(state, rid, owner, condition, *, ticker=None, watchlist=None, **kw
 def test_a_run_fires_once_publishes_and_remembers(state, lake):
     alice = _user(state, "alice")
     _bars(lake, "UP.US", [("2026-03-30", 98.0), ("2026-03-31", 99.0), ("2026-04-01", 101.0)])
-    _add_rule(state, "pal_a", alice, "crosses_above", ticker="UP.US", level=100.0)
+    _add_rule(
+        state, "pal_a", alice, "crosses_above", ticker="UP.US", level=100.0, trigger_mode="every"
+    )
     sent = []
     first = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
     assert (first.checked, first.fired, first.published) == (1, 1, 1)
@@ -229,3 +235,102 @@ def test_a_split_between_two_closes_fires_nothing(state, lake):
     _bars(lake, "UP.US", [("2026-04-01", 100.0)])
     out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
     assert out.fired == 0 and sent == []
+
+
+# ---- trigger mode, cooldown and end date (REQ-NOTIF-PRICE-8) ------------------------
+
+
+def _enabled(state, rid: str) -> bool:
+    return bool(state.sql("SELECT enabled FROM price_alert_rules WHERE id = ?", [rid])[0][0])
+
+
+def test_a_once_rule_fires_once_then_turns_itself_off(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-31", 99.0), ("2026-04-01", 101.0)])
+    _add_rule(state, "pal_once", alice, "crosses_above", ticker="UP.US", level=100.0)
+    sent = []
+    first = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
+    assert first.fired == 1 and not _enabled(state, "pal_once")
+    # Down and up through the level again: an off rule is not checked.
+    _bars(lake, "UP.US", [("2026-04-02", 99.0), ("2026-04-03", 102.0)])
+    for day in (date(2026, 4, 2), date(2026, 4, 3)):
+        out = run_price_alerts(state, lake, as_of=day, publish=sent.append, now=NOW)
+        assert out.rules == 0 and out.fired == 0
+    assert len(sent) == 1
+
+
+def test_a_once_watchlist_rule_reports_every_ticker_of_its_one_run(state, lake):
+    alice = _user(state, "alice")
+    for t in ("UP.US", "DN.US"):
+        _bars(lake, t, [("2026-03-31", 100.0), ("2026-04-01", 80.0)])
+    state.execute(
+        "INSERT INTO watchlists (id, owner_id, name, tickers_json, created_at, updated_at)"
+        " VALUES ('wl_a', ?, 'mine', ?, 'x', 'x')",
+        [alice, json.dumps(["UP.US", "DN.US"])],
+    )
+    _add_rule(state, "pal_w", alice, "crosses_below", watchlist="wl_a", level=90.0)
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=[].append, now=NOW)
+    assert out.fired == 2 and not _enabled(state, "pal_w")
+
+
+def test_an_every_rule_waits_its_cooldown(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-31", 99.0), ("2026-04-01", 101.0)])
+    _add_rule(
+        state,
+        "pal_e",
+        alice,
+        "crosses_above",
+        ticker="UP.US",
+        level=100.0,
+        trigger_mode="every",
+        cooldown_hours=48,
+    )
+    sent = []
+    run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
+    assert len(sent) == 1 and _enabled(state, "pal_e")
+    # A day later it crosses again: inside the 48 h cooldown, nothing.
+    _bars(lake, "UP.US", [("2026-04-02", 99.0)])
+    run_price_alerts(state, lake, as_of=date(2026, 4, 2), publish=sent.append, now=NOW)
+    _bars(lake, "UP.US", [("2026-04-03", 102.0)])
+    held = run_price_alerts(
+        state, lake, as_of=date(2026, 4, 3), publish=sent.append, now=NOW + timedelta(days=1)
+    )
+    assert held.fired == 0 and held.cooled_down == 1 and len(sent) == 1
+    # After the cooldown the next crossing fires again.
+    _bars(lake, "UP.US", [("2026-04-06", 99.0), ("2026-04-07", 103.0)])
+    run_price_alerts(
+        state, lake, as_of=date(2026, 4, 6), publish=sent.append, now=NOW + timedelta(days=4)
+    )
+    again = run_price_alerts(
+        state, lake, as_of=date(2026, 4, 7), publish=sent.append, now=NOW + timedelta(days=5)
+    )
+    assert again.fired == 1 and len(sent) == 2
+
+
+def test_a_rule_past_its_end_date_is_not_checked_and_turns_off(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-31", 99.0), ("2026-04-01", 101.0)])
+    _add_rule(
+        state,
+        "pal_old",
+        alice,
+        "crosses_above",
+        ticker="UP.US",
+        level=100.0,
+        expires_on="2026-03-31",
+    )
+    _add_rule(
+        state,
+        "pal_today",
+        alice,
+        "crosses_above",
+        ticker="UP.US",
+        level=100.0,
+        expires_on="2026-04-01",
+    )
+    sent = []
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
+    assert out.expired == 1 and out.fired == 1
+    assert not _enabled(state, "pal_old")
+    assert [e.title for e in sent] == ["UP.US crossed above 100"]
