@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+
+import { MODEL_PORT, OPEN_PHASES } from '../contracts';
+import { MODEL_COPY } from '../chat/model-copy';
 
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
 import { ContextMeter } from './context-meter';
@@ -82,12 +85,17 @@ export function envelopeText(
             </button>
           </li>
         }
-        @if (status()?.model; as model) {
+        @if (modelText(); as model) {
           <li class="wide-only">
-            <button type="button" class="chip" (click)="opened.emit('model')">
+            <button
+              type="button"
+              class="chip"
+              [attr.data-phase]="modelPhase()"
+              (click)="openModel()"
+            >
               <!-- The name is the visible text (label in name, WCAG 2.5.3). -->
               <span class="visually-hidden">Model: </span>
-              <span class="text num">{{ model }}</span>
+              <span class="text">{{ model }}</span>
               @for (b of badges(); track b) {
                 <span class="badge"> {{ b }}</span>
               }
@@ -234,6 +242,34 @@ export class HeaderChips {
   readonly summarize = output<void>();
 
   protected readonly thinking = COPY['C-HEAD-4'];
+  private readonly model = inject(MODEL_PORT);
+  /** The chat's model, a running switch's phase, or a pick after this answer (CHAT-MODEL-3, -9). */
+  protected readonly modelText = computed(() => {
+    const models = this.model.models();
+    if (!models.length) return this.status()?.model ?? null;
+    const key = this.chat()?.id ?? 'new';
+    const label = (id: string | null) => models.find((m) => m.id === id)?.label ?? id;
+    const after = this.model.afterAnswer()[key];
+    if (after) return MODEL_COPY.afterAnswer(label(after) ?? after);
+    const sw = this.model.current();
+    if (sw && OPEN_PHASES.includes(sw.status)) {
+      if (sw.status === 'unloading') return MODEL_COPY.unloading(sw.fromLabel ?? '');
+      if (sw.status === 'warming') return MODEL_COPY.warming(sw.toLabel);
+      return MODEL_COPY.loading(sw.toLabel);
+    }
+    const def = this.model.defaultId();
+    const picked = this.model.lockToDefault() ? def : (this.chat()?.model ?? def);
+    return label(picked);
+  });
+  protected readonly modelPhase = computed(() => {
+    const sw = this.model.current();
+    return sw && OPEN_PHASES.includes(sw.status) ? sw.status : null;
+  });
+
+  protected openModel(): void {
+    if (this.model.models().length > 1) this.model.requestOpen();
+    else this.opened.emit('model');
+  }
   protected readonly envText = computed(() =>
     envelopeText(this.status(), this.researchOnly(), this.timeZone()),
   );

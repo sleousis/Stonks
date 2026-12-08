@@ -94,6 +94,14 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
     keywords: ['flags', 'statements', 'audit'],
   },
   {
+    // Automatic updates on the home PC (REQ-OPS-CD-26).
+    path: '/ops/deploys',
+    label: 'Deploys',
+    workspace: 'System',
+    adminOnly: true,
+    keywords: ['deploy', 'updates', 'version', 'release', 'roll back', 'pause updates'],
+  },
+  {
     path: '/notifications/settings',
     label: 'Alert settings',
     workspace: 'Account',
