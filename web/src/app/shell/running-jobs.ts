@@ -21,6 +21,7 @@ import {
   queuedText,
   stepLine,
 } from '../shared/progress-words';
+import { t } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /** Job kinds the lab page follows and shows the result of. */
@@ -152,7 +153,7 @@ export function runningRow(job: Job): RunningRow {
           <a class="all" routerLink="/ops/jobs" (click)="close()">
             {{ 'All jobs' | t }}
             @if (more()) {
-              <span class="more num-text">{{ more() }} more</span>
+              <span class="more num-text">{{ '{n} more' | t: { n: more() } }}</span>
             }
           </a>
         </div>
@@ -348,8 +349,8 @@ export class RunningJobs {
     const waiting = jobs.filter((j) => j.status === 'queued').length;
     const runningNow = jobs.length - waiting;
     return waiting
-      ? `Jobs: ${runningNow} running, ${waiting} waiting`
-      : `Jobs: ${runningNow} running`;
+      ? t('Jobs: {running} running, {waiting} waiting', { running: runningNow, waiting })
+      : t('Jobs: {running} running', { running: runningNow });
   });
 
   protected readonly open = signal(false);

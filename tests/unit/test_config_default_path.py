@@ -79,11 +79,12 @@ def test_serve_refuses_to_run_without_the_config_file(no_shipped_config, monkeyp
     import uvicorn
     from typer.testing import CliRunner
 
+    from stonks.api.draining_server import DrainingServer
     from stonks.cli import app
 
     started: list[object] = []
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: started.append(a))
-    monkeypatch.setattr(uvicorn, "Server", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(DrainingServer, "run", lambda self, sockets=None: started.append(self))
 
     result = CliRunner().invoke(app, ["serve"])
     assert not started

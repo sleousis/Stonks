@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
   CHART_ENGINE,
@@ -37,6 +38,7 @@ import { readChartTheme } from './chart-theme';
  */
 @Component({
   selector: 'app-time-series-chart',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--chart-h.px]': 'height()' },
   template: `
@@ -53,16 +55,16 @@ import { readChartTheme } from './chart-theme';
               [class.dashed]="item.dashed"
               aria-hidden="true"
             ></span>
-            {{ item.label }} <strong class="num">{{ item.value }}</strong>
+            {{ item.label | t }} <strong class="num">{{ item.value }}</strong>
           </span>
         }
       </figcaption>
       @if (failed()) {
         <div class="failed" role="alert">
           @if (summary()) {
-            <p class="failed-summary">{{ summary() }}</p>
+            <p class="failed-summary">{{ summary() | t }}</p>
           }
-          <p class="failed-hint">The chart could not load. Reload the page.</p>
+          <p class="failed-hint">{{ 'The chart could not load. Reload the page.' | t }}</p>
         </div>
       }
       <div
@@ -70,10 +72,10 @@ import { readChartTheme } from './chart-theme';
         class="plot"
         role="img"
         [class.gone]="failed()"
-        [attr.aria-label]="ariaLabel()"
+        [attr.aria-label]="ariaLabel() | t"
       ></div>
       @if (summary() && !failed()) {
-        <p class="visually-hidden">{{ summary() }}</p>
+        <p class="visually-hidden">{{ summary() | t }}</p>
       }
     </figure>
   `,

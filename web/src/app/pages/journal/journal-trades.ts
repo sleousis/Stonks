@@ -23,6 +23,8 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { exitLabel, formatHolding, formatR, planLabel, sleeveLabel } from './journal-format';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export const TRADES_PAGE_SIZE = 25;
 
@@ -30,47 +32,59 @@ type Status = 'all' | 'open' | 'closed';
 type TradeQuery = NonNullable<ListJournalTradesData['query']>;
 
 const STATUSES: readonly SegmentOption<Status>[] = [
-  { value: 'all', label: 'All' },
-  { value: 'open', label: 'Open' },
-  { value: 'closed', label: 'Closed' },
+  { value: 'all', label: msg('All') },
+  { value: 'open', label: msg('Open') },
+  { value: 'closed', label: msg('Closed') },
 ];
 
 /** Every round trip of the picked portfolio: open first, then newest exit first. */
 @Component({
   selector: 'app-journal-trades',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, Segmented, EmptyState, ErrorState, LoadingState],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    DataTable,
+    TableCell,
+    Segmented,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+  ],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section section-flush" aria-labelledby="trips-title">
       <header class="section-head">
         <h2 id="trips-title">
-          Trades
+          {{ 'Trades' | t }}
           @if (latest(); as p) {
             <span class="count num">{{ p.total }}</span>
           }
         </h2>
-        <app-segmented label="Show trades" [options]="statuses" [(value)]="status" />
+        <app-segmented [label]="'Show trades' | t" [options]="statuses" [(value)]="status" />
       </header>
       @let page = latest();
       @if (trades.error(); as err) {
         <app-error-state
-          title="Could not load your trades"
+          [title]="'Could not load your trades' | t"
           [error]="err"
           (retry)="trades.reload()"
         />
       } @else if (!page) {
-        <app-loading-state label="Loading your trades" [rows]="6" />
+        <app-loading-state [label]="'Loading your trades' | t" [rows]="6" />
       } @else if (page.items.length === 0) {
         <app-empty-state
-          title="No trades yet"
-          message="Each trade runs from the fill that opened it to the fill that closed it, and shows here once an order fills. R is the result in the risk you took to your first stop: +2R made twice what you risked."
+          [title]="'No trades yet' | t"
+          [message]="
+            'Each trade runs from the fill that opened it to the fill that closed it, and shows here once an order fills. R is the result in the risk you took to your first stop: +2R made twice what you risked.'
+              | t
+          "
         >
-          <a class="btn" routerLink="/orders">See orders</a>
+          <a class="btn" routerLink="/orders">{{ 'See orders' | t }}</a>
         </app-empty-state>
       } @else {
         <app-data-table
-          caption="Your trades. A partial exit is its own line."
+          [caption]="'Your trades. A partial exit is its own line.' | t"
           [rows]="page.items"
           [columns]="columns()"
           [rowKey]="rowKey"
@@ -85,7 +99,7 @@ const STATUSES: readonly SegmentOption<Status>[] = [
           <ng-template appCell="ticker" [appCellOf]="page.items" let-t>
             <a class="trade-link" [routerLink]="['/journal/trades', t.trade_id]"
               ><span class="ticker">{{ t.ticker }}</span>
-              <span class="muted">{{ t.side === 'short' ? 'short' : 'long' }}</span></a
+              <span class="muted">{{ t.side === 'short' ? ('short' | t) : ('long' | t) }}</span></a
             >
           </ng-template>
         </app-data-table>
@@ -155,10 +169,10 @@ export function tradeSort(sort: SortState | null): Pick<TradeQuery, 'sort' | 'di
  * the row detail with the review.
  */
 const COLUMNS: TableColumn<JournalTradeView>[] = [
-  { key: 'ticker', label: 'Trade', mobile: 'title', priority: 1, hoist: 'never' },
+  { key: 'ticker', label: msg('Trade'), mobile: 'title', priority: 1, hoist: 'never' },
   {
     key: 'pnl',
-    label: 'P&L',
+    label: msg('P&L'),
     format: 'signedMoney',
     tone: true,
     currency: (t) => t.currency,
@@ -177,34 +191,34 @@ const COLUMNS: TableColumn<JournalTradeView>[] = [
   },
   {
     key: 'holding_days',
-    label: 'Held',
+    label: msg('Held'),
     priority: 1,
     value: (t) => t.holding_days,
     display: (t) => formatHolding(t.holding_days),
   },
   {
     key: 'sleeve',
-    label: 'Strategy',
+    label: msg('Strategy'),
     value: (t) => sleeveLabel(t.sleeve, t.sleeve_name),
   },
-  { key: 'entry_at', label: 'Entered', format: 'date', mobile: 'hide' },
+  { key: 'entry_at', label: msg('Entered'), format: 'date', mobile: 'hide' },
   {
     key: 'exit',
-    label: 'Exit',
+    label: msg('Exit'),
     value: (t) => exitLabel(t.exit_trigger, t.is_open),
   },
   {
     key: 'plan',
-    label: 'Plan',
+    label: msg('Plan'),
     priority: 3,
-    group: 'Review',
+    group: msg('Review'),
     value: (t) => planLabel(t.followed_plan),
   },
   {
     key: 'tags',
-    label: 'Tags',
+    label: msg('Tags'),
     priority: 3,
-    group: 'Review',
+    group: msg('Review'),
     format: 'tags',
     tags: (t) => [...t.tags, ...t.mistakes],
     value: (t) => [...t.tags, ...t.mistakes].join(', '),

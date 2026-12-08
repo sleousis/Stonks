@@ -1,4 +1,4 @@
-<app-page-header title="Build a strategy" [description]="standfirst()">
+<app-page-header [title]="'Build a strategy' | t" [description]="standfirst()">
   @if (!creating()) {
     <button
       actions
@@ -7,7 +7,7 @@
       [disabled]="!canLab()"
       (click)="openCreate()"
     >
-      New draft
+      {{ 'New draft' | t }}
     </button>
   }
   @if (!creating() && !canLab()) {
@@ -19,14 +19,16 @@
 @if (creating()) {
   <section class="sheet-box create" aria-labelledby="create-title">
     <div class="create-head">
-      <h2 id="create-title">New draft</h2>
-      <button type="button" class="btn btn-ghost" (click)="creating.set(false)">Cancel</button>
+      <h2 id="create-title">{{ 'New draft' | t }}</h2>
+      <button type="button" class="btn btn-ghost" (click)="creating.set(false)">
+        {{ 'Cancel' | t }}
+      </button>
     </div>
     <form class="create-body" (submit)="$event.preventDefault(); create()">
       <fieldset class="starts">
-        <legend>Start from</legend>
+        <legend>{{ 'Start from' | t }}</legend>
         @if (templates.error()) {
-          <p class="hint">Templates could not be loaded; you can still start blank.</p>
+          <p class="hint">{{ 'Templates could not be loaded; you can still start blank.' | t }}</p>
         }
         <div class="start-grid">
           @for (o of options(); track o.id) {
@@ -46,12 +48,12 @@
       </fieldset>
       @if (start() === 'code' && codeDisabled()) {
         <div class="callout" data-tone="warn" role="note">
-          <p class="callout-title">Code strategies are turned off</p>
-          <p>Code strategies are turned off on this server. Ask your admin.</p>
+          <p class="callout-title">{{ 'Code strategies are turned off' | t }}</p>
+          <p>{{ 'Code strategies are turned off on this server. Ask your admin.' | t }}</p>
         </div>
       }
       <div class="field name-field">
-        <label for="new-name">Draft name</label>
+        <label for="new-name">{{ 'Draft name' | t }}</label>
         <input
           id="new-name"
           class="input"
@@ -74,7 +76,7 @@
           [disabled]="createBusy() || !canLab() || (start() === 'code' && codeDisabled())"
           [attr.aria-busy]="createBusy()"
         >
-          {{ createBusy() ? 'Creating…' : 'Create draft' }}
+          {{ createBusy() ? ('Creating…' | t) : ('Create draft' | t) }}
         </button>
       </div>
     </form>
@@ -85,9 +87,9 @@
 <section class="page-section section-flush" aria-labelledby="drafts-title">
   <header class="section-head">
     <h2 id="drafts-title">
-      Drafts
+      {{ 'Drafts' | t }}
       @if (drafts.hasValue()) {
-        <span class="count">{{ drafts.value().total }} total</span>
+        <span class="count">{{ '{n} total' | t: { n: drafts.value().total } }}</span>
       }
     </h2>
   </header>
@@ -95,18 +97,25 @@
     <div class="lock-note"><app-permission-note permission="lab.run" /></div>
   }
   @if (drafts.error(); as err) {
-    <app-error-state title="Could not load drafts" [error]="err" (retry)="drafts.reload()" />
+    <app-error-state
+      [title]="'Could not load drafts' | t"
+      [error]="err"
+      (retry)="drafts.reload()"
+    />
   } @else if (!drafts.hasValue()) {
-    <app-loading-state label="Loading drafts" [rows]="4" />
+    <app-loading-state [label]="'Loading drafts' | t" [rows]="4" />
   } @else if (drafts.value().items.length === 0) {
     <app-empty-state
-      title="No drafts yet"
-      message="A draft is a strategy you are building. Pick a starting point, test it, then put it on trial."
+      [title]="'No drafts yet' | t"
+      [message]="
+        'A draft is a strategy you are building. Pick a starting point, test it, then put it on trial.'
+          | t
+      "
       compact
     />
     @if (!creating() && canLab()) {
-      <h3 class="starters-title" aria-hidden="true">Start from</h3>
-      <ul class="starters" aria-label="Start a draft from">
+      <h3 class="starters-title" aria-hidden="true">{{ 'Start from' | t }}</h3>
+      <ul class="starters" [attr.aria-label]="'Start a draft from' | t">
         @for (o of starters(); track o.id) {
           <li>
             <button type="button" class="starter" (click)="startFrom(o)">
@@ -130,7 +139,7 @@
   } @else {
     @if (!creating() && canLab() && starters().length) {
       <div class="template-strip">
-        <span class="strip-label" id="strip-label">Start from</span>
+        <span class="strip-label" id="strip-label">{{ 'Start from' | t }}</span>
         <ul class="strip" aria-labelledby="strip-label">
           @for (o of starters(); track o.id) {
             <li>
@@ -147,9 +156,9 @@
         <li class="draft">
           @if (renamingId() === d.id) {
             <form class="rename" (submit)="$event.preventDefault(); rename(d)">
-              <label class="visually-hidden" [for]="'rename-' + d.id"
-                >New name for {{ d.name }}</label
-              >
+              <label class="visually-hidden" [for]="'rename-' + d.id">{{
+                'New name for {name}' | t: { name: d.name }
+              }}</label>
               <input
                 class="input"
                 maxlength="100"
@@ -158,9 +167,9 @@
                 (input)="renameText.set($any($event.target).value)"
                 (keydown.escape)="cancelRename()"
               />
-              <button type="button" class="btn" (click)="cancelRename()">Cancel</button>
+              <button type="button" class="btn" (click)="cancelRename()">{{ 'Cancel' | t }}</button>
               <button type="submit" class="btn btn-primary" [disabled]="!renameText().trim()">
-                Rename
+                {{ 'Rename' | t }}
               </button>
             </form>
           } @else {
@@ -168,7 +177,7 @@
               <a class="draft-name" [routerLink]="['/studio', d.id]">{{ d.name }}</a>
               <p class="draft-meta">
                 <span>{{ summary(d) }}</span>
-                <span>edited {{ d.updated_at | ago }}</span>
+                <span>{{ 'edited {when}' | t: { when: (d.updated_at | ago) } }}</span>
               </p>
             </div>
             <!-- A pill only when it says something: every row here is a draft (F113). -->
@@ -180,7 +189,7 @@
                 <app-status-pill
                   status="code"
                   [tone]="d.source_code === null ? 'warn' : 'neutral'"
-                  [label]="d.source_code === null ? 'Code (disabled)' : 'Code'"
+                  [label]="d.source_code === null ? ('Code (disabled)' | t) : ('Code' | t)"
                 />
               }
             </div>
@@ -192,7 +201,7 @@
                 [disabled]="!canLab()"
                 (click)="startRename(d)"
               >
-                Rename
+                {{ 'Rename' | t }}
               </button>
               <button
                 type="button"
@@ -200,7 +209,7 @@
                 [disabled]="deletingId() === d.id || !canLab()"
                 (click)="remove(d)"
               >
-                Delete
+                {{ 'Delete' | t }}
               </button>
             </div>
           }

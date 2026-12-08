@@ -1,16 +1,17 @@
 import type { ColumnMapping } from '../../api/models';
+import { msg } from '../../core/i18n/translate';
 
 /** The column fields a person maps, in form order. */
 export const MAPPED_FIELDS = [
-  { key: 'date', label: 'Date', required: true },
-  { key: 'type', label: 'Type (buy, sell, dividend...)', required: false },
-  { key: 'symbol', label: 'Symbol', required: false },
-  { key: 'quantity', label: 'Quantity', required: false },
-  { key: 'price', label: 'Price', required: false },
-  { key: 'amount', label: 'Amount (cash in or out)', required: false },
-  { key: 'fee', label: 'Fee or commission', required: false },
-  { key: 'currency', label: 'Currency', required: false },
-  { key: 'description', label: 'Notes', required: false },
+  { key: 'date', label: msg('Date'), required: true },
+  { key: 'type', label: msg('Type (buy, sell, dividend...)'), required: false },
+  { key: 'symbol', label: msg('Symbol'), required: false },
+  { key: 'quantity', label: msg('Quantity'), required: false },
+  { key: 'price', label: msg('Price'), required: false },
+  { key: 'amount', label: msg('Amount (cash in or out)'), required: false },
+  { key: 'fee', label: msg('Fee or commission'), required: false },
+  { key: 'currency', label: msg('Currency'), required: false },
+  { key: 'description', label: msg('Notes'), required: false },
 ] as const;
 
 export type MappedField = (typeof MAPPED_FIELDS)[number]['key'];

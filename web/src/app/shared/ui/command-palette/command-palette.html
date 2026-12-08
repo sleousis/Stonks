@@ -4,7 +4,7 @@
   #dialog
   data-palette
   class="palette"
-  aria-label="Search and commands"
+  [attr.aria-label]="'Search and commands' | t"
   (close)="onClosed()"
   (click)="onDialogClick($event)"
 >
@@ -18,13 +18,13 @@
       type="text"
       class="query"
       role="combobox"
-      aria-label="Search pages, strategies, tickers and jobs"
+      [attr.aria-label]="'Search pages, strategies, tickers and jobs' | t"
       aria-autocomplete="list"
       aria-expanded="true"
       aria-controls="palette-listbox"
       [attr.aria-activedescendant]="activeId()"
       aria-describedby="palette-help"
-      placeholder="Search or run a command"
+      [placeholder]="'Search or run a command' | t"
       autocomplete="off"
       autocapitalize="off"
       spellcheck="false"
@@ -34,15 +34,15 @@
       (keydown)="onKeydown($event)"
     />
     <button type="button" class="close" (click)="close()">
-      <kbd aria-hidden="true">Esc</kbd><span class="visually-hidden">Close search</span>
+      <kbd aria-hidden="true">Esc</kbd><span class="visually-hidden">{{ 'Close search' | t }}</span>
     </button>
   </div>
 
-  <div id="palette-listbox" class="results" role="listbox" aria-label="Results">
+  <div id="palette-listbox" class="results" role="listbox" [attr.aria-label]="'Results' | t">
     @for (section of sections(); track section.group) {
       <div class="section" role="group" [attr.aria-labelledby]="'palette-group-' + $index">
         <div class="section-title" role="presentation" [id]="'palette-group-' + $index">
-          {{ section.group }}
+          {{ section.group | t }}
         </div>
         @for (item of section.items; track item.id) {
           <!-- Options are chosen with the keyboard from the input (aria-activedescendant). -->
@@ -99,7 +99,10 @@
     }
     @if (query().trim() && flat().length === 0 && !status()) {
       <p class="empty" role="presentation">
-        Nothing matches “{{ query().trim() }}”. Try a ticker like AAPL.US or a strategy name.
+        {{
+          'Nothing matches “{query}”. Try a ticker like AAPL.US or a strategy name.'
+            | t: { query: query().trim() }
+        }}
       </p>
     }
   </div>
@@ -107,7 +110,8 @@
   <div class="foot">
     <p class="status" [class.visible]="!!status()">{{ status() }}</p>
     <p id="palette-help" class="keys">
-      <kbd>↑</kbd><kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close
+      <kbd>↑</kbd><kbd>↓</kbd> {{ 'to move,' | t }} <kbd>Enter</kbd> {{ 'to open,' | t }}
+      <kbd>Esc</kbd> {{ 'to close' | t }}
     </p>
   </div>
   <span class="visually-hidden" role="status" aria-live="polite">{{ announcement() }}</span>

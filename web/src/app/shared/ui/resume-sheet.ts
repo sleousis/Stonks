@@ -14,6 +14,8 @@ import type { ResumeChecksView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import type { TicketLine } from '../../core/confirm/confirm.service';
 import { errorMessage } from '../../core/http/api-error';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { StatusPill } from './status-pill';
@@ -46,17 +48,17 @@ interface Open extends ResumeRequest {
 }
 
 /** Paper resumes in one tap: the reason the audit log keeps for it (PO-07). */
-export const PAPER_RESUME_REASON = 'Resumed by me.';
+export const PAPER_RESUME_REASON = msg('Resumed by me.');
 
 /** A fresh code is six digits; the ticket sends itself once the sixth is in (F138). */
 const CODE_LENGTH = 6;
 
 const CHECK_LABEL: Record<string, string> = {
-  broker: 'Broker',
-  gateway_up: 'Gateway up',
-  last_reconcile_clean: 'Last reconcile clean',
-  account_readable: 'Account readable',
-  equity_cover: 'Equity covers the largest position',
+  broker: msg('Broker'),
+  gateway_up: msg('Gateway up'),
+  last_reconcile_clean: msg('Last reconcile clean'),
+  account_readable: msg('Account readable'),
+  equity_cover: msg('Equity covers the largest position'),
 };
 
 /**
@@ -84,7 +86,7 @@ const CHECK_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-resume-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, TypedConfirm, ModeStamp, StatusPill, RouterLink],
+  imports: [Sheet, TypedConfirm, ModeStamp, StatusPill, RouterLink, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!current()"
@@ -104,7 +106,7 @@ const CHECK_LABEL: Record<string, string> = {
             <dl class="ticket-lines">
               @for (line of req.lines; track line.label) {
                 <div>
-                  <dt>{{ line.label }}</dt>
+                  <dt>{{ line.label | t }}</dt>
                   <dd>{{ line.value }}</dd>
                 </div>
               }
@@ -112,7 +114,7 @@ const CHECK_LABEL: Record<string, string> = {
             @if (needsCode()) {
               <div class="field ticket-code">
                 @if (useRecovery()) {
-                  <label for="resume-recovery">Recovery code</label>
+                  <label for="resume-recovery">{{ 'Recovery code' | t }}</label>
                   <input
                     id="resume-recovery"
                     class="input"
@@ -126,7 +128,7 @@ const CHECK_LABEL: Record<string, string> = {
                     (input)="setCode($any($event.target).value)"
                   />
                 } @else {
-                  <label for="resume-code">Code from your authenticator app</label>
+                  <label for="resume-code">{{ 'Code from your authenticator app' | t }}</label>
                   <input
                     id="resume-code"
                     class="input code"
@@ -145,7 +147,9 @@ const CHECK_LABEL: Record<string, string> = {
                   <p id="resume-code-hint" class="hint">{{ codeHint() }}</p>
                 }
                 <button type="button" class="btn-link switch" (click)="toggleRecovery()">
-                  {{ useRecovery() ? 'Use the app code instead' : 'Use a recovery code' }}
+                  {{
+                    useRecovery() ? ('Use the app code instead' | t) : ('Use a recovery code' | t)
+                  }}
                 </button>
               </div>
             }
@@ -155,19 +159,24 @@ const CHECK_LABEL: Record<string, string> = {
           </p>
           @if (isResume() && (req.live || failed())) {
             <section class="checks" aria-labelledby="resume-checks-title">
-              <h3 id="resume-checks-title">Checks before resuming</h3>
+              <h3 id="resume-checks-title">{{ 'Checks before resuming' | t }}</h3>
               @switch (stateKind()) {
                 @case ('loading') {
-                  <p class="hint" role="status">Checking the broker...</p>
+                  <p class="hint" role="status">{{ 'Checking the broker...' | t }}</p>
                 }
                 @case ('error') {
                   <p class="hint" role="status">
-                    The checks could not be read. The server runs them again when you resume.
+                    {{
+                      'The checks could not be read. The server runs them again when you resume.'
+                        | t
+                    }}
                   </p>
                 }
                 @default {
                   @if (checkList().length === 0) {
-                    <p class="hint">No portfolio here trades at a real broker. Nothing to check.</p>
+                    <p class="hint">
+                      {{ 'No portfolio here trades at a real broker. Nothing to check.' | t }}
+                    </p>
                   } @else {
                     <ul class="check-list">
                       @for (c of checkList(); track c.name + (c.portfolio_id ?? '')) {
@@ -197,7 +206,9 @@ const CHECK_LABEL: Record<string, string> = {
                         [checked]="override()"
                         (change)="override.set($any($event.target).checked)"
                       />
-                      Resume anyway. I know why these checks failed (kept in the audit log).
+                      {{
+                        'Resume anyway. I know why these checks failed (kept in the audit log).' | t
+                      }}
                     </label>
                   }
                 }
@@ -206,7 +217,7 @@ const CHECK_LABEL: Record<string, string> = {
           }
           @if (asksReason()) {
             <div class="field">
-              <label for="resume-reason">Reason</label>
+              <label for="resume-reason">{{ 'Reason' | t }}</label>
               <textarea
                 id="resume-reason"
                 class="input"
@@ -219,10 +230,10 @@ const CHECK_LABEL: Record<string, string> = {
               ></textarea>
               @if (tried() && !reason().trim()) {
                 <p id="resume-reason-hint" class="error" role="alert">
-                  Say why it is safe to trade again.
+                  {{ 'Say why it is safe to trade again.' | t }}
                 </p>
               } @else {
-                <p id="resume-reason-hint" class="hint">Kept in the audit log.</p>
+                <p id="resume-reason-hint" class="hint">{{ 'Kept in the audit log.' | t }}</p>
               }
             </div>
           }
@@ -230,7 +241,7 @@ const CHECK_LABEL: Record<string, string> = {
             <app-typed-confirm inputId="resume-typed" [phrase]="phrase" [(value)]="typed" />
           }
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="answer(false)">Cancel</button>
+            <button type="button" class="btn" (click)="answer(false)">{{ 'Cancel' | t }}</button>
             <!-- Brass when real money trades again, the primary button on paper. Never red. -->
             <button
               type="submit"
@@ -246,7 +257,9 @@ const CHECK_LABEL: Record<string, string> = {
           @if (allHaltsLink()) {
             <!-- Every halt and its history, from the ticket the red bar opens (F85). -->
             <p class="all-halts">
-              <a class="text-link" routerLink="/ops/halts" (click)="answer(false)">See all halts</a>
+              <a class="text-link" routerLink="/ops/halts" (click)="answer(false)">{{
+                'See all halts' | t
+              }}</a>
             </p>
           }
         </form>
@@ -370,8 +383,8 @@ export class ResumeSheet {
   });
   protected readonly codeHint = computed(() =>
     this.isResume()
-      ? 'Resuming real money needs a fresh code.'
-      : 'Clearing real money needs a fresh code.',
+      ? t('Resuming real money needs a fresh code.')
+      : t('Clearing real money needs a fresh code.'),
   );
 
   protected readonly stateKind = computed(() => {
@@ -408,21 +421,21 @@ export class ResumeSheet {
 
   protected readonly kind = computed(() =>
     this.isResume()
-      ? 'Resume trading'
+      ? t('Resume trading')
       : (this.current()?.count ?? 1) > 1
-        ? 'Clear halts'
-        : 'Clear halt',
+        ? t('Clear halts')
+        : t('Clear halt'),
   );
   protected readonly title = computed(() => {
-    if (this.isResume()) return 'Resume trading?';
+    if (this.isResume()) return t('Resume trading?');
     const n = this.current()?.count ?? 1;
-    return n > 1 ? `Clear ${n} halts?` : 'Clear the halt?';
+    return n > 1 ? t('Clear {n} halts?', { n }) : t('Clear the halt?');
   });
   protected readonly confirmLabel = computed(() => this.kind());
   protected readonly message = computed(() =>
     this.isResume()
-      ? 'Ends Stop trading. Orders go out again from the next trading run.'
-      : 'New orders go out again from the next trading run, unless another halt still applies.',
+      ? t('Ends Stop trading. Orders go out again from the next trading run.')
+      : t('New orders go out again from the next trading run, unless another halt still applies.'),
   );
 
   open(request: ResumeRequest): Promise<ResumeAnswer | null> {
@@ -436,11 +449,11 @@ export class ResumeSheet {
   }
 
   protected label(name: string): string {
-    return CHECK_LABEL[name] ?? name;
+    return t(CHECK_LABEL[name] ?? name);
   }
 
   protected spoken(passed: boolean | null | undefined): string {
-    return passed === true ? 'Passed' : passed === false ? 'Failed' : 'Unknown';
+    return passed === true ? t('Passed') : passed === false ? t('Failed') : t('Unknown');
   }
 
   protected toggleRecovery(): void {

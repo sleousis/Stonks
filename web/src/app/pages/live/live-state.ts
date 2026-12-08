@@ -4,6 +4,7 @@ import type {
   LatencyView,
   StreamHealthView,
 } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
 
 /** How an engine stands, in words and a tone, never colour alone. */
@@ -19,76 +20,79 @@ export function engineState(e: EngineView): EngineState {
   if (e.deadman === 'stopped') {
     return {
       status: 'stopped',
-      label: 'Stopped',
+      label: t('Stopped'),
       tone: 'neutral',
-      advice: 'The engine was stopped. It makes no decisions until it starts again.',
+      advice: t('The engine was stopped. It makes no decisions until it starts again.'),
     };
   }
   if (!e.live) {
     return {
       status: 'unhealthy',
-      label: 'Not reporting',
+      label: t('Not reporting'),
       tone: 'negative',
-      advice:
+      advice: t(
         'The engine has not reported for a while. Its process may have stopped. New entries wait until it reports again.',
+      ),
     };
   }
   if (e.deadman === 'silent') {
     return {
       status: 'unhealthy',
-      label: 'Silent',
+      label: t('Silent'),
       tone: 'negative',
-      advice:
+      advice: t(
         'No bar has closed for a while in market hours. The operator was alerted. Check the price stream.',
+      ),
     };
   }
   if (e.stream && !e.stream.connected) {
     return {
       status: 'warn',
-      label: 'Reconnecting',
+      label: t('Reconnecting'),
       tone: 'warn',
-      advice: 'The price stream is reconnecting. New entries wait until prices flow again.',
+      advice: t('The price stream is reconnecting. New entries wait until prices flow again.'),
     };
   }
   if (e.deadman === 'closed') {
     return {
       status: 'ok',
-      label: 'Market closed',
+      label: t('Market closed'),
       tone: 'neutral',
-      advice: 'The market is closed. The engine waits for the next open.',
+      advice: t('The market is closed. The engine waits for the next open.'),
     };
   }
   return {
     status: 'ok',
-    label: 'Running',
+    label: t('Running'),
     tone: 'positive',
-    advice: 'Bars close on time and decisions go out.',
+    advice: t('Bars close on time and decisions go out.'),
   };
 }
 
 const STREAM_WORDS: Record<string, string> = {
-  idle: 'Not started',
-  connecting: 'Connecting',
-  streaming: 'Connected',
-  backoff: 'Waiting to reconnect',
-  stopped: 'Stopped',
-  failed: 'Failed',
+  idle: msg('Not started'),
+  connecting: msg('Connecting'),
+  streaming: msg('Connected'),
+  backoff: msg('Waiting to reconnect'),
+  stopped: msg('Stopped'),
+  failed: msg('Failed'),
 };
 
 export function streamWords(s: StreamHealthView): string {
-  return STREAM_WORDS[s.state] ?? s.state.replace(/_/g, ' ');
+  const known = STREAM_WORDS[s.state];
+  return known ? t(known) : s.state.replace(/_/g, ' ');
 }
 
 /** "12 s", "4 min", "2 h 5 min", or a dash. */
 export function secondsText(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return '–';
   const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s} s`;
+  if (s < 60) return t('{s} s', { s });
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min`;
+  if (m < 60) return t('{m} min', { m });
   const h = Math.floor(m / 60);
   const rest = m % 60;
-  return rest ? `${h} h ${rest} min` : `${h} h`;
+  return rest ? t('{h} h {m} min', { h, m: rest }) : t('{h} h', { h });
 }
 
 /** "250 ms" under a second, "1.5 s" above, or a dash. */
@@ -100,8 +104,11 @@ export function latencyText(seconds: number | null | undefined): string {
 
 /** "Median under 250 ms, 95% under 1 s", or a note that nothing was measured yet. */
 export function latencySummary(l: LatencyView): string {
-  if (!l.count) return 'Nothing measured yet';
-  return `Median under ${latencyText(l.p50_seconds)}, 95% under ${latencyText(l.p95_seconds)}`;
+  if (!l.count) return t('Nothing measured yet');
+  return t('Median under {p50}, 95% under {p95}', {
+    p50: latencyText(l.p50_seconds),
+    p95: latencyText(l.p95_seconds),
+  });
 }
 
 /** Handler errors as "name: n" lines, largest first. */
@@ -113,20 +120,21 @@ export function errorLines(errors: Record<string, number>): { name: string; coun
 
 /** The markets engines run on, in words; other calendars show their code. */
 const MARKETS: Record<string, string> = {
-  XNYS: 'US market',
-  NYSE: 'US market',
-  XNAS: 'US market',
-  '24/7': 'around the clock',
-  XLON: 'London market',
-  XETR: 'Frankfurt market',
-  XAMS: 'Amsterdam market',
-  XPAR: 'Paris market',
+  XNYS: msg('US market'),
+  NYSE: msg('US market'),
+  XNAS: msg('US market'),
+  '24/7': msg('around the clock'),
+  XLON: msg('London market'),
+  XETR: msg('Frankfurt market'),
+  XAMS: msg('Amsterdam market'),
+  XPAR: msg('Paris market'),
 };
 
 /** "Real-money books, US market": what an engine serves, for its heading. */
 export function engineServes(e: Pick<EngineView, 'live' | 'calendar'>): string {
-  const books = e.live ? 'Real-money books' : 'Paper books';
-  const market = MARKETS[e.calendar.toUpperCase()] ?? MARKETS[e.calendar] ?? e.calendar;
+  const books = e.live ? t('Real-money books') : t('Paper books');
+  const known = MARKETS[e.calendar.toUpperCase()] ?? MARKETS[e.calendar];
+  const market = known ? t(known) : e.calendar;
   return market ? `${books}, ${market}` : books;
 }
 
@@ -144,6 +152,6 @@ export function staleMarksText(row: IntradaySnapshotView): string | null {
   const n = row.stale_marks + row.unmarked;
   if (n === 0) return null;
   return n === 1
-    ? '1 held name has an old or missing price'
-    : `${n} held names have old or missing prices`;
+    ? t('1 held name has an old or missing price')
+    : t('{n} held names have old or missing prices', { n });
 }

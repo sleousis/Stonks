@@ -10,6 +10,8 @@ import {
   payoffGeometry,
   structureLabel,
 } from './options-view';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * A structure's profit at expiry against the underlying's price: the
@@ -20,23 +22,24 @@ import {
 @Component({
   selector: 'app-payoff-diagram',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     @let p = payoff();
     <div class="figures">
       <div class="figure">
-        <span class="label">Cost to open</span>
+        <span class="label">{{ 'Cost to open' | t }}</span>
         <span class="value">{{ cost() }}</span>
       </div>
       <div class="figure">
-        <span class="label">Max loss</span>
+        <span class="label">{{ 'Max loss' | t }}</span>
         <span class="value loss">{{ maxLoss() }}</span>
       </div>
       <div class="figure">
-        <span class="label">Max gain</span>
+        <span class="label">{{ 'Max gain' | t }}</span>
         <span class="value gain">{{ maxGain() }}</span>
       </div>
       <div class="figure">
-        <span class="label">Breakeven</span>
+        <span class="label">{{ 'Breakeven' | t }}</span>
         <span class="value">{{ breakevens() }}</span>
       </div>
     </div>
@@ -87,19 +90,18 @@ import {
           <path class="line" [attr.d]="g.line" />
         </svg>
         <figcaption>
-          Profit at expiry by the price of {{ p.underlying }}. The dashed line is today's price,
-          {{ spot() }}.
+          {{ caption | t: { underlying: p.underlying, spot: spot() } }}
         </figcaption>
       </figure>
     }
 
     <div class="legs">
-      <h3>Legs, picked from the chain of {{ day() }}</h3>
+      <h3>{{ 'Legs, picked from the chain of {date}' | t: { date: day() } }}</h3>
       <ul>
         @for (leg of p.legs; track leg.instrument) {
           <li>
             <span>{{ legLine(leg) }}</span>
-            <span class="price">at {{ price(leg.price) }}</span>
+            <span class="price">{{ 'at {price}' | t: { price: price(leg.price) } }}</span>
           </li>
         }
       </ul>
@@ -229,6 +231,9 @@ export class PayoffDiagram {
   protected readonly box = PAYOFF_BOX;
   protected readonly viewBox = `0 0 ${PAYOFF_BOX.width} ${PAYOFF_BOX.height}`;
   protected readonly legLine = legText;
+  protected readonly caption = msg(
+    "Profit at expiry by the price of {underlying}. The dashed line is today's price, {spot}.",
+  );
 
   protected readonly geometry = computed(() =>
     payoffGeometry(this.payoff().points, this.payoff().spot),
@@ -238,16 +243,24 @@ export class PayoffDiagram {
   protected readonly maxGain = computed(() => boundText(this.payoff().max_gain));
   protected readonly breakevens = computed(() => {
     const b = this.payoff().breakevens;
-    return b.length ? b.map((x) => formatNumber(x, { digits: 2 })).join(' and ') : 'None';
+    return b.length
+      ? b.map((x) => formatNumber(x, { digits: 2 })).join(` ${t('and')} `)
+      : t('None');
   });
   protected readonly spot = computed(() => formatNumber(this.payoff().spot, { digits: 2 }));
   protected readonly day = computed(() => formatDate(this.payoff().as_of));
   protected readonly summary = computed(() => {
     const p = this.payoff();
-    return (
-      `${structureLabel(p.structure)} on ${p.underlying}: ${this.cost()}, ` +
-      `max loss ${this.maxLoss()}, max gain ${this.maxGain()}, ` +
-      `breakeven ${this.breakevens()}.`
+    return t(
+      '{structure} on {underlying}: {cost}, max loss {loss}, max gain {gain}, breakeven {breakeven}.',
+      {
+        structure: structureLabel(p.structure),
+        underlying: p.underlying,
+        cost: this.cost(),
+        loss: this.maxLoss(),
+        gain: this.maxGain(),
+        breakeven: this.breakevens(),
+      },
     );
   });
 

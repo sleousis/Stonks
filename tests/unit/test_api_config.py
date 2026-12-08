@@ -142,3 +142,27 @@ def test_cors_for_the_dev_origin_is_on_only_in_the_dev_profile(tmp_path, monkeyp
     assert load_settings(config_path=Path("config/default.toml")).api.cors_ui_origin is False
     monkeypatch.setenv("STONKS_PROFILE", "dev")
     assert load_settings(config_path=missing).api.cors_ui_origin is True
+
+
+def test_signal_drain_defaults_to_nine_minutes(monkeypatch):
+    """A stop signal drains for up to 9 minutes, inside Compose's 12 minute
+    stop_grace_period (plan fix 6)."""
+    monkeypatch.delenv("STONKS_SIGNAL_DRAIN_SECONDS", raising=False)
+    assert ApiConfig().signal_drain_seconds == 540
+    assert load_settings(Path("config/default.toml")).api.signal_drain_seconds == 540
+
+
+def test_signal_drain_seconds_from_env(tmp_path, monkeypatch):
+    cfg = tmp_path / "cfg.toml"
+    cfg.write_text("[api]\nsignal_drain_seconds = 120\n")
+    monkeypatch.delenv("STONKS_SIGNAL_DRAIN_SECONDS", raising=False)
+    assert load_settings(cfg).api.signal_drain_seconds == 120
+    monkeypatch.setenv("STONKS_SIGNAL_DRAIN_SECONDS", "0")
+    assert load_settings(cfg).api.signal_drain_seconds == 0
+    monkeypatch.setenv("STONKS_SIGNAL_DRAIN_SECONDS", " ")
+    assert load_settings(cfg).api.signal_drain_seconds == 120
+
+
+def test_signal_drain_seconds_cannot_be_negative():
+    with pytest.raises(ValidationError):
+        ApiConfig(signal_drain_seconds=-1)

@@ -11,6 +11,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { orderStatusView } from '../orders/order-status';
 import { bps1 } from './trades-format';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export const JOURNAL_PAGE_SIZE = 25;
 
@@ -22,6 +24,7 @@ export const JOURNAL_PAGE_SIZE = 25;
   selector: 'app-trade-journal',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     DataTable,
     TableCell,
@@ -36,35 +39,37 @@ export const JOURNAL_PAGE_SIZE = 25;
     <section class="page-section section-flush" aria-labelledby="journal-title">
       <header class="section-head">
         <h2 id="journal-title">
-          Cost per order
+          {{ 'Cost per order' | t }}
           @if (latest(); as p) {
             @if (p.total > 0) {
-              <span class="count">{{ p.total }} {{ p.total === 1 ? 'order' : 'orders' }}</span>
+              <span class="count">{{
+                (p.total === 1 ? '{n} order' : '{n} orders') | t: { n: p.total }
+              }}</span>
             }
           }
         </h2>
-        <a class="text-link touch-link" routerLink="/orders">See orders</a>
+        <a class="text-link touch-link" routerLink="/orders">{{ 'See orders' | t }}</a>
       </header>
       <div class="section-body">
         @let page = latest();
         @if (journal.error(); as err) {
           <app-error-state
-            title="Could not load the costs"
+            [title]="'Could not load the costs' | t"
             [error]="err"
             (retry)="journal.reload()"
           />
         } @else if (!page) {
-          <app-loading-state label="Loading the costs" [rows]="6" />
+          <app-loading-state [label]="'Loading the costs' | t" [rows]="6" />
         } @else if (page.items.length === 0) {
           <app-empty-state
-            title="No trades yet"
-            message="Costs appear after the first filled order."
+            [title]="'No trades yet' | t"
+            [message]="'Costs appear after the first filled order.' | t"
           >
-            <a class="btn" routerLink="/orders">See orders</a>
+            <a class="btn" routerLink="/orders">{{ 'See orders' | t }}</a>
           </app-empty-state>
         } @else {
           <app-data-table
-            caption="What each order cost, newest first"
+            [caption]="'What each order cost, newest first' | t"
             [rows]="page.items"
             [columns]="columns"
             [rowKey]="rowKey"
@@ -106,10 +111,10 @@ export class TradeJournal {
   protected readonly latest = keepLatest(this.journal);
 
   protected readonly columns: TableColumn<JournalEntryView>[] = [
-    { key: 'ticker', label: 'Order', mobile: 'title', priority: 1, hoist: 'never' },
+    { key: 'ticker', label: msg('Order'), mobile: 'title', priority: 1, hoist: 'never' },
     {
       key: 'cost',
-      label: 'Cost',
+      label: msg('Cost'),
       format: 'money',
       // On phones the money cost is the card's figure: it carries its unit.
       mobile: 'figure',
@@ -118,7 +123,7 @@ export class TradeJournal {
     },
     {
       key: 'cost_bps',
-      label: 'Cost',
+      label: msg('Cost'),
       sub: 'bps',
       help: false,
       format: 'number',
@@ -127,19 +132,19 @@ export class TradeJournal {
       priority: 1,
       value: (o) => bps1(o.shortfall?.is_bps),
     },
-    { key: 'status', label: 'Status', mobile: 'inline', facet: true },
-    { key: 'quantity', label: 'Qty', format: 'number' },
-    { key: 'decision_price', label: 'Decided at', format: 'money' },
+    { key: 'status', label: msg('Status'), mobile: 'inline', facet: true },
+    { key: 'quantity', label: msg('Qty'), format: 'number' },
+    { key: 'decision_price', label: msg('Decided at'), format: 'money' },
     {
       key: 'fill_price',
-      label: 'Filled at',
+      label: msg('Filled at'),
       format: 'money',
       value: (o) => o.shortfall?.fill_price ?? null,
     },
-    { key: 'notes', label: 'Notes', format: 'integer', value: (o) => o.notes.length },
+    { key: 'notes', label: msg('Notes'), format: 'integer', value: (o) => o.notes.length },
     {
       key: 'decided_at',
-      label: 'Decided',
+      label: msg('Decided'),
       format: 'datetime',
       mobile: 'hide',
       value: (o) => o.decided_at ?? o.created_at,

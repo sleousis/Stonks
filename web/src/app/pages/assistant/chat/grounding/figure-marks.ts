@@ -1,6 +1,7 @@
 import type { Figure, Grounding } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
+import { t } from '../../../../core/i18n/translate';
 
 /** Grounding that has not arrived this long after the text ends marks every figure Unverified (CHAT-GRND, C-GRND-2). */
 export const GROUNDING_WAIT_MS = 2000;
@@ -13,8 +14,8 @@ export function figureLabel(f: Figure, timeZone: string): string {
   switch (f.status) {
     case 'verified': {
       const s = f.source;
-      if (!s) return 'Checked against Stonks data';
-      const at = s.asOf ? dayMonth(s.asOf, timeZone, 'en-GB', true) : 'now';
+      if (!s) return t('Checked against Stonks data');
+      const at = s.asOf ? dayMonth(s.asOf, timeZone, 'en-GB', true) : t('now');
       return COPY['C-GRND-3'](s.tool, s.key, at);
     }
     case 'pending':
@@ -22,11 +23,11 @@ export function figureLabel(f: Figure, timeZone: string): string {
     case 'not_from_stonks':
       return COPY['C-GRND-9'];
     case 'data_quality':
-      return COPY['C-GRND-15'](f.reason ?? 'see the data page');
+      return COPY['C-GRND-15'](f.reason ?? t('see the data page'));
     case 'mixed_modes':
       return COPY['C-GRND-11'];
     case 'mixed_currency':
-      return f.reason ?? 'Not added up: different currencies.';
+      return f.reason ?? t('Not added up: different currencies.');
     default:
       return COPY['C-GRND-4-name'];
   }

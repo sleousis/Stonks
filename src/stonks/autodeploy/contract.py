@@ -382,7 +382,11 @@ class Readiness(_Model):
 
 # ---- the drain (section 12) ---------------------------------------------------
 
-DrainOrigin = Literal["deploy", "console", "cli", "script", "windows", "cutover", "restore"]
+#: ``signal``: a stop signal (``docker stop``, a service stop) began it
+#: (REQ-OPS-DEP-32).
+DrainOrigin = Literal[
+    "deploy", "console", "cli", "script", "windows", "cutover", "restore", "signal"
+]
 #: ``exited``: the app came back after a drained exit and wrote its resume report.
 DrainStateName = Literal[
     "draining", "drained", "cancelled", "expired", "exiting", "exited", "refused"

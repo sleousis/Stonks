@@ -1353,13 +1353,17 @@ def serve(
     if reload:
         uvicorn.run("stonks.api.server:app_factory", reload=True, **options)
         return
+    from stonks.api.draining_server import DrainingServer
     from stonks.app.drain import set_exit_hook
     from stonks.autodeploy.contract import RESTART_EXIT_CODE
 
-    # Open event streams (the console's job streams) get 30 s to close
-    # after a drained exit was asked; the chat streams paused before.
-    server = uvicorn.Server(
-        uvicorn.Config("stonks.api.server:app_factory", timeout_graceful_shutdown=30, **options)
+    # SIGTERM (docker stop, a service stop) drains first
+    # ([api].signal_drain_seconds). Open event streams (the console's job
+    # streams) get 30 s to close after a drained exit was asked; the chat
+    # streams paused before.
+    server = DrainingServer(
+        uvicorn.Config("stonks.api.server:app_factory", timeout_graceful_shutdown=30, **options),
+        drain_seconds=settings.api.signal_drain_seconds,
     )
     restart = threading.Event()
 
@@ -1373,8 +1377,12 @@ def serve(
         server.run()
     finally:
         set_exit_hook(None)
-    if restart.is_set():
-        # "Restart requested": the launcher starts the app again.
+    if not server.started:
+        # As uvicorn.run does: a server that never started is a failed start.
+        raise typer.Exit(3)
+    if restart.is_set() and not server.signal_drained:
+        # "Restart requested": the launcher starts the app again. A drain a
+        # stop signal began leaves as a stopped process, never as a restart.
         raise typer.Exit(RESTART_EXIT_CODE)
 
 

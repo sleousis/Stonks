@@ -16,6 +16,7 @@ import { formatAgo } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-subscribe-view';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * Your calendar in another app (REQ-UNIV-CAL-17, -23, -24): a read-only
@@ -25,46 +26,53 @@ import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-
 @Component({
   selector: 'app-calendar-subscribe',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopyButton],
+  imports: [TranslatePipe, CopyButton],
   template: `
     <details class="subscribe" [open]="!!outcome() || !!created()">
-      <summary><h2>Add to your calendar app</h2></summary>
+      <summary>
+        <h2>{{ 'Add to your calendar app' | t }}</h2>
+      </summary>
       @if (outcome(); as text) {
         <p class="note" role="status">{{ text }}</p>
       }
       <section aria-labelledby="feed-title">
-        <h3 id="feed-title">Subscribe by URL</h3>
+        <h3 id="feed-title">{{ 'Subscribe by URL' | t }}</h3>
         <p class="muted">
-          Earnings and ex-dividend dates of what you hold and watch, by ticker only. The URL never
-          shows quantities or amounts, and works without signing in, so keep it private. Make a new
-          one or stop it at any time.
+          {{
+            'Earnings and ex-dividend dates of what you hold and watch, by ticker only. The URL never shows quantities or amounts, and works without signing in, so keep it private. Make a new one or stop it at any time.'
+              | t
+          }}
         </p>
         @if (created(); as made) {
-          <div class="url" role="group" aria-label="Your feed URL">
+          <div class="url" role="group" [attr.aria-label]="'Your feed URL' | t">
             <code class="num-text">{{ url(made) }}</code>
-            <app-copy-button [text]="url(made)" label="feed URL" />
+            <app-copy-button [text]="url(made)" [label]="'feed URL' | t" />
           </div>
-          <p class="muted">Shown once. Copy it now; Stonks keeps only a fingerprint of it.</p>
+          <p class="muted">
+            {{ 'Shown once. Copy it now; Stonks keeps only a fingerprint of it.' | t }}
+          </p>
           <div class="actions">
             <a
               class="btn btn-primary"
               [href]="google(made)"
               target="_blank"
               rel="noopener noreferrer"
-              >Add to Google Calendar<span class="visually-hidden"> (opens in a new tab)</span></a
+              >{{ 'Add to Google Calendar' | t
+              }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
             >
-            <a class="btn" [href]="webcal(made)">Open in Apple or Outlook</a>
+            <a class="btn" [href]="webcal(made)">{{ 'Open in Apple or Outlook' | t }}</a>
           </div>
           <p class="muted small">
-            Google reads a subscribed feed on its own schedule, often every several hours, and only
-            when its servers can reach this address. A Stonks that only your family reaches over
-            Tailscale is not reachable for Google: use the Google Calendar push below instead.
+            {{
+              'Google reads a subscribed feed on its own schedule, often every several hours, and only when its servers can reach this address. A Stonks that only your family reaches over Tailscale is not reachable for Google: use the Google Calendar push below instead.'
+                | t
+            }}
           </p>
         }
         @if (canManage()) {
           <div class="actions">
             <button type="button" class="btn" (click)="makeFeed()" [disabled]="busy()">
-              {{ feed.value()?.active ? 'Make a new URL' : 'Make a feed URL' }}
+              {{ feed.value()?.active ? ('Make a new URL' | t) : ('Make a feed URL' | t) }}
             </button>
             @if (feed.value()?.active) {
               <button
@@ -73,63 +81,80 @@ import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-
                 (click)="stopFeed()"
                 [disabled]="busy()"
               >
-                Stop the URL
+                {{ 'Stop the URL' | t }}
               </button>
             }
           </div>
           @if (feed.value(); as f) {
             @if (f.active) {
               <p class="muted small">
-                A feed URL is live
-                {{ f.last_read_at ? '; a calendar app last read it ' + ago(f.last_read_at) : '' }}.
+                {{
+                  f.last_read_at
+                    ? ('A feed URL is live; a calendar app last read it {ago}.'
+                      | t: { ago: ago(f.last_read_at) })
+                    : ('A feed URL is live.' | t)
+                }}
               </p>
             }
           }
         } @else {
-          <p class="muted">Viewers can read the calendar here. A trader makes a feed URL.</p>
+          <p class="muted">
+            {{ 'Viewers can read the calendar here. A trader makes a feed URL.' | t }}
+          </p>
         }
       </section>
 
       <section aria-labelledby="push-title">
-        <h3 id="push-title">Push to Google Calendar</h3>
+        <h3 id="push-title">{{ 'Push to Google Calendar' | t }}</h3>
         @for (p of push.value() ?? []; track p.provider) {
           @if (!p.available) {
             <p class="muted">{{ p.unavailable_reason }}</p>
           } @else if (!p.connected) {
             <p class="muted">
-              Stonks writes your earnings and ex-dividend dates into a calendar you pick, after each
-              daily calendar refresh, so changes show within minutes. You can take the access back
-              here or in your Google account.
+              {{
+                'Stonks writes your earnings and ex-dividend dates into a calendar you pick, after each daily calendar refresh, so changes show within minutes. You can take the access back here or in your Google account.'
+                  | t
+              }}
             </p>
             @if (canManage()) {
               <button type="button" class="btn" (click)="connect(p.provider)" [disabled]="busy()">
-                Connect {{ p.label }}
+                {{ 'Connect {name}' | t: { name: p.label } }}
               </button>
             }
           } @else {
             <p>
-              Connected{{ p.calendar_name ? ', writing to ' + p.calendar_name : '' }}.
+              {{
+                p.calendar_name
+                  ? ('Connected, writing to {calendar}.' | t: { calendar: p.calendar_name })
+                  : ('Connected.' | t)
+              }}
               @if (p.last_push_at) {
-                <span class="muted">Last push {{ ago(p.last_push_at) }}.</span>
+                <span class="muted">{{
+                  'Last push {ago}.' | t: { ago: ago(p.last_push_at) }
+                }}</span>
               }
             </p>
             @if (p.last_error) {
-              <p class="warn" role="alert">The last push failed: {{ p.last_error }}</p>
+              <p class="warn" role="alert">
+                {{ 'The last push failed: {error}' | t: { error: p.last_error } }}
+              </p>
             }
             <div class="actions">
               <label class="pick">
-                <span>Calendar</span>
+                <span>{{ 'Calendar' | t }}</span>
                 <select
                   [value]="p.calendar_id ?? ''"
                   (focus)="loadCalendars()"
                   (change)="choose($any($event.target).value)"
                 >
-                  <option value="" disabled>Pick a calendar</option>
+                  <option value="" disabled>{{ 'Pick a calendar' | t }}</option>
                   @if (p.calendar_id && !calendars().length) {
                     <option [value]="p.calendar_id">{{ p.calendar_name }}</option>
                   }
                   @for (c of calendars(); track c.id) {
-                    <option [value]="c.id">{{ c.name }}{{ c.primary ? ' (main)' : '' }}</option>
+                    <option [value]="c.id">
+                      {{ c.name }}{{ c.primary ? ' ' + ('(main)' | t) : '' }}
+                    </option>
                   }
                 </select>
               </label>
@@ -139,7 +164,7 @@ import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-
                 (click)="pushNow()"
                 [disabled]="busy() || !p.calendar_id"
               >
-                Push now
+                {{ 'Push now' | t }}
               </button>
               <button
                 type="button"
@@ -147,7 +172,7 @@ import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-
                 (click)="disconnect()"
                 [disabled]="busy()"
               >
-                Disconnect
+                {{ 'Disconnect' | t }}
               </button>
             </div>
           }
