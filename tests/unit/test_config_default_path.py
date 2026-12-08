@@ -83,6 +83,7 @@ def test_serve_refuses_to_run_without_the_config_file(no_shipped_config, monkeyp
 
     started: list[object] = []
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(uvicorn, "Server", lambda *a, **k: started.append(a))
 
     result = CliRunner().invoke(app, ["serve"])
     assert not started

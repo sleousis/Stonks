@@ -1,0 +1,199 @@
+"""The deployer loop: detect, quiet period, checks, fallback, docs-only,
+pause and the inbox (REQ-OPS-CD-2 to CD-6, CD-11, CD-26, CD-31)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from stonks.autodeploy.contract import STATE_FILE, Blocker, DeployState
+from stonks.autodeploy.control import new_command
+from stonks.autodeploy.files import read_model
+
+from .harness import NEW, NEWER, NEWEST, OLD, make_harness
+
+
+def _ticks(agent, h, count: int, seconds: float = 30) -> None:
+    for _ in range(count):
+        agent.tick()
+        h.clock.advance(seconds)
+
+
+def test_burst_of_merges_deploys_only_the_newest_after_quiet(tmp_path: Path) -> None:
+    """REQ-OPS-CD-4: one build and one restart for a burst; the others superseded."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    for sha in (NEW, NEWER, NEWEST):
+        h.remote.value = sha
+        agent.tick()
+        h.clock.advance(40)
+        assert h.builder.builds == []
+    h.checks.green(NEWEST)
+    _ticks(agent, h, 4)
+    assert h.builder.builds == [NEWEST]
+    assert h.current().sha == NEWEST
+    assert h.results().count("superseded") == 2
+    assert h.results()[-1] == "deployed"
+    # Nothing more to do afterwards.
+    _ticks(agent, h, 3)
+    assert h.builder.builds == [NEWEST]
+
+
+def test_waits_for_every_required_check_on_main(tmp_path: Path) -> None:
+    """REQ-OPS-CD-2, CD-3: pending checks are shown, nothing deploys."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.remote.value = NEW
+    h.checks.set(NEW, test="success", ui="success", e2e="pending")
+    _ticks(agent, h, 6)
+    assert h.builder.builds == []
+    state = read_model(h.home / STATE_FILE, DeployState)
+    assert state is not None and state.phase == "waiting_checks"
+    assert state.checks == {"test": "success", "ui": "success", "e2e": "pending"}
+    h.checks.green(NEW)
+    _ticks(agent, h, 1)
+    assert h.builder.builds == [NEW]
+
+
+def test_missing_check_times_out_and_skips(tmp_path: Path) -> None:
+    """REQ-OPS-CD-2: a check that never reports skips the commit after 60 min."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.remote.value = NEW
+    h.checks.set(NEW, test="success", ui="success")
+    _ticks(agent, h, 1)
+    h.clock.advance(61 * 60)
+    _ticks(agent, h, 1)
+    assert "skipped" in h.results()
+    assert h.builder.builds == []
+
+
+def test_red_head_skips_and_deploys_the_newest_green_older_commit(tmp_path: Path) -> None:
+    """REQ-OPS-CD-5."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.remote.value = NEWEST
+    h.checks.green(NEW)
+    h.checks.set(NEWER, test="success", ui="success", e2e="cancelled")
+    h.checks.set(NEWEST, test="failure", ui="success", e2e="success")
+    _ticks(agent, h, 6)
+    assert h.builder.builds == [NEW]
+    assert h.current().sha == NEW
+    skipped = [r for r in h.history.recent(20) if r.result == "skipped"]
+    assert skipped and skipped[0].sha == NEWEST and "check test failed" in (skipped[0].reason or "")
+    assert any(n.kind == "skipped" for n in h.app.notices)
+
+
+def test_docs_only_change_restarts_nothing(tmp_path: Path) -> None:
+    """REQ-OPS-CD-6."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.mirror.paths[(OLD, NEW)] = ["docs/deploy.md", "README.md", ".github/workflows/ci.yml"]
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    _ticks(agent, h, 6)
+    assert h.builder.builds == []
+    assert h.results() == ["no_runtime_change"]
+    assert h.app.events == []
+
+
+def test_pause_stops_deploys_but_not_detection(tmp_path: Path) -> None:
+    """REQ-OPS-CD-31."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.parts.inbox.submit(new_command("pause", "ana", "family dinner demo", h.clock.now()))
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    _ticks(agent, h, 6)
+    assert h.builder.builds == []
+    state = read_model(h.home / STATE_FILE, DeployState)
+    assert state.paused is not None and state.paused.by == "ana"
+    assert [w.sha for w in state.waiting] == [NEW]
+    # A new agent (a deployer restart) still sees the pause.
+    again = h.agent()
+    _ticks(again, h, 2)
+    assert h.builder.builds == []
+    h.parts.inbox.submit(new_command("resume", "ana", "", h.clock.now()))
+    _ticks(again, h, 2)
+    assert h.builder.builds == [NEW]
+    assert [n.kind for n in h.app.notices][:2] == ["paused", "resumed"]
+
+
+def test_deploy_now_skips_the_quiet_period(tmp_path: Path) -> None:
+    """REQ-OPS-CD-11."""
+    h = make_harness(tmp_path, quiet_seconds=3600)
+    agent = h.agent()
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    agent.tick()
+    assert h.builder.builds == []
+    command = new_command("deploy_now", "ana", "hotfix", h.clock.now())
+    h.parts.inbox.submit(command)
+    agent.tick()
+    assert h.builder.builds == [NEW]
+    record = h.history.recent(1)[0]
+    assert record.trigger == "manual" and record.actor == "ana"
+    assert h.parts.inbox.outcome(command.id).outcome == "done"
+
+
+def test_manual_action_during_a_deploy_is_refused(tmp_path: Path) -> None:
+    """REQ-OPS-CD-32."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.probe.alive.add(4242)
+    (h.home / "deploy.lock").write_text(
+        '{"pid": 4242, "deploy_id": "dep-1", "started_at": "2026-12-06T12:00:00+00:00", "step": "draining"}',
+        encoding="utf-8",
+    )
+    command = new_command("restart", "ana", "x", h.clock.now())
+    agent.handle(command)
+    done = h.parts.inbox.outcome(command.id)
+    assert done.outcome == "refused" and "draining" in done.detail
+
+
+def test_deferral_notice_once_per_blocker_every_6_hours(tmp_path: Path) -> None:
+    """REQ-OPS-CD-8."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.app.blockers = [Blocker(kind="lab_run", label="lab run 'Momentum' is running")]
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    _ticks(agent, h, 20, seconds=60)
+    deferred = [n for n in h.app.notices if n.kind == "deferred"]
+    assert len(deferred) == 1
+    assert h.results().count("deferred") == 1
+    h.clock.advance(6 * 3600)
+    _ticks(agent, h, 1)
+    assert len([n for n in h.app.notices if n.kind == "deferred"]) == 2
+    h.app.blockers = []
+    _ticks(agent, h, 1)
+    assert h.current().sha == NEW
+
+
+def test_missing_deploy_token_blocks_with_a_sentence(tmp_path: Path) -> None:
+    """REQ-OPS-CD-16."""
+    h = make_harness(tmp_path)
+    h.app.has_token = False
+    agent = h.agent()
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    _ticks(agent, h, 6)
+    state = read_model(h.home / STATE_FILE, DeployState)
+    assert state.blockers[0].kind == "config"
+    assert h.builder.builds == []
+
+
+def test_github_outage_keeps_the_app_running(tmp_path: Path) -> None:
+    """REQ-OPS-CD-7."""
+    from stonks.autodeploy.http import HttpUnavailable
+
+    h = make_harness(tmp_path)
+    agent = h.agent()
+
+    def down() -> str:
+        raise HttpUnavailable("dns")
+
+    h.remote.head = down  # type: ignore[method-assign]
+    _ticks(agent, h, 3)
+    state = read_model(h.home / STATE_FILE, DeployState)
+    assert state.github_problem and "GitHub unreachable" in state.github_problem
+    assert h.app.up and h.app.events == []
