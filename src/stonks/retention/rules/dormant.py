@@ -74,7 +74,7 @@ class DormantAccountsRule(RetentionRule):
                 if not ctx.dry_run:
                     self._warn(ctx, row)
                 continue
-            if datetime.fromisoformat(warned_at) + grace > ctx.now:
+            if datetime.fromisoformat(str(warned_at)) + grace > ctx.now:
                 continue
             if ctx.dry_run:
                 erased += 1

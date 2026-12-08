@@ -1123,7 +1123,7 @@ class DuckDBLake:
             "run_id",
             "source",
         ]
-        frame = out[cols]
+        frame = out.loc[:, cols]
         with self._registered(frame, "_rev"):
             self.con.execute(
                 f"INSERT INTO bar_revisions ({', '.join(cols)}) SELECT {', '.join(cols)} FROM _rev"
@@ -1714,13 +1714,7 @@ class DuckDBLake:
         """Quarantined bars, newest first (REQ-DATA-QUAL-12): ``id, run_id,
         ticker, timestamp, interval``, the OHLCV, ``reasons, source,
         quarantined_at`` and the release columns."""
-        where = ["1 = 1"]
-        params: list[Any] = []
-        if ticker is not None:
-            where.append("ticker = ?")
-            params.append(ticker)
-        if not include_released:
-            where.append("released_at IS NULL")
+        where, params = _quarantine_filter(ticker, include_released)
         return self.con.execute(
             f"""
             SELECT id, run_id, ticker, timestamp, interval, open, high, low, close,
@@ -1733,6 +1727,16 @@ class DuckDBLake:
             """,
             [*params, int(limit), int(offset)],
         ).fetchdf()
+
+    def count_quarantined_bars(
+        self, *, ticker: str | None = None, include_released: bool = False
+    ) -> int:
+        """How many rows :meth:`quarantined_bars` would list with no limit."""
+        where, params = _quarantine_filter(ticker, include_released)
+        row = self.con.execute(
+            f"SELECT count(*) FROM quarantined_bars WHERE {' AND '.join(where)}", params
+        ).fetchone()
+        return int(row[0]) if row else 0
 
     def release_quarantined_bar(
         self, bar_id: int, *, by: str, reason: str, at: datetime | None = None
@@ -3419,3 +3423,15 @@ class DuckDBLake:
     def sql(self, query: str, params: list | None = None) -> pd.DataFrame:
         cur = self.con.execute(query, params) if params else self.con.execute(query)
         return cur.fetchdf()
+
+
+def _quarantine_filter(ticker: str | None, include_released: bool) -> tuple[list[str], list[Any]]:
+    """The ``WHERE`` terms and parameters of a quarantined bars listing."""
+    where = ["1 = 1"]
+    params: list[Any] = []
+    if ticker is not None:
+        where.append("ticker = ?")
+        params.append(ticker)
+    if not include_released:
+        where.append("released_at IS NULL")
+    return where, params

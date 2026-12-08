@@ -64,14 +64,14 @@ def test_the_current_macro_table_is_the_latest_view(revised):
 
 
 def test_a_macro_revision_is_invisible_before_it_was_seen(revised):
-    before = revised.get_macro_series("USA", "cpi", as_of=date(2024, 3, 1), stamped_at="period_end")
+    before = revised.get_macro_series("USA", "cpi", as_of=date(2024, 5, 1), stamped_at="period_end")
     assert _values(before) == [3.6]
     after = revised.get_macro_series("USA", "cpi", as_of=date(2024, 7, 1), stamped_at="period_end")
     assert _values(after) == [3.7]
 
 
 def test_the_view_reads_the_macro_version_known_at_the_decision(revised):
-    for when, value in ((datetime(2024, 3, 1), 3.6), (datetime(2024, 7, 1), 3.7)):
+    for when, value in ((datetime(2024, 5, 1), 3.6), (datetime(2024, 7, 1), 3.7)):
         view = PointInTimeLake(revised, when, decision_interval=Interval.DAY_1)
         assert _values(view.get_macro_series("USA", "cpi", stamped_at="period_end")) == [value]
 
@@ -80,7 +80,7 @@ def test_the_first_macro_print_counts_whenever_it_was_seen(lake):
     """History ingested late stays usable: the first version of an
     observation goes by its publication date only."""
     lake.upsert_macro_indicators(_macro(3.6), known_at=datetime(2026, 1, 1))
-    got = lake.get_macro_series("USA", "cpi", as_of=date(2024, 3, 1), stamped_at="period_end")
+    got = lake.get_macro_series("USA", "cpi", as_of=date(2024, 5, 1), stamped_at="period_end")
     assert _values(got) == [3.6]
 
 

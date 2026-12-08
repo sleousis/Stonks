@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from stonks.accounts import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.pagination import Page
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.retention import retention_rules
@@ -142,6 +143,14 @@ def _none(value: Any) -> Any:
     return value
 
 
+def _datetime(value: Any) -> datetime:
+    """A stored timestamp as a ``datetime`` (never ``NaT``)."""
+    out = pd.Timestamp(value).to_pydatetime()
+    if not isinstance(out, datetime):
+        raise ValueError(f"not a timestamp: {value!r}")
+    return out
+
+
 def _view(row: dict[str, Any]) -> QuarantinedBarView:
     clean = {k: _none(v) for k, v in row.items()}
     run_id, volume = clean.get("run_id"), clean.get("volume")
@@ -149,7 +158,7 @@ def _view(row: dict[str, Any]) -> QuarantinedBarView:
         id=int(clean["id"]),
         run_id=None if run_id is None else int(run_id),
         ticker=str(clean["ticker"]),
-        timestamp=pd.Timestamp(clean["timestamp"]).to_pydatetime(),
+        timestamp=_datetime(clean["timestamp"]),
         interval=str(clean["interval"]),
         open=clean.get("open"),
         high=clean.get("high"),
@@ -159,12 +168,8 @@ def _view(row: dict[str, Any]) -> QuarantinedBarView:
         volume=None if volume is None else int(volume),
         reasons=[r for r in str(clean.get("reasons") or "").split(",") if r],
         source=clean.get("source"),
-        quarantined_at=pd.Timestamp(clean["quarantined_at"]).to_pydatetime(),
-        released_at=(
-            None
-            if clean.get("released_at") is None
-            else pd.Timestamp(clean["released_at"]).to_pydatetime()
-        ),
+        quarantined_at=_datetime(clean["quarantined_at"]),
+        released_at=(None if clean.get("released_at") is None else _datetime(clean["released_at"])),
         released_by=clean.get("released_by"),
         release_reason=clean.get("release_reason"),
     )
@@ -182,13 +187,19 @@ class QuarantineService:
         include_released: bool = False,
         limit: int = 100,
         offset: int = 0,
-    ) -> list[QuarantinedBarView]:
+    ) -> Page[QuarantinedBarView]:
         require(principal, Permission.READ)
         with self._ctx.lake() as lake:
             frame = lake.quarantined_bars(
                 ticker=ticker, include_released=include_released, limit=limit, offset=offset
             )
-        return [_view(r) for r in frame.to_dict("records")]
+            total = lake.count_quarantined_bars(ticker=ticker, include_released=include_released)
+        return Page[QuarantinedBarView](
+            items=[_view(r) for r in frame.to_dict("records")],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
 
     def release(
         self,

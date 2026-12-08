@@ -45,6 +45,8 @@ CATALOGS = {
     # The calendars the person can write to at Google: a short list Google
     # returns whole, never paged.
     "/api/calendars/push/calendars",
+    # One row per retention rule: set by the code (docs/retention.md).
+    "/api/ops/retention",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

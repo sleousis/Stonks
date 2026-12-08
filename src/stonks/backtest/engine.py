@@ -712,8 +712,8 @@ class Backtester:
                 continue
             close = last_close.pop(ticker)
             cause, deal = self._delisting_cause.get(ticker, (None, None))
-            policy = self._config.delisting or DelistingSettings(
-                return_=self._config.delisting_return
+            policy = self._config.delisting or DelistingSettings.model_validate(
+                {"return": self._config.delisting_return}
             )
             price, applied = policy.settle_price(close, cause, deal)
             dropped = tuple(o.client_id for o in pending if o.ticker == ticker)

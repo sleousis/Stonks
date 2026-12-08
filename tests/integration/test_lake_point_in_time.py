@@ -232,7 +232,8 @@ def test_macro_series_returns_one_series_oldest_first(macro_lake):
     df = macro_lake.get_macro_series("USA", "unemployment_total_percent", stamped_at="period_end")
     assert list(df["observation_date"]) == [date(2022, 12, 31), date(2023, 12, 31)]
     assert list(df["value"]) == [3.6, 3.9]
-    assert list(df["available_date"]) == list(df["observation_date"])
+    # With no lag each annual print takes its default 90 days (REQ-DATA-PIT-6).
+    assert list(df["available_date"]) == [d + timedelta(days=90) for d in df["observation_date"]]
 
 
 def test_macro_series_as_of_respects_publication_lag(macro_lake):

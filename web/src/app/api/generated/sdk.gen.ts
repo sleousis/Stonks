@@ -2311,7 +2311,7 @@ export const signOffControlsReview = <ThrowOnError extends boolean = false>(opti
  * List Quarantined Bars
  *
  * Bars the ingest quality checks kept out of the bar store, newest
- * first. Released ones only with ``include_released``.
+ * first, one page at a time. Released ones only with ``include_released``.
  */
 export const listQuarantinedBars = <ThrowOnError extends boolean = false>(options?: Options<ListQuarantinedBarsData, ThrowOnError>): RequestResult<ListQuarantinedBarsResponses, ListQuarantinedBarsErrors, ThrowOnError> => (options?.client ?? client).get<ListQuarantinedBarsResponses, ListQuarantinedBarsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -14,7 +14,7 @@ import time
 import traceback
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import nullcontext
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from functools import partial
 from typing import Any, Literal, cast
@@ -98,6 +98,8 @@ class IngestRunResult:
     failed: tuple[str, ...] = ()
     #: The failed units whose error no vendor explains (REQ-DATA-ING-7).
     unexpected: tuple[str, ...] = ()
+    #: The error text of each unexpected failure, by unit.
+    unexpected_errors: Mapping[str, str] = field(default_factory=dict)
 
 
 class IngestPipeline:
@@ -936,6 +938,7 @@ class IngestPipeline:
         failed = 0
         failed_units: list[str] = []
         unexpected: list[tuple[str, str]] = []
+        unexpected_detail: str | None = None
         last_error: str | None = None
         tag = getattr(self._lake, "revision_tag", None)
         beat = time.monotonic()
@@ -969,6 +972,8 @@ class IngestPipeline:
                         failed_units.append(name)
                         last_error = format_exception(exc)
                         unexpected.append((name, last_error))
+                        if unexpected_detail is None:
+                            unexpected_detail = _traceback_text(exc)
                         log.error(f"{event}.unexpected_error", **context, error=last_error)
                         fetching.advance()
                         continue
@@ -998,6 +1003,7 @@ class IngestPipeline:
             tickers_failed=failed,
             status=status,
             error=last_error if status in ("error", "partial") else None,
+            error_detail=unexpected_detail,
         )
         log.info("run.finished", status=status, tickers_ok=ok, tickers_failed=failed)
         if unexpected:
@@ -1010,6 +1016,7 @@ class IngestPipeline:
             tickers_failed=failed,
             failed=tuple(failed_units),
             unexpected=tuple(name for name, _ in unexpected),
+            unexpected_errors=dict(unexpected),
         )
 
     def _alert_unexpected(self, run_id: int, kind: str, errors: list[tuple[str, str]]) -> None:

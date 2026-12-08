@@ -24562,6 +24562,37 @@
         "title": "Page[PushDeviceView]",
         "type": "object"
       },
+      "Page_QuarantinedBarView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuarantinedBarView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[QuarantinedBarView]",
+        "type": "object"
+      },
       "Page_ReconcileReportView_": {
         "properties": {
           "items": {
@@ -64153,7 +64184,7 @@
     },
     "/api/data/quarantine": {
       "get": {
-        "description": "Bars the ingest quality checks kept out of the bar store, newest\nfirst. Released ones only with ``include_released``.",
+        "description": "Bars the ingest quality checks kept out of the bar store, newest\nfirst, one page at a time. Released ones only with ``include_released``.",
         "operationId": "listQuarantinedBars",
         "parameters": [
           {
@@ -64183,15 +64214,22 @@
             }
           },
           {
+            "description": "page size",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 100,
-              "maximum": 500,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
             }
           },
           {
@@ -64211,11 +64249,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/QuarantinedBarView"
-                  },
-                  "title": "Response Listquarantinedbars",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Page_QuarantinedBarView_"
                 }
               }
             },

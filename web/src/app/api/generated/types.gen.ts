@@ -13292,6 +13292,28 @@ export type PagePushDeviceView = {
 };
 
 /**
+ * Page[QuarantinedBarView]
+ */
+export type PageQuarantinedBarView = {
+    /**
+     * Items
+     */
+    items: Array<QuarantinedBarView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[ReconcileReportView]
  */
 export type PageReconcileReportView = {
@@ -33921,8 +33943,10 @@ export type ListQuarantinedBarsData = {
         include_released?: boolean;
         /**
          * Limit
+         *
+         * page size
          */
-        limit?: number;
+        limit?: number | null;
         /**
          * Offset
          */
@@ -33958,11 +33982,9 @@ export type ListQuarantinedBarsError = ListQuarantinedBarsErrors[keyof ListQuara
 
 export type ListQuarantinedBarsResponses = {
     /**
-     * Response Listquarantinedbars
-     *
      * Successful Response
      */
-    200: Array<QuarantinedBarView>;
+    200: PageQuarantinedBarView;
 };
 
 export type ListQuarantinedBarsResponse = ListQuarantinedBarsResponses[keyof ListQuarantinedBarsResponses];

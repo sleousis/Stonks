@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 
-from stonks.api.deps import PrincipalDep, ServicesDep, client_ip, needs
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.app.data_rules import (
     QuarantinedBarView,
@@ -18,6 +18,7 @@ from stonks.app.data_rules import (
     RetentionService,
     RetentionTableRow,
 )
+from stonks.app.pagination import Page
 from stonks.auth import Permission
 
 router = APIRouter(tags=["data rules"], responses=PROBLEM_RESPONSES)
@@ -64,22 +65,25 @@ def run_retention(
 
 @router.get(
     "/api/data/quarantine",
-    response_model=list[QuarantinedBarView],
+    response_model=Page[QuarantinedBarView],
     operation_id="listQuarantinedBars",
     dependencies=needs(Permission.READ),
 )
 def list_quarantined_bars(
     quarantine: QuarantineDep,
     principal: PrincipalDep,
+    page: PageDep,
     ticker: str | None = None,
     include_released: bool = False,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
-) -> list[QuarantinedBarView]:
+) -> Page[QuarantinedBarView]:
     """Bars the ingest quality checks kept out of the bar store, newest
-    first. Released ones only with ``include_released``."""
+    first, one page at a time. Released ones only with ``include_released``."""
     return quarantine.list(
-        principal, ticker=ticker, include_released=include_released, limit=limit, offset=offset
+        principal,
+        ticker=ticker,
+        include_released=include_released,
+        limit=page.limit,
+        offset=page.offset,
     )
 
 

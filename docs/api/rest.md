@@ -262,7 +262,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | list[[QuarantinedBarView](#quarantinedbarview)] |
+| GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
 | POST | `/api/ops/retention` | Run Retention | `operations.run` | [RetentionRequest](#retentionrequest) | [RetentionRunView](#retentionrunview) |
@@ -5636,6 +5636,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[PushDeviceView](#pushdeviceview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_QuarantinedBarView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[QuarantinedBarView](#quarantinedbarview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

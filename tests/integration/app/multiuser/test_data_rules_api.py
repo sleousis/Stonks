@@ -40,7 +40,9 @@ def test_only_admins_release_a_quarantined_bar_with_a_reason(client, settings, p
     bar_id = _quarantine(settings)
     listed = client.get("/api/data/quarantine?ticker=ZZQ.US", headers=alice)
     assert listed.status_code == 200, listed.text
-    assert listed.json()[0]["reasons"] == ["spike", "gap"]
+    page = listed.json()
+    assert page["total"] == 1
+    assert page["items"][0]["reasons"] == ["spike", "gap"]
     url = f"/api/data/quarantine/{bar_id}/release"
     assert client.post(url, json={"reason": "a real crash"}, headers=alice).status_code == 403
     assert client.post(url, json={"reason": ""}, headers=ada).status_code == 422
