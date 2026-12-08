@@ -366,9 +366,9 @@ def _collect_tables(strategy: Any, params: dict[str, Any], found: set[str], dept
     if not inner_path:
         return
     try:
-        from stonks.strategies._wrapping import import_strategy_class
+        from stonks.strategies._wrapping import resolve_inner_strategy_class
 
-        inner = import_strategy_class(inner_path)
+        inner = resolve_inner_strategy_class(inner_path)
     except ValueError:
         return
     inner_params = params.get("inner_params", defaults.get("inner_params")) or {}

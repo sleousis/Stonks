@@ -9,12 +9,19 @@ construction), the wrapper adopts the inner strategy's
 forwards its ``data_tickers``, and ``save`` writes the inner strategy into
 an ``inner/`` sub-directory so its fitted state survives a registry
 round-trip.
+
+``inner_class_path`` comes from request params, so it is resolved by
+:func:`resolve_inner_strategy_class`: only a catalogued strategy, the rule
+strategy or a registered user strategy (loaded sandboxed through the
+``stonks_user_strategies`` import hook), never an arbitrary module whose
+top-level code would run on import (REQ-STRAT-CAT-7).
 """
 
 from __future__ import annotations
 
 import importlib
 import json
+import re
 import weakref
 from collections.abc import Mapping
 from pathlib import Path
@@ -42,6 +49,57 @@ def import_strategy_class(class_path: Any) -> type:
     required = ("parameter_spec", "estimate_return", "decide", "save", "load")
     if not isinstance(cls, type) or not all(hasattr(cls, a) for a in required):
         raise ValueError(f"inner_class_path {class_path!r} is not a Strategy class")
+    return cls
+
+
+#: Module prefixes trusted as inner strategies besides the catalog (the
+#: test suite adds ``tests.``). Empty in the app.
+TRUSTED_INNER_PREFIXES: set[str] = set()
+
+_USER_NAMESPACE = "stonks_user_strategies"
+_USER_MODULE = re.compile(rf"^{_USER_NAMESPACE}\.[a-z0-9_]{{1,80}}$")
+
+
+_catalog_cache: dict[str, type] | None = None
+
+
+def _catalog_paths(*, refresh: bool = False) -> dict[str, type]:
+    """``module:Class`` of every catalogued strategy and the rule strategy
+    (cached; a miss refreshes once, so a newly installed plugin counts)."""
+    global _catalog_cache
+    if _catalog_cache is not None and not refresh:
+        return _catalog_cache
+    from stonks.lab.catalog import strategy_catalog
+    from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
+
+    paths: dict[str, type] = {
+        f"{c.__module__}:{c.__name__}": c for c in strategy_catalog().values()
+    }
+    paths[RULE_STRATEGY_CLASS_PATH] = RuleStrategy
+    _catalog_cache = paths
+    return paths
+
+
+def resolve_inner_strategy_class(class_path: Any) -> type:
+    """The wrapped strategy's class for an ``inner_class_path`` from params.
+
+    Only a catalogued strategy, the rule strategy or a registered user
+    strategy (``stonks_user_strategies.<stem>:Class``, which the import hook
+    loads in the sandbox) resolves. Anything else raises ``ValueError``
+    before any module is imported (REQ-STRAT-CAT-7)."""
+    if not isinstance(class_path, str) or ":" not in class_path:
+        raise ValueError(f"inner_class_path must be 'module:Class', got {class_path!r}")
+    module_name = class_path.split(":", 1)[0]
+    if _USER_MODULE.match(module_name) or any(
+        module_name == p.rstrip(".") or module_name.startswith(p) for p in TRUSTED_INNER_PREFIXES
+    ):
+        return import_strategy_class(class_path)
+    cls = _catalog_paths().get(class_path) or _catalog_paths(refresh=True).get(class_path)
+    if cls is None:
+        raise ValueError(
+            f"inner_class_path {class_path!r} is not a catalogued strategy or a registered "
+            "user strategy"
+        )
     return cls
 
 
@@ -81,7 +139,7 @@ class InnerStrategyWrapper(BaseStrategy):
         inner_params = self.params["inner_params"]
         if not isinstance(inner_params, Mapping):
             raise ValueError(f"inner_params must be a mapping, got {type(inner_params).__name__}")
-        inner_cls = import_strategy_class(self.params["inner_class_path"])
+        inner_cls = resolve_inner_strategy_class(self.params["inner_class_path"])
         self._inner: Strategy = inner_cls(dict(inner_params))
         self._adopt_inner()
         self._last_lake: weakref.ref | None = None
@@ -119,7 +177,7 @@ class InnerStrategyWrapper(BaseStrategy):
 
         params = dict(params or {})
         defaults = {s.name: s.default for s in cls.parameter_spec()}
-        inner_cls = import_strategy_class(
+        inner_cls = resolve_inner_strategy_class(
             params.get("inner_class_path", defaults.get("inner_class_path"))
         )
         inner_params = params.get("inner_params", defaults.get("inner_params")) or {}
@@ -190,7 +248,7 @@ class InnerStrategyWrapper(BaseStrategy):
         instance = cls(params)
         inner_dir = path / INNER_DIR
         if inner_dir.is_dir():
-            inner_cls = import_strategy_class(params["inner_class_path"])
+            inner_cls = resolve_inner_strategy_class(params["inner_class_path"])
             instance._inner = inner_cls.load(inner_dir)
             instance._adopt_inner()
         return instance
