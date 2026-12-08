@@ -198,6 +198,7 @@ describe('glossary', () => {
       'Fill',
       'Universe',
       'Recovery code',
+      'Passkey',
     ]) {
       expect(findGlossary(word), word).not.toBeNull();
     }

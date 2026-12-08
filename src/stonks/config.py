@@ -602,6 +602,18 @@ class AuthConfig(BaseModel):
     max_failures: int = Field(default=5, ge=1)
     failure_window_minutes: float = Field(default=15.0, gt=0)
     totp_issuer: str = "Stonks"
+    #: Passkeys and phone biometrics (WebAuthn) as a second factor
+    #: (docs/security.md#passkeys). Off: nobody can add or use one.
+    passkeys_enabled: bool = True
+    #: The site name passkeys belong to, e.g. ``stonks.tail1234.ts.net``.
+    #: Unset: the host name the browser used. Set it when one install is
+    #: reached under several names, so a passkey works under all of them.
+    passkey_rp_id: str | None = None
+    #: Shown by the phone when it asks for the fingerprint or face.
+    passkey_rp_name: str = "Stonks"
+    #: Exact origins (``https://host[:port]``) allowed to use passkeys.
+    #: Empty: the origin of the request, when it belongs to the site above.
+    passkey_origins: list[str] = Field(default_factory=list)
 
 
 class AccountsConfig(BaseModel):

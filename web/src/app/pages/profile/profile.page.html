@@ -77,6 +77,9 @@
         </div>
 
         @if (viaSession()) {
+          @if (m.mfa_enrolled) {
+            <app-profile-passkeys />
+          }
           <div class="setting-row" aria-labelledby="password-title" role="group">
             <div class="setting-text">
               <h3 id="password-title">{{ 'Password' | t }}</h3>
