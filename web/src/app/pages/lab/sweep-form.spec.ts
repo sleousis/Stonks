@@ -44,6 +44,12 @@ describe('SweepFormView', () => {
     fixture.detectChanges();
   }
 
+  /** REQ-LAB-RUN-12: every sweep says what it looks for and how it could fail. */
+  function why(): void {
+    type('#sw-hypothesis', 'Trends persist for weeks here');
+    type('#sw-premortem', 'Chop');
+  }
+
   it('says what to fix and sends nothing when the basket is empty', () => {
     submit();
     expect(emitted).toEqual([]);
@@ -53,8 +59,17 @@ describe('SweepFormView', () => {
   it('sends every strategy on the typed tickers with the quick suite by default', () => {
     setTickers(fixture, 'sw-tickers', ['SPY.US', 'QQQ.US']);
     submit();
+    expect(emitted).toEqual([]);
+    expect(el.textContent).toContain('Say how the strategies could fail.');
+    why();
+    submit();
     expect(emitted).toHaveLength(1);
-    expect(emitted[0]).toMatchObject({ universe: ['SPY.US', 'QQQ.US'], preset: 'quick' });
+    expect(emitted[0]).toMatchObject({
+      universe: ['SPY.US', 'QQQ.US'],
+      preset: 'quick',
+      hypothesis: 'Trends persist for weeks here',
+      premortem: 'Chop',
+    });
     expect(emitted[0].strategies).toBeUndefined();
     expect(el.textContent).toContain(`all ${CATALOG.length}`);
   });
@@ -86,6 +101,7 @@ describe('SweepFormView', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('1 picked');
     setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
     submit();
     expect(emitted[0]).toMatchObject({ preset: 'promotion', strategies: [MOMENTUM.class_path] });
   });
@@ -103,6 +119,7 @@ describe('SweepFormView', () => {
     expect(emitted).toEqual([]);
     expect(el.textContent).toContain('Pick a universe.');
     type('#sw-universe', 'sp500', 'change');
+    why();
     submit();
     expect(emitted[0]).toMatchObject({ universe_id: 'sp500' });
     expect(emitted[0].universe).toBeUndefined();

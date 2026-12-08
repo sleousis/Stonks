@@ -181,7 +181,12 @@ class LabWorkerService:
             _log.warning("lab_worker.reaped_lost_jobs", jobs=reaped)
         queue.beat_worker(worker_id, None)
         kinds = self.config().kinds
-        job_id = queue.claim_next(worker_id, kinds, portable_only=True)
+        job_id = queue.claim_next(
+            worker_id,
+            kinds,
+            portable_only=True,
+            max_running_per_owner=self._ctx.settings.lab.fairness.max_running,
+        )
         if job_id is None:
             return ClaimResult()
         store = self._runner.store

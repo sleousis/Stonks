@@ -340,6 +340,7 @@ describe('LabRunFormView', () => {
       fixture.detectChanges();
       fillBasics();
       type('#lr-hypothesis', 'Slow money chases winners.');
+      type('#lr-premortem', 'Chop.');
       submit();
       expect(emitted[0]).toMatchObject({ preset: 'promotion', register_if_passes: true });
     });
@@ -350,7 +351,8 @@ describe('LabRunFormView', () => {
       fixture.detectChanges();
       expect(el.querySelector<HTMLInputElement>('#lr-register')!.checked).toBe(true);
       fillBasics();
-      type('#lr-hypothesis', 'x');
+      type('#lr-hypothesis', 'Slow money chases winners.');
+      type('#lr-premortem', 'Chop.');
       submit();
       expect(emitted[0].register_strategy).toBe(true);
       expect(emitted[0].register_if_passes).toBeUndefined();
