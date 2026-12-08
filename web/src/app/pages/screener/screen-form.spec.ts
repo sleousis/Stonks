@@ -1,4 +1,5 @@
 import {
+  type AssetClass,
   emptyForm,
   filterRow,
   formatMetric,
@@ -35,6 +36,7 @@ describe('screen form', () => {
     expect(spec).toEqual({
       universe_id: 'sp500',
       asset_classes: ['equity'],
+      security_types: ['common_stock', 'adr'],
       sectors: ['Technology', 'Health Care'],
       exclude_sectors: ['Utilities'],
       exchanges: ['US', 'LSE'],
@@ -49,6 +51,31 @@ describe('screen form', () => {
       limit: 20,
       columns: ['price'],
     });
+  });
+
+  it('keeps funds out of Stocks: funds are equities with their own kind', () => {
+    const spec = (classes: AssetClass[]) =>
+      toSpec({ ...emptyForm(), assetClasses: classes }, METRICS).spec;
+    expect(spec(['funds'])).toMatchObject({
+      asset_classes: ['equity'],
+      security_types: ['etf', 'fund'],
+    });
+    const both = spec(['equity', 'funds', 'crypto']);
+    expect(both.asset_classes).toEqual(['equity', 'crypto']);
+    expect(both.security_types).toBeUndefined();
+    expect(spec(['crypto']).security_types).toBeUndefined();
+  });
+
+  it('reads the equity kinds of a saved spec back as choices', () => {
+    const classes = (spec: Parameters<typeof fromSpec>[0]) => fromSpec(spec, METRICS).assetClasses;
+    expect(classes({ asset_classes: ['equity'] })).toEqual(['equity', 'funds']);
+    expect(classes({ asset_classes: ['equity'], security_types: ['common_stock'] })).toEqual([
+      'equity',
+    ]);
+    expect(classes({ asset_classes: ['equity', 'bond'], security_types: ['fund'] })).toEqual([
+      'funds',
+      'bond',
+    ]);
   });
 
   it('says what is wrong in words', () => {

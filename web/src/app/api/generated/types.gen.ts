@@ -19106,6 +19106,10 @@ export type ScreenSpec = {
      */
     sectors?: Array<string> | null;
     /**
+     * Security Types
+     */
+    security_types?: Array<'common_stock' | 'preferred_stock' | 'adr' | 'etf' | 'fund' | 'other'> | null;
+    /**
      * Sort By
      */
     sort_by?: string | null;

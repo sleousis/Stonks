@@ -1904,7 +1904,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
+| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, security_types such as ["common_stock", "adr"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
 | `screen_id` | string \| null | no | `null` | one of your saved screens |
 | `as_of` | date \| null | no | `null` | YYYY-MM-DD |
 
@@ -2090,7 +2090,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `name` | string | yes |  | the screen's name |
-| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
+| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, security_types such as ["common_stock", "adr"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
 
 ### `create_watchlist`
 
@@ -2392,7 +2392,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `screen_id` | string | yes |  |  |
 | `name` | string \| null | no | `null` |  |
-| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
+| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, security_types such as ["common_stock", "adr"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
 
 ### `update_watchlist`
 
@@ -2501,7 +2501,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 |-------|------|----------|---------|-------------|
 | `universe_id` | string | yes |  | universe id, e.g. sp500 or us_common |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |  |
-| `spec` | object \| null | no | `null` | kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date} |
+| `spec` | object \| null | no | `null` | kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, security_types, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date} |
 | `name` | string \| null | no | `null` |  |
 | `description` | string \| null | no | `null` |  |
 | `csv` | string \| null | no | `null` | list only: CSV with a ticker column (replaces spec) |
@@ -2901,7 +2901,7 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `universe_id` | string | yes |  | new universe id, e.g. cheap_tech |
-| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
+| `spec` | object \| null | no | `null` | the screen: rule filters (asset_classes, security_types such as ["common_stock", "adr"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics |
 | `screen_id` | string \| null | no | `null` | one of your saved screens |
 | `mode` | "rule" \| "snapshot" | no | `"rule"` | rule reruns the screen at each rebalance (point in time); snapshot stores today's matches |
 | `start` | date \| null | no | `null` | YYYY-MM-DD |
@@ -3034,7 +3034,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 |-------|------|----------|---------|-------------|
 | `universe_id` | string | yes |  | universe id, e.g. sp500 or us_common |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |  |
-| `spec` | object \| null | no | `null` | kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date} |
+| `spec` | object \| null | no | `null` | kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, security_types, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date} |
 | `name` | string \| null | no | `null` |  |
 | `description` | string \| null | no | `null` |  |
 | `csv` | string \| null | no | `null` | list only: CSV with a ticker column (replaces spec) |
