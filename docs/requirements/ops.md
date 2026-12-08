@@ -145,6 +145,8 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 | REQ-OPS-HLT-16 | When a health problem clears, one "resolved" message goes to the channels that got the alert. | should | new (not found in this read) | SRE-ALERT |
 | REQ-OPS-HLT-17 | On a fresh install with an empty lake and no strategies, the Health page shows "no data yet" with the next step for each check, never a wall of red, and opens no halt. | should | new (not verified) | first-time admin; DEP-21 |
 | REQ-OPS-HLT-18 | The Health page shows when the report was made and marks it stale, with a refresh action, when it is older than 10 minutes or the API cannot be reached. | should | new (not verified) | console states (loading, stale, error) |
+| REQ-OPS-HLT-19 | The public status page shows Platform parts (Monitoring, Containers, Server resources, AI model server, Updates) from the native platform monitor's token board on loopback, as states only, stays off until the monitor token is set, and shows those parts as no record, not down, while the monitor does not answer. | should | existing | `deploy/status/gatus.yaml`; `deploy/status/web/parts.json`; `deploy/status/monitor-board.example.json`; `tests/unit/test_status_page_config.py`; containers plan (2026-12-07) |
+| REQ-OPS-HLT-20 | While the console or API is away and the monitor reports an update under way, the public status page says "Stonks is updating", not "Stonks is down", with no sha, host or error text, and an update never sends an alert. | should | existing | `deploy/status/web/status.js`; `tests/unit/status_page_verdict.js`; `tests/unit/test_status_page_config.py`; auto-deploy CD-28 (Owner 2026-12-06) |
 
 ## 5. Observability (OBS)
 
