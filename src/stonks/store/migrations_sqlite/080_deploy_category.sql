@@ -4,15 +4,14 @@
 -- losing system alerts.
 --
 -- SQLite cannot change a CHECK, so alerts, notification_outbox,
--- notification_deliveries and notification_prefs are rebuilt the way 035
--- and 051 rebuilt them: rows, ids, indexes and AUTOINCREMENT counters stay.
--- notification_deliveries keeps claimed_by (057).
+-- notification_deliveries and notification_prefs are rebuilt the way 079
+-- rebuilt them: rows, ids, indexes and AUTOINCREMENT counters stay.
 
-CREATE TEMP TABLE _seq_069 AS
+CREATE TEMP TABLE _seq_080 AS
     SELECT name, seq FROM sqlite_sequence
      WHERE name IN ('alerts', 'notification_outbox', 'notification_deliveries');
-CREATE TEMP TABLE _outbox_069 AS SELECT * FROM notification_outbox;
-CREATE TEMP TABLE _deliveries_069 AS SELECT * FROM notification_deliveries;
+CREATE TEMP TABLE _outbox_080 AS SELECT * FROM notification_outbox;
+CREATE TEMP TABLE _deliveries_080 AS SELECT * FROM notification_deliveries;
 
 DROP INDEX IF EXISTS idx_deliveries_due;
 DROP INDEX IF EXISTS idx_deliveries_user;
@@ -26,7 +25,7 @@ DROP TABLE notification_deliveries;
 DROP TABLE notification_outbox;
 
 -- ---- alerts (the in-app feed) ---------------------------------------------
-CREATE TABLE alerts_069 (
+CREATE TABLE alerts_080 (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     level        TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
     title        TEXT NOT NULL,
@@ -36,19 +35,20 @@ CREATE TABLE alerts_069 (
     user_id      TEXT REFERENCES users(id),    -- NULL = audience "admins"
     category     TEXT CHECK (category IS NULL OR category IN
                     ('signal', 'order', 'risk', 'system', 'price_alert', 'event_alert',
-                     'screen_alert', 'deploy')),
+                     'screen_alert', 'briefing', 'fill', 'deploy')),
     dedupe_key   TEXT,
-    read_at      TEXT
+    read_at      TEXT,
+    cleared_at   TEXT                          -- the person cleared it from their feed
 );
 
-INSERT INTO alerts_069 (id, level, title, message, context_json, created_at, user_id,
+INSERT INTO alerts_080 (id, level, title, message, context_json, created_at, user_id,
     category, dedupe_key, read_at)
 SELECT id, level, title, message, context_json, created_at, user_id, category, dedupe_key,
     read_at
 FROM alerts;
 
 DROP TABLE alerts;
-ALTER TABLE alerts_069 RENAME TO alerts;
+ALTER TABLE alerts_080 RENAME TO alerts;
 
 CREATE INDEX IF NOT EXISTS idx_alerts_level ON alerts(level, id);
 CREATE INDEX IF NOT EXISTS idx_alerts_user ON alerts(user_id, id);
@@ -59,7 +59,7 @@ CREATE TABLE notification_outbox (
     user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category      TEXT NOT NULL CHECK (category IN
                      ('signal', 'order', 'risk', 'system', 'price_alert', 'event_alert',
-                     'screen_alert', 'deploy')),
+                     'screen_alert', 'briefing', 'fill', 'deploy')),
     level         TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
     urgency       TEXT NOT NULL CHECK (urgency IN ('low', 'normal', 'high')),
     title         TEXT NOT NULL,
@@ -79,7 +79,7 @@ INSERT INTO notification_outbox (id, user_id, category, level, urgency, title, b
     strategy_id, portfolio_id, dedupe_key, dedupe_active, alert_id, created_at)
 SELECT id, user_id, category, level, urgency, title, body, deep_link, strategy_id,
     portfolio_id, dedupe_key, dedupe_active, alert_id, created_at
-FROM _outbox_069;
+FROM _outbox_080;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_outbox_user_dedupe
     ON notification_outbox(user_id, dedupe_key)
@@ -103,7 +103,7 @@ CREATE TABLE notification_deliveries (
     sent_at         TEXT,
     created_at      TEXT NOT NULL,
     updated_at      TEXT NOT NULL,
-    claimed_by      TEXT,                            -- the worker holding the row (057)
+    claimed_by      TEXT,                            -- the worker holding it (057)
     UNIQUE (notification_id, channel, target_id)
 );
 
@@ -111,29 +111,29 @@ INSERT INTO notification_deliveries (id, notification_id, user_id, channel, targ
     attempts, deferred, next_attempt_at, last_error, sent_at, created_at, updated_at, claimed_by)
 SELECT id, notification_id, user_id, channel, target_id, status, attempts, deferred,
     next_attempt_at, last_error, sent_at, created_at, updated_at, claimed_by
-FROM _deliveries_069;
+FROM _deliveries_080;
 
 CREATE INDEX IF NOT EXISTS idx_deliveries_due
     ON notification_deliveries(status, next_attempt_at);
 CREATE INDEX IF NOT EXISTS idx_deliveries_user ON notification_deliveries(user_id, id);
 
 -- ---- preferences ----------------------------------------------------------
-CREATE TABLE notification_prefs_069 (
+CREATE TABLE notification_prefs_080 (
     user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category    TEXT NOT NULL CHECK (category IN
                    ('signal', 'order', 'risk', 'system', 'price_alert', 'event_alert',
-                     'screen_alert', 'deploy')),
+                     'screen_alert', 'briefing', 'fill', 'deploy')),
     strategy_id TEXT,
     channel     TEXT NOT NULL,
     enabled     INTEGER NOT NULL CHECK (enabled IN (0, 1)),
     updated_at  TEXT NOT NULL
 );
 
-INSERT INTO notification_prefs_069 (user_id, category, strategy_id, channel, enabled, updated_at)
+INSERT INTO notification_prefs_080 (user_id, category, strategy_id, channel, enabled, updated_at)
 SELECT user_id, category, strategy_id, channel, enabled, updated_at FROM notification_prefs;
 
 DROP TABLE notification_prefs;
-ALTER TABLE notification_prefs_069 RENAME TO notification_prefs;
+ALTER TABLE notification_prefs_080 RENAME TO notification_prefs;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_notification_prefs
     ON notification_prefs(user_id, category, COALESCE(strategy_id, ''), channel);
@@ -141,8 +141,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_notification_prefs
 -- ---- AUTOINCREMENT counters -----------------------------------------------
 DELETE FROM sqlite_sequence
  WHERE name IN ('alerts', 'notification_outbox', 'notification_deliveries');
-INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_069;
+INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_080;
 
-DROP TABLE _seq_069;
-DROP TABLE _outbox_069;
-DROP TABLE _deliveries_069;
+DROP TABLE _seq_080;
+DROP TABLE _outbox_080;
+DROP TABLE _deliveries_080;

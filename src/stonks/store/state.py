@@ -229,7 +229,7 @@ class SqliteState:
         return {row[0]: row[1] for row in rows}
 
     def applied_migration_names(self) -> list[str]:
-        """Applied migrations as file stems (``"080_drain"``), or the bare
+        """Applied migrations as file stems (``"081_drain"``), or the bare
         number for a row from before names were kept."""
         if not self._has_table("schema_migrations"):
             return []

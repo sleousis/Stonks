@@ -17,7 +17,7 @@ def test_state_records_every_migration_by_name(tmp_path):
         state.migrate()
         names = state.applied_migration_names()
     assert names[0].startswith("001_")
-    assert "080_drain" in names
+    assert "081_drain" in names
     assert names == sorted(names)
 
 
@@ -38,7 +38,7 @@ def test_an_old_state_file_gets_its_names_filled(tmp_path):
     con.close()
     with SqliteState(path) as state:
         state.migrate()
-        assert "080_drain" in state.applied_migration_names()
+        assert "081_drain" in state.applied_migration_names()
 
 
 def test_a_number_that_names_another_file_is_refused(tmp_path):
@@ -92,8 +92,9 @@ _BEFORE_144 = {
     "076_assistant_model_switches": 0,
     "077_lab_trial_trades": 0,
     "078_api_hardening": 0,
-    "079_deploy_category": 0,
-    "080_drain": 0,
+    "079_notify_decisions": 0,
+    "080_deploy_category": 0,
+    "081_drain": 0,
 }
 
 
@@ -113,7 +114,7 @@ def test_a_renumbered_migration_is_matched_by_its_schema(tmp_path, monkeypatch):
         "072_gateway_readonly_stage",
         "073_assistant_chat",
         "074_assistant_queue_edit_hold",
-        "080_drain",
+        "081_drain",
     ):
         assert stem in names
     assert "orders_never_deleted" in triggers

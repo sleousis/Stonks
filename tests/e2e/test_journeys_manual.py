@@ -139,6 +139,8 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     alerts = page.locator("tbody tr", has=page.locator(".alert-cell"))
     row = alerts.filter(has_text=f"Dip {viewport}")
     expect(row).to_contain_text("Falls below 5")
+    # A new alert fires once by default (REQ-NOTIF-PRICE-8).
+    expect(row).to_contain_text("Once")
 
     # A move alert on a watchlist.
     made = v.api(

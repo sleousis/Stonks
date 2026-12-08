@@ -32,6 +32,18 @@ def test_service_worker_files_are_not_cached(settings, seeded, tmp_path):
         assert "no-cache" not in c.get("/assets/main.js").headers.get("cache-control", "")
 
 
+def test_index_html_is_revalidated_on_every_load(settings, seeded, tmp_path):
+    # Without a Cache-Control header the browser may reuse index.html from its
+    # HTTP cache for hours (heuristic freshness), and with it the old bundles,
+    # even under the service worker's "freshness" navigation strategy.
+    with TestClient(_app(settings, tmp_path), client=LOOPBACK) as c:
+        for path in ("/", "/index.html", "/portfolio/positions"):
+            for enc in ("identity", "gzip"):
+                resp = c.get(path, headers={"Accept-Encoding": enc})
+                assert resp.status_code == 200, path
+                assert resp.headers["cache-control"] == "no-cache", (path, enc)
+
+
 def test_webmanifest_media_type(settings, seeded, tmp_path):
     with TestClient(_app(settings, tmp_path), client=LOOPBACK) as c:
         resp = c.get("/manifest.webmanifest")

@@ -97,6 +97,7 @@ class ModelStateView(BaseModel):
     id: str
     label: str
     model: str = Field(description="The name the model server serves.")
+    hint: str = Field(default="", description="One line the picker shows under the name.")
     state: ModelState
     state_text: str = Field(
         description='What the picker shows: "Loaded", "About 9 s to load", "Not installed", '
@@ -150,6 +151,9 @@ class ModelSlotView(BaseModel):
     paused_until: datetime | None
     lock_to_default: bool
     thinking_allowed: bool
+    default_model: str | None = Field(
+        default=None, description="The catalog id of the default model."
+    )
     models: list[ModelStateView]
     health: list[HealthItemView]
     admin: ModelSlotAdminView | None = Field(default=None, description="Admins only.")
@@ -280,6 +284,7 @@ class ModelSlotService:
                 paused_until=None,
                 lock_to_default=cfg.lock_to_default,
                 thinking_allowed=cfg.thinking_allowed,
+                default_model=cfg.default_spec.id if cfg.enabled else None,
                 models=[self._model_state(cfg, m, None) for m in cfg.models],
                 health=[],
             )
@@ -326,6 +331,7 @@ class ModelSlotService:
             paused_until=snap["paused_until"],
             lock_to_default=cfg.lock_to_default,
             thinking_allowed=cfg.thinking_allowed,
+            default_model=cfg.default_spec.id,
             models=[self._model_state(cfg, m, by_model.get(m.model)) for m in cfg.models],
             health=[HealthItemView(code=c, message=m) for c, m in slot.health()],
             admin=admin,
@@ -358,6 +364,7 @@ class ModelSlotService:
             id=spec.id,
             label=spec.label,
             model=spec.model,
+            hint=spec.hint,
             state=state,
             state_text=text,
             estimate_seconds=estimate,

@@ -313,7 +313,7 @@ Offloaded lab jobs (`[lab.offload] executor = "worker"`) run in the separate wor
 | `queued` | Unchanged | | Kept and started (no longer failed) |
 | `running` with no drain | A real crash | | Failed as interrupted, as today |
 
-State migration `080_drain` adds `jobs.resume_json`, `jobs.held_at`, the `held` and `parked` statuses, and the table `app_drain (id, requested_by, reason, origin, started_at, deadline_at, expires_at, state, force, manifest_json, ended_at)`. The drain state lives in the state DB so a crash while draining is visible at the next start.
+State migration `081_drain` adds `jobs.resume_json`, `jobs.held_at`, the `held` and `parked` statuses, and the table `app_drain (id, requested_by, reason, origin, started_at, deadline_at, expires_at, state, force, manifest_json, ended_at)`. The drain state lives in the state DB so a crash while draining is visible at the next start.
 
 ### 12.4 The drain, step by step
 
@@ -404,7 +404,7 @@ Lane B shipped the drain with these choices. Each is narrower than the plan abov
 
 | Plan | Built | Why |
 |---|---|---|
-| `held` and `parked` job statuses | Rows stay `queued`; `jobs.held_at`, `jobs.parked_at` and `jobs.resume_json` mark them (migration 080) | No rebuild of the `status` CHECK on a large table |
+| `held` and `parked` job statuses | Rows stay `queued`; `jobs.held_at`, `jobs.parked_at` and `jobs.resume_json` mark them (migration 081) | No rebuild of the `status` CHECK on a large table |
 | Lab runs park and feed finished trials back to the tuner | With `long_jobs = "checkpoint"` a lab run is asked to stop at its next trial and parks; after the start it runs again from the beginning | Trial reuse needs tuner support that is not there yet. The default `wait` never stops a lab run. |
 | Orders during a drain become held drafts | A manual order or a change is refused with 409: "Stonks is updating. Your order was not sent. Confirm it again after the update." | Nothing is sent late, and nothing is stored that could be sent by mistake (P49) |
 | A paused chat turn continues on the server | The stream stops between two events with `event: paused`; the message is sent again after the update | No server-side continuation exists yet. A tool never stops in the middle. |
@@ -470,7 +470,7 @@ Rule: `stonks.autodeploy` imports only the standard library, `httpx` and `pydant
 | `src/stonks/app/assistant.py`, `src/stonks/api/routers/assistant.py`, the assistant agent loop | step-boundary pause, `paused` event, server-side continue |
 | `src/stonks/execution/` order gate, `app/manual_orders.py`, `app/orders.py`, `production/tickets.py` approve path, `telegram/` order path | held order drafts |
 | `src/stonks/api/app.py`, `src/stonks/cli` `serve` and `ops restart` | exit on request with code 75, the lifespan shutdown that parks rather than cancels |
-| `src/stonks/store/migrations_sqlite/080_drain.sql` | `jobs.resume_json`, `jobs.held_at`, `app_drain` |
+| `src/stonks/store/migrations_sqlite/081_drain.sql` | `jobs.resume_json`, `jobs.held_at`, `app_drain` |
 | `src/stonks/app/deploys.py` | readiness (blockers), history and state readers, command writer, notice fan-out, roster, health warning |
 | `src/stonks/app/deploy_settings.py`, `config/default.toml` | `[deploy] home = ""` (off when empty), `drain_max_minutes = 10`, `drain_expiry_minutes = 15`, `trading_lead_minutes = 15`, `long_jobs = "wait"`, `chat_turn_grace_seconds = 120` |
 | `src/stonks/api/routers/deploys.py`, `src/stonks/api/routers/ops_drain.py` | agent routes, admin routes (`GET /api/deploys`, `GET /api/deploys/state`, `POST /api/deploys/commands`), the drain routes of section 8 |

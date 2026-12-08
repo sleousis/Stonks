@@ -3073,6 +3073,12 @@ export type ConversationChoiceView = {
  */
 export type ConversationCreate = {
     /**
+     * Model
+     *
+     * A model id from the catalog for this chat; null: the default.
+     */
+    model?: string | null;
+    /**
      * Portfolioid
      */
     portfolioId?: string | null;
@@ -3227,6 +3233,12 @@ export type ConversationUpdate = {
      */
     askBeforeChange?: boolean | null;
     /**
+     * Clearmodel
+     *
+     * Back to the default model.
+     */
+    clearModel?: boolean;
+    /**
      * Clearportfolio
      */
     clearPortfolio?: boolean;
@@ -3234,6 +3246,12 @@ export type ConversationUpdate = {
      * Clearskill
      */
     clearSkill?: boolean;
+    /**
+     * Model
+     *
+     * Pick a model from the catalog for this chat (CHAT-MODEL-9).
+     */
+    model?: string | null;
     /**
      * Pinned
      */
@@ -10921,6 +10939,12 @@ export type ModelSlotView = {
      */
     busy_message: string | null;
     /**
+     * Default Model
+     *
+     * The catalog id of the default model.
+     */
+    default_model?: string | null;
+    /**
      * Health
      */
     health: Array<HealthItemView>;
@@ -10992,6 +11016,12 @@ export type ModelStateView = {
      * Failed Until
      */
     failed_until: string | null;
+    /**
+     * Hint
+     *
+     * One line the picker shows under the name.
+     */
+    hint?: string;
     /**
      * Id
      */
@@ -14764,7 +14794,7 @@ export type PreferenceItem = {
     /**
      * Category
      */
-    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'deploy';
+    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy';
     /**
      * Channel
      */
@@ -14833,6 +14863,14 @@ export type PreferencesView = {
      * Webhook
      */
     webhook: string | null;
+    /**
+     * Webhook Signed
+     */
+    webhook_signed?: boolean;
+    /**
+     * Webhook Signing Secret
+     */
+    webhook_signing_secret?: string | null;
 };
 
 /**
@@ -15093,9 +15131,21 @@ export type PriceAlertCreate = {
      */
     condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
     /**
+     * Cooldown Hours
+     *
+     * Hours an `every` alert waits after firing before it fires again.
+     */
+    cooldown_hours?: number | null;
+    /**
      * Enabled
      */
     enabled?: boolean;
+    /**
+     * Expires On
+     *
+     * The last day the alert is checked; null for no end.
+     */
+    expires_on?: string | null;
     /**
      * Level
      *
@@ -15116,6 +15166,12 @@ export type PriceAlertCreate = {
      * Ticker
      */
     ticker?: string | null;
+    /**
+     * Trigger Mode
+     *
+     * once (the default) turns the alert off after it fires; every fires on each crossing after a cooldown.
+     */
+    trigger_mode?: 'once' | 'every';
     /**
      * Watchlist Id
      */
@@ -15185,6 +15241,14 @@ export type PriceAlertRunView = {
      */
     checked: number;
     /**
+     * Cooled Down
+     */
+    cooled_down?: number;
+    /**
+     * Expired
+     */
+    expired?: number;
+    /**
      * Fired
      */
     fired: number;
@@ -15205,14 +15269,27 @@ export type PriceAlertRunView = {
 /**
  * PriceAlertUpdate
  *
- * Change the name, the thresholds or switch the rule on or off. The
- * target and the condition stay (make a new rule for another one).
+ * Change the name, the thresholds, how often it fires, its end date or
+ * switch the rule on or off. The target and the condition stay (make a
+ * new rule for another one).
  */
 export type PriceAlertUpdate = {
+    /**
+     * Cooldown Hours
+     *
+     * Hours an `every` alert waits after firing before it fires again.
+     */
+    cooldown_hours?: number | null;
     /**
      * Enabled
      */
     enabled?: boolean | null;
+    /**
+     * Expires On
+     *
+     * The last day the alert is checked; null for no end.
+     */
+    expires_on?: string | null;
     /**
      * Level
      *
@@ -15230,6 +15307,10 @@ export type PriceAlertUpdate = {
      */
     pct?: number | null;
     /**
+     * Trigger Mode
+     */
+    trigger_mode?: 'once' | 'every' | null;
+    /**
      * Window Days
      *
      * Calendar days the move is measured over.
@@ -15246,6 +15327,10 @@ export type PriceAlertView = {
      */
     condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
     /**
+     * Cooldown Hours
+     */
+    cooldown_hours?: number | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -15253,6 +15338,10 @@ export type PriceAlertView = {
      * Enabled
      */
     enabled: boolean;
+    /**
+     * Expires On
+     */
+    expires_on?: string | null;
     /**
      * Id
      */
@@ -15293,6 +15382,10 @@ export type PriceAlertView = {
      * Times Fired
      */
     times_fired?: number;
+    /**
+     * Trigger Mode
+     */
+    trigger_mode?: 'once' | 'every';
     /**
      * Updated At
      */
@@ -23609,6 +23702,18 @@ export type WatchlistView = {
 };
 
 /**
+ * WebhookSecretView
+ *
+ * A new webhook signing secret, shown this once.
+ */
+export type WebhookSecretView = {
+    /**
+     * Secret
+     */
+    secret: string;
+};
+
+/**
  * WebhookUpdate
  *
  * Your own webhook (a public ``https`` URL). Write-only: responses show
@@ -24317,7 +24422,7 @@ export type ListAlertsData = {
         /**
          * Category
          */
-        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'deploy'> | null;
+        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy'> | null;
         /**
          * Limit
          *
@@ -37270,6 +37375,47 @@ export type ListNotificationsResponses = {
 
 export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
 
+export type ClearNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/clear';
+};
+
+export type ClearNotificationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClearNotificationsError = ClearNotificationsErrors[keyof ClearNotificationsErrors];
+
+export type ClearNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MarkReadView;
+};
+
+export type ClearNotificationsResponse = ClearNotificationsResponses[keyof ClearNotificationsResponses];
+
 export type GetNotificationPreferencesData = {
     body?: never;
     path?: never;
@@ -37519,6 +37665,47 @@ export type SetNotificationWebhookResponses = {
 };
 
 export type SetNotificationWebhookResponse = SetNotificationWebhookResponses[keyof SetNotificationWebhookResponses];
+
+export type RotateWebhookSecretData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/webhook/secret';
+};
+
+export type RotateWebhookSecretErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RotateWebhookSecretError = RotateWebhookSecretErrors[keyof RotateWebhookSecretErrors];
+
+export type RotateWebhookSecretResponses = {
+    /**
+     * Successful Response
+     */
+    200: WebhookSecretView;
+};
+
+export type RotateWebhookSecretResponse = RotateWebhookSecretResponses[keyof RotateWebhookSecretResponses];
 
 export type GetOnboardingData = {
     body?: never;
