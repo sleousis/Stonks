@@ -39,9 +39,9 @@ def _install_fake_assistant() -> None:
     """The assistant talks to :class:`KeywordChatModel`, never a model server
     (``[assistant] base_url`` in the stack config only switches it on)."""
     import stonks.app.assistant as assistant
-    from tests.e2e.fake_assistant import KeywordChatModel
+    from tests.e2e.fake_assistant import install
 
-    assistant.default_model = lambda _config: KeywordChatModel()
+    install(assistant)
 
 
 def _install_fake_telegram() -> None:

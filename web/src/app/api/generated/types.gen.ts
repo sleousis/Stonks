@@ -731,6 +731,12 @@ export type AssistantResumeRequest = {
      * Interruptid
      */
     interruptId: string;
+    /**
+     * Remember
+     *
+     * With confirm: run this tool without asking for the rest of the chat. Never for a suggested order, the kill switch or a delete.
+     */
+    remember?: 'tool' | null;
 };
 
 /**
@@ -2045,6 +2051,34 @@ export type BrokerInfo = {
 };
 
 /**
+ * BtwRequest
+ */
+export type BtwRequest = {
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * BtwView
+ *
+ * A side answer from the chat's context, with no tools, never saved.
+ */
+export type BtwView = {
+    /**
+     * Text
+     */
+    text?: string | null;
+    /**
+     * Waiting
+     *
+     * Another answer holds the model: ask again in a moment.
+     */
+    waiting?: boolean;
+};
+
+/**
  * CalendarBucketView
  */
 export type CalendarBucketView = {
@@ -3154,6 +3188,12 @@ export type ConversationChoiceView = {
  */
 export type ConversationCreate = {
     /**
+     * Mode
+     *
+     * The chat's mode; null keeps Ask before changes off (auto).
+     */
+    mode?: 'ask' | 'auto' | 'research' | null;
+    /**
      * Model
      *
      * A model id from the catalog for this chat; null: the default.
@@ -3225,6 +3265,12 @@ export type ConversationDetailView = {
      * One page of the active path, oldest first.
      */
     messages: Array<MessageView>;
+    /**
+     * Mode
+     *
+     * What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask.
+     */
+    mode?: 'ask' | 'auto' | 'research';
     /**
      * Model
      */
@@ -3328,6 +3374,12 @@ export type ConversationUpdate = {
      */
     clearSkill?: boolean;
     /**
+     * Mode
+     *
+     * ask, auto or research. Role, freeze and halt limits still win: a viewer or a frozen or halted desk stays at research.
+     */
+    mode?: 'ask' | 'auto' | 'research' | null;
+    /**
      * Model
      *
      * Pick a model from the catalog for this chat (CHAT-MODEL-9).
@@ -3387,6 +3439,12 @@ export type ConversationView = {
      * Lastseq
      */
     lastSeq?: number;
+    /**
+     * Mode
+     *
+     * What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask.
+     */
+    mode?: 'ask' | 'auto' | 'research';
     /**
      * Model
      */
@@ -5301,6 +5359,10 @@ export type EnvelopeView = {
      * Capcurrency
      */
     capCurrency?: string;
+    /**
+     * Chatmodes
+     */
+    chatModes?: Array<'ask' | 'auto' | 'research'>;
     /**
      * Frozenuntil
      */
@@ -10923,7 +10985,7 @@ export type MentionView = {
     /**
      * Kind
      */
-    kind: 'ticker' | 'portfolio' | 'strategy' | 'watchlist' | 'universe' | 'lab_run' | 'screen';
+    kind: 'ticker' | 'portfolio' | 'strategy' | 'watchlist' | 'universe' | 'lab_run' | 'screen' | 'factor' | 'chat';
     /**
      * Label
      */
@@ -10968,6 +11030,12 @@ export type MessageSend = {
      * Contextrefs
      */
     contextRefs?: Array<ContextRef>;
+    /**
+     * Deliver
+     *
+     * While a turn runs: queue waits for it to end; steer joins it at the next step, with every queued message.
+     */
+    deliver?: 'queue' | 'steer';
     /**
      * Editof
      */
@@ -16714,6 +16782,30 @@ export type PromotionChecklistView = {
 };
 
 /**
+ * PromptHistoryItem
+ *
+ * One prompt you sent, for Up and the history search.
+ */
+export type PromptHistoryItem = {
+    /**
+     * Conversationid
+     */
+    conversationId: string;
+    /**
+     * Sentat
+     */
+    sentAt: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * ProtectiveStopSettings
  */
 export type ProtectiveStopSettings = {
@@ -18589,9 +18681,31 @@ export type RunningTurnView = {
      */
     kind: string;
     /**
+     * Startseq
+     *
+     * The seq of the run's RUN_STARTED: replay from startSeq - 1 rebuilds it.
+     */
+    startSeq?: number | null;
+    /**
      * Startedat
      */
     startedAt: string;
+    /**
+     * Status
+     *
+     * The run's last stonks.status value (the true phase).
+     */
+    status?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Usage
+     *
+     * The run's last stonks.usage value.
+     */
+    usage?: {
+        [key: string]: unknown;
+    } | null;
 };
 
 /**
@@ -21392,6 +21506,32 @@ export type SubscriptionView = {
      * Weight
      */
     weight: number;
+};
+
+/**
+ * SummarizeRequest
+ *
+ * Rewind's summaries; no body summarises the oldest half.
+ */
+export type SummarizeRequest = {
+    /**
+     * Frommessageid
+     *
+     * Summarise this message and every later one.
+     */
+    fromMessageId?: number | null;
+    /**
+     * Note
+     *
+     * What to keep.
+     */
+    note?: string | null;
+    /**
+     * Uptomessageid
+     *
+     * Summarise everything before this message.
+     */
+    uptoMessageId?: number | null;
 };
 
 /**
@@ -26470,6 +26610,56 @@ export type GetAssistantBranchImpactResponses = {
 
 export type GetAssistantBranchImpactResponse = GetAssistantBranchImpactResponses[keyof GetAssistantBranchImpactResponses];
 
+export type AskAssistantSideQuestionData = {
+    body: BtwRequest;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/btw';
+};
+
+export type AskAssistantSideQuestionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AskAssistantSideQuestionError = AskAssistantSideQuestionErrors[keyof AskAssistantSideQuestionErrors];
+
+export type AskAssistantSideQuestionResponses = {
+    /**
+     * Successful Response
+     */
+    200: BtwView;
+    /**
+     * Another answer holds the model.
+     */
+    202: BtwView;
+};
+
+export type AskAssistantSideQuestionResponse = AskAssistantSideQuestionResponses[keyof AskAssistantSideQuestionResponses];
+
 export type SetAssistantConversationChoiceData = {
     body: ConversationChoice;
     path: {
@@ -27199,7 +27389,10 @@ export type MarkAssistantConversationSeenResponses = {
 export type MarkAssistantConversationSeenResponse = MarkAssistantConversationSeenResponses[keyof MarkAssistantConversationSeenResponses];
 
 export type SummarizeAssistantConversationData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: SummarizeRequest | null;
     path: {
         /**
          * Conversation Id
@@ -28057,6 +28250,66 @@ export type UpdateAssistantPrefsResponses = {
 };
 
 export type UpdateAssistantPrefsResponse = UpdateAssistantPrefsResponses[keyof UpdateAssistantPrefsResponses];
+
+export type ListAssistantPromptHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string;
+        /**
+         * Scope
+         */
+        scope?: 'chat' | 'all';
+        /**
+         * Conversationid
+         */
+        conversationId?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/assistant/prompt-history';
+};
+
+export type ListAssistantPromptHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantPromptHistoryError = ListAssistantPromptHistoryErrors[keyof ListAssistantPromptHistoryErrors];
+
+export type ListAssistantPromptHistoryResponses = {
+    /**
+     * Response Listassistantprompthistory
+     *
+     * Successful Response
+     */
+    200: Array<PromptHistoryItem>;
+};
+
+export type ListAssistantPromptHistoryResponse = ListAssistantPromptHistoryResponses[keyof ListAssistantPromptHistoryResponses];
 
 export type ListAssistantResearchData = {
     body?: never;
@@ -29051,10 +29304,8 @@ export type StopAssistantTurnResponses = {
     /**
      * Successful Response
      */
-    204: void;
+    202: unknown;
 };
-
-export type StopAssistantTurnResponse = StopAssistantTurnResponses[keyof StopAssistantTurnResponses];
 
 export type GetAssistantTurnTraceData = {
     body?: never;

@@ -19,6 +19,8 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import anyio
+
 from stonks.app.assistant_chat_admin import ChatAdminMixin
 from stonks.app.assistant_chat_build import (
     conversation_view,
@@ -34,6 +36,7 @@ from stonks.app.assistant_views import (
     AssistantResumeRequest,
     AssistantStatusView,
     BranchImpactView,
+    BtwView,
     CapabilitiesView,
     ChatError,
     ConversationCreate,
@@ -46,6 +49,7 @@ from stonks.app.assistant_views import (
     LimitsView,
     MessageSend,
     MessageView,
+    PromptHistoryItem,
     QueueItemUpdate,
     QueueItemView,
     QueueSnapshotView,
@@ -100,6 +104,8 @@ QUEUE_EDIT_HOLD_SECONDS = 300
 #: CHAT-MEM-1: the chat needs at least this much context.
 CONTEXT_FLOOR = 32768
 CATALOG_VERSION = "2026-12-06.1"
+#: Longest wait for a side answer (/btw), the model slot included.
+BTW_SECONDS = 60.0
 STARTERS: tuple[tuple[str, str, str], ...] = (
     ("portfolio", "How is my portfolio doing this month?", "portfolio"),
     ("halts", "Is trading stopped anywhere right now?", "portfolio"),
@@ -333,6 +339,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             mode = "can_suggest"
         envelope = EnvelopeView(
             mode=mode,  # type: ignore[arg-type]
+            chat_modes=list(guard.modes_allowed(role=principal.role.value, gate=gate)),  # type: ignore[arg-type]
             frozen_until=datetime.fromisoformat(gate.frozen_until) if gate.frozen_until else None,
             reason=gate.reason,
             live_suggestions=cfg.envelope.live_suggestions,
@@ -542,6 +549,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if body.model is not None:
             self.store.update(conv.id, model=self._catalog_id(body.model))
             conv = self.store.get(principal.user_id, conv.id)
+        if body.mode is not None:
+            self._check_mode(principal, body.mode)
+            self.store.update(conv.id, mode=body.mode, ask_before_change=int(body.mode == "ask"))
+            conv = self.store.get(principal.user_id, conv.id)
         if body.title.strip():
             self.store.update(conv.id, title_source="user")
             conv = self.store.get(principal.user_id, conv.id)
@@ -571,11 +582,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         page = path[start:end]
         all_messages = self.store.all_messages(conv.id)
         wrote = self._wrote_by_message(conv.id, all_messages)
-        running = self.store.running_in(conv.id)
+        snap = self.store.running_snapshot(conv.id)
+        running = snap.turn
         opened = self.store.open_interrupts(conv.id)
         base = self._view(conv)
+        # running turn, its phase and lastSeq come from one read (CHAT-STREAM)
+        fields = {**base.model_dump(by_alias=False), "last_seq": snap.last_seq}
         return ConversationDetailView(
-            **base.model_dump(by_alias=False),
+            **fields,
             messages=[self._message_with_files(m, conv.owner_id) for m in page],
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
@@ -586,6 +600,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 id=running.id,
                 started_at=datetime.fromisoformat(running.started_at),
                 kind=running.kind,
+                start_seq=snap.start_seq,
+                status=snap.status,
+                usage=snap.usage,
             )
             if running
             else None,
@@ -676,9 +693,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         elif body.model is not None:
             cols["model"] = self._catalog_id(body.model)
             change["model"] = cols["model"]
-        if body.ask_before_change is not None:
-            cols["ask_before_change"] = int(body.ask_before_change)
-            change["askBeforeChange"] = body.ask_before_change
+        mode = body.mode
+        if mode is None and body.ask_before_change is not None:
+            # an older console: the switch maps to a mode
+            mode = "ask" if body.ask_before_change else "auto"
+        if mode is not None:
+            self._check_mode(principal, mode)
+            cols["mode"] = mode
+            cols["ask_before_change"] = int(mode == "ask")
+            change["mode"] = mode
+            change["askBeforeChange"] = mode == "ask"
         if body.tool_categories is not None:
             unknown = [c for c in body.tool_categories if c not in catalog.CATEGORIES]
             if unknown:
@@ -694,6 +718,21 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         if change:
             self.events.append(conv.id, ChatEvent("conversation", change))
         return self._view(self.store.get(principal.user_id, conv.id))
+
+    def modes_allowed(self, principal: Principal) -> tuple[str, ...]:
+        """The chat modes this person may pick now (role, freeze, halt)."""
+        with self._ctx.state() as state:
+            gate = guard.gate_for(state, principal.user_id, self.config.envelope)
+        return guard.modes_allowed(role=principal.role.value, gate=gate)
+
+    def _check_mode(self, principal: Principal, mode: str) -> None:
+        if mode not in self.modes_allowed(principal):
+            raise ChatError(
+                "Only Research only is open to you right now: your role, a freeze or a"
+                " trading stop keeps the assistant from changing anything.",
+                code="mode_locked",
+                status=409,
+            )
 
     def _catalog_id(self, model: str) -> str:
         """A model id from the catalog, or a 422 naming the ones there are."""
@@ -759,6 +798,71 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             )
         next_cursor = str(rows[limit - 1]["id"]) if len(rows) > limit else None
         return SearchPage(items=hits, next_cursor=next_cursor)
+
+    def prompt_history(
+        self,
+        principal: Principal,
+        *,
+        q: str = "",
+        scope: str = "all",
+        conversation_id: str | None = None,
+        limit: int = 100,
+    ) -> list[PromptHistoryItem]:
+        """Your own sent prompts, newest first, repeats in a row merged."""
+        require(principal, Permission.READ)
+        cid = None
+        if scope == "chat":
+            if conversation_id is None:
+                raise ChatError("Name the chat to search.", code="invalid", status=422)
+            cid = self._owned(principal, conversation_id, live=False).id
+        rows = self.store.prompt_history(
+            principal.user_id, query=q, conversation_id=cid, limit=limit
+        )
+        return [
+            PromptHistoryItem(
+                text=r["text"],
+                conversation_id=r["conversation_id"],
+                title=r["title"] or "New chat",
+                sent_at=datetime.fromisoformat(r["sent_at"]),
+            )
+            for r in rows
+        ]
+
+    async def btw(self, principal: Principal, conversation_id: str, text: str) -> BtwView:
+        """A side question answered from the chat's context: no tools,
+        nothing saved. While another answer holds the model it says so
+        (``waiting``) instead of queueing."""
+        conv = self._owned(principal, conversation_id)
+        self._configured()
+        self._running_runtime()
+        if self.store.running_turn(principal.user_id) is not None:
+            return BtwView(waiting=True)
+        from stonks.assistant.chat_loop import btw_messages
+        from stonks.assistant.model import ModelTurn
+
+        path = self.store.path(conv.id, conv.active_leaf_id)
+        messages = btw_messages(path, text, context_tokens=self.config_for(conv).num_ctx)
+        model = await self._model(False, self.config_for(conv))
+        parts: list[str] = []
+        final: str | None = None
+        try:
+            with anyio.fail_after(BTW_SECONDS):
+                async with self.runtime.scheduler.slot("interactive", owner=principal.user_id):
+                    async for chunk in model.stream(
+                        messages, [], max_tokens=self.config.max_tokens, temperature=0.3
+                    ):
+                        if isinstance(chunk, str):
+                            parts.append(chunk)
+                        elif isinstance(chunk, ModelTurn):
+                            final = chunk.text
+        except TimeoutError:
+            raise ChatError(
+                "The side answer took too long. Ask again in a moment.",
+                code="model_first_byte_timeout",
+                status=504,
+            ) from None
+        answer = "".join(parts) or (final or "")
+        return BtwView(text=answer.strip())
 
     # ---- the event stream -------------------------------------------------------------
 
@@ -862,6 +966,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             or bool(self.store.queued(conv.id))
             or conv.queue_hold is not None
         )
+        if busy and body.deliver == "steer" and body.edit_of is None:
+            return self._steer(principal, conv, body, refs)
         if busy:
             if len(self.store.queued(conv.id)) >= self.config.queue_cap:
                 raise ChatError(
@@ -895,6 +1001,33 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             message=message_view(message),
             turn=TurnRefView(id=turn_id, kind=kind, status="running"),
         )
+
+    def _steer(
+        self,
+        principal: Principal,
+        conv: ConversationRow,
+        body: MessageSend,
+        refs: list[dict[str, Any]],
+    ) -> SendResult:
+        """ "Send now": the message waits in the queue and joins the running
+        turn at its next step, with every queued message. A turn writing its
+        final answer stops, and a new turn starts with them. With no turn
+        running in this chat it is an ordinary queued message."""
+        owner = principal.user_id
+        if len(self.store.queued(conv.id)) >= self.config.queue_cap:
+            raise ChatError(
+                f"At most {self.config.queue_cap} messages can wait in one chat.",
+                code="queue_full",
+                status=409,
+            )
+        item = self.store.enqueue(
+            conv.id, owner, body.client_message_id, body.text, body.attachment_ids, refs, None
+        )
+        running = self.store.running_in(conv.id)
+        if running is not None:
+            self.runtime.steer(running.id)
+        self.runtime.emit_queue(conv.id)
+        return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
 
     def _queue_item(self, conversation_id: str, item_id: str) -> QueueItemView | None:
         snap = self.runtime.queue_snapshot(conversation_id)
@@ -1068,7 +1201,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         cfg = self.config_for(conv)
         with self._ctx.state() as state:
             gate = guard.gate_for(
-                state, principal.user_id, cfg.envelope, research_only=conv.research_only
+                state,
+                principal.user_id,
+                cfg.envelope,
+                research_only=conv.research_only,
+                mode=conv.mode,
             )
         bridge = self._bridge(principal)
         info = await self._model_info(cfg.model_name)
@@ -1151,8 +1288,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 parent_id=plan.parent_id,
                 user_message_id=plan.user_message_id,
                 thinking=thinking,
-                ask_before_change=conv.ask_before_change,
-                research_only=conv.research_only,
+                ask_before_change=conv.mode == "ask",
+                research_only=conv.research_only or conv.mode == "research",
+                allowed_tools=self.store.allowed_tools(conv.id),
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=tuple(plan.extra.get("notes", ())),
@@ -1417,11 +1555,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         return turn
 
     async def stop(self, principal: Principal, turn_id: str) -> None:
-        """Stop a turn (idempotent): a stopped or finished turn answers 204 too."""
+        """Stop a turn (idempotent): a stopped or finished turn answers too.
+        It returns once the stop is acknowledged (``stonks.stop_ack``); the
+        run's RUN_FINISHED ends it."""
         turn = self._owned_turn(principal, turn_id)
         if turn.status != "running":
             return
-        stopped = await self.runtime.stop(turn_id)
+        stopped = await self.runtime.stop(turn_id, wait=False)
         if not stopped and self.store.turn(turn_id) is not None:
             # a row left running without a task (it cannot run): close it
             self.store.finish_turn(turn_id, status="stopped", outcome="stopped")
@@ -1493,8 +1633,17 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             )
         status = "answered" if decision in ("confirm", "accept") else "cancelled"
         answer = {"decision": decision, "answer": body.answer}
+        remembered = None
+        if body.remember == "tool" and card.kind == "confirm" and decision == "confirm":
+            tool = str(card.payload.get("tool") or "")
+            # never for a suggested order: it always goes to Approvals
+            if not catalog.can_remember(tool):
+                raise ChatError("This action asks every time.", code="cannot_remember", status=422)
+            remembered = tool
         if not self.store.answer_interrupt(card.id, status, answer):
             raise ChatError("This card was already answered.", code="already_answered", status=409)
+        if remembered is not None:
+            self.store.allow_tool(conv.id, remembered)
         payload = card.payload
         resume = {
             "kind": card.kind,
@@ -1654,9 +1803,26 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
 
     # ---- later phases -----------------------------------------------------------------
 
-    def summarize(self, principal: Principal, conversation_id: str) -> None:
-        """Summarise the oldest turns in the background (lowest priority but titles)."""
+    def summarize(
+        self,
+        principal: Principal,
+        conversation_id: str,
+        *,
+        from_message_id: int | None = None,
+        upto_message_id: int | None = None,
+        note: str | None = None,
+    ) -> None:
+        """Summarise turns in the background (lowest priority but titles):
+        the oldest half, or Rewind's from or up to a message."""
         conv = self._owned(principal, conversation_id)
+        if from_message_id is not None and upto_message_id is not None:
+            raise ChatError(
+                "Summarize from a message or up to one, not both.", code="invalid", status=422
+            )
+        ids = {m.id for m in self.store.path(conv.id, conv.active_leaf_id)}
+        for mid in (from_message_id, upto_message_id):
+            if mid is not None and mid not in ids:
+                raise ChatError("That message is not in this chat.", code="not_found", status=404)
         self._configured()
         self._running_runtime()
         owner = principal.user_id
@@ -1670,7 +1836,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             from stonks.assistant import summaries
 
             model = await self._model(False)
-            result = await summaries.summarize(self.store, model, conv.id, slot=slot)
+            result = await summaries.summarize(
+                self.store,
+                model,
+                conv.id,
+                slot=slot,
+                from_message_id=from_message_id,
+                upto_message_id=upto_message_id,
+                note=note,
+            )
             if result is not None:
                 self.events.append(
                     conv.id,

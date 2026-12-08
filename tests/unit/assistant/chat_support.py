@@ -21,7 +21,7 @@ from stonks.assistant.model import ChatMessage, ChatModel, ModelChunk, ToolSpec
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
 from stonks.assistant.settings import AssistantConfig
-from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
+from stonks.assistant.tools import Progress, ToolBridge, ToolInfo, ToolOutcome
 from stonks.store.state import SqliteState
 
 OWNER = "usr_alice"
@@ -48,6 +48,8 @@ class FakeBridge(ToolBridge):
         self.write_delay = write_delay
         self.fail_with: dict[str, str] = {}
         self.closed = False
+        #: Progress updates a tool reports while it runs (``[(seconds, update)]``).
+        self.progress_steps: list[tuple[float, dict[str, Any]]] = []
 
     async def tools(self) -> list[ToolInfo]:
         return [
@@ -58,8 +60,14 @@ class FakeBridge(ToolBridge):
             ToolInfo("delete_price_alert", "delete an alert", OBJ, False, False, False),
         ]
 
-    async def call(self, name: str, arguments: dict[str, Any]) -> ToolOutcome:
+    async def call(
+        self, name: str, arguments: dict[str, Any], progress: Progress | None = None
+    ) -> ToolOutcome:
         self.calls.append((name, dict(arguments)))
+        for pause, update in self.progress_steps:
+            await anyio.sleep(pause)
+            if progress is not None:
+                progress(update)
         if name in self.fail_with:
             return ToolOutcome(ok=False, error=self.fail_with[name])
         info = {t.name: t for t in await self.tools()}[name]
@@ -183,6 +191,8 @@ def harness(
     bridge: FakeBridge | None = None,
     gate: Gate | None = None,
     write_check: Callable[[str, str], str | None] | None = None,
+    clock: Callable[[], float] | None = None,
+    model_loaded: Callable[[], Awaitable[bool | None]] | None = None,
     **cfg: Any,
 ) -> Harness:
     factory = make_state(tmp_path)
@@ -206,8 +216,9 @@ def harness(
                 kind=plan.kind,
                 parent_id=plan.parent_id,
                 user_message_id=plan.user_message_id,
-                ask_before_change=conv.ask_before_change,
-                research_only=conv.research_only,
+                ask_before_change=conv.mode == "ask",
+                research_only=conv.research_only or conv.mode == "research",
+                allowed_tools=store.allowed_tools(conv.id),
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
@@ -220,6 +231,8 @@ def harness(
             emit=emit,
             slot=slot,
             write_check=write_check,
+            model_loaded=model_loaded,
+            **({"clock": clock} if clock is not None else {}),
         )
         return turn, the_bridge.aclose
 

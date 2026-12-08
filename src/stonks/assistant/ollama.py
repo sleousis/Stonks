@@ -35,6 +35,7 @@ from stonks.assistant.model import (
     ModelTurn,
     ReasoningDelta,
     ToolCall,
+    ToolCallDelta,
     ToolSpec,
 )
 from stonks.assistant.model_load import LOADS, ModelLoads
@@ -171,13 +172,14 @@ class OllamaChatModel(ChatModel):
                         yield content
                     for raw_call in message.get("tool_calls") or []:
                         fn = raw_call.get("function") or {}
-                        calls.append(
-                            ToolCall(
-                                str(raw_call.get("id") or f"call_{len(calls)}"),
-                                str(fn.get("name", "")),
-                                _arguments(fn.get("arguments")),
-                            )
+                        tool_call = ToolCall(
+                            str(raw_call.get("id") or f"call_{len(calls)}"),
+                            str(fn.get("name", "")),
+                            _arguments(fn.get("arguments")),
                         )
+                        calls.append(tool_call)
+                        # the chat shows the call now, not after the done line
+                        yield ToolCallDelta(tool_call.id, tool_call.name)
                     if data.get("done"):
                         final = data
                         break
@@ -204,6 +206,18 @@ class OllamaChatModel(ChatModel):
             load_ms=_ms(final.get("load_duration")),
             eval_ms=_ms(final.get("eval_duration")),
         )
+
+    async def loaded(self) -> bool | None:
+        """Whether ``/api/ps`` lists this model (a short read, never a load)."""
+        try:
+            async with httpx2.AsyncClient(timeout=2.0, transport=self._transport) as http:
+                resp = await http.get(f"{self.base_url}/api/ps")
+            if resp.status_code != 200:
+                return None
+            models = resp.json().get("models") or []
+        except (httpx2.HTTPError, ValueError):
+            return None
+        return any(m.get("name") == self.name or m.get("model") == self.name for m in models)
 
 
 def _int(value: Any) -> int | None:

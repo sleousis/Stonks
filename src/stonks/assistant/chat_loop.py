@@ -23,7 +23,9 @@ docs/principles.md; safety in docs/assistant.md):
 
 from __future__ import annotations
 
+import inspect
 import json
+import math
 import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -46,6 +48,7 @@ from stonks.assistant.model import (
     ModelTurn,
     ReasoningDelta,
     ToolCall,
+    ToolCallDelta,
     ToolSpec,
 )
 from stonks.assistant.privacy import arguments_hash
@@ -61,6 +64,11 @@ Emit = Callable[[ChatEvent], None]
 SlotFactory = Callable[[], Any]
 #: Raises when the person was disabled or the session revoked (CHAT-SAFE-24).
 SessionCheck = Callable[[], Awaitable[None]]
+#: Whether the chat's model is in memory now (``/api/ps``); None when unknown.
+ModelLoaded = Callable[[], Awaitable[bool | None]]
+#: Messages sent with "send now" join the running turn: they become user
+#: rows chained on the given leaf; their ids, oldest first.
+TakeSteered = Callable[[int | None], list[int]]
 #: ``(tool_call_id, tool) -> refusal``: counts one write against the person's
 #: write rate (the envelope's freeze), or refuses it. None means go ahead.
 WriteCheck = Callable[[str, str], str | None]
@@ -83,10 +91,21 @@ SUMMARY_REQUEST = (
 )
 LOOP_REPEATS = 3
 SUMMARY_NOTE = "\nSummary of the earlier conversation (the originals are kept):\n"
+SUMMARY_LATER_NOTE = (
+    "\nSummary of the later part of the conversation, after the messages you see"
+    " (the originals are kept):\n"
+)
 REPEAT_WINDOW = 50
 REPEAT_TIMES = 5
 MAX_PERIOD = 400
 IDLE_NOTICE_SECONDS = 10.0
+#: No first byte after this long: ask the server whether the model is loaded.
+COLD_CHECK_SECONDS = 1.5
+#: Live usage and tool progress go out at most this often.
+USAGE_EVERY_SECONDS = 1.0
+PROGRESS_EVERY_SECONDS = 1.0
+#: Characters per token for the live estimate (the exact count comes at the end).
+CHARS_PER_TOKEN = 4
 BUSY_MARKERS = (
     "database is locked",
     "write-write conflict",
@@ -94,12 +113,7 @@ BUSY_MARKERS = (
     "could not set lock",
 )
 
-META_TOOLS = (
-    catalog.LIST_CATEGORIES,
-    catalog.ENABLE_CATEGORY,
-    "find_tools",
-    "ask_user",
-)
+META_TOOLS = catalog.META_TOOLS
 
 
 class SessionRevoked(RuntimeError):
@@ -131,6 +145,8 @@ class TurnInput:
     notes: tuple[str, ...] = ()
     #: Steps already used (keep going adds more).
     extra_steps: int = 0
+    #: Tools the person allowed for the rest of this chat ("don't ask again").
+    allowed_tools: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -164,6 +180,23 @@ class TurnState:
     external_seen: bool = False
     model_digest: str | None = None
     context_dropped: int = 0
+    #: The next reasoning segment of the turn, and the open one's start.
+    next_segment: int = 0
+    segment: int = 0
+    segment_from: int = 0
+    segment_after: int = -1
+    #: The answer's parts so far (a text part or a run of tool rows), as the
+    #: console counts them: a reasoning segment says which part it follows.
+    parts: int = 0
+    last_part: str | None = None
+    #: A write runs now (Stop lets it finish).
+    write_running: bool = False
+    #: The plan the model set (update_plan), as rows.
+    plan: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
+    #: The last live usage sent.
+    usage: dict[str, Any] | None = None
+    #: The prompt tokens of the last model call (context use).
+    last_prompt_tokens: int = 0
 
 
 def _status(phase: str, **extra: Any) -> dict[str, Any]:
@@ -195,6 +228,8 @@ class ChatTurn:
         images_for: Callable[[MessageRow], tuple[list[str], tuple[bytes, ...]]] | None = None,
         suggest: Callable[[str, str, int | None], dict[str, Any] | None] | None = None,
         write_check: WriteCheck | None = None,
+        model_loaded: ModelLoaded | None = None,
+        wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
     ) -> None:
         self.input = turn
         self.state = TurnState(leaf_id=turn.parent_id)
@@ -218,6 +253,22 @@ class ChatTurn:
         self._write_check = write_check
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
+        #: Asked once when the first byte is slow; the model's own probe by default.
+        self._model_loaded: ModelLoaded | None = model_loaded or model.loaded
+        self._wall_ms = wall_ms
+        #: Set by the runtime: pulls messages sent with "send now" into the turn.
+        self.take_steered: TakeSteered | None = None
+        self._started = clock()
+        #: Calls whose TOOL_CALL_START went out while the model streamed.
+        self._started_calls: set[str] = set()
+        #: ``(index, total)`` of each call in its step.
+        self._call_pos: dict[str, tuple[int, int]] = {}
+        # per model call: the phase sent, and the live usage count
+        self._in_call = False
+        self._call_phase: str | None = None
+        self._call_chars = 0
+        self._call_first: float | None = None
+        self._usage_at: float | None = None
 
     # ---- emitting ---------------------------------------------------------------
 
@@ -243,17 +294,24 @@ class ChatTurn:
         max_steps = cfg.max_steps + self.input.extra_steps
         for step in range(1, max_steps + 1):
             self.state.steps = step
+            if step > 1:
+                self._steer()
             infos = self._offered(all_infos)
             specs = [i.spec() for i in infos.values()] + self._meta_specs()
+            name = f"step:{step}"
+            self.emit("step_started", {"stepName": name})
             turn = await self._call(specs)
             if turn is None:
+                self.emit("step_finished", {"stepName": name})
                 return self.state
             if turn.tool_calls:
                 await self._tool_step(turn, infos)
+                self.emit("step_finished", {"stepName": name})
                 if self.state.ending:
                     return self.state
                 continue
             self._finish_answer(turn)
+            self.emit("step_finished", {"stepName": name})
             return self.state
         # out of steps: one last call with no tools for a summary
         await self._summary("max_steps")
@@ -263,6 +321,20 @@ class ChatTurn:
 
     def _meta_specs(self) -> list[ToolSpec]:
         return list(catalog.meta_specs())
+
+    def _steer(self) -> None:
+        """Messages sent with "send now" join the turn here, at a step
+        boundary, as user rows the next model call reads."""
+        if self.take_steered is None:
+            return
+        try:
+            ids = self.take_steered(self.state.leaf_id)
+        except Exception as exc:  # never let a steer break the turn
+            _log.warning("assistant.steer_failed", error=type(exc).__name__)
+            return
+        if ids:
+            self.state.leaf_id = ids[-1]
+            self._new_step()
 
     def _remaining(self) -> float | None:
         if self._deadline is None:
@@ -283,7 +355,9 @@ class ChatTurn:
         turn: ModelTurn | None = None
         repeated = False
         async with self._slot():
-            self.status("thinking" if self.input.thinking else "writing")
+            # the phase follows what really arrives (thinking, a tool, text)
+            self.status("queued", ahead=0)
+            self._begin_call()
             stream = self._model.stream(
                 messages,
                 specs,
@@ -304,9 +378,14 @@ class ChatTurn:
                     if self.state.first_token_at is None:
                         self.state.first_token_at = self._clock()
                         self._deadline = self._clock() + self._cfg.deadline_seconds
+                    if isinstance(chunk, ToolCallDelta):
+                        self._early_call(chunk)
+                        continue
                     if isinstance(chunk, ReasoningDelta):
                         self._reasoning(chunk.text)
+                        self._count(len(chunk.text))
                         continue
+                    self._count(len(chunk))
                     for piece in splitter.feed(chunk):
                         if piece.kind == "text":
                             self._text(piece.text)
@@ -316,6 +395,7 @@ class ChatTurn:
                         repeated = True
                         break
             finally:
+                self._in_call = False
                 aclose = getattr(stream, "aclose", None)
                 if aclose is not None:
                     with anyio.CancelScope(shield=True), anyio.move_on_after(1.0):
@@ -329,6 +409,7 @@ class ChatTurn:
         self._close_reasoning()
         if turn is not None:
             self._account(turn)
+            self._exact_usage(turn)
         if repeated:
             self.state.text = _cut_repeat(self.state.text)
             self._close_text(status="complete")
@@ -367,23 +448,151 @@ class ChatTurn:
         if remaining is not None and remaining <= 0:
             raise TurnDeadline()
         bound = limit if remaining is None else min(limit, remaining)
-        started = self._clock()
-        notified = False
-        while True:
-            wait = bound - (self._clock() - started)
-            if wait <= 0:
-                if remaining is not None and remaining <= limit:
-                    raise TurnDeadline()
-                raise ModelTimeout(code, limit)
-            step = wait if notified or first else min(wait, IDLE_NOTICE_SECONDS)
-            with anyio.move_on_after(step) as scope:
+        result: list[Any] = []
+        failure: list[BaseException] = []
+        # One read of the stream, never cut short until the deadline: a
+        # cancelled ``__anext__`` closes the model's generator. The notices
+        # (a cold start, a quiet stream) run beside it.
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(self._watch_wait, first)
+            with anyio.move_on_after(bound):
                 try:
-                    return await stream.__anext__()
+                    result.append(await stream.__anext__())
                 except StopAsyncIteration:
-                    return None
-            if scope.cancelled_caught and not notified and not first:
-                notified = True
-                self.status("idle_wait", sinceMs=int((self._clock() - started) * 1000))
+                    result.append(None)
+                except Exception as exc:
+                    failure.append(exc)
+            tg.cancel_scope.cancel()
+        if failure:
+            raise failure[0]
+        if result:
+            return result[0]
+        if remaining is not None and remaining <= limit:
+            raise TurnDeadline()
+        raise ModelTimeout(code, limit)
+
+    async def _watch_wait(self, first: bool) -> None:
+        """While a read waits: a cold check after 1.5 s before the first
+        byte, or the idle notice once the stream goes quiet."""
+        started = self._clock()
+        if first:
+            if self._model_loaded is None:
+                return
+            await anyio.sleep(COLD_CHECK_SECONDS)
+            await self._cold_check()
+            return
+        await anyio.sleep(IDLE_NOTICE_SECONDS)
+        self.status("idle_wait", sinceMs=int((self._clock() - started) * 1000))
+
+    async def _cold_check(self) -> None:
+        """No first byte yet: when the server says the model is not in
+        memory, the status line says it loads (a cold start)."""
+        if self._model_loaded is None:
+            return
+        try:
+            with anyio.move_on_after(2.0):
+                loaded = await self._model_loaded()
+                if loaded is False:
+                    self.status("loading_model", model=self._model.name)
+        except Exception as exc:  # a failed probe changes nothing
+            _log.debug("assistant.cold_check_failed", error=type(exc).__name__)
+
+    # ---- live phase and usage ---------------------------------------------------------
+
+    def _begin_call(self) -> None:
+        self._in_call = True
+        self._call_phase = None
+        self._call_chars = 0
+        self._call_first = None
+        self._usage_at = None
+
+    def _phase(self, phase: str) -> None:
+        """The status the first delta of a kind sets, once per model call."""
+        if self._in_call and self._call_phase != phase:
+            self._call_phase = phase
+            self.status(phase, step=self.state.steps, maxSteps=self._cfg.max_steps)
+
+    def _count(self, chars: int) -> None:
+        """Count streamed characters; at most once a second, an estimate."""
+        now = self._clock()
+        if self._call_first is None:
+            self._call_first = now
+        self._call_chars += chars
+        if self._usage_at is not None and now - self._usage_at < USAGE_EVERY_SECONDS:
+            return
+        self._usage_at = now
+        tokens = math.ceil(self._call_chars / CHARS_PER_TOKEN)
+        span = now - self._call_first
+        self._send_usage(
+            completion=self.state.completion_tokens + tokens,
+            tps=round(tokens / span, 1) if span > 0 else None,
+            estimated=True,
+        )
+
+    def _exact_usage(self, turn: ModelTurn) -> None:
+        """The model's own counts at the done line (``estimated: false``)."""
+        if turn.completion_tokens is None and turn.prompt_tokens is None:
+            return
+        if turn.prompt_tokens:
+            self.state.last_prompt_tokens = turn.prompt_tokens
+        s = self.state
+        tps = (
+            round(s.completion_tokens / (s.eval_ms / 1000), 1)
+            if s.eval_ms and s.completion_tokens
+            else None
+        )
+        self._send_usage(completion=s.completion_tokens, tps=tps, estimated=False)
+
+    def _send_usage(self, *, completion: int, tps: float | None, estimated: bool) -> None:
+        value: dict[str, Any] = {
+            "runId": self.input.turn_id,
+            "completionTokens": completion,
+            "tokensPerSecond": tps,
+            "elapsedMs": int((self._clock() - self._started) * 1000),
+            "estimated": estimated,
+        }
+        if self.state.last_prompt_tokens and self._context_tokens:
+            value["contextPct"] = round(
+                min(100.0, 100.0 * self.state.last_prompt_tokens / self._context_tokens), 1
+            )
+        self.state.usage = value
+        self.emit("usage", value)
+
+    def run_usage(self) -> dict[str, Any]:
+        """What the turn used, for RUN_FINISHED and RUN_ERROR."""
+        s = self.state
+        return {
+            "promptTokens": s.prompt_tokens or None,
+            "completionTokens": s.completion_tokens or None,
+            "tokensPerSecond": (
+                round(s.completion_tokens / (s.eval_ms / 1000), 2)
+                if s.eval_ms and s.completion_tokens
+                else None
+            ),
+            "loadMs": s.load_ms,
+            "elapsedMs": int((self._clock() - self._started) * 1000),
+            "modelCalls": s.model_calls,
+            "toolMs": s.tool_ms,
+        }
+
+    def _tools_part(self) -> None:
+        if self.state.last_part != "tools":
+            self.state.parts += 1
+            self.state.last_part = "tools"
+
+    def _early_call(self, delta: ToolCallDelta) -> None:
+        """The stream named a call: show it now (TOOL_CALL_START); its
+        arguments follow when the model's turn is complete."""
+        if delta.name in catalog.HIDDEN_TOOLS or delta.id in self._started_calls:
+            return
+        self._close_reasoning()
+        parent = self._ensure_step_message()
+        self._started_calls.add(delta.id)
+        self._tools_part()
+        self.emit(
+            "tool_call_start",
+            {"toolCallId": delta.id, "toolCallName": delta.name, "parentMessageId": parent},
+        )
 
     def _account(self, turn: ModelTurn) -> None:
         s = self.state
@@ -422,7 +631,10 @@ class ChatTurn:
             self._close_reasoning()
             self.state.text_open = True
             self.state.text_message_id = mid
+            self.state.parts += 1
+            self.state.last_part = "text"
             self.emit("text_start", {"messageId": mid})
+        self._phase("writing")
         self.state.text += delta
         self.emit("text_delta", {"messageId": mid, "delta": delta})
 
@@ -430,20 +642,48 @@ class ChatTurn:
         if not delta:
             return
         mid = self._ensure_step_message()
-        if not self.state.reasoning_open:
-            self.state.reasoning_open = True
-            self.state.reasoning_started = self._clock()
-            self.emit("reasoning_start", {"messageId": mid})
-        self.state.reasoning += delta
+        s = self.state
+        if not s.reasoning_open:
+            s.reasoning_open = True
+            s.reasoning_started = self._clock()
+            s.segment = s.next_segment
+            s.next_segment += 1
+            s.segment_from = len(s.reasoning)
+            s.segment_after = s.parts - 1
+            self.emit("reasoning_start", {"messageId": mid, "segment": s.segment})
+        self._phase("thinking")
+        s.reasoning += delta
         self.emit("reasoning_delta", {"messageId": mid, "delta": delta})
 
+    def close_reasoning(self) -> None:
+        """End the open reasoning segment (the runner, at the turn's end)."""
+        self._close_reasoning()
+
     def _close_reasoning(self) -> None:
+        """End the open reasoning segment: kept on the message with its
+        duration and the part it follows, then a REASONING_END."""
         s = self.state
         if s.reasoning_open and s.step_message_id is not None:
             s.reasoning_open = False
             ms = int((self._clock() - (s.reasoning_started or self._clock())) * 1000)
-            self._store.update_message(s.step_message_id, reasoning=s.reasoning, reasoning_ms=ms)
-            self.emit("reasoning_end", {"messageId": s.step_message_id})
+            stored = self._store.message(s.step_message_id)
+            total = ms + ((stored.reasoning_ms or 0) if stored is not None else 0)
+            segment = {
+                "segment": s.segment,
+                "text": s.reasoning[s.segment_from :],
+                "durationMs": ms,
+                "afterPartIndex": s.segment_after,
+            }
+            self._store.update_message(
+                s.step_message_id,
+                reasoning=s.reasoning,
+                reasoning_ms=total,
+                meta={"reasoningSegments": [segment]},
+            )
+            self.emit(
+                "reasoning_end",
+                {"messageId": s.step_message_id, "segment": s.segment, "durationMs": ms},
+            )
 
     def _close_text(self, *, status: str) -> None:
         s = self.state
@@ -506,6 +746,9 @@ class ChatTurn:
         for call in turn.tool_calls:
             s.open_calls[call.id] = call.name
             self._call_parent[call.id] = parent
+        shown = [c for c in turn.tool_calls if c.name not in catalog.HIDDEN_TOOLS]
+        for i, call in enumerate(shown, start=1):
+            self._call_pos[call.id] = (i, len(shown))
         waiting = False
         for call in turn.tool_calls:
             if waiting:
@@ -558,6 +801,11 @@ class ChatTurn:
         s = self.state
         name = call.name
         arguments = {k: v for k, v in call.arguments.items() if k != "confirm"}
+        if name == catalog.UPDATE_PLAN:
+            self._plan(call, arguments, parent)
+            return False
+        if call.id not in self._started_calls:
+            self._tools_part()
         self.emit(
             "tool_call",
             {
@@ -565,6 +813,7 @@ class ChatTurn:
                 "toolCallName": name,
                 "parentMessageId": parent,
                 "arguments": arguments,
+                **({"startSent": True} if call.id in self._started_calls else {}),
             },
         )
         info = infos.get(name)
@@ -619,13 +868,42 @@ class ChatTurn:
                 badge=badge,
             )
             return False
-        if writes and self._needs_confirm(name, arguments):
+        if writes and self._needs_confirm(name, arguments, destructive=info.destructive):
             self._confirm(call, info, arguments)
             return True
         await self._execute(call, info, arguments, writes=writes)
         return False
 
-    def _needs_confirm(self, name: str, arguments: dict[str, Any]) -> bool:
+    def _plan(self, call: ToolCall, arguments: dict[str, Any], parent: int) -> None:
+        """``update_plan``: the plan card, never a tool row. The model gets a
+        short answer so its history stays valid (CHAT-FAIL-6)."""
+        items = catalog.plan_items(arguments)
+        if isinstance(items, str):
+            payload: dict[str, Any] = {"ok": False, "error": f"Plan not updated: {items}."}
+        else:
+            self.state.plan = items
+            value = {"runId": self.input.turn_id, "items": items}
+            self.emit("plan", value)
+            self._store.update_message(parent, meta={"plan": value})
+            payload = {"ok": True, "result": {"steps": len(items)}}
+        mid = self._store.add_message(
+            self.input.conversation_id,
+            "tool",
+            json.dumps(payload),
+            parent_id=self.state.leaf_id,
+            turn_id=self.input.turn_id,
+            tool_call_id=call.id,
+            tool_name=call.name,
+        )
+        self.state.leaf_id = mid
+        self.state.open_calls.pop(call.id, None)
+
+    def _needs_confirm(
+        self, name: str, arguments: dict[str, Any], *, destructive: bool = False
+    ) -> bool:
+        remembered = name in self.input.allowed_tools and catalog.can_remember(name)
+        if remembered and not destructive:
+            return False  # the person said "don't ask again" for it in this chat
         if self.input.ask_before_change:
             return True
         return not catalog.runs_without_asking(name, arguments)
@@ -710,6 +988,8 @@ class ChatTurn:
                     writes=True,
                 )
                 return ToolOutcome(ok=False, error=refusal)
+        args_text = catalog.args_summary(info.name, arguments)
+        index, total = self._call_pos.get(call.id, (1, 1))
         self.emit(
             "tool_meta",
             {
@@ -718,18 +998,33 @@ class ChatTurn:
                 "label": _label(info.name),
                 "badge": "changes" if writes else "reads",
                 "status": "running",
+                "startedAt": self._wall_ms(),
+                "argsSummary": args_text,
+                "index": index,
+                "total": total,
             },
         )
-        self.status("tool", step=s.steps, maxSteps=self._cfg.max_steps, toolLabel=_label(info.name))
+        self.status(
+            "tool",
+            step=s.steps,
+            maxSteps=self._cfg.max_steps,
+            toolLabel=_label(info.name),
+            label=catalog.status_label(info.name, args_text),
+        )
         limit = self._cfg.tool_timeout_seconds
         remaining = self._remaining()
         if remaining is not None:
             limit = max(0.5, min(limit, remaining))
         started = self._clock()
-        outcome = await self._run_tool(info.name, arguments, limit, writes=writes)
+        progress = self._progress_for(call.id)
+        outcome = await self._run_tool(
+            info.name, arguments, limit, writes=writes, progress=progress
+        )
         if not outcome.ok and _busy(outcome.error):
             await anyio.sleep(0.25)
-            outcome = await self._run_tool(info.name, arguments, limit, writes=writes)
+            outcome = await self._run_tool(
+                info.name, arguments, limit, writes=writes, progress=progress
+            )
             if not outcome.ok and _busy(outcome.error):
                 outcome = ToolOutcome(ok=False, error=STORE_BUSY)
         duration = int((self._clock() - started) * 1000)
@@ -743,16 +1038,56 @@ class ChatTurn:
         )
         return outcome
 
+    def _progress_for(self, tool_call_id: str) -> Callable[[dict[str, Any]], None]:
+        """A tool's progress as ``stonks.tool_progress``, at most once a second."""
+        last: list[float] = []
+
+        def progress(update: dict[str, Any]) -> None:
+            now = self._clock()
+            if last and now - last[0] < PROGRESS_EVERY_SECONDS:
+                return
+            last[:] = [now]
+            value: dict[str, Any] = {"toolCallId": tool_call_id}
+            if update.get("message"):
+                value["message"] = str(update["message"])[:120]
+            if update.get("pct") is not None:
+                value["pct"] = max(0, min(100, round(float(update["pct"]))))
+            if update.get("jobId"):
+                value["jobId"] = str(update["jobId"])
+            self.emit("tool_progress", value)
+
+        return progress
+
+    async def _bridge_call(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        progress: Callable[[dict[str, Any]], None] | None,
+    ) -> ToolOutcome:
+        if progress is not None and _takes_progress(self._bridge):
+            return await self._bridge.call(name, arguments, progress=progress)
+        return await self._bridge.call(name, arguments)
+
     async def _run_tool(
-        self, name: str, arguments: dict[str, Any], limit: float, *, writes: bool
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        limit: float,
+        *,
+        writes: bool,
+        progress: Callable[[dict[str, Any]], None] | None = None,
     ) -> ToolOutcome:
         try:
             if writes:
                 # Stop never cuts a write in half: it finishes or fails on its own
-                with anyio.CancelScope(shield=True), anyio.fail_after(limit):
-                    return await self._bridge.call(name, arguments)
+                self.state.write_running = True
+                try:
+                    with anyio.CancelScope(shield=True), anyio.fail_after(limit):
+                        return await self._bridge_call(name, arguments, progress)
+                finally:
+                    self.state.write_running = False
             with anyio.fail_after(limit):
-                return await self._bridge.call(name, arguments)
+                return await self._bridge_call(name, arguments, progress)
         except TimeoutError:
             return ToolOutcome(ok=False, error=TIMED_OUT.format(seconds=limit), content="timed_out")
         except Exception as exc:  # a tool crashed: report, never raise into the turn
@@ -767,10 +1102,12 @@ class ChatTurn:
         duration_ms: int,
         writes: bool = False,
     ) -> None:
+        summary: str | None = None
         if outcome.ok:
             payload: dict[str, Any] = {"ok": True, "result": outcome.content}
             status = "done"
             reason = None
+            summary = catalog.result_summary(call.name, outcome.content)
         else:
             payload = {"ok": False, "error": outcome.error}
             status = "timed_out" if outcome.content == "timed_out" else "failed"
@@ -800,6 +1137,7 @@ class ChatTurn:
             duration_ms=duration_ms,
             writes=writes,
             change=change,
+            result_summary=summary,
         )
         if outcome.ok:
             self._widget(call, outcome.content)
@@ -841,6 +1179,7 @@ class ChatTurn:
         duration_ms: int = 0,
         writes: bool = False,
         change: dict[str, Any] | None = None,
+        result_summary: str | None = None,
     ) -> None:
         """The tool row the model sees, its events, the audit row."""
         s = self.state
@@ -871,6 +1210,11 @@ class ChatTurn:
         }
         if reason:
             meta["reason"] = reason
+        args_text = catalog.args_summary(call.name, call.arguments)
+        if args_text:
+            meta["argsSummary"] = args_text
+        if result_summary:
+            meta["resultSummary"] = result_summary
         if short.trimmed:
             meta["trimmed"] = {"shownChars": short.shown_chars, "totalChars": short.total_chars}
         if catalog.is_external(call.name):
@@ -970,12 +1314,17 @@ class ChatTurn:
     ) -> list[ChatMessage]:
         system = chat_system_prompt(self._system_extra)
         path = self._store.path(self.input.conversation_id, self.state.leaf_id)
-        summary = self._store.summary_for(self.input.conversation_id, [m.id for m in path])
+        summary = self._store.summary_range_for(self.input.conversation_id, [m.id for m in path])
         if summary is not None:
-            # older turns were summarised: send the summary in their place
+            # summarised turns: the summary goes in their place, the originals stay stored
+            first, last, text = summary
             ids = [m.id for m in path]
-            path = path[ids.index(summary[0]) + 1 :]
-            system += SUMMARY_NOTE + summary[1]
+            if first is None:
+                path = path[ids.index(last) + 1 :]
+                system += SUMMARY_NOTE + text
+            else:
+                path = path[: ids.index(first)] + path[ids.index(last) + 1 :]
+                system += SUMMARY_LATER_NOTE + text
         turns = _turns(
             _history(
                 path,
@@ -1018,6 +1367,15 @@ def _interrupt_view(
         "expiresAt": epoch_ms(expires_at),
         "payload": payload,
     }
+
+
+def _takes_progress(bridge: ToolBridge) -> bool:
+    """Whether the bridge's ``call`` takes a ``progress`` callback (older
+    bridges do not)."""
+    try:
+        return "progress" in inspect.signature(bridge.call).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def _busy(error: str | None) -> bool:
@@ -1111,6 +1469,33 @@ def _history(
     return out
 
 
+BTW_NOTE = (
+    "\nThe person asks a side question about this conversation. Answer it briefly from what"
+    " is already here. You have no tools now, so never claim to read or change anything."
+)
+
+
+def btw_messages(
+    path: list[MessageRow], question: str, *, context_tokens: int, reserve_tokens: int = 1024
+) -> list[ChatMessage]:
+    """The model messages for a side question (/btw): the chat so far, no
+    tools, then the question. Nothing of it is stored."""
+    system = chat_system_prompt() + BTW_NOTE
+    history = [
+        m
+        for m in _history(path, vision=False, images_for=None, current_user=None)
+        if m.role != "tool" and not m.tool_calls
+    ]
+    turns = _turns(history)
+    kept, _dropped = fit_history(
+        estimate_tokens(system) + estimate_tokens(question),
+        turns,
+        context_tokens=context_tokens,
+        reserve_tokens=reserve_tokens,
+    )
+    return [ChatMessage("system", system), *kept, ChatMessage("user", question)]
+
+
 def _turns(messages: list[ChatMessage]) -> list[list[ChatMessage]]:
     """Messages grouped into turns (each starts at a user message)."""
     turns: list[list[ChatMessage]] = []
@@ -1138,4 +1523,12 @@ def _schema_problem(schema: dict[str, Any], arguments: dict[str, Any]) -> str | 
     return None
 
 
-__all__ = ["PROMPT_VERSION", "ChatTurn", "SessionRevoked", "TurnDeadline", "TurnInput", "TurnState"]
+__all__ = [
+    "PROMPT_VERSION",
+    "ChatTurn",
+    "SessionRevoked",
+    "TurnDeadline",
+    "TurnInput",
+    "TurnState",
+    "btw_messages",
+]

@@ -1,0 +1,35 @@
+{
+  "name": "usage",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "usage",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "runId": "trn_00112233aabbccdd",
+        "completionTokens": 42,
+        "tokensPerSecond": 21.0,
+        "elapsedMs": 2000,
+        "estimated": true,
+        "contextPct": 12.5
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.usage",
+      "value": {
+        "runId": "trn_00112233aabbccdd",
+        "completionTokens": 42,
+        "tokensPerSecond": 21.0,
+        "elapsedMs": 2000,
+        "estimated": true,
+        "contextPct": 12.5
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

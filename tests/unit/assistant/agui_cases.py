@@ -353,6 +353,69 @@ SINGLE: dict[str, list[dict[str, Any]]] = {
             },
         )
     ],
+    # ---- the live layer (docs/design/assistant-chat.md, Live events) ----
+    "tool_call_start": [
+        ev(
+            "tool_call_start",
+            {"toolCallId": "call_1", "toolCallName": "get_bars", "parentMessageId": 12},
+        )
+    ],
+    "reasoning_segment": [
+        ev("reasoning_start", {"messageId": 12, "segment": 1}),
+        ev("reasoning_delta", {"messageId": 12, "delta": "They rose."}),
+        ev("reasoning_end", {"messageId": 12, "segment": 1, "durationMs": 840}),
+    ],
+    "usage": [
+        ev(
+            "usage",
+            {
+                "runId": RUN,
+                "completionTokens": 42,
+                "tokensPerSecond": 21.0,
+                "elapsedMs": 2000,
+                "estimated": True,
+                "contextPct": 12.5,
+            },
+        )
+    ],
+    "tool_progress": [
+        ev(
+            "tool_progress",
+            {"toolCallId": "call_1", "pct": 50, "message": "Trial 2 of 4", "jobId": "job_1"},
+        )
+    ],
+    "plan": [
+        ev(
+            "plan",
+            {
+                "runId": RUN,
+                "items": [
+                    {"id": "1", "text": "Read the portfolio", "status": "done"},
+                    {"id": "2", "text": "Check the cash", "status": "active"},
+                    {"id": "3", "text": "Write the summary", "status": "pending"},
+                ],
+            },
+        )
+    ],
+    "stop_ack": [ev("stop_ack", {"runId": RUN, "writeRunning": True})],
+    "done_usage": [
+        ev(
+            "done",
+            {
+                "ending": "answered",
+                "assistantMessageId": 12,
+                "usage": {
+                    "promptTokens": 260,
+                    "completionTokens": 21,
+                    "tokensPerSecond": 30.0,
+                    "loadMs": 0,
+                    "elapsedMs": 1400,
+                    "modelCalls": 2,
+                    "toolMs": 120,
+                },
+            },
+        )
+    ],
 }
 
 _MSG = {"messageId": 12}

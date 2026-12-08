@@ -220,11 +220,40 @@ def runs_without_asking(name: str, arguments: Mapping[str, Any]) -> bool:
     return not (name == "create_draft" and code)
 
 
+#: Writes that ask every time, whatever the person said before.
+ALWAYS_ASK: frozenset[str] = frozenset({"engage_kill_switch", "delete_price_alert"})
+
+
+def can_remember(name: str) -> bool:
+    """Whether "Yes, and don't ask again" may cover ``name`` in a chat. A
+    suggested order never: it always goes to Approvals. Nor a tool in no
+    category (the kill switch, deletes): those always ask."""
+    if name in ORDER_TOOLS or name in NEVER or name in ALWAYS_ASK:
+        return False
+    return name in RESEARCH_WRITES or any(name in tools for _a, tools in CATEGORIES.values())
+
+
 #: Tools whose results name instruments a draft may use.
 RESOLVERS: frozenset[str] = frozenset({"search_instruments"})
 
 LIST_CATEGORIES = "list_tool_categories"
 ENABLE_CATEGORY = "enable_tool_category"
+UPDATE_PLAN = "update_plan"
+
+#: Tools the loop answers itself; every chat request carries them.
+META_TOOLS: tuple[str, ...] = (
+    LIST_CATEGORIES,
+    ENABLE_CATEGORY,
+    "find_tools",
+    "ask_user",
+    UPDATE_PLAN,
+)
+#: Meta tools that never show as a tool row (the plan shows as its own card).
+HIDDEN_TOOLS: frozenset[str] = frozenset({UPDATE_PLAN})
+#: Most rows a plan keeps, and the longest row text.
+PLAN_MAX_ITEMS = 12
+PLAN_TEXT_CHARS = 120
+PLAN_STATUSES = ("pending", "active", "done", "skipped")
 
 
 def offered(categories: Iterable[str], *, order_tools: bool) -> frozenset[str]:
@@ -325,6 +354,7 @@ LABELS: dict[str, str] = {
     "draft_order": "Draft an order for you to approve",
     "list_order_drafts": "List order drafts",
     "find_tools": "Search the tools",
+    "update_plan": "Update the plan",
     "ask_user": "Ask you a question",
     "load_skill": "Read a skill",
     "compute_figure": "Compute a figure",
@@ -370,9 +400,79 @@ def is_external(name: str) -> bool:
     return name in EXTERNAL_TOOLS
 
 
+def plan_items(arguments: Mapping[str, Any]) -> list[dict[str, str]] | str:
+    """The plan an ``update_plan`` call sets, as rows ``{id, text, status}``,
+    or why it was refused. At most one row is active."""
+    raw = arguments.get("items")
+    if not isinstance(raw, list) or not raw:
+        return "items must be a list of at least one step"
+    items: list[dict[str, str]] = []
+    for i, entry in enumerate(raw[:PLAN_MAX_ITEMS]):  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        if not isinstance(entry, dict):
+            return "every step must be an object with text and status"
+        text = " ".join(str(entry.get("text") or "").split())[:PLAN_TEXT_CHARS]  # pyright: ignore[reportUnknownMemberType]
+        if not text:
+            return "every step needs text"
+        status = str(entry.get("status") or "pending")  # pyright: ignore[reportUnknownMemberType]
+        if status not in PLAN_STATUSES:
+            status = "pending"
+        ident = str(entry.get("id") or i + 1)[:20]  # pyright: ignore[reportUnknownMemberType]
+        items.append({"id": ident, "text": text, "status": status})
+    active = [i for i, it in enumerate(items) if it["status"] == "active"]
+    for i in active[1:]:
+        items[i]["status"] = "pending"
+    return items
+
+
+def args_summary(name: str, arguments: Mapping[str, Any]) -> str:
+    """The call's arguments in at most 80 plain characters (tool rows)."""
+    from stonks.assistant import tool_summaries
+
+    return tool_summaries.args_summary(name, arguments)
+
+
+def result_summary(name: str, result: Any) -> str:
+    """The call's result in at most 80 plain characters ("252 rows")."""
+    from stonks.assistant import tool_summaries
+
+    return tool_summaries.result_summary(name, result)
+
+
+def status_label(name: str, arguments_text: str) -> str:
+    """The status line while the tool runs ("Pulling prices for AAPL.US")."""
+    from stonks.assistant import tool_summaries
+
+    return tool_summaries.status_label(name, label(name), arguments_text)
+
+
 def meta_specs() -> tuple[ToolSpec, ...]:
     """The meta tools every chat request carries."""
     return (
+        ToolSpec(
+            UPDATE_PLAN,
+            "Show the person your plan for a task of three or more steps, and keep it current:"
+            " send the whole list each time, with one step active.",
+            {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": PLAN_MAX_ITEMS,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string"},
+                                "text": {"type": "string", "maxLength": PLAN_TEXT_CHARS},
+                                "status": {"type": "string", "enum": list(PLAN_STATUSES)},
+                            },
+                            "required": ["text", "status"],
+                        },
+                    }
+                },
+                "required": ["items"],
+            },
+        ),
         ToolSpec(
             LIST_CATEGORIES,
             "List the tool categories you can turn on, with the tools in each.",

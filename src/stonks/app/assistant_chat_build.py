@@ -15,6 +15,7 @@ from stonks.app.assistant_views import (
     ToolCallView,
     VersionInfoView,
 )
+from stonks.assistant import catalog
 from stonks.assistant.chat_store import (
     ConversationRow,
     InterruptRow,
@@ -47,7 +48,8 @@ def conversation_view(
         purge_after=_dt(c.purge_after),
         research_only=c.research_only,
         thinking=c.thinking,
-        ask_before_change=c.ask_before_change,
+        ask_before_change=c.mode == "ask",
+        mode=c.mode,  # type: ignore[arg-type]
         tool_categories=list(c.tool_categories),
         model=c.model,
         running=running,
@@ -85,7 +87,9 @@ def message_view(m: MessageRow) -> MessageView:
         reasoning=m.reasoning,
         reasoning_ms=m.reasoning_ms,
         tool_calls=[
-            ToolCallView(id=c.id, name=c.name, arguments=dict(c.arguments)) for c in m.tool_calls
+            ToolCallView(id=c.id, name=c.name, arguments=dict(c.arguments))
+            for c in m.tool_calls
+            if c.name not in catalog.HIDDEN_TOOLS  # the plan shows as its own card
         ],
         tool_call_id=m.tool_call_id,
         tool_name=m.tool_name,

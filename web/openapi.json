@@ -1139,6 +1139,19 @@
           "interruptId": {
             "title": "Interruptid",
             "type": "string"
+          },
+          "remember": {
+            "anyOf": [
+              {
+                "const": "tool",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With confirm: run this tool without asking for the rest of the chat. Never for a suggested order, the kill switch or a delete.",
+            "title": "Remember"
           }
         },
         "required": [
@@ -3654,6 +3667,46 @@
         "title": "BrokerInfo",
         "type": "object"
       },
+      "BtwRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "BtwRequest",
+        "type": "object"
+      },
+      "BtwView": {
+        "description": "A side answer from the chat's context, with no tools, never saved.",
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "waiting": {
+            "default": false,
+            "description": "Another answer holds the model: ask again in a moment.",
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "title": "BtwView",
+        "type": "object"
+      },
       "CalendarBucketView": {
         "properties": {
           "end": {
@@ -5801,6 +5854,23 @@
       "ConversationCreate": {
         "additionalProperties": false,
         "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ask",
+                  "auto",
+                  "research"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The chat's mode; null keeps Ask before changes off (auto).",
+            "title": "Mode"
+          },
           "model": {
             "anyOf": [
               {
@@ -5913,6 +5983,17 @@
             },
             "title": "Messages",
             "type": "array"
+          },
+          "mode": {
+            "default": "auto",
+            "description": "What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask.",
+            "enum": [
+              "ask",
+              "auto",
+              "research"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "model": {
             "anyOf": [
@@ -6131,6 +6212,23 @@
             "title": "Clearskill",
             "type": "boolean"
           },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ask",
+                  "auto",
+                  "research"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ask, auto or research. Role, freeze and halt limits still win: a viewer or a frozen or halted desk stays at research.",
+            "title": "Mode"
+          },
           "model": {
             "anyOf": [
               {
@@ -6252,6 +6350,17 @@
             "default": 0,
             "title": "Lastseq",
             "type": "integer"
+          },
+          "mode": {
+            "default": "auto",
+            "description": "What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask.",
+            "enum": [
+              "ask",
+              "auto",
+              "research"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "model": {
             "anyOf": [
@@ -9963,6 +10072,18 @@
             "default": "EUR",
             "title": "Capcurrency",
             "type": "string"
+          },
+          "chatModes": {
+            "items": {
+              "enum": [
+                "ask",
+                "auto",
+                "research"
+              ],
+              "type": "string"
+            },
+            "title": "Chatmodes",
+            "type": "array"
           },
           "frozenUntil": {
             "anyOf": [
@@ -20469,7 +20590,9 @@
               "watchlist",
               "universe",
               "lab_run",
-              "screen"
+              "screen",
+              "factor",
+              "chat"
             ],
             "title": "Kind",
             "type": "string"
@@ -20552,6 +20675,16 @@
             "maxItems": 10,
             "title": "Contextrefs",
             "type": "array"
+          },
+          "deliver": {
+            "default": "queue",
+            "description": "While a turn runs: queue waits for it to end; steer joins it at the next step, with every queued message.",
+            "enum": [
+              "queue",
+              "steer"
+            ],
+            "title": "Deliver",
+            "type": "string"
           },
           "editOf": {
             "anyOf": [
@@ -30729,6 +30862,36 @@
         "title": "PromotionChecklistView",
         "type": "object"
       },
+      "PromptHistoryItem": {
+        "description": "One prompt you sent, for Up and the history search.",
+        "properties": {
+          "conversationId": {
+            "title": "Conversationid",
+            "type": "string"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "title": "Sentat",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "conversationId",
+          "title",
+          "sentAt"
+        ],
+        "title": "PromptHistoryItem",
+        "type": "object"
+      },
       "ProtectiveStopSettings": {
         "additionalProperties": false,
         "properties": {
@@ -34389,10 +34552,48 @@
             "title": "Kind",
             "type": "string"
           },
+          "startSeq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The seq of the run's RUN_STARTED: replay from startSeq - 1 rebuilds it.",
+            "title": "Startseq"
+          },
           "startedAt": {
             "format": "date-time",
             "title": "Startedat",
             "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run's last stonks.status value (the true phase).",
+            "title": "Status"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run's last stonks.usage value.",
+            "title": "Usage"
           }
         },
         "required": [
@@ -39526,6 +39727,51 @@
           "updated_at"
         ],
         "title": "SubscriptionView",
+        "type": "object"
+      },
+      "SummarizeRequest": {
+        "additionalProperties": false,
+        "description": "Rewind's summaries; no body summarises the oldest half.",
+        "properties": {
+          "fromMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Summarise this message and every later one.",
+            "title": "Frommessageid"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to keep.",
+            "title": "Note"
+          },
+          "uptoMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Summarise everything before this message.",
+            "title": "Uptomessageid"
+          }
+        },
+        "title": "SummarizeRequest",
         "type": "object"
       },
       "SurvivalPresetInfo": {
@@ -49014,6 +49260,115 @@
         ]
       }
     },
+    "/api/assistant/conversations/{conversation_id}/btw": {
+      "post": {
+        "description": "A side question answered from this chat's context, with no tools.\nNothing is saved. Answers within 60 s, or 202 ``{waiting: true}`` while\nanother answer holds the model.",
+        "operationId": "askAssistantSideQuestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BtwRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BtwView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BtwView"
+                }
+              }
+            },
+            "description": "Another answer holds the model."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Side Question",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/assistant/conversations/{conversation_id}/choice": {
       "put": {
         "description": "Keep this chat's model and thinking choice, so it holds across a\nreload and another device. Null: the defaults.",
@@ -50498,7 +50853,7 @@
     },
     "/api/assistant/conversations/{conversation_id}/summarize": {
       "post": {
-        "description": "Summarise the oldest turns to free context. Originals stay readable.",
+        "description": "Summarise turns to free context: the oldest half, or with Rewind\neverything from or up to one message. Originals stay readable.",
         "operationId": "summarizeAssistantConversation",
         "parameters": [
           {
@@ -50511,6 +50866,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SummarizeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -50847,7 +51219,7 @@
     },
     "/api/assistant/mentions": {
       "get": {
-        "description": "Things you can name with @: tickers, portfolios, strategies,\nwatchlists, universes, lab runs and screens. Answers within 3 s; a slow\nkind is listed under ``skipped``.",
+        "description": "Things you can name with @: tickers, portfolios, strategies, lab\nruns, universes, screens, watchlists, factors and chats. Answers within\n3 s; a slow kind is listed under ``skipped``.",
         "operationId": "searchAssistantMentions",
         "parameters": [
           {
@@ -52251,6 +52623,144 @@
           }
         ],
         "summary": "Update Prefs",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/prompt-history": {
+      "get": {
+        "description": "Your own sent prompts, newest first, a repeat of the one before\nmerged. ``scope=chat`` keeps one chat's (``conversationId``).",
+        "operationId": "listAssistantPromptHistory",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "chat",
+                "all"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "conversationId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Conversationid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PromptHistoryItem"
+                  },
+                  "title": "Response Listassistantprompthistory",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prompt History",
         "tags": [
           "assistant"
         ],
@@ -54152,7 +54662,7 @@
     },
     "/api/assistant/turns/{turn_id}/stop": {
       "post": {
-        "description": "Stop a running turn. The model request closes within a second, a\nrunning write finishes, and the partial answer is kept. Idempotent.",
+        "description": "Stop a running turn. Answers at once, after ``stonks.stop_ack`` is\non the stream; the run's RUN_FINISHED (ending ``stopped``) ends it. The\nmodel request closes within a second, a running write finishes, and the\npartial answer is kept. Idempotent.",
         "operationId": "stopAssistantTurn",
         "parameters": [
           {
@@ -54166,7 +54676,7 @@
           }
         ],
         "responses": {
-          "204": {
+          "202": {
             "description": "Successful Response"
           },
           "401": {
