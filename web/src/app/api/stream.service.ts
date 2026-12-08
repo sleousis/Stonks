@@ -1,7 +1,13 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { getStreamStatus, listIntradaySnapshots } from './generated/sdk.gen';
+import {
+  getStreamStatus,
+  listEngineBooks,
+  listIntradaySnapshots,
+  stopEngineBook,
+} from './generated/sdk.gen';
 
 /** The live intraday engine: stream health, latency and the silent-engine alarm. */
 @Injectable({ providedIn: 'root' })
@@ -21,5 +27,18 @@ export class StreamService {
       }),
     );
     return page.items[0] ?? null;
+  }
+
+  /**
+   * The intraday engine books on the caller's portfolios (an admin sees
+   * every book). Silent: the card shows its own error state.
+   */
+  engineBooks() {
+    return unwrap(listEngineBooks({ headers: SILENT_HEADERS }));
+  }
+
+  /** Stop one engine book: Stop trading on its portfolio, with a reason. */
+  stopEngineBook(bookId: string, reason: string) {
+    return unwrap(stopEngineBook({ path: { book_id: bookId }, body: { reason } }));
   }
 }
