@@ -20,6 +20,7 @@ import { activeFormat } from '../../core/format/format';
 import { safeNext } from '../../core/auth/auth.guards';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { BrandLockup } from '../../shared/ui/brand-mark';
 import { AccountNotReady, type NotReadyCode, isNotReady } from '../signup/account-not-ready';
 import { COPY, problemCode } from '../signup/signup-copy';
@@ -167,7 +168,15 @@ function canAnimate(): boolean {
 @Component({
   selector: 'app-landing-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, BrandLockup, ModeStamp, SideTag, AccountNotReady],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    BrandLockup,
+    ModeStamp,
+    SideTag,
+    AccountNotReady,
+    LanguageSwitch,
+  ],
   templateUrl: './landing.page.html',
   styleUrls: [
     './landing.page.scss',
