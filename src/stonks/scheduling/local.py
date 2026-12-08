@@ -52,6 +52,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from stonks.logging import get_logger
 from stonks.scheduling.jobs import (
     ActionRegistry,
     JobExecutor,
@@ -70,6 +71,8 @@ from stonks.scheduling.jobs import (
     retrain_outcome,
     universes_outcome,
 )
+
+_log = get_logger("stonks.scheduling.local")
 
 LOCAL_ACTIONS = ActionRegistry("local")
 register_action = LOCAL_ACTIONS.register
@@ -332,13 +335,34 @@ def health_action(ctx: RunContext) -> JobOutcome:
 
 
 def health_outcome(ctx: RunContext, report: Any) -> JobOutcome:
-    """``succeeded`` or, after the usual health alert, ``failed``."""
-    from stonks.production.health import notify_unhealthy
-
+    """``succeeded`` or ``failed``. The health alert goes out only when the
+    failing checks changed, once a day while they stay, and once more when
+    they clear (:func:`~stonks.production.health.notify_health_change`), so
+    a failed run is ``alerted`` even when it stayed quiet."""
+    _notify_health_change(ctx, report)
     if report.healthy:
         return JobOutcome("succeeded", {"checks": len(report.checks)})
-    notify_unhealthy(report, ctx.notifier)
     return JobOutcome("failed", {"failed_checks": [c.name for c in report.failures]}, alerted=True)
+
+
+def _notify_health_change(ctx: RunContext, report: Any) -> None:
+    """The alert memory lives in the state DB. A missing DB (or one that
+    can't open) alerts on every failure instead."""
+    from stonks.production.health import notify_health_change
+    from stonks.store.state import SqliteState
+
+    path = Path(ctx.settings.state.path)
+    state = None
+    if path.exists():
+        try:
+            state = SqliteState(path)
+        except Exception as exc:
+            _log.warning("health.alert_state_unavailable", error=str(exc))
+    try:
+        notify_health_change(report, ctx.notifier, state)
+    finally:
+        if state is not None:
+            state.close()
 
 
 @register_action("report")

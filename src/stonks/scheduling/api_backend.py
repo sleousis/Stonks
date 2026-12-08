@@ -143,7 +143,12 @@ def health_view_outcome(ctx: RunContext, view: Mapping[str, Any]) -> JobOutcome:
 
     checked_at = view.get("checked_at")
     report = HealthReport(
-        checks=[HealthCheck(c["name"], bool(c["ok"]), c.get("detail", "")) for c in view["checks"]],
+        checks=[
+            HealthCheck(
+                c["name"], bool(c["ok"]), c.get("detail", ""), warning=bool(c.get("warning"))
+            )
+            for c in view["checks"]
+        ],
         checked_at=datetime.fromisoformat(checked_at)
         if isinstance(checked_at, str)
         else (checked_at or ctx.now),

@@ -98,6 +98,7 @@ _BEFORE_144 = {
     "082_user_language": 0,
     "083_lab_governance": 0,
     "084_passkeys": 0,
+    "085_health_alert_state": 0,
 }
 
 
