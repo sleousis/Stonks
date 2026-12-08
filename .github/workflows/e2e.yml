@@ -7,7 +7,9 @@ name: E2E
 # - "console" builds web/ once and uploads web/dist. Every shard downloads it.
 #   The build is cached by a hash of web/ (without node_modules and dist)
 #   and the Node version, so a pull request that leaves web/ alone skips
-#   npm ci and the build. web/ has no build inputs outside itself.
+#   npm ci and the build. web/ has no build inputs outside itself. A pull
+#   request can read only caches saved on main; console-cache.yml saves
+#   this key on every push to main that changes web/.
 # - "e2e-shard" runs the journeys in parallel shards. tools/ci_shards.py
 #   splits tests/e2e/test_*.py by file, deterministically, and every file
 #   lands in exactly one shard. Three shards run about 5 min each (about
@@ -72,7 +74,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The key names the Node major: keep it in step with node-version.
+      # The key names the Node major: keep it in step with node-version
+      # and with console-cache.yml.
       - name: Cache the built console
         id: dist
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -1,0 +1,47 @@
+"""Notification delivery (CD-52): deliveries keep going while the app
+drains (the drain's own notices too); the drain waits until no delivery is
+being sent right now, so none is half sent at the exit."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from stonks.app.drain_participants._base import BaseParticipant
+from stonks.autodeploy.contract import DrainItem, DrainStatus
+
+
+class NotifyParticipant(BaseParticipant):
+    name = "notify"
+
+    def __init__(self, state: Any) -> None:
+        self._state = state
+
+    def items(self, drain: DrainStatus) -> list[DrainItem]:
+        now = datetime.now(UTC).isoformat()
+        with self._state() as state:
+            if not state.sql(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table'"
+                " AND name = 'notification_deliveries'"
+            ):
+                return []
+            rows = state.sql(
+                "SELECT COUNT(*) AS n FROM notification_deliveries"
+                " WHERE status = 'sending' AND next_attempt_at > ?",
+                [now],
+            )
+        sending = int(rows[0]["n"]) if rows else 0
+        if not sending:
+            return []
+        return [
+            DrainItem(
+                participant=self.name,
+                kind="notifications",
+                label=f"{sending} notification(s) being sent",
+                state="busy",
+            )
+        ]
+
+
+def build(services: Any) -> NotifyParticipant:
+    return NotifyParticipant(services.context.state)

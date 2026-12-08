@@ -353,6 +353,8 @@ export interface ConversationChange {
   skill?: { id: string; name: string; deleted: boolean } | null;
   portfolio?: { id: string; name: string; stamp: 'PAPER' | 'LIVE'; gone: boolean } | null;
   thinking?: boolean;
+  /** The chat's picked model (catalog id); null: the default (CHAT-MODEL-9). */
+  model?: string | null;
   askBeforeChange?: boolean;
   activeLeafId?: number;
 }

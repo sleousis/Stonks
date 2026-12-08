@@ -462,6 +462,22 @@ def test_loop_survives_a_failing_iteration(store, monkeypatch):
     assert calls == [("ingest", date(2026, 9, 25))]
 
 
+def test_a_held_scheduler_starts_nothing_and_runs_the_due_fire_after_release(store):
+    """Prepare for restart: due fires stay due while held (auto deploy 12)."""
+    clock = FakeClock(_utc(2026, 9, 25, 20))  # Friday, before the close
+    s = _sched(store, [_close_job()], clock, catch_up="none")
+    s.start()
+    s.hold()
+    assert s.held
+    clock.advance(minutes=31)  # due now, but held
+    assert s.run_pending() == []
+    assert calls == []
+    s.release()
+    [result] = s.run_pending()
+    assert result.status == "succeeded"
+    assert calls == [("ingest", date(2026, 9, 25))]
+
+
 # ---- retries (REQ-OPS-SCHED-18, Owner OPS4) -------------------------------------------
 
 
