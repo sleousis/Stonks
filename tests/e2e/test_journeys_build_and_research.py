@@ -190,9 +190,13 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     ship = page.locator("app-draft-ship")
     ship.get_by_role("button", name="Put on trial").click()
     page.get_by_role("dialog").get_by_role("button", name="Put on trial").click()
-    expect(ship).to_contain_text("on trial")
+    # Wait for the shipped state. The draft state already says "Put the saved
+    # rules on trial", so a bare "on trial" passes before the POST lands and
+    # the draft has no strategy id yet (GET /api/strategies/None is a 404).
+    expect(ship).to_contain_text("It is on trial")
     draft = next(d for d in v.api("GET", "/api/studio/drafts").json()["items"] if d["name"] == name)
     sid = draft["registered_strategy_id"]
+    assert sid, draft
     assert v.api("GET", f"/api/strategies/{sid}").json()["status"] == "shadow"
     v.go(f"/strategies/{sid}")
     back = page.get_by_role("link", name="Test the draft").first
