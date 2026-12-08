@@ -59,6 +59,16 @@ export const PAGE_SIZE = 40;
  * the stream is lost (CHAT-STREAM-4, incident 2026-12-08 21:03).
  */
 export const STALL_REFETCH_MS = [5000, 10_000, 20_000, 30_000];
+/** No frame (heartbeats included) this long while a run is set: the line says it checks the server (spec 4.6). */
+export const QUIET_MS = 20_000;
+/** No frame this long: the stream is dead, close it and reconnect (spec 4.6). */
+export const DEAD_MS = 35_000;
+/** The quiet check's read of the stored chat is bounded this tightly. */
+export const QUIET_CHECK_MS = 5000;
+/** A delta in the last this many ms makes the mark pulse and the caret blink (spec 4.3, F11). */
+export const FRESH_DELTA_MS = 2000;
+/** A clean server close reconnects after this long, with no "Reconnecting" said. */
+export const CLOSED_RETRY_MS = 500;
 
 export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -158,6 +168,19 @@ export class ChatSession {
   /** An edit that could not be sent, reopened in place with its text (CHAT-CONV-19). */
   readonly reopenEdit = signal<{ messageId: number; text: string } | null>(null);
 
+  // ---- live (transcript)
+  /** No frame for QUIET_MS while a run is set: the line adds "Checking the server" (C-LIVE-3). */
+  readonly quiet = signal(false);
+  /** Device time of the last text or reasoning delta (pulse and caret, spec 4.3). */
+  readonly lastDeltaAt = signal(0);
+  /** Device time of the last frame of any kind, heartbeats included. */
+  lastFrameAt = 0;
+  private quietTimer: ReturnType<typeof setTimeout> | null = null;
+  private deadTimer: ReturnType<typeof setTimeout> | null = null;
+  private quietCheck: Promise<void> | null = null;
+  /** Runs whose replay from startSeq the server could not serve (buffer expired). */
+  private readonly noReplay = new Set<string>();
+
   readonly messages = computed(() => this._state().messages);
   readonly isRunning = computed(() => this._state().run !== null);
   /**
@@ -193,7 +216,11 @@ export class ChatSession {
   readonly queue = computed(() => this._state().queue);
   readonly interrupts = computed(() => this._state().interrupts);
   readonly versions = computed(() => this._state().versions);
-  readonly contextPct = computed(() => this._state().status?.contextPct ?? null);
+  readonly contextPct = computed(
+    () => this._state().usage?.contextPct ?? this._state().status?.contextPct ?? null,
+  );
+  readonly usage = computed(() => this._state().usage);
+  readonly plan = computed(() => this._state().plan);
   readonly activeToolCalls = computed(() =>
     Object.values(this._state().tools).filter(
       (t) => t.meta?.status === 'running' || (t.endedAt === null && t.result === null),
@@ -235,6 +262,20 @@ export class ChatSession {
       this.listeners.push(() => window.removeEventListener('online', onOnline));
     }
     inject(DestroyRef, { optional: true })?.onDestroy(() => this.dispose());
+    // The live watchdog runs exactly while a run is set (spec 4.6). A send starts
+    // the run before any frame, so a stream that never delivers still ends quiet.
+    effect(() => {
+      const running = this.isRunning();
+      untracked(() => {
+        if (!running) {
+          this.clearWatchdog();
+          if (this.quiet()) this.quiet.set(false);
+        } else if (!this.quietTimer && !this.deadTimer) {
+          this.lastFrameAt = Math.max(this.lastFrameAt, Date.now());
+          this.armWatchdog();
+        }
+      });
+    });
     // Messages held for a model switch go when it is ready, or back to the composer
     // with their attachments when it fails or is cancelled (CHAT-MODEL-8).
     effect(() => {
@@ -353,14 +394,27 @@ export class ChatSession {
     // Keep optimistic bubbles that the server has not echoed yet.
     const known = new Set(next.messages.map((m) => m.clientMessageId).filter(Boolean));
     const locals = prev.messages.filter((m) => m.local && !known.has(m.clientMessageId));
+    const turn = (detail as unknown as DetailLike).runningTurn ?? null;
+    // A running turn with its start seq replays from there, so a reload or a
+    // second tab shows the partial thinking and text (spec 4.6). Its stored
+    // rows so far are rebuilt by the replay, never shown twice.
+    const replay =
+      !!turn &&
+      typeof turn.startSeq === 'number' &&
+      turn.startSeq > 0 &&
+      !this.noReplay.has(turn.id);
+    const messages = replay
+      ? next.messages.filter((m) => !(m.role === 'assistant' && m.runId === turn!.id))
+      : next.messages;
     this._state.set({
       ...next,
-      messages: [...next.messages, ...locals],
-      lastSeq: Math.max(next.lastSeq, 0),
+      messages: [...messages, ...locals],
+      lastSeq: replay
+        ? Math.max(0, Math.min(next.lastSeq, turn!.startSeq! - 1))
+        : Math.max(next.lastSeq, 0),
     });
     this.hasMore.set(!!detail.hasMore);
     this.title.set(detail.title ?? null);
-    const turn = detail.runningTurn;
     if (turn) {
       // The chat opened after RUN_STARTED went out (a new chat gets its id on
       // first send, a reload, a second tab): the stream resumes after lastSeq,
@@ -386,12 +440,115 @@ export class ChatSession {
             userMessageId: asker.id,
             answerKey: existing?.key ?? `r:${turn.id}`,
           },
-          status: s.status ?? { phase: 'queued', startedAt },
+          watchedRunId: turn.id,
+          // The true phase, never a guessed "Waiting for the model" (F2, F14).
+          status: s.status ?? (turn.status as ChatState['status']) ?? null,
+          usage: s.usage ?? turn.usage ?? null,
         };
       });
     }
-    if (this._state().run) this.watchStall(false);
-    else this.clearStall();
+    if (this._state().run) {
+      this.watchStall(false);
+      this.armWatchdog();
+    } else {
+      this.clearStall();
+      this.clearWatchdog();
+    }
+  }
+
+  /**
+   * The live watchdog (spec 4.6, P49). Any frame re-arms it. QUIET_MS with
+   * nothing: the line says it checks the server and the stored chat is read.
+   * DEAD_MS with nothing: the stream is closed and opened again.
+   */
+  private armWatchdog(): void {
+    this.clearWatchdog();
+    if (this.disposed || !this.conversationId || !this._state().run) return;
+    const since = this.lastFrameAt ? Date.now() - this.lastFrameAt : 0;
+    this.quietTimer = setTimeout(
+      () => {
+        this.quietTimer = null;
+        this.enterQuiet();
+      },
+      Math.max(0, QUIET_MS - since),
+    );
+    this.deadTimer = setTimeout(
+      () => {
+        this.deadTimer = null;
+        this.onDead();
+      },
+      Math.max(0, DEAD_MS - since),
+    );
+  }
+
+  private clearWatchdog(): void {
+    if (this.quietTimer) clearTimeout(this.quietTimer);
+    if (this.deadTimer) clearTimeout(this.deadTimer);
+    this.quietTimer = null;
+    this.deadTimer = null;
+    if (this.quiet() && !this._state().run) this.quiet.set(false);
+  }
+
+  /** A frame arrived: the stream is alive. */
+  private onFrame(): void {
+    this.lastFrameAt = Date.now();
+    if (this.quiet()) this.quiet.set(false);
+    if (this._state().run) this.armWatchdog();
+  }
+
+  private enterQuiet(): void {
+    if (this.disposed || !this._state().run || this.quiet()) return;
+    this.quiet.set(true);
+    this.announcer.announce(COPY['C-LIVE-3']);
+    void this.checkQuiet();
+  }
+
+  /**
+   * Read the stored chat once (bounded, one at a time). A turn that ended
+   * shows its stored answer; one still running takes the stored phase and
+   * usage and the stream reconnects, replaying what it missed.
+   */
+  private checkQuiet(): Promise<void> {
+    if (this.quietCheck) return this.quietCheck;
+    const id = this.conversationId;
+    const runId = this._state().run?.runId;
+    if (!id || !runId) return Promise.resolve();
+    this.quietCheck = (async () => {
+      try {
+        const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }), QUIET_CHECK_MS);
+        if (this.conversationId !== id || this._state().run?.runId !== runId) return;
+        const turn = (detail as unknown as DetailLike).runningTurn ?? null;
+        if (!turn || turn.id !== runId) {
+          this.applyDetail(detail);
+          return;
+        }
+        this._state.update((s) => ({
+          ...s,
+          status: (turn.status as ChatState['status']) ?? s.status,
+          usage: turn.usage ?? s.usage,
+        }));
+        this.reconnectNow(true);
+      } catch {
+        // The dead timer reconnects if nothing comes.
+      } finally {
+        this.quietCheck = null;
+      }
+    })();
+    return this.quietCheck;
+  }
+
+  private onDead(): void {
+    if (this.disposed || !this.conversationId || !this._state().run) return;
+    this.handle?.close();
+    this.handle = null;
+    this.connection.set('reconnecting');
+    this.announcer.announce(COPY['C-A11Y-13']);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.attempt = Math.max(this.attempt, 1);
+    this.connect();
+    this.lastFrameAt = Date.now();
+    this.armWatchdog();
   }
 
   /**
@@ -431,7 +588,11 @@ export class ChatSession {
         this.attempt = 0;
         this.connection.set('open');
       },
-      event: (e) => this.batcher.push(e),
+      frame: () => this.onFrame(),
+      event: (e) => {
+        this.onFrame();
+        this.batcher.push(e);
+      },
       ended: (failure) => this.onEnded(failure),
     });
   }
@@ -457,6 +618,16 @@ export class ChatSession {
     // reply that is already saved shows without a reload (CHAT-STREAM-4,
     // incident 2026-12-08); the reconnect below then resumes after lastSeq.
     if (this._state().run) void this.refetchIfTurnEnded();
+    if (failure === 'closed') {
+      // A clean close is not a failure: open again quietly (spec 4.6).
+      this.connection.set('connecting');
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        this.connect();
+      }, CLOSED_RETRY_MS);
+      return;
+    }
     if (this.attempt === 0) this.announcer.announce(COPY['C-A11Y-13']);
     const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)];
     this.attempt++;
@@ -467,9 +638,14 @@ export class ChatSession {
     }, delay);
   }
 
-  /** Reattach at once (visible tab, back online, signed in again). */
-  reconnectNow(): void {
-    if (!this.conversationId || this.disposed || this.connection() === 'open') return;
+  /**
+   * Reattach at once (visible tab, back online, signed in again). An open
+   * stream that has said nothing for QUIET_MS is treated as gone (spec 4.6).
+   */
+  reconnectNow(force = false): void {
+    if (!this.conversationId || this.disposed) return;
+    const fresh = !this.lastFrameAt || Date.now() - this.lastFrameAt < QUIET_MS;
+    if (!force && this.connection() === 'open' && fresh) return;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.handle?.close();
@@ -480,6 +656,9 @@ export class ChatSession {
   private closeStream(): void {
     this.batcher.flush();
     this.clearStall();
+    this.clearWatchdog();
+    this.quiet.set(false);
+    this.lastFrameAt = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.handle?.close();
@@ -490,18 +669,29 @@ export class ChatSession {
 
   private apply(events: readonly AssistantStreamEvent[]): void {
     let s = this._state();
+    let delta = false;
     for (const e of events) {
       const before = s;
       s = reduce(s, e);
+      if (e.type === 'TEXT_MESSAGE_CONTENT' || e.type === 'REASONING_MESSAGE_CONTENT') delta = true;
       if (s !== before) {
         const text = announcementFor(e, before, s);
-        if (text) this.announcer.announce(text);
+        // A stop pressed here was said already; the ack says it for a stop from elsewhere.
+        const said = text === COPY['C-STAT-14'] && this.stopping();
+        if (text && !said) this.announcer.announce(text);
       }
+      // The server could not replay this run from its start: never ask again.
+      if (s.reset === 'buffer_expired' && s.run) this.noReplay.add(s.run.runId);
     }
     this._state.set(s);
+    if (delta) this.lastDeltaAt.set(Date.now());
     // Any event, a heartbeat included, shows the stream is alive (P49).
     if (s.run) this.watchStall(true);
-    else this.clearStall();
+    else {
+      this.clearStall();
+      this.clearWatchdog();
+      if (this.quiet()) this.quiet.set(false);
+    }
     if (!s.run || s.run.runId !== this.stoppingRun) this.clearStopping();
     if (s.reset) void this.refetch();
     else if (s.needsRefetch && !s.run) void this.refetch();
