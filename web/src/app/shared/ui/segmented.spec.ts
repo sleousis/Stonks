@@ -23,7 +23,13 @@ class Host {
   imports: [Segmented],
   template: `
     <app-segmented id="t" label="Show" [options]="shown" [(value)]="value" />
-    <app-segmented id="raw" label="Language" [options]="langs" [translate]="false" [(value)]="value" />
+    <app-segmented
+      id="raw"
+      label="Language"
+      [options]="langs"
+      [translate]="false"
+      [(value)]="value"
+    />
   `,
 })
 class GreekHost {
