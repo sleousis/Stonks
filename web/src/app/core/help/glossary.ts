@@ -125,6 +125,7 @@ export const TRADING_KEYS = [
   'fill',
   'universe',
   'recovery_code',
+  'passkey',
   'waiting_for_you',
   'job',
 ] as const;
@@ -476,6 +477,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
       'A one-time code that signs you in if you lose your authenticator app. Keep them somewhere safe.',
     ),
     aliases: ['Recovery codes'],
+  },
+  passkey: {
+    term: 'Passkey',
+    short:
+      'Your phone or security key confirming it is you, with your fingerprint, face or PIN, instead of typing a code.',
+    aliases: ['Passkeys', 'Fingerprint', 'Phone biometrics'],
   },
   // How Stonks works -----------------------------------------------------------
   strategy: {
