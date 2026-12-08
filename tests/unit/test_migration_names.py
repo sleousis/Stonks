@@ -97,6 +97,7 @@ _BEFORE_144 = {
     "081_drain": 0,
     "082_user_language": 0,
     "083_lab_governance": 0,
+    "084_passkeys": 0,
 }
 
 
