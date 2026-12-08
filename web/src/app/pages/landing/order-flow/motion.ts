@@ -2,15 +2,18 @@
  * The landing page's one clock. It replays the sample day (the strip's Now
  * marker, the tape rows, the rising line), runs the Order flow background
  * when WebGL is there. The flow keeps cycling after the day has printed,
- * as the chosen mock does, and holds still while the halt prints. three.js is
- * not imported here: the scene module loads with a dynamic import after
- * first paint, so it is its own lazy chunk on /landing only.
+ * as the chosen mock does, and holds still while the halt prints. The scene
+ * module (plain WebGL 2, a few kB) loads after first paint, its shaders
+ * compile in the background, and the canvas fades in once they are linked:
+ * nothing it does blocks the replay's frames.
  *
  * Without WebGL, with a failed import or a lost context, the page keeps
  * its still frame (an SVG of the same line) and the replay still runs.
  * Under reduced motion there is no loop: one settled frame, redrawn only
  * when something changes. The loop stops when the tab is hidden or the
  * hero scrolls out of view, and lowers its quality when frames run slow.
+ * Frames are capped at 60 a second, so a 120 Hz screen does not draw twice
+ * as often for the same motion.
  */
 import { type FlowAnchors, type FlowLayout, type Box, measureFlow } from './layout';
 import { type Replay, type ReplayState, STEP, T_NOW, easeStep } from './replay';
@@ -38,8 +41,17 @@ export interface MotionHooks {
 }
 
 /** Frames per quality check, and the frame rate under which quality drops. */
-const SAMPLE_FRAMES = 60;
+const SAMPLE_FRAMES = 20;
 const MIN_FPS = 50;
+/** Frames ignored after the scene starts (first uploads, the fade). */
+const WARM_FRAMES = 10;
+/** Good checks in a row before quality steps back up, and how often it may. */
+const GOOD_RUNS = 4;
+const MAX_STEPS_UP = 2;
+/** The frame rate the loop never exceeds. */
+const MAX_FPS = 60;
+/** How long the shaders may take to link before the still frame stays. */
+const READY_TIMEOUT_MS = 4000;
 
 type SceneModule = typeof import('./order-flow-scene');
 
@@ -62,6 +74,9 @@ export class LandingMotion {
   // Quality: tiers 0..3 in the scene, then 30 fps, then a still frame.
   private tier = 0;
   private fpsCap = 0;
+  private warm = 0;
+  private good = 0;
+  private stepsUp = 0;
   private lastDrawn = 0;
   private frameSum = 0;
   private frameN = 0;
@@ -144,7 +159,7 @@ export class LandingMotion {
           }
         ).requestIdleCallback ?? ((cb: () => void) => this.win.setTimeout(cb, 1));
       this.win.requestAnimationFrame(() =>
-        idle(() => void this.loadScene(load).finally(resolve), { timeout: 1000 }),
+        idle(() => void this.loadScene(load).finally(resolve), { timeout: 300 }),
       );
     });
   }
@@ -190,6 +205,8 @@ export class LandingMotion {
     reduced: boolean;
     dpr: number;
     points: number;
+    /** True when a worker draws the scene. */
+    worker: boolean;
     layout: FlowLayout | null;
     why: string;
     probe: (
@@ -205,6 +222,7 @@ export class LandingMotion {
       reduced: this.reduced,
       dpr: stats?.dpr ?? 0,
       points: stats?.points ?? 0,
+      worker: (stats as { worker?: boolean } | undefined)?.worker ?? false,
       layout: this.layout,
       why: this.why,
       probe: (boxes) => {
@@ -237,7 +255,7 @@ export class LandingMotion {
     try {
       const mod = await load();
       if (this.disposed) return;
-      if (!mod.webglSupported(this.doc)) throw new Error('no WebGL 2');
+      // The scene throws 'no WebGL 2' itself: a probe context would cost a second one.
       const scene = new mod.OrderFlowScene(this.hooks.layer, {
         rowTimes: this.replay.rowTimes,
         haltIndex: this.replay.haltIndex,
@@ -246,8 +264,19 @@ export class LandingMotion {
       });
       scene.setReducedMotion(this.reduced);
       if (this.layout) scene.setLayout(this.layout);
+      // The shaders link in the background: wait a frame at a time.
+      if (!(await this.linked(scene))) {
+        scene.dispose();
+        if (!this.disposed) this.lose('shaders did not link in time');
+        return;
+      }
+      if (this.disposed) {
+        scene.dispose();
+        return;
+      }
       scene.start();
       this.scene = scene;
+      this.warm = WARM_FRAMES;
       this.render(0);
       // Static first: the canvas fades in once its first frame exists.
       this.win.requestAnimationFrame(() => {
@@ -259,6 +288,26 @@ export class LandingMotion {
     } catch (err) {
       this.lose(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /** Resolves true once the scene's programs are linked (a fake scene always is). */
+  private linked(scene: OrderFlowScene): Promise<boolean> {
+    const ready = (scene as Partial<Pick<OrderFlowScene, 'ready'>>).ready?.bind(scene);
+    if (!ready) return Promise.resolve(true);
+    const t0 = this.win.performance.now();
+    return new Promise<boolean>((resolve, reject) => {
+      const poll = () => {
+        if (this.disposed) return resolve(false);
+        try {
+          if (ready()) return resolve(true);
+        } catch (err) {
+          return reject(err);
+        }
+        if (this.win.performance.now() - t0 > READY_TIMEOUT_MS) return resolve(false);
+        this.win.requestAnimationFrame(poll);
+      };
+      poll();
+    });
   }
 
   private lose(why: string): void {
@@ -410,7 +459,8 @@ export class LandingMotion {
     if (!this.running) return;
     const dt = Math.min(0.1, Math.max(0, (ts - this.lastTs) / 1000));
     this.lastTs = ts;
-    if (this.fpsCap && ts - this.lastDrawn < 1000 / this.fpsCap - 2) {
+    const cap = this.fpsCap || MAX_FPS;
+    if (this.lastDrawn && ts - this.lastDrawn < 1000 / cap - 2) {
       this.raf = this.win.requestAnimationFrame((t) => this.frame(t));
       return;
     }
@@ -439,13 +489,24 @@ export class LandingMotion {
     this.raf = this.win.requestAnimationFrame((t) => this.frame(t));
   }
 
-  /** Quality tiers: measured over 60 frames, one step down each time, never back up. */
+  /**
+   * Quality tiers: measured over 20 frames after a short warm-up, one step
+   * down each time. Steady good frames step back up, at most twice, so a
+   * hitch at start does not cost quality for good.
+   */
   private adapt(dt: number): void {
     if (!this.scene || dt <= 0) return;
+    if (this.warm > 0) {
+      this.warm -= 1;
+      return;
+    }
     this.frameSum += dt;
     this.frameN += 1;
     if (this.frameN < SAMPLE_FRAMES) return;
-    const avg = this.frameSum / this.frameN;
+    // A worker that drops frames is as slow as a long frame here: count a
+    // quarter of frames dropped as running at 30 fps.
+    const dropped = (this.scene as Partial<Pick<OrderFlowScene, 'pressure'>>).pressure?.() ?? 0;
+    const avg = Math.max(this.frameSum / this.frameN, dropped > 0.25 ? 1 / 30 : 0);
     this.frameSum = 0;
     this.frameN = 0;
     if (this.fpsCap) {
@@ -453,7 +514,17 @@ export class LandingMotion {
       if (avg > 1 / 26) this.giveUp();
       return;
     }
-    if (avg <= 1 / MIN_FPS) return;
+    if (avg <= 1 / MIN_FPS) {
+      this.good = avg < 1 / 55 ? this.good + 1 : 0;
+      if (this.good >= GOOD_RUNS && this.tier > 0 && this.stepsUp < MAX_STEPS_UP) {
+        this.good = 0;
+        this.stepsUp += 1;
+        this.tier -= 1;
+        this.scene.setQuality(this.tier);
+      }
+      return;
+    }
+    this.good = 0;
     if (this.tier < 3) {
       this.tier += 1;
       this.scene.setQuality(this.tier);
