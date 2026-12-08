@@ -2,7 +2,8 @@
 (roadmap 20.3). See :mod:`stonks.telegram`.
 
 Every call is about the caller's own link. Making a code or unlinking
-needs ``notifications.manage``, reading the link needs ``data.read``.
+needs ``notifications.self`` (every role: it touches only you, REQ-NOTIF-ROLE-2),
+reading the link needs ``data.read``.
 """
 
 from __future__ import annotations
@@ -65,7 +66,7 @@ class TelegramService:
         """A one-time code for linking a chat to the caller. Browser session
         only: a linked chat acts as the person with their whole role, so an
         API token (which may carry fewer scopes, or leak) cannot mint one."""
-        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        require(principal, Permission.NOTIFICATIONS_SELF)
         if principal.via != "session":
             raise PermissionDenied("a Telegram link code needs a signed-in browser session")
         if not bot_configured():
@@ -81,7 +82,7 @@ class TelegramService:
         )
 
     def unlink(self, principal: Principal) -> bool:
-        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        require(principal, Permission.NOTIFICATIONS_SELF)
         with self._ctx.state() as state:
             return LinkStore(state).unlink_user(principal.user_id, actor=principal.actor)
 

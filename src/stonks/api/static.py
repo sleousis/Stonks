@@ -1,9 +1,11 @@
 """Serve the built UI (``web/dist``) at ``/`` with single-page-app fallback.
 
-PWA details: the Angular service worker (``ngsw-worker.js``) and its
-manifest (``ngsw.json``) go out with ``Cache-Control: no-cache``, so a new
-deployment is picked up on the next check instead of whenever the HTTP
-cache expires; ``*.webmanifest`` gets its registered media type whatever
+PWA details: the Angular service worker (``ngsw-worker.js``), its manifest
+(``ngsw.json``) and ``index.html`` (also the fallback for every console
+route) go out with ``Cache-Control: no-cache``, so a new deployment is
+picked up on the next load or check instead of whenever the HTTP cache
+expires. Without it the browser reused a days-old ``index.html``, and with
+it the old hashed bundles, for hours (heuristic freshness, 2026-12-08); ``*.webmanifest`` gets its registered media type whatever
 the platform's MIME table says.
 
 Speed: the build's hashed bundles (``main-<hash>.js``, ``chunk-<hash>.js``,
@@ -27,7 +29,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 #: Files the browser must revalidate on every fetch.
-NO_CACHE_FILES = frozenset({"ngsw-worker.js", "ngsw.json"})
+NO_CACHE_FILES = frozenset({"index.html", "ngsw-worker.js", "ngsw.json", "safety-worker.js"})
 #: Media types by suffix that platform MIME tables often lack.
 MEDIA_TYPES = {".webmanifest": "application/manifest+json"}
 
@@ -44,7 +46,7 @@ _GZIP_LOCK = threading.Lock()
 
 
 def cache_control(path: Path) -> str | None:
-    """``no-cache`` for the service worker files, one year for hashed bundles."""
+    """``no-cache`` for index.html and the service worker files, one year for hashed bundles."""
     if path.name in NO_CACHE_FILES:
         return "no-cache"
     if HASHED_FILE.match(path.name):

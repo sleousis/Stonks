@@ -1694,7 +1694,15 @@ which admins also see without a single recipient.
   from navigation handling.
 - Offline, the shell swaps the page for `app-offline-page` (nothing stale is
   shown) and brings the page back, freshly loaded, when the connection
-  returns. A newly deployed version shows a "reload" toast once.
+  returns.
+- New versions: `AppUpdateService` asks the service worker for one on start,
+  on window focus and every 5 minutes. When it is ready a toast says so and
+  the console reloads 10 seconds later (or at once from the toast), but
+  never while a form is dirty (`.ng-dirty`, `[data-unsaved]`) or a field has
+  focus: then it retries every 30 seconds and when the tab is hidden. A
+  broken app cache (`SwUpdate.unrecoverable`) reloads the same way. The
+  server sends `index.html`, `ngsw.json` and `ngsw-worker.js` with
+  `Cache-Control: no-cache`, so no load reuses an old `index.html`.
 - Notifications are opt-in from **Notifications, Alert settings, Push on this device** (and the setup guide); the browser
   prompt appears only after the button is pressed. On iPhone and iPad the
   panel explains Add to Home Screen first (iOS delivers Web Push only to
