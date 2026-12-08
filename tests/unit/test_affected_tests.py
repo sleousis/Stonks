@@ -270,7 +270,7 @@ def test_main_runs_everything_when_git_fails(repo, capsys, monkeypatch):
 def test_the_real_repo_graph_finds_this_module():
     graph = at.build_graph(ROOT, cache=None)
     assert "tools.affected_tests" in graph.imports["tests.unit.test_affected_tests"]
-    sel = at.select([at.Change("M", "tools/coverage_gate.py")], ROOT)
+    sel = at.select([at.Change("M", "tools/coverage_gate.py")], ROOT, graph=graph)
     assert sel.mode == "some"
     assert "tests/unit/test_tooling_gates.py" in sel.tests
 
