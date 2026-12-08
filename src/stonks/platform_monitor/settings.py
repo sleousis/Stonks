@@ -122,14 +122,17 @@ def _below(
 class Thresholds(_Model):
     """Defaults from the containers plan, section 5. The RAM levels are low
     on purpose: the owner PC sits near 2 GB free today, so calibrate them on
-    a week of history before relying on them."""
+    a week of history before relying on them.
+
+    A ``down`` level makes its part ``down`` on the board, and the status
+    page sends a critical Telegram alert for a down Containers or Server
+    resources part. So only disk and clock have a down level on resources:
+    low host RAM is a warning (plan 5) until it is calibrated."""
 
     #: Free space of each watched disk, percent.
     disk_free_pct: MetricRule = Field(default_factory=lambda: _below(15, 17, 600, (10, 12, 300)))
     #: Host RAM available, GB.
-    ram_available_gb: MetricRule = Field(
-        default_factory=lambda: _below(1.0, 1.5, 600, (0.3, 0.6, 300))
-    )
+    ram_available_gb: MetricRule = Field(default_factory=lambda: _below(1.0, 1.5, 600))
     #: Host CPU use, percent.
     cpu_pct: MetricRule = Field(default_factory=lambda: _above(95, 85, 900))
     #: VRAM used, percent of the card.
@@ -140,6 +143,12 @@ class Thresholds(_Model):
     clock_skew_seconds: MetricRule = Field(default_factory=lambda: _above(2, 1, 300, (30, 10, 120)))
     #: A container's RAM as a percent of its limit.
     container_mem_pct: MetricRule = Field(default_factory=lambda: _above(90, 80, 600))
+    #: Error lines in one native log within ``log_window_seconds``. A
+    #: warning only: it never changes a part.
+    log_errors: MetricRule = Field(default_factory=lambda: _above(20, 5, 300))
+    #: Hours until a disk reaches the free-disk down trigger at the rate of
+    #: the last ``disk_trend_window_hours``. A warning only.
+    disk_hours_to_floor: MetricRule = Field(default_factory=lambda: _below(72, 120, 1800))
 
 
 class LogFile(_Model):
@@ -224,6 +233,14 @@ class MonitorSettings(_Model):
     log_initial_read_kb: int = Field(default=64, ge=1, le=4096)
     #: Counts cover this window.
     log_window_seconds: float = Field(default=300.0, ge=60, le=3600)
+
+    # ---- alerts ----------------------------------------------------------------
+    #: The disk trend is fitted over this much history ...
+    disk_trend_window_hours: float = Field(default=24.0, ge=1, le=168)
+    #: ... once it spans at least this much (a fresh install stays quiet).
+    disk_trend_min_hours: float = Field(default=6.0, ge=0.5, le=168)
+    #: How often the trend is refitted from the history file.
+    disk_trend_every_seconds: float = Field(default=600.0, ge=30, le=86400)
 
     # ---- deploys ---------------------------------------------------------------
     #: The auto deployer's ``state.json``. ``None``: no deployer.

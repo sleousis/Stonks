@@ -672,6 +672,17 @@ def lab_stalls_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"stalled": stalled, "minutes": minutes})
 
 
+@register_action("platform_alerts")
+def platform_alerts_action(ctx: RunContext) -> JobOutcome:
+    """Send the platform monitor's warnings and a stale-backup warning to
+    the admins, once per episode (docs/monitoring.md "Alerts"). Skips with
+    no monitor token, a silent monitor or a deploy under way."""
+    from stonks.platform_alerts.job import run_job
+
+    status, detail = run_job(ctx.settings, ctx.now)
+    return JobOutcome(status, detail)
+
+
 @register_action("strategy_reviews")
 def strategy_reviews_action(ctx: RunContext) -> JobOutcome:
     """Tell the admins of every approved strategy whose periodic review is

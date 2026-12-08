@@ -13,6 +13,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
+from stonks.platform_monitor.alerts import AlertBook, hours_to_floor
 from stonks.platform_monitor.board import (
     Assessor,
     PartView,
@@ -59,6 +60,9 @@ class Collector:
         self.store = store
         self.clock = clock
         self.assessor = Assessor(settings)
+        self.alerts = AlertBook()
+        self._disk_hours: dict[str, float] = {}
+        self._last_trend = float("-inf")
         self._lock = threading.Lock()
         self._latest: dict[str, SourceReading] = {}
         self._parts: dict[str, PartView] = {}
@@ -119,9 +123,11 @@ class Collector:
     def _finish(self, now: float) -> None:
         with self._lock:
             latest = dict(self._latest)
-        parts = self.assessor.assess(latest, now)
+        self._refit_trend(latest, now)
+        parts = self.assessor.assess(latest, now, self._disk_hours)
         with self._lock:
             self._parts = parts
+            self.alerts.update(self.assessor.flags, now)
             self._heartbeat = now
         if self.store is None:
             return
@@ -135,6 +141,33 @@ class Collector:
         if now - self._last_prune >= PRUNE_EVERY_SECONDS:
             self._last_prune = now
             self.store.prune(now)
+
+    def _refit_trend(self, latest: dict[str, SourceReading], now: float) -> None:
+        """Hours left per watched disk, refitted from the history now and
+        then (the disk trend warning)."""
+        s = self.settings
+        if self.store is None or now - self._last_trend < s.disk_trend_every_seconds:
+            return
+        self._last_trend = now
+        host = latest.get("host")
+        if host is None:
+            return
+        floor_rule = s.thresholds.disk_free_pct.down or s.thresholds.disk_free_pct.degraded
+        if floor_rule is None:
+            return
+        hours: dict[str, float] = {}
+        for name in host.metrics:
+            if not (name.startswith("host.disk.") and name.endswith(".free_pct")):
+                continue
+            try:
+                points = self.store.series(name, now - s.disk_trend_window_hours * 3600, now)
+            except Exception:
+                log.exception("disk trend read failed")
+                continue
+            left = hours_to_floor(points, floor_rule.trigger, s.disk_trend_min_hours * 3600)
+            if left is not None:
+                hours[name.split(".")[2]] = left
+        self._disk_hours = hours
 
     # ---- reading the state -----------------------------------------------------------
     def snapshot(self) -> Snapshot:
@@ -159,6 +192,12 @@ class Collector:
 
     def updating(self) -> bool:
         return is_updating(self.snapshot().readings)
+
+    def alerts_json(self) -> dict[str, Any]:
+        """Active and recently cleared alerts, as served on ``/alerts``
+        (token only: subjects name disks, services and log files)."""
+        with self._lock:
+            return self.alerts.to_json(self.clock(), is_updating(self._latest))
 
     def board(self) -> dict[str, Any]:
         """The public-safe board as served on ``/board``."""

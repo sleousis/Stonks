@@ -1027,6 +1027,16 @@ ignore_years = true
 # turns them on. Read tools only, never a write.
 enabled = false
 
+[platform_alerts]
+# The platform monitor's warnings to admins, once per episode (job
+# platform_alerts, docs/monitoring.md "Alerts"). Critical alerts go out from
+# the status page. The monitor token is env only (STONKS_MONITOR_TOKEN); the
+# job skips without it.
+enabled = true
+monitor_url = "http://127.0.0.1:8096"   # env STONKS_MONITOR_URL
+timeout_seconds = 5
+backup_warning = true                   # newest backup older than [status_board] backup_late_hours
+
 [status_board]
 # GET /api/status/components: each component's state for the public status
 # page that runs outside the app (deploy/status). It reads the route with a
