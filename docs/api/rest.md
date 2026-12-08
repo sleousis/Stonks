@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## account endpoints
 
@@ -547,6 +547,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/tickets/summary` | Ticket Summary | sign-in |  | [TicketSummary](#ticketsummary) |
 | GET | `/api/tickets/{ticket_id}` | Get Ticket | sign-in |  | [TicketView](#ticketview) |
 | POST | `/api/tickets/{ticket_id}/reject` | Reject Ticket | `portfolio.trade` | [TicketRejection](#ticketrejection) | [TicketView](#ticketview) |
+
+## platform endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/platform` | Host, GPU, containers and log counts from the platform monitor | `platform.read` |  | [PlatformView](#platformview) |
+| GET | `/api/platform/history` | One platform metric over time | `platform.read` |  | [PlatformHistoryView](#platformhistoryview) |
+| GET | `/api/platform/logs` | A native log file's last lines, redacted | `platform.read` |  | [PlatformLogsView](#platformlogsview) |
 
 ## pnl endpoints
 
@@ -6151,6 +6159,125 @@ The plateau test's verdict on the tuned set, laid over the map.
 | `step` | number | yes |  |
 | `x_range` | list[number] \| null | no |  |
 | `y_range` | list[number] \| null | no |  |
+
+### PlatformContainer
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blk_read_per_s` | number \| null | yes |  |
+| `blk_write_per_s` | number \| null | yes |  |
+| `cpu_pct` | number \| null | yes |  |
+| `crashes_recent` | integer | yes |  |
+| `health` | string \| null | yes |  |
+| `image_digest` | string \| null | yes |  |
+| `last_exit_code` | integer \| null | yes |  |
+| `mem_limit_mb` | number \| null | yes |  |
+| `mem_mb` | number \| null | yes |  |
+| `mem_pct` | number \| null | yes |  |
+| `name` | string | yes |  |
+| `net_rx_per_s` | number \| null | yes |  |
+| `net_tx_per_s` | number \| null | yes |  |
+| `ooms_recent` | integer | yes |  |
+| `restarts_24h` | integer | yes |  |
+| `service` | string | yes |  |
+| `state` | string | yes |  |
+
+### PlatformDisk
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `free_gb` | number \| null | yes |  |
+| `free_pct` | number \| null | yes |  |
+| `key` | string | yes |  |
+| `readable` | boolean | yes |  |
+| `total_gb` | number \| null | yes |  |
+
+### PlatformGpu
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `power_w` | number \| null | yes |  |
+| `temp_c` | number \| null | yes |  |
+| `util_pct` | number \| null | yes |  |
+| `vram_total_mb` | number \| null | yes |  |
+| `vram_used_mb` | number \| null | yes |  |
+
+### PlatformHistoryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `hours` | number | yes |  |
+| `key` | string | yes |  |
+| `points` | list[list[any]] | yes |  |
+
+### PlatformHost
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `age_seconds` | number \| null | yes |  |
+| `cpu_pct` | number \| null | yes |  |
+| `disks` | list[[PlatformDisk](#platformdisk)] | yes |  |
+| `processes` | list[[PlatformProcess](#platformprocess)] | yes |  |
+| `ram_available_gb` | number \| null | yes |  |
+| `ram_total_gb` | number \| null | yes |  |
+| `ram_used_pct` | number \| null | yes |  |
+| `swap_used_gb` | number \| null | yes |  |
+| `vm_rss_gb` | number \| null | yes |  |
+| `vm_running` | boolean \| null | yes |  |
+
+### PlatformLogFile
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `errors` | integer | yes |  |
+| `name` | string | yes |  |
+| `readable` | boolean | yes |  |
+| `warnings` | integer | yes |  |
+
+### PlatformLogsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `file` | string | yes |  |
+| `level` | "error" \| "warning" \| null | yes |  |
+| `lines` | list[string] | yes |  |
+
+### PlatformPart
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `age_seconds` | number \| null | yes |  |
+| `key` | string | yes |  |
+| `message` | string | yes |  |
+| `name` | string | yes |  |
+| `reasons` | list[string] | yes |  |
+| `state` | "up" \| "degraded" \| "down" \| "off" \| "unknown" | yes |  |
+
+### PlatformProcess
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `count` | integer | yes |  |
+| `name` | string | yes |  |
+| `rss_mb` | number | yes |  |
+
+### PlatformView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | date-time | yes |  |
+| `clock_skew_seconds` | number \| null | yes |  |
+| `gpus` | list[[PlatformGpu](#platformgpu)] | yes |  |
+| `host` | [PlatformHost](#platformhost) \| null | yes |  |
+| `log_files` | list[[PlatformLogFile](#platformlogfile)] | yes |  |
+| `overall` | "up" \| "degraded" \| "down" \| "off" \| "unknown" \| null | yes |  |
+| `parts` | list[[PlatformPart](#platformpart)] | yes |  |
+| `reachable` | boolean | yes |  |
+| `reason` | string \| null | yes |  |
+| `services` | list[[PlatformContainer](#platformcontainer)] | yes |  |
+| `setup` | "ok" \| "not_set_up" \| "unreachable" \| "refused" | yes |  |
+| `sparks` | dict[str, list[number]] | yes |  |
+| `updating` | boolean | yes |  |
 
 ### PlaybookCreate
 
