@@ -63,7 +63,7 @@ forecasters = ["stonks[chronos,timesfm,kronos]"]
 monitor = ["nvidia-ml-py>=13.580"]
 
 [project.scripts]
-stonks = "stonks.cli:app"
+stonks = "stonks.cli:main"
 
 [build-system]
 requires = ["hatchling"]

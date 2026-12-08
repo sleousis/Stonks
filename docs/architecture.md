@@ -240,7 +240,7 @@ Sign-in lives in `auth/`: passwords, sessions, mandatory TOTP 2FA with recovery 
 | State | `data/state.sqlite` (WAL) | Registry, ledgers, jobs, accounts, scheduler, notifications, connections. |
 | Artifacts | `data/artifacts/<id>/` | `meta.json`, `params.json`, survival reports, fitted state. |
 
-DuckDB allows one writer per file. While `stonks serve` runs, the scheduler (`api` backend) and MCP go through the API. `STONKS_DATA_DIR` moves all three stores.
+DuckDB allows one writer per file. While `stonks serve` runs, the scheduler (`api` backend) and MCP go through the API. So do CLI writes: `stonks ingest prices --tickers ...` and `stonks tick` hand their work to the app as a job when it holds the lake (with a personal token in `STONKS_CLI_TOKEN`), and any other command prints one sentence pointing at the console, the API or `--server`, never a DuckDB traceback. `STONKS_DATA_DIR` moves all three stores.
 
 Stonks runs on DuckDB 2. A DuckDB 2 connection keeps the result of `execute()` open until it is read to the end, and while one is open it refuses `register`, `unregister` and `append`. So code never calls those directly: it uses `registered` and `append_frame` from `store/duck.py`, which finish the open result first. One connection also refuses calls from two threads at once, so give each thread its own `con.cursor()`.
 
