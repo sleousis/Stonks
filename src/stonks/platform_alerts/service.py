@@ -17,7 +17,10 @@ works with the app dead; sending them here too would double them.
 
 from __future__ import annotations
 
+import json
 import os
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -124,25 +127,34 @@ def monitor_token(environ: Mapping[str, str] | None = None) -> str | None:
 
 
 def fetch_alerts(settings: PlatformAlertsSettings, token: str) -> MonitorAlerts:
-    import httpx
-
+    """``GET /alerts`` with the standard library (the monitor's own idiom):
+    loopback, no redirects followed, a short timeout."""
     url = settings.monitor_url.rstrip("/") + "/alerts"
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    opener = urllib.request.build_opener(_NoRedirect)
     try:
-        response = httpx.get(
-            url,
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=settings.timeout_seconds,
-            follow_redirects=False,
-        )
-    except httpx.HTTPError as exc:
+        with opener.open(request, timeout=settings.timeout_seconds) as response:
+            raw = response.read(_MAX_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise MonitorUnavailable(f"the monitor answered {exc.code}") from None
+    except (OSError, ValueError) as exc:
         raise MonitorUnavailable(f"the monitor did not answer ({type(exc).__name__})") from None
-    if response.status_code != 200:
-        raise MonitorUnavailable(f"the monitor answered {response.status_code}")
+    if len(raw) > _MAX_BYTES:
+        raise MonitorUnavailable("the monitor's answer is too large")
     try:
-        body = response.json()
+        body = json.loads(raw)
     except ValueError:
         raise MonitorUnavailable("the monitor's answer is not JSON") from None
     return parse_alerts(body)
+
+
+#: The largest ``/alerts`` answer read (a few hundred alerts at most).
+_MAX_BYTES = 1024 * 1024
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
 
 
 # ---- events -------------------------------------------------------------------------------
