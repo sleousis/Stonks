@@ -27,13 +27,12 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
 
-import duckdb
 import pandas as pd
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, QuoteTick, StreamBar, StreamEvent, TradeTick
-from stonks.store.duck import registered
+from stonks.store.duck import connect_memory, registered
 
 #: The columns of a recording, with their Parquet (DuckDB) types.
 RECORD_COLUMNS: tuple[tuple[str, str], ...] = (
@@ -191,7 +190,7 @@ class StreamRecorder:
         target = folder / f"part-{first.strftime('%Y%m%dT%H%M%S%f')}-{uuid.uuid4().hex[:8]}.parquet"
         tmp = target.with_suffix(".tmp")
         frame = pd.DataFrame(rows, columns=list(_NAMES))
-        con = duckdb.connect()
+        con = connect_memory()
         try:
             con.execute("SET TimeZone = 'UTC'")
             with registered(con, "events", frame):
@@ -250,7 +249,7 @@ def read_recording(
         params.append(_naive(end))
     clause = f"WHERE {' AND '.join(where)}" if where else ""
     glob = _sql_path(base) + "/**/*.parquet"
-    con = duckdb.connect()
+    con = connect_memory()
     try:
         con.execute("SET TimeZone = 'UTC'")
         cur = con.execute(

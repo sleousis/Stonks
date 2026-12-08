@@ -132,6 +132,24 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
     )
 
 
+def _memory_notice(context: AppContext, text: str) -> None:
+    """One admin notice per memory guard trip (app/memory_guard.py)."""
+    from stonks.notify.events import Audience, Event
+    from stonks.notify.router import configured_router
+
+    event = Event(
+        category="system",
+        level="error",
+        urgency="high",
+        title="Jobs stopped: app memory",
+        body=text,
+        audience=Audience.admins(),
+        deep_link="/ops/jobs",
+    )
+    with context.state() as state:
+        configured_router(state).publish(event)
+
+
 def _configured_secrets(context: AppContext) -> list[str]:
     return configured_secrets(context.settings)
 
@@ -353,6 +371,18 @@ class Services:
         # reads as stalled on every job read (REQ-LAB-RUN-13)
         runner.store.stall_after_seconds = lambda: (
             60.0 * context.settings.production.health.stalled_lab_job_minutes
+        )
+        # [jobs]: stop research jobs before they take the app down (the
+        # 2026-12-08 memory incident, docs/operations.md)
+        from stonks.app.memory_guard import MemoryGuard
+
+        runner.watch_memory(
+            MemoryGuard(
+                runner,
+                limit=lambda: context.settings.jobs.memory_limit_bytes(),
+                interval=lambda: context.settings.jobs.memory_check_seconds,
+                notify=lambda text: _memory_notice(context, text),
+            )
         )
         catalog = CatalogService(
             sources=list(strategy_sources)

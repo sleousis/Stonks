@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from stonks.app.lab import LabRunOptions, LabRunRequest, execute_lab_run
 from stonks.app.strategies import StrategyRef
+from stonks.core.cancel import checkpoint
 from stonks.lab.catalog import is_wrapper, load_strategy_class, resolve_strategy, strategy_catalog
 from stonks.lab.dataset import data_tickers
 from stonks.lab.governance import hypothesis_problem
@@ -217,6 +218,8 @@ def run_sweep(
                 root_seed=request.seed,
                 label="Sweeping",
                 unit="combination",
+                # a cancel or the job memory guard stops the sweep between tasks
+                checkpoint=checkpoint,
             )
         # In-process: same task function, but close the connections before
         # the snapshot is deleted (Windows cannot delete an open file).
@@ -230,6 +233,8 @@ def run_sweep(
                 root_seed=request.seed,
                 label="Sweeping",
                 unit="combination",
+                # a cancel or the job memory guard stops the sweep between tasks
+                checkpoint=checkpoint,
             )
         finally:
             worker.lake.close()

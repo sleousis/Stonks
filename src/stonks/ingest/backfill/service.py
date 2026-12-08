@@ -21,6 +21,7 @@ from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.quality import BarQualityChecker
 from stonks.ingest.quality_config import DataQualityConfig
 from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.store.duck import apply_limits, configure_limits
 from stonks.store.lake import DuckDBLake
 
 #: Plans that serve what the backfill asks for, per source id.
@@ -49,12 +50,17 @@ def check_plan(source_id: str, plans: dict[str, str]) -> None:
 
 
 def limit_duckdb(lake: DuckDBLake, settings: BackfillSettings) -> None:
-    """Cap DuckDB's memory and threads while the backfill holds the lake."""
+    """Cap DuckDB's memory and threads while the CLI backfill holds the
+    lake. The CLI backfill owns its process, so its values become the
+    process's DuckDB limits (store/duck.py, one owner per process): a lake
+    opened later in the same process keeps them instead of the ``[lake]``
+    value. The in-app backfill never calls this: there ``[lake]`` owns the
+    app's shared lake database."""
     memory = settings.duckdb_memory_limit.strip()
     if not _MEMORY.match(memory):
         raise BackfillSetupError(f"duckdb_memory_limit {memory!r} is not a size like 1GB")
-    lake.con.execute(f"SET memory_limit = '{memory}'")
-    lake.con.execute(f"SET threads = {int(settings.duckdb_threads)}")
+    configure_limits(memory_limit=memory, threads=int(settings.duckdb_threads))
+    apply_limits(lake.con)
 
 
 def make_pipeline_factory(
