@@ -26,6 +26,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { ProfileDisplay } from './profile-display';
+import { ProfilePasskeys } from './profile-passkeys';
 import { YourData } from './your-data';
 
 interface ScopeOption {
@@ -110,6 +111,7 @@ const ROLE_LABELS: Record<string, string> = {
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ProfilePasskeys,
     RouterLink,
     ReactiveFormsModule,
     PageHeader,

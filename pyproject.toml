@@ -41,6 +41,7 @@ dependencies = [
     "disposable-email-domains>=0.0.300",
     "boto3>=1.40",
     "pypdf>=6.0",
+    "webauthn>=2.5",
     "psutil>=7.2",
 ]
 
