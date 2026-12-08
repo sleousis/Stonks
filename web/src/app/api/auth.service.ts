@@ -29,6 +29,7 @@ import {
   resendSignupLink,
   resetPasswordByLink,
   revokeApiToken,
+  setMyLanguage,
   signUp,
   startMfaEnrolment,
   verifyMfa,
@@ -73,6 +74,14 @@ export class AuthService {
   /** A TOTP code or a recovery code: finishes sign-in, or refreshes the step-up window. */
   verify(body: MfaCodeRequest) {
     return unwrap(verifyMfa({ body, headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * Keep the console language on the account (REQ-QUAL-I18N-9); null goes
+   * back to the browser's. Silent: the switch has already happened here.
+   */
+  setLanguage(language: 'en' | 'el' | null) {
+    return unwrap(setMyLanguage({ body: { language }, headers: SILENT_HEADERS }));
   }
 
   logout() {
