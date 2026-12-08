@@ -59,10 +59,11 @@ describe('LoginPage', () => {
     controller.verify();
   });
 
-  function render(inputs: { step?: string; next?: string } = {}) {
+  function render(inputs: { step?: string; next?: string; idle?: string } = {}) {
     fixture = TestBed.createComponent(LoginPage);
     if (inputs.step) fixture.componentRef.setInput('step', inputs.step);
     if (inputs.next) fixture.componentRef.setInput('next', inputs.next);
+    if (inputs.idle) fixture.componentRef.setInput('idle', inputs.idle);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -181,6 +182,14 @@ describe('LoginPage', () => {
     });
     await settle();
     expect(el.querySelector('[data-testid="use-passkey"]')).toBeNull();
+  });
+
+  it('says why after an idle sign-out (REQ-UX-A11Y-9)', () => {
+    const el = render({ idle: '1' });
+    expect(el.querySelector('[role="status"].callout')?.textContent).toContain(
+      'signed out after a long time without activity',
+    );
+    expect(render().querySelector('.callout[role="status"]')).toBeNull();
   });
 
   it('shows a wrong password inline', async () => {

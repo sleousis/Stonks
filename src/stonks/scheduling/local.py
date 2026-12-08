@@ -621,6 +621,33 @@ def controls_review_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
 
 
+@register_action("lab_stalls")
+def lab_stalls_action(ctx: RunContext) -> JobOutcome:
+    """Alert the owner and the admins of every lab job whose progress has
+    not moved for ``[production.health] stalled_lab_job_minutes`` (owner
+    LAB1, REQ-LAB-RUN-13), once per job. Nothing is stopped."""
+    from stonks.app.lab_stalls import send_stall_alerts
+
+    minutes = ctx.settings.production.health.stalled_lab_job_minutes
+    stalled = send_stall_alerts(ctx.settings.state.path, minutes=minutes, now=ctx.now)
+    return JobOutcome("succeeded", {"stalled": stalled, "minutes": minutes})
+
+
+@register_action("strategy_reviews")
+def strategy_reviews_action(ctx: RunContext) -> JobOutcome:
+    """Tell the admins of every approved strategy whose periodic review is
+    due (owner STRAT5, REQ-STRAT-MON-4), once per due date. Nothing pauses."""
+    from stonks.registry.reviews import send_review_alerts
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        due = send_review_alerts(state, ctx.now.date(), ctx.settings.registry.review_every_days)
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"due": due})
+
+
 @register_action("live_submit")
 def live_submit_action(ctx: RunContext) -> JobOutcome:
     """Send the approved order tickets due now (roadmap 19.8). It reads the

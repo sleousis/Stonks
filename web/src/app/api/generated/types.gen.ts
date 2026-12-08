@@ -4294,6 +4294,10 @@ export type DraftLabRunRequest = {
      */
     objective?: 'sharpe' | 'cagr' | 'final_return' | 'sortino' | 'calmar' | 'sharpe_dd' | 'multi' | 'cv_sharpe' | 'cv_cagr' | 'cv_final_return';
     /**
+     * Open Lockbox Reason
+     */
+    open_lockbox_reason?: string | null;
+    /**
      * Preflight
      */
     preflight?: boolean | null;
@@ -8455,6 +8459,10 @@ export type LabRunRequest = {
      */
     objective?: 'sharpe' | 'cagr' | 'final_return' | 'sortino' | 'calmar' | 'sharpe_dd' | 'multi' | 'cv_sharpe' | 'cv_cagr' | 'cv_final_return';
     /**
+     * Open Lockbox Reason
+     */
+    open_lockbox_reason?: string | null;
+    /**
      * Preflight
      */
     preflight?: boolean | null;
@@ -8849,6 +8857,10 @@ export type LeaderboardRow = {
      * Rank
      */
     rank: number;
+    /**
+     * Review Due
+     */
+    review_due?: boolean;
     /**
      * Status
      */
@@ -9579,6 +9591,68 @@ export type LiveStageView = {
 };
 
 /**
+ * LockboxOpeningView
+ */
+export type LockboxOpeningView = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Lockbox Start
+     */
+    lockbox_start: string;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Opened By
+     */
+    opened_by: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Strategy Class
+     */
+    strategy_class: string;
+    /**
+     * Window End
+     */
+    window_end: string;
+    /**
+     * Window Start
+     */
+    window_start: string;
+};
+
+/**
+ * LockboxView
+ *
+ * ``GET /api/lab/lockbox``.
+ */
+export type LockboxView = {
+    /**
+     * Months
+     */
+    months: number;
+    /**
+     * Openings
+     */
+    openings: Array<LockboxOpeningView>;
+    /**
+     * Start
+     */
+    start?: string | null;
+};
+
+/**
  * LoginRequest
  */
 export type LoginRequest = {
@@ -10085,6 +10159,10 @@ export type ManualOrderResult = {
      */
     duplicate?: boolean;
     /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
+    /**
      * Fill Price
      */
     fill_price?: number | null;
@@ -10446,6 +10524,10 @@ export type MarketSessionsView = {
      */
     is_open: boolean;
     next: SessionTimesView;
+    /**
+     * Time Zone
+     */
+    time_zone?: string;
     today: SessionTimesView | null;
 };
 
@@ -10513,6 +10595,10 @@ export type MeView = {
      * Email
      */
     email: string | null;
+    /**
+     * Idle Sign Out Seconds
+     */
+    idle_sign_out_seconds?: number | null;
     /**
      * Language
      */
@@ -11957,6 +12043,38 @@ export type OrderCancelResult = {
 };
 
 /**
+ * OrderCostEstimate
+ *
+ * What one order should cost, in the portfolio's currency.
+ */
+export type OrderCostEstimate = {
+    /**
+     * Fees
+     *
+     * Commissions and fees.
+     */
+    fees: number;
+    /**
+     * Model
+     *
+     * cost_model: the [backtest.costs] model; flat: the legacy slippage and fee.
+     */
+    model: 'cost_model' | 'flat';
+    /**
+     * Spread And Impact
+     *
+     * Money lost to the bid-ask spread and market impact (slippage).
+     */
+    spread_and_impact: number;
+    /**
+     * Total
+     *
+     * spread_and_impact plus fees.
+     */
+    total: number;
+};
+
+/**
  * OrderDraftApproval
  */
 export type OrderDraftApproval = {
@@ -12051,6 +12169,10 @@ export type OrderDraftView = {
      * Decision Note
      */
     decision_note: string | null;
+    /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
     /**
      * Expires At
      */
@@ -17299,6 +17421,18 @@ export type RetryRequest = {
 };
 
 /**
+ * ReviewRequest
+ *
+ * Body of ``POST /api/strategies/{id}/review``.
+ */
+export type ReviewRequest = {
+    /**
+     * Notes
+     */
+    notes?: string;
+};
+
+/**
  * RiskAdjustmentView
  *
  * One order the risk policy clipped or dropped.
@@ -20056,6 +20190,10 @@ export type StrategyDetail = {
      */
     retrainable?: boolean;
     /**
+     * The periodic review: next date and whether it is due (approved only).
+     */
+    review?: StrategyReviewView;
+    /**
      * Set for a starter strategy: its plain title and summary.
      */
     starter?: StarterLabelView | null;
@@ -20129,6 +20267,34 @@ export type StrategyRef = {
      * Strategy Id
      */
     strategy_id?: string | null;
+};
+
+/**
+ * StrategyReviewView
+ *
+ * The periodic review of an approved strategy (REQ-STRAT-MON-4).
+ */
+export type StrategyReviewView = {
+    /**
+     * Approved At
+     */
+    approved_at?: string | null;
+    /**
+     * Due
+     */
+    due?: boolean;
+    /**
+     * Last Reviewed At
+     */
+    last_reviewed_at?: string | null;
+    /**
+     * Last Reviewed By
+     */
+    last_reviewed_by?: string | null;
+    /**
+     * Next Review On
+     */
+    next_review_on?: string | null;
 };
 
 /**
@@ -20270,6 +20436,10 @@ export type StrategySummary = {
      * Retrainable
      */
     retrainable?: boolean;
+    /**
+     * The periodic review: next date and whether it is due (approved only).
+     */
+    review?: StrategyReviewView;
     /**
      * Set for a starter strategy: its plain title and summary.
      */
@@ -20743,6 +20913,10 @@ export type SweepRequest = {
      * Objective
      */
     objective?: 'sharpe' | 'cagr' | 'final_return' | 'sortino' | 'calmar' | 'sharpe_dd' | 'multi' | 'cv_sharpe' | 'cv_cagr' | 'cv_final_return';
+    /**
+     * Open Lockbox Reason
+     */
+    open_lockbox_reason?: string | null;
     /**
      * Preflight
      */
@@ -22058,6 +22232,16 @@ export type TicketView = {
      * Decision Reason
      */
     decision_reason: string | null;
+    /**
+     * The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).
+     */
+    estimated_costs?: OrderCostEstimate | null;
+    /**
+     * Exchange Time Zone
+     *
+     * The IANA zone of the ticker's exchange, for the send-by tooltip.
+     */
+    exchange_time_zone?: string | null;
     /**
      * Expires At
      *
@@ -36324,6 +36508,47 @@ export type GetLedgerRunResponses = {
 
 export type GetLedgerRunResponse = GetLedgerRunResponses[keyof GetLedgerRunResponses];
 
+export type GetLabLockboxData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/lab/lockbox';
+};
+
+export type GetLabLockboxErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLabLockboxError = GetLabLockboxErrors[keyof GetLabLockboxErrors];
+
+export type GetLabLockboxResponses = {
+    /**
+     * Successful Response
+     */
+    200: LockboxView;
+};
+
+export type GetLabLockboxResponse = GetLabLockboxResponses[keyof GetLabLockboxResponses];
+
 export type ListLabObjectivesData = {
     body?: never;
     path?: never;
@@ -44127,6 +44352,55 @@ export type RetireStrategyResponses = {
 };
 
 export type RetireStrategyResponse = RetireStrategyResponses[keyof RetireStrategyResponses];
+
+export type MarkStrategyReviewedData = {
+    /**
+     * Body
+     */
+    body?: ReviewRequest | null;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/review';
+};
+
+export type MarkStrategyReviewedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MarkStrategyReviewedError = MarkStrategyReviewedErrors[keyof MarkStrategyReviewedErrors];
+
+export type MarkStrategyReviewedResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyDetail;
+};
+
+export type MarkStrategyReviewedResponse = MarkStrategyReviewedResponses[keyof MarkStrategyReviewedResponses];
 
 export type ShadowStrategyData = {
     /**

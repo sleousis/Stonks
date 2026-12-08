@@ -32,6 +32,7 @@ from stonks.factors.settings import FactorSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
+from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
 from stonks.lab.survival.walk_forward import WalkForwardConfig
@@ -253,6 +254,10 @@ class StateConfig(BaseModel):
 
 class RegistryConfig(BaseModel):
     artifacts_dir: Path = Path("data/artifacts")
+    #: An approved strategy is due for review this many days after its
+    #: approval or last review (owner STRAT5, REQ-STRAT-MON-4). A missed
+    #: review only alerts the admins; trading goes on.
+    review_every_days: int = Field(default=90, ge=1, le=3650)
 
 
 class LoggingConfig(BaseModel):
@@ -690,6 +695,12 @@ class LabSettings(BaseModel):
     offload: LabOffloadSettings = LabOffloadSettings()
     #: ``[lab.verify]``: reruns from the stored manifest (roadmap 23.9).
     verify: LabVerifySettings = LabVerifySettings()
+    #: ``[lab.limits]``: the largest run, backtest and sweep (owner LAB8).
+    limits: LabLimitSettings = LabLimitSettings()
+    #: ``[lab.fairness]``: lab jobs per person at once (owner LAB3).
+    fairness: LabFairnessSettings = LabFairnessSettings()
+    #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
+    lockbox: LockboxSettings = LockboxSettings()
 
 
 class AuditConfig(BaseModel):

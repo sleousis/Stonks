@@ -396,6 +396,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/lab/ensure/{job_id}/result` | Get Lab Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
 | GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [Page_LedgerRunView_](#page_ledgerrunview_) |
 | GET | `/api/lab/ledger/{run_id}` | Get Ledger Run | `lab.run` |  | [LedgerRunDetail](#ledgerrundetail) |
+| GET | `/api/lab/lockbox` | Get Lockbox | `data.read` |  | [LockboxView](#lockboxview) |
 | GET | `/api/lab/objectives` | List Lab Objectives | sign-in |  | list[[ObjectiveInfo](#objectiveinfo)] |
 | POST | `/api/lab/runs` | Start Lab Run | `lab.run` | [LabRunRequest](#labrunrequest) | [Job](#job) |
 | GET | `/api/lab/runs/{job_id}/result` | Get Lab Run Result | sign-in |  | [LabRunView](#labrunview) |
@@ -690,6 +691,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}/history` | Get Strategy History | sign-in |  | [Page_StatusChangeView_](#page_statuschangeview_) |
 | POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/review` | Mark Reviewed | `strategy.promote` | [ReviewRequest](#reviewrequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/tearsheet` | Get Tear Sheet | sign-in |  | [TearSheetView](#tearsheetview) |
 
@@ -2388,6 +2390,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `interval` | string | no |  |
 | `mcpt` | [McptOptions](#mcptoptions) \| null | no |  |
 | `objective` | "sharpe" \| "cagr" \| "final_return" \| "sortino" \| "calmar" \| "sharpe_dd" \| "multi" \| "cv_sharpe" \| "cv_cagr" \| "cv_final_return" | no |  |
+| `open_lockbox_reason` | string \| null | no |  |
 | `preflight` | boolean \| null | no |  |
 | `premortem` | string \| null | no |  |
 | `preset` | "promotion" \| "quick" \| "standard" \| null | no |  |
@@ -3880,6 +3883,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `interval` | string | no |  |
 | `mcpt` | [McptOptions](#mcptoptions) \| null | no |  |
 | `objective` | "sharpe" \| "cagr" \| "final_return" \| "sortino" \| "calmar" \| "sharpe_dd" \| "multi" \| "cv_sharpe" \| "cv_cagr" \| "cv_final_return" | no |  |
+| `open_lockbox_reason` | string \| null | no |  |
 | `preflight` | boolean \| null | no |  |
 | `premortem` | string \| null | no |  |
 | `preset` | "promotion" \| "quick" \| "standard" \| null | no |  |
@@ -4006,6 +4010,7 @@ Counts of one trading run over every book, for admins only.
 | `live_since` | date-time \| null | yes |  |
 | `paper` | [PaperFigures](#paperfigures) | yes |  |
 | `rank` | integer | yes |  |
+| `review_due` | boolean | no |  |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
 | `strategy_name` | string \| null | no | The strategy's plain title (a starter's), or null: the console names it from the id. |
@@ -4242,6 +4247,30 @@ One recorded lab run: what was tested, why, and how it came out.
 | `real_money` | boolean | yes |  |
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
+### LockboxOpeningView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | integer | yes |  |
+| `job_id` | string \| null | no |  |
+| `lockbox_start` | date | yes |  |
+| `opened_at` | string | yes |  |
+| `opened_by` | string | yes |  |
+| `reason` | string | yes |  |
+| `strategy_class` | string | yes |  |
+| `window_end` | date | yes |  |
+| `window_start` | date | yes |  |
+
+### LockboxView
+
+``GET /api/lab/lockbox``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `months` | integer | yes |  |
+| `openings` | list[[LockboxOpeningView](#lockboxopeningview)] | yes |  |
+| `start` | date \| null | no |  |
+
 ### LoginRequest
 
 | Field | Type | Required | Description |
@@ -4421,6 +4450,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `adjustments` | list[[RiskAdjustmentView](#riskadjustmentview)] | no |  |
 | `client_id` | string | yes |  |
 | `duplicate` | boolean | no | The client id was placed before. |
+| `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
 | `fill_price` | number \| null | no |  |
 | `halt` | string \| null | no | A halt that limits the book. |
 | `large_order` | [LargeOrderView](#largeorderview) \| null | no | Set when the order needs its amount typed to place it. |
@@ -4551,6 +4581,7 @@ Which margin model a book uses, and its rates.
 | `calendar` | string | yes |  |
 | `is_open` | boolean | yes |  |
 | `next` | [SessionTimesView](#sessiontimesview) | yes |  |
+| `time_zone` | string | no |  |
 | `today` | [SessionTimesView](#sessiontimesview) \| null | yes |  |
 
 ### MaxHoldingSettings
@@ -4584,6 +4615,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 |-------|------|----------|-------------|
 | `display_name` | string | yes |  |
 | `email` | string \| null | yes |  |
+| `idle_sign_out_seconds` | integer \| null | no |  |
 | `language` | "en" \| "el" \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
@@ -5110,6 +5142,17 @@ A portfolio's live options state. ``allowed`` is true only when the switch is on
 | `client_id` | string | yes |  |
 | `status` | string | yes |  |
 
+### OrderCostEstimate
+
+What one order should cost, in the portfolio's currency.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fees` | number | yes | Commissions and fees. |
+| `model` | "cost_model" \| "flat" | yes | cost_model: the [backtest.costs] model; flat: the legacy slippage and fee. |
+| `spread_and_impact` | number | yes | Money lost to the bid-ask spread and market impact (slippage). |
+| `total` | number | yes | spread_and_impact plus fees. |
+
 ### OrderDraftApproval
 
 | Field | Type | Required | Description |
@@ -5149,6 +5192,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
 | `decision_note` | string \| null | yes |  |
+| `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
 | `expires_at` | date-time | yes |  |
 | `id` | string | yes |  |
 | `limit_price` | number \| null | yes |  |
@@ -7090,6 +7134,14 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
 
+### ReviewRequest
+
+Body of ``POST /api/strategies/{id}/review``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `notes` | string | no |  |
+
 ### RiskAdjustmentView
 
 One order the risk policy clipped or dropped.
@@ -8161,6 +8213,7 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | `params` | object | yes |  |
 | `quit_rule` | [QuitRuleView](#quitruleview) | yes |  |
 | `retrainable` | boolean | no |  |
+| `review` | [StrategyReviewView](#strategyreviewview) | no | The periodic review: next date and whether it is due (approved only). |
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
 | `status_history` | list[[StatusChangeView](#statuschangeview)] | yes |  |
@@ -8188,6 +8241,18 @@ Which strategy to run: a registered id, or a catalog class + params.
 | `class_path` | string \| null | no |  |
 | `params` | object | no |  |
 | `strategy_id` | string \| null | no |  |
+
+### StrategyReviewView
+
+The periodic review of an approved strategy (REQ-STRAT-MON-4).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `approved_at` | date \| null | no |  |
+| `due` | boolean | no |  |
+| `last_reviewed_at` | date \| null | no |  |
+| `last_reviewed_by` | string \| null | no |  |
+| `next_review_on` | date \| null | no |  |
 
 ### StrategyStatusCounts
 
@@ -8239,6 +8304,7 @@ How many registered strategies are in each lifecycle status.
 | `name` | string | no |  |
 | `params` | object | yes |  |
 | `retrainable` | boolean | no |  |
+| `review` | [StrategyReviewView](#strategyreviewview) | no | The periodic review: next date and whether it is due (approved only). |
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
 | `updated_at` | string | yes |  |
@@ -8410,6 +8476,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `interval` | string | no |  |
 | `mcpt` | [McptOptions](#mcptoptions) \| null | no |  |
 | `objective` | "sharpe" \| "cagr" \| "final_return" \| "sortino" \| "calmar" \| "sharpe_dd" \| "multi" \| "cv_sharpe" \| "cv_cagr" \| "cv_final_return" | no |  |
+| `open_lockbox_reason` | string \| null | no |  |
 | `preflight` | boolean \| null | no |  |
 | `premortem` | string \| null | no |  |
 | `preset` | "promotion" \| "quick" \| "standard" \| null | no |  |
@@ -8841,6 +8908,8 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
 | `decision_reason` | string \| null | yes |  |
+| `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
+| `exchange_time_zone` | string \| null | no | The IANA zone of the ticker's exchange, for the send-by tooltip. |
 | `expires_at` | date-time | yes | The submit deadline: unsent, it expires. |
 | `hold` | "approve_mode" \| "runaway" \| "hard_to_borrow" \| "options" \| null | yes | Why it waits for a person (approve mode, a runaway run, a hard to borrow short sale, or a live option order). |
 | `id` | string | yes |  |
