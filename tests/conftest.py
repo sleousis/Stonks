@@ -28,7 +28,12 @@ import pytest
 
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from stonks.strategies._wrapping import TRUSTED_INNER_PREFIXES
 from tests.fixtures.db_templates import copy_migrated_lake, fast_state_migrate
+
+# Test modules define stub inner strategies for the wrappers; the app only
+# trusts the catalog and registered user strategies (REQ-STRAT-CAT-7).
+TRUSTED_INNER_PREFIXES.add("tests.")
 
 _LIVE_FLAG = "STONKS_RUN_LIVE_TESTS"
 

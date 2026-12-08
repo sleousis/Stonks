@@ -246,8 +246,7 @@ def build_worker(
     """A worker over ``settings``' state DB and snapshot folder, with every
     job handler the API registers (one source of truth for what a job does)."""
     from stonks.app.services import Services
-    from stonks.app.studio import user_strategies_dir
-    from stonks.app.user_strategies import install
+    from stonks.app.user_strategies import install_for
 
     offload = settings.lab.offload
     # The worker's own runner never offloads again.
@@ -265,7 +264,7 @@ def build_worker(
     context.start()
     services = Services.create(context)
     if local.api.allow_code_strategies:
-        install(user_strategies_dir(local))
+        install_for(local)
     cpus = local.lab.parallel.resolved_workers()
     return LabWorker(
         offload,

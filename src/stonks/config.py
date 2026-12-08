@@ -57,6 +57,7 @@ from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.sandbox.settings import SandboxSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
 from stonks.signup.settings import SignupSettings
@@ -581,8 +582,8 @@ class ApiConfig(BaseModel):
     max_page_size: int = Field(default=500, ge=1)
     ui_dist: Path = Path("web/dist")
     token: SecretStr | None = Field(default_factory=_api_token_from_env)
-    # Strategy Studio: allow saving and running user Python strategies
-    # (arbitrary code with the server's privileges). Off by default.
+    # Strategy Studio: allow user Python strategies. Any trader may write
+    # one; each runs in the locked-down sandbox of [sandbox]. Off by default.
     allow_code_strategies: bool = False
     # SIGTERM (``docker stop``, a service stop) drains the app first and it
     # leaves once drained, or after this many seconds with the normal
@@ -876,6 +877,8 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[sandbox]``: the limits code strategies run under (REQ-STRAT-CODE-7).
+    sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
     # ``[platform_alerts]``: the platform monitor's warnings sent to admins
     # (docs/monitoring.md "Alerts"). The monitor token is env only.
     platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)

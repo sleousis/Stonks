@@ -74,6 +74,14 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Paper days: 4 of 20 | Your paper days: 4 of 20 |
 | ok, succeeded, Good (run and check states) | The status words below |
 
+## Code strategy words
+
+| Words people see | Meaning |
+|---|---|
+| Code strategy | A strategy written in Python in Build a strategy. |
+| Sandbox | Where a code strategy runs: walled off from Stonks, the internet and everyone's data. |
+| Stopped: it ran too long | A code strategy step passed its time limit and was stopped. |
+
 ## Status words
 
 One word per state, on every page.
