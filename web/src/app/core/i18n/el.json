@@ -236,5 +236,9 @@
   "Could not load totals": "Δεν φορτώθηκαν τα σύνολα",
   "Sums only. Admins never see anyone's holdings.": "Μόνο αθροίσματα. Οι διαχειριστές δεν βλέπουν ποτέ τις θέσεις κανενός.",
   "Open Approvals": "Άνοιγμα εγκρίσεων",
-  "About": "Σχετικά"
+  "About": "Σχετικά",
+  "A new version of the console is ready": "Μια νέα έκδοση της κονσόλας είναι έτοιμη",
+  "The console needs to reload": "Η κονσόλα πρέπει να φορτωθεί ξανά",
+  "It reloads in a few seconds, never over unsaved changes.": "Φορτώνεται ξανά σε λίγα δευτερόλεπτα, ποτέ πάνω σε μη αποθηκευμένες αλλαγές.",
+  "Reload now": "Επαναφόρτωση τώρα"
 }

@@ -31,9 +31,9 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [LAB](lab.md) | Research lab | 164 | 121 | 37 | 6 | 105 | 25 | 34 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 191 | 132 | 49 | 10 | 103 | 45 | 43 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 108 | 32 | 17 | 0 |
-| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 113 | 45 | 14 | 0 |
+| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 114 | 45 | 13 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 109 | 39 | 31 | 0 |
-| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 86 | 26 | 51 | 0 |
+| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 93 | 25 | 45 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 87 | 46 | 58 | 0 |
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 106 | 48 | 38 | 0 |
 | [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 91 | 68 | 29 | 0 |
@@ -41,7 +41,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 79 | 58 | 28 | 0 |
 | [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 45 | 63 | 43 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 431 | 252 | 157 | 22 | 0 | 0 | 0 | 431 |
-| **Total** | | **2796** | **1903** | **776** | **117** | **1291** | **603** | **471** | **431** |
+| **Total** | | **2796** | **1903** | **776** | **117** | **1299** | **602** | **464** | **431** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

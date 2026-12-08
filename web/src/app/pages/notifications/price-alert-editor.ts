@@ -23,6 +23,12 @@ import { settleTickerFields } from '../ticker-settle';
 import { type AlertCondition, CONDITIONS, conditionText, targetText } from './price-alert-text';
 
 type Target = 'ticker' | 'watchlist';
+type Trigger = 'once' | 'every';
+
+const TRIGGERS: SegmentOption<Trigger>[] = [
+  { value: 'once', label: 'Once' },
+  { value: 'every', label: 'Every time' },
+];
 
 const TARGETS: SegmentOption<Target>[] = [
   { value: 'ticker', label: 'One ticker' },
@@ -177,6 +183,53 @@ const TARGETS: SegmentOption<Target>[] = [
         }
 
         <div class="field">
+          <span class="label">How often</span>
+          <app-segmented label="How often" [options]="triggers" [(value)]="trigger" />
+          <span class="hint">
+            @if (trigger() === 'once') {
+              Fires once, then turns itself off.
+            } @else {
+              Fires on every crossing, then waits the cooldown.
+            }
+          </span>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          @if (trigger() === 'every') {
+            <div class="field">
+              <label for="pa-cooldown">Cooldown in hours</label>
+              <input
+                id="pa-cooldown"
+                class="input num"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="8760"
+                step="1"
+                [value]="cooldown()"
+                [attr.aria-invalid]="!!errors()['cooldown']"
+                [attr.aria-describedby]="errors()['cooldown'] ? 'pa-cooldown-error' : null"
+                (input)="cooldown.set($any($event.target).value)"
+              />
+              @if (errors()['cooldown']; as e) {
+                <span id="pa-cooldown-error" class="hint error">{{ e }}</span>
+              }
+            </div>
+          }
+          <div class="field">
+            <label for="pa-ends">Ends on <span class="muted">(optional)</span></label>
+            <input
+              id="pa-ends"
+              class="input num"
+              type="date"
+              [min]="today"
+              [value]="ends()"
+              (input)="ends.set($any($event.target).value)"
+            />
+          </div>
+        </div>
+
+        <div class="field">
           <label for="pa-name">Name <span class="muted">(optional)</span></label>
           <input
             id="pa-name"
@@ -239,6 +292,9 @@ export class PriceAlertEditor {
 
   protected readonly targets = TARGETS;
   protected readonly conditions = CONDITIONS;
+  protected readonly triggers = TRIGGERS;
+  /** Today as YYYY-MM-DD, the earliest end date. */
+  protected readonly today = new Date().toISOString().slice(0, 10);
 
   protected readonly target = signal<Target>('ticker');
   protected readonly ticker = signal('');
@@ -248,6 +304,10 @@ export class PriceAlertEditor {
   protected readonly pct = signal('');
   protected readonly days = signal('5');
   protected readonly name = signal('');
+  /** A new alert fires once by default (REQ-NOTIF-PRICE-8). */
+  protected readonly trigger = signal<Trigger>('once');
+  protected readonly cooldown = signal('24');
+  protected readonly ends = signal('');
   protected readonly busy = signal(false);
   protected readonly tried = signal(false);
 
@@ -301,6 +361,12 @@ export class PriceAlertEditor {
     } else if (!(Number(this.level()) > 0)) {
       out['level'] = 'Enter a price above zero.';
     }
+    if (this.trigger() === 'every') {
+      const hours = Number(this.cooldown());
+      if (!(Number.isInteger(hours) && hours >= 0 && hours <= 8760)) {
+        out['cooldown'] = 'Enter whole hours from 0 to 8760.';
+      }
+    }
     return out;
   });
 
@@ -317,6 +383,9 @@ export class PriceAlertEditor {
       pct: moves ? Number(this.pct()) : null,
       window_days: moves ? Number(this.days()) : null,
       name: this.name().trim() || null,
+      trigger_mode: this.trigger(),
+      cooldown_hours: this.trigger() === 'every' ? Number(this.cooldown()) : null,
+      expires_on: this.ends() || null,
     };
     this.busy.set(true);
     try {
@@ -348,6 +417,9 @@ export class PriceAlertEditor {
   private load(a: PriceAlertView | null): void {
     this.tried.set(false);
     this.name.set(a?.name ?? '');
+    this.trigger.set(a?.trigger_mode ?? 'once');
+    this.cooldown.set(a?.cooldown_hours == null ? '24' : String(a.cooldown_hours));
+    this.ends.set(a?.expires_on ?? '');
     if (!a) {
       this.ticker.set('');
       this.level.set('');
