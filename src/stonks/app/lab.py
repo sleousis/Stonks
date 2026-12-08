@@ -1228,12 +1228,18 @@ class LabService:
         self._ctx = context
         self._strategies = strategies
         self._runner = runner
-        runner.register(BACKTEST_JOB, self._handle_backtest)
+        runner.register(BACKTEST_JOB, self._handle_backtest, restart="wait")
         # Cooperative: stops between tuning trials and survival tests.
-        runner.register(LAB_RUN_JOB, self._handle_lab_run, cancellable=True)
+        runner.register(LAB_RUN_JOB, self._handle_lab_run, cancellable=True, restart="wait")
         # Fetching a lab run's missing bars writes the lake: one writer lane.
-        runner.register(LAB_ENSURE_JOB, self._handle_lab_ensure, lock="lake_write", operation=False)
-        runner.register(LAB_SWEEP_JOB, self._handle_sweep)
+        runner.register(
+            LAB_ENSURE_JOB,
+            self._handle_lab_ensure,
+            lock="lake_write",
+            operation=False,
+            restart="wait",
+        )
+        runner.register(LAB_SWEEP_JOB, self._handle_sweep, restart="wait")
 
     # ---- backtests ---------------------------------------------------------
 

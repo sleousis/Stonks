@@ -41,6 +41,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   risk: msg('Risk'),
   briefing: msg('Briefing'),
   system: msg('System'),
+  deploy: msg('Update'),
 };
 
 /** "Signal", "Order", or the category itself with a capital. */

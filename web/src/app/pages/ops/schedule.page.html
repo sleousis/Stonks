@@ -10,6 +10,8 @@
   >
     {{ schedule.isLoading() || backups.isLoading() ? ('Refreshing…' | t) : ('Refresh' | t) }}
   </button>
+  <!-- Automatic updates on the home PC live next door (REQ-OPS-CD-26). -->
+  <a actions class="btn btn-ghost" routerLink="/ops/deploys">{{ 'Deploys' | t }}</a>
 </app-page-header>
 
 <div class="section-stack">

@@ -296,9 +296,11 @@
     }
   </section>
 
+  <!-- What this server runs, with its commit, and its automatic updates (REQ-OPS-CD-26). -->
   @if (server(); as v) {
     <p class="server muted">
       {{ 'Server version' | t }} <span class="num">{{ v }}</span>
+      <a routerLink="/ops/deploys">{{ 'Deploys' | t }}</a>
     </p>
   }
 </div>

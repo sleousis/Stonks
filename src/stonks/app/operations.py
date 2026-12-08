@@ -129,8 +129,11 @@ class OperationsService:
         context: AppContext,
         *,
         degraded: Callable[[], list[DegradedBlockView]] | None = None,
+        deploy_warnings: Callable[[], list[str] | None] | None = None,
     ) -> None:
         self._ctx = context
+        #: Automatic deploy problems (REQ-OPS-CD-39); None while deploys are off.
+        self._deploy_warnings = deploy_warnings
         self._degraded = degraded or list
 
     # ---- risk --------------------------------------------------------------
@@ -166,7 +169,25 @@ class OperationsService:
         return self._with_warnings(_health_view(report, p.health, self._degraded()))
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
-        return view.model_copy(update={"checks": [*view.checks, *self.signup_checks()]})
+        return view.model_copy(
+            update={"checks": [*view.checks, *self.signup_checks(), *self.deploy_checks()]}
+        )
+
+    def deploy_checks(self) -> list[HealthCheckView]:
+        """``deploys`` (REQ-OPS-CD-39): a warning when an update failed and
+        left the app stopped, updates have waited a day, or the deployer is
+        silent. No check while automatic deploys are off."""
+        if self._deploy_warnings is None:
+            return []
+        try:
+            problems = self._deploy_warnings()
+        except Exception as exc:  # a broken deploy home never breaks health
+            problems = [f"the deploy folder could not be read ({type(exc).__name__})"]
+        if problems is None:
+            return []
+        if not problems:
+            return [HealthCheckView(name="deploys", ok=True, detail="ok")]
+        return [HealthCheckView(name="deploys", ok=False, detail="; ".join(problems), warning=True)]
 
     def signup_checks(self, *, email_available: bool | None = None) -> list[HealthCheckView]:
         """``signup_email`` (open sign-up, REQ-ACCT-SIGNUP-13): warns when

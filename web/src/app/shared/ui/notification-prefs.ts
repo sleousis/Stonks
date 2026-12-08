@@ -24,7 +24,7 @@ import { ErrorState, LoadingState } from './states';
 
 type Category = PreferenceItem['category'];
 
-const CATEGORIES: readonly { value: Category; label: string; hint: string }[] = [
+const CATEGORIES: readonly { value: Category; label: string; hint: string; admins?: true }[] = [
   { value: 'signal', label: msg('Signals'), hint: msg('What your strategies want to trade') },
   { value: 'price_alert', label: msg('Price alerts'), hint: msg('Your rules on daily closes') },
   {
@@ -46,6 +46,13 @@ const CATEGORIES: readonly { value: Category; label: string; hint: string }[] = 
   { value: 'risk', label: msg('Risk alerts'), hint: msg('Limits, loss halts, stops') },
   { value: 'briefing', label: msg('Briefings'), hint: msg("The assistant's morning note") },
   { value: 'system', label: msg('System'), hint: msg('Data and server problems') },
+  // Only admins get update notices (REQ-OPS-CD-29), so only they see the row.
+  {
+    value: 'deploy',
+    label: msg('Updates'),
+    hint: msg('Stonks installing a new version'),
+    admins: true,
+  },
 ];
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -130,7 +137,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                     </tr>
                   </thead>
                   <tbody>
-                    @for (cat of categories; track cat.value) {
+                    @for (cat of categories(); track cat.value) {
                       <tr>
                         <th scope="row">
                           {{ cat.label | t }}
@@ -677,7 +684,10 @@ export class NotificationPrefs {
     return (this.only() ?? ALL_PARTS).includes(part);
   }
 
-  protected readonly categories = CATEGORIES;
+  /** The rows this person can get: update notices go to admins only. */
+  protected readonly categories = computed(() =>
+    CATEGORIES.filter((c) => !c.admins || this.session.isAdmin()),
+  );
   protected readonly prefs = resource({ loader: () => this.api.preferences() });
   /** The settings as shown, replaced by each save's response. */
   protected readonly view = linkedSignal<PreferencesView | null>(() =>

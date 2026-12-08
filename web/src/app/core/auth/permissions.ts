@@ -34,6 +34,7 @@ const ALL_SCOPES: readonly ApiScope[] = [
   'lab',
   'admin',
   'lab_worker',
+  'deploy_agent',
   'status_probe',
 ];
 
@@ -75,6 +76,12 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'account.self': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'account.export': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'account.delete': { roles: ALL, scopes: ['read'], sessionOnly: true },
+  // Automatic deploys on the home PC: the deployer's machine token, and the
+  // admins' Deploys view (roll back also needs a fresh second factor).
+  'deploy.agent': { roles: ADMINS, scopes: ['deploy_agent'] },
+  'deploy.manage': { roles: ADMINS, scopes: ['admin'] },
+  'deploy.rollback': { roles: ADMINS, scopes: ['admin'] },
+  'app.restart': { roles: ADMINS, scopes: ['admin', 'deploy_agent'] },
 };
 
 /** True when `me` holds `permission` (false when nobody is signed in). */
