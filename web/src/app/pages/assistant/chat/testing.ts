@@ -10,6 +10,8 @@ import type {
   AttachmentChip,
   AttachmentsPort,
   ChatPrefs,
+  ModelChoice,
+  ModelSwitch,
   SendBlock,
   StatusPort,
 } from '../contracts';
@@ -276,6 +278,9 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     stop: vi.fn(async () => undefined),
     returnQueue: vi.fn(async () => true),
     setThinking: vi.fn(async () => undefined),
+    modelId: computed(() => state().conversation.model ?? 'gemma'),
+    switchingToMine: computed(() => null),
+    setModel: vi.fn(async () => undefined),
     holdQueueItem: vi.fn(async () => undefined),
     releaseQueueItem: vi.fn(async () => undefined),
     handBack: vi.fn(),
@@ -308,4 +313,99 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     dispose: vi.fn(),
   };
   return s;
+}
+
+/** The two catalog models of the 2026-12-06 eval, as the picker reads them. */
+export const GEMMA: ModelChoice = {
+  id: 'gemma',
+  label: 'Gemma 4 12B',
+  hint: 'Quickest to answer and best at reading charts',
+  state: 'loaded',
+  stateText: 'Loaded',
+  estimateS: 9,
+  supportsThinking: true,
+  supportsVision: true,
+  research: true,
+  thinkingFirstAnswerS: 3,
+};
+export const QWEN: ModelChoice = {
+  id: 'qwen',
+  label: 'Qwen3.5 9B',
+  hint: 'Lighter on the GPU and writes faster once it starts',
+  state: 'loadable',
+  stateText: 'About 9 s to load',
+  estimateS: 9,
+  supportsThinking: true,
+  supportsVision: true,
+  research: false,
+  thinkingFirstAnswerS: 25,
+};
+
+/** A switch with every field set; override what a case needs. */
+export function aSwitch(over: Partial<ModelSwitch> = {}): ModelSwitch {
+  return {
+    id: 'msw_1',
+    reason: 'pick',
+    mine: true,
+    fromModel: 'gemma',
+    fromLabel: 'Gemma 4 12B',
+    toModel: 'qwen',
+    toLabel: 'Qwen3.5 9B',
+    status: 'loading',
+    createdAt: T0,
+    phaseStartedAt: T0,
+    loadStartedAt: T0,
+    finishedAt: null,
+    estimateS: 9,
+    firstLoads: false,
+    slow: false,
+    queuePosition: null,
+    waitS: null,
+    waitingForOtherChat: false,
+    placement: null,
+    errorCode: null,
+    error: null,
+    notice: null,
+    retryAt: null,
+    adminHint: null,
+    ...over,
+  };
+}
+
+/** A writable MODEL_PORT with Gemma loaded and both models listed. */
+export function fakeModels(over: { models?: ModelChoice[] } = {}) {
+  const current = signal<ModelSwitch | null>(null);
+  const afterAnswer = signal<Record<string, string>>({});
+  const openRequests = signal(0);
+  const port = {
+    managed: signal(true),
+    models: signal<readonly ModelChoice[]>(over.models ?? [GEMMA, QWEN]),
+    defaultId: signal<string | null>('gemma'),
+    loaded: signal<string | null>('gemma'),
+    loadedLabel: signal<string | null>('Gemma 4 12B'),
+    placement: signal<'gpu' | 'partial' | 'cpu' | null>('gpu'),
+    current,
+    othersUsing: signal(false),
+    busyMessage: signal<string | null>(null),
+    lockToDefault: signal(false),
+    thinkingAllowed: signal(true),
+    awayLine: signal<string | null>(null),
+    afterAnswer,
+    openRequests,
+    setAfterAnswer: vi.fn((key: string, id: string | null) =>
+      afterAnswer.update((m) => {
+        const n = { ...m };
+        if (id) n[key] = id;
+        else delete n[key];
+        return n;
+      }),
+    ),
+    requestOpen: vi.fn(() => openRequests.update((n) => n + 1)),
+    pick: vi.fn(async () => null),
+    cancel: vi.fn(async () => undefined),
+    retry: vi.fn(async () => undefined),
+    dismiss: vi.fn(() => current.set(null)),
+    dismissAway: vi.fn(),
+  };
+  return port;
 }
