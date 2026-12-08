@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
 import { LiveService } from '../../api/live.service';
 import type { GatewayView } from '../../api/models';
 import { formatAgo, formatDateTime } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -12,9 +14,9 @@ import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 
 /** A real fault the broker health check found, in plain words. */
 const FAULT_WORDS: Record<string, string> = {
-  login_refused: 'The broker refused the login',
-  wrong_account: 'Logged in to the wrong account',
-  competing_session: 'Another session is logged in to this account',
+  login_refused: msg('The broker refused the login'),
+  wrong_account: msg('Logged in to the wrong account'),
+  competing_session: msg('Another session is logged in to this account'),
 };
 
 export interface GatewayState {
@@ -25,19 +27,20 @@ export interface GatewayState {
 
 /** Connected, down, or not checked yet. */
 export function gatewayState(g: GatewayView): GatewayState {
-  if (!g.checked) return { status: 'queued', label: 'Not checked yet', tone: 'neutral' };
-  if (g.connected) return { status: 'ok', label: 'Connected', tone: 'positive' };
-  return { status: 'unhealthy', label: 'Down', tone: 'negative' };
+  if (!g.checked) return { status: 'queued', label: t('Not checked yet'), tone: 'neutral' };
+  if (g.connected) return { status: 'ok', label: t('Connected'), tone: 'positive' };
+  return { status: 'unhealthy', label: t('Down'), tone: 'negative' };
 }
 
 export function faultWords(fault: string | null | undefined): string | null {
   if (!fault) return null;
-  return FAULT_WORDS[fault] ?? fault.replace(/_/g, ' ');
+  const words = FAULT_WORDS[fault];
+  return words ? t(words) : fault.replace(/_/g, ' ');
 }
 
 /** "3 hours ago, 27 Sep 14:00" or "Never". */
 export function whenText(at: string | null | undefined): string {
-  return at ? `${formatAgo(at)}, ${formatDateTime(at)}` : 'Never';
+  return at ? `${formatAgo(at)}, ${formatDateTime(at)}` : t('Never');
 }
 
 /**
@@ -49,28 +52,31 @@ export function whenText(at: string | null | undefined): string {
 @Component({
   selector: 'app-gateway-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ModeStamp, StatusPill, EmptyState, ErrorState, LoadingState],
+  imports: [RouterLink, ModeStamp, StatusPill, EmptyState, ErrorState, LoadingState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="gateways-title">
       <div class="panel-head">
-        <h2 id="gateways-title">Broker gateways</h2>
+        <h2 id="gateways-title">{{ 'Broker gateways' | t }}</h2>
         @if (downCount(); as n) {
-          <span class="down num-text">{{ n }} down</span>
+          <span class="down num-text">{{ '{n} down' | t: { n } }}</span>
         }
       </div>
       @if (gateways.error(); as err) {
         <app-error-state
-          title="Could not load the broker gateways"
+          [title]="'Could not load the broker gateways' | t"
           [error]="err"
           (retry)="gateways.reload()"
         />
       } @else if (!gateways.hasValue()) {
-        <app-loading-state label="Loading broker gateways" [rows]="2" />
+        <app-loading-state [label]="'Loading broker gateways' | t" [rows]="2" />
       } @else if (gateways.value().gateways.length === 0) {
         <app-empty-state
           compact
-          title="No broker gateway"
-          message="Trading at Interactive Brokers runs through a gateway. None is set up, so every portfolio trades on paper."
+          [title]="'No broker gateway' | t"
+          [message]="
+            'Trading at Interactive Brokers runs through a gateway. None is set up, so every portfolio trades on paper.'
+              | t
+          "
         />
       } @else {
         <ul class="gateways">
@@ -87,26 +93,28 @@ export function whenText(at: string | null | undefined): string {
               </div>
               <dl class="facts">
                 <div>
-                  <dt>Last good check</dt>
+                  <dt>{{ 'Last good check' | t }}</dt>
                   <dd class="num">{{ when(g.last_ok_at) }}</dd>
                 </div>
                 <div>
-                  <dt>Last check</dt>
+                  <dt>{{ 'Last check' | t }}</dt>
                   <dd class="num">{{ when(g.last_check_at) }}</dd>
                 </div>
                 @if (!g.connected && g.down_since) {
                   <div>
-                    <dt>Down since</dt>
+                    <dt>{{ 'Down since' | t }}</dt>
                     <dd class="num">{{ when(g.down_since) }}</dd>
                   </div>
                   <div>
-                    <dt>Failed checks in a row</dt>
+                    <dt>{{ 'Failed checks in a row' | t }}</dt>
                     <dd class="num">{{ g.consecutive_failures }}</dd>
                   </div>
                 }
                 <div>
-                  <dt>Your portfolios on it</dt>
-                  <dd>{{ g.your_portfolios.length ? g.your_portfolios.join(', ') : 'None' }}</dd>
+                  <dt>{{ 'Your portfolios on it' | t }}</dt>
+                  <dd>
+                    {{ g.your_portfolios.length ? g.your_portfolios.join(', ') : ('None' | t) }}
+                  </dd>
                 </div>
               </dl>
               @if (!g.connected && g.checked) {
@@ -114,15 +122,18 @@ export function whenText(at: string | null | undefined): string {
                   @if (fault(g.fault); as f) {
                     <strong>{{ f }}.</strong>
                   }
-                  {{ g.detail || 'No detail recorded.' }} No orders go out through it while it is
-                  down, and a missed day is never sent late.
+                  {{ g.detail ? (g.detail | t) : ('No detail recorded.' | t) }}
+                  {{
+                    'No orders go out through it while it is down, and a missed day is never sent late.'
+                      | t
+                  }}
                 </p>
               }
               @if (g.paused_books.length || g.paused_elsewhere) {
                 <div class="paused">
-                  <h4>Auto paused</h4>
+                  <h4>{{ 'Auto paused' | t }}</h4>
                   @if (g.paused_at) {
-                    <p class="muted">Paused {{ when(g.paused_at) }}.</p>
+                    <p class="muted">{{ 'Paused {when}.' | t: { when: when(g.paused_at) } }}</p>
                   }
                   @if (g.paused_books.length) {
                     <ul>
@@ -131,18 +142,22 @@ export function whenText(at: string | null | undefined): string {
                           <a class="cell-link" [routerLink]="['/strategies', b.strategy_id]">{{
                             name(b.strategy_id)
                           }}</a>
-                          <span class="muted"> in {{ b.portfolio_name }}</span>
+                          <span class="muted">
+                            {{ 'in {portfolio}' | t: { portfolio: b.portfolio_name } }}</span
+                          >
                         </li>
                       }
                     </ul>
                     <p class="hint">
-                      Auto stays paused when the gateway comes back. Turn it on again from the
-                      strategy's page, with a fresh code.
+                      {{
+                        "Auto stays paused when the gateway comes back. Turn it on again from the strategy's page, with a fresh code."
+                          | t
+                      }}
                     </p>
                   }
                   @if (g.paused_elsewhere) {
                     <p class="muted num-text">
-                      {{ g.paused_elsewhere }} more in other people's portfolios.
+                      {{ "{n} more in other people's portfolios." | t: { n: g.paused_elsewhere } }}
                     </p>
                   }
                 </div>

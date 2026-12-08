@@ -13,6 +13,8 @@ import { ConnectionsService } from '../../api/connections.service';
 import { LiveService } from '../../api/live.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -53,9 +55,10 @@ import { lastPreview } from './preview-memory';
     LoadingState,
     LiveSettings,
     RiskLimitsPanel,
+    TranslatePipe,
   ],
   template: `
-    <app-page-header title="Going live" [description]="standfirst()">
+    <app-page-header [title]="'Going live' | t" [description]="standfirst()">
       @if (stageLoaded()) {
         <app-mode-stamp [live]="realMoney()" />
       }
@@ -63,20 +66,23 @@ import { lastPreview } from './preview-memory';
 
     @if (ctx.state() === 'failed') {
       <app-error-state
-        title="Could not load your portfolios"
+        [title]="'Could not load your portfolios' | t"
         [error]="null"
         (retry)="ctx.load(true)"
       />
     } @else if (ctx.state() !== 'ready' && ctx.state() !== 'missing') {
-      <app-loading-state label="Loading your portfolios" [rows]="4" />
+      <app-loading-state [label]="'Loading your portfolios' | t" [rows]="4" />
     } @else if (!picked()) {
       <app-empty-state
-        title="No portfolio yet"
-        message="Open a paper portfolio and follow a strategy on it first. This page then shows the way to real money."
+        [title]="'No portfolio yet' | t"
+        [message]="
+          'Open a paper portfolio and follow a strategy on it first. This page then shows the way to real money.'
+            | t
+        "
       >
-        <a class="btn btn-primary" routerLink="/welcome" [queryParams]="{ step: 'portfolio' }"
-          >Open a portfolio</a
-        >
+        <a class="btn btn-primary" routerLink="/welcome" [queryParams]="{ step: 'portfolio' }">{{
+          'Open a portfolio' | t
+        }}</a>
       </app-empty-state>
     } @else {
       @let p = picked()!;
@@ -84,7 +90,7 @@ import { lastPreview } from './preview-memory';
         <div class="lead">
           @if (ctx.options().length > 1) {
             <div class="field picker">
-              <label for="gl-portfolio">Portfolio</label>
+              <label for="gl-portfolio">{{ 'Portfolio' | t }}</label>
               <select
                 id="gl-portfolio"
                 class="input"
@@ -100,7 +106,7 @@ import { lastPreview } from './preview-memory';
           <!-- The stage ladder: four stages on one track. The current one in
                accent, the real-money stages in brass. -->
           <section class="path" aria-labelledby="path-title">
-            <h2 id="path-title" class="visually-hidden">Stage ladder</h2>
+            <h2 id="path-title" class="visually-hidden">{{ 'Stage ladder' | t }}</h2>
             <ol class="stages">
               @for (st of stagePath(); track st.id) {
                 <li
@@ -109,15 +115,17 @@ import { lastPreview } from './preview-memory';
                   [attr.aria-current]="st.state === 'current' ? 'step' : null"
                 >
                   <span class="node" aria-hidden="true"></span>
-                  <span class="stage-label">{{ st.label }}</span>
-                  <span class="stage-means">{{ st.means }}</span>
+                  <span class="stage-label">{{ st.label | t }}</span>
+                  <span class="stage-means">{{ st.means | t }}</span>
                 </li>
               }
             </ol>
           </section>
           <p class="rule-line">
-            Real money moves only at the two Real money stages, and only for follows set to Approve
-            each trade or Automatic. Alerts only and Paper need no broker.
+            {{
+              'Real money moves only at the two Real money stages, and only for follows set to Approve each trade or Automatic. Alerts only and Paper need no broker.'
+                | t
+            }}
             <app-help-tip term="Portfolio stage" />
           </p>
         </div>
@@ -125,15 +133,15 @@ import { lastPreview } from './preview-memory';
         <!-- The checklist ------------------------------------------------------>
         <section class="page-section" aria-labelledby="steps-title">
           <header class="section-head">
-            <h2 id="steps-title">Steps</h2>
+            <h2 id="steps-title">{{ 'Steps' | t }}</h2>
             <div class="progress">
-              <span class="num-text" aria-live="polite"
-                >{{ doneCount() }} of {{ steps().length }} done</span
-              >
+              <span class="num-text" aria-live="polite">{{
+                '{done} of {total} done' | t: { done: doneCount(), total: steps().length }
+              }}</span>
               <span
                 class="bar"
                 role="progressbar"
-                aria-label="Steps done"
+                [attr.aria-label]="'Steps done' | t"
                 aria-valuemin="0"
                 [attr.aria-valuemax]="steps().length"
                 [attr.aria-valuenow]="doneCount()"
@@ -147,7 +155,7 @@ import { lastPreview } from './preview-memory';
 
           @if (readError(); as err) {
             <app-error-state
-              title="Could not check every step"
+              [title]="'Could not check every step' | t"
               [error]="err"
               (retry)="retryReads()"
             />
@@ -186,7 +194,9 @@ import { lastPreview } from './preview-memory';
                 </span>
                 <div class="body">
                   <h3 class="title">
-                    <span class="visually-hidden">Step {{ i + 1 }}: </span>{{ s.title }}
+                    <span class="visually-hidden">{{ 'Step {n}:' | t: { n: i + 1 } }} </span>{{
+                      s.title
+                    }}
                   </h3>
                   <p class="detail">{{ s.detail }}</p>
                 </div>
@@ -194,7 +204,7 @@ import { lastPreview } from './preview-memory';
                   class="state"
                   [attr.data-state]="s.state"
                   [status]="pillKeys[s.state]"
-                  [label]="stateWords[s.state]"
+                  [label]="stateWords[s.state] | t"
                 />
                 @if (s.link; as l) {
                   <a
@@ -203,7 +213,10 @@ import { lastPreview } from './preview-memory';
                     [routerLink]="l.path"
                     [fragment]="l.fragment"
                     [queryParams]="l.query ?? null"
-                    >{{ l.label }}<span class="visually-hidden"> for {{ s.title }}</span></a
+                    >{{ l.label
+                    }}<span class="visually-hidden">
+                      {{ 'for {step}' | t: { step: s.title } }}</span
+                    ></a
                   >
                 }
               </li>
@@ -591,14 +604,19 @@ export class GoingLivePage {
   protected readonly standfirst = computed(() => {
     const p = this.picked();
     if (!p || !this.steps().length) {
-      return 'Every step from paper to real money for one portfolio, and its settings.';
+      return t('Every step from paper to real money for one portfolio, and its settings.');
     }
-    const done = `${this.doneCount()} of ${this.steps().length} steps done.`;
+    const done = t('{done} of {total} steps done.', {
+      done: this.doneCount(),
+      total: this.steps().length,
+    });
     const stage = this.stageLabel();
-    return stage ? `${p.name} is at ${stage}. ${done}` : `${p.name} trades on paper. ${done}`;
+    return stage
+      ? `${t('{name} is at {stage}.', { name: p.name, stage })} ${done}`
+      : `${t('{name} trades on paper.', { name: p.name })} ${done}`;
   });
   protected readonly stageLabel = computed(() =>
-    this.stageLoaded() ? stageWords(this.stage.value()?.stage ?? '').label : null,
+    this.stageLoaded() ? t(stageWords(this.stage.value()?.stage ?? '').label) : null,
   );
 
   constructor() {

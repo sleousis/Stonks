@@ -14,6 +14,8 @@ import { RouterLink } from '@angular/router';
 import type { MarketSessionsView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatTime, formatWeekday } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
@@ -38,17 +40,17 @@ const POST_MS = 4 * 3_600_000;
 
 /** "2h 05m", "4m 09s", "12s", "now". */
 export function countdown(ms: number): string {
-  if (ms <= 0) return 'now';
+  if (ms <= 0) return t('now');
   const s = Math.floor(ms / 1000);
   const d = Math.floor(s / 86_400);
   const h = Math.floor((s % 86_400) / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
   const two = (n: number) => String(n).padStart(2, '0');
-  if (d) return `${d}d ${h}h`;
-  if (h) return `${h}h ${two(m)}m`;
-  if (m) return `${m}m ${two(sec)}s`;
-  return `${sec}s`;
+  if (d) return t('{d}d {h}h', { d, h });
+  if (h) return t('{h}h {m}m', { h, m: two(m) });
+  if (m) return t('{m}m {s}s', { m, s: two(sec) });
+  return t('{s}s', { s: sec });
 }
 
 /** Where the trading day stands, for the rail. */
@@ -99,7 +101,7 @@ export function sessionPhase(market: MarketSessionsView, now: number): SessionPh
     return {
       phase,
       label,
-      event: 'Opens',
+      event: msg('Opens'),
       at: sameDay
         ? formatTime(future.open)
         : `${formatWeekday(future.open)} ${formatTime(future.open)}`,
@@ -108,14 +110,14 @@ export function sessionPhase(market: MarketSessionsView, now: number): SessionPh
     };
   };
   if (day && now >= day.close && now < day.close + POST_MS) {
-    return nextOpen('post', 'After hours');
+    return nextOpen('post', msg('After hours'));
   }
-  if (!day || now >= day.close) return nextOpen('closed', 'Market closed');
+  if (!day || now >= day.close) return nextOpen('closed', msg('Market closed'));
   if (now >= day.open) {
     return {
       phase: 'open',
-      label: 'Market open',
-      event: 'Closes',
+      label: msg('Market open'),
+      event: msg('Closes'),
       at: formatTime(today!.close),
       inMs: day.close - now,
       track,
@@ -124,14 +126,14 @@ export function sessionPhase(market: MarketSessionsView, now: number): SessionPh
   if (now >= day.pre) {
     return {
       phase: 'pre',
-      label: 'Pre-market',
-      event: 'Opens',
+      label: msg('Pre-market'),
+      event: msg('Opens'),
       at: formatTime(today!.open),
       inMs: day.open - now,
       track,
     };
   }
-  return nextOpen('closed', 'Market closed');
+  return nextOpen('closed', msg('Market closed'));
 }
 
 /** "16:45" for today, "Mon 16:45" for another day. */
@@ -154,7 +156,7 @@ function runTime(iso: string, now: number): string {
 @Component({
   selector: 'app-session-strip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PortfolioPicker, KillSheet, StripHaltActions, DaySpine],
+  imports: [RouterLink, PortfolioPicker, KillSheet, StripHaltActions, DaySpine, TranslatePipe],
   template: `
     @let halt = halted();
     @let day = phase();
@@ -188,20 +190,20 @@ function runTime(iso: string, now: number): string {
               >
                 <span class="glyph" aria-hidden="true"></span>
                 @if (halt) {
-                  <span class="phase-label">Halted</span>
-                  <span class="meta phase-day">{{ day.label }}</span>
+                  <span class="phase-label">{{ 'Halted' | t }}</span>
+                  <span class="meta phase-day">{{ day.label | t }}</span>
                 } @else {
-                  <span class="phase-label">{{ day.label }}</span>
+                  <span class="phase-label">{{ day.label | t }}</span>
                 }
                 <span class="meta phase-event">
-                  {{ day.event }} <span class="num">{{ day.at }}</span>
+                  {{ day.event | t }} <span class="num">{{ day.at }}</span>
                 </span>
               </p>
             } @else if (waiting()) {
               <!-- Holds the phase's place until the schedule is read, so pages do not jump. -->
               <p class="rail-chip phase hold" aria-hidden="true">
-                <span class="glyph"></span><span class="phase-label">Market</span>
-                <span class="meta">Opens <span class="num">00:00</span></span>
+                <span class="glyph"></span><span class="phase-label">{{ 'Market' | t }}</span>
+                <span class="meta">{{ 'Opens' | t }} <span class="num">00:00</span></span>
               </p>
             }
             @if (spine(); as s) {
@@ -218,31 +220,31 @@ function runTime(iso: string, now: number): string {
                 <a
                   class="rail-chip next stopped"
                   routerLink="/ops/schedule"
-                  aria-label="Scheduler stopped: no run will fire. Open the schedule."
+                  [attr.aria-label]="'Scheduler stopped: no run will fire. Open the schedule.' | t"
                 >
                   <span class="stopped-mark" aria-hidden="true"></span>
-                  <span class="job">Scheduler stopped: no run will fire</span>
+                  <span class="job">{{ 'Scheduler stopped: no run will fire' | t }}</span>
                 </a>
               }
             } @else if (next(); as n) {
               <a class="rail-chip next" [routerLink]="schedulePath()" [attr.title]="n.trigger">
                 <!-- The name comes from the visible text plus hidden words, never an
                      aria-label (axe label-content-name-mismatch). -->
-                <span class="visually-hidden">Next: </span>
-                <span class="job">{{ n.label }}</span>
-                <span class="visually-hidden"> at </span>
+                <span class="visually-hidden">{{ 'Next:' | t }} </span>
+                <span class="job">{{ n.label | t }}</span>
+                <span class="visually-hidden"> {{ 'at' | t }} </span>
                 <span class="at num meta">{{ n.at }}</span>
-                <span class="in" aria-hidden="true">in</span>
+                <span class="in" aria-hidden="true">{{ 'in' | t }}</span>
                 <span class="clock num" aria-hidden="true">{{ n.in }}</span>
                 <span class="visually-hidden">. {{ nextHint() }}</span>
               </a>
             } @else if (noRun()) {
-              <a class="rail-chip next none" [routerLink]="schedulePath()"
-                >No trading run scheduled</a
-              >
+              <a class="rail-chip next none" [routerLink]="schedulePath()">{{
+                'No trading run scheduled' | t
+              }}</a>
             } @else if (waiting()) {
               <span class="rail-chip next hold" aria-hidden="true">
-                <span class="job">Trading run</span>
+                <span class="job">{{ 'Trading run' | t }}</span>
                 <span class="clock num">0h 00m</span>
               </span>
             }
@@ -265,17 +267,20 @@ function runTime(iso: string, now: number): string {
                   class="stop"
                   [class.live]="live()"
                   aria-haspopup="dialog"
-                  aria-label="Stop trading"
+                  [attr.aria-label]="'Stop trading' | t"
                   (click)="sheetOpen.set(true)"
                 >
                   <span class="stop-mark" aria-hidden="true"></span>
-                  <span>Stop<span class="stop-long" aria-hidden="true"> trading</span></span>
+                  <span
+                    >{{ 'Stop' | t
+                    }}<span class="stop-long" aria-hidden="true"> {{ 'trading' | t }}</span></span
+                  >
                 </button>
               }
             }
           </div>
           @if (halt && !narrow()) {
-            <div class="halt" role="region" aria-label="Trading halted">
+            <div class="halt" role="region" [attr.aria-label]="'Trading halted' | t">
               <svg
                 class="warn"
                 viewBox="0 0 16 16"
@@ -705,7 +710,7 @@ export class SessionStrip {
   /** Screen readers get a stable label; the ticking clock is hidden from them. */
   /** Where the next-run chip leads, read out after its visible text. */
   protected readonly nextHint = computed(() =>
-    this.isAdmin() ? 'Open the schedule.' : 'Open Today.',
+    this.isAdmin() ? t('Open the schedule.') : t('Open Today.'),
   );
 
   constructor() {

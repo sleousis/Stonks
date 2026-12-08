@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 
+import { msg } from '../i18n/translate';
 import { ToastService } from '../notify/toast.service';
 
 /**
@@ -34,10 +35,14 @@ export class ConnectivityService {
     if (this.updates?.isEnabled) {
       this.updates.versionUpdates.subscribe((e) => {
         if (e.type === 'VERSION_READY') {
-          this.toasts.info('Reload the page to use it.', 'A new version of the console is ready', {
-            label: 'Reload',
-            run: () => this.win?.location.reload(),
-          });
+          this.toasts.info(
+            msg('Reload the page to use it.'),
+            msg('A new version of the console is ready'),
+            {
+              label: msg('Reload'),
+              run: () => this.win?.location.reload(),
+            },
+          );
         }
       });
     }

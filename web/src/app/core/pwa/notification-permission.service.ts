@@ -2,6 +2,7 @@ import { Injectable, InjectionToken, computed, inject, signal } from '@angular/c
 import { SwPush } from '@angular/service-worker';
 import { firstValueFrom } from 'rxjs';
 
+import { t } from '../i18n/translate';
 import { PUSH_SUBSCRIPTION_API, type PushSubscriptionData } from './push-subscription-api';
 
 /** The slice of the browser's `Notification` global this service uses. */
@@ -102,7 +103,9 @@ export class NotificationPermissionService {
       if (result === 'granted') await this.subscribe();
     } catch (err) {
       this.error.set(
-        `Could not turn on notifications: ${err instanceof Error ? err.message : String(err)}`,
+        t('Could not turn on notifications: {error}', {
+          error: err instanceof Error ? err.message : String(err),
+        }),
       );
     } finally {
       this.busy.set(false);
@@ -125,7 +128,9 @@ export class NotificationPermissionService {
       this.push.set('off');
     } catch (err) {
       this.error.set(
-        `Could not turn off notifications: ${err instanceof Error ? err.message : String(err)}`,
+        t('Could not turn off notifications: {error}', {
+          error: err instanceof Error ? err.message : String(err),
+        }),
       );
     } finally {
       this.busy.set(false);

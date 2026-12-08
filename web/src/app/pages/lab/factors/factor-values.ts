@@ -8,6 +8,8 @@ import type {
   WatchlistView,
 } from '../../../api/models';
 import { formatNumber } from '../../../core/format/format';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { DataTable, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { EmptyState, ErrorState } from '../../../shared/ui/states';
 import { defaultWindow } from '../lab-requests';
@@ -27,7 +29,7 @@ import {
 @Component({
   selector: 'app-factor-values',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BasketPicker, DataTable, EmptyState, ErrorState],
+  imports: [BasketPicker, DataTable, EmptyState, ErrorState, TranslatePipe],
   template: `
     <form class="form" novalidate (submit)="$event.preventDefault(); show()">
       @if (!sharedBasket()) {
@@ -44,7 +46,7 @@ import {
       }
       <div class="row">
         <div class="field">
-          <label for="fv-date">On the close of</label>
+          <label for="fv-date">{{ 'On the close of' | t }}</label>
           <input
             id="fv-date"
             class="input"
@@ -55,25 +57,29 @@ import {
           />
         </div>
         <button class="btn" type="submit" [disabled]="loading() || !factor()">
-          {{ loading() ? 'Loading values' : 'Show values' }}
+          {{ loading() ? ('Loading values' | t) : ('Show values' | t) }}
         </button>
       </div>
     </form>
 
     @if (error(); as err) {
-      <app-error-state title="Could not load the values" [error]="err" (retry)="show()" />
+      <app-error-state [title]="'Could not load the values' | t" [error]="err" (retry)="show()" />
     } @else if (view(); as v) {
       @if (v.values.length === 0) {
         <app-empty-state
-          title="No values on this date"
-          message="None of these names had enough history on that date. Pick a later date or more names."
+          [title]="'No values on this date' | t"
+          [message]="
+            'None of these names had enough history on that date. Pick a later date or more names.'
+              | t
+          "
         />
       } @else {
         <p class="muted small">
-          {{ v.values.length }} names on {{ v.as_of }}, best first. {{ direction(v.direction) }}.
+          {{ '{n} names on {date}, best first.' | t: { n: v.values.length, date: v.as_of } }}
+          {{ direction(v.direction) }}.
         </p>
         <app-data-table
-          [caption]="'Values of ' + v.factor_id + ' on ' + v.as_of"
+          [caption]="'Values of {factor} on {date}' | t: { factor: v.factor_id, date: v.as_of }"
           [rows]="v.values"
           [columns]="columns"
           [rowKey]="key"
@@ -83,7 +89,11 @@ import {
       }
       @if (v.missing.length) {
         <p class="muted small missing">
-          No value for {{ v.missing.length }} {{ v.missing.length === 1 ? 'name' : 'names' }}:
+          {{
+            v.missing.length === 1
+              ? ('No value for 1 name:' | t)
+              : ('No value for {n} names:' | t: { n: v.missing.length })
+          }}
           {{ missingText() }}
         </p>
       }
@@ -138,17 +148,19 @@ export class FactorValues {
   protected readonly missingText = computed(() => {
     const missing = this.view()?.missing ?? [];
     const shown = missing.slice(0, 20).join(', ');
-    return missing.length > 20 ? `${shown} and ${missing.length - 20} more` : shown;
+    return missing.length > 20
+      ? t('{shown} and {n} more', { shown, n: missing.length - 20 })
+      : shown;
   });
 
   protected readonly key = (v: FactorValue) => v.ticker;
   protected readonly direction = directionText;
   protected readonly columns: TableColumn<FactorValue>[] = [
-    { key: 'rank', label: 'Rank', format: 'number', help: false },
-    { key: 'ticker', label: 'Ticker', mobile: 'title', help: false },
+    { key: 'rank', label: msg('Rank'), format: 'number', help: false },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title', help: false },
     {
       key: 'value',
-      label: 'Value',
+      label: msg('Value'),
       align: 'end',
       help: false,
       sortable: false,

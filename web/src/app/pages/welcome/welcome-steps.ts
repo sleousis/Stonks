@@ -1,32 +1,39 @@
 import type { OnboardingStepView, OnboardingView, SystemCheckView } from '../../api/models';
 import type { OnboardingStepId } from '../../api/onboarding.service';
+import { msg, t } from '../../core/i18n/translate';
 
 /** What each first-run step asks, in trader words. */
 export const STEP_COPY: Record<OnboardingStepId, { title: string; lead: string; done: string }> = {
   account: {
-    title: 'Protect your account',
-    lead: 'Your password and a code from your authenticator app keep your money safe.',
-    done: 'Your authenticator app is set up.',
+    title: msg('Protect your account'),
+    lead: msg('Your password and a code from your authenticator app keep your money safe.'),
+    done: msg('Your authenticator app is set up.'),
   },
   portfolio: {
-    title: 'Open a paper portfolio',
-    lead: 'A portfolio holds the trades a strategy makes for you. Following on Paper opens one for you.',
-    done: 'You have a portfolio.',
+    title: msg('Open a paper portfolio'),
+    lead: msg(
+      'A portfolio holds the trades a strategy makes for you. Following on Paper opens one for you.',
+    ),
+    done: msg('You have a portfolio.'),
   },
   data: {
-    title: 'Choose what to watch',
-    lead: 'Save the tickers you care about as a list. Today and the charts can show only them.',
-    done: 'You have a list.',
+    title: msg('Choose what to watch'),
+    lead: msg(
+      'Save the tickers you care about as a list. Today and the charts can show only them.',
+    ),
+    done: msg('You have a list.'),
   },
   follow: {
-    title: 'Follow a strategy',
-    lead: 'Get its signals, or let it trade your paper portfolio.',
-    done: 'You follow a strategy.',
+    title: msg('Follow a strategy'),
+    lead: msg('Get its signals, or let it trade your paper portfolio.'),
+    done: msg('You follow a strategy.'),
   },
   alerts: {
-    title: 'Turn on alerts',
-    lead: 'Pick one. Signals reach this device or your Telegram chat, even when the console is closed.',
-    done: 'This account gets alerts on a device or in Telegram.',
+    title: msg('Turn on alerts'),
+    lead: msg(
+      'Pick one. Signals reach this device or your Telegram chat, even when the console is closed.',
+    ),
+    done: msg('This account gets alerts on a device or in Telegram.'),
   },
 };
 
@@ -36,20 +43,24 @@ export const SYSTEM_COPY: Record<
   { title: string; fix: string; link: string }
 > = {
   data_source: {
-    title: 'Data source key',
-    fix: 'Add the market data key on the server, then check the sources here.',
+    title: msg('Data source key'),
+    fix: msg('Add the market data key on the server, then check the sources here.'),
     link: '/data',
   },
-  first_ingest: { title: 'First data load', fix: 'Load prices for a few tickers.', link: '/data' },
+  first_ingest: {
+    title: msg('First data load'),
+    fix: msg('Load prices for a few tickers.'),
+    link: '/data',
+  },
   strategies: {
-    title: 'Strategies to follow',
-    fix: 'Install the starter set: three simple strategies go on trial.',
+    title: msg('Strategies to follow'),
+    fix: msg('Install the starter set: three simple strategies go on trial.'),
     link: '/strategies',
   },
-  backup: { title: 'Backups', fix: 'Make the first backup.', link: '/ops/schedule' },
+  backup: { title: msg('Backups'), fix: msg('Make the first backup.'), link: '/ops/schedule' },
   scheduler: {
-    title: 'Scheduler',
-    fix: 'Start the scheduler so the daily runs happen on their own.',
+    title: msg('Scheduler'),
+    fix: msg('Start the scheduler so the daily runs happen on their own.'),
     link: '/ops/schedule',
   },
 };
@@ -95,19 +106,19 @@ export function progressText(steps: readonly OnboardingStepView[]): string {
   const counted = steps.filter((s) => !s.optional);
   const done = counted.filter((s) => s.state === 'done').length;
   const skipped = counted.filter((s) => s.state === 'skipped').length;
-  const base = `${done} of ${counted.length} done`;
+  const base = t('{done} of {total} done', { done, total: counted.length });
   // Optional steps done count apart, so three ticks never read as "2 of 3" (F107).
   const extra = steps.filter((s) => s.optional && s.state === 'done').length;
-  const withExtra = extra ? `${base}, plus ${extra} optional` : base;
-  return skipped ? `${withExtra}, ${skipped} skipped` : withExtra;
+  const withExtra = extra ? t('{base}, plus {n} optional', { base, n: extra }) : base;
+  return skipped ? t('{base}, {n} skipped', { base: withExtra, n: skipped }) : withExtra;
 }
 
 /** Split typed tickers on commas, spaces or new lines, upper-cased, once each. */
 export function parseTickerText(text: string): string[] {
   const seen = new Set<string>();
   for (const raw of text.split(/[\s,;]+/)) {
-    const t = raw.trim().toUpperCase();
-    if (t) seen.add(t);
+    const code = raw.trim().toUpperCase();
+    if (code) seen.add(code);
   }
   return [...seen];
 }

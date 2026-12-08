@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { UniverseView, WatchlistView } from '../../../api/models';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { TickerInput } from '../../../shared/ui/ticker-input/ticker-input';
 import { parseTickers } from '../lab-requests';
 import type { Basket, BasketKind } from './factor-requests';
@@ -17,12 +19,12 @@ import type { Basket, BasketKind } from './factor-requests';
 @Component({
   selector: 'app-basket-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TickerInput],
+  imports: [RouterLink, TickerInput, TranslatePipe],
   template: `
     @let b = basket();
     <fieldset class="basket">
-      <legend>Tickers to test</legend>
-      <div class="kinds" role="radiogroup" aria-label="Tickers to test">
+      <legend>{{ 'Tickers to test' | t }}</legend>
+      <div class="kinds" role="radiogroup" [attr.aria-label]="'Tickers to test' | t">
         @for (k of kinds; track k.id) {
           <label class="kind">
             <input
@@ -32,7 +34,7 @@ import type { Basket, BasketKind } from './factor-requests';
               [checked]="shownKind() === k.id"
               (change)="set({ kind: k.id })"
             />
-            {{ k.label }}
+            {{ k.label | t }}
           </label>
         }
       </div>
@@ -40,13 +42,14 @@ import type { Basket, BasketKind } from './factor-requests';
         @case ('universe') {
           @if (universesReady() && universes().length === 0) {
             <p class="none" [id]="idPrefix() + '-universe-none'">
-              No universes yet.
-              <a routerLink="/universes">Make one on the Universes page</a>, or pick Tickers and add
-              from My lists.
+              {{ 'No universes yet.' | t }}
+              <a routerLink="/universes">{{ 'Make one on the Universes page' | t }}</a>{{
+                ', or pick Tickers and add from My lists.' | t
+              }}
             </p>
           } @else {
             <div class="field">
-              <label [for]="idPrefix() + '-universe'">Universe</label>
+              <label [for]="idPrefix() + '-universe'">{{ 'Universe' | t }}</label>
               <select
                 class="input"
                 [id]="idPrefix() + '-universe'"
@@ -54,7 +57,7 @@ import type { Basket, BasketKind } from './factor-requests';
                 [attr.aria-describedby]="idPrefix() + '-basket-hint'"
                 (change)="set({ universeId: $any($event.target).value })"
               >
-                <option value="" [selected]="!b.universeId">Pick a universe</option>
+                <option value="" [selected]="!b.universeId">{{ 'Pick a universe' | t }}</option>
                 @for (u of universes(); track u.id) {
                   <option [value]="u.id" [selected]="u.id === b.universeId">
                     {{ universeLabel(u) }}
@@ -66,8 +69,8 @@ import type { Basket, BasketKind } from './factor-requests';
         }
         @case ('tickers') {
           <app-ticker-input
-            label="Tickers"
-            placeholder="Ticker or name, or paste a list"
+            [label]="'Tickers' | t"
+            [placeholder]="'Ticker or name, or paste a list' | t"
             [idPrefix]="idPrefix() + '-tickers'"
             [tickers]="tickerList()"
             [error]="error() || null"
@@ -161,21 +164,21 @@ export class BasketPicker {
    * index or a universe's members today.
    */
   protected readonly kinds: readonly { id: BasketKind; label: string }[] = [
-    { id: 'universe', label: 'Universe' },
-    { id: 'tickers', label: 'Tickers' },
+    { id: 'universe', label: msg('Universe') },
+    { id: 'tickers', label: msg('Tickers') },
   ];
 
   protected universeLabel(u: UniverseView): string {
     const name = u.name || u.id;
-    return u.member_count == null ? name : `${name}, ${u.member_count} names`;
+    return u.member_count == null ? name : t('{name}, {n} names', { name, n: u.member_count });
   }
 
   protected hint(): string {
     switch (this.shownKind()) {
       case 'universe':
-        return 'Point in time: a name counts only while it was a member.';
+        return t('Point in time: a name counts only while it was a member.');
       default:
-        return 'Rankings need about 10 names or more. Add a list or index to start fast.';
+        return t('Rankings need about 10 names or more. Add a list or index to start fast.');
     }
   }
 

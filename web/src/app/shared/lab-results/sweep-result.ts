@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { SweepResultView, SweepRowView } from '../../api/models';
 import { formatNumber } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { NA } from '../metrics';
 import { DataTable, TableCell, type TableColumn } from '../ui/data-table/data-table';
 import { StatTile } from '../ui/stat-tile';
@@ -53,28 +55,30 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
 @Component({
   selector: 'app-sweep-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText, DataTable, TableCell, StatTile, StatusPill],
+  imports: [ValueText, DataTable, TableCell, StatTile, StatusPill, TranslatePipe],
   template: `
     @let r = result();
     <div class="summary">
-      <app-stat-tile label="Passed" [value]="count(r.passed)" detailTone="gain" />
-      <app-stat-tile label="Failed" [value]="count(r.failed)" />
-      <app-stat-tile label="Errors" [value]="count(r.errors)" />
+      <app-stat-tile [label]="'Passed' | t" [value]="count(r.passed)" detailTone="gain" />
+      <app-stat-tile [label]="'Failed' | t" [value]="count(r.failed)" />
+      <app-stat-tile [label]="'Errors' | t" [value]="count(r.errors)" />
       <app-stat-tile
-        label="Basket"
+        [label]="'Basket' | t"
         [value]="count(r.universe.length)"
-        [detail]="r.universe.length === 1 ? 'ticker' : 'tickers'"
+        [detail]="r.universe.length === 1 ? ('ticker' | t) : ('tickers' | t)"
       />
     </div>
     <p class="lead">
-      Each strategy was tuned and tested on the same data. Nothing went on trial, and every setting
-      tried is kept in the Lab history.
+      {{
+        'Each strategy was tuned and tested on the same data. Nothing went on trial, and every setting tried is kept in the Lab history.'
+          | t
+      }}
     </p>
     @if (rows().length === 0) {
-      <p class="muted">The sweep found no strategy to run on this basket.</p>
+      <p class="muted">{{ 'The sweep found no strategy to run on this basket.' | t }}</p>
     } @else {
       <app-data-table
-        caption="Sweep results, best first"
+        [caption]="'Sweep results, best first' | t"
         [rows]="rows()"
         [columns]="columns"
         [rowKey]="rowKey"
@@ -152,29 +156,29 @@ export class SweepResult {
   protected readonly rows = computed(() => rankSweepRows(this.result().rows));
   protected readonly rowKey = (r: RankedSweepRow) => `${r.strategy}|${r.ticker ?? ''}`;
   protected readonly columns: TableColumn<RankedSweepRow>[] = [
-    { key: 'rank', label: 'Rank', format: 'number', mobile: 'hide', help: false },
+    { key: 'rank', label: msg('Rank'), format: 'number', mobile: 'hide', help: false },
     {
       key: 'strategy',
-      label: 'Strategy',
+      label: msg('Strategy'),
       mobile: 'title',
       help: false,
       value: (r) => this.name(r.strategy),
     },
     {
       key: 'verdict',
-      label: 'Robustness verdict',
+      label: msg('Robustness verdict'),
       value: (r) => VERDICT_ORDER[r.verdict],
       help: 'lab_verdict',
     },
-    { key: 'best_score', label: 'Best score', align: 'end', help: false },
+    { key: 'best_score', label: msg('Best score'), align: 'end', help: false },
     {
       key: 'tests',
-      label: 'Tests passed',
+      label: msg('Tests passed'),
       value: (r) => (r.testsRun ? r.testsPassed / r.testsRun : null),
       align: 'end',
       help: false,
     },
-    { key: 'n_trials', label: 'Settings tried', format: 'number', help: 'trials' },
+    { key: 'n_trials', label: msg('Settings tried'), format: 'number', help: 'trials' },
   ];
 
   /** Not computable: shown as the empty mark in a muted colour. */
@@ -191,6 +195,6 @@ export class SweepResult {
   }
 
   protected testsText(r: RankedSweepRow): string {
-    return r.testsRun ? `${r.testsPassed} of ${r.testsRun}` : NA;
+    return r.testsRun ? t('{n} of {total}', { n: r.testsPassed, total: r.testsRun }) : NA;
   }
 }

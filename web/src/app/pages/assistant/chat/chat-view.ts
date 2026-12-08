@@ -29,6 +29,8 @@ import { StatusLine } from './status-line';
 import { ConfirmCard } from './tools/confirm-card';
 import { type QuestionAnswer, QuestionCard } from './tools/question-card';
 import { Transcript } from './transcript';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 const SCROLL_KEY = 'stonks.assistant.scroll';
 
@@ -64,6 +66,7 @@ export function recallScroll(key: string): number | null {
   selector: 'stk-chat-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     ConfirmCard,
     Composer,
     HistoryDivider,
@@ -79,11 +82,11 @@ export function recallScroll(key: string): number | null {
     <div #scroller class="scroller" (scroll)="onScroll()">
       <div class="column">
         @if (session.loading() && !session.messages().length) {
-          <p class="loading" aria-hidden="true">Loading the chat</p>
+          <p class="loading" aria-hidden="true">{{ 'Loading the chat' | t }}</p>
         } @else if (session.loadError(); as e) {
           <div class="load-error" role="alert">
             <p>{{ e }}</p>
-            <button type="button" class="btn" (click)="reload()">Retry</button>
+            <button type="button" class="btn" (click)="reload()">{{ 'Retry' | t }}</button>
           </div>
         } @else if (!session.messages().length) {
           <div class="empty"><ng-content select="[stkEmptyState]" /></div>
@@ -127,7 +130,9 @@ export function recallScroll(key: string): number | null {
     <div class="dock">
       <div class="column">
         @if (follow.showJump()) {
-          <button type="button" class="jump" (click)="follow.jump()">Jump to latest</button>
+          <button type="button" class="jump" (click)="follow.jump()">
+            {{ 'Jump to latest' | t }}
+          </button>
         }
         <app-status-line [state]="statusInput()" (stop)="session.stop('elsewhere')" />
         <app-queue-panel
@@ -518,9 +523,9 @@ export class ChatView {
     if (!this.drafts) return;
     try {
       await this.drafts.reject(draftId, 'Discarded in the assistant chat');
-      this.announcer.announce('Suggested order discarded');
+      this.announcer.announce(t('Suggested order discarded'));
     } catch {
-      this.announcer.announce('Cannot discard right now. Try again in Approvals.');
+      this.announcer.announce(t('Cannot discard right now. Try again in Approvals.'));
     }
   }
 

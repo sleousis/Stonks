@@ -22,6 +22,8 @@ import { DraftStore } from './draft-store';
 import { secretKind } from './secret-scan';
 import { MAX_QUEUE } from './queue-panel';
 import { MAX_CHARS, sendView } from './send-reason';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /** A paste longer than this becomes a text attachment (CHAT-CONV-6). */
 export const PASTE_TO_FILE_CHARS = MAX_CHARS;
@@ -34,6 +36,7 @@ export const STOP_GUARD_MS = 400;
  * Up follow composerKeyAction. Drafts persist per chat (CHAT-CONV-4).
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -46,7 +49,7 @@ export const STOP_GUARD_MS = 400;
       (drop)="onDrop($event)"
     >
       <ng-content select="[stkComposerTray]" />
-      <label class="visually-hidden" [for]="id">Message</label>
+      <label class="visually-hidden" [for]="id">{{ 'Message' | t }}</label>
       <textarea
         #field
         class="field"
@@ -74,7 +77,7 @@ export const STOP_GUARD_MS = 400;
             [attr.aria-pressed]="thinking()"
             (click)="toggleThinking()"
           >
-            Thinking
+            {{ 'Thinking' | t }}
           </button>
         }
         <span class="spacer"></span>
@@ -341,7 +344,7 @@ export class Composer {
     return m === 'stop'
       ? COPY['C-SEND-14-stop']
       : m === 'queue'
-        ? 'Queue message'
+        ? t('Queue message')
         : COPY['C-SEND-14-send'];
   });
 
@@ -515,7 +518,7 @@ export class Composer {
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (text.length <= PASTE_TO_FILE_CHARS) return;
     e.preventDefault();
-    this.attachments.addText(this.draftKey(), 'Pasted text.txt', text);
+    this.attachments.addText(this.draftKey(), t('Pasted text.txt'), text);
   }
 
   protected onDragOver(e: DragEvent): void {
@@ -559,10 +562,10 @@ export class Composer {
     const kind = secretKind(text);
     if (kind && this.confirm) {
       const ok = await this.confirm.confirm({
-        title: 'Send this?',
-        message: COPY['C-WARN-1'](kind),
-        confirmLabel: 'Send anyway',
-        cancelLabel: 'Edit message',
+        title: t('Send this?'),
+        message: COPY['C-WARN-1'](t(kind)),
+        confirmLabel: t('Send anyway'),
+        cancelLabel: t('Edit message'),
         tone: 'danger',
       });
       if (!ok) {

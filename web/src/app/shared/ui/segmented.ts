@@ -42,7 +42,7 @@ export interface SegmentOption<T extends string = string> {
     <div
       class="segmented"
       role="radiogroup"
-      [attr.aria-label]="label()"
+      [attr.aria-label]="label() | t"
       [attr.data-emphasis]="emphasis()"
       [attr.data-many]="wraps() ? '' : null"
     >

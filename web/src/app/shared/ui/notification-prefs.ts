@@ -15,6 +15,8 @@ import { NotificationsService } from '../../api/notifications.service';
 import { TelegramService } from '../../api/telegram.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { ApiError } from '../../core/http/api-error';
 import { PermissionNote } from './permission-note';
@@ -23,19 +25,27 @@ import { ErrorState, LoadingState } from './states';
 type Category = PreferenceItem['category'];
 
 const CATEGORIES: readonly { value: Category; label: string; hint: string }[] = [
-  { value: 'signal', label: 'Signals', hint: 'What your strategies want to trade' },
-  { value: 'price_alert', label: 'Price alerts', hint: 'Your rules on daily closes' },
-  { value: 'event_alert', label: 'Upcoming events', hint: 'Earnings, dividends, releases' },
-  { value: 'screen_alert', label: 'Screen alerts', hint: 'Saved screens with new matches' },
-  { value: 'order', label: 'Orders and fills', hint: 'Orders placed and filled' },
-  { value: 'risk', label: 'Risk alerts', hint: 'Limits, loss halts, stops' },
-  { value: 'system', label: 'System', hint: 'Data and server problems' },
+  { value: 'signal', label: msg('Signals'), hint: msg('What your strategies want to trade') },
+  { value: 'price_alert', label: msg('Price alerts'), hint: msg('Your rules on daily closes') },
+  {
+    value: 'event_alert',
+    label: msg('Upcoming events'),
+    hint: msg('Earnings, dividends, releases'),
+  },
+  {
+    value: 'screen_alert',
+    label: msg('Screen alerts'),
+    hint: msg('Saved screens with new matches'),
+  },
+  { value: 'order', label: msg('Orders and fills'), hint: msg('Orders placed and filled') },
+  { value: 'risk', label: msg('Risk alerts'), hint: msg('Limits, loss halts, stops') },
+  { value: 'system', label: msg('System'), hint: msg('Data and server problems') },
 ];
 
 const CHANNEL_LABELS: Record<string, string> = {
-  webpush: 'Push',
-  email: 'Email',
-  webhook: 'Webhook',
+  webpush: msg('Push'),
+  email: msg('Email'),
+  webhook: msg('Webhook'),
   telegram: 'Telegram',
 };
 
@@ -61,46 +71,53 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
 @Component({
   selector: 'app-notification-prefs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingState, ErrorState, PermissionNote, RouterLink],
+  imports: [LoadingState, ErrorState, PermissionNote, RouterLink, TranslatePipe],
   template: `
     @if (prefs.error(); as err) {
-      <section class="panel" aria-label="Alert settings">
+      <section class="panel" [attr.aria-label]="'Alert settings' | t">
         <app-error-state
-          title="Could not load alert settings"
+          [title]="'Could not load alert settings' | t"
           [error]="err"
           (retry)="prefs.reload()"
         />
       </section>
     } @else if (!prefs.hasValue()) {
-      <section class="panel" aria-label="Alert settings">
-        <app-loading-state label="Loading alert settings" [rows]="4" />
+      <section class="panel" [attr.aria-label]="'Alert settings' | t">
+        <app-loading-state [label]="'Loading alert settings' | t" [rows]="4" />
       </section>
     } @else {
       @if (show('channels')) {
         <section class="panel" aria-labelledby="prefs-title">
           <div class="panel-head">
-            <h3 id="prefs-title">Which alerts go where</h3>
+            <h3 id="prefs-title">{{ 'Which alerts go where' | t }}</h3>
           </div>
           <div class="panel-body body">
             <p class="lead">
-              Everything always shows in the Inbox. These choose what else reaches you.
+              {{ 'Everything always shows in the Inbox. These choose what else reaches you.' | t }}
             </p>
             <app-permission-note permission="notifications.manage" />
             @if (offered().length === 0) {
-              <p class="note">This server has no push, email or webhook delivery set up yet.</p>
+              <p class="note">
+                {{ 'This server has no push, email or webhook delivery set up yet.' | t }}
+              </p>
             } @else if (channels().length === 0) {
               <p class="note">
-                Turn on push on this device or link Telegram, and a column for it shows here.
+                {{
+                  'Turn on push on this device or link Telegram, and a column for it shows here.'
+                    | t
+                }}
               </p>
             } @else {
               <div class="grid-scroll">
                 <table class="grid">
                   <caption class="visually-hidden">
-                    Alert types by channel
+                    {{
+                      'Alert types by channel' | t
+                    }}
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Alert</th>
+                      <th scope="col">{{ 'Alert' | t }}</th>
                       @for (c of channels(); track c) {
                         <th scope="col">{{ channelLabel(c) }}</th>
                       }
@@ -110,13 +127,13 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                     @for (cat of categories; track cat.value) {
                       <tr>
                         <th scope="row">
-                          {{ cat.label }}
+                          {{ cat.label | t }}
                           <!-- Read once as each switch's description, not with every cell. -->
                           <span
                             class="row-hint"
                             aria-hidden="true"
                             [id]="'pref-hint-' + cat.value"
-                            >{{ cat.hint }}</span
+                            >{{ cat.hint | t }}</span
                           >
                         </th>
                         @for (c of channels(); track c) {
@@ -130,9 +147,10 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                                 [disabled]="locked()"
                                 (change)="setPref(cat.value, c, $event)"
                               />
-                              <span class="visually-hidden"
-                                >{{ cat.label }} by {{ channelLabel(c) }}</span
-                              >
+                              <span class="visually-hidden">{{
+                                '{alert} by {channel}'
+                                  | t: { alert: cat.label | t, channel: channelLabel(c) }
+                              }}</span>
                             </label>
                           </td>
                         }
@@ -150,9 +168,11 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                 [attr.aria-busy]="testing()"
                 (click)="sendTest()"
               >
-                {{ testing() ? 'Sending…' : 'Send a test notification' }}
+                {{ testing() ? ('Sending…' | t) : ('Send a test notification' | t) }}
               </button>
-              <span class="hint">Check that alerts reach your phone and your other channels.</span>
+              <span class="hint">{{
+                'Check that alerts reach your phone and your other channels.' | t
+              }}</span>
             </div>
           </div>
         </section>
@@ -161,15 +181,17 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
       @if (show('events') && (eventAlerts().length || economic())) {
         <section class="panel" aria-labelledby="events-title">
           <div class="panel-head">
-            <h3 id="events-title">Upcoming events</h3>
+            <h3 id="events-title">{{ 'Upcoming events' | t }}</h3>
           </div>
           <div class="panel-body body">
             @if (eventAlerts().length) {
               <fieldset class="quiet">
-                <legend class="visually-hidden">Upcoming events</legend>
+                <legend class="visually-hidden">{{ 'Upcoming events' | t }}</legend>
                 <p class="hint">
-                  Alerts before events on what you hold or watch. Turn a kind off and you get none
-                  of it, not even in the Inbox.
+                  {{
+                    'Alerts before events on what you hold or watch. Turn a kind off and you get none of it, not even in the Inbox.'
+                      | t
+                  }}
                 </p>
                 <div class="kinds">
                   @for (e of eventAlerts(); track e.topic) {
@@ -180,7 +202,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                         [disabled]="locked()"
                         (change)="setEventAlert(e.topic, $event)"
                       />
-                      <span>{{ e.label }}</span>
+                      <span>{{ e.label | t }}</span>
                     </label>
                   }
                 </div>
@@ -189,18 +211,24 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
 
             @if (economic(); as econ) {
               <fieldset class="quiet" aria-describedby="econ-hint">
-                <legend>Economic releases</legend>
+                <legend>{{ 'Economic releases' | t }}</legend>
                 <p id="econ-hint" class="hint">
-                  An alert the day before each release, such as inflation, jobs or a rate decision.
+                  {{
+                    'An alert the day before each release, such as inflation, jobs or a rate decision.'
+                      | t
+                  }}
                   @if (econ.default_countries) {
-                    The countries follow the currencies of your portfolios until you pick your own.
+                    {{
+                      'The countries follow the currencies of your portfolios until you pick your own.'
+                        | t
+                    }}
                   }
                   @if (!economicOn()) {
-                    Turn on Economic releases coming up to get them.
+                    {{ 'Turn on Economic releases coming up to get them.' | t }}
                   }
                 </p>
                 <div class="field">
-                  <label for="econ-importance">Importance</label>
+                  <label for="econ-importance">{{ 'Importance' | t }}</label>
                   <select
                     id="econ-importance"
                     class="input"
@@ -209,20 +237,18 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                   >
                     @for (o of econ.importance_options ?? []; track o.value) {
                       <option [value]="o.value" [selected]="o.value === econ.min_importance">
-                        {{ o.label }}
+                        {{ o.label | t }}
                       </option>
                     }
                   </select>
                 </div>
                 <details class="countries-fold">
                   <summary>
-                    <span class="disclosure-chev" aria-hidden="true"></span>Countries ({{
-                      chosenCount()
-                    }}
-                    picked)
+                    <span class="disclosure-chev" aria-hidden="true"></span
+                    >{{ 'Countries ({count} picked)' | t: { count: chosenCount() } }}
                   </summary>
                   <fieldset class="quiet">
-                    <legend class="visually-hidden">Countries</legend>
+                    <legend class="visually-hidden">{{ 'Countries' | t }}</legend>
                     <div class="countries">
                       @for (c of countryChoices(); track c.value) {
                         <label class="kind">
@@ -249,7 +275,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                       [disabled]="locked()"
                       (click)="followPortfolios()"
                     >
-                      Follow my portfolio currencies
+                      {{ 'Follow my portfolio currencies' | t }}
                     </button>
                   </div>
                 }
@@ -262,18 +288,20 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
       @if (show('quiet')) {
         <section class="panel" aria-labelledby="quiet-title">
           <div class="panel-head">
-            <h3 id="quiet-title">Quiet hours</h3>
+            <h3 id="quiet-title">{{ 'Quiet hours' | t }}</h3>
           </div>
           <div class="panel-body body">
             <fieldset class="quiet">
-              <legend class="visually-hidden">Quiet hours</legend>
+              <legend class="visually-hidden">{{ 'Quiet hours' | t }}</legend>
               <p class="hint">
-                Signals, fills, price alerts and upcoming events wait for a morning summary. Risk
-                alerts always come through.
+                {{
+                  'Signals, fills, price alerts and upcoming events wait for a morning summary. Risk alerts always come through.'
+                    | t
+                }}
               </p>
               <div class="times">
                 <div class="field">
-                  <label for="quiet-start">From ({{ zone() }})</label>
+                  <label for="quiet-start">{{ 'From ({zone})' | t: { zone: zone() } }}</label>
                   <input
                     id="quiet-start"
                     class="input"
@@ -284,7 +312,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                   />
                 </div>
                 <div class="field">
-                  <label for="quiet-end">Until ({{ zone() }})</label>
+                  <label for="quiet-end">{{ 'Until ({zone})' | t: { zone: zone() } }}</label>
                   <input
                     id="quiet-end"
                     class="input"
@@ -300,7 +328,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
               }
               <div class="actions">
                 <button type="button" class="btn" [disabled]="locked()" (click)="saveQuiet()">
-                  Save quiet hours
+                  {{ 'Save quiet hours' | t }}
                 </button>
                 @if (view()?.quiet_start) {
                   <button
@@ -309,7 +337,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                     [disabled]="locked()"
                     (click)="clearQuiet()"
                   >
-                    Turn off
+                    {{ 'Turn off' | t }}
                   </button>
                 }
               </div>
@@ -322,7 +350,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
         <section class="panel" aria-labelledby="webhook-title">
           <details class="more-fold" [open]="!!view()?.webhook">
             <summary class="panel-head">
-              <h3 id="webhook-title">More channels</h3>
+              <h3 id="webhook-title">{{ 'More channels' | t }}</h3>
               <span class="chev" aria-hidden="true"></span>
             </summary>
             <div class="panel-body body">
@@ -334,34 +362,38 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                     [disabled]="locked()"
                     (change)="emailAdded.set($any($event.target).checked)"
                   />
-                  <span>Email</span>
+                  <span>{{ 'Email' | t }}</span>
                 </label>
                 <p class="hint">
-                  Adds an Email column to Which alerts go where. Email arrives once your admin sets
-                  up sending.
+                  {{
+                    'Adds an Email column to Which alerts go where. Email arrives once your admin sets up sending.'
+                      | t
+                  }}
                 </p>
               }
               @if (hasWebhook()) {
                 <fieldset class="quiet">
-                  <legend>Your webhook</legend>
+                  <legend>{{ 'Your webhook' | t }}</legend>
                   <p class="hint">
-                    Alerts you send to Webhook in
-                    <a routerLink="/notifications/settings" fragment="prefs-title"
-                      >Which alerts go where</a
-                    >
-                    are posted to this address. It must start with https. For your safety the full
-                    address is never shown again after you save it.
+                    {{ 'Alerts you send to Webhook in' | t }}
+                    <a routerLink="/notifications/settings" fragment="prefs-title">{{
+                      'Which alerts go where' | t
+                    }}</a>
+                    {{
+                      'are posted to this address. It must start with https. For your safety the full address is never shown again after you save it.'
+                        | t
+                    }}
                   </p>
                   @if (view()?.webhook; as current) {
                     <p class="current">
-                      Sending to <span class="num">{{ current }}</span>
+                      {{ 'Sending to' | t }} <span class="num">{{ current }}</span>
                     </p>
                   } @else {
-                    <p class="current muted">No webhook set.</p>
+                    <p class="current muted">{{ 'No webhook set.' | t }}</p>
                   }
                   <div class="field">
                     <label for="webhook-url">{{
-                      view()?.webhook ? 'New address' : 'Address'
+                      view()?.webhook ? ('New address' | t) : ('Address' | t)
                     }}</label>
                     <input
                       id="webhook-url"
@@ -381,7 +413,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                   }
                   <div class="actions">
                     <button type="button" class="btn" [disabled]="locked()" (click)="saveWebhook()">
-                      Save webhook
+                      {{ 'Save webhook' | t }}
                     </button>
                     @if (view()?.webhook) {
                       <button
@@ -390,7 +422,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                         [disabled]="locked()"
                         (click)="removeWebhook()"
                       >
-                        Remove webhook
+                        {{ 'Remove webhook' | t }}
                       </button>
                     }
                   </div>
@@ -688,7 +720,7 @@ export class NotificationPrefs {
   protected readonly webhookError = signal<string | null>(null);
 
   protected channelLabel(channel: string): string {
-    return CHANNEL_LABELS[channel] ?? channel;
+    return t(CHANNEL_LABELS[channel] ?? channel);
   }
 
   protected isOn(category: Category, channel: string): boolean {
@@ -736,7 +768,9 @@ export class NotificationPrefs {
     const next = box.checked ? [...current, code] : current.filter((c) => c !== code);
     if (next.length === 0) {
       box.checked = true;
-      this.countryError.set('Keep at least one country, or turn off Economic releases coming up.');
+      this.countryError.set(
+        t('Keep at least one country, or turn off Economic releases coming up.'),
+      );
       return;
     }
     this.countryError.set(null);
@@ -751,14 +785,14 @@ export class NotificationPrefs {
     const saved = await this.save(() =>
       this.api.updatePreferences({ economic_alerts: { default_countries: true } }),
     );
-    if (saved) this.toasts.success('Economic alerts follow your portfolio currencies again.');
+    if (saved) this.toasts.success(t('Economic alerts follow your portfolio currencies again.'));
   }
 
   protected async saveQuiet(): Promise<void> {
     const start = this.quietStart();
     const end = this.quietEnd();
     if (!start || !end) {
-      this.quietError.set('Pick both times, or turn quiet hours off.');
+      this.quietError.set(t('Pick both times, or turn quiet hours off.'));
       return;
     }
     this.quietError.set(null);
@@ -770,34 +804,34 @@ export class NotificationPrefs {
   protected async clearQuiet(): Promise<void> {
     this.quietError.set(null);
     if (await this.save(() => this.api.setQuietHours({ start: null, end: null }))) {
-      this.toasts.success('Quiet hours are off.');
+      this.toasts.success(t('Quiet hours are off.'));
     }
   }
 
   protected async saveWebhook(): Promise<void> {
     const url = this.webhookUrl().trim();
     if (!/^https:\/\/[^/\s]+/i.test(url)) {
-      this.webhookError.set('Enter an address that starts with https://');
+      this.webhookError.set(t('Enter an address that starts with https://'));
       return;
     }
     this.webhookError.set(null);
     if (await this.save(() => this.api.setWebhook(url))) {
       this.webhookUrl.set('');
-      this.toasts.success('Saved the webhook.');
+      this.toasts.success(t('Saved the webhook.'));
     }
   }
 
   protected async removeWebhook(): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: 'Remove your webhook?',
-      message: 'Alerts stop going to it. You can add an address again at any time.',
-      confirmLabel: 'Remove webhook',
+      title: t('Remove your webhook?'),
+      message: t('Alerts stop going to it. You can add an address again at any time.'),
+      confirmLabel: t('Remove webhook'),
       tone: 'danger',
     });
     if (!ok) return;
     this.webhookError.set(null);
     if (await this.save(() => this.api.setWebhook(null))) {
-      this.toasts.success('Removed the webhook.');
+      this.toasts.success(t('Removed the webhook.'));
     }
   }
 
@@ -811,21 +845,30 @@ export class NotificationPrefs {
         .filter((c) => !HIDDEN.has(c))
         .map((c) => this.channelLabel(c).toLowerCase());
       if (sent.deliveries > 0) {
-        const where = names.length ? ` by ${names.join(', ')}` : '';
-        const count = sent.deliveries === 1 ? '1 delivery' : `${sent.deliveries} deliveries`;
-        this.toasts.success(`Sent a test notification: ${count}${where}. It arrives in seconds.`);
+        const count =
+          sent.deliveries === 1 ? t('1 delivery') : t('{n} deliveries', { n: sent.deliveries });
+        this.toasts.success(
+          names.length
+            ? t('Sent a test notification: {count} by {channels}. It arrives in seconds.', {
+                count,
+                channels: names.join(', '),
+              })
+            : t('Sent a test notification: {count}. It arrives in seconds.', { count }),
+        );
       } else {
         this.toasts.info(
-          'Sent a test notification to the app only. Turn on push on this device, or another channel, to get it elsewhere.',
+          t(
+            'Sent a test notification to the app only. Turn on push on this device, or another channel, to get it elsewhere.',
+          ),
         );
       }
     } catch (err) {
       // The call is silent, so every answer is worded here.
       if (err instanceof ApiError && err.status === 429) {
-        this.toasts.info('One test a minute. Wait a moment, then send another.');
+        this.toasts.info(t('One test a minute. Wait a moment, then send another.'));
       } else {
         this.toasts.error(
-          err instanceof ApiError ? err.message : 'Could not send the test notification.',
+          err instanceof ApiError ? err.message : t('Could not send the test notification.'),
         );
       }
     } finally {

@@ -1,4 +1,5 @@
 import type { ParameterInfo } from '../../../api/models';
+import { t } from '../../../core/i18n/translate';
 
 /**
  * Turns a strategy's declared parameter space (`ParameterInfo` from the
@@ -85,17 +86,17 @@ export function paramError(field: ParamField, value: ParamValue | undefined): st
   switch (field.control) {
     case 'int':
     case 'float': {
-      if (value === null || value === undefined || value === '') return 'Enter a number.';
-      if (typeof value !== 'number' || !Number.isFinite(value)) return 'Enter a number.';
-      if (field.control === 'int' && !Number.isInteger(value)) return 'Enter a whole number.';
-      if (field.min !== null && value < field.min) return `At least ${field.min}.`;
-      if (field.max !== null && value > field.max) return `At most ${field.max}.`;
+      if (value === null || value === undefined || value === '') return t('Enter a number.');
+      if (typeof value !== 'number' || !Number.isFinite(value)) return t('Enter a number.');
+      if (field.control === 'int' && !Number.isInteger(value)) return t('Enter a whole number.');
+      if (field.min !== null && value < field.min) return t('At least {n}.', { n: field.min });
+      if (field.max !== null && value > field.max) return t('At most {n}.', { n: field.max });
       return null;
     }
     case 'choice':
-      return field.choices.some((c) => c === value) ? null : 'Pick one of the choices.';
+      return field.choices.some((c) => c === value) ? null : t('Pick one of the choices.');
     case 'text':
-      return typeof value === 'string' && value.trim() ? null : 'Enter a value.';
+      return typeof value === 'string' && value.trim() ? null : t('Enter a value.');
     case 'bool':
       return null;
   }

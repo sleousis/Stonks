@@ -1,5 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
+import { t } from '../i18n/translate';
+
 /** One line of an order ticket: a label and its value (shown in mono). */
 export interface TicketLine {
   label: string;
@@ -76,7 +78,7 @@ export class ConfirmService {
     this.current()?.resolve(false);
     return new Promise<string | null>((resolve) => {
       this.current.set({
-        ...options,
+        ...translated(options),
         resolve: (confirmed, reason) => {
           this.current.set(null);
           resolve(confirmed ? (reason ?? '') : null);
@@ -84,4 +86,37 @@ export class ConfirmService {
       });
     });
   }
+}
+
+/**
+ * The dialog's words in the console language. Callers pass English marked
+ * with msg() (or text already translated with t(), which passes through).
+ * The typed confirmation stays as it is: the server checks those words.
+ */
+function translated(options: ConfirmOptions): ConfirmOptions {
+  const { ticket, reason } = options;
+  return {
+    ...options,
+    title: t(options.title),
+    message: t(options.message),
+    confirmLabel: t(options.confirmLabel),
+    ...(options.cancelLabel ? { cancelLabel: t(options.cancelLabel) } : {}),
+    ...(ticket
+      ? {
+          ticket: {
+            ...ticket,
+            ...(ticket.kind ? { kind: t(ticket.kind) } : {}),
+            lines: ticket.lines.map((line) => ({ ...line, label: t(line.label) })),
+          },
+        }
+      : {}),
+    ...(reason
+      ? {
+          reason: {
+            ...(reason.label ? { label: t(reason.label) } : {}),
+            ...(reason.hint ? { hint: t(reason.hint) } : {}),
+          },
+        }
+      : {}),
+  };
 }

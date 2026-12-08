@@ -12,6 +12,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../api/auth.service';
 import { PASSWORD_MAX, PASSWORD_MIN, passwordPolicy } from '../../core/auth/passwords';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from '../signup/public-sheet';
 import {
   COPY,
@@ -32,7 +34,7 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
 @Component({
   selector: 'app-reset-password-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, ReactiveFormsModule, RouterLink],
+  imports: [PublicSheet, ReactiveFormsModule, RouterLink, TranslatePipe],
   template: `
     <app-public-sheet [heading]="heading()" headingId="reset-title">
       @switch (step()) {
@@ -42,7 +44,7 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
           }
           <form class="ps-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
             <div class="field">
-              <label for="reset-new">New password</label>
+              <label for="reset-new">{{ 'New password' | t }}</label>
               <div class="with-toggle">
                 <input
                   id="reset-new"
@@ -64,11 +66,11 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
                   aria-controls="reset-new"
                   (click)="show.set(!show())"
                 >
-                  {{ show() ? 'Hide' : 'Show' }}
-                  <span class="visually-hidden">password</span>
+                  {{ show() ? ('Hide' | t) : ('Show' | t) }}
+                  <span class="visually-hidden">{{ 'password' | t }}</span>
                 </button>
               </div>
-              <span id="reset-hint" class="hint">{{ copy.F5.help }}</span>
+              <span id="reset-hint" class="hint">{{ copy.F5.help | t }}</span>
               @if (fieldError(); as e) {
                 <span id="reset-new-error" class="error">{{ e }}</span>
               }
@@ -79,28 +81,34 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
               [disabled]="busy()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Setting password' : copy.D18b.action }}
+              {{ busy() ? ('Setting password' | t) : (copy.D18b.action | t) }}
             </button>
-            <p class="quiet-line">Every device signed in to this account is signed out.</p>
+            <p class="quiet-line">
+              {{ 'Every device signed in to this account is signed out.' | t }}
+            </p>
           </form>
         }
         @case ('done') {
-          <p class="lead" role="status">{{ copy.D18b.done }}</p>
-          <a class="btn btn-primary wide" routerLink="/login">Sign in</a>
+          <p class="lead" role="status">{{ copy.D18b.done | t }}</p>
+          <a class="btn btn-primary wide" routerLink="/login">{{ 'Sign in' | t }}</a>
         }
         @case ('used') {
-          <p class="lead">{{ copy.D13 }}</p>
-          <a class="btn btn-primary wide" routerLink="/password/forgot">Request a new link</a>
+          <p class="lead">{{ copy.D13 | t }}</p>
+          <a class="btn btn-primary wide" routerLink="/password/forgot">{{
+            'Request a new link' | t
+          }}</a>
         }
         @case ('invalid') {
           <p class="lead">
-            This link has expired or was replaced by a newer one. Ask for a new link.
+            {{ 'This link has expired or was replaced by a newer one. Ask for a new link.' | t }}
           </p>
-          <a class="btn btn-primary wide" routerLink="/password/forgot">Request a new link</a>
+          <a class="btn btn-primary wide" routerLink="/password/forgot">{{
+            'Request a new link' | t
+          }}</a>
         }
       }
       <div class="links">
-        <a class="text-link quiet" routerLink="/login">Back to sign-in</a>
+        <a class="text-link quiet" routerLink="/login">{{ 'Back to sign-in' | t }}</a>
       </div>
     </app-public-sheet>
   `,
@@ -151,11 +159,11 @@ export class ResetPasswordPage implements OnInit {
   protected heading(): string {
     switch (this.step()) {
       case 'done':
-        return 'Password changed';
+        return msg('Password changed');
       case 'used':
-        return 'Link already used';
+        return msg('Link already used');
       case 'invalid':
-        return 'Link expired';
+        return msg('Link expired');
       default:
         return COPY.D18b.title;
     }
@@ -166,7 +174,7 @@ export class ResetPasswordPage implements OnInit {
     if (server) return server;
     const c = this.form.controls.password;
     if (!c.touched || c.valid) return null;
-    return c.getError('password') === 'too_long' ? COPY.D7.long : COPY.D7.short;
+    return t(c.getError('password') === 'too_long' ? COPY.D7.long : COPY.D7.short);
   }
 
   protected async save(): Promise<void> {

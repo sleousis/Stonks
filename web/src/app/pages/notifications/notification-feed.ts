@@ -14,6 +14,8 @@ import type { FeedItemView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatAgo, formatDateTime, formatTime, formatWeekday } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { nextTradingRun } from '../../core/schedule/job-labels';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
@@ -29,19 +31,20 @@ import { CategoryGlyph } from './category-glyph';
 export const FEED_PAGE = 30;
 
 const CATEGORY_LABELS: Record<string, string> = {
-  signal: 'Signal',
-  price_alert: 'Price alert',
-  event_alert: 'Upcoming event',
-  screen_alert: 'Screen alert',
-  order: 'Order',
-  risk: 'Risk',
-  system: 'System',
+  signal: msg('Signal'),
+  price_alert: msg('Price alert'),
+  event_alert: msg('Upcoming event'),
+  screen_alert: msg('Screen alert'),
+  order: msg('Order'),
+  risk: msg('Risk'),
+  system: msg('System'),
 };
 
 /** "Signal", "Order", or the category itself with a capital. */
 export function categoryLabel(category: string | null): string {
-  if (!category) return 'General';
-  return CATEGORY_LABELS[category] ?? category[0].toUpperCase() + category.slice(1);
+  if (!category) return t('General');
+  const label = CATEGORY_LABELS[category];
+  return label ? t(label) : category[0].toUpperCase() + category.slice(1);
 }
 
 /**
@@ -62,21 +65,22 @@ export function categoryLabel(category: string | null): string {
     EmptyState,
     ErrorState,
     CategoryGlyph,
+    TranslatePipe,
   ],
   template: `
     <section class="page-section" aria-labelledby="feed-title">
       <header class="section-head head">
         <!-- The Inbox tab names this already; the heading stays for screen readers (F49). -->
         <h2 id="feed-title" class="feed-title">
-          <span class="visually-hidden">Inbox</span>
+          <span class="visually-hidden">{{ 'Inbox' | t }}</span>
           @if (unread() > 0) {
-            <span class="count">{{ unread() }} unread</span>
+            <span class="count">{{ '{n} unread' | t: { n: unread() } }}</span>
           }
         </h2>
         @if (showTools()) {
           <div class="tools">
             <app-segmented
-              label="Show"
+              [label]="'Show' | t"
               [options]="filters"
               [value]="show()"
               (valueChange)="setShow($event)"
@@ -87,7 +91,7 @@ export function categoryLabel(category: string | null): string {
               [disabled]="busy() || unread() === 0 || !canManage()"
               (click)="markAll()"
             >
-              Mark all read
+              {{ 'Mark all read' | t }}
             </button>
           </div>
         }
@@ -97,29 +101,31 @@ export function categoryLabel(category: string | null): string {
       @if (feed.error(); as err) {
         <div class="section-body">
           <app-error-state
-            title="Could not load notifications"
+            [title]="'Could not load notifications' | t"
             [error]="err"
             (retry)="feed.reload()"
           />
         </div>
       } @else if (!feed.hasValue()) {
         <div class="section-body">
-          <app-loading-state label="Loading notifications" [rows]="5" />
+          <app-loading-state [label]="'Loading notifications' | t" [rows]="5" />
         </div>
       } @else if (items().length === 0) {
         <div class="section-body">
           @if (unreadOnly()) {
             <app-empty-state
               tone="good"
-              title="Nothing unread"
-              message="You are all caught up. Choose All to see older notifications."
+              [title]="'Nothing unread' | t"
+              [message]="'You are all caught up. Choose All to see older notifications.' | t"
             >
-              <button type="button" class="btn" (click)="setShow('all')">Show all</button>
+              <button type="button" class="btn" (click)="setShow('all')">
+                {{ 'Show all' | t }}
+              </button>
             </app-empty-state>
           } @else {
             <!-- Says when the first ones come, not "find strategies" to someone who follows some (F112). -->
-            <app-empty-state title="No notifications yet" [message]="emptyMessage()">
-              <a class="btn" routerLink="/strategies">See strategies</a>
+            <app-empty-state [title]="'No notifications yet' | t" [message]="emptyMessage()">
+              <a class="btn" routerLink="/strategies">{{ 'See strategies' | t }}</a>
             </app-empty-state>
           }
         </div>
@@ -132,19 +138,19 @@ export function categoryLabel(category: string | null): string {
                 <div class="meta">
                   <span class="category">{{ category(n.category) }}</span>
                   @if (!n.read_at) {
-                    <span class="unread-tag">Unread</span>
+                    <span class="unread-tag">{{ 'Unread' | t }}</span>
                   }
                   @if (n.level !== 'info') {
                     <app-status-pill
                       [status]="n.level"
                       [tone]="pill(n.level).tone"
-                      [label]="pill(n.level).label"
+                      [label]="pill(n.level).label | t"
                     />
                   }
                 </div>
-                <p class="title">{{ n.title }}</p>
+                <p class="title">{{ n.title | t }}</p>
                 @if (n.message) {
-                  <p class="message">{{ n.message }}</p>
+                  <p class="message">{{ n.message | t }}</p>
                 }
               </div>
               <div class="actions">
@@ -159,12 +165,12 @@ export function categoryLabel(category: string | null): string {
                       [disabled]="busy() || !canManage()"
                       (click)="markOne(n)"
                     >
-                      Mark read<span class="visually-hidden">: {{ n.title }}</span>
+                      {{ 'Mark read' | t }}<span class="visually-hidden">: {{ n.title | t }}</span>
                     </button>
                   }
                   @if (link(n); as href) {
                     <a class="btn btn-compact open" [routerLink]="href" (click)="opened(n)">
-                      Open<span class="visually-hidden">: {{ n.title }}</span>
+                      {{ 'Open' | t }}<span class="visually-hidden">: {{ n.title | t }}</span>
                     </a>
                   }
                 </span>
@@ -175,7 +181,7 @@ export function categoryLabel(category: string | null): string {
         @if (hasMore()) {
           <div class="more">
             <button type="button" class="btn" [disabled]="loadingMore()" (click)="loadOlder()">
-              {{ loadingMore() ? 'Loading…' : 'Show older' }}
+              {{ loadingMore() ? ('Loading…' | t) : ('Show older' | t) }}
             </button>
           </div>
         }
@@ -315,16 +321,20 @@ export class NotificationFeed {
   /** When the first notifications come: after the next trading run, named when known. */
   protected readonly emptyMessage = computed(() => {
     const run = nextTradingRun(this.day.jobs(), Date.now());
-    const at =
-      run?.next_run_at && !this.day.schedulerStopped()
-        ? ` ${formatWeekday(run.next_run_at)} ${formatTime(run.next_run_at)}`
-        : '';
-    return `Signals from the strategies you follow arrive after the next trading run${at}, with fills, risk alerts and system news. They stay here even when push is off.`;
+    if (run?.next_run_at && !this.day.schedulerStopped()) {
+      return t(
+        'Signals from the strategies you follow arrive after the next trading run {when}, with fills, risk alerts and system news. They stay here even when push is off.',
+        { when: `${formatWeekday(run.next_run_at)} ${formatTime(run.next_run_at)}` },
+      );
+    }
+    return t(
+      'Signals from the strategies you follow arrive after the next trading run, with fills, risk alerts and system news. They stay here even when push is off.',
+    );
   });
 
   protected readonly filters: readonly SegmentOption<'all' | 'unread'>[] = [
-    { value: 'all', label: 'All' },
-    { value: 'unread', label: 'Unread only' },
+    { value: 'all', label: msg('All') },
+    { value: 'unread', label: msg('Unread only') },
   ];
   protected readonly show = signal<'all' | 'unread'>('all');
   protected readonly unreadOnly = computed(() => this.show() === 'unread');
@@ -401,11 +411,11 @@ export class NotificationFeed {
   }
 
   protected async markOne(n: FeedItemView): Promise<void> {
-    if (await this.mark([n.id])) this.toasts.success('Marked read.');
+    if (await this.mark([n.id])) this.toasts.success(t('Marked read.'));
   }
 
   protected async markAll(): Promise<void> {
-    if (await this.mark()) this.toasts.success('Marked all read.');
+    if (await this.mark()) this.toasts.success(t('Marked all read.'));
   }
 
   /** Opening an unread item's link also marks it read, quietly. */

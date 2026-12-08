@@ -14,6 +14,8 @@ import { COPY } from './copy';
 import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
 import { VersionNav } from './version-nav';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 export const COLLAPSE_LINES = 12;
 
@@ -45,10 +47,10 @@ export function localLine(m: ChatMessage): string | null {
 @Component({
   selector: 'app-user-message',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EditInPlace, MessageTime, VersionNav],
+  imports: [TranslatePipe, EditInPlace, MessageTime, VersionNav],
   template: `
     @let m = message();
-    <h3 class="visually-hidden">You said, {{ when() }}</h3>
+    <h3 class="visually-hidden">{{ 'You said, {time}' | t: { time: when() } }}</h3>
     @if (editing()) {
       <app-edit-in-place
         [initial]="editText() ?? m.text"
@@ -79,17 +81,23 @@ export function localLine(m: ChatMessage): string | null {
           [attr.aria-expanded]="expanded()"
           (click)="expanded.set(!expanded())"
         >
-          {{ expanded() ? 'Show less' : 'Show more' }}
+          {{ expanded() ? ('Show less' | t) : ('Show more' | t) }}
         </button>
       }
       @if (line(); as l) {
         <p class="local-line" [class.bad]="m.local === 'failed'">
           {{ l }}
           @if (m.local === 'failed') {
-            <button type="button" class="ghost" (click)="retrySend.emit()">Retry</button>
-            <button type="button" class="ghost" (click)="editFailed.emit()">Edit</button>
+            <button type="button" class="ghost" (click)="retrySend.emit()">
+              {{ 'Retry' | t }}
+            </button>
+            <button type="button" class="ghost" (click)="editFailed.emit()">
+              {{ 'Edit' | t }}
+            </button>
           } @else {
-            <button type="button" class="ghost" (click)="cancelHeld.emit()">Cancel</button>
+            <button type="button" class="ghost" (click)="cancelHeld.emit()">
+              {{ 'Cancel' | t }}
+            </button>
           }
         </p>
       }
@@ -106,11 +114,11 @@ export function localLine(m: ChatMessage): string | null {
           <button
             type="button"
             class="ghost"
-            aria-label="Edit message"
+            [attr.aria-label]="'Edit message' | t"
             [attr.aria-disabled]="running() ? 'true' : null"
             (click)="onEdit()"
           >
-            Edit
+            {{ 'Edit' | t }}
           </button>
         }
         <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
@@ -246,7 +254,7 @@ export class UserMessage {
   protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));
   protected readonly attachments = computed(() => {
     const n = this.message().attachmentIds.length;
-    return n === 1 ? '1 attachment' : `${n} attachments`;
+    return n === 1 ? t('1 attachment') : t('{n} attachments', { n });
   });
 
   /**

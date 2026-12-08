@@ -1,13 +1,14 @@
 import type { PriceAlertView, WatchlistView } from '../../api/models';
 import { formatNumber } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 
 export type AlertCondition = PriceAlertView['condition'];
 
 /** The condition choices, in the words the editor shows. */
 export const CONDITIONS: readonly { value: AlertCondition; label: string }[] = [
-  { value: 'crosses_above', label: 'Rises above' },
-  { value: 'crosses_below', label: 'Falls below' },
-  { value: 'moves_pct', label: 'Moves by' },
+  { value: 'crosses_above', label: msg('Rises above') },
+  { value: 'crosses_below', label: msg('Falls below') },
+  { value: 'moves_pct', label: msg('Moves by') },
 ];
 
 /** "Rises above 250", "Moves 8% either way in 5 days". */
@@ -16,15 +17,18 @@ export function conditionText(
 ): string {
   switch (a.condition) {
     case 'crosses_above':
-      return `Rises above ${formatNumber(a.level)}`;
+      return t('Rises above {level}', { level: formatNumber(a.level) });
     case 'crosses_below':
-      return `Falls below ${formatNumber(a.level)}`;
+      return t('Falls below {level}', { level: formatNumber(a.level) });
     case 'moves_pct': {
       const days = a.window_days ?? 1;
-      return `Moves ${formatNumber(a.pct)}% either way in ${days} ${days === 1 ? 'day' : 'days'}`;
+      const pct = formatNumber(a.pct);
+      return days === 1
+        ? t('Moves {pct}% either way in {days} day', { pct, days })
+        : t('Moves {pct}% either way in {days} days', { pct, days });
     }
     default:
-      return 'Unknown condition';
+      return t('Unknown condition');
   }
 }
 
@@ -33,9 +37,9 @@ export function targetText(
   a: Pick<PriceAlertView, 'target_kind' | 'ticker' | 'watchlist_id'>,
   watchlists: readonly WatchlistView[],
 ): string {
-  if (a.target_kind === 'ticker') return a.ticker ?? 'A ticker';
+  if (a.target_kind === 'ticker') return a.ticker ?? t('A ticker');
   const list = watchlists.find((w) => w.id === a.watchlist_id);
-  return list ? `Every ticker in ${list.name}` : 'Every ticker in a list';
+  return list ? t('Every ticker in {list}', { list: list.name }) : t('Every ticker in a list');
 }
 
 /** The alert's own name, else its target. */
@@ -70,5 +74,8 @@ export function levelText(
 ): string {
   if (a.condition !== 'moves_pct') return formatNumber(a.level);
   const days = a.window_days ?? 1;
-  return `${formatNumber(a.pct)}% in ${days} ${days === 1 ? 'day' : 'days'}`;
+  const pct = formatNumber(a.pct);
+  return days === 1
+    ? t('{pct}% in {days} day', { pct, days })
+    : t('{pct}% in {days} days', { pct, days });
 }

@@ -140,7 +140,9 @@ export function initials(name: string): string {
         </div>
       }
     } @else {
-      <a routerLink="/login" class="signed-out" (click)="navigate.emit()">Read-only. Sign in</a>
+      <a routerLink="/login" class="signed-out" (click)="navigate.emit()">{{
+        'Read-only. Sign in' | t
+      }}</a>
     }
   `,
   styles: `
