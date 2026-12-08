@@ -203,10 +203,14 @@ describe('stk-chat-view', () => {
     expect(el.querySelector('.dock app-status-line')).toBeNull();
     const line = el.querySelector('[role="log"] app-status-line')!;
     expect(line.closest('[data-key]')?.getAttribute('data-key')).toBe('r:r');
-    const stops = Array.from(el.querySelectorAll('button')).filter((b) =>
-      /^stop/i.test((b.getAttribute('aria-label') ?? b.textContent ?? '').trim()),
+    // Stop lives only in the composer: nothing else on the page offers it.
+    const stops = Array.from(el.querySelectorAll('button')).filter(
+      (b) =>
+        !b.closest('app-composer') &&
+        /^stop/i.test((b.getAttribute('aria-label') ?? b.textContent ?? '').trim()),
     );
-    expect(stops).toHaveLength(1);
+    expect(stops).toHaveLength(0);
+    expect(el.querySelector('app-composer button.send')).toBeTruthy();
   });
 
   it('spec 4.7: the plan card sits in the dock while a turn with a plan runs', () => {

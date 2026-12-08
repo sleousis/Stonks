@@ -26,8 +26,10 @@ function withUser(): ChatState {
   });
   return reduce(
     s,
+    // seq 0: the start state never hides the script's seq numbers from the reducer.
     ev({
       type: 'CUSTOM',
+      seq: 0,
       name: 'stonks.user_message',
       value: {
         messageId: 1,

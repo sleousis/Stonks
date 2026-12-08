@@ -191,7 +191,10 @@ describe('StatusLine', () => {
   });
 
   it('spec 4.3: the mark pulses only while deltas flow and goes still when quiet', () => {
-    const { f, session, el } = mount({ run, status: { phase: 'writing', startedAt: T } });
+    const { f, clock, session, el } = mount({ run, status: { phase: 'writing', startedAt: T } });
+    // One second into the run: not yet the slow first-token note.
+    clock.second.set(T + 1000);
+    f.detectChanges();
     expect(el.querySelector('.line')!.getAttribute('data-tone')).toBe('waiting');
     session.lastDeltaAt.set(Date.now());
     f.detectChanges();
