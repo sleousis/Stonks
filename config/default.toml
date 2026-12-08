@@ -878,6 +878,7 @@ model = "gemma4:12b-it-q4_K_M"
 supports_thinking = true
 supports_vision = true
 cutoff = 2025-01-31               # Gemma 4 model card: pre-training data to January 2025
+hint = "Quickest to answer and best at reading charts"
 
 [[assistant.models]]
 id = "qwen"
@@ -886,6 +887,7 @@ model = "qwen3.5:9b-q4_K_M"
 supports_thinking = true
 supports_vision = true
 # cutoff: Qwen states no official training cutoff, so no research with Qwen
+hint = "Lighter on the GPU and writes faster once it starts"
 
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the

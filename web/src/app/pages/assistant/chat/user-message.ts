@@ -11,6 +11,7 @@ import {
 
 import type { ChatMessage, VersionInfo } from './chat-state';
 import { COPY } from './copy';
+import { MODEL_COPY } from './model-copy';
 import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
 import { VersionNav } from './version-nav';
@@ -33,6 +34,8 @@ export function localLine(m: ChatMessage): string | null {
       return COPY['C-SEND-9'];
     case 'held_offline':
       return COPY['C-SEND-11'];
+    case 'held_model':
+      return MODEL_COPY.sendsWhenReady(m.heldFor ?? t('the model'));
     default:
       return null;
   }

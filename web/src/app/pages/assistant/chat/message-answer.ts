@@ -156,6 +156,10 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
                 (blocked)="versionBlocked.emit()"
               />
             }
+            @if (m.info?.modelLabel; as label) {
+              <!-- The model that answered (CHAT-MODEL-10). -->
+              <span class="model">{{ m.info.thinking ? label + ', thinking' : label }}</span>
+            }
             <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
           </span>
         </div>
@@ -189,6 +193,10 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         align-items: center;
         justify-content: space-between;
         gap: var(--space-1);
+      }
+      app-message-answer .foot .model {
+        color: var(--muted);
+        font-size: var(--text-xs);
       }
       app-message-answer .foot .end {
         display: inline-flex;
