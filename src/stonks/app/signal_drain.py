@@ -21,7 +21,8 @@ Rules (REQ-OPS-DEP-32, ``docs/operations.md`` "Stopping the app"):
 
 This module holds no drain of its own. It talks to a :class:`DrainPort`
 that the app registers at start with :func:`set_drain_port`;
-:class:`ControllerDrainPort` binds the app's ``DrainController``.
+:class:`ControllerDrainPort` binds the app's ``DrainController`` and
+:func:`app_drain_port` builds the one the app registers.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ __all__ = [
     "DrainPort",
     "PortState",
     "SignalDrain",
+    "app_drain_port",
     "get_drain_port",
     "set_drain_port",
 ]
@@ -214,3 +216,16 @@ class ControllerDrainPort:
         if self._state_name() == "exiting":
             return
         self._controller.exit()
+
+
+def app_drain_port(services: Any) -> ControllerDrainPort:
+    """The port the app registers while it serves: its ``DrainController``
+    with origin ``signal``, the deploy settings' expiry and the time left
+    before the signal's deadline as the drain's own deadline."""
+    from stonks.app.drain import default_request
+
+    def make_request(deadline_s: int) -> Any:
+        request = default_request("signal", "stop signal", settings=services.context.settings)
+        return request.model_copy(update={"deadline_s": deadline_s})
+
+    return ControllerDrainPort(services.drain, make_request)

@@ -48,6 +48,7 @@ from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
 from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
+from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
 from stonks.logging import get_logger
 
@@ -71,29 +72,41 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         svc.start()
-        # Hosts the scheduler loop when [scheduler].backend resolves to
-        # in_process; a no-op otherwise.
-        svc.schedule.start_hosted()
-        # The Telegram bot polls when [telegram].enabled and the token is set.
-        svc.telegram.start_hosted()
-        # The full backfill when [ingest.backfill] run_in_app (and auto_start,
-        # or it was running when the app stopped); stopped by svc.shutdown.
-        svc.backfill.start_hosted()
+        if rehearsal_mode():
+            # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
+            # scheduler, bot, delivery, backfill or job resumes, so nothing
+            # reaches a broker, a chat or a vendor.
+            _log.info("api.rehearsal_mode")
+        else:
+            # Hosts the scheduler loop when [scheduler].backend resolves to
+            # in_process; a no-op otherwise.
+            svc.schedule.start_hosted()
+            # The Telegram bot polls when [telegram].enabled and the token is set.
+            svc.telegram.start_hosted()
+            # The full backfill when [ingest.backfill] run_in_app (and
+            # auto_start, or it was running when the app stopped).
+            svc.backfill.start_hosted()
+            # Held, parked and queued jobs start after the app serves (CD-57).
+            svc.drain.resume_after_start()
+        # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
+        set_drain_port(app_drain_port(svc))
         _log.info("api.started", host=cfg.host, port=cfg.port)
         try:
             # The agentic chat's turns run here, not in the requests (D2).
             async with svc.assistant_chat.serve():
                 yield
         finally:
+            set_drain_port(None)
             # Stop the loop first (it waits for a running job), so no new
             # job is submitted to a runner that is shutting down.
             svc.schedule.stop_hosted()
             svc.telegram.stop_hosted()
-            # Queued jobs are cancelled and running lab runs asked to stop at
-            # their next trial. wait=False only returns early: the
-            # interpreter still joins running workers (ticks, ingests) at
-            # exit. Anything cut off by a hard kill is marked failed by
-            # recover_interrupted() on the next start.
+            # Queued jobs stay queued (held) and start after the next start;
+            # running lab runs park at their next trial. wait=False only
+            # returns early: the interpreter still joins running workers
+            # (ticks, ingests) at exit. Use Prepare for restart (the drain)
+            # so nothing runs at this point; a hard kill still marks a
+            # running job failed at the next start.
             svc.shutdown(wait=False)
             _log.info("api.stopped")
 
@@ -143,6 +156,7 @@ def create_app(
 
     app.add_middleware(BodyLimitMiddleware, limits=body_limits)
     app.add_middleware(_RequestLogMiddleware)
+    app.add_middleware(_InFlightMiddleware, tracker=svc.requests)
     # Only the Angular dev server's origin ([api].ui_origin) may call the
     # API cross-origin, with the session cookie and its CSRF header, and only
     # in the dev profile ([api].cors_ui_origin). The built console is
@@ -238,6 +252,42 @@ def _install_openapi_postprocessing(app: FastAPI) -> None:
         return spec
 
     app.openapi = openapi  # type: ignore[method-assign]
+
+
+def rehearsal_mode() -> bool:
+    """``STONKS_REHEARSAL=1``: the deployer's rehearsal serve."""
+    import os
+
+    from stonks.autodeploy.contract import REHEARSAL_ENV
+
+    return os.environ.get(REHEARSAL_ENV, "").strip() in ("1", "true", "yes")
+
+
+class _InFlightMiddleware:
+    """Counts requests in progress for the drain (REQ-OPS-CD-45). Pure ASGI;
+    a response that starts as an event stream is not waited for."""
+
+    def __init__(self, app: ASGIApp, tracker: Any) -> None:
+        self.app = app
+        self.tracker = tracker
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        rid = self.tracker.begin(str(scope.get("path") or ""))
+
+        async def send_wrapper(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                for key, value in message.get("headers", []):
+                    if key.lower() == b"content-type" and value.startswith(b"text/event-stream"):
+                        self.tracker.mark_stream(rid)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            self.tracker.end(rid)
 
 
 class _RequestLogMiddleware:

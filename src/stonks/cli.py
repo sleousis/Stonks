@@ -7,6 +7,7 @@ To browse the lake interactively, run ``uv run duckdb -ui data/lake.duckdb``
 from __future__ import annotations
 
 import importlib
+import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast, get_args
@@ -1353,16 +1354,36 @@ def serve(
         uvicorn.run("stonks.api.server:app_factory", reload=True, **options)
         return
     from stonks.api.draining_server import DrainingServer
+    from stonks.app.drain import set_exit_hook
+    from stonks.autodeploy.contract import RESTART_EXIT_CODE
 
-    # SIGTERM (docker stop, a service stop) drains first ([api].signal_drain_seconds).
+    # SIGTERM (docker stop, a service stop) drains first
+    # ([api].signal_drain_seconds). Open event streams (the console's job
+    # streams) get 30 s to close after a drained exit was asked; the chat
+    # streams paused before.
     server = DrainingServer(
-        uvicorn.Config("stonks.api.server:app_factory", **options),
+        uvicorn.Config("stonks.api.server:app_factory", timeout_graceful_shutdown=30, **options),
         drain_seconds=settings.api.signal_drain_seconds,
     )
-    server.run()
+    restart = threading.Event()
+
+    def request_exit() -> None:
+        # Prepare for restart finished: leave through the normal shutdown.
+        restart.set()
+        server.should_exit = True
+
+    set_exit_hook(request_exit)
+    try:
+        server.run()
+    finally:
+        set_exit_hook(None)
     if not server.started:
         # As uvicorn.run does: a server that never started is a failed start.
         raise typer.Exit(3)
+    if restart.is_set() and not server.signal_drained:
+        # "Restart requested": the launcher starts the app again. A drain a
+        # stop signal began leaves as a stopped process, never as a restart.
+        raise typer.Exit(RESTART_EXIT_CODE)
 
 
 def _choice(flag: str, choices: tuple[str, ...]):
@@ -1547,6 +1568,30 @@ def users_list() -> None:
             "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+
+
+@users_app.command("deploy-token")
+def users_deploy_token(
+    email: str = typer.Option(..., "--email", help="the admin the token belongs to"),
+    out_file: str = typer.Option(
+        ..., "--out", help="new file to write the token to (never printed)"
+    ),
+    days: int = typer.Option(365, "--days", help="expire after this many days (1 to 365)"),
+) -> None:
+    """Make the home PC deployer's token (permission Deployer only) without a
+    console session, and write it to a new file for ``install.ps1 -TokenFile``
+    (REQ-OPS-CD). The token is never printed; delete the file once installed."""
+    out = Path(out_file)
+    if out.exists():
+        console.print(f"[red]error:[/red] {out} exists; pick a new file")
+        raise typer.Exit(1)
+    settings = _settings()
+    svc = _auth_service(settings)
+    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(token + "\n", encoding="utf-8")
+    del token
+    console.print(f"deploy token {info.id} for {email} written to {out}")
 
 
 @users_app.command("real-money")

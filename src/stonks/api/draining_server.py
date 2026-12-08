@@ -40,6 +40,11 @@ class DrainingServer(uvicorn.Server):
         self._drain: SignalDrain | None = None
         self._drain_thread: threading.Thread | None = None
 
+    @property
+    def signal_drained(self) -> bool:
+        """A stop signal began a drain: the exit is a stop, not a restart."""
+        return self._drain is not None
+
     def handle_exit(self, sig: int, frame: FrameType | None) -> None:
         if self._drain is not None:
             # A second signal while draining: today's shutdown now.

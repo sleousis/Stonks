@@ -16,6 +16,9 @@ def captured(monkeypatch, tmp_path):
 
     import uvicorn
 
+    # `serve` without --reload runs a DrainingServer so a stop signal or a
+    # drained exit can stop it; with --reload it calls uvicorn.run. Both are
+    # recorded here and neither binds a port.
     from stonks.api.draining_server import DrainingServer
 
     monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: calls.append((a, kw)))
@@ -33,6 +36,7 @@ def captured(monkeypatch, tmp_path):
                     "reload": cfg.reload,
                     "proxy_headers": cfg.proxy_headers,
                     "forwarded_allow_ips": cfg.forwarded_allow_ips,
+                    "timeout_graceful_shutdown": cfg.timeout_graceful_shutdown,
                     "drain_seconds": self.drain_seconds,
                 },
             )
@@ -51,6 +55,8 @@ def test_serve_defaults_to_loopback(captured):
     assert kwargs["host"] == "127.0.0.1"
     assert kwargs["port"] == 8000
     assert kwargs["reload"] is False
+    # Open streams get a bounded time to close after a drained exit.
+    assert kwargs["timeout_graceful_shutdown"] == 30
 
 
 def test_serve_trusts_forwarded_headers_only_from_configured_proxies(captured, monkeypatch):
@@ -111,3 +117,37 @@ def test_serve_reports_a_failed_start(captured, monkeypatch):
     monkeypatch.setattr(DrainingServer, "run", lambda self, sockets=None: None)
     result = CliRunner().invoke(app, ["serve"])
     assert result.exit_code == 3
+
+
+def test_serve_exits_75_after_a_drained_exit(captured, monkeypatch):
+    """Prepare for restart: the drain's exit hook stops the server and serve
+    returns the restart code, so the launcher starts the app again."""
+    from stonks.api.draining_server import DrainingServer
+    from stonks.app import drain
+    from stonks.autodeploy.contract import RESTART_EXIT_CODE
+
+    def run_then_exit(self, sockets=None):
+        self.started = True
+        drain._EXIT_HOOK()
+        assert self.should_exit is True
+
+    monkeypatch.setattr(DrainingServer, "run", run_then_exit)
+    result = CliRunner().invoke(app, ["serve"])
+    assert result.exit_code == RESTART_EXIT_CODE
+    assert drain._EXIT_HOOK is None
+
+
+def test_serve_leaves_as_a_stop_after_a_signal_drain(captured, monkeypatch):
+    """A drain a stop signal began exits through the same hook, but the
+    process leaves as stopped (docker stop), never as a restart."""
+    from stonks.api.draining_server import DrainingServer
+    from stonks.app import drain
+
+    def run_signal_drain(self, sockets=None):
+        self.started = True
+        self._drain = object()  # a stop signal began a drain
+        drain._EXIT_HOOK()
+
+    monkeypatch.setattr(DrainingServer, "run", run_signal_drain)
+    result = CliRunner().invoke(app, ["serve"])
+    assert result.exit_code == 0, result.output
