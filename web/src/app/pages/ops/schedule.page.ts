@@ -27,12 +27,21 @@ import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDate, formatDateTime, formatNumber, formatTime } from '../../core/format/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatTime,
+  parseInstant,
+} from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
 
 import { runWord } from '../../core/schedule/run-status';
+import { shortWhen } from './schedule-when';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
@@ -78,12 +87,13 @@ export function formatSize(bytes: number | null | undefined): string {
 
 /** Why a job has nothing to do on this install, in words. */
 export const OFF_REASONS: Readonly<Record<string, string>> = {
-  engine_off: 'Intraday trading is off.',
-  options_off: 'Live options are off.',
-  no_gateway: 'No Interactive Brokers gateway is set up.',
-  no_live_portfolio: 'No portfolio trades at a broker.',
-  no_connections: 'No broker is connected.',
-  no_learning_strategies: 'No strategy learns from data.',
+  engine_off: msg('Intraday trading is off.'),
+  options_off: msg('Live options are off.'),
+  no_gateway: msg('No Interactive Brokers gateway is set up.'),
+  no_live_portfolio: msg('No portfolio trades at a broker.'),
+  no_connections: msg('No broker is connected.'),
+  no_learning_strategies: msg('No strategy learns from data.'),
+  offsite_off: msg('Backup off the machine is not set up.'),
 };
 
 const DAILY_AT = /\bat (\d{2}):(\d{2}) (\S+)$/;
@@ -119,9 +129,9 @@ export function localWhen(
 
 /** Who started a run. */
 export const RUN_ORIGINS: Readonly<Record<string, string>> = {
-  schedule: 'Schedule',
-  run_now: 'Run now',
-  outside: 'By hand',
+  schedule: msg('Schedule'),
+  run_now: msg('Run now'),
+  outside: msg('By hand'),
 };
 
 /** The scheduler's state in one line, and what an admin can do about it. */
@@ -130,17 +140,21 @@ export function schedulerState(view: { hosted: boolean; running?: boolean | null
   running: boolean | null;
   text: string;
 } {
-  if (view.hosted) return { running: true, text: 'The scheduler runs inside the server.' };
-  if (view.running) return { running: true, text: 'The scheduler runs as its own service.' };
+  if (view.hosted) return { running: true, text: t('The scheduler runs inside the server.') };
+  if (view.running) return { running: true, text: t('The scheduler runs as its own service.') };
   if (view.running === null) {
     return {
       running: null,
-      text: 'Could not check whether a scheduler runs: the server was too slow to answer. Try again in a minute.',
+      text: t(
+        'Could not check whether a scheduler runs: the server was too slow to answer. Try again in a minute.',
+      ),
     };
   }
   return {
     running: false,
-    text: 'No scheduler is running, so jobs do not fire on their own. Trading runs and other jobs only start with Run now or from their pages.',
+    text: t(
+      'No scheduler is running, so jobs do not fire on their own. Trading runs and other jobs only start with Run now or from their pages.',
+    ),
   };
 }
 
@@ -150,6 +164,15 @@ export function jobRows(jobs: readonly ScheduledJobView[], recent: readonly Sche
     const last = recent.find((r) => r.job_name === j.name);
     return { ...j, last_status: last?.status ?? null, last_run_at: last?.started_at ?? null };
   });
+}
+
+/** How long a finished run took, in milliseconds; null while it runs. */
+export function runLengthMs(
+  r: Pick<ScheduledRunView, 'started_at' | 'finished_at'>,
+): number | null {
+  const start = parseInstant(r.started_at);
+  const end = parseInstant(r.finished_at);
+  return start && end ? Math.max(0, end.getTime() - start.getTime()) : null;
 }
 
 const SECOND_MS = 1_000;
@@ -222,6 +245,7 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
     StatTile,
     CopyButton,
     ModeStamp,
+    TranslatePipe,
   ],
   templateUrl: './schedule.page.html',
   styleUrl: './schedule.page.scss',
@@ -292,9 +316,16 @@ export class SchedulePage {
   );
   protected readonly tradingAction = TRADING_RUN_ACTION;
   protected readonly startCommand = SCHEDULER_START;
+  protected readonly noJobsAdmin = msg(
+    "The server's schedule lists no jobs, so nothing runs on a timetable. Add the daily jobs (data update, trading run, report, health check) to the scheduler settings on the server and restart it. The Operations guide in the docs lists them.",
+  );
+  protected readonly backupsAdminOnly = msg(
+    "An admin can list, check and restore the server's backups here.",
+  );
   protected readonly schedulerDocs = SCHEDULER_DOCS;
-  protected readonly offReason = (j: JobRow) => OFF_REASONS[j.off_reason ?? ''] ?? 'Turned off.';
-  protected readonly origin = (r: ScheduledRunView) => RUN_ORIGINS[r.origin ?? 'schedule'];
+  protected readonly offReason = (j: JobRow) =>
+    t(OFF_REASONS[j.off_reason ?? ''] ?? msg('Turned off.'));
+  protected readonly origin = (r: ScheduledRunView) => t(RUN_ORIGINS[r.origin ?? 'schedule']);
   protected readonly runWord = runWord;
   /** The trading run page a run from the Orders page or the schedule links to. */
   protected tickLink(r: ScheduledRunView): string[] | null {
@@ -318,18 +349,18 @@ export class SchedulePage {
   /** One sentence from the schedule: is it running, and what runs next. */
   protected readonly standfirst = computed(() => {
     const state = this.scheduler();
-    if (!state) return 'When each job runs, how recent runs ended, and backups of the data.';
+    if (!state) return t('When each job runs, how recent runs ended, and backups of the data.');
     const n = this.jobRows().length;
-    const jobs = n === 1 ? '1 job' : `${n} jobs`;
+    const jobs = n === 1 ? t('1 job') : t('{n} jobs', { n });
     const next = this.nextJob();
     const head =
       state.running === null
-        ? `Could not check the scheduler. ${jobs} are set up.`
+        ? t('Could not check the scheduler. {jobs} are set up.', { jobs })
         : state.running
-          ? `The scheduler is running ${jobs}.`
-          : `No scheduler is running. ${jobs} wait.`;
+          ? t('The scheduler is running {jobs}.', { jobs })
+          : t('No scheduler is running. {jobs} wait.', { jobs });
     return next?.next_run_at
-      ? `${head} Next is ${this.jobName(next)} at ${formatTime(next.next_run_at)}.`
+      ? `${head} ${t('Next is {job} at {time}.', { job: this.jobName(next), time: formatTime(next.next_run_at) })}`
       : head;
   });
   protected readonly backupRows = computed<BackupView[]>(() =>
@@ -354,15 +385,36 @@ export class SchedulePage {
   protected readonly backupKey = (b: BackupView) => b.id;
 
   private readonly baseJobColumns: TableColumn<JobRow>[] = [
-    { key: 'name', label: 'Job', value: (j) => jobLabel(j), mobile: 'title' },
+    { key: 'name', label: msg('Job'), value: (j) => jobLabel(j), mobile: 'title' },
     {
+      // A few words in the table; the full sentence is in the row's detail.
       key: 'trigger',
-      label: 'When',
+      label: msg('When'),
       sortable: false,
-      value: (j) => localWhen(j),
+      value: (j) => shortWhen(localWhen(j)),
+      priority: 1,
+      hoist: 'never',
     },
-    { key: 'next_run_at', label: 'Next run' },
-    { key: 'last_status', label: 'Last run', value: (j) => runWord(j.last_status) },
+    { key: 'next_run_at', label: msg('Next run'), mobile: 'inline' },
+    {
+      key: 'last_status',
+      label: msg('Last run'),
+      value: (j) => (j.last_status ? runWord(j.last_status) : t('Never')),
+    },
+    {
+      key: 'when_full',
+      label: msg('Runs'),
+      value: (j) => t(localWhen(j)),
+      priority: 3,
+      group: msg('When'),
+    },
+    {
+      key: 'last_run_at',
+      label: msg('Last started'),
+      format: 'datetime',
+      priority: 3,
+      group: msg('When'),
+    },
   ];
   /** Run now sits above the table, grouped (F94), never in every row. */
   protected readonly jobColumns = computed<TableColumn<JobRow>[]>(() => this.baseJobColumns);
@@ -377,7 +429,7 @@ export class SchedulePage {
   protected untilNext(iso: string | null | undefined): string | null {
     if (!iso) return null;
     const left = countdown(Date.parse(iso) - this.now());
-    return left === 'now' ? 'due now' : `in ${left}`;
+    return left === 'now' ? t('due now') : t('in {time}', { time: left });
   }
 
   constructor() {
@@ -408,35 +460,68 @@ export class SchedulePage {
     });
   }
 
+  /**
+   * A run log, newest first. Started leads and opens the trading run; the
+   * job, status and who started it show once above the table when every
+   * run shares them, and the error text sits in the row's detail.
+   */
   protected readonly runColumns: TableColumn<ScheduledRunView>[] = [
+    { key: 'started_at', label: msg('Started'), format: 'datetime', mobile: 'title' },
     {
       key: 'job_name',
-      label: 'Job',
+      label: msg('Job'),
       value: (r) => jobLabel({ action: r.action, name: r.job_name }),
-      mobile: 'title',
+      priority: 2,
     },
-    { key: 'status', label: 'Status', value: (r) => runWord(r.status) },
-    { key: 'as_of', label: 'For', format: 'date' },
-    { key: 'started_at', label: 'Started', format: 'datetime' },
+    {
+      key: 'status',
+      label: msg('Status'),
+      format: 'status',
+      value: (r) => runWord(r.status),
+      status: (r) => ({ word: runWord(r.status), status: r.status }),
+      mobile: 'inline',
+    },
+    { key: 'as_of', label: msg('For'), format: 'date' },
+    {
+      key: 'took',
+      label: msg('Took'),
+      format: 'duration',
+      value: (r) => runLengthMs(r),
+      duration: (r) => runLengthMs(r),
+    },
     {
       key: 'origin',
-      label: 'Started by',
-      value: (r) => (r.catch_up ? 'Schedule, caught up' : RUN_ORIGINS[r.origin ?? 'schedule']),
-      mobile: 'hide',
+      label: msg('Started by'),
+      value: (r) =>
+        r.catch_up ? t('Schedule, caught up') : t(RUN_ORIGINS[r.origin ?? 'schedule']),
     },
-    { key: 'error', label: 'Error', sortable: false, value: (r) => r.error ?? '' },
+    {
+      key: 'error',
+      label: msg('Error'),
+      value: (r) => (r.error ? t(r.error) : ''),
+      priority: 3,
+      group: msg('What went wrong'),
+    },
   ];
 
   protected readonly backupColumns: TableColumn<BackupView>[] = [
+    { key: 'created_at', label: msg('Backup'), format: 'datetime', mobile: 'title' },
     {
-      key: 'created_at',
-      label: 'Backup',
-      value: (b) => formatDateTime(b.created_at),
-      mobile: 'title',
+      key: 'size_bytes',
+      label: msg('Size'),
+      format: 'number',
+      display: (b) => formatSize(b.size_bytes),
+      mobile: 'figure',
     },
-    { key: 'id', label: 'Name', sortable: false, mobile: 'hide' },
-    { key: 'size_bytes', label: 'Size', value: (b) => formatSize(b.size_bytes) },
-    { key: 'actions', label: 'Actions', sortable: false, value: () => '', mobile: 'inline' },
+    {
+      key: 'actions',
+      label: msg('Actions'),
+      sortable: false,
+      value: () => '',
+      mobile: 'inline',
+      hoist: 'never',
+    },
+    { key: 'id', label: msg('File name'), priority: 3, group: msg('Backup') },
   ];
 
   /** A job's next run passed: reload once so the list moves on from "due now". */
@@ -462,10 +547,10 @@ export class SchedulePage {
     const names = live.map((p) => p.name).join(', ');
     return {
       ...options,
-      message: `${options.message} It sends real-money orders for ${names}.`,
+      message: `${options.message} ${t('It sends real-money orders for {names}.', { names })}`,
       tone: 'danger',
       typedConfirmation: RUN_LIVE_PHRASE,
-      reason: { hint: 'Why it runs outside the schedule. Kept in the audit log.' },
+      reason: { hint: t('Why it runs outside the schedule. Kept in the audit log.') },
     };
   }
 
@@ -473,21 +558,23 @@ export class SchedulePage {
     const label = jobLabel(job);
     if (job.action !== TRADING_RUN_ACTION) {
       return {
-        title: `Run the ${label.toLowerCase()} now?`,
-        message: `Starts the ${label.toLowerCase()} in the background, outside the schedule.`,
-        confirmLabel: 'Run now',
+        title: t('Run the {job} now?', { job: label.toLowerCase() }),
+        message: t('Starts the {job} in the background, outside the schedule.', {
+          job: label.toLowerCase(),
+        }),
+        confirmLabel: t('Run now'),
       };
     }
     if (!this.broker.hasValue()) return null;
     const ticket = tickTicket(
       this.broker.value(),
       { asOf: '', tickers: '' },
-      'Run the trading run now?',
+      t('Run the trading run now?'),
     );
     return {
       ...ticket,
-      message: `Runs now, outside the schedule. ${ticket.message}`,
-      cancelLabel: 'Cancel',
+      message: `${t('Runs now, outside the schedule.')} ${ticket.message}`,
+      cancelLabel: t('Cancel'),
     };
   }
 
@@ -503,7 +590,9 @@ export class SchedulePage {
     const options = this.runNowOptions(job);
     if (!options) {
       this.toasts.error(
-        'Could not read the broker, so the trading run cannot be confirmed. Refresh and try again.',
+        t(
+          'Could not read the broker, so the trading run cannot be confirmed. Refresh and try again.',
+        ),
       );
       return;
     }
@@ -520,7 +609,12 @@ export class SchedulePage {
         job.name,
         live ? { reason, confirmation: RUN_LIVE_PHRASE } : {},
       );
-      this.toasts.success(`Started the ${label.toLowerCase()} for ${formatDate(started.as_of)}.`);
+      this.toasts.success(
+        t('Started the {job} for {date}.', {
+          job: label.toLowerCase(),
+          date: formatDate(started.as_of),
+        }),
+      );
       this.schedule.reload();
     } catch {
       // The error interceptor already showed the API's message.
@@ -537,7 +631,9 @@ export class SchedulePage {
       const result = await this.ops.verifyBackup(backup.id);
       this.verified.set(result);
       if (result.ok)
-        this.toasts.success(`Verified the backup from ${this.when(backup.created_at)}.`);
+        this.toasts.success(
+          t('Verified the backup from {when}.', { when: this.when(backup.created_at) }),
+        );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -548,15 +644,16 @@ export class SchedulePage {
   async restore(backup: BackupView): Promise<void> {
     if (this.busyBackup() || !this.canRestore()) return;
     const ok = await this.confirm.confirm({
-      title: `Restore the backup from ${this.when(backup.created_at)}?`,
-      message:
+      title: t('Restore the backup from {when}?', { when: this.when(backup.created_at) }),
+      message: t(
         'Copies this backup into a new folder on the server and checks it. The live data is never touched. Switching to the restored copy is a separate step, explained when it finishes.',
-      confirmLabel: 'Restore',
+      ),
+      confirmLabel: t('Restore'),
       tone: 'danger',
       typedConfirmation: restoreConfirmation(backup.id),
     });
     if (!ok) return;
-    if (!(await this.stepUp.ensure('Restore a backup'))) return;
+    if (!(await this.stepUp.ensure(t('Restore a backup')))) return;
     this.busyBackup.set(backup.id);
     this.restored.reset();
     try {
@@ -569,7 +666,7 @@ export class SchedulePage {
       const last = await handle.finished;
       if (last?.status === 'succeeded') {
         const view = await this.restored.load(() => this.ops.restoreResult(job.id));
-        if (view) this.toasts.success('Restored the backup into a new folder.');
+        if (view) this.toasts.success(t('Restored the backup into a new folder.'));
       }
     } catch {
       // The error interceptor already showed the API's message.
@@ -581,10 +678,11 @@ export class SchedulePage {
   async backUpNow(): Promise<void> {
     if (this.backingUp() || !this.canBackUp()) return;
     const ok = await this.confirm.confirm({
-      title: 'Back up now?',
-      message:
+      title: t('Back up now?'),
+      message: t(
         'Copies the trading records, our price data and saved strategies to the backup folder, then checks the copy and removes old backups. Data updates wait while it runs.',
-      confirmLabel: 'Back up now',
+      ),
+      confirmLabel: t('Back up now'),
     });
     if (!ok) return;
     this.backingUp.set(true);
@@ -598,7 +696,7 @@ export class SchedulePage {
       const last = await handle.finished;
       if (last?.status === 'succeeded') {
         const view = await this.backedUp.load(() => this.ops.backupResult(job.id));
-        if (view) this.toasts.success('Backed up the system.');
+        if (view) this.toasts.success(t('Backed up the system.'));
       }
       this.backups.reload();
     } catch {

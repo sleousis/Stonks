@@ -7,10 +7,11 @@ ApiClient with one person's token -> the FastAPI app.
   the token's principal, and the tool must fail with a clear message then.
   A new tool without a row here fails the test.
 - Step-up: no tool reaches a step-up route; those are done in the web app.
-- Tenant isolation: Alice's MCP server, handed Bob's ids, never shows Bob's
-  rows.
+- Tenant isolation lives in test_mcp_isolation.py, on this module's
+  workspace and tool table: a separate module so CI can put the two
+  per-tool sweeps in different shards.
 
-Parity and isolation run as one case per tool, so xdist spreads them. The
+Parity runs as one case per tool, so xdist spreads them. The
 seeded workspace (lake, state, people, their rows) is built once per module
 and copied into every case, so each case starts from the same files and no
 case sees another's writes. The MCP servers are built once per module too:
@@ -20,7 +21,6 @@ no state between calls (each call opens its own client session).
 
 from __future__ import annotations
 
-import re
 import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -1066,41 +1066,3 @@ async def test_step_up_actions_are_refused_with_a_pointer_to_the_web_app(
         await api.post("/api/connections/keys", {"provider": "fake", "fields": {"token": "x"}})
     assert getattr(exc.value, "code", None) == "step_up_required"
     assert "web app" in str(exc.value) and "second factor" in str(exc.value)
-
-
-@pytest.mark.anyio
-@pytest.mark.parametrize("name", TOOLS)
-async def test_mcp_tools_never_show_another_users_rows(name, tc, bridge, servers, people, seeded):
-    """Alice's MCP server, given Bob's ids everywhere, shows none of Bob's rows."""
-    case = CASES[name]
-    bob = people["bob"]
-    bob_ids = bob.ids | {"tick": seeded["tick_id"]}
-    markers = ["BOBBOOK", "BOBDRAFT", "BOBJOB", "BOB-secret", *bob_ids.values()]
-    markers.remove(seeded["tick_id"])  # ticks are global
-    args = case.args(bob_ids)
-    result, _ = await _call(servers, bridge, "alice", name, args)
-    text = " ".join(c.text for c in result.content if hasattr(c, "text"))
-    sent = " ".join(str(v) for v in args.values())
-    for marker in markers:
-        if marker in sent:
-            continue  # an error may echo the id Alice sent herself
-        assert marker not in text, (name, marker)
-    if any(v in sent for v in bob.ids.values()) and case.route[0] == "GET":
-        assert result.is_error and "not found" in text.lower(), (name, text)
-    # Bob's rows are untouched and still his.
-    result, _ = await _call(servers, bridge, "bob", "get_draft", {"draft_id": bob.ids["draft"]})
-    assert not result.is_error
-
-
-@pytest.mark.anyio
-async def test_tokens_act_as_their_owner(tc, bridge, servers, people):
-    alice, bob = people["alice"], people["bob"]
-    for who in ("alice", "ada"):
-        result, _ = await _call(
-            servers, bridge, who, "get_insights", {"portfolio_id": bob.ids["portfolio"]}
-        )
-        assert result.is_error and "not found" in result.content[0].text.lower()
-    # Tokens act as their owner: whoami names the right person.
-    result, _ = await _call(servers, bridge, "alice", "whoami", {})
-    assert result.structured_content["user_id"] == alice.user_id
-    assert re.fullmatch(r"usr_\w+", alice.user_id)

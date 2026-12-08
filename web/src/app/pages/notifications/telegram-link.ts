@@ -14,6 +14,8 @@ import { TelegramService } from '../../api/telegram.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -35,7 +37,7 @@ export function botLink(username: string | null | undefined): string | null {
 @Component({
   selector: 'app-telegram-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [OneTimeSecret, PermissionNote, StatusPill, LoadingState, ErrorState],
+  imports: [OneTimeSecret, PermissionNote, StatusPill, LoadingState, ErrorState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="telegram-title">
       <div class="panel-head">
@@ -43,7 +45,7 @@ export function botLink(username: string | null | undefined): string | null {
         @if (link.hasValue()) {
           <app-status-pill
             [status]="link.value().linked ? 'active' : 'idle'"
-            [label]="link.value().linked ? 'Linked' : 'Not linked'"
+            [label]="link.value().linked ? ('Linked' | t) : ('Not linked' | t)"
             [tone]="link.value().linked ? 'positive' : 'neutral'"
           />
         }
@@ -51,37 +53,42 @@ export function botLink(username: string | null | undefined): string | null {
       <div class="panel-body body">
         @if (link.error(); as err) {
           <app-error-state
-            title="Could not read your Telegram link"
+            [title]="'Could not read your Telegram link' | t"
             [error]="err"
             (retry)="link.reload()"
           />
         } @else if (!link.hasValue()) {
-          <app-loading-state label="Loading your Telegram link" [rows]="2" />
+          <app-loading-state [label]="'Loading your Telegram link' | t" [rows]="2" />
         } @else {
           @let l = link.value();
           @if (!l.bot_configured) {
             <p class="lead">
-              This server has no Telegram bot yet, so nothing can be sent there. An admin can add
-              one.
+              {{
+                'This server has no Telegram bot yet, so nothing can be sent there. An admin can add one.'
+                  | t
+              }}
             </p>
             @if (isAdmin()) {
               <p class="hint">
-                For admins: the Telegram section of the operations guide has the steps. You make a
-                bot with BotFather, put its token in the server's environment and restart the
-                server. Each person then links their own chat here.
+                {{
+                  "For admins: the Telegram section of the operations guide has the steps. You make a bot with BotFather, put its token in the server's environment and restart the server. Each person then links their own chat here."
+                    | t
+                }}
               </p>
             }
           } @else if (l.linked) {
             <p class="lead">
-              Your notifications also go to
-              <strong>{{ l.username ? '@' + l.username : 'your Telegram chat' }}</strong>{{
-                l.linked_at ? ', linked on ' + day(l.linked_at) : ''
+              {{ 'Your notifications also go to' | t }}
+              <strong>{{ l.username ? '@' + l.username : ('your Telegram chat' | t) }}</strong>{{
+                l.linked_at ? ', ' + ('linked on {date}' | t: { date: day(l.linked_at) }) : ''
               }}.
             </p>
             @if (l.bot_enabled) {
               <p class="hint">
-                In the chat, ask for status, today, positions or signals, or stop trading. Resuming
-                trading works only here in the console.
+                {{
+                  'In the chat, ask for status, today, positions or signals, or stop trading. Resuming trading works only here in the console.'
+                    | t
+                }}
               </p>
             }
             <div class="actions">
@@ -91,42 +98,47 @@ export function botLink(username: string | null | undefined): string | null {
                 [disabled]="busy() || !canManage()"
                 (click)="unlink()"
               >
-                Unlink Telegram
+                {{ 'Unlink Telegram' | t }}
               </button>
-              <app-permission-note permission="notifications.manage" />
+              <app-permission-note permission="notifications.self" />
             </div>
           } @else {
             <p class="lead">
-              Link your Telegram chat to get your notifications there. Make a code, then send it to
-              the bot.
+              {{
+                'Link your Telegram chat to get your notifications there. Make a code, then send it to the bot.'
+                  | t
+              }}
             </p>
             @if (code(); as c) {
               <app-one-time-secret
                 [values]="['/link ' + c.code]"
-                label="Link message"
-                [warning]="'Shown once. Send this to the bot before ' + time(c.expires_at) + '.'"
+                [label]="'Link message' | t"
+                [warning]="
+                  'Shown once. Send this to the bot before {time}.'
+                    | t: { time: time(c.expires_at) }
+                "
               />
               <ol class="steps">
                 <li>
                   @if (bot(); as href) {
-                    Open
+                    {{ 'Open' | t }}
                     <a [href]="href" target="_blank" rel="noopener noreferrer">{{
                       '@' + botName()
                     }}</a>
-                    in Telegram.
+                    {{ 'in Telegram.' | t }}
                   } @else {
-                    Ask your admin for the bot's name.
+                    {{ "Ask your admin for the bot's name." | t }}
                   }
                 </li>
-                <li>Send the message above in a private chat.</li>
-                <li>Come back and check the link.</li>
+                <li>{{ 'Send the message above in a private chat.' | t }}</li>
+                <li>{{ 'Come back and check the link.' | t }}</li>
               </ol>
               <div class="actions">
                 <button type="button" class="btn btn-primary" (click)="checkLink()">
-                  Check the link
+                  {{ 'Check the link' | t }}
                 </button>
                 <button type="button" class="btn" [disabled]="busy()" (click)="makeCode()">
-                  New code
+                  {{ 'New code' | t }}
                 </button>
               </div>
             } @else {
@@ -137,13 +149,15 @@ export function botLink(username: string | null | undefined): string | null {
                   [disabled]="busy() || !canManage()"
                   (click)="makeCode()"
                 >
-                  Get a link code
+                  {{ 'Get a link code' | t }}
                 </button>
-                <app-permission-note permission="notifications.manage" />
+                <app-permission-note permission="notifications.self" />
               </div>
             }
             @if (!l.bot_enabled) {
-              <p class="hint">The bot sends notifications here, but does not answer messages.</p>
+              <p class="hint">
+                {{ 'The bot sends notifications here, but does not answer messages.' | t }}
+              </p>
             }
           }
         }
@@ -197,7 +211,7 @@ export class TelegramLink {
   protected readonly code = signal<TelegramLinkCodeView | null>(null);
   protected readonly busy = signal(false);
   protected readonly isAdmin = computed(() => this.session.isAdmin());
-  protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  protected readonly canManage = computed(() => this.session.can('notifications.self'));
 
   protected readonly botName = computed(() => {
     const fromCode = this.code()?.bot_username;
@@ -240,9 +254,9 @@ export class TelegramLink {
 
   async unlink(): Promise<void> {
     const ok = await this.confirm.confirm({
-      title: 'Unlink Telegram?',
-      message: 'Your notifications stop going to Telegram, and the bot stops answering you.',
-      confirmLabel: 'Unlink',
+      title: t('Unlink Telegram?'),
+      message: t('Your notifications stop going to Telegram, and the bot stops answering you.'),
+      confirmLabel: t('Unlink'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -250,7 +264,7 @@ export class TelegramLink {
     try {
       await this.api.unlink();
       this.code.set(null);
-      this.toasts.success('Unlinked Telegram.');
+      this.toasts.success(t('Unlinked Telegram.'));
       this.link.reload();
     } catch {
       // The error interceptor already showed the API's message.

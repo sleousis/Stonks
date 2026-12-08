@@ -5,7 +5,9 @@ the :class:`~stonks.assistant.model.ChatModel` seam, so ``think``,
 ``num_ctx``, ``keep_alive`` and images go through, and reasoning arrives
 as its own field. :class:`OllamaProbe` reads ``/api/version``,
 ``/api/show`` and ``/api/ps`` for the status line, and warms the model
-with an empty ``/api/generate``.
+with an empty ``/api/generate`` that runs to the end in
+:mod:`stonks.assistant.model_load` (Ollama aborts a load whose client
+leaves).
 
 Only the connect timeout lives here; the first-byte, idle and turn
 deadlines are the turn loop's, so one slow model never holds a request.
@@ -35,6 +37,7 @@ from stonks.assistant.model import (
     ToolCall,
     ToolSpec,
 )
+from stonks.assistant.model_load import LOADS, ModelLoads
 
 _MAX_ERROR = 300
 
@@ -244,10 +247,12 @@ class OllamaProbe:
         *,
         timeout: float = 2.0,
         transport: httpx2.AsyncBaseTransport | None = None,
+        loads: ModelLoads | None = None,
     ) -> None:
         self.base_url = root_url(base_url)
         self._timeout = timeout
         self._transport = transport
+        self._loads = loads if loads is not None else LOADS
 
     def _client(self, timeout: float | None = None) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(timeout=timeout or self._timeout, transport=self._transport)
@@ -297,13 +302,35 @@ class OllamaProbe:
             out.error = "bad response"
         return out
 
-    async def warm(self, model: str, keep_alive: str, *, wait_seconds: float = 120.0) -> bool:
-        """Load the model with no generation (an empty ``/api/generate``)."""
+    async def _load(self, model: str, keep_alive: str) -> bool:
+        # no read timeout: closing the connection makes Ollama abort the load
+        timeout = httpx2.Timeout(connect=10.0, read=None, write=30.0, pool=5.0)
         try:
-            async with self._client(wait_seconds) as http:
+            async with httpx2.AsyncClient(timeout=timeout, transport=self._transport) as http:
                 resp = await http.post(
                     f"{self.base_url}/api/generate", json={"model": model, "keep_alive": keep_alive}
                 )
             return resp.status_code == 200
         except httpx2.HTTPError:
             return False
+
+    async def warm(self, model: str, keep_alive: str, *, wait_seconds: float = 120.0) -> bool:
+        """Load the model with no generation (an empty ``/api/generate``),
+        waiting at most ``wait_seconds``. Past that the load goes on."""
+        try:
+            return bool(
+                await self._loads.wait(
+                    self.base_url, model, lambda: self._load(model, keep_alive), wait_seconds
+                )
+            )
+        except TimeoutError:
+            return False
+
+    def start_warm(self, model: str, keep_alive: str) -> bool:
+        """Start loading the model in the background and return at once.
+        False when a load of it already runs (single flight)."""
+        return self._loads.start(self.base_url, model, lambda: self._load(model, keep_alive))
+
+    def loading_since(self, model: str) -> float | None:
+        """Epoch seconds a load of ``model`` started, while it runs."""
+        return self._loads.since(self.base_url, model)

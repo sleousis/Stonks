@@ -20,6 +20,7 @@ import type {
   UniverseView,
 } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -63,7 +64,6 @@ const ADVANCED_FIELDS = new Set([
   'trainRatio',
   'embargoBars',
   'benchmarkTicker',
-  'premortem',
   'wfSplits',
   'wfTestDays',
   'wfMinWfe',
@@ -94,6 +94,7 @@ export function isAdvancedField(key: string): boolean {
     ErrorState,
     LoadingState,
     RouterLink,
+    TranslatePipe,
   ],
   templateUrl: './lab-run-form.html',
   styleUrl: './lab-form.scss',

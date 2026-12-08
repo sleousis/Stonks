@@ -116,6 +116,8 @@ def test_portfolios_opens_and_renames_a_paper_portfolio(browse, stack, viewport)
     expect(panel).to_contain_text(name)
     v.check_page("portfolios")
 
+    # Rename sits in the book's row detail, behind its Details button.
+    panel.get_by_role("button", name=f"Details for {name}").click()
     panel.get_by_role("button", name=f"Rename {name}").click()
     sheet = page.get_by_role("dialog", name=f"Rename {name}?")
     sheet.get_by_label("New name").fill(f"Renamed book {viewport}")

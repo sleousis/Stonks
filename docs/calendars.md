@@ -97,6 +97,30 @@ Change them in Notifications, Alert settings, Upcoming events (the Economic rele
 
 `{"economic_alerts": {"default_countries": true}}` follows your portfolios again. `GET` on the same route returns `economic_alerts` with your countries, whether they are the default, the threshold and the options the console offers. The MCP tool `set_event_alerts` takes `economic_countries`, `economic_importance` and `economic_default_countries`.
 
+## Your calendar in other apps
+
+Two ways, both on the Calendar page under "Add to your calendar app".
+
+**Feed URL** (iCalendar, RFC 5545). Make a feed URL and subscribe to it in Apple Calendar, Outlook or Google Calendar. It lists the earnings and ex-dividend dates of what you hold and watch, a week back to 90 days ahead, as all-day events by ticker only: never a quantity or an amount. The URL works without signing in, so keep it private. It is shown once (Stonks stores only its SHA-256), a new URL replaces the old one, and Stop the URL ends it at once. A disabled account's feed stops too. Traders make a feed (`notifications.manage`).
+
+```mermaid
+flowchart LR
+  A[Calendar app] -- GET /api/calendar-feed/TOKEN.ics --> S[Stonks]
+  S -- earnings and ex-dividend dates, tickers only --> A
+```
+
+Add to Google Calendar opens Google's subscribe screen with the URL. Google fetches a subscribed feed from its own servers on its own schedule, often every several hours, and only when it can reach the URL. A Stonks your family reaches only over Tailscale is not reachable for Google: use the push instead.
+
+**Google Calendar push.** Stonks writes the same events into a calendar you pick through the Google Calendar API, after every `calendars_refresh` and when you press Push now. Changes show within minutes and the install can stay private. You connect with Google's consent screen; Stonks keeps only the refresh token, sealed with `STONKS_SECRET_KEYS`. Disconnect revokes the grant at Google. An event keeps its id from push to push, so a moved date updates it, and events that leave your calendar are removed. One failed push is noted on your link and never stops the refresh.
+
+The provider sits behind the `CalendarPushProvider` seam (`calendars/push/`). To turn Google on, an admin:
+
+1. creates an OAuth client (web application) in a Google Cloud project with the Calendar API enabled;
+2. adds `<public_base_url>/api/calendars/push/google/callback` as a redirect URI;
+3. sets `STONKS_GOOGLE_CALENDAR_CLIENT_ID` (or `[calendar_push.google] client_id`) and `STONKS_GOOGLE_CALENDAR_CLIENT_SECRET`, plus `[notify.outbox] public_base_url` and `STONKS_SECRET_KEYS`.
+
+The scopes are `calendar.calendarlist.readonly` and `calendar.events`.
+
 ## Commands
 
 ```bash

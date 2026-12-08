@@ -3,6 +3,7 @@ import { type CanActivateFn, Router, type Routes } from '@angular/router';
 
 import { safeNext } from '../../core/auth/auth.guards';
 import { SessionService } from '../../core/auth/session.service';
+import { msg } from '../../core/i18n/translate';
 
 /**
  * The landing page is for signed-out visitors. Someone signed in goes
@@ -24,7 +25,7 @@ export const landingGuard: CanActivateFn = async (route) => {
 export default [
   {
     path: '',
-    title: 'Sign in',
+    title: msg('Sign in'),
     canActivate: [landingGuard],
     loadComponent: () => import('./landing.page').then((m) => m.LandingPage),
   },

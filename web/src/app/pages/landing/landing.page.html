@@ -1,29 +1,39 @@
-<header class="strip" [attr.data-halted]="halted() ? '' : null">
+<header class="strip">
   <p class="brand"><app-brand-lockup label="Stonks" [height]="22" /></p>
+  <!-- The real US session on the real clock, in the visitor's own time zone. -->
+  @let r = market();
   <div
     #rail
     class="rail"
     role="img"
-    aria-label="Sample session, Europe/Berlin time: pre-open 14:30, market open 15:30, halt at 16:04, now 18:42, close 22:00, next trading run 22:45"
+    [attr.aria-label]="r.aria"
+    [style.--at-open]="r.at.open * 100 + '%'"
+    [style.--at-close]="r.at.close * 100 + '%'"
+    [style.--at-now]="r.at.now * 100 + '%'"
+    [style.--traded]="r.traded"
   >
     <span class="track"></span>
     <span class="hours"></span>
     <span class="done"></span>
     <span class="mark at-open"></span>
     <span class="mark at-close"></span>
-    <span class="halt-tick"></span>
     <span class="now"></span>
-    <span class="label above at-pre">Pre-open <b class="num">14:30</b></span>
-    <span class="label below at-open">Market open <b class="num">15:30</b></span>
-    <span class="label above at-now"
-      >Now <b class="num">{{ nowLabel() }}</b></span
+    <span class="label below at-open"
+      >{{ 'Open' | t }} <b class="num">{{ r.openTime }}</b></span
     >
-    <span class="label below at-close">Close <b class="num">22:00</b></span>
-    <span class="label above at-run">Next trading run <b class="num">22:45</b></span>
+    <span class="label above at-now"
+      >{{ 'Now' | t }} <b class="num">{{ r.nowTime }}</b></span
+    >
+    <span class="label below at-close"
+      >{{ 'Close' | t }} <b class="num">{{ r.closeTime }}</b></span
+    >
   </div>
   <p class="private">
-    <span class="sample on-chrome">Sample day</span><span>{{ copy.L3 }}</span>
+    <span class="market" [class.open]="r.open">{{ r.state }}</span>
+    <span class="market-next">{{ r.next }}</span>
+    <span class="motto">{{ copy.L3 | t }}</span>
   </p>
+  <app-language-switch class="lang" tone="chrome" />
 </header>
 
 <div class="page">
@@ -64,26 +74,34 @@
 
   <div #head class="head">
     <h1 #thesis class="thesis">
-      From idea to live trade, <span class="quiet">through every check.</span>
+      {{ 'From idea to live trade,' | t }}
+      <span class="quiet">{{ 'through every check.' | t }}</span>
     </h1>
     <p #lead class="lead">
-      Test a strategy in the lab, run it on paper, then let it trade. Halts, the Stop trading switch
-      and broker checks sit in front of every order.
+      {{
+        'Test a strategy in the lab, run it on paper, then let it trade. Halts, the Stop trading switch and broker checks sit in front of every order.'
+          | t
+      }}
+    </p>
+    <!-- The line behind the hero replays the sample day below; its time is
+         the sample's, never the real clock's. -->
+    <p #caption class="replay-cap">
+      {{ 'Replay of a sample day' | t }} <b class="num">{{ sampleTime() }}</b>
     </p>
   </div>
 
   <section #ticket class="signin" aria-labelledby="ticket-title">
     <div class="signin-head">
       <div>
-        <h2 id="ticket-title">Sign in</h2>
-        <p class="signin-id">Your Stonks console</p>
+        <h2 id="ticket-title">{{ 'Sign in' | t }}</h2>
+        <p class="signin-id">{{ 'Your Stonks console' | t }}</p>
       </div>
       <!-- Signing in moves no money: a neutral stamp, never PAPER or LIVE (F27). -->
-      <span class="door-stamp" aria-hidden="true">Account</span>
+      <span class="door-stamp" aria-hidden="true">{{ 'Account' | t }}</span>
     </div>
     <form class="signin-form" [formGroup]="form" (ngSubmit)="signIn()" novalidate>
       <div class="field">
-        <label for="landing-email">Email</label>
+        <label for="landing-email">{{ 'Email' | t }}</label>
         <input
           id="landing-email"
           class="input"
@@ -96,11 +114,11 @@
           [attr.aria-describedby]="invalid('email') ? 'landing-email-error' : null"
         />
         @if (invalid('email')) {
-          <p class="error" id="landing-email-error">Enter your email.</p>
+          <p class="error" id="landing-email-error">{{ 'Enter your email.' | t }}</p>
         }
       </div>
       <div class="field">
-        <label for="landing-password">Password</label>
+        <label for="landing-password">{{ 'Password' | t }}</label>
         <input
           id="landing-password"
           class="input secret"
@@ -111,12 +129,16 @@
           [attr.aria-describedby]="invalid('password') ? 'landing-password-error' : null"
         />
         @if (invalid('password')) {
-          <p class="error" id="landing-password-error">Enter your password.</p>
+          <p class="error" id="landing-password-error">
+            {{ 'Enter your password.' | t }}
+          </p>
         }
       </div>
-      <p class="next-step">You will be asked for a code from your authenticator app next.</p>
+      <p class="next-step">
+        {{ 'You will be asked for a code from your authenticator app next.' | t }}
+      </p>
       @if (deleted()) {
-        <p class="callout" role="status">{{ copy.P4 }}</p>
+        <p class="callout" role="status">{{ copy.P4 | t }}</p>
       }
       @if (error(); as message) {
         <p class="form-error" role="alert">{{ message }}</p>
@@ -125,20 +147,20 @@
         <app-account-not-ready [code]="nr.code" [email]="nr.email" />
       }
       <button class="btn btn-primary submit" type="submit" [disabled]="busy()">
-        <span>{{ busy() ? 'Signing in' : 'Sign in' }}</span>
+        <span>{{ busy() ? ('Signing in' | t) : ('Sign in' | t) }}</span>
         <kbd class="num" aria-hidden="true">Enter</kbd>
       </button>
     </form>
     <div class="signin-foot">
-      <a class="forgot" routerLink="/password/forgot">{{ copy.L5 }}</a>
+      <a class="forgot" routerLink="/password/forgot">{{ copy.L5 | t }}</a>
     </div>
     <!-- Open sign-up (5.1): the way in for a stranger, beside the ticket. -->
     <div class="join">
       @if (signupClosed()) {
-        <p>{{ copy.D3 }}</p>
+        <p>{{ copy.D3 | t }}</p>
       } @else {
-        <p>{{ copy.L2 }}</p>
-        <a class="btn" routerLink="/signup">{{ copy.L1 }}</a>
+        <p>{{ copy.L2 | t }}</p>
+        <a class="btn" routerLink="/signup">{{ copy.L1 | t }}</a>
       }
     </div>
   </section>
@@ -146,22 +168,25 @@
   <section #tapeBand class="tape-band" aria-labelledby="tape-title">
     <div class="tape-cap">
       <h2 id="tape-title" class="cap-title">
-        <span class="sample">Sample day</span>
-        <span>Synthetic tape. Not real orders, not real results.</span>
+        <span class="sample">{{ 'Sample day' | t }}</span>
+        <span>{{ 'Synthetic tape. Not real orders, not real results.' | t }}</span>
       </h2>
       <div class="cap-side">
-        <p class="cap-date">Tue 10 Nov, Europe/Berlin</p>
+        <p class="cap-date">{{ 'Tue 10 Nov, Europe/Berlin' | t }}</p>
         @if (canReplay()) {
           <button class="btn btn-link replay" type="button" (click)="replay()">
-            Replay the day
+            {{ 'Replay the day' | t }}
           </button>
         }
       </div>
     </div>
-    <p class="tape-hint">Pick a row to see what Stonks did then.</p>
+    <p class="tape-hint">{{ 'Pick a row to see what Stonks did then.' | t }}</p>
     <div class="tape-head" aria-hidden="true">
-      <span>Time</span><span>Event</span><span>Ticker</span><span class="r">Qty</span
-      ><span class="r">Price</span><span>Detail</span>
+      <span>{{ 'Time' | t }}</span><span>{{ 'Event' | t }}</span
+      ><span>{{ 'Ticker' | t }}</span
+      ><span class="r">{{ 'Qty' | t }}</span
+      ><span class="r">{{ 'Price' | t }}</span
+      ><span>{{ 'Detail' | t }}</span>
     </div>
     <ol class="tape">
       @for (row of tape; track row.time; let i = $index) {
@@ -184,7 +209,7 @@
             (keydown.escape)="focusRow(-1)"
           >
             <span class="time num">{{ row.time }}</span>
-            <span class="event">{{ row.event }}</span>
+            <span class="event">{{ row.event | t }}</span>
             <span class="instr">
               @if (row.side) {
                 <app-side-tag [side]="row.side" />
@@ -196,20 +221,20 @@
             <span class="figs">
               @if (row.qty) {
                 <span class="qty num">{{ row.qty }}</span>
-                <span class="at" aria-hidden="true">at</span>
+                <span class="at" aria-hidden="true">{{ 'at' | t }}</span>
                 <span class="price num">{{ row.price }}</span>
               }
             </span>
-            <span class="detail">{{ row.detail }}</span>
+            <span class="detail">{{ row.detail | t }}</span>
           </button>
-          <p class="why" [id]="'tape-why-' + i" [hidden]="openRow() !== i">{{ row.explain }}</p>
+          <p class="why" [id]="'tape-why-' + i" [hidden]="openRow() !== i">{{ row.explain | t }}</p>
         </li>
       }
     </ol>
   </section>
 
   <section class="path" aria-labelledby="path-title">
-    <h2 id="path-title" class="path-title">How a strategy moves</h2>
+    <h2 id="path-title" class="path-title">{{ 'How a strategy moves' | t }}</h2>
     <!-- The logo's line as the route: flat in the lab, a step and 20 paper
          days, the climb to live. Drawn as it scrolls in; fully drawn by default. -->
     <svg
@@ -227,16 +252,20 @@
     </svg>
     <ol class="stages">
       <li class="stage">
-        <h3>Lab</h3>
-        <p>Backtest an idea and run it through the survival tests. Most ideas stop here.</p>
+        <h3>{{ 'Lab' | t }}</h3>
+        <p>
+          {{ 'Backtest an idea and run it through the survival tests. Most ideas stop here.' | t }}
+        </p>
       </li>
       <li class="stage">
-        <h3>Paper <app-mode-stamp [live]="false" size="sm" /></h3>
-        <p>Survivors trade on paper for at least 20 trading days, with every fill logged.</p>
+        <h3>{{ 'Paper' | t }} <app-mode-stamp [live]="false" size="sm" /></h3>
+        <p>
+          {{ 'Survivors trade on paper for at least 20 trading days, with every fill logged.' | t }}
+        </p>
       </li>
       <li class="stage">
-        <h3>Live <app-mode-stamp [live]="true" size="sm" /></h3>
-        <p>Real orders, behind stage gates, risk rules and the Stop trading switch.</p>
+        <h3>{{ 'Live' | t }} <app-mode-stamp [live]="true" size="sm" /></h3>
+        <p>{{ 'Real orders, behind stage gates, risk rules and the Stop trading switch.' | t }}</p>
       </li>
     </ol>
   </section>

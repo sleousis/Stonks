@@ -28,9 +28,9 @@ def client(settings, seeded, fake_source, auth):
         yield c
 
 
-def _create(client, people, universe_id: str, spec: dict) -> None:
-    body = {"id": universe_id, "kind": "list", "spec": spec}
-    resp = client.post("/api/universes", json=body, headers=people["ada"]["headers"])
+def _create(client, people, universe_id: str, spec: dict, who: str = "ada") -> None:
+    body = {"id": universe_id, "kind": "list", "spec": spec, "reason": "set up the book"}
+    resp = client.post("/api/universes", json=body, headers=people[who]["headers"])
     assert resp.status_code == 201, resp.text
 
 
@@ -44,7 +44,7 @@ def test_a_trader_cannot_replace_the_trading_universe(client, people):
 
 
 def test_a_trader_still_edits_other_universes(client, people):
-    _create(client, people, "research", {"tickers": ["UP.US"]})
+    _create(client, people, "research", {"tickers": ["UP.US"]}, who="alice")
     body = {"kind": "list", "spec": {"tickers": ["DOWN.US"]}}
     resp = client.put("/api/universes/research", json=body, headers=people["alice"]["headers"])
     assert resp.status_code == 200, resp.text
@@ -52,13 +52,49 @@ def test_a_trader_still_edits_other_universes(client, people):
 
 def test_an_admin_replaces_the_trading_universe(client, people):
     _create(client, people, TRADING, {"tickers": ["UP.US"]})
-    body = {"kind": "list", "spec": {"tickers": ["DOWN.US"]}}
+    body = {"kind": "list", "spec": {"tickers": ["DOWN.US"]}, "reason": "swap the name"}
     resp = client.put(f"/api/universes/{TRADING}", json=body, headers=people["ada"]["headers"])
     assert resp.status_code == 200, resp.text
 
 
+def test_a_trading_universe_change_needs_a_reason_and_others_do_not(client, people, settings):
+    """Owner UNIV2 (REQ-UNIV-SET-18): a reason only for the trading universe;
+    every change writes an audit row with the old and new spec."""
+    from stonks.store.state import SqliteState
+
+    ada = people["ada"]["headers"]
+    _create(client, people, TRADING, {"tickers": ["UP.US"]})
+    body = {"kind": "list", "spec": {"tickers": ["DOWN.US"]}}
+    missing = client.put(f"/api/universes/{TRADING}", json=body, headers=ada)
+    assert missing.status_code == 422, missing.text
+    assert "say why" in missing.text
+    gone = client.delete(f"/api/universes/{TRADING}", headers=ada)
+    assert gone.status_code == 422
+    other = {"id": "scratch", "kind": "list", "spec": {"tickers": ["UP.US"]}}
+    assert client.post("/api/universes", json=other, headers=ada).status_code == 201
+    assert client.put("/api/universes/scratch", json=body, headers=ada).status_code == 200
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT action, target_id, details_json FROM audit_log"
+            " WHERE target_kind = 'universe' ORDER BY id"
+        )
+    actions = [(r["action"], r["target_id"]) for r in rows]
+    assert actions == [
+        ("universe.created", TRADING),
+        ("universe.created", "scratch"),
+        ("universe.updated", "scratch"),
+    ]
+    assert '"reason": "set up the book"' in rows[0]["details_json"]
+    assert '"old"' in rows[2]["details_json"] and "DOWN.US" in rows[2]["details_json"]
+
+
 def test_a_trader_cannot_rewrite_the_index_the_trading_universe_follows(client, people):
-    body = {"id": TRADING, "kind": "index", "spec": {"index_id": "toy"}}
+    body = {
+        "id": TRADING,
+        "kind": "index",
+        "spec": {"index_id": "toy"},
+        "reason": "set up the book",
+    }
     resp = client.post("/api/universes", json=body, headers=people["ada"]["headers"])
     assert resp.status_code == 201, resp.text
     content = "date,ticker,action\n2026-01-02,DOWN.US,member\n"

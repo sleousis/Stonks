@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from stonks.api.deps import PrincipalDep, ServicesDep, needs
+from stonks.api.deps import PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.app.operations import HealthReportView
 from stonks.app.price_checks import PriceCheckRunBody, PriceCheckRunView, PriceCheckView
@@ -25,11 +25,17 @@ class HealthRunRequest(BaseModel):
 
 class Health(BaseModel):
     status: str
-    version: str
+    #: The running version, for signed-in callers only (REQ-OPS-HLT-6);
+    #: null for anyone else, so the open probe does not tell the world
+    #: which release to attack.
+    version: str | None = None
     #: Some block is degraded (P49), from the last checks: the app serves,
     #: slower or with older values. The status stays "ok"; the signed-in
     #: health report lists each block.
     degraded: bool = False
+    #: Only in the deployer's rehearsal: the commit this serve runs, so the
+    #: rehearsal knows it reached its own process (auto deploy finding 14).
+    rehearsal_sha: str | None = None
 
 
 def _version() -> str:
@@ -40,9 +46,21 @@ def _version() -> str:
 
 
 @router.get("", response_model=Health, operation_id="getHealth", summary="Liveness probe")
-def health(services: ServicesDep) -> Health:
+def health(services: ServicesDep, caller: SignedInDep) -> Health:
+    from stonks.api.app import rehearsal_mode
+
+    rehearsal_sha = None
+    if rehearsal_mode():
+        import os
+
+        from stonks.autodeploy.contract import RELEASE_SHA_ENV
+
+        rehearsal_sha = os.environ.get(RELEASE_SHA_ENV) or None
     return Health(
-        status="ok", version=_version(), degraded=bool(services.degraded.blocks(fresh=False))
+        status="ok",
+        version=_version() if caller is not None else None,
+        degraded=bool(services.degraded.blocks(fresh=False)),
+        rehearsal_sha=rehearsal_sha,
     )
 
 

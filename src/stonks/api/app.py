@@ -23,6 +23,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from stonks.api.csp import SecurityHeadersMiddleware
 from stonks.api.deps import (
     CSRF_HEADER,
+    LEGACY_CREDENTIAL_FLAG,
+    LEGACY_WARNING,
     MetricsAccessConfig,
     authorize,
     authorize_metrics,
@@ -31,6 +33,8 @@ from stonks.api.deps import (
     route_permissions,
 )
 from stonks.api.errors import PROBLEM_MEDIA_TYPE, install_error_handlers
+from stonks.api.idempotency import IdempotencyMiddleware
+from stonks.api.limits import BodyLimitMiddleware, RateCeiling
 from stonks.api.routers import (
     API_ROUTERS,
     METRICS_ROUTERS,
@@ -42,7 +46,9 @@ from stonks.api.routers.health import _version
 from stonks.api.routers.jobs import JobEvent
 from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
+from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
+from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
 from stonks.logging import get_logger
 
@@ -66,29 +72,41 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         svc.start()
-        # Hosts the scheduler loop when [scheduler].backend resolves to
-        # in_process; a no-op otherwise.
-        svc.schedule.start_hosted()
-        # The Telegram bot polls when [telegram].enabled and the token is set.
-        svc.telegram.start_hosted()
-        # The full backfill when [ingest.backfill] run_in_app (and auto_start,
-        # or it was running when the app stopped); stopped by svc.shutdown.
-        svc.backfill.start_hosted()
+        if rehearsal_mode():
+            # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
+            # scheduler, bot, delivery, backfill or job resumes, so nothing
+            # reaches a broker, a chat or a vendor.
+            _log.info("api.rehearsal_mode")
+        else:
+            # Hosts the scheduler loop when [scheduler].backend resolves to
+            # in_process; a no-op otherwise.
+            svc.schedule.start_hosted()
+            # The Telegram bot polls when [telegram].enabled and the token is set.
+            svc.telegram.start_hosted()
+            # The full backfill when [ingest.backfill] run_in_app (and
+            # auto_start, or it was running when the app stopped).
+            svc.backfill.start_hosted()
+            # Held, parked and queued jobs start after the app serves (CD-57).
+            svc.drain.resume_after_start()
+        # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
+        set_drain_port(app_drain_port(svc))
         _log.info("api.started", host=cfg.host, port=cfg.port)
         try:
             # The agentic chat's turns run here, not in the requests (D2).
             async with svc.assistant_chat.serve():
                 yield
         finally:
+            set_drain_port(None)
             # Stop the loop first (it waits for a running job), so no new
             # job is submitted to a runner that is shutting down.
             svc.schedule.stop_hosted()
             svc.telegram.stop_hosted()
-            # Queued jobs are cancelled and running lab runs asked to stop at
-            # their next trial. wait=False only returns early: the
-            # interpreter still joins running workers (ticks, ingests) at
-            # exit. Anything cut off by a hard kill is marked failed by
-            # recover_interrupted() on the next start.
+            # Queued jobs stay queued (held) and start after the next start;
+            # running lab runs park at their next trial. wait=False only
+            # returns early: the interpreter still joins running workers
+            # (ticks, ingests) at exit. Use Prepare for restart (the drain)
+            # so nothing runs at this point; a hard kill still marks a
+            # running job failed at the next start.
             svc.shutdown(wait=False)
             _log.info("api.stopped")
 
@@ -103,6 +121,13 @@ def create_app(
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds
     app.state.metrics_access = MetricsAccessConfig()
+    # The one safety ceiling per credential (stonks.api.limits) and the kept
+    # answers of POSTs with an Idempotency-Key (stonks.app.idempotency).
+    app.state.rate_ceiling = RateCeiling()
+    app.state.idempotency = IdempotencyStore(
+        lambda: svc.context.settings.state.path,
+        hours=lambda: svc.context.settings.api.idempotency_hours,
+    )
 
     install_error_handlers(app)
     for router in PUBLIC_ROUTERS:
@@ -121,8 +146,17 @@ def create_app(
 
     # Middleware: last added runs first. Security headers wrap everything,
     # then the host check (DNS-rebinding guard for the open-on-loopback
-    # reads), then CORS, then logging.
+    # reads), then CORS, then logging, then the body cap, then the
+    # Idempotency-Key replay closest to the routes.
+    app.add_middleware(IdempotencyMiddleware)
+
+    def body_limits() -> tuple[int, int]:
+        api = svc.context.settings.api
+        return api.max_body_bytes, api.max_upload_bytes
+
+    app.add_middleware(BodyLimitMiddleware, limits=body_limits)
     app.add_middleware(_RequestLogMiddleware)
+    app.add_middleware(_InFlightMiddleware, tracker=svc.requests)
     # Only the Angular dev server's origin ([api].ui_origin) may call the
     # API cross-origin, with the session cookie and its CSRF header, and only
     # in the dev profile ([api].cors_ui_origin). The built console is
@@ -220,6 +254,42 @@ def _install_openapi_postprocessing(app: FastAPI) -> None:
     app.openapi = openapi  # type: ignore[method-assign]
 
 
+def rehearsal_mode() -> bool:
+    """``STONKS_REHEARSAL=1``: the deployer's rehearsal serve."""
+    import os
+
+    from stonks.autodeploy.contract import REHEARSAL_ENV
+
+    return os.environ.get(REHEARSAL_ENV, "").strip() in ("1", "true", "yes")
+
+
+class _InFlightMiddleware:
+    """Counts requests in progress for the drain (REQ-OPS-CD-45). Pure ASGI;
+    a response that starts as an event stream is not waited for."""
+
+    def __init__(self, app: ASGIApp, tracker: Any) -> None:
+        self.app = app
+        self.tracker = tracker
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        rid = self.tracker.begin(str(scope.get("path") or ""))
+
+        async def send_wrapper(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                for key, value in message.get("headers", []):
+                    if key.lower() == b"content-type" and value.startswith(b"text/event-stream"):
+                        self.tracker.mark_stream(rid)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            self.tracker.end(rid)
+
+
 class _RequestLogMiddleware:
     """One structured log line per request. Pure ASGI (not
     ``BaseHTTPMiddleware``) so streamed SSE responses pass through
@@ -243,6 +313,11 @@ class _RequestLogMiddleware:
                 status = message["status"]
                 headers = list(message.get("headers", []))
                 headers.append((b"x-request-id", request_id.encode()))
+                if scope.get("state", {}).get(LEGACY_CREDENTIAL_FLAG):
+                    # The shared STONKS_API_TOKEN goes at the next release
+                    # (REQ-ACCT-TOK-10): every answer to it says so.
+                    headers.append((b"deprecation", b"true"))
+                    headers.append((b"x-stonks-warning", LEGACY_WARNING.encode()))
                 message["headers"] = headers
             await send(message)
 

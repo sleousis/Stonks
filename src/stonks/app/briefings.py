@@ -137,7 +137,7 @@ class BriefingService:
         conv = store.create(user.id, title, research_only=True)
         bridge = self._assistant.bridge_factory(app, principal)
         loop = AgentLoop(
-            self._assistant.model_factory(cfg),
+            self._assistant.scheduled_model_factory(cfg),
             bridge,
             store,
             cfg,
@@ -154,7 +154,7 @@ class BriefingService:
 
     def _deliver(self, user_id: str, kind: BriefingKind, day: date, text: str) -> None:
         event = Event(
-            category="system",
+            category="briefing",  # its own switches (REQ-NOTIF-ROUTE-14)
             title=f"{briefings.TITLES[kind]}: your briefing",
             body=text,
             audience=Audience.users(user_id),

@@ -1,5 +1,6 @@
 import type { StrategyStatus } from '../../api/models';
 import { formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
 
 /**
@@ -34,12 +35,12 @@ export interface DecisionInput {
 }
 
 const LABELS: Readonly<Record<DecisionId, string>> = {
-  ready: 'Ready to approve',
-  more_data: 'Needs more data',
-  failed: 'Failed tests',
-  approved: 'Approved',
-  override: 'Approved',
-  retired: 'Retired',
+  ready: msg('Ready to approve'),
+  more_data: msg('Needs more data'),
+  failed: msg('Failed tests'),
+  approved: msg('Approved'),
+  override: msg('Approved'),
+  retired: msg('Retired'),
 };
 
 const TONES: Readonly<Record<DecisionId, PillTone>> = {
@@ -61,15 +62,18 @@ export function evidenceLine(input: DecisionInput): string {
   const parts: string[] = [];
   const days = input.days ?? 0;
   if (days > 0) {
-    parts.push(`${days} trial ${days === 1 ? 'day' : 'days'}`);
+    parts.push(days === 1 ? t('1 trial day') : t('{n} trial days', { n: days }));
     const ret = signedPct(input.total_return);
     if (ret) parts.push(ret);
   } else if (input.status !== 'retired') {
-    parts.push('No trial days yet');
+    parts.push(t('No trial days yet'));
   }
   const total = input.survival_total ?? 0;
-  if (total > 0) parts.push(`${input.survival_passed ?? 0} of ${total} tests passed`);
-  else if (input.status === 'shadow') parts.push('no tests yet');
+  if (total > 0) {
+    parts.push(
+      t('{passed} of {total} tests passed', { passed: input.survival_passed ?? 0, total }),
+    );
+  } else if (input.status === 'shadow') parts.push(t('no tests yet'));
   return parts.join(', ');
 }
 
@@ -78,10 +82,10 @@ export function decisionOf(input: DecisionInput): Decision {
   const id = decisionId(input);
   return {
     id,
-    label: LABELS[id],
+    label: t(LABELS[id]),
     tone: TONES[id],
     evidence: evidenceLine(input),
-    tag: id === 'override' ? 'by override' : null,
+    tag: id === 'override' ? t('by override') : null,
   };
 }
 

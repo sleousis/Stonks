@@ -16,6 +16,7 @@ import { PanelSheet } from '../shell/panel-sheet';
 import { AttachmentChipView } from './attachment-chip';
 import { AttachmentStore } from './attachment-store';
 import { ACCEPT } from './limits';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /** "denied" when the browser says the camera is blocked; anything else lets the picker try. */
 export async function cameraBlocked(
@@ -39,12 +40,12 @@ export async function cameraBlocked(
 @Component({
   selector: 'app-attach-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet],
+  imports: [TranslatePipe, PanelSheet],
   template: `
     <button
       type="button"
       class="plus"
-      aria-label="Add files or tools"
+      [attr.aria-label]="'Add files or tools' | t"
       aria-haspopup="dialog"
       [attr.aria-expanded]="open()"
       (click)="open.set(true)"
@@ -58,25 +59,37 @@ export async function cameraBlocked(
         />
       </svg>
     </button>
-    <app-panel-sheet [open]="open()" title="Add to your message" (dismiss)="open.set(false)">
+    <app-panel-sheet
+      [open]="open()"
+      [title]="'Add to your message' | t"
+      (dismiss)="open.set(false)"
+    >
       <p class="limits">{{ limitsText }}</p>
       @if (cameraDenied()) {
         <p class="callout" data-tone="warn" role="alert">{{ deniedText }}</p>
       }
       <ul class="rows">
         @if (phone()) {
-          <li><button type="button" class="row" (click)="pickCamera()">Camera</button></li>
+          <li>
+            <button type="button" class="row" (click)="pickCamera()">
+              {{ 'Camera' | t }}
+            </button>
+          </li>
           <li>
             <button type="button" class="row" (click)="photosEl().nativeElement.click()">
-              Photos
+              {{ 'Photos' | t }}
             </button>
           </li>
         }
         <li>
-          <button type="button" class="row" (click)="filesEl().nativeElement.click()">Files</button>
+          <button type="button" class="row" (click)="filesEl().nativeElement.click()">
+            {{ 'Files' | t }}
+          </button>
         </li>
         <li>
-          <button type="button" class="row" (click)="open.set(false); tools.emit()">Tools</button>
+          <button type="button" class="row" (click)="open.set(false); tools.emit()">
+            {{ 'Tools' | t }}
+          </button>
         </li>
       </ul>
     </app-panel-sheet>
@@ -213,11 +226,11 @@ export class AttachMenu {
 @Component({
   selector: 'app-attachment-tray',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AttachmentChipView],
+  imports: [TranslatePipe, AttachmentChipView],
   template: `
     @if (store.chips(composerKey())(); as chips) {
       @if (chips.length) {
-        <ul class="tray" aria-label="Attached files">
+        <ul class="tray" [attr.aria-label]="'Attached files' | t">
           @for (c of chips; track c.id) {
             <li>
               <app-attachment-chip

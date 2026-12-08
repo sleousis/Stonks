@@ -668,4 +668,5 @@ def from_ticker(t: Any) -> IbSnapshot:
         ask=_opt(t.ask),
         time=_utc(t.time),
         market_data_type=_data_type(t.marketDataType),
+        halted=_opt(getattr(t, "halted", None)),
     )

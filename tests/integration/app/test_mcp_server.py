@@ -601,7 +601,13 @@ async def test_lab_walk_forward_and_mcpt_options(mcp):
 
 @pytest.mark.anyio
 async def test_lab_registering_needs_confirm(mcp):
-    args = {**LAB_ARGS, "survival_tests": ["oos"], "register_strategy": True}
+    args = {
+        **LAB_ARGS,
+        "survival_tests": ["oos"],
+        "register_strategy": True,
+        "hypothesis": "Winners keep winning for months",  # REQ-LAB-RUN-12
+        "premortem": "Chop",
+    }
     preview = await call(mcp, "run_lab", args)
     assert preview["preview"] is True and preview["applied"] is False
     assert preview["request"]["register_strategy"] is True

@@ -119,3 +119,70 @@ def test_the_operator_check_fires_into_the_owners_feed(client, people):
     assert any("UP.US crossed above 199.5" in n["title"] for n in feed["items"])
     seen = client.get(f"/api/price-alerts/{rid}", headers=alice["headers"]).json()["last_seen"]
     assert seen["UP.US"]["observed_at"] == "2026-04-01"
+
+
+def test_a_new_alert_fires_once_by_default_and_every_takes_a_cooldown(client, people):
+    """REQ-NOTIF-PRICE-8: once by default, every with a cooldown (a day when
+    none is given), and an optional end date."""
+    alice = people["alice"]
+    once = client.post(
+        "/api/price-alerts",
+        json={"condition": "crosses_above", "ticker": "UP.US", "level": 150},
+        headers=alice["headers"],
+    ).json()
+    assert once["trigger_mode"] == "once" and once["cooldown_hours"] is None
+    assert once["expires_on"] is None
+    every = client.post(
+        "/api/price-alerts",
+        json={
+            "condition": "crosses_above",
+            "ticker": "UP.US",
+            "level": 150,
+            "trigger_mode": "every",
+            "expires_on": "2026-06-30",
+        },
+        headers=alice["headers"],
+    ).json()
+    assert every["trigger_mode"] == "every" and every["cooldown_hours"] == 24
+    assert every["expires_on"] == "2026-06-30"
+    changed = client.patch(
+        f"/api/price-alerts/{every['id']}",
+        json={"cooldown_hours": 72, "expires_on": None},
+        headers=alice["headers"],
+    ).json()
+    assert changed["cooldown_hours"] == 72 and changed["expires_on"] is None
+    back = client.patch(
+        f"/api/price-alerts/{every['id']}", json={"trigger_mode": "once"}, headers=alice["headers"]
+    ).json()
+    assert back["trigger_mode"] == "once" and back["cooldown_hours"] is None
+
+
+def test_an_end_date_in_the_past_is_refused(client, people):
+    r = client.post(
+        "/api/price-alerts",
+        json={
+            "condition": "crosses_above",
+            "ticker": "UP.US",
+            "level": 1,
+            "expires_on": "2026-03-01",
+        },
+        headers=people["alice"]["headers"],
+    )
+    assert r.status_code in (400, 422)
+
+
+def test_a_rule_says_when_it_last_fired(client, people):
+    """The alerts table shows Last fired and how often, without a second read."""
+    alice, ada = people["alice"], people["ada"]
+    rid = client.post(
+        "/api/price-alerts",
+        json={"condition": "crosses_above", "ticker": "UP.US", "level": 199.5},
+        headers=alice["headers"],
+    ).json()["id"]
+    fresh = client.get(f"/api/price-alerts/{rid}", headers=alice["headers"]).json()
+    assert fresh["last_fired_at"] is None and fresh["times_fired"] == 0
+    client.post("/api/price-alerts/evaluate", json={}, headers=ada["headers"])
+    listed = client.get("/api/price-alerts", headers=alice["headers"]).json()["items"][0]
+    assert listed["times_fired"] == 1
+    fired = datetime.fromisoformat(listed["last_fired_at"].replace("Z", "+00:00"))
+    assert fired.tzinfo is not None

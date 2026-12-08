@@ -10,6 +10,7 @@ import type { Page, ShadowPnlSummary, StrategySummary } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { StrategiesPage, asView } from './strategies.page';
 
 function strategy(id: string, status: StrategySummary['status'], cls: string): StrategySummary {
@@ -263,13 +264,24 @@ describe('StrategiesPage', () => {
     expect(rowIds().sort()).toEqual(['buyhold-spy', 'trend-2']);
   });
 
-  it('keeps the Kind column, sortable as before', async () => {
+  it('shows the kind once, under the name, and still filters by it', async () => {
     (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
     await settle();
     const kind = Array.from(el.querySelectorAll('thead th')).find((th) =>
       th.textContent?.includes('Kind'),
-    )!;
-    expect(kind.querySelector('button.sort')).not.toBeNull();
+    );
+    expect(kind).toBeUndefined();
+  });
+
+  it('opens the detail from its Details button, above the stretched name link', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const toggle = el.querySelector<HTMLButtonElement>('tbody button.row-toggle')!;
+    expect(getComputedStyle(toggle).position).toBe('relative');
+    expect(getComputedStyle(toggle).zIndex).toBe('1');
+    toggle.click();
+    await settle();
+    expect(el.querySelector('tr.detail-row')).not.toBeNull();
   });
 
   it('sums the list up in its standfirst, with no strip of dashes (F100)', async () => {
@@ -288,8 +300,10 @@ describe('StrategiesPage', () => {
     expect(row('momentum-v3').querySelectorAll('app-status-pill').length).toBe(1);
     // Approved without a passing check: a quiet tag, never an orange warning (F15).
     expect(row('momentum-v3').textContent).toContain('Approved');
+    // The override is a governance signal: a short muted tag next to the one pill.
     expect(row('momentum-v3').textContent).toContain('by override');
     expect(row('momentum-v3').querySelector('[data-tone="warn"]')).toBeNull();
+    expect(auditTable(el)).toEqual([]);
     expect(row('buyhold-spy').textContent).toContain('Needs more data');
   });
 
@@ -390,6 +404,12 @@ describe('StrategiesPage', () => {
     expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('Ranked');
     for (const req of controller.match(isBoard)) req.flush({ ...BOARD, rows: [] });
     await settle();
+    // The ranked view sits in an @defer block whose chunk loads on idle, which
+    // a busy CI runner can delay past one settle(); wait for it, bounded.
+    for (let i = 0; i < 50 && !el.querySelector('app-ranked-view'); i++) {
+      await tick(20);
+      await settle();
+    }
     expect(el.querySelector('app-ranked-view')).not.toBeNull();
     // A slow runner can send the ranked board's request after settle() ends;
     // answer late ones so verify() sees no open request.

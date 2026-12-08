@@ -65,6 +65,21 @@ from stonks.auth import Permission
 router = APIRouter(prefix="/api/assistant", tags=["assistant"], responses=PROBLEM_RESPONSES)
 
 READ = needs(Permission.READ)
+
+
+def attachment_disposition(name: str) -> str:
+    """``Content-Disposition`` for a download: an ASCII fallback name and the
+    UTF-8 name (RFC 6266), so any file name is a valid header and a quote or
+    a non-Latin-1 letter never breaks it or fails the response."""
+    from urllib.parse import quote
+
+    ascii_name = (
+        "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\;' else "_" for ch in name).strip()
+        or "file"
+    )
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name, safe='')}"
+
+
 SSE_HEADERS = {
     "Cache-Control": "no-cache",
     "X-Accel-Buffering": "no",
@@ -221,6 +236,23 @@ async def restore_conversation(
 ) -> ConversationView:
     """Bring a conversation back from Recently deleted."""
     return services.assistant_chat.restore(principal, conversation_id)
+
+
+@router.post(
+    "/conversations/{conversation_id}/purge",
+    status_code=204,
+    response_class=Response,
+    operation_id="purgeAssistantConversation",
+    dependencies=READ,
+)
+async def purge_conversation(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Delete forever now (CHAT-LIST-14): the hard purge of a chat in
+    Recently deleted, at once instead of after the retention window. A chat
+    not in Recently deleted gets 409 ``not_deleted``."""
+    services.assistant_chat.purge_now(principal, conversation_id)
+    return Response(status_code=204)
 
 
 @router.put(
@@ -779,7 +811,7 @@ async def export_skill(skill_id: str, services: ServicesDep, principal: Principa
     return Response(
         text,
         media_type="text/markdown; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{name}.md"'},
+        headers={"Content-Disposition": attachment_disposition(name)},
     )
 
 
@@ -850,7 +882,7 @@ async def attachment_content(
         data,
         media_type=media,
         headers={
-            "Content-Disposition": f'attachment; filename="{name}"',
+            "Content-Disposition": attachment_disposition(name),
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, max-age=3600",
         },

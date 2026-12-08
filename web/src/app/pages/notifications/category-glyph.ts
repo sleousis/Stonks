@@ -36,6 +36,14 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         @case ('order') {
           <path d="M4 7h11.5l-3-3M16 13H4.5l3 3" />
         }
+        @case ('fill') {
+          <circle cx="10" cy="10" r="7" />
+          <path d="m6.8 10.2 2.2 2.2 4.3-4.6" />
+        }
+        @case ('briefing') {
+          <path d="M5 2.5h7l3 3v12H5v-15Z" />
+          <path d="M8 9h4.5M8 12h4.5" />
+        }
         @case ('risk') {
           <path d="M10 2.5 16.5 5v4.5c0 4-3 6.5-6.5 8-3.5-1.5-6.5-4-6.5-8V5L10 2.5Z" />
           <path d="M10 7v3.5M10 13.2v.1" />
@@ -45,6 +53,11 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
           <path
             d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"
           />
+        }
+        @case ('deploy') {
+          <path d="M16 10a6 6 0 1 1-1.8-4.3" />
+          <path d="M16 3.5v3h-3" />
+          <path d="M10 7v3l2 1.5" />
         }
         @default {
           <circle cx="10" cy="10" r="6.5" />

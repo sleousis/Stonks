@@ -4,10 +4,12 @@ import {
   AssistantConversationsService,
   type ChatPatch,
 } from '../../../api/assistant-conversations.service';
+import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
 import { COPY } from './copy';
 import type { ChatSummary, SearchHit } from './models';
+import { t } from '../../../core/i18n/translate';
 
 export type DeleteAnswer = 'discard' | 'keep' | 'cancel';
 
@@ -32,6 +34,7 @@ interface TabMessage {
 export class ChatListStore {
   private readonly api = inject(AssistantConversationsService);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
 
   private readonly rows = signal<readonly ChatSummary[]>([]);
   readonly chats = this.rows.asReadonly();
@@ -195,12 +198,12 @@ export class ChatListStore {
       await this.api.delete(c.id, discard);
     } catch (err) {
       this.rows.set(before);
-      this.toasts.error(errorMessage(err), 'Could not delete the chat');
+      this.toasts.error(errorMessage(err), t('Could not delete the chat'));
       return false;
     }
     this.tell('deleted', c.id);
     const text = c.sharedCase ? `${COPY['C-LIST-6']} ${COPY['C-DEL-2']}` : COPY['C-LIST-6'];
-    this.toasts.success(text, undefined, { label: 'Undo', run: () => this.restore(c.id) });
+    this.toasts.success(text, undefined, { label: t('Undo'), run: () => this.restore(c.id) });
     return true;
   }
 
@@ -217,9 +220,31 @@ export class ChatListStore {
       this.upsert(back);
       return back;
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not restore the chat');
+      this.toasts.error(errorMessage(err), t('Could not restore the chat'));
       return null;
     }
+  }
+
+  /**
+   * Delete forever now (CHAT-LIST-14): asks once, then the server purges the
+   * chat at once instead of after 7 days. True when it is gone.
+   */
+  async purgeNow(c: ChatSummary): Promise<boolean> {
+    const ok = await this.confirm.confirm({
+      title: t('Delete "{title}" forever?', { title: c.title || t('Untitled chat') }),
+      message: COPY['C-LIST-14-ASK'],
+      confirmLabel: COPY['C-LIST-14'],
+      tone: 'danger',
+    });
+    if (!ok) return false;
+    try {
+      await this.api.purge(c.id);
+    } catch (err) {
+      this.toasts.error(errorMessage(err), t('Could not delete the chat forever'));
+      return false;
+    }
+    this.deleted.update((list) => list.filter((d) => d.id !== c.id));
+    return true;
   }
 
   async loadDeleted(): Promise<void> {

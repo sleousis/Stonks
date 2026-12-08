@@ -86,3 +86,19 @@ describe('journal format', () => {
     expect(shiftMonth('2026-12', 1)).toBe('2027-01');
   });
 });
+
+describe('trade sorting', () => {
+  it('maps a sorted column to the API sort, across every page', async () => {
+    const { tradeSort } = await import('./journal-trades');
+    expect(tradeSort({ key: 'pnl', dir: 'asc' })).toEqual({ sort: 'pnl', dir: 'asc' });
+    expect(tradeSort({ key: 'holding_days', dir: 'desc' })).toEqual({
+      sort: 'held',
+      dir: 'desc',
+    });
+    expect(tradeSort({ key: 'entry_at', dir: 'desc' })).toEqual({ sort: 'entered', dir: 'desc' });
+    expect(tradeSort({ key: 'r_multiple', dir: 'asc' })).toEqual({ sort: 'r', dir: 'asc' });
+    // a column the server cannot sort keeps the default order
+    expect(tradeSort({ key: 'sleeve', dir: 'asc' })).toEqual({});
+    expect(tradeSort(null)).toEqual({});
+  });
+});

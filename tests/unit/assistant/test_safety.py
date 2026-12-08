@@ -179,7 +179,7 @@ def test_two_turns_at_once_cannot_both_pass_the_write_limit(store, path):
     _run(loop_a.send(conv_a.id, "make a draft"))
     ran = [c for c in bridge_a.calls + bridge_b.calls if c[0] == "create_draft"]
     assert len(ran) == 1
-    # one running turn per person (migration 072): the second never starts
+    # one running turn per person (migration 073): the second never starts
     refused = next(e for e in bridge_a.second_events if e.kind == "error").data
     assert refused["code"] == "busy"
 
@@ -207,7 +207,7 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     turns = store.turns(conv.id)
     assert turns[-1]["draft_ids"] and turns[-1]["prompt_version"] == PROMPT_VERSION
     assert (
-        turns[-1]["model"] == AssistantConfig(base_url="http://x").model
+        turns[-1]["model"] == AssistantConfig(base_url="http://x").model_name
         and turns[-1]["status"] == "done"
     )
     assert [t["tool"] for t in turns[-1]["trace"]] == [

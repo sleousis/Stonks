@@ -42,10 +42,11 @@ def _row(v: Visit, email: str):
 
 
 def _person_action(v: Visit, name: str, action: str) -> None:
-    """Open the row's Actions menu and pick one action."""
+    """Open the person's row detail and pick one of its actions."""
     page = v.page
-    page.get_by_role("button", name=f"Actions for {name}").click()
     menu = page.get_by_role("group", name=f"Actions for {name}")
+    if not menu.is_visible():
+        page.get_by_role("button", name=f"Details for {name}").click()
     menu.get_by_role("button", name=re.compile(rf"^{re.escape(action)}")).click()
 
 
@@ -138,7 +139,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
 
     # Disable: they are signed out, and cannot sign in.
     page = admin.go("/admin/users")
-    expect(_row(admin, email)).to_contain_text("Active")
+    # Active needs no pill (and shows once above the table when everyone is).
+    expect(_row(admin, email)).not_to_contain_text("No authenticator")
     _person_action(admin, name, "Disable")
     dialog = page.get_by_role("dialog", name=f"Disable {name}?")
     expect(dialog).to_contain_text("pauses")
@@ -158,7 +160,9 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     # Enable again.
     _person_action(admin, name, "Enable")
     page.get_by_role("dialog", name=f"Enable {name}?").get_by_role("button", name="Enable").click()
-    answer_step_up_if_asked(admin, stack.admin, _row(admin, email).get_by_text("Active"))
+    answer_step_up_if_asked(
+        admin, stack.admin, page.locator(".toast", has_text=f"{name} is enabled")
+    )
 
     # Reset the password and the authenticator app: they set up a new app
     # with the new password at their next sign-in.
@@ -187,9 +191,31 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
 
 def test_a_trader_cannot_manage_people_or_system_pages(browse, stack, viewport):
     v = sign_in(browse, stack.trader)
-    for path in ("/admin/users", "/ops/settings", "/ops/schedule", "/health", "/ops/data-quality"):
+    for path in (
+        "/admin/users",
+        "/admin/audit",
+        "/ops/settings",
+        "/ops/schedule",
+        "/health",
+        "/ops/data-quality",
+    ):
         _no_access(v, path)
     v.check_page("no-access-trader")
+
+
+def test_admin_filters_the_audit_log_and_exports_it(browse, stack, viewport):
+    """REQ-UX-AUDIT-2: browse, filter by action group, export the CSV."""
+    admin = sign_in(browse, stack.admin)
+    page = admin.go("/admin/audit")
+    expect(page.get_by_role("heading", name="Audit log")).to_be_visible()
+    expect(page.locator("app-data-table").get_by_text("auth.mfa.verify").first).to_be_visible()
+    page.get_by_label("Action", exact=True).select_option("auth.")
+    page.get_by_role("button", name="Apply").click()
+    expect(page.get_by_role("button", name="Clear")).to_be_visible()
+    admin.check_page("audit-log")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Export CSV").click()
+    assert download.value.suggested_filename.startswith("stonks-audit-")
 
 
 # ---- System settings ----------------------------------------------------------------

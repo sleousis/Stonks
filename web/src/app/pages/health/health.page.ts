@@ -26,6 +26,8 @@ import {
   formatWeekday,
 } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -41,6 +43,7 @@ import { allGood, checkSentence, tallyChecks } from '../../shared/check-status';
 import { kindLabel } from '../data/data-labels';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { GatewayPanel } from './gateway-panel';
+import { HealthTabs } from './health-tabs';
 import {
   CHECK_ACTIONS,
   type FreshnessRow,
@@ -66,6 +69,8 @@ import {
 } from './health-state';
 import { PriceCheckPanel } from './price-check-panel';
 import { ReconcilePanel } from './reconcile-panel';
+import { DeploysService } from '../../api/deploys.service';
+import { versionText } from '../ops/deploy-labels';
 
 const RECENT_FAILURES = 10;
 
@@ -98,12 +103,15 @@ const RECENT_FAILURES = 10;
     TickerInput,
     CheckList,
     FlapFigure,
+    HealthTabs,
+    TranslatePipe,
   ],
   templateUrl: './health.page.html',
   styleUrl: './health.page.scss',
 })
 export class HealthPage {
   private readonly healthApi = inject(HealthService);
+  private readonly deploysApi = inject(DeploysService);
   private readonly ingestApi = inject(IngestService);
   private readonly ticksApi = inject(TicksService);
   private readonly scheduleApi = inject(ScheduleService);
@@ -123,7 +131,8 @@ export class HealthPage {
   protected readonly tickerDraft = signal<string[]>([]);
   protected readonly tickerHint = computed(() => {
     const limit = this.threshold('freshness');
-    return `Leave blank to check the tickers we trade.${limit ? ` ${limit} is fresh.` : ''}`;
+    const blank = t('Leave blank to check the tickers we trade.');
+    return limit ? `${blank} ${t('{limit} is fresh.', { limit })}` : blank;
   });
 
   protected readonly report = resource({
@@ -131,7 +140,8 @@ export class HealthPage {
     loader: ({ params }) =>
       this.healthApi.report(params.tickers.length ? { tickers: params.tickers } : undefined),
   });
-  protected readonly version = resource({ loader: () => this.healthApi.ping() });
+  /** The version and commit this server runs (REQ-OPS-CD-26); a refresh after an update shows the new one. */
+  protected readonly version = resource({ loader: () => this.deploysApi.version() });
   protected readonly failedIngest = resource({
     loader: () => this.ingestApi.runs({ status: 'error', limit: RECENT_FAILURES }),
   });
@@ -171,7 +181,9 @@ export class HealthPage {
   protected readonly checkMeaning = checkMeaning;
   protected readonly checkPill = checkPill;
   protected readonly plainDetail = plainDetail;
-  protected readonly freshnessMeaning = checkMeaning('freshness');
+  protected readonly noChecksMessage = msg(
+    "The server sent no checks besides data freshness. Run the checks again, or look at the server's log.",
+  );
   protected checkAction(name: string) {
     return CHECK_ACTIONS[name] ?? null;
   }
@@ -227,11 +239,11 @@ export class HealthPage {
   protected readonly counts = computed(() => checkSentence(this.tally()));
   /** The same counts as the headline's board figures (the sentence is what is read out). */
   protected readonly board = computed(() => {
-    const t = this.tally();
+    const tally = this.tally();
     return [
-      { label: 'Passed', value: String(t.passed), tone: '' },
-      { label: 'Failed', value: String(t.failed), tone: t.failed ? 'loss' : '' },
-      { label: 'Not run', value: String(t.notRun), tone: '' },
+      { label: msg('Passed'), value: String(tally.passed), tone: '' },
+      { label: msg('Failed'), value: String(tally.failed), tone: tally.failed ? 'loss' : '' },
+      { label: msg('Not run'), value: String(tally.notRun), tone: '' },
     ];
   });
   /**
@@ -244,12 +256,12 @@ export class HealthPage {
     if (scheduler?.headline) return scheduler.headline;
     switch (this.level()) {
       case 'critical':
-        return 'Act now: something is broken';
+        return t('Act now: something is broken');
       case 'warning':
-        return 'Something needs a look soon';
+        return t('Something needs a look soon');
       default:
-        if (this.degraded().length) return 'Working, but some parts are slow or offline';
-        return allGood(this.tally()) ? 'All good' : 'Nothing failed, but not every check ran';
+        if (this.degraded().length) return t('Working, but some parts are slow or offline');
+        return allGood(this.tally()) ? t('All good') : t('Nothing failed, but not every check ran');
     }
   });
   /** Schedule is the way out of a stopped scheduler, for those who may open it. */
@@ -288,8 +300,8 @@ export class HealthPage {
       failures,
       failuresLabel:
         failures.length === 1
-          ? 'Show the failed update'
-          : `Show the ${failures.length} failed updates`,
+          ? t('Show the failed update')
+          : t('Show the {n} failed updates', { n: failures.length }),
     };
   }
 
@@ -299,7 +311,7 @@ export class HealthPage {
       ? this.failedTicks.value().items.map((t) => ({
           key: t.id,
           when: formatDateTime(t.started_at),
-          text: toTraderWords(t.summary?.error || t.summary?.reason || 'No reason recorded.'),
+          text: toTraderWords(t.summary?.error || t.summary?.reason || msg('No reason recorded.')),
           link: `/orders/ticks/${encodeURIComponent(t.id)}`,
         }))
       : [],
@@ -307,8 +319,12 @@ export class HealthPage {
   protected readonly tickFailuresLabel = computed(() => {
     const shown = this.tickFailures().length;
     const total = this.failedTickCount() ?? shown;
-    if (shown === 1) return total > 1 ? 'Show the latest failed run' : 'Show the failed run';
-    return total > shown ? `Show the latest ${shown} failed runs` : `Show the ${shown} failed runs`;
+    if (shown === 1) {
+      return total > 1 ? t('Show the latest failed run') : t('Show the failed run');
+    }
+    return total > shown
+      ? t('Show the latest {n} failed runs', { n: shown })
+      : t('Show the {n} failed runs', { n: shown });
   });
 
   private readonly schedulerItem = computed<CheckListItem[]>(() => {
@@ -331,25 +347,32 @@ export class HealthPage {
 
   protected readonly advice = computed(() => {
     if (this.scheduler()?.headline) {
-      return 'Start the scheduler on the server, or start each run by hand from Schedule. Details below.';
+      return t(
+        'Start the scheduler on the server, or start each run by hand from Schedule. Details below.',
+      );
     }
     switch (this.level()) {
       case 'good':
-        return 'Data is fresh and no trading runs or data updates are stuck or failing.';
+        return t('Data is fresh and no trading runs or data updates are stuck or failing.');
       case 'warning':
-        return 'Something needs a look soon: stale data or a recent data update failure. Details below.';
+        return t(
+          'Something needs a look soon: stale data or a recent data update failure. Details below.',
+        );
       default:
-        return 'Act now: data is missing or far out of date, a run is stuck, or a check could not run.';
+        return t(
+          'Act now: data is missing or far out of date, a run is stuck, or a check could not run.',
+        );
     }
   });
 
   async runChecksNow(): Promise<void> {
     if (this.runningChecks() || !this.canRunChecks()) return;
     const ok = await this.confirm.confirm({
-      title: 'Run the health checks now?',
-      message:
+      title: t('Run the health checks now?'),
+      message: t(
         'Runs every check now, like the scheduled health job. Stale data or a stuck run stops trading for everyone until the checks pass again, and passing checks lift that stop.',
-      confirmLabel: 'Run checks now',
+      ),
+      confirmLabel: t('Run checks now'),
       tone: 'danger',
     });
     if (!ok) return;
@@ -357,7 +380,9 @@ export class HealthPage {
     try {
       const result = await this.healthApi.runChecks(this.tickers());
       this.toasts.success(
-        result.healthy ? 'Ran the health checks: all pass.' : 'Ran the health checks: some fail.',
+        result.healthy
+          ? t('Ran the health checks: all pass.')
+          : t('Ran the health checks: some fail.'),
       );
       this.report.reload();
       void this.halts.refresh();
@@ -370,9 +395,9 @@ export class HealthPage {
 
   protected readonly checkedAt = computed(() => {
     if (!this.report.hasValue())
-      return 'The scheduler, data freshness, stuck runs and recent failures.';
+      return t('The scheduler, data freshness, stuck runs and recent failures.');
     const at = this.report.value().checked_at;
-    return `Checked ${formatDateTime(at)} (${formatAgo(at)}).`;
+    return t('Checked {when} ({ago}).', { when: formatDateTime(at), ago: formatAgo(at) });
   });
 
   // At a glance (F22, F39) ----------------------------------------------------
@@ -380,7 +405,7 @@ export class HealthPage {
   protected readonly strategiesLine = computed(() => {
     if (!this.strategyCounts.hasValue()) return null;
     const { active, shadow } = this.strategyCounts.value();
-    return `${active} approved, ${shadow} on trial`;
+    return t('{active} approved, {onTrial} on trial', { active, onTrial: shadow });
   });
   /** "9 Nov, 26 days ago", late when more than a trading day went by. */
   protected readonly lastRunLine = computed(() =>
@@ -393,7 +418,7 @@ export class HealthPage {
     this.failedTicks.hasValue() ? this.failedTicks.value().total : null,
   );
   protected readonly server = computed(() =>
-    this.version.hasValue() ? this.version.value().version : null,
+    this.version.hasValue() ? versionText(this.version.value()).replace(/^Stonks /, '') : null,
   );
 
   /** The limit a check compares against, from the report's thresholds. */
@@ -402,13 +427,14 @@ export class HealthPage {
   }
 
   protected readonly freshnessColumns: TableColumn<FreshnessRow>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
     {
       key: 'level',
-      label: 'State',
+      label: msg('State'),
       value: (r) => ({ good: 0, warning: 1, critical: 2 })[r.level],
+      mobile: 'inline',
     },
-    { key: 'detail', label: 'Latest price', sortable: false },
+    { key: 'detail', label: msg('Latest price'), sortable: false },
   ];
   protected readonly freshnessKey = (r: FreshnessRow) => r.ticker;
 
@@ -433,7 +459,7 @@ export class HealthPage {
 
 /** One failed data update as a fold line: when, then what and why. */
 function ingestFailure(r: IngestRunView): CheckFailure {
-  const why = r.error ? toTraderWords(r.error) : 'No message recorded.';
+  const why = r.error ? toTraderWords(r.error) : t('No message recorded.');
   return {
     key: String(r.id),
     when: formatDateTime(r.started_at),

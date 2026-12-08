@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { HealthService } from '../../api/health.service';
 import type { PriceCheckItemView, PriceCheckView } from '../../api/models';
 import { formatAgo, formatDateTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
@@ -17,13 +19,13 @@ export interface PriceCheckState {
 export function priceCheckState(c: PriceCheckView): PriceCheckState {
   switch (c.status) {
     case 'clean':
-      return { status: 'ok', label: 'Prices agree', tone: 'positive' };
+      return { status: 'ok', label: t('Prices agree'), tone: 'positive' };
     case 'gaps':
-      return { status: 'warn', label: 'Gaps, those buys held', tone: 'warn' };
+      return { status: 'warn', label: t('Gaps, those buys held'), tone: 'warn' };
     case 'systematic':
-      return { status: 'halted', label: 'Vendor off, trading halted', tone: 'negative' };
+      return { status: 'halted', label: t('Vendor off, trading halted'), tone: 'negative' };
     default:
-      return { status: 'skipped', label: 'Nothing compared', tone: 'neutral' };
+      return { status: 'skipped', label: t('Nothing compared'), tone: 'neutral' };
   }
 }
 
@@ -45,13 +47,15 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
 @Component({
   selector: 'app-price-check-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState],
+  imports: [StatusPill, ErrorState, TranslatePipe],
   template: `
     @if (check.error(); as err) {
       <section class="panel" aria-labelledby="price-check-title">
-        <div class="panel-head"><h2 id="price-check-title">Second-source prices</h2></div>
+        <div class="panel-head">
+          <h2 id="price-check-title">{{ 'Second-source prices' | t }}</h2>
+        </div>
         <app-error-state
-          title="Could not load the price check"
+          [title]="'Could not load the price check' | t"
           [error]="err"
           (retry)="check.reload()"
         />
@@ -59,7 +63,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
     } @else if (check.hasValue() && check.value(); as c) {
       <section class="panel" aria-labelledby="price-check-title">
         <div class="panel-head">
-          <h2 id="price-check-title">Second-source prices</h2>
+          <h2 id="price-check-title">{{ 'Second-source prices' | t }}</h2>
           <app-status-pill
             [status]="state(c).status"
             [label]="state(c).label"
@@ -68,18 +72,30 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
         </div>
         <div class="body">
           <p class="muted num-text">
-            {{ c.tickers_compared }} of {{ c.tickers_checked }} tickers compared with
-            {{ c.source }} for {{ c.as_of }}, {{ when(c.checked_at) }}.
+            {{
+              '{compared} of {checked} tickers compared with {source} for {date}, {when}.'
+                | t
+                  : {
+                      compared: c.tickers_compared,
+                      checked: c.tickers_checked,
+                      source: c.source,
+                      date: c.as_of,
+                      when: when(c.checked_at),
+                    }
+            }}
           </p>
           @if (c.held.length) {
             <p class="problem callout" data-tone="loss" role="note">
-              New buys held today: <strong>{{ c.held.join(', ') }}</strong>. Sells still go out.
+              {{ 'New buys held today:' | t }} <strong>{{ c.held.join(', ') }}</strong>.
+              {{ 'Sells still go out.' | t }}
             </p>
           }
           @if (c.halt_id) {
             <p class="hint">
-              Halt #{{ c.halt_id }} stops new buys everywhere. It clears after a later check agrees
-              and the health check runs.
+              {{
+                'Halt #{id} stops new buys everywhere. It clears after a later check agrees and the health check runs.'
+                  | t: { id: c.halt_id }
+              }}
             </p>
           }
           @if (items().length) {
@@ -87,7 +103,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
               @for (i of items(); track i.ticker) {
                 <li [class.gap]="i.status === 'gap'">
                   <strong class="key ticker">{{ i.ticker }}</strong>
-                  <span class="muted">{{ i.detail }}</span>
+                  <span class="muted">{{ i.detail | t }}</span>
                 </li>
               }
             </ul>

@@ -26,22 +26,22 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 160 | 109 | 43 | 8 | 90 | 47 | 23 | 0 |
-| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 146 | 92 | 49 | 5 | 79 | 31 | 36 | 0 |
-| [LAB](lab.md) | Research lab | 161 | 118 | 37 | 6 | 102 | 24 | 35 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 187 | 129 | 48 | 10 | 101 | 43 | 43 | 0 |
+| [DATA](data.md) | Data | 161 | 110 | 43 | 8 | 91 | 47 | 23 | 0 |
+| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 147 | 93 | 49 | 5 | 86 | 33 | 28 | 0 |
+| [LAB](lab.md) | Research lab | 165 | 122 | 37 | 6 | 113 | 23 | 29 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 191 | 132 | 49 | 10 | 105 | 44 | 42 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 108 | 32 | 17 | 0 |
-| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 113 | 45 | 14 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 107 | 40 | 32 | 0 |
-| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 86 | 26 | 51 | 0 |
+| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 114 | 45 | 13 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 111 | 39 | 29 | 0 |
+| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 93 | 25 | 45 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 87 | 46 | 58 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 105 | 48 | 39 | 0 |
-| [UX](ux.md) | Console experience | 186 | 137 | 46 | 3 | 89 | 68 | 29 | 0 |
-| [OPS](ops.md) | Operations | 140 | 79 | 54 | 7 | 75 | 27 | 38 | 0 |
-| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 71 | 61 | 33 | 0 |
-| [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 43 | 61 | 47 | 0 |
-| [CHAT](assistant-chat.md) | Assistant chat | 431 | 252 | 157 | 22 | 0 | 0 | 0 | 431 |
-| **Total** | | **2781** | **1889** | **775** | **117** | **1256** | **599** | **495** | **431** |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 115 | 45 | 32 | 0 |
+| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 98 | 65 | 25 | 0 |
+| [OPS](ops.md) | Operations | 231 | 150 | 74 | 7 | 120 | 36 | 75 | 0 |
+| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 79 | 58 | 28 | 0 |
+| [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 45 | 63 | 43 | 0 |
+| [CHAT](assistant-chat.md) | Assistant chat | 438 | 259 | 157 | 22 | 0 | 0 | 0 | 438 |
+| **Total** | | **2891** | **1977** | **797** | **117** | **1365** | **601** | **487** | **438** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -55,7 +55,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 5. **Stop trading.** Stop trading from any page in two taps (REQ-EXEC-HALT-8), cancels at the broker (REQ-PORT-HALT-6, REQ-PORT-HALT-9), resume with a reason, phrase and second factor (REQ-PORT-HALT-10, REQ-EXEC-HALT-4). Telegram `/kill` (REQ-NOTIF-TG-5).
 6. **Ask the assistant.** Answers name their data source and as-of date and give no advice (REQ-UX-XAREA-6, [assistant-chat.md](assistant-chat.md) GRND and SAFE sections), with no per-person quota (decision S6, CHAT-SAFE-20).
 7. **Leave.** Download my data (REQ-ACCT-REG-10, REQ-ACCT-ID-11), delete the account with a grace period (REQ-ACCT-REG-9, REQ-ACCT-ID-12), and what each area removes or keeps (REQ-BOOKS-SEC-4, REQ-UNIV-OPEN-6).
-8. **Run the family install.** The home PC as a Windows service (REQ-OPS-DEP-26), reached over Tailscale (REQ-QUAL-PORT-7), off-machine backup (REQ-OPS-BAK-13), mail that arrives (REQ-OPS-DEP-24), privacy notice (REQ-OPS-DEP-25, REQ-QUAL-PRIV-1), the sign-up switch (REQ-ACCT-REG-13), and the recorded data licence decision (REQ-DATA-GOV-4).
+8. **Run the family install.** The home PC in Docker Compose in a WSL distro (REQ-OPS-DEP-27, REQ-OPS-DEP-28), reached over Tailscale (REQ-QUAL-PORT-7), off-machine backup (REQ-OPS-BAK-13), mail that arrives (REQ-OPS-DEP-24), privacy notice (REQ-OPS-DEP-25, REQ-QUAL-PRIV-1), the sign-up switch (REQ-ACCT-REG-13), and the recorded data licence decision (REQ-DATA-GOV-4).
 
 ## Citing an ID
 

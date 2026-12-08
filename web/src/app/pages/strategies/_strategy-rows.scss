@@ -32,7 +32,7 @@
   }
 }
 
-@mixin stretch($table) {
+@mixin stretch($table, $chevron: true) {
   :host ::ng-deep #{$table} {
     tbody tr {
       position: relative;
@@ -62,16 +62,18 @@
     }
 
     // The last header names the chevron column for screen readers only.
-    th:last-child {
-      position: relative;
-    }
+    @if $chevron {
+      th:last-child {
+        position: relative;
+      }
 
-    th:last-child .th-inner {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
+      th:last-child .th-inner {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
     }
 
     @include bp.phone {

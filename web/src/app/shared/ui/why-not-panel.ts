@@ -11,6 +11,8 @@ import {
 
 import { DecisionsService } from '../../api/decisions.service';
 import type { TradeDecisionView } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { strategyDisplayName } from '../strategy-names';
 import { EmptyState, ErrorState, LoadingState } from './states';
@@ -18,23 +20,31 @@ import { TickerInput } from './ticker-input/ticker-input';
 
 /** Short labels for the outcome chip. */
 export const OUTCOME_LABELS: Record<string, string> = {
-  traded: 'Traded',
-  trimmed: 'Trimmed',
-  kept_out: 'Kept out',
-  held: 'Held',
+  traded: msg('Traded'),
+  trimmed: msg('Trimmed'),
+  kept_out: msg('Kept out'),
+  held: msg('Held'),
 };
 
 /** The rule and quantities, or the weights, as one short line. */
 export function decisionDetail(d: TradeDecisionView): string {
   const x = d.detail ?? {};
   if ((d.step === 'risk_rule' || d.step === 'lots') && x['original_quantity'] != null) {
-    return `${x['original_quantity']} to ${x['adjusted_quantity']} shares`;
+    return t('{from} to {to} shares', {
+      from: String(x['original_quantity']),
+      to: String(x['adjusted_quantity']),
+    });
   }
   if (d.step === 'buffer' && x['target_weight'] != null) {
     const now = x['current_weight'];
-    return `target ${pct(x['target_weight'])}, now ${now == null ? 'not known' : pct(now)}`;
+    return t('target {target}, now {now}', {
+      target: pct(x['target_weight']),
+      now: now == null ? t('not known') : pct(now),
+    });
   }
-  if (d.step === 'rank' && x['winner']) return `${x['winner']} won the book`;
+  if (d.step === 'rank' && x['winner']) {
+    return t('{strategy} won the book', { strategy: strategyDisplayName(String(x['winner'])) });
+  }
   return '';
 }
 
@@ -73,42 +83,44 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
 @Component({
   selector: 'app-why-not-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, LoadingState, TickerInput],
+  imports: [EmptyState, ErrorState, LoadingState, TickerInput, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="why-not-title">
       <div class="panel-head">
         <h2 id="why-not-title">
-          {{ title() }}
+          {{ title() | t }}
         </h2>
       </div>
       <div class="panel-body">
-        <div class="ask" role="search" aria-label="Ask about one ticker">
+        <div class="ask" role="search" [attr.aria-label]="'Ask about one ticker' | t">
           <app-ticker-input
             class="ask-field"
-            label="Ticker"
+            [label]="'Ticker' | t"
             idPrefix="why-not-ticker"
-            placeholder="Ticker or name, e.g. AAPL"
+            [placeholder]="'Ticker or name, e.g. AAPL' | t"
             [single]="true"
             [allowSave]="false"
             [tickers]="ticker() ? [ticker()] : []"
             (tickersChange)="ticker.set($event[0] ?? '')"
           />
           @if (ticker()) {
-            <button type="button" class="btn btn-ghost" (click)="clear()">Show all tickers</button>
+            <button type="button" class="btn btn-ghost" (click)="clear()">
+              {{ 'Show all tickers' | t }}
+            </button>
           }
         </div>
         @if (rows.error(); as err) {
           <app-error-state
-            title="Could not load the decisions"
+            [title]="'Could not load the decisions' | t"
             [error]="err"
             (retry)="rows.reload()"
           />
         } @else if (!rows.hasValue()) {
-          <app-loading-state label="Loading the decisions" [rows]="3" />
+          <app-loading-state [label]="'Loading the decisions' | t" [rows]="3" />
         } @else if (rows.value().items.length === 0) {
           <app-empty-state
-            title="Nothing recorded yet"
-            message="Each trading run records why a ticker did or did not trade."
+            [title]="'Nothing recorded yet' | t"
+            [message]="'Each trading run records why a ticker did or did not trade.' | t"
           />
         } @else {
           @for (g of groups(); track g.day) {
@@ -138,12 +150,16 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
             </ul>
           } @empty {
             <p class="muted">
-              Nothing traded or was left out on {{ tickId() ? 'this run' : 'the latest run' }}.
+              {{
+                tickId()
+                  ? ('Nothing traded or was left out on this run.' | t)
+                  : ('Nothing traded or was left out on the latest run.' | t)
+              }}
             </p>
           }
           @if (!ticker() && !tickId()) {
             <button type="button" class="btn btn-ghost toggle" (click)="showAll.set(!showAll())">
-              {{ showAll() ? 'Show the latest run only' : 'Show all' }}
+              {{ showAll() ? ('Show the latest run only' | t) : ('Show all' | t) }}
             </button>
           }
         }
@@ -244,9 +260,9 @@ export class WhyNotPanel {
   );
 
   protected readonly title = computed(() => {
-    if (this.strategyId()) return 'Why did it trade a ticker or not?';
-    if (this.tickId()) return 'Why did a ticker trade or not on this run?';
-    return 'Why did a ticker trade or not?';
+    if (this.strategyId()) return msg('Why did it trade a ticker or not?');
+    if (this.tickId()) return msg('Why did a ticker trade or not on this run?');
+    return msg('Why did a ticker trade or not?');
   });
 
   protected clear(): void {
@@ -254,7 +270,7 @@ export class WhyNotPanel {
   }
 
   protected label(outcome: string): string {
-    return OUTCOME_LABELS[outcome] ?? outcome;
+    return t(OUTCOME_LABELS[outcome] ?? outcome);
   }
 
   protected readonly strategyName = (id: string) => strategyDisplayName(id);

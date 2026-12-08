@@ -34,6 +34,7 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require
 from stonks.auth.principal import Principal
+from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.production.tickets import (
     Ticket,
     TicketNotFound,
@@ -117,6 +118,14 @@ class TicketView(StrategyNamed):
     submitted_at: datetime | None
     status_reason: str | None
     created_at: datetime
+    estimated_costs: OrderCostEstimate | None = Field(
+        default=None,
+        description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
+    )
+    exchange_time_zone: str | None = Field(
+        default=None,
+        description="The IANA zone of the ticker's exchange, for the send-by tooltip.",
+    )
 
 
 class TicketList(BaseModel):
@@ -159,8 +168,9 @@ class TicketSubmitResult(BaseModel):
     portfolios: list[PortfolioSubmitView]
 
 
-def _view(t: Ticket, names: dict[str, str]) -> TicketView:
+def _view(t: Ticket, names: dict[str, str], costs: OrderCostEstimator | None = None) -> TicketView:
     reason = dict(t.reason)
+    reference = t.preview.get("reference_price")
     rules = list(reason.pop("rules", []) or [])
     effect = reason.get("position_effect")
     return TicketView(
@@ -177,7 +187,7 @@ def _view(t: Ticket, names: dict[str, str]) -> TicketView:
         order_type=t.order.order_type,
         limit_price=t.limit_price,
         position_effect=effect if effect in ("open", "close") else None,
-        reference_price=t.preview.get("reference_price"),
+        reference_price=reference,
         notional=t.preview.get("notional"),
         what_if=t.preview.get("what_if"),
         reason=reason,
@@ -192,7 +202,26 @@ def _view(t: Ticket, names: dict[str, str]) -> TicketView:
         submitted_at=t.submitted_at,
         status_reason=t.status_reason,
         created_at=t.created_at,
+        estimated_costs=costs.estimate(
+            side=t.side,  # type: ignore[arg-type]
+            quantity=t.quantity,
+            price=t.limit_price or reference,
+            ticker=t.ticker,
+        )
+        if costs is not None
+        else None,
+        exchange_time_zone=_exchange_zone(t.ticker),
     )
+
+
+def _exchange_zone(ticker: str) -> str | None:
+    """The ticker's exchange time zone, or None when no calendar knows it."""
+    from stonks.scheduling.calendar import UnknownCalendarError, calendar_for_ticker
+
+    try:
+        return calendar_for_ticker(ticker).time_zone
+    except (UnknownCalendarError, ValueError):
+        return None
 
 
 @contextmanager
@@ -209,6 +238,10 @@ class TicketService:
     def __init__(self, context: AppContext, *, clock: Callable[[], datetime] | None = None) -> None:
         self._ctx = context
         self._clock = clock or (lambda: datetime.now(UTC))
+
+    def _costs(self) -> OrderCostEstimator:
+        """The cost model the tickets' estimates come from (settings are re-read)."""
+        return OrderCostEstimator.from_settings(self._ctx.settings)
 
     # ---- reads ---------------------------------------------------------------------
 
@@ -228,7 +261,8 @@ class TicketService:
             if portfolio_id is not None and portfolio_id not in names:
                 raise NotFoundError(f"portfolio {portfolio_id!r} not found")
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
-            return [_view(t, names) for t in tickets]
+            costs = self._costs()
+            return [_view(t, names, costs) for t in tickets]
 
     def get(self, principal: Who, ticket_id: str) -> TicketView:
         _allow(principal, Permission.READ)
@@ -237,7 +271,7 @@ class TicketService:
             ticket = get_ticket(state, ticket_id)
             if ticket.portfolio_id not in names:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
-            return _view(ticket, names)
+            return _view(ticket, names, self._costs())
 
     def summary(self, principal: Principal) -> TicketSummary:
         require(principal, Permission.READ)
@@ -287,7 +321,8 @@ class TicketService:
                 now=self._clock(),
                 portfolio_ids=list(names),
             )
-            return TicketList(items=[_view(t, names) for t in tickets])
+            costs = self._costs()
+            return TicketList(items=[_view(t, names, costs) for t in tickets])
 
     # ---- the submit job --------------------------------------------------------------
 

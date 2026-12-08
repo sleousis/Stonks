@@ -14,7 +14,10 @@ import {
 
 import { Sheet } from '../../shared/ui/sheet';
 import { errorMessage } from '../http/api-error';
+import { TranslatePipe } from '../i18n/translate.pipe';
+import { SessionService } from './session.service';
 import { StepUpService } from './step-up.service';
+import { passkeyErrorText } from './webauthn';
 
 /**
  * Renders StepUpService requests: one code field (or a recovery code) in the
@@ -25,7 +28,7 @@ import { StepUpService } from './step-up.service';
 @Component({
   selector: 'app-step-up-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [Sheet, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!request()"
@@ -35,11 +38,23 @@ import { StepUpService } from './step-up.service';
     >
       @if (request(); as req) {
         <form class="sheet-form" (submit)="$event.preventDefault(); submit()">
-          <h2 id="step-up-title">Confirm it is you</h2>
-          <p id="step-up-reason" class="sheet-message">{{ req.reason }}</p>
+          <h2 id="step-up-title">{{ 'Confirm it is you' | t }}</h2>
+          <p id="step-up-reason" class="sheet-message">{{ req.reason | t }}</p>
+          @if (passkeyReady()) {
+            <button
+              type="button"
+              class="btn btn-primary passkey"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+              (click)="usePasskey()"
+            >
+              {{ 'Use passkey or fingerprint' | t }}
+            </button>
+            <p class="or">{{ 'or enter a code' | t }}</p>
+          }
           <div class="field">
             @if (useRecovery()) {
-              <label for="step-up-recovery">Recovery code</label>
+              <label for="step-up-recovery">{{ 'Recovery code' | t }}</label>
               <input
                 #codeInput
                 id="step-up-recovery"
@@ -54,7 +69,7 @@ import { StepUpService } from './step-up.service';
                 (input)="value.set($any($event.target).value)"
               />
             } @else {
-              <label for="step-up-code">Code from your authenticator app</label>
+              <label for="step-up-code">{{ 'Code from your authenticator app' | t }}</label>
               <input
                 #codeInput
                 id="step-up-code"
@@ -74,17 +89,17 @@ import { StepUpService } from './step-up.service';
             }
           </div>
           <button type="button" class="btn btn-ghost switch" (click)="toggleRecovery()">
-            {{ useRecovery() ? 'Use the app code instead' : 'Use a recovery code' }}
+            {{ useRecovery() ? ('Use the app code instead' | t) : ('Use a recovery code' | t) }}
           </button>
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="cancel()">Cancel</button>
+            <button type="button" class="btn" (click)="cancel()">{{ 'Cancel' | t }}</button>
             <button
               type="submit"
               class="btn btn-primary"
               [disabled]="busy() || !value().trim()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Checking…' : 'Confirm' }}
+              {{ busy() ? ('Checking…' | t) : ('Confirm' | t) }}
             </button>
           </div>
         </form>
@@ -100,10 +115,19 @@ import { StepUpService } from './step-up.service';
     .switch {
       justify-self: start;
     }
+    .passkey {
+      min-height: 44px;
+    }
+    .or {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
   `,
 })
 export class StepUpDialog {
   private readonly stepUp = inject(StepUpService);
+  private readonly session = inject(SessionService);
   private readonly injector = inject(Injector);
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
 
@@ -118,6 +142,7 @@ export class StepUpDialog {
     computation: () => null,
   });
   protected readonly busy = signal(false);
+  protected readonly passkeyReady = this.session.passkeyReady;
 
   constructor() {
     effect(() => {
@@ -150,6 +175,19 @@ export class StepUpDialog {
       await this.stepUp.submit(this.useRecovery() ? { recovery_code: value } : { code: value });
     } catch (err) {
       this.error.set(errorMessage(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async usePasskey(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.stepUp.submitPasskey();
+    } catch (err) {
+      this.error.set(passkeyErrorText(err) ?? errorMessage(err));
     } finally {
       this.busy.set(false);
     }

@@ -3,22 +3,28 @@ import { RouterLink } from '@angular/router';
 
 import type { OrderView } from '../../api/models';
 import { formatMoney } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
   DataTable,
   type PageRequest,
   TableCell,
   type TableColumn,
 } from '../../shared/ui/data-table/data-table';
+import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { SideTag } from '../../shared/ui/side-tag';
 import { canChange } from './manual-order-actions';
+import { orderDetail } from './order-detail';
 import { OrderStatus, orderReason, stopWords } from './order-status';
 
 /**
  * Orders as a table (cards on phones): used by the orders list and by the
  * trading run drill-down. The ticker opens the order's own page under
- * Orders (costs, fills and notes, F17); the run column links to the run;
- * status shows the rejection reason when the ledger has one. A stop order
+ * Orders (costs, fills and notes, F17); each row's detail holds the order
+ * type, its cost and a link to the trading run that placed it, so no
+ * column repeats "View run". Status shows the rejection reason when the
+ * ledger has one. A stop order
  * says so under its ticker in plain words ("Protective stop: sells if the
  * price falls to $90.50"), and its price column shows the stop.
  *
@@ -29,10 +35,19 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
 @Component({
   selector: 'app-orders-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, OrderStatus, SideTag],
+  imports: [
+    RouterLink,
+    DataTable,
+    TableCell,
+    RowDetail,
+    DetailGroups,
+    OrderStatus,
+    SideTag,
+    TranslatePipe,
+  ],
   template: `
     <app-data-table
-      [caption]="caption()"
+      [caption]="caption() | t"
       [rows]="rows()"
       [columns]="columns()"
       [rowKey]="key"
@@ -47,7 +62,9 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
         <a
           class="cell-link ticker"
           [routerLink]="['/orders', o.client_id]"
-          [attr.aria-label]="'Order details: ' + o.side + ' ' + o.quantity + ' ' + o.ticker"
+          [attr.aria-label]="
+            ('Order details:' | t) + ' ' + o.side + ' ' + o.quantity + ' ' + o.ticker
+          "
           >{{ o.ticker }}</a
         >
         @if (stop(o); as w) {
@@ -61,11 +78,11 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
       </ng-template>
       <ng-template appCell="limit_price" [appCellOf]="rows()" let-o>
         @if (o.stop_price !== null && o.stop_price !== undefined) {
-          <span class="num-text">Stop {{ money(o.stop_price) }}</span>
+          <span class="num-text">{{ 'Stop {price}' | t: { price: money(o.stop_price) } }}</span>
         } @else if (o.limit_price !== null && o.limit_price !== undefined) {
           <span class="num">{{ money(o.limit_price) }}</span>
         } @else {
-          <span class="muted" aria-label="Market order">–</span>
+          <span class="muted">{{ 'Market' | t }}</span>
         }
       </ng-template>
       <ng-template appCell="side" [appCellOf]="rows()" let-o>
@@ -74,11 +91,14 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
       <ng-template appCell="status" [appCellOf]="rows()" let-o>
         <app-order-status [status]="o.status" [state]="o.state" [reason]="reason(o)" />
       </ng-template>
-      <ng-template appCell="tick_id" [appCellOf]="rows()" let-o>
-        @if (o.tick_id) {
-          <a class="cell-link" [routerLink]="['/orders/ticks', o.tick_id]">View run</a>
-        } @else {
-          <span class="muted">–</span>
+      <ng-template appRowDetail [appRowDetailOf]="rows()" let-o>
+        <app-detail-groups [groups]="detail(o)" />
+        @if (linkTicks() && o.tick_id) {
+          <p class="detail-links">
+            <a class="cell-link" [routerLink]="['/orders/ticks', o.tick_id]">{{
+              'Open the trading run' | t
+            }}</a>
+          </p>
         }
       </ng-template>
       <ng-template appCell="actions" [appCellOf]="rows()" let-o>
@@ -90,7 +110,10 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
               [disabled]="busyId() === o.client_id"
               (click)="changeOrder.emit(o)"
             >
-              Change<span class="visually-hidden"> the order for {{ o.ticker }}</span>
+              {{ 'Change' | t
+              }}<span class="visually-hidden">
+                {{ 'the order for {ticker}' | t: { ticker: o.ticker } }}</span
+              >
             </button>
             <button
               type="button"
@@ -98,7 +121,10 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
               [disabled]="busyId() === o.client_id"
               (click)="cancelOrder.emit(o)"
             >
-              Cancel<span class="visually-hidden"> the order for {{ o.ticker }}</span>
+              {{ 'Cancel' | t
+              }}<span class="visually-hidden">
+                {{ 'the order for {ticker}' | t: { ticker: o.ticker } }}</span
+              >
             </button>
           </span>
         }
@@ -109,7 +135,7 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
 })
 export class OrdersTable {
   readonly rows = input.required<readonly OrderView[]>();
-  readonly caption = input('Orders from trading runs and by hand');
+  readonly caption = input(msg('Orders from trading runs and by hand'));
   /** Server paging: the page's total. Null pages on the client. */
   readonly total = input<number | null>(null);
   readonly offset = input<number | null>(null);
@@ -129,35 +155,55 @@ export class OrdersTable {
   readonly cancelOrder = output<OrderView>();
 
   private readonly baseColumns: TableColumn<OrderView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'side', label: 'Side', mobile: 'inline' },
-    { key: 'quantity', label: 'Qty', format: 'number', mobile: 'figure' },
-    { key: 'limit_price', label: 'Limit or stop', mobile: 'hide', help: false },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title', priority: 1, hoist: 'never' },
+    {
+      key: 'side',
+      label: msg('Side'),
+      mobile: 'inline',
+      priority: 1,
+      hoist: 'never',
+      facet: true,
+    },
+    { key: 'quantity', label: msg('Qty'), format: 'number', mobile: 'figure', priority: 1 },
     // Wraps: a Working or refused order explains itself on a second line.
-    { key: 'status', label: 'Status', wrap: true, mobile: 'inline' },
+    {
+      key: 'status',
+      label: msg('Status'),
+      wrap: true,
+      mobile: 'inline',
+      priority: 1,
+      hoist: 'never',
+      facet: true,
+    },
+    { key: 'limit_price', label: msg('Limit or stop'), mobile: 'hide', help: false },
     {
       key: 'strategy_id',
-      label: 'Strategy',
-      value: (o) => (o.origin === 'manual' ? 'By hand' : rowStrategyName(o)),
+      label: msg('Strategy'),
+      value: (o) => (o.origin === 'manual' ? t('By hand') : rowStrategyName(o)),
     },
-    { key: 'tick_id', label: 'Run', sortable: false, mobile: 'hide' },
     // Phones keep the time an order was placed (UX-57). Limit or stop goes instead.
-    { key: 'created_at', label: 'Created', format: 'datetime' },
+    { key: 'created_at', label: msg('Created'), format: 'datetime' },
   ];
   protected readonly columns = computed<TableColumn<OrderView>[]>(() => {
-    let cols = this.linkTicks()
-      ? this.baseColumns
-      : this.baseColumns.filter((c) => c.key !== 'tick_id');
+    const rows = this.rows();
+    // The column set stays stable while the trader pages: Limit or stop shows
+    // whenever any order here has one (market rows say "Market"), else it
+    // waits in the row detail.
+    let cols = this.baseColumns.map((c) =>
+      c.key === 'limit_price' && !rows.some((o) => (o.stop_price ?? o.limit_price) != null)
+        ? { ...c, priority: 3 as const }
+        : c,
+    );
+    // Cost shows whenever the list holds a filled order (what the page promises).
     const costs = this.costs();
-    if (costs) {
+    if (costs && rows.some((o) => costs.get(o.client_id) != null || hasFill(o))) {
       const at = cols.findIndex((c) => c.key === 'status') + 1;
       cols = [
         ...cols.slice(0, at),
         {
           key: 'cost',
-          label: 'Cost',
+          label: msg('Cost'),
           format: 'money',
-          sortable: false,
           // Against the price when it was decided; filled orders only.
           value: (o) => costs.get(o.client_id) ?? null,
         },
@@ -165,13 +211,22 @@ export class OrdersTable {
       ];
     }
     if (this.canTrade() && this.rows().some(canChange)) {
-      cols = [...cols, { key: 'actions', label: 'Actions', sortable: false, value: () => null }];
+      cols = [
+        ...cols,
+        { key: 'actions', label: msg('Actions'), sortable: false, value: () => null },
+      ];
     }
     return cols;
   });
   protected readonly key = (o: OrderView) => o.client_id;
+  protected readonly detail = (o: OrderView) => orderDetail(o, this.costs()?.get(o.client_id));
   protected readonly reason = orderReason;
   protected readonly money = (value: number) => formatMoney(value);
   protected readonly stop = (o: OrderView) => stopWords(o, this.money);
   protected readonly changeable = (o: OrderView) => this.canTrade() && canChange(o);
+}
+
+/** The order filled, in part or in full. */
+function hasFill(o: OrderView): boolean {
+  return o.status === 'filled' || o.status === 'partially_filled';
 }

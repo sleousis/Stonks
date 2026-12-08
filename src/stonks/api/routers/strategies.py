@@ -9,6 +9,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
 from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import (
+    ReviewRequest,
     StatusChangeRequest,
     StatusChangeView,
     StrategyDetail,
@@ -147,3 +148,22 @@ def shadow(
 ) -> StrategyDetail:
     """Move to ``shadow``; needs a ``reason`` (422 without one)."""
     return _change(services, principal, strategy_id, "shadow", body)
+
+
+@router.post(
+    "/{strategy_id}/review",
+    response_model=StrategyDetail,
+    operation_id="markStrategyReviewed",
+    dependencies=_promote,
+)
+def mark_reviewed(
+    strategy_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: Annotated[ReviewRequest | None, Body()] = None,
+) -> StrategyDetail:
+    """Record an admin's periodic review of an approved strategy
+    (REQ-STRAT-MON-4): the next review is due ``[registry]
+    review_every_days`` from today. 409 for a strategy that is not approved."""
+    notes = body.notes if body is not None else ""
+    return services.strategies.mark_reviewed(strategy_id, actor=principal.actor, notes=notes)

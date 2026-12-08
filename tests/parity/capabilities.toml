@@ -175,6 +175,15 @@ cli = ["stonks universe list", "stonks universe show"]
 mcp = ["list_universes", "get_universe"]
 
 [[capability]]
+id = "universes.share"
+domain = "universes"
+title = "Share a universe with everyone, read only, or make it private (REQ-UNIV-SET-23)"
+routes = ["PUT /api/universes/{universe_id}/sharing"]
+console = "shareUniverse"
+cli = { limited = "the shell is admin and sees every universe; sharing is a console switch" }
+mcp = { limited = "sharing changes who sees a person's work; it stays with the person" }
+
+[[capability]]
 id = "universes.members"
 domain = "universes"
 title = "Members on a date"
@@ -512,6 +521,24 @@ routes = ["POST /api/strategies/{strategy_id}/promote"]
 console = "promoteStrategy"
 cli = "stonks registry promote"
 mcp = "promote_strategy"
+
+[[capability]]
+id = "strategies.review"
+domain = "strategies"
+title = "Periodic review of an approved strategy every 90 days (Review due, Mark reviewed)"
+routes = ["POST /api/strategies/{strategy_id}/review"]
+console = "markStrategyReviewed"
+cli = { limited = "an admin review done on the strategy's page in the console" }
+mcp = { limited = "an admin review done on the strategy's page in the console" }
+
+[[capability]]
+id = "lab.lockbox"
+domain = "lab"
+title = "The lab lockbox: the last 12 months kept back, and who opened it, when and why"
+routes = ["GET /api/lab/lockbox"]
+console = { limited = "admins open it per run with open_lockbox_reason; the list is an audit read" }
+cli = { limited = "opened per run with stonks lab run --open-lockbox; the list is an audit read" }
+mcp = { limited = "an admin audit read, not an assistant task" }
 
 [[capability]]
 id = "strategies.demote"
@@ -1101,6 +1128,15 @@ mcp = "list_intraday_snapshots"
 # ---- schedule and ops -------------------------------------------------------------------
 
 [[capability]]
+id = "schedule.market_hours"
+domain = "ops"
+title = "Today's and the next US market session, public, for the landing page's rail"
+routes = ["GET /api/schedule/market"]
+console = "getMarketHours"
+cli = { limited = "the landing page's rail for signed-out visitors; stonks schedule next shows the schedule" }
+mcp = { limited = "public page for people without an account; get_schedule carries the session" }
+
+[[capability]]
 id = "schedule.read"
 domain = "ops"
 title = "Schedule: jobs, next and last run, market session"
@@ -1143,6 +1179,76 @@ routes = [
 console = { limited = "machine routes for the lab worker process and its lab_worker token" }
 cli = "python -m stonks.lab.offload worker"
 mcp = { limited = "machine routes for the lab worker process and its lab_worker token" }
+
+[[capability]]
+id = "ops.deploys"
+domain = "ops"
+title = "Automatic deploys on the home PC: the running release, history and DORA figures, pause, resume, deploy now and roll back"
+routes = ["GET /api/deploys", "POST /api/deploys/commands", "POST /api/deploys/rollback"]
+console = ["getDeploys", "sendDeployCommand", "rollbackDeploy"]
+cli = { limited = "the deployer's own CLI on the PC, stonks-deploy (docs/deploy.md)" }
+mcp = { limited = "admin operations that restart the app; done in the console with a reason" }
+
+[[capability]]
+id = "ops.version"
+domain = "ops"
+title = "The version the server runs: package version, commit and pull request"
+routes = ["GET /api/deploys/version"]
+console = "getAppVersion"
+cli = { limited = "the deployer's status shows it on the PC (stonks-deploy status)" }
+mcp = { limited = "shown in the console footer and on the Health page" }
+
+[[capability]]
+id = "ops.deploy_agent"
+domain = "ops"
+title = "The deployer's machine routes: deploy notices to admins and the admin Telegram roster"
+routes = [
+  "POST /api/deploy/notice",
+  "GET /api/deploy/roster",
+  "GET /api/deploy/readiness",
+  "POST /api/deploy/banner",
+  "POST /api/deploy/backup",
+  "GET /api/deploy/backup/{job_id}",
+  "POST /api/deploy/backup/{job_id}/verify",
+]
+console = { limited = "machine routes for the deployer and its deploy_agent token" }
+cli = { limited = "machine routes for the deployer and its deploy_agent token" }
+mcp = { limited = "machine routes for the deployer and its deploy_agent token" }
+
+[[capability]]
+id = "ops.drain"
+domain = "ops"
+title = "Prepare for restart: drain the app (held and parked jobs, paused backfill and chat), exit for a restart, resume after it"
+routes = [
+  "GET /api/ops/drain",
+  "POST /api/ops/drain",
+  "POST /api/ops/drain/cancel",
+  "POST /api/ops/drain/exit",
+  "POST /api/ops/drain/force",
+  "POST /api/ops/drain/release",
+  "GET /api/ops/drain/resume-report",
+]
+console = { limited = "the deployer and restart-app.ps1 drive the drain; the console shows the update banner" }
+cli = { limited = "stonks-deploy restart and deploy/pc/restart-app.ps1 on the PC" }
+mcp = { limited = "admin operations that restart the app; never from the assistant" }
+
+[[capability]]
+id = "ops.deploy_banner"
+domain = "ops"
+title = "The 'Stonks is updating' banner while an update restarts the app"
+routes = ["GET /api/deploys/banner"]
+console = { limited = "read by the console shell" }
+cli = { limited = "a console notice only" }
+mcp = { limited = "a console notice only" }
+
+[[capability]]
+id = "ops.platform"
+domain = "ops"
+title = "The platform monitor's detail for admins: host, GPU, clock skew, containers, sparklines and redacted log tails"
+routes = ["GET /api/platform", "GET /api/platform/history", "GET /api/platform/logs"]
+console = ["getPlatform", "getPlatformHistory", "getPlatformLogs"]
+cli = { limited = "the monitor itself on the PC (python -m stonks.platform_monitor) and its tailnet fallback page" }
+mcp = { limited = "admins in a signed-in browser only (platform.read is session only)" }
 
 [[capability]]
 id = "status.components"
@@ -1209,14 +1315,23 @@ console = { limited = "operator and off-server scripts" }
 cli = ["stonks backup prune", "stonks backup restore-snapshot", "stonks backup check-restore"]
 mcp = { limited = "operator and off-server scripts" }
 
+[[capability]]
+id = "backups.offsite"
+domain = "backups"
+title = "Encrypted off-site copy: key, push, list, status, fetch and the restore drill"
+routes = []
+console = { limited = "operator commands; health and the status page show the last off-site age" }
+cli = ["stonks backup offsite keygen", "stonks backup offsite push", "stonks backup offsite list", "stonks backup offsite status", "stonks backup offsite fetch", "stonks backup offsite drill"]
+mcp = { limited = "operator commands; the encryption key stays with people" }
+
 # ---- notifications and push ----------------------------------------------------------
 
 [[capability]]
 id = "notifications.feed"
 domain = "notifications"
-title = "Notification feed, mark read"
-routes = ["GET /api/notifications", "POST /api/notifications/read"]
-console = ["listNotifications", "markNotificationsRead"]
+title = "Notification feed, mark read, clear"
+routes = ["GET /api/notifications", "POST /api/notifications/read", "POST /api/notifications/clear"]
+console = ["listNotifications", "markNotificationsRead", "clearNotifications"]
 cli = { limited = "a personal feed lives in the console and MCP" }
 mcp = ["list_notifications", "mark_notifications_read"]
 
@@ -1250,9 +1365,9 @@ mcp = ["get_notification_preferences", "set_event_alerts"]
 [[capability]]
 id = "notifications.settings"
 domain = "notifications"
-title = "Quiet hours, personal webhook"
-routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook"]
-console = ["setQuietHours", "setNotificationWebhook"]
+title = "Quiet hours, personal webhook and its signing secret"
+routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret"]
+console = ["setQuietHours", "setNotificationWebhook", "rotateWebhookSecret"]
 cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
@@ -1369,6 +1484,15 @@ cli = { limited = "n/a: the shell is admin" }
 mcp = "whoami"
 
 [[capability]]
+id = "auth.language"
+domain = "accounts"
+title = "Keep your console language (English or Greek) on your account"
+routes = ["PUT /api/auth/me/language"]
+console = "setMyLanguage"
+cli = { limited = "a console preference; the shell has no language" }
+mcp = { limited = "a console preference, set from a browser session" }
+
+[[capability]]
 id = "auth.password"
 domain = "accounts"
 title = "Change your own password"
@@ -1387,13 +1511,41 @@ cli = { limited = "step-up: needs a signed-in session" }
 mcp = { limited = "step-up: a token cannot pass a second factor" }
 
 [[capability]]
+id = "auth.passkeys"
+domain = "accounts"
+title = "Passkeys and phone biometrics: add, list, remove, sign in and step up"
+routes = ["GET /api/auth/passkeys", "POST /api/auth/passkeys/options", "POST /api/auth/passkeys", "DELETE /api/auth/passkeys/{passkey_id}", "POST /api/auth/passkeys/verify/options", "POST /api/auth/passkeys/verify"]
+console = ["listPasskeys", "startPasskeyRegistration", "addPasskey", "removePasskey", "startPasskeyVerification", "verifyPasskey"]
+cli = { limited = "a passkey lives in the browser; the shell resets the second factor (stonks users reset-2fa)" }
+mcp = { limited = "step-up: a token cannot pass a second factor" }
+
+[[capability]]
 id = "auth.tokens"
 domain = "accounts"
 title = "API tokens: list, create, revoke"
 routes = ["GET /api/auth/tokens", "POST /api/auth/tokens", "DELETE /api/auth/tokens/{token_id}"]
 console = ["listApiTokens", "createApiToken", "revokeApiToken"]
-cli = { limited = "a token is made in a signed-in session" }
+# The shell mints only the deployer's token; people make theirs in a signed-in session.
+cli = "stonks users deploy-token"
 mcp = { limited = "a token must never mint tokens" }
+
+[[capability]]
+id = "auth.sessions"
+domain = "accounts"
+title = "Your signed-in sessions: list, sign out one, sign out every other"
+routes = ["GET /api/auth/sessions", "POST /api/auth/sessions/sign-out-others", "DELETE /api/auth/sessions/{session_id}"]
+console = ["listSessions", "signOutOtherSessions", "signOutSession"]
+cli = { limited = "browser sessions belong to the signed-in person" }
+mcp = { limited = "a token must never end browser sessions" }
+
+[[capability]]
+id = "audit.log"
+domain = "accounts"
+title = "The admin audit log: browse, filter, export as CSV"
+routes = ["GET /api/audit", "GET /api/audit/facets", "GET /api/audit/export"]
+console = ["listAuditLog", "getAuditFacets", "exportAuditLog"]
+cli = { limited = "admins read it in the console or export the CSV" }
+mcp = { limited = "the full audit trail stays out of the assistant" }
 
 [[capability]]
 id = "auth.toolsets"
@@ -1632,6 +1784,15 @@ cli = { limited = "the engine process logs its state, Prometheus scrapes /metric
 mcp = "get_stream_status"
 
 [[capability]]
+id = "health.engine_books"
+domain = "health"
+title = "See your intraday engine books and stop your own (ADV4)"
+routes = ["GET /api/stream/engine-books", "POST /api/stream/engine-books/{book_id}/stop"]
+console = ["listEngineBooks", "stopEngineBook"]
+cli = { limited = "stonks halts kill --scope portfolio stops the same book's portfolio" }
+mcp = { limited = "stopping a book stays with a person in the console; get_stream_status reads the engine" }
+
+[[capability]]
 id = "health.api"
 domain = "health"
 title = "API up and version"
@@ -1729,6 +1890,24 @@ routes = ["GET /api/charts/{ticker}"]
 console = "getChart"
 cli = { limited = "a chart is visual, research reads live in the console and MCP" }
 mcp = "get_chart"
+
+[[capability]]
+id = "market.instrument"
+domain = "data"
+title = "The instrument page: profile, next dates, filings, news, universes and screens (REQ-UNIV-MKT-9)"
+routes = ["GET /api/market/instruments/{ticker}"]
+console = "getInstrumentOverview"
+cli = { limited = "research reads live in the console and MCP" }
+mcp = { limited = "get_chart and get_calendar already give an agent these facts" }
+
+[[capability]]
+id = "charts.forecast_fan"
+domain = "data"
+title = "A model's forecast fan on a ticker page, traders only (REQ-ADV-FCAST-13)"
+routes = ["GET /api/charts/{ticker}/forecast", "GET /api/charts/forecast-models"]
+console = ["getForecastFan", "listFanModels"]
+cli = { limited = "a fan is visual; the lab runs forecasters on the shell" }
+mcp = { limited = "research only and drawn for people; agents use the lab" }
 
 [[capability]]
 id = "charts.compare"
@@ -1933,6 +2112,7 @@ routes = [
   "PATCH /api/assistant/conversations/{conversation_id}",
   "DELETE /api/assistant/conversations/{conversation_id}",
   "POST /api/assistant/conversations/{conversation_id}/restore",
+  "POST /api/assistant/conversations/{conversation_id}/purge",
   "PUT /api/assistant/conversations/{conversation_id}/seen",
   "GET /api/assistant/search",
   "POST /api/assistant/conversations/{conversation_id}/messages",
@@ -2256,6 +2436,35 @@ cli = { limited = "the trace and the freeze belong to the in-app chat" }
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
 
 [[capability]]
+id = "assistant.model"
+domain = "assistant"
+title = "Pick the assistant's model and thinking per chat, follow a model switch, cancel or retry it, answer now"
+routes = [
+  "GET /api/assistant/model",
+  "GET /api/assistant/model/events",
+  "GET /api/assistant/model/switches",
+  "GET /api/assistant/model/switches/{switch_id}",
+  "POST /api/assistant/model/switches",
+  "POST /api/assistant/model/switches/{switch_id}/cancel",
+  "POST /api/assistant/model/switches/{switch_id}/retry",
+  "POST /api/assistant/model/warm",
+  "PUT /api/assistant/conversations/{conversation_id}/choice",
+  "POST /api/assistant/conversations/{conversation_id}/answer-now",
+]
+console = { limited = "the chat's model strip and picker ship in the console change that follows this API" }
+cli = { limited = "a chat's model belongs to the in-app chat; the CLI chat takes --model and --thinking" }
+mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.model.admin"
+domain = "assistant"
+title = "Act on the model server as an admin: load the default, unload all, lock every chat to the default, clear failed loads"
+routes = ["POST /api/assistant/model/admin"]
+console = { limited = "the Health page's model block ships in the console change that follows this API" }
+cli = { limited = "an audited admin action with a fresh second factor, in the web app" }
+mcp = { limited = "an audited admin action with a fresh second factor, in the web app" }
+
+[[capability]]
 id = "assistant.eval"
 domain = "assistant"
 title = "Run the assistant's fixed eval set against the fake model or a real endpoint"
@@ -2402,6 +2611,24 @@ routes = ["POST /api/calendars/refresh", "GET /api/calendars/refresh/{job_id}/re
 console = { limited = "an operator job the scheduler runs every morning" }
 cli = "stonks calendars refresh"
 mcp = { limited = "an operator job the scheduler runs every morning" }
+
+[[capability]]
+id = "calendars.feed"
+domain = "notifications"
+title = "Your calendar as an iCalendar feed URL behind a revocable read-only token (REQ-UNIV-CAL-17, -23)"
+routes = ["GET /api/calendars/feed", "POST /api/calendars/feed", "DELETE /api/calendars/feed", "GET /api/calendar-feed/{token}.ics"]
+console = ["getCalendarFeed", "createCalendarFeed", "revokeCalendarFeed"]
+cli = { limited = "a feed URL is made and stopped in the console, where it is shown once" }
+mcp = { limited = "a feed token is a credential; it is never handed to an agent" }
+
+[[capability]]
+id = "calendars.push"
+domain = "notifications"
+title = "Push earnings and ex-dividend dates to a Google Calendar you pick (REQ-UNIV-CAL-24)"
+routes = ["GET /api/calendars/push", "POST /api/calendars/push/{provider}/connect", "GET /api/calendars/push/calendars", "PUT /api/calendars/push/calendar", "POST /api/calendars/push/run", "DELETE /api/calendars/push"]
+console = ["listCalendarPush", "startCalendarPush", "listPushCalendars", "chooseCalendarPush", "runCalendarPush", "disconnectCalendarPush"]
+cli = { limited = "OAuth consent needs a browser" }
+mcp = { limited = "OAuth consent needs a browser" }
 
 # ---- screener (roadmap 20.8) --------------------------------------------------------
 

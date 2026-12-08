@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import type { VersionInfo } from './chat-state';
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 let nextId = 0;
 
@@ -12,6 +13,7 @@ let nextId = 0;
  * not a nav landmark, so a long chat does not list dozens of landmarks.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-version-nav',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -26,7 +28,7 @@ let nextId = 0;
           type="button"
           class="step"
           data-step="prev"
-          aria-label="Previous version"
+          [attr.aria-label]="'Previous version' | t"
           [disabled]="info().index <= 1"
           [attr.aria-disabled]="disabled() ? 'true' : null"
           [attr.aria-describedby]="disabled() ? whyId : null"
@@ -39,7 +41,7 @@ let nextId = 0;
           type="button"
           class="step"
           data-step="next"
-          aria-label="Next version"
+          [attr.aria-label]="'Next version' | t"
           [disabled]="info().index >= info().count"
           [attr.aria-disabled]="disabled() ? 'true' : null"
           [attr.aria-describedby]="disabled() ? whyId : null"

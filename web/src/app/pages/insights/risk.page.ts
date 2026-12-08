@@ -26,6 +26,8 @@ import { NoBook, bookState } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { type LimitRow, STATUS_TEXT, limitRows, noLimitText } from './limit-rows';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const HISTORY_PAGE = 20;
 /** Days drawn on the chart (the route's page limit). */
@@ -34,7 +36,7 @@ const CHART_DAYS = 200;
 /** Below this Kupiec p-value the misses are more than bad luck. */
 const KUPIEC_ALARM = 0.05;
 
-const NORMAL = '(about 1 in 20 is normal).';
+const NORMAL = msg('(about 1 in 20 is normal).');
 
 /**
  * How many days were worse than the 95% VaR said, in words, plus a plain
@@ -42,13 +44,19 @@ const NORMAL = '(about 1 in 20 is normal).';
  * no raw p-value.
  */
 export function violationText(count: number, ratio: number | null, kupiec: number | null): string {
+  const expected = t(NORMAL);
   const head =
     count === 0
-      ? 'No day was'
-      : `${formatNumber(count, { digits: 0 })} ${count === 1 ? 'day was' : 'days were'}`;
+      ? t('No day was worse than expected {normal}', { normal: expected })
+      : count === 1
+        ? t('1 day was worse than expected {normal}', { normal: expected })
+        : t('{n} days were worse than expected {normal}', {
+            n: formatNumber(count, { digits: 0 }),
+            normal: expected,
+          });
   const alarm = kupiec != null && kupiec < KUPIEC_ALARM && (ratio ?? 0) > 1;
-  const tail = alarm ? ' That is more often than chance explains.' : '';
-  return `${head} worse than expected ${NORMAL}${tail}`;
+  const tail = alarm ? ` ${t('That is more often than chance explains.')}` : '';
+  return `${head}${tail}`;
 }
 
 /**
@@ -62,6 +70,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
   selector: 'app-risk-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     InsightsNav,
@@ -154,20 +163,27 @@ export class RiskPage {
 
   /** "2 of 8 limits are near or over. A bad day could cost 2.1% of the value." */
   protected readonly standfirst = computed(() => {
-    const fallback = 'How close your portfolio is to its limits and how much a bad day could cost.';
+    const fallback = t(
+      'How close your portfolio is to its limits and how much a bad day could cost.',
+    );
     const total = this.limited().length;
     if (!total) return fallback;
     const n = this.pressed();
     const head = n
-      ? `${n} of ${total} limits ${n === 1 ? 'is' : 'are'} near or over.`
-      : `All ${total} limits are clear.`;
+      ? n === 1
+        ? t('{n} of {total} limits is near or over.', { n, total })
+        : t('{n} of {total} limits are near or over.', { n, total })
+      : t('All {total} limits are clear.', { total });
     const b = this.live.hasValue() ? this.live.value().portfolio : null;
     return b?.var_95 != null
-      ? `${head} A bad day could cost ${this.loss(b.var_95)} of the value.`
+      ? `${head} ${t('A bad day could cost {share} of the value.', { share: this.loss(b.var_95) })}`
       : head;
   });
 
   protected readonly statusText = STATUS_TEXT;
+  protected readonly yoursText = msg(
+    "Rows marked Your limit follow your own limits, stricter than the system's.",
+  );
   protected readonly meterWidth = (r: LimitRow) =>
     `${Math.min(1, Math.max(0, r.usage ?? 0)) * 100}%`;
 
@@ -189,7 +205,7 @@ export class RiskPage {
     return [
       {
         id: 'var95',
-        label: 'Likely worst day (1 in 20)',
+        label: t('Likely worst day (1 in 20)'),
         kind: 'line',
         color: 'primary',
         format: 'percent',
@@ -199,7 +215,7 @@ export class RiskPage {
       },
       {
         id: 'es95',
-        label: 'Average of the worst days',
+        label: t('Average of the worst days'),
         kind: 'line',
         color: 'muted',
         format: 'percent',
@@ -209,7 +225,7 @@ export class RiskPage {
       },
       {
         id: 'loss',
-        label: "Day's loss",
+        label: t("Day's loss"),
         kind: 'area',
         color: 'loss',
         pane: 1,
@@ -229,45 +245,73 @@ export class RiskPage {
     const first = items.at(-1);
     if (!last || !first) return null;
     const misses = items.filter((r) => r.violation_95).length;
-    return (
-      `Likely worst day from ${first.as_of} to ${last.as_of}, latest ${this.loss(last.var_95)} ` +
-      `of value. A real day was worse on ${misses} of ${items.length} days.`
+    return t(
+      'Likely worst day from {start} to {end}, latest {share} of value. A real day was worse on {misses} of {days} days.',
+      {
+        start: first.as_of,
+        end: last.as_of,
+        share: this.loss(last.var_95),
+        misses,
+        days: items.length,
+      },
     );
   });
 
   protected readonly sleeveColumns: TableColumn<RiskSnapshotView>[] = [
     {
       key: 'strategy_id',
-      label: 'Strategy',
+      label: msg('Strategy'),
       mobile: 'title',
-      value: (r) => (r.strategy_id ? strategyDisplayName(r.strategy_id) : 'Whole portfolio'),
+      value: (r) => (r.strategy_id ? strategyDisplayName(r.strategy_id) : t('Whole portfolio')),
     },
-    { key: 'value', label: 'Value', format: 'money', currency: () => this.currency() },
-    { key: 'var_95', label: 'Likely worst day', format: 'percent', help: 'var' },
+    { key: 'value', label: msg('Value'), format: 'money', currency: () => this.currency() },
+    { key: 'var_95', label: msg('Likely worst day'), format: 'percent', help: 'var' },
     {
       key: 'es_95',
-      label: 'Average worst day',
+      label: msg('Average worst day'),
       format: 'percent',
       help: 'expected_shortfall',
       mobile: 'hide',
     },
-    { key: 'decayed', label: 'Edge', sortable: false, help: 'alpha_decay' },
+    {
+      key: 'decayed',
+      label: msg('Edge'),
+      help: 'alpha_decay',
+      hoist: 'never',
+      value: (r) => (r.decayed ? t('Fading') : t('Holding up')),
+    },
+    // Why the edge is fading: a sentence, in the row detail.
+    { key: 'decay_reason', label: msg('Why it is fading'), priority: 3, group: msg('Edge') },
   ];
   protected readonly sleeveKey = (r: RiskSnapshotView) => r.strategy_id ?? 'portfolio';
 
   protected readonly historyColumns: TableColumn<RiskSnapshotView>[] = [
-    { key: 'as_of', label: 'Day', format: 'date', mobile: 'title' },
-    { key: 'value', label: 'Value', format: 'money', currency: () => this.currency() },
-    { key: 'realized_return', label: 'Return', format: 'signedPercent', tone: true },
-    { key: 'var_95', label: 'Likely worst day', format: 'percent', help: 'var' },
+    {
+      key: 'as_of',
+      label: msg('Day'),
+      format: 'date',
+      mobile: 'title',
+      priority: 1,
+      hoist: 'never',
+    },
+    {
+      key: 'realized_return',
+      label: msg('Return'),
+      format: 'signedPercent',
+      tone: true,
+      mobile: 'figure',
+      priority: 1,
+    },
+    { key: 'value', label: msg('Value'), format: 'money', currency: () => this.currency() },
+    { key: 'var_95', label: msg('Likely worst day'), format: 'percent', help: 'var' },
     {
       key: 'es_95',
-      label: 'Average worst day',
+      label: msg('Average worst day'),
       format: 'percent',
       help: 'expected_shortfall',
       mobile: 'hide',
     },
-    { key: 'violation_95', label: 'Worse than expected', sortable: false },
+    { key: 'violation_95', label: msg('Worse than expected'), format: 'yesNo' },
   ];
   protected readonly historyKey = (r: RiskSnapshotView) => `${r.as_of}:${r.strategy_id ?? ''}`;
 }

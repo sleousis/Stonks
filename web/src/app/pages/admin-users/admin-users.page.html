@@ -1,4 +1,5 @@
-<app-page-header title="People" [description]="standfirst()">
+<app-page-header [title]="'People' | t" [description]="standfirst()">
+  <a actions class="btn btn-ghost" routerLink="/admin/audit">{{ 'Audit log' | t }}</a>
   <!-- Close is secondary, so Add person in the form is the one primary (ux-ease, flow 8). -->
   <button
     actions
@@ -9,26 +10,28 @@
     aria-controls="add-user"
     (click)="showForm.set(!showForm())"
   >
-    {{ showForm() ? 'Close' : 'Add person' }}
+    {{ showForm() ? ('Close' | t) : ('Add person' | t) }}
   </button>
 </app-page-header>
 
 @if (showForm()) {
   <section id="add-user" class="sheet-box add" aria-labelledby="add-title">
     <div class="add-head">
-      <h2 id="add-title">Add a person</h2>
-      <p class="muted">They set up their authenticator app the first time they sign in.</p>
+      <h2 id="add-title">{{ 'Add a person' | t }}</h2>
+      <p class="muted">
+        {{ 'They set up their authenticator app the first time they sign in.' | t }}
+      </p>
     </div>
     <form class="form-grid form-grid-2" [formGroup]="form" (ngSubmit)="create()" novalidate>
       <div class="field">
-        <label for="user-name">Name</label>
+        <label for="user-name">{{ 'Name' | t }}</label>
         <input id="user-name" class="input" formControlName="display_name" autocomplete="off" />
         @if (form.controls.display_name.touched && form.controls.display_name.invalid) {
-          <span class="error">Enter a name.</span>
+          <span class="error">{{ 'Enter a name.' | t }}</span>
         }
       </div>
       <div class="field">
-        <label for="user-email">Email</label>
+        <label for="user-email">{{ 'Email' | t }}</label>
         <input
           id="user-email"
           class="input"
@@ -39,23 +42,23 @@
           spellcheck="false"
         />
         @if (form.controls.email.touched && form.controls.email.invalid) {
-          <span class="error">Enter a valid email.</span>
+          <span class="error">{{ 'Enter a valid email.' | t }}</span>
         }
       </div>
       <fieldset class="field role-choice">
-        <legend>Role</legend>
+        <legend>{{ 'Role' | t }}</legend>
         @for (r of roles; track r.value) {
           <label class="check role-line">
             <input type="radio" formControlName="role" [value]="r.value" [attr.value]="r.value" />
             <span
-              ><strong>{{ r.label }}</strong
-              >: {{ roleLine(r.help) }}</span
+              ><strong>{{ r.label | t }}</strong
+              >: {{ roleLine(r.help | t) }}</span
             >
           </label>
         }
       </fieldset>
       <div class="field">
-        <label for="user-password">First password</label>
+        <label for="user-password">{{ 'First password' | t }}</label>
         <!-- Not the admin's own password: keep password managers from saving it (UX-40). -->
         <div class="with-button">
           <input
@@ -78,28 +81,28 @@
             type="button"
             class="btn"
             [attr.aria-pressed]="showNewPassword()"
-            [attr.aria-label]="showNewPassword() ? 'Hide password' : 'Show password'"
+            [attr.aria-label]="showNewPassword() ? ('Hide password' | t) : ('Show password' | t)"
             (click)="showNewPassword.set(!showNewPassword())"
           >
-            {{ showNewPassword() ? 'Hide' : 'Show' }}
+            {{ showNewPassword() ? ('Hide' | t) : ('Show' | t) }}
           </button>
         </div>
         <div class="pw-tools">
           <button type="button" class="btn btn-ghost" (click)="generateNewPassword()">
-            Generate
+            {{ 'Generate' | t }}
           </button>
           @if (form.controls.password.value) {
-            <app-copy-button [text]="form.controls.password.value" label="password" />
+            <app-copy-button [text]="form.controls.password.value" [label]="'password' | t" />
           }
         </div>
         @if (newPasswordInvalid()) {
-          <span id="user-password-error" class="error"
-            >Use at least {{ passwordMin }} characters.</span
-          >
+          <span id="user-password-error" class="error">{{
+            'Use at least {n} characters.' | t: { n: passwordMin }
+          }}</span>
         } @else {
-          <span id="user-password-hint" class="hint"
-            >Share it privately. They set up their authenticator app at first sign-in.</span
-          >
+          <span id="user-password-hint" class="hint">{{
+            'Share it privately. They set up their authenticator app at first sign-in.' | t
+          }}</span>
         }
       </div>
       <div class="actions">
@@ -109,7 +112,7 @@
           [disabled]="creating()"
           [attr.aria-busy]="creating()"
         >
-          {{ creating() ? 'Adding…' : 'Add person' }}
+          {{ creating() ? ('Adding…' | t) : ('Add person' | t) }}
         </button>
       </div>
     </form>
@@ -119,7 +122,7 @@
 <app-page-tabs
   #views
   idPrefix="people"
-  label="People views"
+  [label]="'People views' | t"
   [tabs]="tabs()"
   [selected]="tab()"
   (selectedChange)="pick($event)"
@@ -142,159 +145,157 @@
   >
     <div class="section-head">
       <h2 id="people-title">
-        People
+        {{ 'People' | t }}
         @if (users.hasValue()) {
           <span class="count num">{{ users.value().length }}</span>
         }
       </h2>
     </div>
     @if (users.error(); as err) {
-      <app-error-state title="Could not load people" [error]="err" (retry)="users.reload()" />
+      <app-error-state
+        [title]="'Could not load people' | t"
+        [error]="err"
+        (retry)="users.reload()"
+      />
     } @else if (!users.hasValue()) {
-      <app-loading-state label="Loading people" [rows]="4" />
+      <app-loading-state [label]="'Loading people' | t" [rows]="4" />
     } @else if (sorted().length === 0) {
-      <app-empty-state title="No people yet" message="Add a person to give them an account." />
+      <app-empty-state
+        [title]="'No people yet' | t"
+        [message]="'Add a person to give them an account.' | t"
+      />
     } @else {
-      <table class="table people">
-        <caption class="visually-hidden">
-          People with an account
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Person</th>
-            <th scope="col">Role</th>
-            <th scope="col">Status</th>
-            <th scope="col">Last seen</th>
-            <th scope="col"><span class="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (u of sorted(); track u.id) {
-            <tr [class.open]="menuFor() === u.id">
-              <td class="who">
-                <span class="avatar" aria-hidden="true">{{ initials(u) }}</span>
-                <span class="who-text">
-                  <span class="name">
-                    {{ u.display_name }}
-                    @if (u.id === myId()) {
-                      <span class="muted">(you)</span>
-                    }
-                  </span>
-                  <span class="email">{{ u.email ?? 'No email' }}</span>
-                </span>
-              </td>
-              <td class="role-cell">
-                <span class="role-chip" [attr.data-role]="u.role">{{ roleLabel(u.role) }}</span>
-                @if (paperOnly(u)) {
-                  <span class="muted paper-only">Paper only</span>
+      <app-data-table
+        [caption]="'People with an account' | t"
+        [rows]="sorted()"
+        [columns]="columns"
+        [rowKey]="key"
+        [pageSize]="50"
+        storageKey="people"
+      >
+        <ng-template appCell="person" [appCellOf]="sorted()" let-u>
+          <span class="who">
+            <span class="avatar" aria-hidden="true">{{ initials(u) }}</span>
+            <span class="who-text">
+              <span class="name">
+                {{ u.display_name }}
+                @if (u.id === myId()) {
+                  <span class="muted">{{ '(you)' | t }}</span>
                 }
-              </td>
-              <!-- One Status column; a pill only for what needs a look (F134). -->
-              <td class="status-cell">
-                @if (u.status !== 'active') {
-                  <app-status-pill status="disabled" label="Disabled" />
-                } @else if (!u.mfa_enrolled) {
-                  <app-status-pill status="warn" tone="warn" label="No authenticator" />
-                } @else {
-                  <span class="muted">Active</span>
-                }
-              </td>
-              <td class="seen">{{ lastSeen(u) }}</td>
-              <td class="more">
+              </span>
+              <span class="email">{{ u.email ?? ('No email' | t) }}</span>
+            </span>
+          </span>
+        </ng-template>
+        <ng-template appCell="role" [appCellOf]="sorted()" let-u>
+          <span class="role-cell">
+            <span class="role-chip" [attr.data-role]="u.role">{{ roleLabel(u.role) }}</span>
+            @if (paperOnly(u)) {
+              <span class="muted paper-only">{{ 'Paper only' | t }}</span>
+            }
+          </span>
+        </ng-template>
+        <!-- One Status column; a pill only for what needs a look (F134). -->
+        <ng-template appCell="status" [appCellOf]="sorted()" let-u>
+          @if (u.status !== 'active') {
+            <app-status-pill status="disabled" [label]="'Disabled' | t" />
+          } @else if (!u.mfa_enrolled) {
+            <app-status-pill status="warn" tone="warn" [label]="'No authenticator' | t" />
+          } @else {
+            <span class="muted">{{ 'Active' | t }}</span>
+          }
+        </ng-template>
+        <ng-template appCell="last_seen" [appCellOf]="sorted()" let-u>
+          @if (seen(u); as s) {
+            <time [attr.datetime]="s.datetime" [title]="s.full" aria-hidden="true">{{
+              s.text
+            }}</time><span class="visually-hidden">{{ s.label }}</span>
+          } @else {
+            <span class="muted words">{{ 'Never signed in' | t }}</span>
+          }
+        </ng-template>
+        <ng-template appRowDetail [appRowDetailOf]="sorted()" let-u>
+          <div class="person-detail" [attr.data-user]="u.id">
+            <app-detail-groups [groups]="detailGroups(u)" />
+            <div class="detail-controls">
+              <div class="field role-field">
+                <label [for]="'role-' + u.id">{{
+                  'Role for {name}' | t: { name: u.display_name }
+                }}</label>
+                <select
+                  class="input role"
+                  [id]="'role-' + u.id"
+                  [value]="u.role"
+                  [disabled]="busy() === u.id || u.id === myId()"
+                  (change)="changeRole(u, $event)"
+                >
+                  @for (r of roles; track r.value) {
+                    <option [value]="r.value" [selected]="r.value === u.role">
+                      {{ r.label | t }}
+                    </option>
+                  }
+                </select>
+              </div>
+              <div
+                class="detail-actions"
+                role="group"
+                [attr.aria-label]="'Actions for {name}' | t: { name: u.display_name }"
+              >
                 <button
                   type="button"
-                  class="btn btn-ghost btn-icon more-button"
-                  [attr.aria-expanded]="menuFor() === u.id"
-                  [attr.aria-controls]="'actions-' + u.id"
-                  [attr.aria-label]="'Actions for ' + u.display_name"
-                  (click)="toggleMenu(u.id, $event)"
+                  class="btn"
+                  [disabled]="busy() === u.id || u.id === myId()"
+                  [attr.aria-label]="'Reset password for {name}' | t: { name: u.display_name }"
+                  (click)="openReset(u)"
                 >
-                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                    <circle cx="3.5" cy="8" r="1.3" />
-                    <circle cx="8" cy="8" r="1.3" />
-                    <circle cx="12.5" cy="8" r="1.3" />
-                  </svg>
+                  {{ 'Reset password' | t }}
                 </button>
-                <div
-                  class="row-menu"
-                  role="group"
-                  [id]="'actions-' + u.id"
-                  [attr.aria-label]="'Actions for ' + u.display_name"
-                  [hidden]="menuFor() !== u.id"
-                  (keydown.escape)="closeMenu(true)"
-                  (click)="$event.stopPropagation()"
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() === u.id || !u.mfa_enrolled || u.id === myId()"
+                  [attr.aria-label]="
+                    'Reset authenticator app for {name}' | t: { name: u.display_name }
+                  "
+                  (click)="resetMfa(u)"
                 >
-                  <div class="field">
-                    <label [for]="'role-' + u.id">Role for {{ u.display_name }}</label>
-                    <select
-                      class="input role"
-                      [id]="'role-' + u.id"
-                      [value]="u.role"
-                      [disabled]="busy() === u.id || u.id === myId()"
-                      (change)="changeRole(u, $event)"
-                    >
-                      @for (r of roles; track r.value) {
-                        <option [value]="r.value" [selected]="r.value === u.role">
-                          {{ r.label }}
-                        </option>
-                      }
-                    </select>
-                  </div>
-                  <div class="menu-actions">
-                    <button
-                      type="button"
-                      class="menu-item"
-                      [disabled]="busy() === u.id || u.id === myId()"
-                      [attr.aria-label]="'Reset password for ' + u.display_name"
-                      (click)="closeMenu(); openReset(u)"
-                    >
-                      Reset password
-                    </button>
-                    <button
-                      type="button"
-                      class="menu-item"
-                      [disabled]="busy() === u.id || !u.mfa_enrolled || u.id === myId()"
-                      [attr.aria-label]="'Reset authenticator app for ' + u.display_name"
-                      (click)="closeMenu(); resetMfa(u)"
-                    >
-                      Reset authenticator app
-                    </button>
-                    @if (u.role !== 'admin') {
-                      <button
-                        type="button"
-                        class="menu-item"
-                        [class.danger]="u.real_money_granted"
-                        [disabled]="busy() === u.id || u.id === myId() || u.status !== 'active'"
-                        (click)="closeMenu(); openGrant(u)"
-                      >
-                        {{ u.real_money_granted ? 'Take back real money' : 'Allow real money' }}
-                      </button>
-                    }
-                    <button
-                      type="button"
-                      class="menu-item"
-                      [class.danger]="u.status === 'active'"
-                      [disabled]="busy() === u.id || u.id === myId()"
-                      (click)="closeMenu(); toggleStatus(u)"
-                    >
-                      {{ u.status === 'active' ? 'Disable' : 'Enable' }}
-                    </button>
-                  </div>
-                </div>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
+                  {{ 'Reset authenticator app' | t }}
+                </button>
+                @if (u.role !== 'admin') {
+                  <button
+                    type="button"
+                    class="btn"
+                    [class.btn-danger]="u.real_money_granted"
+                    [disabled]="busy() === u.id || u.id === myId() || u.status !== 'active'"
+                    (click)="openGrant(u)"
+                  >
+                    {{
+                      u.real_money_granted ? ('Take back real money' | t) : ('Allow real money' | t)
+                    }}
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="btn"
+                  [class.btn-danger]="u.status === 'active'"
+                  [disabled]="busy() === u.id || u.id === myId()"
+                  (click)="toggleStatus(u)"
+                >
+                  {{ u.status === 'active' ? ('Disable' | t) : ('Enable' | t) }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ng-template>
+      </app-data-table>
       @if (sorted().length === 1) {
         <div class="first-run callout" role="note">
-          <p class="callout-title">Only you so far.</p>
+          <p class="callout-title">{{ 'Only you so far.' | t }}</p>
           <p>
-            Anyone can create an account from the sign-in page. New accounts start as traders with
-            paper money and show under New sign-ups. Real money waits until you allow it for each
-            person. Use Add person to set up someone yourself: choose their role and a first
-            password, then give them the password. Traders follow strategies and place orders,
-            admins run the system.
+            {{
+              'Anyone can create an account from the sign-in page. New accounts start as traders with paper money and show under New sign-ups. Real money waits until you allow it for each person. Use Add person to set up someone yourself: choose their role and a first password, then give them the password. Traders follow strategies and place orders, admins run the system.'
+                | t
+            }}
           </p>
         </div>
       }
@@ -315,13 +316,17 @@
       (submit)="$event.preventDefault(); resetPassword()"
       novalidate
     >
-      <h2 id="reset-title">Reset the password for {{ u.display_name }}?</h2>
+      <h2 id="reset-title">
+        {{ 'Reset the password for {name}?' | t: { name: u.display_name } }}
+      </h2>
       <p id="reset-message" class="sheet-message">
-        They are signed out everywhere and their API tokens stop working. Share the new password
-        privately.
+        {{
+          'They are signed out everywhere and their API tokens stop working. Share the new password privately.'
+            | t
+        }}
       </p>
       <div class="field">
-        <label for="reset-password">New password</label>
+        <label for="reset-password">{{ 'New password' | t }}</label>
         <div class="with-button">
           <input
             id="reset-password"
@@ -341,31 +346,33 @@
             type="button"
             class="btn"
             [attr.aria-pressed]="showResetPassword()"
-            [attr.aria-label]="showResetPassword() ? 'Hide password' : 'Show password'"
+            [attr.aria-label]="showResetPassword() ? ('Hide password' | t) : ('Show password' | t)"
             (click)="showResetPassword.set(!showResetPassword())"
           >
-            {{ showResetPassword() ? 'Hide' : 'Show' }}
+            {{ showResetPassword() ? ('Hide' | t) : ('Show' | t) }}
           </button>
         </div>
         <div class="pw-tools">
           <button type="button" class="btn btn-ghost" (click)="generateResetPassword()">
-            Generate
+            {{ 'Generate' | t }}
           </button>
           @if (newPassword()) {
-            <app-copy-button [text]="newPassword()" label="password" />
+            <app-copy-button [text]="newPassword()" [label]="'password' | t" />
           }
         </div>
-        <span id="reset-password-hint" class="hint">At least {{ passwordMin }} characters.</span>
+        <span id="reset-password-hint" class="hint">{{
+          'At least {n} characters.' | t: { n: passwordMin }
+        }}</span>
       </div>
       <div class="sheet-actions">
-        <button type="button" class="btn" (click)="closeReset()">Cancel</button>
+        <button type="button" class="btn" (click)="closeReset()">{{ 'Cancel' | t }}</button>
         <button
           type="submit"
           class="btn btn-danger"
           [disabled]="!canReset()"
           [attr.aria-busy]="resetBusy()"
         >
-          Reset password
+          {{ 'Reset password' | t }}
         </button>
       </div>
     </form>
@@ -386,21 +393,26 @@
       novalidate
     >
       @if (u.real_money_granted) {
-        <h2 id="grant-title">Take back real money for {{ u.display_name }}?</h2>
+        <h2 id="grant-title">
+          {{ 'Take back real money for {name}?' | t: { name: u.display_name } }}
+        </h2>
         <p id="grant-message" class="sheet-message">
-          Their approve and automatic follows pause. Paper portfolios go on. You can allow it again
-          later.
+          {{
+            'Their approve and automatic follows pause. Paper portfolios go on. You can allow it again later.'
+              | t
+          }}
         </p>
       } @else {
-        <h2 id="grant-title">Allow real money for {{ u.display_name }}?</h2>
+        <h2 id="grant-title">{{ 'Allow real money for {name}?' | t: { name: u.display_name } }}</h2>
         <p id="grant-message" class="sheet-message">
-          They can then connect a broker and move a portfolio towards real money. They still need a
-          confirmed email, an authenticator app and the accepted terms, and every live check still
-          applies.
+          {{
+            'They can then connect a broker and move a portfolio towards real money. They still need a confirmed email, an authenticator app and the accepted terms, and every live check still applies.'
+              | t
+          }}
         </p>
       }
       <div class="field">
-        <label for="grant-reason">Reason</label>
+        <label for="grant-reason">{{ 'Reason' | t }}</label>
         <textarea
           id="grant-reason"
           class="input"
@@ -409,12 +421,12 @@
           [value]="grantReason()"
           (input)="grantReason.set($any($event.target).value)"
         ></textarea>
-        <span id="grant-reason-hint" class="hint"
-          >Kept in the audit log. At least {{ minReason }} characters.</span
-        >
+        <span id="grant-reason-hint" class="hint">{{
+          'Kept in the audit log. At least {n} characters.' | t: { n: minReason }
+        }}</span>
       </div>
       <div class="sheet-actions">
-        <button type="button" class="btn" (click)="closeGrant()">Cancel</button>
+        <button type="button" class="btn" (click)="closeGrant()">{{ 'Cancel' | t }}</button>
         <button
           type="submit"
           class="btn"
@@ -423,7 +435,7 @@
           [disabled]="!canGrant()"
           [attr.aria-busy]="grantBusy()"
         >
-          {{ u.real_money_granted ? 'Take back real money' : 'Allow real money' }}
+          {{ u.real_money_granted ? ('Take back real money' | t) : ('Allow real money' | t) }}
         </button>
       </div>
     </form>

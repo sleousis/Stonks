@@ -13,6 +13,8 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { GLOSSARY, GLOSSARY_GROUPS } from '../../core/help/glossary';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PageHeader } from '../../shared/ui/page-header';
 
 /** One "How do I" answer: the question, two lines and the page that does it. */
@@ -28,50 +30,57 @@ export interface HelpTask {
 export const HELP_TASKS: readonly HelpTask[] = [
   {
     id: 'stop',
-    question: 'Stop trading at once',
-    answer:
+    question: msg('Stop trading at once'),
+    answer: msg(
       'Tap Stop in the bar at the top of any page. New orders stop at once and nothing starts again until someone resumes.',
-    action: 'Open Stop and resume',
+    ),
+    action: msg('Open Stop and resume'),
     link: '/ops/halts',
   },
   {
     id: 'approve',
-    question: 'Approve or reject a trade',
-    answer:
+    question: msg('Approve or reject a trade'),
+    answer: msg(
       'Portfolios on Approve each trade make a ticket for every order. Tickets wait under Orders, Approvals, with a count on Orders.',
-    action: 'Open Approvals',
+    ),
+    action: msg('Open Approvals'),
     link: '/orders',
     query: { tab: 'approvals' },
   },
   {
     id: 'halt',
-    question: 'Read a halt and resume',
-    answer:
+    question: msg('Read a halt and resume'),
+    answer: msg(
       'A halt turns the bar red and says why. Resume checks your broker first and asks you to confirm.',
-    action: 'See halts',
+    ),
+    action: msg('See halts'),
     link: '/ops/halts',
   },
   {
     id: 'follow',
-    question: 'Follow a strategy',
-    answer:
+    question: msg('Follow a strategy'),
+    answer: msg(
       'Open a strategy and pick how to follow it: alerts only, on paper, approve each trade or automatic.',
-    action: 'Open Strategies',
+    ),
+    action: msg('Open Strategies'),
     link: '/strategies',
   },
   {
     id: 'live',
-    question: 'Trade with real money',
-    answer:
+    question: msg('Trade with real money'),
+    answer: msg(
       'After enough paper days, link a broker and pass each stage check. Going live lists every step and what it asks.',
-    action: 'Open Going live',
+    ),
+    action: msg('Open Going live'),
     link: '/going-live',
   },
   {
     id: 'alerts',
-    question: 'Get alerts on my phone',
-    answer: 'Turn on alerts on this device, or link Telegram or email, in Notifications, Delivery.',
-    action: 'Set up alerts',
+    question: msg('Get alerts on my phone'),
+    answer: msg(
+      'Turn on alerts on this device, or link Telegram or email, in Notifications, Delivery.',
+    ),
+    action: msg('Set up alerts'),
     link: '/notifications/settings',
   },
 ];
@@ -87,22 +96,22 @@ export const HELP_TASKS: readonly HelpTask[] = [
 @Component({
   selector: 'app-glossary-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, RouterLink],
+  imports: [PageHeader, RouterLink, TranslatePipe],
   template: `
-    <app-page-header title="Help" [description]="standfirst" />
+    <app-page-header [title]="'Help' | t" [description]="standfirst()" />
 
     <!-- Task help first (F23): the things people come here to do, each one tap into the console. -->
     <section class="page-section tasks" aria-labelledby="tasks-title">
       <div class="section-head">
-        <h2 id="tasks-title">How do I</h2>
+        <h2 id="tasks-title">{{ 'How do I' | t }}</h2>
       </div>
       <ul class="task-list">
         @for (t of tasks; track t.id) {
           <li class="task" [attr.data-task]="t.id">
-            <h3>{{ t.question }}</h3>
-            <p>{{ t.answer }}</p>
+            <h3>{{ t.question | t }}</h3>
+            <p>{{ t.answer | t }}</p>
             <a class="text-link" [routerLink]="t.link" [queryParams]="t.query ?? null">{{
-              t.action
+              t.action | t
             }}</a>
           </li>
         }
@@ -112,40 +121,52 @@ export const HELP_TASKS: readonly HelpTask[] = [
     <!-- The product in five sentences (F21), in the words of docs/design/vocabulary.md. -->
     <section class="page-section intro" aria-labelledby="how-title">
       <div class="section-head">
-        <h2 id="how-title">Stonks in five steps</h2>
+        <h2 id="how-title">{{ 'Stonks in five steps' | t }}</h2>
       </div>
       <ol class="steps">
         <li>
-          Stonks runs <strong>strategies</strong>: rules that read prices after each close and
-          decide what to buy and sell.
+          {{ 'Stonks runs' | t }} <strong>{{ 'strategies' | t }}</strong>{{
+            ': rules that read prices after each close and decide what to buy and sell.' | t
+          }}
         </li>
         <li>
-          You <strong>follow</strong> a strategy in one of your <strong>portfolios</strong>, first
-          as alerts only or on paper, so you see how it does without risk.
+          {{ 'You' | t }} <strong>{{ 'follow' | t }}</strong> {{ 'a strategy in one of your' | t }}
+          <strong>{{ 'portfolios' | t }}</strong>{{
+            ', first as alerts only or on paper, so you see how it does without risk.' | t
+          }}
         </li>
         <li>
-          After enough paper days you may let it trade <strong>real money</strong> at your broker,
-          approving each trade yourself or letting it trade automatically, always within the amount
-          you set.
+          {{ 'After enough paper days you may let it trade' | t }}
+          <strong>{{ 'real money' | t }}</strong>
+          {{
+            'at your broker, approving each trade yourself or letting it trade automatically, always within the amount you set.'
+              | t
+          }}
         </li>
         <li>
-          <strong>Today</strong> shows what your money is doing, what your strategies want next and
-          anything waiting for you.
+          <strong>{{ 'Today' | t }}</strong>
+          {{
+            'shows what your money is doing, what your strategies want next and anything waiting for you.'
+              | t
+          }}
         </li>
         <li>
-          If anything looks wrong, <strong>Stop trading</strong> at the top of every page stops new
-          orders at once, and nothing starts again until you say so.
+          {{ 'If anything looks wrong,' | t }} <strong>{{ 'Stop trading' | t }}</strong>
+          {{
+            'at the top of every page stops new orders at once, and nothing starts again until you say so.'
+              | t
+          }}
         </li>
       </ol>
     </section>
 
     <!-- The glossary: search on top filters it as you type. -->
     <div class="section-head words-head">
-      <h2 id="words-title">Words and figures</h2>
+      <h2 id="words-title">{{ 'Words and figures' | t }}</h2>
     </div>
     <div class="finder">
       <div class="field search">
-        <label for="glossary-filter">Find a term</label>
+        <label for="glossary-filter">{{ 'Find a term' | t }}</label>
         <div class="search-box">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.6" />
@@ -161,7 +182,7 @@ export const HELP_TASKS: readonly HelpTask[] = [
             class="input"
             type="search"
             autocomplete="off"
-            placeholder="Sharpe, paper, drawdown"
+            [placeholder]="'Sharpe, paper, drawdown' | t"
             [value]="query()"
             (input)="query.set($any($event.target).value)"
           />
@@ -169,16 +190,16 @@ export const HELP_TASKS: readonly HelpTask[] = [
       </div>
       <p class="count muted" role="status">
         <span class="num">{{ entries().length }}</span>
-        {{ entries().length === 1 ? 'term' : 'terms' }}
+        {{ entries().length === 1 ? ('term' | t) : ('terms' | t) }}
       </p>
     </div>
 
     @if (entries().length === 0) {
       <p class="empty callout" data-tone="neutral">
-        No term matches "{{ query() }}". Try a shorter word.
+        {{ 'No term matches "{query}". Try a shorter word.' | t: { query: query() } }}
       </p>
     } @else {
-      <nav #pills class="filter-pills jump" aria-label="Glossary sections">
+      <nav #pills class="filter-pills jump" [attr.aria-label]="'Glossary sections' | t">
         @for (g of groups(); track g.title; let gi = $index) {
           <a
             class="filter-pill"
@@ -186,12 +207,12 @@ export const HELP_TASKS: readonly HelpTask[] = [
             [attr.aria-current]="gi === active() ? 'true' : null"
             [href]="'/help/glossary#glossary-' + gi"
             (click)="jump($event, 'glossary-' + gi)"
-            >{{ g.title }} <span class="count num">{{ g.entries.length }}</span></a
+            >{{ g.title | t }} <span class="count num">{{ g.entries.length }}</span></a
           >
         }
       </nav>
       <div class="layout">
-        <nav class="toc" aria-label="Glossary contents">
+        <nav class="toc" [attr.aria-label]="'Glossary contents' | t">
           <ol>
             @for (g of groups(); track g.title; let gi = $index) {
               <li [class.current]="gi === active()">
@@ -200,14 +221,14 @@ export const HELP_TASKS: readonly HelpTask[] = [
                   [href]="'/help/glossary#glossary-' + gi"
                   [attr.aria-current]="gi === active() ? 'true' : null"
                   (click)="jump($event, 'glossary-' + gi)"
-                  >{{ g.title }} <span class="num toc-count">{{ g.entries.length }}</span></a
+                  >{{ g.title | t }} <span class="num toc-count">{{ g.entries.length }}</span></a
                 >
                 @if (gi === active()) {
                   <ol class="toc-terms">
                     @for (e of g.entries; track e.key) {
                       <li>
                         <a [href]="'/help/glossary#' + e.key" (click)="jump($event, e.key)">{{
-                          e.term
+                          e.term | t
                         }}</a>
                       </li>
                     }
@@ -222,19 +243,23 @@ export const HELP_TASKS: readonly HelpTask[] = [
             <section class="group page-section" [attr.aria-labelledby]="'glossary-' + $index">
               <div class="section-head">
                 <h2 [id]="'glossary-' + $index" tabindex="-1">
-                  {{ g.title }} <span class="count num">{{ g.entries.length }}</span>
+                  {{ g.title | t }} <span class="count num">{{ g.entries.length }}</span>
                 </h2>
               </div>
               <dl class="terms">
                 @for (e of g.entries; track e.key) {
                   <div class="term" [id]="e.key" tabindex="-1" [class.target]="e.key === target()">
-                    <dt>{{ e.term }}</dt>
-                    <dd>{{ e.short }}</dd>
+                    <dt>{{ e.term | t }}</dt>
+                    <dd>{{ e.short | t }}</dd>
                     @if (e.example) {
-                      <dd class="example">For example: {{ e.example }}</dd>
+                      <dd class="example">
+                        {{ 'For example: {example}' | t: { example: e.example | t } }}
+                      </dd>
                     }
                     @if (e.aliases.length) {
-                      <dd class="aliases">Also shown as {{ e.aliases.join(', ') }}</dd>
+                      <dd class="aliases">
+                        {{ 'Also shown as {names}' | t: { names: e.aliases.join(', ') } }}
+                      </dd>
                     }
                   </div>
                 }
@@ -532,7 +557,7 @@ export class GlossaryPage {
 
   private readonly all = GLOSSARY_GROUPS.map((g) => ({
     // The five-step intro is "Stonks in five steps"; its words are the core ones (F105).
-    title: g.title === 'How Stonks works' ? 'Core words' : g.title,
+    title: g.title === 'How Stonks works' ? msg('Core words') : g.title,
     entries: [...g.keys]
       .map((key) => ({
         key,
@@ -552,7 +577,9 @@ export class GlossaryPage {
       .map((g) => ({
         title: g.title,
         entries: g.entries.filter((e) =>
-          [e.term, e.short, ...e.aliases].some((t) => t.toLowerCase().includes(q)),
+          [e.term, e.short, t(e.term), t(e.short), ...e.aliases].some((w) =>
+            w.toLowerCase().includes(q),
+          ),
         ),
       }))
       .filter((g) => g.entries.length > 0);
@@ -564,10 +591,14 @@ export class GlossaryPage {
   protected readonly active = signal(0);
 
   /** One sentence, counted from the glossary. */
-  protected readonly standfirst = `How to do the common things, and what each of the ${this.all.reduce(
-    (n, g) => n + g.entries.length,
-    0,
-  )} words and figures in the console means.`;
+  protected readonly standfirst = computed(() =>
+    t(
+      'How to do the common things, and what each of the {count} words and figures in the console means.',
+      {
+        count: this.all.reduce((n, g) => n + g.entries.length, 0),
+      },
+    ),
+  );
 
   /** The tasks people come to Help for (F23), each with the page that does it. */
   protected readonly tasks = HELP_TASKS;

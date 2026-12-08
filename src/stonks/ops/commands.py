@@ -40,12 +40,11 @@ _FORCE = typer.Option(
 
 
 def _settings(config: Path | None):
-    from dotenv import load_dotenv
-
     from stonks.config import load_settings
+    from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
 
-    load_dotenv(override=False)
+    load_env()
     settings = load_settings(config)
     configure_logging(level=settings.logging.level)
     return settings
@@ -71,7 +70,7 @@ _SERVER = typer.Option(
     None,
     "--server",
     help="ask the running API at this URL to take the backup (it holds the lake); "
-    "uses STONKS_API_TOKEN",
+    "uses STONKS_CLI_TOKEN (STONKS_API_TOKEN until the next release)",
 )
 
 
@@ -82,13 +81,12 @@ def _server_client(url: str, token: str | None):
 
 
 def _server_backup(url: str) -> None:
-    import os
-
+    from stonks.auth.client_token import client_token
     from stonks.ops.server_backup import request_server_backup
 
-    token = os.environ.get("STONKS_API_TOKEN") or None
+    token = client_token()
     if token is None:
-        _fail("backup failed: --server needs STONKS_API_TOKEN (an admin token)")
+        _fail("backup failed: --server needs STONKS_CLI_TOKEN (an admin's personal API token)")
     try:
         client = _server_client(url, token)
     except ValueError as exc:
@@ -256,3 +254,137 @@ def check_restore_cmd(
     if problems:
         _fail("\n".join(["restore check FAILED:", *problems]))
     typer.echo(f"restore check passed: {_counts_text(expected)}")
+
+
+# ---- off the machine (REQ-OPS-BAK-13, REQ-OPS-BAK-17) ----------------------------------
+
+offsite_app = typer.Typer(
+    help="Encrypted backups off the machine (\\[backup.offsite]): push, list, fetch, drill.",
+    no_args_is_help=True,
+)
+app.add_typer(offsite_app, name="offsite")
+
+_BACKUP_ID = typer.Option(None, "--id", help="a backup id (default: the newest)")
+_FETCH_TO = typer.Option(..., "--to", help="folder to unpack the backup into")
+_WORKDIR = typer.Option(None, "--workdir", help="scratch folder (default: temp)")
+_KEEP = typer.Option(False, "--keep", help="keep the restored data to look at")
+
+
+@offsite_app.command("keygen")
+def offsite_keygen() -> None:
+    """Print a new backup key for STONKS_BACKUP_KEYS. Keep a copy in your
+    password manager: without it the copies in the bucket cannot be opened."""
+    from stonks.security.crypto import generate_key
+
+    typer.echo(f"STONKS_BACKUP_KEYS=b1:{generate_key()}")
+
+
+@offsite_app.command("push")
+def offsite_push(backup_id: str | None = _BACKUP_ID, config: Path | None = _CONFIG) -> None:
+    """Send the newest local backup, encrypted, to the bucket, then prune
+    the bucket. Reads only the backups folder, so it works while the app runs."""
+    from stonks.ops.offsite.service import OffsiteError, push_offsite
+
+    settings = _settings(config)
+    try:
+        result = push_offsite(settings, backup_id=backup_id)
+    except OffsiteError as exc:
+        _fail(f"off-machine backup failed: {exc}")
+    verb = "sent" if result.uploaded else "already in"
+    typer.echo(f"backup {result.backup_id} {verb} {result.where}")
+    for old in result.pruned:
+        typer.echo(f"pruned {old} from the bucket")
+
+
+@offsite_app.command("list")
+def offsite_list(config: Path | None = _CONFIG) -> None:
+    """List the backups in the bucket, newest first."""
+    from stonks.ops.offsite.service import OffsiteError, offsite_target
+
+    try:
+        refs = offsite_target(_settings(config), need_key=False).list()
+    except (OffsiteError, BackupError) as exc:
+        _fail(str(exc))
+    if not refs:
+        typer.echo("no backups in the bucket")
+    for ref in refs:
+        typer.echo(f"{ref.id}  {ref.created_at.isoformat()}")
+
+
+@offsite_app.command("status")
+def offsite_status(config: Path | None = _CONFIG) -> None:
+    """The newest copy off the machine, its age against the RPO, and the
+    last restore drills against the RTO. Exit code 1 when health would fail."""
+    from stonks.ops.offsite.service import offsite_health, read_drills, read_status
+
+    settings = _settings(config)
+    health = offsite_health(settings)
+    status = read_status(settings)
+    typer.echo(f"{'ok' if health.ok else 'FAIL'}: {health.detail}")
+    if status.last_push_at:
+        typer.echo(f"last push: {status.last_push_at}")
+    for drill in read_drills(settings, limit=3):
+        verdict = "passed" if drill.get("ok") else "FAILED"
+        minutes = float(drill.get("duration_seconds", 0)) / 60
+        typer.echo(
+            f"drill {drill.get('started_at')}: {verdict}, {minutes:.1f} min "
+            f"(RTO {drill.get('rto_hours')}h), backup {drill.get('backup_age_hours')}h old "
+            f"(RPO {drill.get('rpo_hours')}h)"
+        )
+    if not health.ok:
+        raise typer.Exit(1)
+
+
+@offsite_app.command("fetch")
+def offsite_fetch(
+    backup_id: str | None = _BACKUP_ID,
+    to: Path = _FETCH_TO,
+    config: Path | None = _CONFIG,
+) -> None:
+    """Download and decrypt a backup from the bucket. Then restore it with
+    `stonks backup restore <folder> --data-dir ...`."""
+    from stonks.ops.offsite.service import OffsiteError, offsite_target
+
+    settings = _settings(config)
+    try:
+        target = offsite_target(settings)
+        if backup_id is None:
+            refs = target.list()
+            if not refs:
+                _fail("no backups in the bucket")
+            backup_id = refs[0].id
+        folder = target.fetch(backup_id, to)
+    except (OffsiteError, BackupError) as exc:
+        _fail(f"fetch failed: {exc}")
+    report = verify_backup(folder)
+    if not report.ok:
+        _fail("\n".join([f"backup {folder} FAILED verification:", *report.problems]))
+    typer.echo(f"backup {backup_id} fetched and verified at {folder}")
+    typer.echo(f"next: stonks backup restore {folder} --data-dir <new data folder>")
+
+
+@offsite_app.command("drill")
+def offsite_drill(
+    backup_id: str | None = _BACKUP_ID,
+    workdir: Path | None = _WORKDIR,
+    keep: bool = _KEEP,
+    config: Path | None = _CONFIG,
+) -> None:
+    """Restore drill: fetch a copy from the bucket, verify it, restore it
+    into a scratch folder and check it, timed against the RTO. Never touches
+    the live data. The result goes to <backups>/offsite/drills.jsonl."""
+    from stonks.ops.offsite.service import run_restore_drill
+
+    result = run_restore_drill(_settings(config), backup_id=backup_id, workdir=workdir, keep=keep)
+    minutes = result.duration_seconds / 60
+    steps = ", ".join(f"{k} {v:.0f}s" for k, v in result.steps.items())
+    typer.echo(
+        f"drill of {result.backup_id}: {minutes:.1f} min ({steps}); "
+        f"RTO {result.rto_hours:g}h; backup {result.backup_age_hours:g}h old, "
+        f"RPO {result.rpo_hours:g}h"
+    )
+    if result.data_dir:
+        typer.echo(f"restored data kept at {result.data_dir}")
+    if not result.ok:
+        _fail("\n".join(["restore drill FAILED:", *result.problems]))
+    typer.echo("restore drill passed")

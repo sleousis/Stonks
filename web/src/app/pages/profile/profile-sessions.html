@@ -1,0 +1,71 @@
+<div class="setting-row">
+  <div class="setting-text">
+    <h3 id="sessions-list-title">{{ 'Signed-in devices' | t }}</h3>
+    <p class="muted">
+      {{
+        'Browsers signed in to your account. Sign out any you do not know, then change your password.'
+          | t
+      }}
+    </p>
+  </div>
+  <div class="setting-control">
+    @if (sessions.error(); as err) {
+      <app-error-state
+        [title]="'Could not load your devices' | t"
+        [error]="err"
+        (retry)="sessions.reload()"
+      />
+    } @else if (!sessions.hasValue()) {
+      <app-loading-state [label]="'Loading your devices' | t" [rows]="2" />
+    } @else if (sessions.value().length === 0) {
+      <app-empty-state
+        compact
+        [title]="'No devices' | t"
+        [message]="'Signed-in browsers show here.' | t"
+      />
+    } @else {
+      <ul class="row-list devices" aria-labelledby="sessions-list-title">
+        @for (s of sessions.value(); track s.id) {
+          <li>
+            <div class="row-main">
+              <span class="device">
+                {{ s.device }}
+                @if (s.current) {
+                  <span class="this-device">{{ 'This device' | t }}</span>
+                }
+              </span>
+              <span class="row-meta">{{ s.place }}{{ s.ip ? ' · ' + s.ip : '' }}</span>
+              <span class="row-meta">
+                <span [title]="formatDateTime(s.last_seen_at)">{{
+                  'Last used {ago}' | t: { ago: formatAgo(s.last_seen_at) }
+                }}</span>
+                · {{ 'Signed in {when}' | t: { when: formatDateTime(s.created_at) } }}
+              </span>
+            </div>
+            @if (!s.current) {
+              <button
+                type="button"
+                class="btn btn-ghost btn-compact"
+                [disabled]="busy() !== null"
+                [attr.aria-label]="'Sign out {where}' | t: { where: where(s) }"
+                (click)="signOut(s)"
+              >
+                {{ 'Sign out' | t }}
+              </button>
+            }
+          </li>
+        }
+      </ul>
+      @if (others().length > 0) {
+        <button
+          type="button"
+          class="btn btn-danger sign-out-all"
+          [disabled]="busy() !== null"
+          (click)="signOutOthers()"
+        >
+          {{ 'Sign out everywhere else' | t }}
+        </button>
+      }
+    }
+  </div>
+</div>

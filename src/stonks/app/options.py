@@ -95,6 +95,8 @@ class OptionChainView(BaseModel):
     #: Pricing models behind the Greeks.
     models: list[str]
     synthetic: bool
+    #: ISO 4217 code the prices are in: the underlying's, USD when unknown.
+    currency: str = "USD"
 
 
 class OptionStrategyView(BaseModel):
@@ -304,7 +306,7 @@ class OptionsService:
         self._ctx = context
         self._runner = runner
         if runner is not None:
-            runner.register(OPTIONS_BACKTEST_JOB, self._handle_backtest)
+            runner.register(OPTIONS_BACKTEST_JOB, self._handle_backtest, restart="wait")
 
     # ---- reads ---------------------------------------------------------------------
 
@@ -329,6 +331,7 @@ class OptionsService:
             store = OptionStore(lake)
             snap = self._snapshot(store, underlying, as_of)
             sources = store.sources([underlying], snap.as_of, snap.as_of)
+            currency = _underlying_currency(lake, underlying)
         expiries = snap.expiries()
         if expiry is not None and expiry not in expiries:
             raise NotFoundError(
@@ -358,6 +361,7 @@ class OptionsService:
             rows=[by_strike[k] for k in sorted(by_strike)],
             models=sorted(models),
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
+            currency=currency,
         )
 
     def strategies(self) -> list[OptionStrategyView]:
@@ -516,3 +520,15 @@ class OptionsService:
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> OptionsBacktestView:
         return self.run_backtest(OptionsBacktestRequest.model_validate(params), progress=ctx)
+
+
+def _underlying_currency(lake: Any, underlying: str) -> str:
+    """The underlying's currency from the instruments table; USD when unknown."""
+    try:
+        df = lake.sql(
+            "SELECT currency FROM instruments WHERE id = ? AND currency IS NOT NULL LIMIT 1",
+            [underlying],
+        )
+    except Exception:  # a lake without the table still shows a chain
+        return "USD"
+    return str(df["currency"].iloc[0]).upper() if not df.empty else "USD"

@@ -9,9 +9,9 @@ export type RefusalCode =
   | 'too_many'
   | 'video_too_long'
   | 'unsupported_type'
-  | 'pdf_unsupported'
+  | 'scan_unreadable'
+  | 'pdf_locked'
   | 'heic_unsupported'
-  | 'storage_full'
   | 'disk_low'
   | 'video_unreadable'
   | 'video_reload'
@@ -69,7 +69,11 @@ export function sniff(head: Uint8Array): Sniffed {
   return 'text';
 }
 
-/** Client checks before an upload (CHAT-ATT-5, CHAT-ATT-9). The server enforces the same. */
+/**
+ * Client checks before an upload (CHAT-ATT-5, CHAT-ATT-9). The server enforces
+ * the same. The only size cap is one file's bytes: no per-person total
+ * (CHAT-SAFE-20). A PDF goes up and the server reads it as text (CHAT-ATT-18).
+ */
 export function checkFile(
   file: Pick<File, 'name' | 'size' | 'type'>,
   kind: Sniffed,
@@ -77,14 +81,10 @@ export function checkFile(
   limits: AttachmentLimits,
 ): Refusal | null {
   if (alreadyInMessage >= limits.maxFiles) return { code: 'too_many' };
-  if (kind === 'pdf') return { code: 'pdf_unsupported' };
   if (kind === 'heic') return { code: 'heic_unsupported' };
   if (kind === 'refused') return { code: 'unsupported_type' };
   // Video frames are what uploads, so a long clip's file size does not matter.
   if (kind !== 'video' && file.size > limits.maxFileBytes) return { code: 'too_large' };
-  if (kind !== 'video' && limits.usedBytes + file.size > limits.quotaBytes) {
-    return { code: 'storage_full' };
-  }
   return null;
 }
 
@@ -95,4 +95,4 @@ export function looksHeic(file: Pick<File, 'name' | 'type'>): boolean {
 
 /** The `accept` list: iOS then hands over JPEG for photos (CHAT-ATT-13). */
 export const ACCEPT =
-  'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,text/plain,text/csv,text/markdown,application/json,.txt,.md,.csv,.json,.log';
+  'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,text/plain,text/csv,text/markdown,application/json,application/pdf,.txt,.md,.csv,.json,.log,.pdf';

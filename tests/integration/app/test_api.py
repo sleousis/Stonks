@@ -34,6 +34,18 @@ def test_health_is_open_even_remotely(remote):
     assert resp.json()["status"] == "ok"
 
 
+def test_health_hides_the_version_from_callers_not_signed_in(remote, client):
+    """REQ-OPS-HLT-6 (Owner OPS9): the version is for signed-in callers."""
+    assert remote.get("/api/health").json()["version"] is None
+    # A loopback read without a credential is not signed in either.
+    assert client.get("/api/health").json()["version"] is None
+    # A bad credential still gets the probe, without the version.
+    bad = remote.get("/api/health", headers={"Authorization": "Bearer nope"})
+    assert bad.status_code == 200 and bad.json()["version"] is None
+    signed_in = remote.get("/api/health", headers=AUTH).json()
+    assert isinstance(signed_in["version"], str) and signed_in["version"]
+
+
 def test_reads_open_on_loopback(client):
     assert client.get("/api/strategies").status_code == 200
 
@@ -184,12 +196,21 @@ def test_market_routes(client):
         params={"ticker": "UP.US", "interval": "1d", "start": "2026-03-30", "end": "2026-04-01"},
     ).json()
     assert len(bars["bars"]) == 3
+    # The prices' currency, for tables that show money (null when unknown).
+    assert "currency" in bars
     assert (
         client.get("/api/market/bars", params={"ticker": "UP.US", "interval": "9q"}).status_code
         == 422
     )
     cov = client.get("/api/market/coverage").json()
     assert cov["total"] == 3
+    assert cov["items"][0]["last_bar"].endswith("Z")
+    sorted_cov = client.get(
+        "/api/market/coverage", params={"sort": "rows", "dir": "desc", "q": "up"}
+    ).json()
+    assert [r["ticker"] for r in sorted_cov["items"]] == ["UP.US"]
+    assert client.get("/api/market/coverage", params={"freshness": "old"}).status_code == 200
+    assert client.get("/api/market/coverage", params={"sort": "nope"}).status_code == 422
     kinds = client.get("/api/market/data-coverage").json()
     assert kinds == {"fundamentals": False, "calendars": False, "news": False, "options": False}
 

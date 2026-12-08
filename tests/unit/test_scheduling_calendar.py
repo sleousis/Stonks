@@ -198,3 +198,29 @@ def test_other_library_errors_still_raise(monkeypatch):
     monkeypatch.setattr(xc, "get_calendar", broken)
     with pytest.raises(ValueError, match="something else"):
         get_calendar("XOTHER")
+
+
+# ---- time zones (REQ-UX-DS-7) ------------------------------------------------
+
+
+def test_an_exchange_calendar_names_its_own_time_zone():
+    assert get_calendar("XNYS").time_zone == "America/New_York"
+    assert get_calendar("XLON").time_zone == "Europe/London"
+
+
+def test_a_calendar_without_a_zone_says_utc():
+    assert AlwaysOpenCalendar().time_zone == "UTC"
+
+
+def test_market_sessions_carry_the_exchange_zone():
+    from stonks.app.schedule import ScheduleService
+    from stonks.scheduling.config import SchedulerConfig
+
+    service = ScheduleService(
+        None,  # type: ignore[arg-type]  # market_sessions reads only the config
+        config=SchedulerConfig(jobs=[]),
+        clock=lambda: _utc(2026, 3, 17, 15),
+    )
+    view = service.market_sessions()
+    assert view is not None
+    assert view.calendar == "XNYS" and view.time_zone == "America/New_York"

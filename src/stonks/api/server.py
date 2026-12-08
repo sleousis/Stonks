@@ -16,9 +16,9 @@ from stonks.logging import configure_logging
 
 
 def app_factory() -> FastAPI:
-    from dotenv import load_dotenv
+    from stonks.env_secrets import load_env
 
-    load_dotenv(override=False)
+    load_env()
     # the API never serves on the looser code defaults (no shipped risk limits)
     settings = load_settings(required=True)
     configure_logging(level=settings.logging.level)

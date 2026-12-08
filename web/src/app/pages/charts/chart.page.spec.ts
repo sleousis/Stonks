@@ -10,6 +10,7 @@ import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { ChartPage } from './chart.page';
 
 function view(days: number): ChartView {
@@ -51,6 +52,7 @@ function view(days: number): ChartView {
         kind: 'entry',
         strength: 0.5,
         reason: 'trend is up',
+        target_weight: 0.125,
       },
     ],
   };
@@ -111,7 +113,17 @@ describe('ChartPage', () => {
     await loading;
   });
 
-  afterEach(() => http.verify());
+  // The instrument facts and the forecast fan load on their own; their
+  // panels have their own specs.
+  afterEach(() => {
+    http.match(
+      (r) =>
+        r.url.startsWith('/api/market/instruments/') ||
+        r.url.split('?')[0].endsWith('/forecast') ||
+        r.url === '/api/charts/forecast-models',
+    );
+    http.verify();
+  });
 
   async function render(
     ticker?: string,
@@ -163,7 +175,15 @@ describe('ChartPage', () => {
     layers.click();
     fixture.detectChanges();
     expect(el.querySelector('#chart-layers')?.classList).toContain('open');
-    expect(el.textContent).toContain('trend is up');
+    // The signal's target weight is a figure; its reason waits behind Details.
+    const signalTable = [...el.querySelectorAll('app-data-table')].at(-1)!;
+    expect(signalTable.textContent).toContain('12.50%');
+    expect(signalTable.querySelector('app-status-pill')?.textContent).toContain('Entry');
+    expect(signalTable.textContent).not.toContain('trend is up');
+    signalTable.querySelector<HTMLButtonElement>('button.row-toggle')!.click();
+    fixture.detectChanges();
+    expect(signalTable.querySelector('tr.detail-row')?.textContent).toContain('trend is up');
+    expect(auditTable(signalTable)).toEqual([]);
     // Strategies by name, never by raw id (UX-27).
     expect(el.textContent).toContain('Momentum 3fa9');
     expect(el.textContent).not.toContain('momentum_3fa9c21b');

@@ -14,6 +14,7 @@ import {
 import type { IndexHistoryImport, MetricView, UniverseView } from '../../api/models';
 import { ScreenerService } from '../../api/screener.service';
 import { UniversesService } from '../../api/universes.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { formatNumber } from '../../core/format/format';
 import { DataCoverageService } from '../../shared/ui/data-plan-note';
@@ -46,6 +47,8 @@ import {
   universeFormErrors,
   universeUpdateBody,
 } from './universe-form';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 function blankForm(): UniverseForm {
   return {
@@ -72,12 +75,13 @@ function blankForm(): UniverseForm {
 @Component({
   selector: 'app-universe-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScreenFilters, TickerInput],
+  imports: [TranslatePipe, ScreenFilters, TickerInput],
   templateUrl: './universe-editor.html',
   styleUrl: './universe-editor.scss',
 })
 export class UniverseEditor {
   private readonly api = inject(UniversesService);
+  private readonly confirm = inject(ConfirmService);
   private readonly screener = inject(ScreenerService);
   private readonly toasts = inject(ToastService);
   private readonly coverage = inject(DataCoverageService);
@@ -98,6 +102,7 @@ export class UniverseEditor {
   protected readonly kinds: readonly UniverseKind[] = ['list', 'exchange', 'rule', 'index'];
   protected readonly kindLabel = KIND_LABEL;
   protected readonly kindHint = KIND_HINT;
+  protected readonly exchangeCodeHint = msg("The source's exchange code, like US or LSE.");
   protected readonly rebalances = Object.entries(REBALANCE_LABEL) as [Rebalance, string][];
   protected readonly assetClasses = ASSET_CLASSES;
   protected readonly dataSources = Object.entries(SOURCE_LABELS).filter(
@@ -139,7 +144,10 @@ export class UniverseEditor {
   protected readonly exchangeLabel = (e: { exchange: string; instruments: number }) => {
     const name = exchangeName(e.exchange);
     const label = name === e.exchange ? name : `${name} (${e.exchange})`;
-    return `${label}: ${formatNumber(e.instruments, { digits: 0 })} instruments`;
+    return t('{exchange}: {n} instruments', {
+      exchange: label,
+      n: formatNumber(e.instruments, { digits: 0 }),
+    });
   };
 
   /** Universes a rule may start from: every other stored one. */
@@ -160,8 +168,8 @@ export class UniverseEditor {
     if (f.kind !== 'list' || f.source !== 'fields' || !n || e.tickers) return e;
     const tickers =
       n === 1
-        ? `${this.unresolved()[0]} matches no instrument. Fix or remove it.`
-        : `${n} tickers match no instrument. Fix or remove them.`;
+        ? t('{ticker} matches no instrument. Fix or remove it.', { ticker: this.unresolved()[0] })
+        : t('{n} tickers match no instrument. Fix or remove them.', { n });
     return { ...e, tickers };
   });
   protected readonly hasErrors = computed(() => Object.keys(this.errors()).length > 0);
@@ -262,10 +270,23 @@ export class UniverseEditor {
     const metrics = this.metricList();
     this.saving.set(true);
     try {
+      // Owner UNIV2: only the universe the daily tick trades asks why.
+      let reason: string | null = null;
+      if (this.mode() === 'edit' && this.universe()?.trading) {
+        reason = await this.confirm.confirmWithReason({
+          title: t('Change the universe the daily trading run trades?'),
+          message: t(
+            'Every book that trades this universe buys from the new list from the next trading run.',
+          ),
+          confirmLabel: t('Save the change'),
+          reason: { label: t('Why'), hint: t('Kept in the audit log.') },
+        });
+        if (reason === null) return;
+      }
       await this.importIndexFirst(f);
       const view =
         this.mode() === 'edit'
-          ? await this.api.update(f.id, universeUpdateBody(f, metrics))
+          ? await this.api.update(f.id, { ...universeUpdateBody(f, metrics), reason })
           : await this.api.create(universeCreateBody(f, metrics));
       this.submitted.set(false);
       this.saved.emit(view);
@@ -286,7 +307,11 @@ export class UniverseEditor {
       content,
     });
     this.toasts.success(
-      `Imported ${view.constituents} members and ${view.changes} changes for ${view.index_id}.`,
+      t('Imported {members} members and {changes} changes for {id}.', {
+        members: view.constituents,
+        changes: view.changes,
+        id: view.index_id,
+      }),
     );
     this.indexContent.set('');
     this.indexFile.set(null);

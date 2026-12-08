@@ -9,6 +9,7 @@ import {
 
 import { Router } from '@angular/router';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type Toast, ToastService } from '../../core/notify/toast.service';
 
 /**
@@ -27,8 +28,9 @@ import { type Toast, ToastService } from '../../core/notify/toast.service';
 @Component({
   selector: 'app-toast-outlet',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
-    <section #layer class="toasts" popover="manual" aria-label="Messages">
+    <section #layer class="toasts" popover="manual" [attr.aria-label]="'Messages' | t">
       @for (t of toasts.toasts(); track t.id) {
         <div
           class="toast"
@@ -60,19 +62,19 @@ import { type Toast, ToastService } from '../../core/notify/toast.service';
           </span>
           <div class="body">
             @if (t.title) {
-              <p class="title">{{ t.title }}</p>
+              <p class="title">{{ t.title | t }}</p>
             }
-            <p class="message">{{ t.message }}</p>
+            <p class="message">{{ t.message | t }}</p>
             @if (t.action; as a) {
               <button type="button" class="btn btn-compact action" (click)="act(t)">
-                {{ a.label }}
+                {{ a.label | t }}
               </button>
             }
           </div>
           <button
             type="button"
             class="btn btn-ghost btn-icon close"
-            aria-label="Dismiss notification"
+            [attr.aria-label]="'Dismiss notification' | t"
             (click)="toasts.dismiss(t.id)"
           >
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">

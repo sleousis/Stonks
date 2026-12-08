@@ -33,8 +33,10 @@ from pydantic import BaseModel, Field, model_validator
 
 from stonks.app.lab import LabRunOptions, LabRunRequest, execute_lab_run
 from stonks.app.strategies import StrategyRef
+from stonks.core.cancel import checkpoint
 from stonks.lab.catalog import is_wrapper, load_strategy_class, resolve_strategy, strategy_catalog
 from stonks.lab.dataset import data_tickers
+from stonks.lab.governance import hypothesis_problem
 from stonks.lab.parallel import LakeSnapshot, ParallelSettings, planned_workers, run_tasks
 from stonks.logging import get_logger
 from stonks.production.universe import window_tickers
@@ -216,6 +218,8 @@ def run_sweep(
                 root_seed=request.seed,
                 label="Sweeping",
                 unit="combination",
+                # a cancel or the job memory guard stops the sweep between tasks
+                checkpoint=checkpoint,
             )
         # In-process: same task function, but close the connections before
         # the snapshot is deleted (Windows cannot delete an open file).
@@ -229,6 +233,8 @@ def run_sweep(
                 root_seed=request.seed,
                 label="Sweeping",
                 unit="combination",
+                # a cancel or the job memory guard stops the sweep between tasks
+                checkpoint=checkpoint,
             )
         finally:
             worker.lake.close()
@@ -309,6 +315,10 @@ class SweepRequest(LabRunOptions):
             raise ValueError("a sweep never registers strategies")
         if self.heatmap is not None:
             raise ValueError("a sweep draws no heatmap: run the lab on one strategy")
+        # P1 (REQ-LAB-RUN-12): a sweep is a search, so it states what it looks for.
+        problem = hypothesis_problem(self.hypothesis, self.premortem)
+        if problem:
+            raise ValueError(problem)
         plan_sweep(["X"], self.strategies, self.exclude)  # unknown names fail here
         return self
 

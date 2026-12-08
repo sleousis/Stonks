@@ -25,6 +25,8 @@ import { formatPercent } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BacktestResultView } from '../../shared/lab-results/backtest-result';
 import { LabRunResultView } from '../../shared/lab-results/lab-run-result';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -90,6 +92,7 @@ export function noTrades(r: BacktestResult): boolean {
     HelpTip,
     JobFailure,
     TickerInput,
+    TranslatePipe,
   ],
   templateUrl: './draft-test.html',
   styleUrl: './draft-test.scss',
@@ -166,19 +169,19 @@ export class DraftTest {
   protected readonly tickersError = computed(
     () =>
       withUnresolved(
-        this.tickers().length ? {} : { tickers: 'Enter at least one ticker.' },
+        this.tickers().length ? {} : { tickers: t('Enter at least one ticker.') },
         this.unresolved(),
       )['tickers'] ?? null,
   );
   protected readonly tickersHint = computed(() =>
     this.usesStarterTickers()
-      ? 'A small starter set of funds to begin with. Change them as you like.'
-      : 'Each needs price history for the dates below.',
+      ? t('A small starter set of funds to begin with. Change them as you like.')
+      : t('Each needs price history for the dates below.'),
   );
   protected readonly windowError = computed(() =>
     this.start() && this.end() && this.start() < this.end()
       ? null
-      : 'The start date must be before the end date.',
+      : t('The start date must be before the end date.'),
   );
   protected readonly costErrors = computed(() =>
     this.submitted() ? costErrors(this.costForm()) : {},
@@ -190,7 +193,7 @@ export class DraftTest {
       !Object.keys(costErrors(this.costForm())).length,
   );
   protected readonly costNote = computed(() =>
-    this.costForm().cost === 'flat' ? 'Lab runs use the default costs.' : '',
+    this.costForm().cost === 'flat' ? t('Lab runs use the default costs.') : '',
   );
 
   protected patchCost(p: Partial<CostForm>): void {
@@ -209,15 +212,15 @@ export class DraftTest {
     const msg = h.message();
     switch (h.status()) {
       case 'running':
-        return msg || 'Running…';
+        return msg || t('Running…');
       case 'succeeded':
-        return 'Finished.';
+        return t('Finished.');
       case 'failed':
-        return h.error() ? 'Failed.' : msg || 'Failed.';
+        return h.error() ? t('Failed.') : msg || t('Failed.');
       case 'cancelled':
-        return 'Cancelled.';
+        return t('Cancelled.');
       default:
-        return 'Waiting for a worker…';
+        return t('Waiting for a worker…');
     }
   }
 
@@ -276,12 +279,12 @@ export class DraftTest {
       if (last?.status === 'succeeded') {
         // A failed read is not toasted by the interceptor (it is a GET): say so here.
         const done = await this.jobsApi.get(job.id).catch((err: unknown) => {
-          this.toasts.error(errorMessage(err), 'Could not load the result');
+          this.toasts.error(errorMessage(err), t('Could not load the result'));
           return null;
         });
         if (!done) return;
         this.btResult.set((done.result as BacktestResult | null) ?? null);
-        this.toasts.success('Backtest finished.');
+        this.toasts.success(t('Backtest finished.'));
       }
     } catch {
       // The error interceptor already showed the API's message.
@@ -315,12 +318,12 @@ export class DraftTest {
       if (last?.status === 'succeeded') {
         // A failed read is not toasted by the interceptor (it is a GET): say so here.
         const done = await this.jobsApi.get(job.id).catch((err: unknown) => {
-          this.toasts.error(errorMessage(err), 'Could not load the result');
+          this.toasts.error(errorMessage(err), t('Could not load the result'));
           return null;
         });
         if (!done) return;
         this.labResult.set((done.result as LabRunView | null) ?? null);
-        this.toasts.success('Lab run finished.');
+        this.toasts.success(t('Lab run finished.'));
       }
     } catch {
       // The error interceptor already showed the API's message.
@@ -333,7 +336,7 @@ export class DraftTest {
     if (!handle) return;
     try {
       await this.jobsApi.cancel(handle.jobId);
-      this.toasts.info('Cancel requested.');
+      this.toasts.info(t('Cancel requested.'));
     } catch {
       // Toasted by the interceptor (e.g. a running backtest cannot be cancelled).
     }

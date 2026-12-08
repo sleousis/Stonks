@@ -344,6 +344,50 @@ def test_ticker_sectors_with_only_empty_versions_use_the_static_label(make_lake)
     assert ticker_sectors(Static(lake), ["E.US"], date(2025, 1, 2)) == {"E.US": "Energy"}
 
 
+def test_ticker_sectors_read_the_lake_once_per_session(make_lake):
+    """A backtest asks for the sectors on every decision: the views of one
+    run read the label tables once and still answer each day point in time
+    (the playbook speed budget, docs/strategies/investments-swing.md)."""
+    lake = make_lake({})
+    lake.upsert_instrument_profile(
+        pd.DataFrame([{"id": "A.US", "asset_class": "equity", "sector": "Technology"}]),
+        known_at=datetime(2024, 1, 1),
+    )
+    lake.upsert_instrument_profile(
+        pd.DataFrame([{"id": "A.US", "asset_class": "equity", "sector": "Healthcare"}]),
+        known_at=datetime(2025, 3, 1),
+    )
+    reads: list[str] = []
+
+    class Counting:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def instrument_sector_versions(self, names):
+            reads.append("versions")
+            return self._inner.instrument_sector_versions(names)
+
+        def instrument_sectors(self, names):
+            reads.append("static")
+            return pd.DataFrame([{"id": "S.US", "sector": "Energy", "gic_sector": None}])
+
+    session = PitSession(Counting(lake))
+    days = [datetime(2025, 1, 2), datetime(2025, 2, 28), datetime(2025, 3, 1), datetime(2025, 6, 2)]
+    got = [ticker_sectors(session.at(d), ["A.US", "S.US"], d) for d in days]
+    assert got == [
+        {"A.US": "Technology", "S.US": "Energy"},
+        {"A.US": "Technology", "S.US": "Energy"},
+        {"A.US": "Healthcare", "S.US": "Energy"},
+        {"A.US": "Healthcare", "S.US": "Energy"},
+    ]
+    assert reads == ["versions", "static"]
+    # a raw lake is never cached: rows written later are seen
+    raw = Counting(lake)
+    ticker_sectors(raw, ["A.US"], date(2025, 6, 2))
+    ticker_sectors(raw, ["A.US"], date(2025, 6, 2))
+    assert reads.count("versions") == 3
+
+
 def test_ticker_sectors_fail_soft():
     assert ticker_sectors(object(), ["A.US"], AS_OF) == {}
     assert ticker_sectors(object(), [], AS_OF) == {}

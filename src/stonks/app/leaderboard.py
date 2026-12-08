@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -33,6 +33,7 @@ from stonks.backtest import metrics
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
 from stonks.production.pnl import PnlRow, load_pnl
+from stonks.registry.reviews import review_states
 from stonks.registry.store import StatusChange
 from stonks.store.state import SqliteState
 
@@ -74,6 +75,8 @@ class LeaderboardRow(StrategyNamed):
     #: The go-live gate's verdict; null for a stopped strategy or when the
     #: check could not run.
     golive_passed: bool | None
+    #: An approved strategy past its periodic review date (REQ-STRAT-MON-4).
+    review_due: bool = False
 
 
 class LeaderboardView(BaseModel):
@@ -195,6 +198,16 @@ class LeaderboardService:
                 "SELECT strategy_id, COUNT(*) AS n FROM orders WHERE status = 'filled'"
                 " AND strategy_id IS NOT NULL GROUP BY strategy_id",
             )
+            due = {
+                r.strategy_id
+                for r in review_states(
+                    state,
+                    datetime.now(UTC).date(),
+                    self._ctx.settings.registry.review_every_days,
+                    strategy_ids=[h.id for h in handles if h.status == "active"],
+                )
+                if r.due
+            }
             for h in handles:
                 figures = paper_figures(
                     load_pnl(state, strategy_id=h.id), model_trades.get(h.id, 0)
@@ -214,6 +227,7 @@ class LeaderboardService:
                         survival_passed=sum(1 for r in reps if r.passed),
                         survival_total=len(reps),
                         golive_passed=None,
+                        review_due=h.id in due,
                     )
                 )
         for row in rows:

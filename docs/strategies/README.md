@@ -74,7 +74,7 @@ Set `universe` to the run's tickers in the lab, so the tests on modified bars ra
 
 | Id | What it does |
 |----|--------------|
-| `investments_swing` | Swing framework: VCP base breakouts behind the Trend Template, range breakouts and KDJ oversold rebounds, each with a structural stop, a 2R minimum, a market regime that scales risk, and partial, trailing and time exits. |
+| `investments_swing` | Swing framework: the owner's playbook as one strategy. Base, range and flag breakouts, pivot retests and KDJ oversold rebounds, each with a structural stop, a maximum entry and 2R after costs, sized by risk under a market exposure layer and a 6% monthly budget, with partial, trailing, earnings and time exits. `rule_preset=classic` keeps the earlier three-setup rules. |
 
 ## Trend following ([details](book-strategies.md#cross-asset-trend-following-bl-40))
 

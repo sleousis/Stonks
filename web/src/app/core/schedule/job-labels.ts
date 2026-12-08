@@ -1,5 +1,6 @@
 import type { ScheduledJobView } from '../../api/models';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { msg, t } from '../i18n/translate';
 
 /**
  * Trader words for a scheduled job's action (UX-08). The strip, Today, the
@@ -7,34 +8,36 @@ import { humanize } from '../../shared/ui/param-form/param-spec';
  * trading run is never called "Tick".
  */
 export const JOB_LABELS: Readonly<Record<string, string>> = {
-  tick: 'Trading run',
-  ingest_prices: 'Price update',
-  ingest_metadata: 'Company data update',
-  universes_refresh: 'Universe update',
-  connections_sync: 'Broker sync',
-  algo_slices: 'Order slicing',
-  lab_verify: 'Recheck lab results',
-  briefings: 'Briefing',
-  screen_alerts: 'Screen alerts',
-  price_check: 'Price check',
-  health: 'Health check',
-  report: 'Daily report',
-  backup: 'Backup',
-  broker_health: 'Broker gateway check',
-  ibkr_reauth_reminder: 'Broker sign-in reminder',
-  ingest_borrow: 'Borrow rates update',
-  price_alerts: 'Price alerts',
-  model_retrain: 'Model retraining',
-  live_reconcile: 'Broker check',
-  calendars_refresh: 'Calendar update',
-  live_submit: 'Send approved orders',
-  live_stops: 'Protective stops',
-  options_live: 'Options expiries and rolls',
-  live_gate_days: 'Stage progress',
-  live_margin: 'Margin check',
-  engine_start: 'Intraday engine start',
-  engine_stop: 'Intraday engine stop',
-  controls_review: 'Controls review reminder',
+  tick: msg('Trading run'),
+  ingest_prices: msg('Price update'),
+  ingest_metadata: msg('Company data update'),
+  universes_refresh: msg('Universe update'),
+  connections_sync: msg('Broker sync'),
+  algo_slices: msg('Order slicing'),
+  lab_verify: msg('Recheck lab results'),
+  briefings: msg('Briefing'),
+  screen_alerts: msg('Screen alerts'),
+  price_check: msg('Price check'),
+  health: msg('Health check'),
+  report: msg('Daily report'),
+  backup: msg('Backup'),
+  offsite_backup: msg('Backup off the machine'),
+  restore_drill: msg('Restore drill'),
+  broker_health: msg('Broker gateway check'),
+  ibkr_reauth_reminder: msg('Broker sign-in reminder'),
+  ingest_borrow: msg('Borrow rates update'),
+  price_alerts: msg('Price alerts'),
+  model_retrain: msg('Model retraining'),
+  live_reconcile: msg('Broker check'),
+  calendars_refresh: msg('Calendar update'),
+  live_submit: msg('Send approved orders'),
+  live_stops: msg('Protective stops'),
+  options_live: msg('Options expiries and rolls'),
+  live_gate_days: msg('Stage progress'),
+  live_margin: msg('Margin check'),
+  engine_start: msg('Intraday engine start'),
+  engine_stop: msg('Intraday engine stop'),
+  controls_review: msg('Controls review reminder'),
 };
 
 /**
@@ -42,11 +45,11 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
  * and the two options jobs never read alike.
  */
 export const JOB_NAME_LABELS: Readonly<Record<string, string>> = {
-  live_sod_check: 'Broker check before the open',
-  live_eod_check: 'Broker check after the close',
-  options_expiry_watch: 'Options expiry watch',
-  briefing_pre_open: 'Morning briefing',
-  briefing_post_close: 'Evening briefing',
+  live_sod_check: msg('Broker check before the open'),
+  live_eod_check: msg('Broker check after the close'),
+  options_expiry_watch: msg('Options expiry watch'),
+  briefing_pre_open: msg('Morning briefing'),
+  briefing_post_close: msg('Evening briefing'),
 };
 
 /** The action that places orders. */
@@ -57,7 +60,8 @@ export const TRADING_RUN_ACTION = 'tick';
  * action's label, else the job name humanized. Never an id.
  */
 export function jobLabel(job: Pick<ScheduledJobView, 'action' | 'name'>): string {
-  return JOB_NAME_LABELS[job.name] ?? JOB_LABELS[job.action] ?? humanize(job.name);
+  const known = JOB_NAME_LABELS[job.name] ?? JOB_LABELS[job.action];
+  return known ? t(known) : humanize(job.name);
 }
 
 /**
