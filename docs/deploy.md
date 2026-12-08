@@ -685,7 +685,9 @@ The owner approved this `%UserProfile%\.wslconfig` (copy `deploy/pc/wslconfig.ex
 | `[general] instanceIdleTimeout` | `-1` | The distro never stops when idle. |
 | `[experimental] hostAddressLoopback` | `true` | Containers reach native Ollama on the host. |
 | `[experimental] autoMemoryReclaim` | `gradual` | Linux page cache goes back to Windows slowly. |
-| `[experimental] sparseVhd` | `true` | The distro's disk can shrink again. |
+| `[wsl2] vmIdleTimeout` | `2147483647` | The VM stays up even when no distro runs. |
+
+There is no `sparseVhd`. WSL 2.7.3 turns sparse disks off because they can corrupt data, and the lake lives on this disk.
 
 The PC never sleeps (power plan "Never"), and Windows Update has active hours set, so it does not restart during the trading day. A Windows restart stops the distro without a drain. Before a planned restart, stop the api first: `docker compose stop api` sends SIGTERM, and the app drains (finishes or parks running work) within the 12 minute grace. The backfill crash guard is the net when that is skipped.
 
@@ -693,7 +695,57 @@ There is no pre-logon start and no shutdown script: the stack starts after the o
 
 ### Setup
 
-The engine setup (distro, docker-ce, NVIDIA container toolkit, time sync, the keep-alive task) is its own step and needs no admin prompt. Then, inside the distro:
+### Engine setup
+
+Done on the owner's PC on 2026-12-08. No step needed an admin prompt, and no window opened.
+
+1. **`.wslconfig`.** The old file is kept as `%UserProfile%\.wslconfig.bak-20261208`. The new one is a copy of `deploy/pc/wslconfig.example`. Check that no distro is running first (`wsl -l --running`), then run `wsl --shutdown`.
+2. **The distro.** Its disk lives in `%UserProfile%\WSL\stonks` on `C:`, never on `D:`:
+
+   ```powershell
+   wsl --install -d Ubuntu-24.04 --name stonks --location $env:USERPROFILE\WSL\stonks --no-launch
+   ```
+
+   `--no-launch` skips the first-run user prompt, so the default user is `root` (`[user] default=root` in `/etc/wsl.conf`). systemd is on (`[boot] systemd=true`).
+3. **Inside the distro**, as root:
+   - Install `docker-ce`, `docker-compose-plugin` and `containerd.io` from Docker's apt repository.
+   - Install `nvidia-container-toolkit` from NVIDIA's apt repository, then run `nvidia-ctk runtime configure --runtime=docker`. Never install a Linux NVIDIA driver in WSL: the Windows driver serves the GPU.
+   - Install `systemd-timesyncd` and `tzdata`, and set the time zone to `Europe/Berlin`.
+   - Run `systemctl enable docker containerd systemd-timesyncd`.
+4. **The keep-alive task.** The hidden task `Stonks WSL keep-alive` runs for the signed-in user (no admin, `RunLevel Limited`), at sign-in and every 5 minutes, with `IgnoreNew`:
+
+   ```powershell
+   $user = "$env:USERDOMAIN\$env:USERNAME"
+   $action = New-ScheduledTaskAction -Execute 'conhost.exe' `
+     -Argument '--headless wsl.exe -d stonks -u root --exec /bin/sleep infinity'
+   $triggers = @(
+     (New-ScheduledTaskTrigger -AtLogOn -User $user),
+     (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)))
+   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+   $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries `
+     -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
+   Register-ScheduledTask -TaskName 'Stonks WSL keep-alive' -Action $action -Trigger $triggers `
+     -Principal $principal -Settings $settings
+   ```
+
+   It starts the distro after sign-in, and systemd then starts Docker.
+5. **Power.** The Balanced plan already had sleep and hibernate set to Never, on AC and on battery. Windows Update active hours were already 10:00 to 04:00, the longest window Windows allows. Neither needed a change.
+
+Checks, all passed on 2026-12-08:
+
+| Check | Result |
+|---|---|
+| `docker run --rm hello-world` | Docker 29.10.1, Compose v5.8.1 |
+| `docker run --rm --gpus all ubuntu:24.04 nvidia-smi` | RTX 3080, driver 621.14, 10240 MiB |
+| `timedatectl` | NTP synchronized, Europe/Berlin, under 0.1 s from Windows |
+| 30 minutes with no WSL session at all (keep-alive off) | Distro stayed up the whole time: same boot id, Docker not restarted, a probe container up 31 minutes, VM memory fell from 2.9 GB to 1.7 GB (gradual reclaim works) |
+| No window | `conhost --headless` and `wsl.exe` own no visible window |
+
+To undo the engine (the owner approves first): `Unregister-ScheduledTask 'Stonks WSL keep-alive'`, then `wsl --unregister stonks`, then put the `.wslconfig` backup back.
+
+### Setup
+
+With the engine in place, inside the distro:
 
 ```bash
 git clone https://github.com/OWNER/stonks.git /opt/stonks
