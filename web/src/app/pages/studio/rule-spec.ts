@@ -2,6 +2,8 @@
 // typed for the builder, plus pure helpers the builder and tests share. The API
 // is the validator of record; the local checks here only give instant feedback.
 
+import { msg, t } from '../../core/i18n/translate';
+
 export type PriceField = 'open' | 'high' | 'low' | 'close' | 'volume';
 export type ComparisonOp = '<' | '<=' | '>' | '>=' | 'crosses_above' | 'crosses_below';
 export type GroupType = 'all' | 'any';
@@ -56,13 +58,21 @@ export const COMPARISON_OPS: readonly { value: ComparisonOp; label: string }[] =
   { value: '<=', label: '≤' },
   { value: '>', label: '>' },
   { value: '>=', label: '≥' },
-  { value: 'crosses_above', label: 'crosses above' },
-  { value: 'crosses_below', label: 'crosses below' },
+  { value: 'crosses_above', label: msg('crosses above') },
+  { value: 'crosses_below', label: msg('crosses below') },
 ];
 
 export const INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '12h', '1d', '1w'] as const;
 export const DEFAULT_ASSET_CLASSES = ['equity', 'crypto', 'commodity', 'bond'] as const;
 export const PRICE_FIELDS: readonly PriceField[] = ['open', 'high', 'low', 'close', 'volume'];
+/** Price fields in words, for pickers and indicator names. */
+export const PRICE_WORDS: Readonly<Record<PriceField, string>> = {
+  open: msg('open'),
+  high: msg('high'),
+  low: msg('low'),
+  close: msg('close'),
+  volume: msg('volume'),
+};
 export const ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
 
 // ---- indicator catalog (from GET /api/studio/schema) ----------------------
@@ -76,54 +86,55 @@ export interface IndicatorKind {
 }
 
 const KIND_LABELS: Record<string, string> = {
-  close: 'Close',
-  volume: 'Volume',
-  sma: 'Moving average',
-  ema: 'Exponential moving average',
-  rsi: 'RSI',
-  roc: 'Rate of change',
-  trailing_return: 'Return',
-  zscore: 'Z-score',
-  atr: 'Average daily move (ATR)',
-  donchian_high: 'Highest high',
-  donchian_low: 'Lowest low',
-  efficiency_ratio: 'Efficiency ratio',
-  kama: 'Adaptive moving average (KAMA)',
+  close: msg('Close'),
+  volume: msg('Volume'),
+  sma: msg('Moving average'),
+  ema: msg('Exponential moving average'),
+  rsi: msg('RSI'),
+  roc: msg('Rate of change'),
+  trailing_return: msg('Return'),
+  zscore: msg('Z-score'),
+  atr: msg('Average daily move (ATR)'),
+  donchian_high: msg('Highest high'),
+  donchian_low: msg('Lowest low'),
+  efficiency_ratio: msg('Efficiency ratio'),
+  kama: msg('Adaptive moving average (KAMA)'),
 };
 
 /** What each kind measures, in words a trader reads (NB-08). The schema's text is the fallback. */
 const KIND_HINTS: Record<string, string> = {
-  close: 'The price at the end of each candle.',
-  volume: 'How many shares traded in each candle.',
-  sma: 'The average price over the last few candles.',
-  ema: 'An average price that counts recent candles more.',
-  rsi: 'How hard the price rose or fell lately, from 0 to 100. Under 30 means it fell hard.',
-  roc: 'How much the price changed over the last few candles. 0.05 means up 5%.',
-  trailing_return: 'How much the price changed over the last few candles. 0.05 means up 5%.',
-  zscore: 'How far the price is from its usual level, in standard steps.',
-  atr: 'How far the price usually moves in one candle.',
-  donchian_high: 'The highest price of the last few candles, not counting this one.',
-  donchian_low: 'The lowest price of the last few candles, not counting this one.',
-  efficiency_ratio: 'How straight the price moved, from 0 (choppy) to 1 (a clean trend).',
-  kama: 'A moving average that speeds up in trends and slows down when prices chop around.',
+  close: msg('The price at the end of each candle.'),
+  volume: msg('How many shares traded in each candle.'),
+  sma: msg('The average price over the last few candles.'),
+  ema: msg('An average price that counts recent candles more.'),
+  rsi: msg('How hard the price rose or fell lately, from 0 to 100. Under 30 means it fell hard.'),
+  roc: msg('How much the price changed over the last few candles. 0.05 means up 5%.'),
+  trailing_return: msg('How much the price changed over the last few candles. 0.05 means up 5%.'),
+  zscore: msg('How far the price is from its usual level, in standard steps.'),
+  atr: msg('How far the price usually moves in one candle.'),
+  donchian_high: msg('The highest price of the last few candles, not counting this one.'),
+  donchian_low: msg('The lowest price of the last few candles, not counting this one.'),
+  efficiency_ratio: msg('How straight the price moved, from 0 (choppy) to 1 (a clean trend).'),
+  kama: msg('A moving average that speeds up in trends and slows down when prices chop around.'),
 };
 
 /** Candle sizes in words: `1d` reads "1 day" (NB-08). */
 const INTERVAL_WORDS: Record<string, { one: string; unit: string }> = {
-  '1m': { one: '1 minute', unit: 'minutes' },
-  '5m': { one: '5 minutes', unit: '5-minute candles' },
-  '15m': { one: '15 minutes', unit: '15-minute candles' },
-  '30m': { one: '30 minutes', unit: '30-minute candles' },
-  '1h': { one: '1 hour', unit: 'hours' },
-  '4h': { one: '4 hours', unit: '4-hour candles' },
-  '12h': { one: '12 hours', unit: '12-hour candles' },
-  '1d': { one: '1 day', unit: 'days' },
-  '1w': { one: '1 week', unit: 'weeks' },
+  '1m': { one: msg('1 minute'), unit: msg('minutes') },
+  '5m': { one: msg('5 minutes'), unit: msg('5-minute candles') },
+  '15m': { one: msg('15 minutes'), unit: msg('15-minute candles') },
+  '30m': { one: msg('30 minutes'), unit: msg('30-minute candles') },
+  '1h': { one: msg('1 hour'), unit: msg('hours') },
+  '4h': { one: msg('4 hours'), unit: msg('4-hour candles') },
+  '12h': { one: msg('12 hours'), unit: msg('12-hour candles') },
+  '1d': { one: msg('1 day'), unit: msg('days') },
+  '1w': { one: msg('1 week'), unit: msg('weeks') },
 };
 
 /** `1d` -> "1 day", `4h` -> "4 hours". */
 export function intervalWord(code: string): string {
-  return INTERVAL_WORDS[code]?.one ?? code;
+  const words = INTERVAL_WORDS[code];
+  return words ? t(words.one) : code;
 }
 
 /** The plain name of a kind ("RSI", "Adaptive moving average (KAMA)"). */
@@ -136,11 +147,13 @@ export function kindLabel(kind: string): string {
  * reads "RSI over 14 days" (NB-08). Kinds without a period read as their name.
  */
 export function indicatorWords(ind: IndicatorDef, interval: string): string {
-  const name = kindLabel(ind.kind);
+  const name = t(kindLabel(ind.kind));
   if (ind.period == null)
-    return ind.source && ind.source !== 'close' ? `${name} of ${ind.source}` : name;
-  const unit = INTERVAL_WORDS[interval]?.unit ?? 'candles';
-  return `${name} over ${ind.period} ${unit}`;
+    return ind.source && ind.source !== 'close'
+      ? t('{name} of {source}', { name, source: t(PRICE_WORDS[ind.source] ?? ind.source) })
+      : name;
+  const unit = t(INTERVAL_WORDS[interval]?.unit ?? msg('candles'));
+  return t('{name} over {n} {unit}', { name, n: ind.period, unit });
 }
 
 /** Used until the schema loads, or if it fails; mirrors spec.py. */
@@ -445,41 +458,50 @@ export function localIssues(doc: RuleSpecDoc, kinds: readonly IndicatorKind[]): 
     if (!ID_PATTERN.test(ind.id ?? '')) {
       issues.push({
         path: `${at}.id`,
-        message: 'Use letters, digits and _ (up to 32), not starting with a digit',
+        message: t('Use letters, digits and _ (up to 32), not starting with a digit'),
       });
     } else if (seen.has(ind.id)) {
-      issues.push({ path: `${at}.id`, message: `duplicate indicator id '${ind.id}'` });
+      issues.push({
+        path: `${at}.id`,
+        message: t("duplicate indicator id '{id}'", { id: ind.id }),
+      });
     }
     seen.add(ind.id);
     const k = kinds.find((x) => x.kind === ind.kind);
     if (!k) {
-      issues.push({ path: `${at}.kind`, message: `unknown indicator kind '${ind.kind}'` });
+      issues.push({
+        path: `${at}.kind`,
+        message: t("unknown indicator kind '{kind}'", { kind: ind.kind }),
+      });
     } else if (k.period) {
       const p = ind.period;
       if (p === undefined || p === null || !Number.isInteger(p)) {
-        issues.push({ path: `${at}.period`, message: 'Enter a whole number of bars' });
+        issues.push({ path: `${at}.period`, message: t('Enter a whole number of bars') });
       } else if (p < k.period.min || p > k.period.max) {
         issues.push({
           path: `${at}.period`,
-          message: `Between ${k.period.min} and ${k.period.max} bars`,
+          message: t('Between {min} and {max} bars', { min: k.period.min, max: k.period.max }),
         });
       }
     }
   });
   if (!doc.universe.asset_classes.length) {
-    issues.push({ path: 'universe.asset_classes', message: 'Pick at least one asset class' });
+    issues.push({ path: 'universe.asset_classes', message: t('Pick at least one asset class') });
   }
   if (!seen.has(doc.rank.by)) {
-    issues.push({ path: 'rank.by', message: `unknown indicator '${doc.rank.by}'` });
+    issues.push({
+      path: 'rank.by',
+      message: t("unknown indicator '{id}'", { id: doc.rank.by }),
+    });
   }
   return issues;
 }
 
 /** Issues whose path is not rendered by any field fall back to the summary. */
 export function describePath(path: string): string {
-  if (!path) return 'Spec';
+  if (!path) return t('Spec');
   return path
-    .replace(/^indicators\[(\d+)\]/, (_, i) => `Indicator ${Number(i) + 1}`)
-    .replace(/conditions\[(\d+)\]/g, (_, i) => `condition ${Number(i) + 1}`)
+    .replace(/^indicators\[(\d+)\]/, (_, i) => t('Indicator {n}', { n: Number(i) + 1 }))
+    .replace(/conditions\[(\d+)\]/g, (_, i) => t('condition {n}', { n: Number(i) + 1 }))
     .replace(/\./g, ' › ');
 }

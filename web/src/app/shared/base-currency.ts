@@ -1,4 +1,5 @@
 import { formatMoney } from '../core/format/format';
+import { t } from '../core/i18n/translate';
 
 /**
  * "Value in EUR: €9,120.00" when the portfolio's base currency differs from
@@ -13,8 +14,14 @@ export function baseCurrencyLine(
   if (!base) return null;
   const missing = v.fx_missing ?? [];
   if (missing.length) {
-    return `No exchange rate yet for ${missing.join(', ')}, so there is no total in ${base}.`;
+    return t('No exchange rate yet for {currencies}, so there is no total in {base}.', {
+      currencies: missing.join(', '),
+      base,
+    });
   }
   if (base === v.currency || v.total_value_base == null) return null;
-  return `Value in ${base}: ${formatMoney(v.total_value_base, { currency: base })}`;
+  return t('Value in {base}: {value}', {
+    base,
+    value: formatMoney(v.total_value_base, { currency: base }),
+  });
 }

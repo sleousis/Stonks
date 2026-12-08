@@ -1,5 +1,6 @@
 import type { IngestRequest } from '../../api/models';
 import { KIND_LABELS, kindLabel, sourceLabel } from './data-labels';
+import { t } from '../../core/i18n/translate';
 
 export type IngestKind = IngestRequest['kind'];
 /**
@@ -71,13 +72,14 @@ export function ingestProblems(v: IngestFormValue): string[] {
   if (request.tickers?.length === 0 && !request.exchange) {
     problems.push(
       v.kind === 'prices'
-        ? 'Enter at least one ticker, or an exchange.'
-        : 'Enter at least one ticker.',
+        ? t('Enter at least one ticker, or an exchange.')
+        : t('Enter at least one ticker.'),
     );
   }
-  if (v.kind === 'intraday' && !v.interval) problems.push('Choose an interval for intraday bars.');
+  if (v.kind === 'intraday' && !v.interval)
+    problems.push(t('Choose an interval for intraday bars.'));
   if (v.since && v.until && v.since > v.until) {
-    problems.push('"Since" must be on or before "until".');
+    problems.push(t('"Since" must be on or before "until".'));
   }
   return problems;
 }
@@ -88,17 +90,31 @@ const MAX_LISTED = 5;
 export function describeIngest(r: IngestRequest): string {
   const what =
     r.kind === 'intraday'
-      ? `${r.interval ?? ''} intraday bars`.trim()
+      ? t('{interval} intraday bars', { interval: r.interval ?? '' }).trim()
       : kindLabel(r.kind).toLowerCase();
   const tickers = r.tickers ?? [];
   let scope: string;
   if (tickers.length) {
     const listed = tickers.slice(0, MAX_LISTED).join(', ');
-    const more = tickers.length > MAX_LISTED ? ` and ${tickers.length - MAX_LISTED} more` : '';
-    scope = `${tickers.length} ${tickers.length === 1 ? 'ticker' : 'tickers'} (${listed}${more})`;
+    const more =
+      tickers.length > MAX_LISTED
+        ? ` ${t('and {n} more', { n: tickers.length - MAX_LISTED })}`
+        : '';
+    const count =
+      tickers.length === 1
+        ? t('{n} ticker', { n: tickers.length })
+        : t('{n} tickers', { n: tickers.length });
+    scope = `${count} (${listed}${more})`;
   } else {
-    scope = `every ticker on ${r.exchange}`;
+    scope = t('every ticker on {exchange}', { exchange: r.exchange ?? '' });
   }
-  const range = (r.since ? ` since ${r.since}` : '') + (r.until ? ` until ${r.until}` : '');
-  return `Fetches ${what} for ${scope} from ${sourceLabel(r.source ?? 'eodhd')}${range} and saves them.`;
+  const range =
+    (r.since ? ` ${t('since {date}', { date: r.since })}` : '') +
+    (r.until ? ` ${t('until {date}', { date: r.until })}` : '');
+  return t('Fetches {what} for {scope} from {source}{range} and saves them.', {
+    what,
+    scope,
+    source: sourceLabel(r.source ?? 'eodhd'),
+    range,
+  });
 }

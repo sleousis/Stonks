@@ -37,11 +37,13 @@ import {
 import { SessionService } from '../../core/auth/session.service';
 import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { PayoffDiagram } from './payoff-diagram';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const SIDES: SegmentOption<ChainSide>[] = [
-  { value: 'both', label: 'Both' },
-  { value: 'calls', label: 'Calls' },
-  { value: 'puts', label: 'Puts' },
+  { value: 'both', label: msg('Both') },
+  { value: 'calls', label: msg('Call options') },
+  { value: 'puts', label: msg('Put options') },
 ];
 
 /** Payoff inputs: days to expiry and the deltas a structure reads. */
@@ -67,6 +69,7 @@ const DEFAULTS: Record<string, number> = {
   selector: 'app-options-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     DataPlanNote,
     PageHeader,
     Segmented,
@@ -86,6 +89,7 @@ export class OptionsPage {
   protected readonly sides = SIDES;
   protected readonly paramLabel = paramLabel;
   protected readonly structureLabel = structureLabel;
+  protected readonly sharesHint = msg("Includes one contract's worth of shares held.");
   protected readonly strategyName = optionsStrategyName;
   protected readonly modelsText = pricingModelsText;
   private readonly session = inject(SessionService);
@@ -176,7 +180,11 @@ export class OptionsPage {
     const dir: ChainSort['dir'] =
       current.key === key ? (current.dir === 'asc' ? 'desc' : 'asc') : first;
     this.chainSort.set({ key, dir });
-    this.sortMessage.set(`Sorted by ${label}, ${dir === 'asc' ? 'ascending' : 'descending'}`);
+    this.sortMessage.set(
+      dir === 'asc'
+        ? t('Sorted by {column}, ascending', { column: t(label) })
+        : t('Sorted by {column}, descending', { column: t(label) }),
+    );
   }
 
   /** The header's visible words: "bid" under Calls, the short form for IV. */
@@ -195,11 +203,22 @@ export class OptionsPage {
   /** "AAA.US at 97.04. 14 strikes, expiry in 42 days." */
   protected readonly standfirst = computed(() => {
     if (!this.chain.hasValue()) {
-      return 'Look at option prices and test option strategies on past prices. Nothing here trades.';
+      return t(
+        'Look at option prices and test option strategies on past prices. Nothing here trades.',
+      );
     }
     const c = this.chain.value();
-    const price = c.spot === null || c.spot === undefined ? '' : ` at ${this.spotText(c.spot)}`;
-    return `${this.underlying()}${price}. ${c.rows.length} strikes, expiry in ${c.days_to_expiry} days. Nothing here trades.`;
+    const head =
+      c.spot === null || c.spot === undefined
+        ? this.underlying()
+        : t('{underlying} at {price}', {
+            underlying: this.underlying(),
+            price: this.spotText(c.spot),
+          });
+    return `${head}. ${t('{n} strikes, expiry in {days} days. Nothing here trades.', {
+      n: c.rows.length,
+      days: c.days_to_expiry ?? '',
+    })}`;
   });
 
   protected readonly payoffForm = signal<PayoffForm>({ structure: '', values: {} });
@@ -241,8 +260,10 @@ export class OptionsPage {
   }
 
   protected chainTitle(asOf: string, spot: number | null | undefined): string {
-    const price = spot === null || spot === undefined ? '' : `, price ${formatNumber(spot)}`;
-    return `${this.underlying()} on ${formatDate(asOf)}${price}`;
+    const values = { underlying: this.underlying(), date: formatDate(asOf) };
+    return spot === null || spot === undefined
+      ? t('{underlying} on {date}', values)
+      : t('{underlying} on {date}, price {price}', { ...values, price: formatNumber(spot) });
   }
 
   protected pickStructure(name: string): void {
@@ -270,7 +291,8 @@ export class OptionsPage {
 
   /** What a strategy is for in one line; the structures it uses when no line is known. */
   protected purpose(id: string, structures: readonly string[]): string {
-    return STRATEGY_PURPOSE[id] ?? this.structureList(structures);
+    const line = STRATEGY_PURPOSE[id];
+    return line ? t(line) : this.structureList(structures);
   }
 
   protected isDte(name: string): boolean {

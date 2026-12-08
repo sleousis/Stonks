@@ -10,6 +10,7 @@ import {
 
 import { ChartsService } from '../../api/charts.service';
 import { formatDate } from '../../core/format/format';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-view';
 
@@ -21,15 +22,17 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
 @Component({
   selector: 'app-forecast-fan',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingState, ErrorState],
+  imports: [LoadingState, ErrorState, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="fan-title">
       <header class="section-head">
-        <h2 id="fan-title">Forecast fan <span class="tag">Research only</span></h2>
+        <h2 id="fan-title">
+          {{ 'Forecast fan' | t }} <span class="tag">{{ 'Research only' | t }}</span>
+        </h2>
       </header>
       <div class="controls">
         <label>
-          <span>Model</span>
+          <span>{{ 'Model' | t }}</span>
           <select [value]="model()" (change)="model.set($any($event.target).value)">
             @for (m of models.value() ?? []; track m.name) {
               <option [value]="m.name">{{ m.name }}</option>
@@ -39,7 +42,7 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
           </select>
         </label>
         <label>
-          <span>Days ahead</span>
+          <span>{{ 'Days ahead' | t }}</span>
           <select [value]="horizon()" (change)="horizon.set(+$any($event.target).value)">
             @for (h of horizons; track h) {
               <option [value]="h">{{ h }}</option>
@@ -48,9 +51,13 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
         </label>
       </div>
       @if (fan.error(); as err) {
-        <app-error-state title="No forecast for this ticker" [error]="err" (retry)="fan.reload()" />
+        <app-error-state
+          [title]="'No forecast for this ticker' | t"
+          [error]="err"
+          (retry)="fan.reload()"
+        />
       } @else if (!fan.hasValue()) {
-        <app-loading-state label="Drawing the forecast" [rows]="3" />
+        <app-loading-state [label]="'Drawing the forecast' | t" [rows]="3" />
       } @else {
         @let f = fan.value();
         @if (geometry(); as g) {
@@ -70,11 +77,13 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
           {{ f.model }}: {{ f.description }}
           {{
             f.cutoff
-              ? 'Trained on data up to ' + date(f.cutoff) + '.'
-              : 'Learns only from the closes of this ticker.'
+              ? ('Trained on data up to {date}.' | t: { date: date(f.cutoff) })
+              : ('Learns only from the closes of this ticker.' | t)
           }}
-          Bands are 10 to 90 and 30 to 70 percent. A forecast is research, not advice; it does not
-          trade.
+          {{
+            'Bands are 10 to 90 and 30 to 70 percent. A forecast is research, not advice; it does not trade.'
+              | t
+          }}
         </p>
       }
     </section>

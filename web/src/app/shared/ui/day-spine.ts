@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, booleanAttribute, input } from '@an
 
 import type { MarketSessionsView } from '../../api/models';
 import { formatTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const DAY_MS = 86_400_000;
 /** After-hours trading runs four hours past the close. */
@@ -71,13 +73,13 @@ export function daySpine(
     {
       kind: 'open',
       at: dayFraction(day.open),
-      label: `Open ${formatTime(day.open)}`,
+      label: t('Open {time}', { time: formatTime(day.open) }),
       labelled: true,
     },
     {
       kind: 'close',
       at: dayFraction(day.close),
-      label: `Close ${formatTime(day.close)}`,
+      label: t('Close {time}', { time: formatTime(day.close) }),
       labelled: true,
     },
   ];
@@ -86,7 +88,7 @@ export function daySpine(
     marks.push({
       kind: 'run',
       at: dayFraction(runAt!),
-      label: `Run ${formatTime(runAt)}`,
+      label: t('Run {time}', { time: formatTime(runAt) }),
       labelled: true,
     });
   }
@@ -112,6 +114,7 @@ export function daySpine(
 @Component({
   selector: 'app-day-spine',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   host: { 'aria-hidden': 'true', '[class.halted]': 'halted()' },
   template: `
     @let s = spine();
@@ -134,7 +137,9 @@ export function daySpine(
         }}</span>
       }
     }
-    <span class="now" [style.left.%]="s.now * 100"><span class="now-label num">Now</span></span>
+    <span class="now" [style.left.%]="s.now * 100"
+      ><span class="now-label num">{{ 'Now' | t }}</span></span
+    >
   `,
   styles: `
     :host {

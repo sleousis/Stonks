@@ -319,8 +319,34 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 | Orders, Journal, Calendar, Watchlists | Εντολές, Ημερολόγιο, Ατζέντα, Λίστες παρακολούθησης |
 | Done, Partly done, Failed, Running, Waiting | Ολοκληρώθηκε, Μερικώς, Απέτυχε, Εκτελείται, Σε αναμονή |
 | Viewer, Trader, Admin | Θεατής, Επενδυτής, Διαχειριστής |
+| PAPER, LIVE, READ ONLY, BROKER PAPER (stamps) | ΕΙΚΟΝΙΚΑ, ΠΡΑΓΜΑΤΙΚΑ, ΜΟΝΟ ΑΝΑΓΝΩΣΗ, ΕΙΚΟΝΙΚΑ ΧΡΗΜΑΤΙΣΤΗ |
+| Broker | Χρηματιστής (never μεσίτης) |
+| Halt, Clear halt | Παύση, Άρση παύσης |
+| Stop trading | Διακοπή συναλλαγών |
+| Dry run | Δοκιμαστική εκτέλεση |
+| Backtest, Lab run | Ιστορική δοκιμή, Εκτέλεση εργαστηρίου |
+| Sweep, trial (one setting tried) | Σάρωση, παραλλαγή |
+| Robustness tests | Έλεγχοι αντοχής |
+| Fill | Εκτέλεση |
+| Drawdown | Πτώση από την κορυφή |
+| Benchmark | Δείκτης αναφοράς |
+| Tear sheet | Συνοπτική αναφορά |
+| Factor, Screen, Universe | Παράγοντας, Φίλτρο, Σύμπαν |
+| Ticker | Σύμβολο |
+| Option (the contract) | Δικαίωμα |
+| Lot, Cost basis | Παρτίδα, Κόστος κτήσης |
+| Rebalance | Αναπροσαρμογή |
+| Slippage, Margin, Short sale | Ολίσθηση, Περιθώριο, Ανοιχτή πώληση |
+| Playbook | Σενάριο |
+| Scheduler | Προγραμματιστής |
+| Assistant, Chat, Skill | Βοηθός, Συνομιλία, Δεξιότητα |
+| Authenticator app, Recovery code | Εφαρμογή ταυτοποίησης, Κωδικός ανάκτησης |
+| Market open, Market closed, Pre-market, After hours | Αγορά ανοιχτή, Αγορά κλειστή, Προσυνεδρίαση, Μετά το κλείσιμο |
 
 Rules for Greek text:
+
+- Speak to people with the polite plural (εσείς: "Επιλέξτε", "σας"), never the singular.
+- A text that is not marked for the catalogue fails `npm run lint` (`scripts/check-i18n.mjs`, REQ-QUAL-I18N-6). Code words such as Sharpe, CAGR and exchange codes sit in its allowlist.
 
 - "Live" stays real money only. Paper is always Εικονικά, never "ζωντανά".
 - Weekday and month names follow the console language, never the browser. Digits, separators and currency follow the region format the person picked.

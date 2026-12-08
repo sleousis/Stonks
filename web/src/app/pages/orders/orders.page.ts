@@ -3,6 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { RefreshStatus, UpdatedAgo } from '../../shared/auto-refresh';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -30,15 +32,16 @@ export function ordersView(url: string): OrdersView {
 
 /** The standfirst under the title, per view. */
 const STANDFIRST: Record<OrdersView, string> = {
-  orders: 'Every order from your trading runs and by hand, with what it cost.',
-  approvals:
+  orders: msg('Every order from your trading runs and by hand, with what it cost.'),
+  approvals: msg(
     'Orders that wait for your OK, from strategies and the assistant. Nothing goes out until you approve it.',
-  fills: 'Every fill your orders got, at the price and fee the broker charged.',
-  runs: 'Each daily run: what the strategies decided and the orders it placed.',
-  run: 'Each daily run: what the strategies decided and the orders it placed.',
-  new: 'Place an order by hand. It goes through every check a strategy order does.',
-  rebalance: 'Plan the trades that bring a portfolio to its target weights.',
-  other: 'Every order from your trading runs and by hand, with what it cost.',
+  ),
+  fills: msg('Every fill your orders got, at the price and fee the broker charged.'),
+  runs: msg('Each daily run: what the strategies decided and the orders it placed.'),
+  run: msg('Each daily run: what the strategies decided and the orders it placed.'),
+  new: msg('Place an order by hand. It goes through every check a strategy order does.'),
+  rebalance: msg('Plan the trades that bring a portfolio to its target weights.'),
+  other: msg('Every order from your trading runs and by hand, with what it cost.'),
 };
 
 /**
@@ -61,26 +64,27 @@ const STANDFIRST: Record<OrdersView, string> = {
     OrdersTabs,
     NoBook,
     LoadingState,
+    TranslatePipe,
   ],
   providers: [RefreshStatus],
   template: `
     <app-page-header
-      [title]="title()"
-      [description]="standfirst()"
+      [title]="title() | t"
+      [description]="standfirst() | t"
       [backPath]="subPage() ? '/orders' : null"
-      [backLabel]="subPage() ? 'Orders' : null"
+      [backLabel]="subPage() ? ('Orders' | t) : null"
     >
       <app-updated-ago [at]="status.updatedAt()" />
       <ng-container ngProjectAs="[actions]">
         @if (!subPage() && book() !== 'none') {
-          <a class="btn btn-primary" routerLink="/orders/new">New order</a>
-          <a class="btn" routerLink="/orders/rebalance">Rebalance</a>
+          <a class="btn btn-primary" routerLink="/orders/new">{{ 'New order' | t }}</a>
+          <a class="btn" routerLink="/orders/rebalance">{{ 'Rebalance' | t }}</a>
         }
         @if (book() === 'ready') {
           @if (view() === 'orders') {
-            <app-export-button kind="orders" label="Orders CSV" [ghost]="true" />
+            <app-export-button kind="orders" [label]="'Orders CSV' | t" [ghost]="true" />
           } @else if (view() === 'fills') {
-            <app-export-button kind="fills" label="Fills CSV" [ghost]="true" />
+            <app-export-button kind="fills" [label]="'Fills CSV' | t" [ghost]="true" />
           }
         }
       </ng-container>
@@ -94,10 +98,13 @@ const STANDFIRST: Record<OrdersView, string> = {
       <router-outlet />
     } @else if (book() === 'none') {
       <app-no-book
-        message="Orders and fills show here once you have a portfolio. A paper one trades with pretend money."
+        [message]="
+          'Orders and fills show here once you have a portfolio. A paper one trades with pretend money.'
+            | t
+        "
       />
     } @else {
-      <app-loading-state label="Loading your portfolios" [rows]="4" />
+      <app-loading-state [label]="'Loading your portfolios' | t" [rows]="4" />
     }
   `,
 })
@@ -123,9 +130,9 @@ export class OrdersPage {
   );
   protected readonly title = computed(() => {
     const v = this.view();
-    if (v === 'new') return 'New order';
-    if (v === 'rebalance') return 'Rebalance';
-    return 'Orders';
+    if (v === 'new') return msg('New order');
+    if (v === 'rebalance') return msg('Rebalance');
+    return msg('Orders');
   });
   protected readonly standfirst = computed(() => STANDFIRST[this.view()]);
 }

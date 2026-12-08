@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { BacktestResult } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../chart/chart-engine';
 import { TimeSeriesChart } from '../chart/time-series-chart';
 import { StatTile } from '../ui/stat-tile';
@@ -39,17 +41,18 @@ export function chartTime(timestamp: string, interval: string): string {
 @Component({
   selector: 'app-backtest-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatTile, TimeSeriesChart, FigureGrid],
+  imports: [StatTile, TimeSeriesChart, FigureGrid, TranslatePipe],
   template: `
     @let r = result();
     <p class="meta muted">
-      <span class="num">{{ r.strategy_id }}</span> · {{ r.interval }} bars ·
-      <span class="num-text">{{ r.start }} to {{ r.end }}</span>
+      <span class="num">{{ r.strategy_id }}</span> ·
+      {{ '{interval} bars' | t: { interval: r.interval } }} ·
+      <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
     </p>
-    <div class="tiles" role="group" aria-label="Backtest metrics">
+    <div class="tiles" role="group" [attr.aria-label]="'Backtest metrics' | t">
       <app-stat-tile
         class="tile-return"
-        label="Total return"
+        [label]="'Total return' | t"
         featured
         [value]="pct(r.final_return, true)"
         [detail]="endValue()"
@@ -57,10 +60,10 @@ export function chartTime(timestamp: string, interval: string): string {
       />
       <app-stat-tile label="CAGR" [value]="pct(r.cagr, true)" />
       <app-stat-tile label="Sharpe" [value]="num(r.sharpe, 2)" />
-      <app-stat-tile label="Max drawdown" [value]="pct(r.max_drawdown)" />
-      <app-stat-tile label="Profit factor" [value]="num(r.profit_factor, 2)" />
+      <app-stat-tile [label]="'Max drawdown' | t" [value]="pct(r.max_drawdown)" />
+      <app-stat-tile [label]="'Profit factor' | t" [value]="num(r.profit_factor, 2)" />
       @if (trades() !== null) {
-        <app-stat-tile label="Trades" [value]="num(trades(), 0)" />
+        <app-stat-tile [label]="'Trades' | t" [value]="num(trades(), 0)" />
       }
     </div>
 
@@ -68,44 +71,50 @@ export function chartTime(timestamp: string, interval: string): string {
       <app-time-series-chart
         [ariaLabel]="
           hasBenchmark()
-            ? 'Equity against the benchmark, both rebased to 100, with drawdown below'
-            : 'Backtest equity, with drawdown below'
+            ? ('Equity against the benchmark, both rebased to 100, with drawdown below' | t)
+            : ('Backtest equity, with drawdown below' | t)
         "
         [summary]="summary()"
         [series]="series()"
         [height]="300"
       />
       @if (hasBenchmark()) {
-        <p class="legend muted">Strategy and {{ benchLabel() }} both start at 100.</p>
+        <p class="legend muted">
+          {{ 'Strategy and {benchmark} both start at 100.' | t: { benchmark: benchLabel() } }}
+        </p>
       }
     } @else {
-      <p class="muted none">No equity curve: the window had fewer than two bars.</p>
+      <p class="muted none">
+        {{ 'No equity curve: the window had fewer than two bars.' | t }}
+      </p>
     }
 
     <section aria-labelledby="bt-risk-title">
-      <h3 id="bt-risk-title">Risk</h3>
-      <app-figure-grid label="Risk figures" [figures]="risk()" />
+      <h3 id="bt-risk-title">{{ 'Risk' | t }}</h3>
+      <app-figure-grid [label]="'Risk figures' | t" [figures]="risk()" />
     </section>
 
     <section aria-labelledby="bt-trades-title">
-      <h3 id="bt-trades-title">Trades</h3>
+      <h3 id="bt-trades-title">{{ 'Trades' | t }}</h3>
       @if (r.trade_stats) {
-        <app-figure-grid label="Trade figures" [figures]="tradeStats()" />
+        <app-figure-grid [label]="'Trade figures' | t" [figures]="tradeStats()" />
       } @else {
-        <p class="muted none">No trade statistics for this result.</p>
+        <p class="muted none">{{ 'No trade statistics for this result.' | t }}</p>
       }
     </section>
 
     <section aria-labelledby="bt-bench-title">
-      <h3 id="bt-bench-title">Against the benchmark</h3>
+      <h3 id="bt-bench-title">{{ 'Against the benchmark' | t }}</h3>
       @if (r.benchmark; as b) {
         <p class="muted bench-name">
-          {{ benchLabel() }} · <span class="num">{{ b.n_obs }}</span> bars compared
+          {{ benchLabel() }} · <span class="num">{{ b.n_obs }}</span> {{ 'bars compared' | t }}
         </p>
-        <app-figure-grid label="Benchmark figures" [figures]="bench()" />
+        <app-figure-grid [label]="'Benchmark figures' | t" [figures]="bench()" />
       } @else {
         <p class="muted none">
-          No benchmark for this run. Pick one (auto, EW or a ticker) in the form to compare.
+          {{
+            'No benchmark for this run. Pick one (auto, EW or a ticker) in the form to compare.' | t
+          }}
         </p>
       }
     </section>
@@ -176,7 +185,7 @@ export class BacktestResultView {
   );
   protected readonly benchLabel = computed(() => {
     const b = this.result().benchmark;
-    return b ? benchmarkName(b) : 'Benchmark';
+    return b ? benchmarkName(b) : t('Benchmark');
   });
 
   protected readonly risk = computed(() => riskFigures(this.result()));
@@ -191,7 +200,9 @@ export class BacktestResultView {
 
   protected readonly endValue = computed(() => {
     const v = this.values();
-    return v.length ? `${formatMoney(v[0])} to ${formatMoney(v.at(-1))}` : null;
+    return v.length
+      ? t('{start} to {end}', { start: formatMoney(v[0]), end: formatMoney(v.at(-1)) })
+      : null;
   });
 
   protected readonly series = computed<ChartSeries[]>(() => {
@@ -200,7 +211,7 @@ export class BacktestResultView {
     const times = r.equity.map((p) => chartTime(p.timestamp, r.interval));
     const drawdown: ChartSeries = {
       id: 'drawdown',
-      label: 'Drawdown',
+      label: t('Drawdown'),
       kind: 'area',
       color: 'loss',
       pane: 1,
@@ -211,7 +222,7 @@ export class BacktestResultView {
       return [
         {
           id: 'equity',
-          label: 'Equity',
+          label: t('Equity'),
           kind: 'line',
           color: 'primary',
           format: 'money',
@@ -226,7 +237,7 @@ export class BacktestResultView {
     return [
       {
         id: 'equity',
-        label: 'Strategy',
+        label: t('Strategy'),
         kind: 'line',
         color: 'primary',
         format: 'number',
@@ -251,15 +262,26 @@ export class BacktestResultView {
     const r = this.result();
     // A loop, not Math.min(...): a minute backtest has more points than a call takes.
     const worst = this.drawdowns().reduce((min, d) => (d < min ? d : min), 0);
-    let text =
-      `Equity from ${r.start} to ${r.end}: ${this.endValue()}, total return ` +
-      `${formatPercent(r.final_return, { signed: true })}. Worst drawdown ${formatPercent(worst)}.`;
+    let text = t(
+      'Equity from {start} to {end}: {values}, total return {total}. Worst drawdown {worst}.',
+      {
+        start: r.start,
+        end: r.end,
+        values: this.endValue() ?? '',
+        total: formatPercent(r.final_return, { signed: true }),
+        worst: formatPercent(worst),
+      },
+    );
     if (this.hasBenchmark()) {
       const bench = rebase(r.benchmark_equity ?? []).at(-1);
       const mine = rebase(r.equity).at(-1);
       text +=
-        ` Rebased to 100, the strategy ends at ${formatNumber(mine, { digits: 1 })} and ` +
-        `${this.benchLabel()} at ${formatNumber(bench, { digits: 1 })}.`;
+        ' ' +
+        t('Rebased to 100, the strategy ends at {mine} and {benchmark} at {bench}.', {
+          mine: formatNumber(mine, { digits: 1 }),
+          benchmark: this.benchLabel(),
+          bench: formatNumber(bench, { digits: 1 }),
+        });
     }
     return text;
   });

@@ -5,6 +5,8 @@ import type { EngineBookView } from '../../api/models';
 import { StreamService } from '../../api/stream.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatPercent, formatTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -28,30 +30,32 @@ type LoadState = 'loading' | 'ready' | 'failed';
 @Component({
   selector: 'app-engine-books-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ModeStamp, PermissionNote, Sheet, ErrorState, LoadingState],
+  imports: [TranslatePipe, RouterLink, ModeStamp, PermissionNote, Sheet, ErrorState, LoadingState],
   template: `
     @if (state() === 'failed') {
       <section class="page-section" aria-labelledby="engine-books-title">
-        <h2 id="engine-books-title">Intraday engine books</h2>
+        <h2 id="engine-books-title">{{ 'Intraday engine books' | t }}</h2>
         <app-error-state
-          title="Could not load your engine books"
+          [title]="'Could not load your engine books' | t"
           [error]="loadError"
           (retry)="load()"
         />
       </section>
     } @else if (state() === 'loading') {
-      <app-loading-state label="Loading your engine books" [rows]="1" />
+      <app-loading-state [label]="'Loading your engine books' | t" [rows]="1" />
     } @else if (books().length > 0) {
       <section class="page-section" aria-labelledby="engine-books-title">
         <div class="section-head">
           <h2 id="engine-books-title">
-            Intraday engine books <span class="count num">{{ books().length }}</span>
+            {{ 'Intraday engine books' | t }} <span class="count num">{{ books().length }}</span>
           </h2>
         </div>
         @if (!engineEnabled()) {
           <p class="muted note">
-            The intraday engine is turned off, so these books trade nothing today. An admin turns it
-            on in System settings.
+            {{
+              'The intraday engine is turned off, so these books trade nothing today. An admin turns it on in System settings.'
+                | t
+            }}
           </p>
         }
         <ul class="list">
@@ -64,25 +68,25 @@ type LoadState = 'loading' | 'ready' | 'failed';
                 <span class="state" [class.stopped]="b.stopped">{{ stateText(b) }}</span>
               </div>
               @if (b.delayed_data) {
-                <p class="tag">Delayed data: practice only, quotes arrive late.</p>
+                <p class="tag">{{ 'Delayed data: practice only, quotes arrive late.' | t }}</p>
               }
               <dl class="figures">
                 <div>
-                  <dt>Intraday P&amp;L</dt>
+                  <dt>{{ 'Intraday P&L' | t }}</dt>
                   <dd class="num">{{ money(b.pnl) }}</dd>
                 </div>
                 <div>
-                  <dt>Day return</dt>
+                  <dt>{{ 'Day return' | t }}</dt>
                   <dd class="num">{{ percent(b.day_return) }}</dd>
                 </div>
                 <div>
-                  <dt>As of</dt>
+                  <dt>{{ 'As of' | t }}</dt>
                   <dd class="num">{{ time(b.pnl_at) }}</dd>
                 </div>
               </dl>
-              <h3 class="sub">Open orders</h3>
+              <h3 class="sub">{{ 'Open orders' | t }}</h3>
               @if ((b.open_orders ?? []).length === 0) {
-                <p class="muted">No open orders.</p>
+                <p class="muted">{{ 'No open orders.' | t }}</p>
               } @else {
                 <ul class="rows">
                   @for (o of b.open_orders; track o.client_id) {
@@ -96,11 +100,11 @@ type LoadState = 'loading' | 'ready' | 'failed';
                 </ul>
               }
               @if ((b.halts ?? []).length > 0) {
-                <h3 class="sub">Halts in force</h3>
+                <h3 class="sub">{{ 'Halts in force' | t }}</h3>
                 <ul class="rows">
                   @for (h of b.halts; track h.id) {
                     <li>
-                      <span>{{ h.halt === 'buys' ? 'No new buys' : 'No new orders' }}</span>
+                      <span>{{ (h.halt === 'buys' ? 'No new buys' : 'No new orders') | t }}</span>
                       <span class="muted">{{ h.reason }}</span>
                     </li>
                   }
@@ -108,7 +112,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
               }
               <div class="actions">
                 @if (b.stopped) {
-                  <a class="btn btn-compact" routerLink="/ops/halts">Resume trading</a>
+                  <a class="btn btn-compact" routerLink="/ops/halts">{{ 'Resume trading' | t }}</a>
                 } @else {
                   <button
                     type="button"
@@ -116,7 +120,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
                     [disabled]="!canStop()"
                     (click)="openStop(b)"
                   >
-                    Stop this engine book
+                    {{ 'Stop this engine book' | t }}
                   </button>
                   <app-permission-note permission="killswitch.user" />
                 }
@@ -140,14 +144,15 @@ type LoadState = 'loading' | 'ready' | 'failed';
           (submit)="$event.preventDefault(); stop()"
           novalidate
         >
-          <h2 id="stop-engine-book-title">Stop {{ b.id }}?</h2>
+          <h2 id="stop-engine-book-title">{{ 'Stop {id}?' | t: { id: b.id } }}</h2>
           <p id="stop-engine-book-message" class="sheet-message">
-            Trading stops on {{ portfolioName(b) }}: the engine cancels its working orders and sends
-            nothing new, and the daily run on this portfolio stops too. Resume it from Stop and
-            resume.
+            {{
+              'Trading stops on {portfolio}: the engine cancels its working orders and sends nothing new, and the daily run on this portfolio stops too. Resume it from Stop and resume.'
+                | t: { portfolio: portfolioName(b) }
+            }}
           </p>
           <div class="field">
-            <label for="stop-engine-book-reason">Reason</label>
+            <label for="stop-engine-book-reason">{{ 'Reason' | t }}</label>
             <textarea
               id="stop-engine-book-reason"
               class="input"
@@ -158,14 +163,14 @@ type LoadState = 'loading' | 'ready' | 'failed';
             ></textarea>
           </div>
           <div class="sheet-actions">
-            <button type="button" class="btn" (click)="closeStop()">Cancel</button>
+            <button type="button" class="btn" (click)="closeStop()">{{ 'Cancel' | t }}</button>
             <button
               type="submit"
               class="btn btn-danger"
               [disabled]="!canSubmit()"
               [attr.aria-busy]="busy()"
             >
-              Stop book
+              {{ 'Stop book' | t }}
             </button>
           </div>
         </form>
@@ -257,7 +262,7 @@ export class EngineBooksPanel {
   private readonly toasts = inject(ToastService);
 
   protected readonly reasonMax = REASON_MAX;
-  protected readonly loadError = new Error('Check your connection and try again.');
+  protected readonly loadError = new Error(t('Check your connection and try again.'));
   protected readonly state = signal<LoadState>('loading');
   protected readonly books = signal<EngineBookView[]>([]);
   protected readonly engineEnabled = signal(true);
@@ -296,8 +301,8 @@ export class EngineBooksPanel {
   }
 
   protected stateText(b: EngineBookView): string {
-    if (b.stopped) return 'Stopped';
-    return b.running ? 'Running' : 'Not running';
+    if (b.stopped) return t('Stopped');
+    return b.running ? t('Running') : t('Not running');
   }
 
   protected money(v: number | null | undefined): string {
@@ -328,7 +333,7 @@ export class EngineBooksPanel {
     try {
       await this.api.stopEngineBook(b.id, this.reason().trim());
       this.closeStop();
-      this.toasts.success(`Stopped ${b.id}. Resume it from Stop and resume.`);
+      this.toasts.success(t('Stopped {id}. Resume it from Stop and resume.', { id: b.id }));
       await this.load();
     } catch {
       // The error interceptor already showed the API's message.

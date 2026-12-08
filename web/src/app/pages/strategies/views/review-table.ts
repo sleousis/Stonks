@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { LeaderboardRow } from '../../../api/models';
+import { msg, t } from '../../../core/i18n/translate';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import {
   DataTable,
@@ -35,7 +36,7 @@ export interface ReviewRow extends LeaderboardRow {
       [rowKey]="rowKey"
       [pageSize]="25"
       [initialSort]="initialSort()"
-      [empty]="{ title: 'Nothing here', message: 'No strategy is in this list.' }"
+      [empty]="emptyState"
     >
       <ng-template appCell="strategy_id" [appCellOf]="rows()" let-r>
         <span class="name-cell">
@@ -65,14 +66,14 @@ export class ReviewTable {
   protected readonly columns: TableColumn<ReviewRow>[] = [
     {
       key: 'strategy_id',
-      label: 'Strategy',
+      label: msg('Strategy'),
       value: (r) => this.name(r),
       mobile: 'title',
       help: false,
     },
     {
       key: 'decision',
-      label: 'Status',
+      label: msg('Status'),
       value: (r) => DECISION_ORDER[r.decision.id],
       // Every strategy needing more data is news, not a repeat.
       hoist: 'never',
@@ -81,7 +82,7 @@ export class ReviewTable {
     },
     {
       key: 'days',
-      label: 'Trial days',
+      label: msg('Trial days'),
       value: (r) => r.paper.days,
       format: 'integer',
       hoist: 'never',
@@ -89,7 +90,7 @@ export class ReviewTable {
     },
     {
       key: 'tests',
-      label: 'Tests passed',
+      label: msg('Tests passed'),
       value: (r) => (r.survival_total > 0 ? r.survival_passed / r.survival_total : null),
       display: (r) => `${r.survival_passed} of ${r.survival_total}`,
       format: 'number',
@@ -98,7 +99,7 @@ export class ReviewTable {
     },
     {
       key: 'return',
-      label: 'Trial return',
+      label: msg('Trial return'),
       value: (r) => (r.paper.days > 0 ? r.paper.total_return : null),
       format: 'signedPercent',
       digits: 2,
@@ -108,6 +109,9 @@ export class ReviewTable {
     },
   ];
   protected readonly rowKey = (r: ReviewRow) => r.strategy_id;
+  protected get emptyState(): { title: string; message: string } {
+    return { title: t('Nothing here'), message: t('No strategy is in this list.') };
+  }
   protected readonly name = (r: LeaderboardRow) => rowStrategyName(r) ?? r.strategy_id;
   protected readonly kind = strategyKindName;
 }

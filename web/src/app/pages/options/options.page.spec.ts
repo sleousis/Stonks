@@ -147,7 +147,7 @@ describe('OptionsPage', () => {
     expect(headers).toContain('Put delta');
     // One Calls and one Puts header over their halves, never a word per column.
     const groups = [...chain.querySelectorAll('th[scope="colgroup"]')];
-    expect(groups.map((g) => g.textContent!.trim())).toEqual(['Calls', 'Puts']);
+    expect(groups.map((g) => g.textContent!.trim())).toEqual(['Call options', 'Put options']);
     expect(groups[0].getAttribute('colspan')).toBe('4');
     // F74: bid, ask, IV and delta first; More columns adds the Greeks and open interest.
     expect(headers).not.toContain('Put vega');
@@ -190,7 +190,7 @@ describe('OptionsPage', () => {
     await settle();
     expect(chainQueries.at(-1)).toBe('?as_of=2026-02-02&expiry=2026-05-15');
     const puts = [...chain.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
-      (b) => b.textContent!.trim() === 'Puts',
+      (b) => b.textContent!.trim() === 'Put options',
     )!;
     puts.click();
     fixture.detectChanges();

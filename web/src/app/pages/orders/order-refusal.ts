@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
 import type { RiskAdjustmentView } from '../../api/models';
 import { formatMoney, formatNumber } from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** Why a manual order was not placed, as the ticket shows it. */
 export interface OrderRefusal {
@@ -27,7 +29,12 @@ export interface RefusalContext {
   currency: string;
 }
 
-const DEFAULT_CONTEXT: RefusalContext = { portfolio: 'this portfolio', currency: 'USD' };
+const DEFAULT_CONTEXT: RefusalContext = {
+  get portfolio() {
+    return t('this portfolio');
+  },
+  currency: 'USD',
+};
 
 /** A 409 `order_refused` as an OrderRefusal, or null for any other failure. */
 export function refusalOf(
@@ -55,7 +62,7 @@ export function tidyMessage(raw: string): string {
     .replace(/\s*\((?:portfolio|user)\s+[^)]*\)/gi, '')
     .replace(/\b(\d+)\.0\b/g, '$1')
     .trim();
-  if (!text) return 'The order was not placed.';
+  if (!text) return t('The order was not placed.');
   text = text[0].toUpperCase() + text.slice(1);
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
@@ -73,7 +80,9 @@ export function plainRefusal(
   const plain = (text: string) => ({ message: text, halted: false });
   if (/^trading is halted/i.test(m)) {
     return {
-      message: `Trading is stopped for ${ctx.portfolio}. Resume it to place orders.`,
+      message: t('Trading is stopped for {portfolio}. Resume it to place orders.', {
+        portfolio: ctx.portfolio,
+      }),
       halted: true,
     };
   }
@@ -82,30 +91,50 @@ export function plainRefusal(
     if (cash || /cash_buffer/.test(m)) {
       const free = formatMoney(0, { currency: ctx.currency });
       return plain(
-        `Not enough cash. You have ${free} free, so this buy cannot go through. ` +
-          'Sell something first or lower the quantity.',
+        t(
+          'Not enough cash. You have {free} free, so this buy cannot go through. Sell something first or lower the quantity.',
+          { free },
+        ),
       );
     }
-    return plain('The risk limits refuse this order. Each limit is listed below.');
+    return plain(t('The risk limits refuse this order. Each limit is listed below.'));
   }
   const allow = /^the risk rules allow ([\d.,]+) of the ([\d.,]+) asked for/i.exec(m);
   if (allow) {
     return plain(
-      `The risk limits allow ${plainNumber(allow[1])} of the ${plainNumber(allow[2])} you asked for.`,
+      t('The risk limits allow {allowed} of the {asked} you asked for.', {
+        allowed: plainNumber(allow[1]),
+        asked: plainNumber(allow[2]),
+      }),
     );
   }
   const side = /^the (stop|target) of a (buy|short sale) must be (below|above)/i.exec(m);
   if (side) {
-    const what = side[1].toLowerCase();
+    const stop = side[1].toLowerCase() === 'stop';
     const buy = side[2].toLowerCase() === 'buy';
-    return plain(
-      `For a ${buy ? 'buy' : 'sale'}, the ${what} goes ${side[3].toLowerCase()} the price.`,
-    );
+    const below = side[3].toLowerCase() === 'below';
+    const sentence = buy
+      ? stop
+        ? below
+          ? 'For a buy, the stop goes below the price.'
+          : 'For a buy, the stop goes above the price.'
+        : below
+          ? 'For a buy, the target goes below the price.'
+          : 'For a buy, the target goes above the price.'
+      : stop
+        ? below
+          ? 'For a sale, the stop goes below the price.'
+          : 'For a sale, the stop goes above the price.'
+        : below
+          ? 'For a sale, the target goes below the price.'
+          : 'For a sale, the target goes above the price.';
+    return plain(t(sentence));
   }
   if (/would close a position and open the other way/i.test(m)) {
     return plain(
-      'This order would close your position and open one the other way. ' +
-        'Place the close and the new position as two orders.',
+      t(
+        'This order would close your position and open one the other way. Place the close and the new position as two orders.',
+      ),
     );
   }
   return plain(tidyMessage(m));
@@ -120,21 +149,24 @@ export function allowedQuantity(adjustments: readonly RiskAdjustmentView[]): num
 }
 
 const RULE_LABELS: Record<string, string> = {
-  cash_buffer: 'Cash on hand',
-  max_position_weight: 'Largest position',
+  cash_buffer: msg('Cash on hand'),
+  max_position_weight: msg('Largest position'),
 };
 
 /** A rule id (`max_position_weight`) in plain words ("Largest position"). */
 export function ruleLabel(rule: string): string {
-  if (RULE_LABELS[rule]) return RULE_LABELS[rule];
+  if (RULE_LABELS[rule]) return t(RULE_LABELS[rule]);
   const words = rule.replace(/[_-]+/g, ' ').trim();
-  return words ? words[0].toUpperCase() + words.slice(1) : 'A risk rule';
+  return words ? words[0].toUpperCase() + words.slice(1) : t('A risk rule');
 }
 
 /** "Cuts 100 to 40" or "Drops the order", for one rule's adjustment. */
 export function adjustmentText(a: RiskAdjustmentView): string {
-  if (a.adjusted_quantity <= 0) return 'Drops the order';
-  return `Cuts ${formatNumber(a.original_quantity)} to ${formatNumber(a.adjusted_quantity)}`;
+  if (a.adjusted_quantity <= 0) return t('Drops the order');
+  return t('Cuts {from} to {to}', {
+    from: formatNumber(a.original_quantity),
+    to: formatNumber(a.adjusted_quantity),
+  });
 }
 
 /**
@@ -159,16 +191,16 @@ export function ruleReason(a: RiskAdjustmentView): string | null {
 @Component({
   selector: 'app-order-refusal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   template: `
     <div class="refusal callout" data-tone="loss" role="alert">
-      <p class="head callout-title">Not placed</p>
+      <p class="head callout-title">{{ 'Not placed' | t }}</p>
       <p class="message">{{ refusal().message }}</p>
       @if (refusal().halted) {
-        <a class="btn" routerLink="/ops/halts">Resume trading</a>
+        <a class="btn" routerLink="/ops/halts">{{ 'Resume trading' | t }}</a>
       }
       @if (refusal().adjustments.length) {
-        <ul class="rules" aria-label="What each rule does">
+        <ul class="rules" [attr.aria-label]="'What each rule does' | t">
           @for (a of refusal().adjustments; track $index) {
             <li>
               <span class="rule">{{ label(a.rule) }}</span>
@@ -187,7 +219,7 @@ export function ruleReason(a: RiskAdjustmentView): string | null {
             [checked]="allowReduce()"
             (change)="allowReduce.set($any($event.target).checked)"
           />
-          Accept a smaller order of <span class="num">{{ num(allowed) }}</span>
+          {{ 'Accept a smaller order of' | t }} <span class="num">{{ num(allowed) }}</span>
         </label>
       }
     </div>

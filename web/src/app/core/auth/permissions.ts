@@ -1,4 +1,5 @@
 import type { ApiScope, MeView, Role } from '../../api/models';
+import { t } from '../i18n/translate';
 import type { RoutePermission } from './route-permissions.gen';
 
 /**
@@ -94,13 +95,13 @@ export function allowed(me: MeView | null, permission: Permission): boolean {
  */
 export function denial(me: MeView | null, permission: Permission): string | null {
   const rule = POLICY[permission];
-  if (!me) return 'Sign in to do this.';
+  if (!me) return t('Sign in to do this.');
   if (!rule.roles.includes(me.role)) {
-    return rule.roles.includes('trader') ? 'Traders and admins only.' : 'Admins only.';
+    return rule.roles.includes('trader') ? t('Traders and admins only.') : t('Admins only.');
   }
   if (!me.scopes.some((s) => rule.scopes.includes(s))) {
-    return 'Your API token does not allow this. Sign in instead.';
+    return t('Your API token does not allow this. Sign in instead.');
   }
-  if (rule.sessionOnly && me.via !== 'session') return 'Sign in with your password to do this.';
+  if (rule.sessionOnly && me.via !== 'session') return t('Sign in with your password to do this.');
   return null;
 }

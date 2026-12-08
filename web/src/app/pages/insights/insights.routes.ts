@@ -1,29 +1,30 @@
 import type { Routes } from '@angular/router';
+import { msg } from '../../core/i18n/translate';
 
 export default [
   {
     path: '',
-    title: 'Insights',
+    title: msg('Insights'),
     loadComponent: () => import('./insights.page').then((m) => m.InsightsPage),
   },
   {
     path: 'risk',
-    title: 'Risk',
+    title: msg('Risk'),
     loadComponent: () => import('./risk.page').then((m) => m.RiskPage),
   },
   {
     path: 'cash-flows',
-    title: 'Cash flows',
+    title: msg('Cash flows'),
     loadComponent: () => import('./cash-flows.page').then((m) => m.CashFlowsPage),
   },
   {
     path: 'behaviour',
-    title: 'Behaviour',
+    title: msg('Behaviour'),
     loadComponent: () => import('./behaviour.page').then((m) => m.BehaviourPage),
   },
   {
     path: 'tax',
-    title: 'Tax',
+    title: msg('Tax'),
     loadComponent: () => import('./tax.page').then((m) => m.TaxPage),
   },
 ] satisfies Routes;

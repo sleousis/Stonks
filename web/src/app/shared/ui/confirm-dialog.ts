@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { SideTag } from './side-tag';
@@ -13,7 +14,7 @@ import { SideTag } from './side-tag';
 @Component({
   selector: 'app-confirm-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, TypedConfirm, SideTag, ModeStamp],
+  imports: [Sheet, TypedConfirm, SideTag, ModeStamp, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!request()"
@@ -23,16 +24,16 @@ import { SideTag } from './side-tag';
     >
       @if (request(); as req) {
         <form class="sheet-form" method="dialog" (submit)="$event.preventDefault(); answer(true)">
-          <h2 id="confirm-title">{{ req.title }}</h2>
+          <h2 id="confirm-title">{{ req.title | t }}</h2>
           @if (req.ticket; as t) {
             <div
               class="ticket"
               [class.live]="t.live"
-              [attr.aria-label]="t.kind ?? 'Order ticket'"
+              [attr.aria-label]="t.kind ?? 'Order ticket' | t"
               role="group"
             >
               <p class="ticket-head">
-                <span class="ticket-kind">{{ t.kind ?? 'Order ticket' }}</span>
+                <span class="ticket-kind">{{ t.kind ?? 'Order ticket' | t }}</span>
                 @if (t.side) {
                   <app-side-tag [side]="t.side" />
                 }
@@ -41,7 +42,7 @@ import { SideTag } from './side-tag';
               <dl class="ticket-lines">
                 @for (line of t.lines; track line.label) {
                   <div>
-                    <dt>{{ line.label }}</dt>
+                    <dt>{{ line.label | t }}</dt>
                     <dd [class.num]="!line.text" [class.ticket-text]="line.text">
                       {{ line.value }}
                     </dd>
@@ -50,10 +51,10 @@ import { SideTag } from './side-tag';
               </dl>
             </div>
           }
-          <p id="confirm-message" class="sheet-message">{{ req.message }}</p>
+          <p id="confirm-message" class="sheet-message">{{ req.message | t }}</p>
           @if (req.reason; as r) {
             <div class="field">
-              <label for="confirm-reason">{{ r.label ?? 'Reason' }}</label>
+              <label for="confirm-reason">{{ r.label ?? 'Reason' | t }}</label>
               <textarea
                 id="confirm-reason"
                 class="input"
@@ -63,7 +64,9 @@ import { SideTag } from './side-tag';
                 [value]="reason()"
                 (input)="reason.set($any($event.target).value)"
               ></textarea>
-              <p id="confirm-reason-hint" class="hint">{{ r.hint ?? 'Kept in the audit log.' }}</p>
+              <p id="confirm-reason-hint" class="hint">
+                {{ r.hint ?? 'Kept in the audit log.' | t }}
+              </p>
             </div>
           }
           @if (req.typedConfirmation) {
@@ -75,7 +78,7 @@ import { SideTag } from './side-tag';
           }
           <div class="sheet-actions">
             <button type="button" class="btn" (click)="answer(false)">
-              {{ req.cancelLabel ?? 'Cancel' }}
+              {{ req.cancelLabel ?? 'Cancel' | t }}
             </button>
             <button
               type="submit"
@@ -85,7 +88,7 @@ import { SideTag } from './side-tag';
               [class.btn-primary]="!liveOrder() && req.tone !== 'danger'"
               [disabled]="!canConfirm()"
             >
-              {{ req.confirmLabel }}
+              {{ req.confirmLabel | t }}
             </button>
           </div>
         </form>

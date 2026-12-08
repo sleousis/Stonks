@@ -7,6 +7,8 @@ import type {
   TradeStatsView,
 } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { NA } from '../metrics';
 import { HelpTip } from '../ui/help-tip';
 import { ValueText } from '../ui/value-text';
@@ -44,7 +46,8 @@ function moneyOrNa(v: Num): string {
 
 function barsOrNa(v: Num, digits = 0): string {
   if (!finite(v)) return NA;
-  return `${formatNumber(v, { digits })} bar${v === 1 ? '' : 's'}`;
+  const n = formatNumber(v, { digits });
+  return v === 1 ? t('{n} bar', { n }) : t('{n} bars', { n });
 }
 
 function multipleOrNa(v: Num): string {
@@ -56,11 +59,11 @@ export function riskFigures(r: BacktestResult): Figure[] {
   return [
     { label: 'Sortino', value: numOrNa(r.sortino) },
     { label: 'Calmar', value: numOrNa(r.calmar) },
-    { label: 'Ulcer index', value: numOrNa(r.ulcer_index, 3) },
+    { label: msg('Ulcer index'), value: numOrNa(r.ulcer_index, 3) },
     { label: 'VaR 95%', value: pctOrNa(r.var_95), help: 'var' },
     { label: 'ES 95%', value: pctOrNa(r.es_95), help: 'expected_shortfall' },
     {
-      label: 'Longest drawdown',
+      label: msg('Longest drawdown'),
       value: barsOrNa(r.max_dd_duration_bars),
       help: 'drawdown_duration',
     },
@@ -68,21 +71,23 @@ export function riskFigures(r: BacktestResult): Figure[] {
 }
 
 /** Trade-level statistics over closed round trips. */
-export function tradeFigures(t: TradeStatsView): Figure[] {
+export function tradeFigures(s: TradeStatsView): Figure[] {
   const trades =
-    t.n_open > 0 ? `${formatNumber(t.n_trades, { digits: 0 })} + ${t.n_open} open` : null;
+    s.n_open > 0
+      ? t('{n} + {open} open', { n: formatNumber(s.n_trades, { digits: 0 }), open: s.n_open })
+      : null;
   return [
     {
-      label: 'Trades',
-      value: trades ?? formatNumber(t.n_trades, { digits: 0 }),
+      label: msg('Trades'),
+      value: trades ?? formatNumber(s.n_trades, { digits: 0 }),
     },
-    { label: 'Win rate', value: pctOrNa(t.win_rate, false) },
-    { label: 'Expectancy', value: moneyOrNa(t.expectancy), tone: toneClass(t.expectancy) },
+    { label: msg('Win rate'), value: pctOrNa(s.win_rate, false) },
+    { label: msg('Expectancy'), value: moneyOrNa(s.expectancy), tone: toneClass(s.expectancy) },
     // No losing trades makes the ratio unbounded; the API sends null.
-    { label: 'Payoff ratio', value: numOrNa(t.payoff_ratio) },
-    { label: 'Avg holding time', value: barsOrNa(t.avg_bars_held, 1), help: 'holding_time' },
-    { label: 'Turnover', value: multipleOrNa(t.turnover_annual), help: 'turnover' },
-    { label: 'Cost drag', value: pctOrNa(t.cost_drag_annual), help: 'cost_drag' },
+    { label: msg('Payoff ratio'), value: numOrNa(s.payoff_ratio) },
+    { label: msg('Avg holding time'), value: barsOrNa(s.avg_bars_held, 1), help: 'holding_time' },
+    { label: msg('Turnover'), value: multipleOrNa(s.turnover_annual), help: 'turnover' },
+    { label: msg('Cost drag'), value: pctOrNa(s.cost_drag_annual), help: 'cost_drag' },
   ];
 }
 
@@ -90,17 +95,17 @@ export function tradeFigures(t: TradeStatsView): Figure[] {
 export function benchmarkFigures(b: BenchmarkStatsView): Figure[] {
   return [
     {
-      label: 'Excess CAGR',
+      label: msg('Excess CAGR'),
       value: pctOrNa(b.excess_cagr, true),
       tone: toneClass(b.excess_cagr),
     },
     { label: 'Alpha', value: pctOrNa(b.alpha_annual, true), help: 'alpha' },
     { label: 'Beta', value: numOrNa(b.beta) },
-    { label: 'Information ratio', value: numOrNa(b.information_ratio) },
-    { label: 'Up capture', value: multipleOrNa(b.up_capture), help: 'capture_ratio' },
-    { label: 'Down capture', value: multipleOrNa(b.down_capture), help: 'capture_ratio' },
-    { label: 'Tracking error', value: pctOrNa(b.tracking_error) },
-    { label: 'Benchmark CAGR', value: pctOrNa(b.benchmark_cagr, true), help: 'cagr' },
+    { label: msg('Information ratio'), value: numOrNa(b.information_ratio) },
+    { label: msg('Up capture'), value: multipleOrNa(b.up_capture), help: 'capture_ratio' },
+    { label: msg('Down capture'), value: multipleOrNa(b.down_capture), help: 'capture_ratio' },
+    { label: msg('Tracking error'), value: pctOrNa(b.tracking_error) },
+    { label: msg('Benchmark CAGR'), value: pctOrNa(b.benchmark_cagr, true), help: 'cagr' },
   ];
 }
 
@@ -108,7 +113,7 @@ export function benchmarkFigures(b: BenchmarkStatsView): Figure[] {
 export function benchmarkName(b: BenchmarkStatsView): string {
   if (b.spec.toUpperCase() === 'EW' || b.name.toUpperCase() === 'EW') {
     const n = b.members?.length ?? 0;
-    return n ? `Equal-weight universe (${n} tickers)` : 'Equal-weight universe';
+    return n ? t('Equal-weight universe ({n} tickers)', { n }) : t('Equal-weight universe');
   }
   return b.name || b.spec;
 }
@@ -129,12 +134,12 @@ export function rebase(points: readonly EquityPoint[], base = 100): number[] {
 @Component({
   selector: 'app-figure-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip, ValueText],
+  imports: [HelpTip, ValueText, TranslatePipe],
   template: `
-    <dl [attr.aria-label]="label()">
+    <dl [attr.aria-label]="label() | t">
       @for (f of figures(); track f.label) {
         <div>
-          <dt>{{ f.label }} <app-help-tip [term]="f.help ?? f.label" /></dt>
+          <dt>{{ f.label | t }} <app-help-tip [term]="f.help ?? f.label" /></dt>
           <dd class="num" [class]="f.tone ?? ''" [class.na]="f.value === na">
             <app-value [text]="f.value" />
           </dd>

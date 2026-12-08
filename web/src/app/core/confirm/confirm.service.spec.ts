@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { activeLanguage } from '../i18n/language';
 import { ConfirmService, type ConfirmTicket } from './confirm.service';
 
 describe('ConfirmService', () => {
@@ -23,11 +24,35 @@ describe('ConfirmService', () => {
       typedConfirmation: 'STOP',
     });
     const req = confirm.request()!;
-    expect(req.ticket).toBe(ticket);
+    expect(req.ticket).toEqual(ticket);
     expect(req.typedConfirmation).toBe('STOP');
     req.resolve(true);
     await expect(answer).resolves.toBe(true);
     expect(confirm.request()).toBeNull();
+  });
+
+  it('shows its words in the console language, never the typed words', () => {
+    activeLanguage.set('el');
+    try {
+      void confirm.confirm({
+        title: 'Orders',
+        message: 'Details',
+        confirmLabel: 'Approve',
+        ticket: { kind: 'Orders', live: false, lines: [{ label: 'Details', value: 'Orders' }] },
+        typedConfirmation: 'Approve',
+      });
+      const req = confirm.request()!;
+      expect(req.title).toBe('Εντολές');
+      expect(req.message).toBe('Λεπτομέρειες');
+      expect(req.confirmLabel).toBe('Έγκριση');
+      expect(req.ticket?.kind).toBe('Εντολές');
+      // Labels are ours; values are data and stay as given.
+      expect(req.ticket?.lines[0]).toEqual({ label: 'Λεπτομέρειες', value: 'Orders' });
+      expect(req.typedConfirmation).toBe('Approve');
+      req.resolve(false);
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('a second request cancels the first instead of stacking', async () => {

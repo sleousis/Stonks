@@ -520,6 +520,11 @@ class ApiConfig(BaseModel):
     # Strategy Studio: allow saving and running user Python strategies
     # (arbitrary code with the server's privileges). Off by default.
     allow_code_strategies: bool = False
+    # SIGTERM (``docker stop``, a service stop) drains the app first and it
+    # leaves once drained, or after this many seconds with the normal
+    # shutdown. 0 keeps the old behaviour (shut down at once). Keep it under
+    # Compose's stop_grace_period (12m). Env: STONKS_SIGNAL_DRAIN_SECONDS.
+    signal_drain_seconds: float = Field(default=540.0, ge=0)
     # The one safety ceiling against runaway scripts: requests a minute per
     # credential (a session or a token), reads and writes. Over it: 429
     # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
@@ -925,6 +930,10 @@ def _overlay_env(data: dict) -> None:
     api_host = os.environ.get("STONKS_API_HOST")
     if api_host is not None and api_host.strip():
         data.setdefault("api", {})["host"] = api_host.strip()
+
+    drain_seconds = os.environ.get("STONKS_SIGNAL_DRAIN_SECONDS")
+    if drain_seconds is not None and drain_seconds.strip():
+        data.setdefault("api", {})["signal_drain_seconds"] = drain_seconds.strip()
 
     hosts = os.environ.get("STONKS_API_ALLOWED_HOSTS")
     if hosts is not None and hosts.strip():

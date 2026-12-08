@@ -8575,7 +8575,8 @@
               "script",
               "windows",
               "cutover",
-              "restore"
+              "restore",
+              "signal"
             ],
             "title": "Origin",
             "type": "string"
@@ -8659,7 +8660,8 @@
               "script",
               "windows",
               "cutover",
-              "restore"
+              "restore",
+              "signal"
             ],
             "title": "Origin",
             "type": "string"

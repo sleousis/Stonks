@@ -11,6 +11,8 @@ import { RouterLink } from '@angular/router';
 import { CalendarsService } from '../../api/calendars.service';
 import type { EarningsWarning } from '../../api/models';
 import { formatDate, formatDateTime } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { timingLabel } from '../calendar/calendar-view';
 
 /** A ticker worth asking about: `AAPL.US`, `BRK-B.US`, `BTC-USD.CC`. */
@@ -19,12 +21,16 @@ const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,30}\.[A-Z]{1,6}$/;
 /** "Earnings on 2026-10-29, after the close, before the next open (2026-10-30 13:30)." */
 export function warningText(w: EarningsWarning): string {
   const when = timingLabel(w.before_after_market).toLowerCase();
-  const timing = w.before_after_market ? `, ${when}` : '';
-  return (
-    `${w.ticker} reports earnings on ${formatDate(w.report_date)}${timing}, ` +
-    `before the next open (${formatDateTime(w.next_open)}). ` +
-    'An order placed now fills after the report, and the price can jump.'
-  );
+  const values = {
+    ticker: w.ticker,
+    date: formatDate(w.report_date),
+    when,
+    open: formatDateTime(w.next_open),
+  };
+  const first = w.before_after_market
+    ? t('{ticker} reports earnings on {date}, {when}, before the next open ({open}).', values)
+    : t('{ticker} reports earnings on {date}, before the next open ({open}).', values);
+  return `${first} ${t('An order placed now fills after the report, and the price can jump.')}`;
 }
 
 /**
@@ -36,15 +42,17 @@ export function warningText(w: EarningsWarning): string {
 @Component({
   selector: 'app-earnings-warning',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   template: `
     @if (warning(); as w) {
       <p class="warning callout" data-tone="warn" role="status">
         <span class="mark" aria-hidden="true">!</span>
         <span class="text">
-          <strong>Earnings before the next open.</strong> {{ text(w) }}
-          <a [routerLink]="['/calendar']" [queryParams]="{ ticker: w.ticker, date: w.report_date }"
-            >See the calendar</a
+          <strong>{{ 'Earnings before the next open.' | t }}</strong> {{ text(w) }}
+          <a
+            [routerLink]="['/calendar']"
+            [queryParams]="{ ticker: w.ticker, date: w.report_date }"
+            >{{ 'See the calendar' | t }}</a
           >
         </span>
       </p>
@@ -88,8 +96,8 @@ export class EarningsWarningLine {
   readonly ticker = input<string>('');
 
   private readonly symbol = computed(() => {
-    const t = this.ticker().trim().toUpperCase();
-    return TICKER.test(t) ? t : null;
+    const s = this.ticker().trim().toUpperCase();
+    return TICKER.test(s) ? s : null;
   });
 
   protected readonly check = resource({
@@ -98,9 +106,9 @@ export class EarningsWarningLine {
   });
 
   protected readonly warning = computed<EarningsWarning | null>(() => {
-    const t = this.symbol();
-    if (!t || !this.check.hasValue()) return null;
-    return this.check.value().warnings.find((w) => w.ticker === t) ?? null;
+    const s = this.symbol();
+    if (!s || !this.check.hasValue()) return null;
+    return this.check.value().warnings.find((w) => w.ticker === s) ?? null;
   });
 
   protected readonly text = warningText;

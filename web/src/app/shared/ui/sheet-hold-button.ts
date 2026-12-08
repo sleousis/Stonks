@@ -9,6 +9,9 @@ import {
   signal,
 } from '@angular/core';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /** How long the button must be held, in milliseconds. */
 export const HOLD_MS = 1000;
 /** How long a first press through a screen reader stays armed. */
@@ -29,6 +32,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-hold-button',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button
@@ -53,10 +57,13 @@ let nextId = 0;
       <span class="text">{{ text() }}</span>
     </button>
     <span class="visually-hidden" [id]="hintId">
-      Press and hold for one second, or hold Enter or Space. With a screen reader, press twice.
+      {{
+        'Press and hold for one second, or hold Enter or Space. With a screen reader, press twice.'
+          | t
+      }}
     </span>
     <span class="visually-hidden" aria-live="polite">{{
-      armed() ? 'Press again to confirm' : ''
+      armed() ? ('Press again to confirm' | t) : ''
     }}</span>
   `,
   styles: `
@@ -106,10 +113,10 @@ export class HoldButton {
   private armTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly text = computed(() => {
-    if (this.holding()) return 'Keep holding…';
-    if (this.armed()) return 'Press again to confirm';
-    if (this.heldTooShort()) return 'Hold a little longer';
-    return `Hold to ${this.label().toLowerCase()}`;
+    if (this.holding()) return t('Keep holding…');
+    if (this.armed()) return t('Press again to confirm');
+    if (this.heldTooShort()) return t('Hold a little longer');
+    return t('Hold to {action}', { action: t(this.label()).toLowerCase() });
   });
 
   constructor() {

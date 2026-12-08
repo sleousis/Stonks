@@ -1,8 +1,9 @@
 import type { ConfirmTicket } from '../confirm/confirm.service';
+import { t } from '../i18n/translate';
 
 /** What a kill switch stops, for tickets and the halts table (UX-66: "New buys", not "Buys only"). */
 export function killStopsText(buysOnly: boolean): string {
-  return buysOnly ? 'New buys' : 'All new orders';
+  return buysOnly ? t('New buys') : t('All new orders');
 }
 
 export interface KillTicketInput {
@@ -21,13 +22,16 @@ export interface KillTicketInput {
  */
 export function killTicket(k: KillTicketInput): ConfirmTicket {
   return {
-    kind: 'Stop trading',
+    kind: t('Stop trading'),
     live: k.live,
     lines: [
-      { label: 'Scope', value: k.scopeText },
-      { label: 'Stops', value: killStopsText(k.buysOnly) },
-      { label: 'Still goes out', value: k.buysOnly ? 'Sells and exits' : 'Nothing new' },
-      { label: 'Reason', value: k.reason.trim() || 'None given', text: true },
+      { label: t('Scope'), value: k.scopeText },
+      { label: t('Stops'), value: killStopsText(k.buysOnly) },
+      {
+        label: t('Still goes out'),
+        value: k.buysOnly ? t('Sells and exits') : t('Nothing new'),
+      },
+      { label: t('Reason'), value: k.reason.trim() || t('None given'), text: true },
     ],
   };
 }
