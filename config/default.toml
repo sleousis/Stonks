@@ -12,6 +12,9 @@ path = "data/state.sqlite"
 
 [registry]
 artifacts_dir = "data/artifacts"
+# Days from approval or the last review to the next review of an approved
+# strategy (owner STRAT5). A missed review only alerts the admins.
+review_every_days = 90
 
 [logging]
 level = "INFO"
@@ -453,6 +456,28 @@ lease_seconds = 120
 # strategies of `statuses` and alerts on the ones that moved.
 tolerance = 0.05
 statuses = ["active"]
+
+[lab.limits]
+# The largest request the lab takes (owner LAB8), refused in words before
+# any job starts: tickers and window per run or backtest, strategies and
+# tickers per sweep.
+max_tickers = 1000
+max_window_years_daily = 30
+max_window_years_intraday = 2
+max_sweep_strategies = 50
+max_sweep_tickers = 500
+
+[lab.fairness]
+# Lab jobs one person may run and queue at once (owner LAB3), so nobody
+# fills the queue for everyone. Admins are exempt.
+max_running = 2
+max_queued = 10
+
+[lab.lockbox]
+# The final holdout window (owner LAB2, P7): the last `months` before today,
+# never read by lab runs or sweeps. Only an admin opens it, with a reason.
+# 0 turns it off.
+months = 12
 
 [factors]
 # Factor panel cache (roadmap 22.2, docs/factors.md). "parquet" keeps one file

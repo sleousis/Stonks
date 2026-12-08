@@ -10,6 +10,7 @@ import {
   buildLabRunRequest,
   defaultBacktestForm,
   defaultLabRunForm,
+  defaultLabWindow,
   defaultWindow,
   formFromRequest,
   benchmarkValue,
@@ -153,8 +154,8 @@ describe('lab requests', () => {
       expect(buildLabRunRequest(labForm())).toEqual({
         strategy: { class_path: MOMENTUM.class_path },
         universe: ['AAPL.US'],
-        start: '2025-09-26',
-        end: '2026-09-26',
+        start: '2023-09-25',
+        end: '2025-09-25',
         interval: '1d',
         tuner: 'random',
         budget: 20,
@@ -228,6 +229,20 @@ describe('lab requests', () => {
         'Say why it should make money before it goes on trial.',
       );
       expect(labRunErrors(labForm({ register: false }))['hypothesis']).toBeUndefined();
+      // REQ-LAB-RUN-12: at least 20 characters and a premortem to register
+      const short = labRunErrors(labForm({ register: true, hypothesis: 'Winners win' }));
+      expect(short['hypothesis']).toContain('20 characters');
+      expect(short['premortem']).toBe('Say how it could fail before it goes on trial.');
+      const ok = labRunErrors(
+        labForm({ register: true, hypothesis: 'Winners keep winning.', premortem: 'Chop.' }),
+      );
+      expect(ok['hypothesis']).toBeUndefined();
+      expect(ok['premortem']).toBeUndefined();
+    });
+
+    it('starts on a window that ends before the lockbox', () => {
+      expect(defaultLabWindow(TODAY)).toEqual({ start: '2023-09-25', end: '2025-09-25' });
+      expect(defaultLabWindow(new Date(2024, 2, 1)).end).toBe('2023-02-28');
     });
 
     it('sends the benchmark and embargo only when set', () => {

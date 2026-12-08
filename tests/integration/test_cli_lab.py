@@ -48,6 +48,10 @@ min_mean_score = -1000000000.0
     return tmp_path
 
 
+#: REQ-LAB-RUN-12: a registering run commits to a hypothesis and a premortem.
+WHY = ("--hypothesis", "Winners keep winning for months", "--premortem", "Chop")
+
+
 def _run(runner, *args):
     return runner.invoke(app, ["lab", "run", *args], catch_exceptions=False)
 
@@ -170,6 +174,7 @@ def test_register_puts_a_passing_wrapped_strategy_in_shadow(runner, lab_env):
         "oos",
         *LEGACY_OOS,
         "--register",
+        *WHY,
     )
     assert r.exit_code == 0, r.output
     ((handle, reports),) = _registered(lab_env)
@@ -193,6 +198,7 @@ def test_register_skips_a_failing_strategy(runner, lab_env):
         "--tests",
         "oos",
         "--register-if-passes",
+        *WHY,
     )
     assert r.exit_code == 0, r.output
     assert "fail" in r.output
@@ -392,14 +398,16 @@ def test_registered_strategy_meta_has_lab_provenance(runner, lab_env):
         *LEGACY_OOS,
         "--register-if-passes",
         "--hypothesis",
-        "drift up",
+        "drift up in a rising name",
+        "--premortem",
+        "Chop",
     )
     assert r.exit_code == 0, r.output
     ((handle, _),) = _registered(lab_env)
     meta = json.loads((handle.artifact_path / "meta.json").read_text())
     (run,) = _lab_runs(lab_env)
     assert meta["lab_run_id"] == run["id"]
-    assert meta["hypothesis"] == "drift up"
+    assert meta["hypothesis"] == "drift up in a rising name"
 
 
 def test_cost_model_zero_differs_from_the_realistic_default(runner, lab_env):

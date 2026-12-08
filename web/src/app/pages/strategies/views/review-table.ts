@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import type { LeaderboardRow } from '../../../api/models';
 import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import {
   DataTable,
@@ -10,6 +11,7 @@ import {
   TableCell,
   type TableColumn,
 } from '../../../shared/ui/data-table/data-table';
+import { StatusPill } from '../../../shared/ui/status-pill';
 import { DECISION_ORDER, type Decision } from '../decision';
 import { DecisionPill } from '../decision-pill';
 
@@ -26,7 +28,7 @@ export interface ReviewRow extends LeaderboardRow {
 @Component({
   selector: 'app-review-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, DecisionPill],
+  imports: [RouterLink, DataTable, TableCell, DecisionPill, StatusPill, TranslatePipe],
   template: `
     <app-data-table
       class="review-table"
@@ -51,6 +53,9 @@ export interface ReviewRow extends LeaderboardRow {
       </ng-template>
       <ng-template appCell="decision" [appCellOf]="rows()" let-r>
         <app-decision-pill [decision]="r.decision" />
+        @if (r.review_due) {
+          <app-status-pill status="warn" [label]="'Review due' | t" />
+        }
       </ng-template>
     </app-data-table>
   `,
