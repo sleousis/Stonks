@@ -40,6 +40,7 @@ from stonks.accounts import (
     sign_in_gate,
 )
 from stonks.accounts.consents import ConsentService, ConsentStatus
+from stonks.accounts.models import UiLanguage
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.auth.credentials import (
@@ -793,6 +794,13 @@ class AuthService:
             user = UserRepository(state).get(principal.user_id)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
         return UserAuthInfo(user=user, mfa_enrolled=enrolled)
+
+    def set_language(self, principal: Principal, language: UiLanguage | None) -> User:
+        """The signed-in person's console language, kept on the account."""
+        with self._state() as state:
+            return UserRepository(state).set_language(
+                principal.user_id, language, actor=principal.actor
+            )
 
     def change_password(
         self, principal: Principal, current: str, new: str, *, ip: str | None = None

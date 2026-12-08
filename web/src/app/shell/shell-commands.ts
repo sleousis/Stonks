@@ -13,6 +13,8 @@ import { HaltStateService } from '../core/halts/halt-state.service';
 import { StopTradingService } from '../core/halts/stop-trading.service';
 import { StopTradingVisibility } from './stop-visibility';
 import { GLOSSARY_PATH } from '../core/help/glossary-path';
+import { LanguageService } from '../core/i18n/language.service';
+import { msg } from '../core/i18n/translate';
 import { JobsService } from '../core/jobs/jobs.service';
 import { ToastService } from '../core/notify/toast.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
@@ -119,6 +121,7 @@ export function registerShellCommands(): void {
   const toasts = inject(ToastService);
   const theme = inject(ThemeService);
   const privacy = inject(PrivacyService);
+  const language = inject(LanguageService);
   const session = inject(SessionService);
   const stopVisibility = inject(StopTradingVisibility);
   const stopVisible = stopVisibility.show;
@@ -266,6 +269,24 @@ export function registerShellCommands(): void {
       group: 'Actions',
       keywords: ['theme', 'dark', 'light', 'appearance'],
       run: () => theme.toggle(),
+    },
+    {
+      // REQ-QUAL-I18N-9: the console switches in place, nothing reloads.
+      // Only the switch to the other language shows; Greek words find both.
+      id: 'action.language.el',
+      label: msg('Switch to Greek'),
+      group: 'Actions',
+      keywords: ['language', 'greek', 'ελληνικά', 'γλώσσα', 'el'],
+      visible: () => language.language() !== 'el',
+      run: () => language.set('el'),
+    },
+    {
+      id: 'action.language.en',
+      label: msg('Switch to English'),
+      group: 'Actions',
+      keywords: ['language', 'english', 'αγγλικά', 'γλώσσα', 'en'],
+      visible: () => language.language() === 'el',
+      run: () => language.set('en'),
     },
     {
       id: 'action.privacy',

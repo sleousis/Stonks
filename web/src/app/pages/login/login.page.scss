@@ -9,6 +9,7 @@
 // The sheet sits a little above the optical centre on tall screens and
 // starts near the top on short ones, so the first field never moves.
 .wrap {
+  position: relative;
   display: grid;
   justify-items: center;
   align-content: start;
@@ -19,6 +20,18 @@
     calc(var(--space-6) + env(safe-area-inset-bottom))
     calc(var(--gutter) + env(safe-area-inset-left));
   background: var(--bg);
+}
+
+// The EN / ΕΛ switch in the top right corner (REQ-QUAL-I18N-9); on phones it
+// sits level with the brand on the left.
+.lang {
+  position: absolute;
+  top: calc(var(--space-4) + env(safe-area-inset-top));
+  right: calc(var(--gutter) + env(safe-area-inset-right));
+
+  @include bp.phone {
+    top: calc(var(--space-5) + env(safe-area-inset-top));
+  }
 }
 
 // The brand: the Ticket lockup (as on the landing page and the chrome).
