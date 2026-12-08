@@ -597,7 +597,7 @@ export type AnnotationView = {
  *
  * What a credential may do. A token never exceeds its user's role.
  */
-export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper';
+export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent';
 
 /**
  * ArtifactFile
@@ -1282,6 +1282,38 @@ export type BackupView = {
 };
 
 /**
+ * BannerRequest
+ *
+ * ``POST /api/deploy/banner``.
+ */
+export type BannerRequest = {
+    /**
+     * Eta Seconds
+     */
+    eta_seconds: number;
+    /**
+     * Text
+     */
+    text?: string | null;
+};
+
+/**
+ * BannerView
+ *
+ * A short notice for every signed-in user, until ``until``.
+ */
+export type BannerView = {
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Until
+     */
+    until: string;
+};
+
+/**
  * BarSeries
  */
 export type BarSeries = {
@@ -1525,6 +1557,28 @@ export type BenchmarkStatsView = {
      * Up Capture
      */
     up_capture: number | null;
+};
+
+/**
+ * Blocker
+ */
+export type Blocker = {
+    /**
+     * Hard
+     */
+    hard?: boolean;
+    /**
+     * Kind
+     */
+    kind: 'paused' | 'lock' | 'memory' | 'disk' | 'tick' | 'trading_due' | 'submit_window' | 'engine' | 'backup' | 'restore' | 'lab_run' | 'job' | 'app_unavailable' | 'github' | 'drain' | 'config' | 'other';
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Since
+     */
+    since?: string | null;
 };
 
 /**
@@ -2635,6 +2689,24 @@ export type CommissionSettings = {
 };
 
 /**
+ * CommitRef
+ */
+export type CommitRef = {
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
  * ComparePoint
  */
 export type ComparePoint = {
@@ -3690,6 +3762,233 @@ export type DemoPositionView = {
 };
 
 /**
+ * DeployBackupView
+ */
+export type DeployBackupView = {
+    /**
+     * Backup Id
+     */
+    backup_id?: string | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * DeployCommand
+ *
+ * A command in ``control/inbox`` (``pending``) or ``control/done``.
+ */
+export type DeployCommand = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Detail
+     */
+    detail: string | null;
+    /**
+     * Done At
+     */
+    done_at: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'pending' | 'done' | 'refused' | 'failed';
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * DeployCommandBody
+ */
+export type DeployCommandBody = {
+    /**
+     * Action
+     */
+    action: 'pause' | 'resume' | 'deploy_now';
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log and the deploy history.
+     */
+    reason: string;
+};
+
+/**
+ * DeployNotice
+ *
+ * ``POST /api/deploy/notice``: idempotent on ``(deploy_id, kind)``.
+ */
+export type DeployNotice = {
+    /**
+     * Critical
+     */
+    critical?: boolean;
+    /**
+     * Deploy Id
+     */
+    deploy_id: string;
+    /**
+     * Kind
+     */
+    kind: 'started' | 'done' | 'deferred' | 'failed' | 'skipped' | 'rolled_back' | 'failed_down' | 'paused' | 'resumed' | 'deployer_fallback' | 'app_down';
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    resume?: ResumeReport | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+    /**
+     * Telegram Sent
+     */
+    telegram_sent?: boolean;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
+ * DeployState
+ *
+ * ``state.json``: written by the deployer after every loop pass.
+ */
+export type DeployState = {
+    /**
+     * Blockers
+     */
+    blockers?: Array<Blocker>;
+    /**
+     * Checks
+     */
+    checks?: {
+        [key: string]: string;
+    };
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+    deployer?: DeployerInfo;
+    /**
+     * Github Problem
+     */
+    github_problem?: string | null;
+    /**
+     * Installer Update Waiting
+     */
+    installer_update_waiting?: boolean;
+    paused?: PauseInfo | null;
+    /**
+     * Phase
+     */
+    phase?: 'idle' | 'waiting_checks' | 'quiet' | 'deferred' | 'building' | 'rehearsing' | 'draining' | 'backing_up' | 'swapping' | 'gate' | 'rolling_back' | 'failed_down';
+    running?: RunningRelease | null;
+    target?: CommitRef | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Waiting
+     */
+    waiting?: Array<CommitRef>;
+};
+
+/**
+ * DeployerInfo
+ */
+export type DeployerInfo = {
+    /**
+     * Pid
+     */
+    pid?: number | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+};
+
+/**
+ * DeploysView
+ *
+ * The Deploys view for admins (REQ-OPS-CD-26). Every field is always
+ * present, so the console never guesses.
+ */
+export type DeploysView = {
+    /**
+     * Commands
+     */
+    commands: Array<DeployCommand>;
+    /**
+     * Deployer Age S
+     */
+    deployer_age_s: number | null;
+    /**
+     * Deployer Stale
+     *
+     * The deployer has not reported for a few minutes.
+     */
+    deployer_stale: boolean;
+    dora: DoraView;
+    /**
+     * Enabled
+     *
+     * False while [deploy] home is empty or missing.
+     */
+    enabled: boolean;
+    /**
+     * History
+     */
+    history: Array<HistoryRecord>;
+    /**
+     * Note
+     *
+     * Why automatic deploys are off, in a sentence.
+     */
+    note: string | null;
+    previous: ReleaseRef | null;
+    rollback: RollbackOption;
+    running: ReleaseRef | null;
+    state: DeployState | null;
+};
+
+/**
  * DisconnectView
  */
 export type DisconnectView = {
@@ -3773,6 +4072,44 @@ export type DividendEvent = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * DoraView
+ *
+ * The four DORA figures over the last ``window_days`` (REQ-OPS-CD-38).
+ */
+export type DoraView = {
+    /**
+     * Change Failure Rate
+     *
+     * Rolled back or failed-down over all real deploys, 0 to 1.
+     */
+    change_failure_rate: number | null;
+    /**
+     * Deploys
+     */
+    deploys: number;
+    /**
+     * Deploys Per Week
+     */
+    deploys_per_week: number;
+    /**
+     * Lead Time Median S
+     *
+     * Median time from merge to running, when the history has it.
+     */
+    lead_time_median_s: number | null;
+    /**
+     * Time To Restore Median S
+     *
+     * Median time from a failed deploy to the next good one.
+     */
+    time_to_restore_median_s: number | null;
+    /**
+     * Window Days
+     */
+    window_days: number;
 };
 
 /**
@@ -4092,6 +4429,172 @@ export type DraftValidation = {
      * Valid
      */
     valid: boolean;
+};
+
+/**
+ * DrainCancelBody
+ */
+export type DrainCancelBody = {
+    /**
+     * Reason
+     */
+    reason?: string;
+};
+
+/**
+ * DrainForceBody
+ */
+export type DrainForceBody = {
+    /**
+     * Confirmation
+     */
+    confirmation: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * DrainItem
+ *
+ * One thing the drain waits for, holds or parked (CD-59).
+ */
+export type DrainItem = {
+    /**
+     * Eta
+     */
+    eta?: string | null;
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Owner
+     */
+    owner?: string | null;
+    /**
+     * Participant
+     */
+    participant: string;
+    /**
+     * Policy
+     */
+    policy?: 'wait' | 'checkpoint' | 'rerun' | null;
+    /**
+     * Since
+     */
+    since?: string | null;
+    /**
+     * State
+     */
+    state: 'busy' | 'held' | 'parked' | 'quiet' | 'finished';
+};
+
+/**
+ * DrainReleaseBody
+ */
+export type DrainReleaseBody = {
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+};
+
+/**
+ * DrainRequest
+ *
+ * ``POST /api/ops/drain``.
+ */
+export type DrainRequest = {
+    /**
+     * Deadline S
+     */
+    deadline_s?: number;
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+    /**
+     * Expiry S
+     */
+    expiry_s?: number;
+    /**
+     * Long Jobs
+     */
+    long_jobs?: 'wait' | 'checkpoint' | null;
+    /**
+     * Origin
+     */
+    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore';
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * DrainStatus
+ *
+ * ``GET /api/ops/drain`` and the answer of every drain call.
+ */
+export type DrainStatus = {
+    /**
+     * Blockers
+     */
+    blockers?: Array<Blocker>;
+    /**
+     * Deadline At
+     */
+    deadline_at: string;
+    /**
+     * Deploy Id
+     */
+    deploy_id?: string | null;
+    /**
+     * Ended At
+     */
+    ended_at?: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Force
+     */
+    force?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Items
+     */
+    items?: Array<DrainItem>;
+    /**
+     * Origin
+     */
+    origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * State
+     */
+    state: 'draining' | 'drained' | 'cancelled' | 'expired' | 'exiting' | 'exited' | 'refused';
 };
 
 /**
@@ -6154,6 +6657,10 @@ export type Health = {
      */
     degraded?: boolean;
     /**
+     * Rehearsal Sha
+     */
+    rehearsal_sha?: string | null;
+    /**
      * Status
      */
     status: string;
@@ -6368,6 +6875,82 @@ export type HeatmapView = {
      * Y Values
      */
     y_values: Array<unknown>;
+};
+
+/**
+ * HistoryRecord
+ *
+ * One line of ``history.jsonl`` per finished deploy attempt (CD-25).
+ */
+export type HistoryRecord = {
+    /**
+     * Actor
+     */
+    actor?: string | null;
+    /**
+     * Backup Id
+     */
+    backup_id?: string | null;
+    /**
+     * Downtime S
+     */
+    downtime_s?: number | null;
+    /**
+     * Duration S
+     */
+    duration_s?: number;
+    /**
+     * Ended At
+     */
+    ended_at: string;
+    /**
+     * From Sha
+     */
+    from_sha?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind?: 'deploy' | 'restart' | 'rollback';
+    /**
+     * Merged At
+     */
+    merged_at?: string | null;
+    /**
+     * Migrations Applied
+     */
+    migrations_applied?: boolean;
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Result
+     */
+    result: 'deployed' | 'rolled_back' | 'failed_down' | 'deferred' | 'skipped' | 'superseded' | 'no_runtime_change' | 'aborted';
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Trigger
+     */
+    trigger?: 'auto' | 'manual';
 };
 
 /**
@@ -7333,6 +7916,10 @@ export type Job = {
      */
     finished_at?: string | null;
     /**
+     * Held
+     */
+    held?: boolean;
+    /**
      * Id
      */
     id: string;
@@ -7354,6 +7941,10 @@ export type Job = {
     params: {
         [key: string]: unknown;
     };
+    /**
+     * Parked
+     */
+    parked?: boolean;
     /**
      * Progress
      */
@@ -10370,6 +10961,24 @@ export type MfaView = {
 };
 
 /**
+ * Migrations
+ *
+ * Migrations by store: file stems (``"068_drain"``) or the version
+ * numbers the stores record (``68``). Compare with :meth:`all`, which
+ * keeps only the leading number of each.
+ */
+export type Migrations = {
+    /**
+     * Lake
+     */
+    lake?: Array<string>;
+    /**
+     * State
+     */
+    state?: Array<string>;
+};
+
+/**
  * ModelAdminAction
  */
 export type ModelAdminAction = {
@@ -10751,6 +11360,20 @@ export type NoteRequest = {
      * Note
      */
     note: string;
+};
+
+/**
+ * NoticeResult
+ */
+export type NoticeResult = {
+    /**
+     * Notification Ids
+     */
+    notification_ids: Array<number>;
+    /**
+     * Sent
+     */
+    sent: boolean;
 };
 
 /**
@@ -13211,6 +13834,24 @@ export type PasswordRulesView = {
 };
 
 /**
+ * PauseInfo
+ */
+export type PauseInfo = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * By
+     */
+    by: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * PausedBookView
  */
 export type PausedBookView = {
@@ -14285,7 +14926,7 @@ export type PreferenceItem = {
     /**
      * Category
      */
-    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill';
+    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy';
     /**
      * Channel
      */
@@ -15717,6 +16358,36 @@ export type QuotaUseView = {
 };
 
 /**
+ * Readiness
+ *
+ * ``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).
+ */
+export type Readiness = {
+    /**
+     * Backfill Running
+     */
+    backfill_running?: boolean;
+    /**
+     * Blockers
+     */
+    blockers?: Array<Blocker>;
+    drain?: DrainStatus | null;
+    migrations?: Migrations;
+    /**
+     * Next Trading Fire At
+     */
+    next_trading_fire_at?: string | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+    /**
+     * Version
+     */
+    version?: string | null;
+};
+
+/**
  * RealMoneyGrantRequest
  */
 export type RealMoneyGrantRequest = {
@@ -15921,6 +16592,30 @@ export type RegenerateRequest = {
      * Withdrawdraftids
      */
     withdrawDraftIds?: Array<string>;
+};
+
+/**
+ * ReleaseRef
+ *
+ * A release as the console shows it: never its folder on the PC.
+ */
+export type ReleaseRef = {
+    /**
+     * Pr
+     */
+    pr: number | null;
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Since
+     */
+    since: string | null;
+    /**
+     * Title
+     */
+    title: string | null;
 };
 
 /**
@@ -16394,6 +17089,57 @@ export type ResumeChecksView = {
      * Passed
      */
     passed: boolean;
+};
+
+/**
+ * ResumeItem
+ */
+export type ResumeItem = {
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Outcome
+     */
+    outcome: 'resumed' | 'pending' | 'not_resumed';
+    /**
+     * Paused As
+     */
+    paused_as: 'busy' | 'held' | 'parked' | 'quiet' | 'finished';
+    /**
+     * Reason
+     */
+    reason?: string | null;
+};
+
+/**
+ * ResumeReport
+ *
+ * ``GET /api/ops/drain/resume-report``: after a start, what the last
+ * drain paused and what resumed (CD-58).
+ */
+export type ResumeReport = {
+    /**
+     * Complete
+     */
+    complete?: boolean;
+    /**
+     * Drain Id
+     */
+    drain_id?: string | null;
+    /**
+     * Items
+     */
+    items?: Array<ResumeItem>;
 };
 
 /**
@@ -16901,6 +17647,63 @@ export type RiskView = {
 export type Role = 'viewer' | 'trader' | 'admin';
 
 /**
+ * RollbackBody
+ */
+export type RollbackBody = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log and the deploy history.
+     */
+    reason: string;
+};
+
+/**
+ * RollbackOption
+ */
+export type RollbackOption = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
+    target: ReleaseRef | null;
+};
+
+/**
+ * Roster
+ *
+ * ``GET /api/deploy/roster`` and ``roster.json``: admin Telegram chats.
+ */
+export type Roster = {
+    /**
+     * Admins
+     */
+    admins?: Array<RosterEntry>;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+};
+
+/**
+ * RosterEntry
+ */
+export type RosterEntry = {
+    /**
+     * Chat Id
+     */
+    chat_id: string;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * RuleSettings
  */
 export type RuleSettings = {
@@ -17001,6 +17804,28 @@ export type RunNowView = {
      * Status
      */
     status?: string;
+};
+
+/**
+ * RunningRelease
+ */
+export type RunningRelease = {
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Sha
+     */
+    sha: string;
+    /**
+     * Since
+     */
+    since?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
 };
 
 /**
@@ -22859,6 +23684,44 @@ export type VersionInfoView = {
 };
 
 /**
+ * VersionView
+ *
+ * What the app runs: the package version and, when known, the commit.
+ */
+export type VersionView = {
+    /**
+     * Built At
+     */
+    built_at?: string | null;
+    /**
+     * Pr
+     */
+    pr?: number | null;
+    /**
+     * Sha
+     */
+    sha?: string | null;
+    /**
+     * Short Sha
+     */
+    short_sha?: string | null;
+    /**
+     * Source
+     *
+     * release: a deployed release folder. checkout: a git checkout. unknown: neither.
+     */
+    source: 'release' | 'checkout' | 'unknown';
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
  * WalkForwardConfig
  *
  * Walk-forward settings. ``test_days=None`` splits the dataset's
@@ -23701,7 +24564,7 @@ export type ListAlertsData = {
         /**
          * Category
          */
-        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill'> | null;
+        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy'> | null;
         /**
          * Limit
          *
@@ -31541,6 +32404,510 @@ export type OpenDemoPortfolioResponses = {
 
 export type OpenDemoPortfolioResponse = OpenDemoPortfolioResponses[keyof OpenDemoPortfolioResponses];
 
+export type StartDeployBackupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/backup';
+};
+
+export type StartDeployBackupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartDeployBackupError = StartDeployBackupErrors[keyof StartDeployBackupErrors];
+
+export type StartDeployBackupResponses = {
+    /**
+     * Successful Response
+     */
+    202: DeployBackupView;
+};
+
+export type StartDeployBackupResponse = StartDeployBackupResponses[keyof StartDeployBackupResponses];
+
+export type GetDeployBackupData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/deploy/backup/{job_id}';
+};
+
+export type GetDeployBackupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployBackupError = GetDeployBackupErrors[keyof GetDeployBackupErrors];
+
+export type GetDeployBackupResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeployBackupView;
+};
+
+export type GetDeployBackupResponse = GetDeployBackupResponses[keyof GetDeployBackupResponses];
+
+export type VerifyDeployBackupData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/deploy/backup/{job_id}/verify';
+};
+
+export type VerifyDeployBackupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type VerifyDeployBackupError = VerifyDeployBackupErrors[keyof VerifyDeployBackupErrors];
+
+export type VerifyDeployBackupResponses = {
+    /**
+     * Successful Response
+     */
+    200: StonksAppBackupsVerifyView;
+};
+
+export type VerifyDeployBackupResponse = VerifyDeployBackupResponses[keyof VerifyDeployBackupResponses];
+
+export type SetDeployBannerData = {
+    body: BannerRequest;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/banner';
+};
+
+export type SetDeployBannerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetDeployBannerError = SetDeployBannerErrors[keyof SetDeployBannerErrors];
+
+export type SetDeployBannerResponses = {
+    /**
+     * Successful Response
+     */
+    200: BannerView;
+};
+
+export type SetDeployBannerResponse = SetDeployBannerResponses[keyof SetDeployBannerResponses];
+
+export type PostDeployNoticeData = {
+    body: DeployNotice;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/notice';
+};
+
+export type PostDeployNoticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostDeployNoticeError = PostDeployNoticeErrors[keyof PostDeployNoticeErrors];
+
+export type PostDeployNoticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: NoticeResult;
+};
+
+export type PostDeployNoticeResponse = PostDeployNoticeResponses[keyof PostDeployNoticeResponses];
+
+export type GetDeployReadinessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/readiness';
+};
+
+export type GetDeployReadinessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployReadinessError = GetDeployReadinessErrors[keyof GetDeployReadinessErrors];
+
+export type GetDeployReadinessResponses = {
+    /**
+     * Successful Response
+     */
+    200: Readiness;
+};
+
+export type GetDeployReadinessResponse = GetDeployReadinessResponses[keyof GetDeployReadinessResponses];
+
+export type GetDeployRosterData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/roster';
+};
+
+export type GetDeployRosterErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployRosterError = GetDeployRosterErrors[keyof GetDeployRosterErrors];
+
+export type GetDeployRosterResponses = {
+    /**
+     * Successful Response
+     */
+    200: Roster;
+};
+
+export type GetDeployRosterResponse = GetDeployRosterResponses[keyof GetDeployRosterResponses];
+
+export type GetDeploysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploys';
+};
+
+export type GetDeploysErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeploysError = GetDeploysErrors[keyof GetDeploysErrors];
+
+export type GetDeploysResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeploysView;
+};
+
+export type GetDeploysResponse = GetDeploysResponses[keyof GetDeploysResponses];
+
+export type GetDeployBannerData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/banner';
+};
+
+export type GetDeployBannerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeployBannerError = GetDeployBannerErrors[keyof GetDeployBannerErrors];
+
+export type GetDeployBannerResponses = {
+    /**
+     * Response Getdeploybanner
+     *
+     * Successful Response
+     */
+    200: BannerView | null;
+};
+
+export type GetDeployBannerResponse = GetDeployBannerResponses[keyof GetDeployBannerResponses];
+
+export type SendDeployCommandData = {
+    body: DeployCommandBody;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/commands';
+};
+
+export type SendDeployCommandErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SendDeployCommandError = SendDeployCommandErrors[keyof SendDeployCommandErrors];
+
+export type SendDeployCommandResponses = {
+    /**
+     * Successful Response
+     */
+    202: DeployCommand;
+};
+
+export type SendDeployCommandResponse = SendDeployCommandResponses[keyof SendDeployCommandResponses];
+
+export type RollbackDeployData = {
+    body: RollbackBody;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/rollback';
+};
+
+export type RollbackDeployErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RollbackDeployError = RollbackDeployErrors[keyof RollbackDeployErrors];
+
+export type RollbackDeployResponses = {
+    /**
+     * Successful Response
+     */
+    202: DeployCommand;
+};
+
+export type RollbackDeployResponse = RollbackDeployResponses[keyof RollbackDeployResponses];
+
+export type GetAppVersionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploys/version';
+};
+
+export type GetAppVersionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAppVersionError = GetAppVersionErrors[keyof GetAppVersionErrors];
+
+export type GetAppVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: VersionView;
+};
+
+export type GetAppVersionResponse = GetAppVersionResponses[keyof GetAppVersionResponses];
+
 export type ListExecutionAlgosData = {
     body?: never;
     path?: never;
@@ -36652,6 +38019,301 @@ export type GetSystemChecklistResponses = {
 };
 
 export type GetSystemChecklistResponse = GetSystemChecklistResponses[keyof GetSystemChecklistResponses];
+
+export type GetDrainData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain';
+};
+
+export type GetDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDrainError = GetDrainErrors[keyof GetDrainErrors];
+
+export type GetDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+    /**
+     * No drain yet
+     */
+    204: void;
+};
+
+export type GetDrainResponse = GetDrainResponses[keyof GetDrainResponses];
+
+export type StartDrainData = {
+    body: DrainRequest;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain';
+};
+
+export type StartDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartDrainError = StartDrainErrors[keyof StartDrainErrors];
+
+export type StartDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type StartDrainResponse = StartDrainResponses[keyof StartDrainResponses];
+
+export type CancelDrainData = {
+    body: DrainCancelBody;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/cancel';
+};
+
+export type CancelDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CancelDrainError = CancelDrainErrors[keyof CancelDrainErrors];
+
+export type CancelDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type CancelDrainResponse = CancelDrainResponses[keyof CancelDrainResponses];
+
+export type ExitDrainedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/exit';
+};
+
+export type ExitDrainedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExitDrainedError = ExitDrainedErrors[keyof ExitDrainedErrors];
+
+export type ExitDrainedResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type ExitDrainedResponse = ExitDrainedResponses[keyof ExitDrainedResponses];
+
+export type ForceDrainData = {
+    body: DrainForceBody;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/force';
+};
+
+export type ForceDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ForceDrainError = ForceDrainErrors[keyof ForceDrainErrors];
+
+export type ForceDrainResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrainStatus;
+};
+
+export type ForceDrainResponse = ForceDrainResponses[keyof ForceDrainResponses];
+
+export type ReleaseDrainData = {
+    body: DrainReleaseBody;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/release';
+};
+
+export type ReleaseDrainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReleaseDrainError = ReleaseDrainErrors[keyof ReleaseDrainErrors];
+
+export type ReleaseDrainResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReleaseDrainResponse = ReleaseDrainResponses[keyof ReleaseDrainResponses];
+
+export type GetDrainResumeReportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ops/drain/resume-report';
+};
+
+export type GetDrainResumeReportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDrainResumeReportError = GetDrainResumeReportErrors[keyof GetDrainResumeReportErrors];
+
+export type GetDrainResumeReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: ResumeReport;
+    /**
+     * Nothing was paused
+     */
+    204: void;
+};
+
+export type GetDrainResumeReportResponse = GetDrainResumeReportResponses[keyof GetDrainResumeReportResponses];
 
 export type StartOptionsBacktestData = {
     body: OptionsBacktestRequest;

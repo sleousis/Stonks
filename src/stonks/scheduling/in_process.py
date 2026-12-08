@@ -74,6 +74,10 @@ class InProcessExecutor(JobExecutor):
     def run_job(self, job: Any, kind: str, result_model: Any) -> tuple[str, str | None, Any, str]:
         """Wait for a submitted job; its result as a plain dict when it succeeded."""
         final = self.services.runner.wait(job.id, timeout=self._timeout)
+        if final.status == "queued" and final.parked:
+            from stonks.scheduling.jobs import JobParkedForRestart
+
+            raise JobParkedForRestart(job.id)
         if final.status not in TERMINAL_JOB_STATUSES:
             raise JobWaitTimeoutError(f"job {job.id} still {final.status} after timeout")
         result = None

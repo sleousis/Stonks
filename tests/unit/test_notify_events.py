@@ -276,6 +276,14 @@ def test_settings_read_env_and_hide_secrets(monkeypatch):
     assert set(s.secrets()) == {"priv-SECRET", "pw-SECRET"}
 
 
+def test_deploy_notices_have_their_own_category():
+    """REQ-OPS-CD-29: update notices are a category an admin can route."""
+    assert "deploy" in CATEGORIES
+    assert _event(category="deploy").ttl_seconds == 24 * 3600
+    assert _event(category="deploy").urgency == "normal"
+    assert _event(category="deploy", level="error").urgency == "high"
+
+
 def test_webhook_channel_signs_the_exact_body_with_the_persons_secret():
     """REQ-NOTIF-MAIL-5: an HMAC-SHA256 of the raw body, keyed by the
     person's signing secret, so the receiver can prove it came from Stonks."""

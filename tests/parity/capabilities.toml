@@ -1163,6 +1163,67 @@ cli = "python -m stonks.lab.offload worker"
 mcp = { limited = "machine routes for the lab worker process and its lab_worker token" }
 
 [[capability]]
+id = "ops.deploys"
+domain = "ops"
+title = "Automatic deploys on the home PC: the running release, history and DORA figures, pause, resume, deploy now and roll back"
+routes = ["GET /api/deploys", "POST /api/deploys/commands", "POST /api/deploys/rollback"]
+console = ["getDeploys", "sendDeployCommand", "rollbackDeploy"]
+cli = { limited = "the deployer's own CLI on the PC, stonks-deploy (docs/deploy.md)" }
+mcp = { limited = "admin operations that restart the app; done in the console with a reason" }
+
+[[capability]]
+id = "ops.version"
+domain = "ops"
+title = "The version the server runs: package version, commit and pull request"
+routes = ["GET /api/deploys/version"]
+console = "getAppVersion"
+cli = { limited = "the deployer's status shows it on the PC (stonks-deploy status)" }
+mcp = { limited = "shown in the console footer and on the Health page" }
+
+[[capability]]
+id = "ops.deploy_agent"
+domain = "ops"
+title = "The deployer's machine routes: deploy notices to admins and the admin Telegram roster"
+routes = [
+  "POST /api/deploy/notice",
+  "GET /api/deploy/roster",
+  "GET /api/deploy/readiness",
+  "POST /api/deploy/banner",
+  "POST /api/deploy/backup",
+  "GET /api/deploy/backup/{job_id}",
+  "POST /api/deploy/backup/{job_id}/verify",
+]
+console = { limited = "machine routes for the deployer and its deploy_agent token" }
+cli = { limited = "machine routes for the deployer and its deploy_agent token" }
+mcp = { limited = "machine routes for the deployer and its deploy_agent token" }
+
+[[capability]]
+id = "ops.drain"
+domain = "ops"
+title = "Prepare for restart: drain the app (held and parked jobs, paused backfill and chat), exit for a restart, resume after it"
+routes = [
+  "GET /api/ops/drain",
+  "POST /api/ops/drain",
+  "POST /api/ops/drain/cancel",
+  "POST /api/ops/drain/exit",
+  "POST /api/ops/drain/force",
+  "POST /api/ops/drain/release",
+  "GET /api/ops/drain/resume-report",
+]
+console = { limited = "the deployer and restart-app.ps1 drive the drain; the console shows the update banner" }
+cli = { limited = "stonks-deploy restart and deploy/pc/restart-app.ps1 on the PC" }
+mcp = { limited = "admin operations that restart the app; never from the assistant" }
+
+[[capability]]
+id = "ops.deploy_banner"
+domain = "ops"
+title = "The 'Stonks is updating' banner while an update restarts the app"
+routes = ["GET /api/deploys/banner"]
+console = { limited = "read by the console shell" }
+cli = { limited = "a console notice only" }
+mcp = { limited = "a console notice only" }
+
+[[capability]]
 id = "status.components"
 domain = "ops"
 title = "Every component's coarse health, read by the public status page outside the app"
@@ -1419,7 +1480,8 @@ domain = "accounts"
 title = "API tokens: list, create, revoke"
 routes = ["GET /api/auth/tokens", "POST /api/auth/tokens", "DELETE /api/auth/tokens/{token_id}"]
 console = ["listApiTokens", "createApiToken", "revokeApiToken"]
-cli = { limited = "a token is made in a signed-in session" }
+# The shell mints only the deployer's token; people make theirs in a signed-in session.
+cli = "stonks users deploy-token"
 mcp = { limited = "a token must never mint tokens" }
 
 [[capability]]

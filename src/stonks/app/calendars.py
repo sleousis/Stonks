@@ -164,7 +164,9 @@ class CalendarService:
         #: a failure there never fails the refresh.
         self._after_refresh = after_refresh
         if runner is not None:
-            runner.register(CALENDAR_REFRESH_JOB, self._handle_refresh, lock=LAKE_WRITE_LANE)
+            runner.register(
+                CALENDAR_REFRESH_JOB, self._handle_refresh, lock=LAKE_WRITE_LANE, restart="wait"
+            )
         self._runner = runner
 
     # ---- scope -------------------------------------------------------------------
