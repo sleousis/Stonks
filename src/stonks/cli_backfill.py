@@ -7,8 +7,9 @@ Mounted under ``stonks ingest`` by :mod:`stonks.cli`.
 ``start``, ``pause`` and ``resume`` ask the running app to do it (the app
 is then the lake's one writer, ``[ingest.backfill] run_in_app``). They use
 ``--server``, else ``STONKS_API_URL``, ``[scheduler].api_url`` or
-``[mcp].api_url``, with an admin ``STONKS_API_TOKEN``. ``status`` reads the
-app only when one of the first three names it, else the state database."""
+``[mcp].api_url``, with an admin's personal token in ``STONKS_CLI_TOKEN``
+(``STONKS_API_TOKEN`` until the next release). ``status`` reads the app
+only when one of the first three names it, else the state database."""
 
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ _SERVER = typer.Option(
     None,
     "--server",
     help="the running app's URL (default STONKS_API_URL, \\[scheduler].api_url "
-    "or \\[mcp].api_url); uses STONKS_API_TOKEN",
+    "or \\[mcp].api_url); uses STONKS_CLI_TOKEN",
 )
 
 
@@ -62,15 +63,16 @@ def _configured_server(settings: Any) -> str | None:
 
 def _ask_app(server: str | None, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
     """Call the running app; a refusal or an unreachable app exits with 2."""
-    import os
-
+    from stonks.auth.client_token import client_token
     from stonks.scheduling.api_client import SchedulerApiError
 
     settings = _settings()
     url = server or _configured_server(settings) or settings.mcp.api_url
-    token = os.environ.get("STONKS_API_TOKEN") or None
+    token = client_token()
     if token is None:
-        console.print("[red]STONKS_API_TOKEN is not set:[/red] the app needs an admin token")
+        console.print(
+            "[red]STONKS_CLI_TOKEN is not set:[/red] the app needs an admin's personal API token"
+        )
         raise typer.Exit(code=2)
     try:
         client = _client(url, token)

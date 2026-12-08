@@ -235,6 +235,16 @@ class StalledJob:
     last_progress_at: datetime
 
 
+class JobExpired(NotFoundError):
+    """404 ``job_expired``: the job finished more than ``[api]
+    job_retention_days`` ago and was deleted (REQ-API-JOBS-13)."""
+
+    code = "job_expired"
+
+    def __init__(self, job_id: str) -> None:
+        super().__init__(f"job {job_id!r} finished long ago and its record was deleted")
+
+
 class JobStore:
     """CRUD + guarded status transitions over the ``jobs`` table."""
 
@@ -407,9 +417,34 @@ class JobStore:
     def get(self, job_id: str) -> Job:
         with self._state() as s:
             rows = s.sql("SELECT * FROM jobs WHERE id=?", [job_id])
+            pruned = not rows and bool(s.sql("SELECT 1 FROM pruned_jobs WHERE id=?", [job_id]))
+        if pruned:
+            raise JobExpired(job_id)
         if not rows:
             raise NotFoundError(f"no job with id {job_id!r}")
         return self._job(rows[0], tree=True)
+
+    def prune(self, *, older_than: datetime) -> int:
+        """Delete finished jobs that ended before ``older_than`` and remember
+        their ids (404 ``job_expired``). Queued and running jobs stay."""
+        cutoff = older_than.astimezone(UTC).isoformat(timespec="microseconds")
+        now = _now()
+        with self._state() as s, s.transaction():
+            rows = s.sql(
+                "SELECT id FROM jobs WHERE status IN ('succeeded', 'failed', 'cancelled')"
+                " AND COALESCE(finished_at, created_at) < ?",
+                [cutoff],
+            )
+            ids = [r["id"] for r in rows]
+            for start in range(0, len(ids), 500):
+                chunk = ids[start : start + 500]
+                marks = ", ".join("?" for _ in chunk)
+                s.execute(f"DELETE FROM jobs WHERE id IN ({marks})", chunk)
+                s.con.executemany(
+                    "INSERT OR IGNORE INTO pruned_jobs (id, pruned_at) VALUES (?, ?)",
+                    [(i, now) for i in chunk],
+                )
+        return len(ids)
 
     def _job(self, row: Any, *, tree: bool = False) -> Job:
         try:
