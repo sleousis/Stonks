@@ -7,6 +7,9 @@ To browse the lake interactively, run ``uv run duckdb -ui data/lake.duckdb``
 from __future__ import annotations
 
 import importlib
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast, get_args
@@ -37,7 +40,7 @@ from stonks.logging import configure_logging, get_logger
 from stonks.notify import notifier_from_settings
 from stonks.ops.commands import app as ops_app
 from stonks.registry.store import StrategyRegistry
-from stonks.store.lake import DuckDBLake
+from stonks.store.lake import DuckDBLake, LakeLocked
 from stonks.store.state import SqliteState
 from stonks.universes.commands import app as universe_app
 
@@ -127,9 +130,9 @@ def _require_config() -> None:
 def _settings() -> Settings:
     # CLI is the right place to materialize .env into the process env;
     # load_settings itself stays pure so tests can monkeypatch freely.
-    from dotenv import load_dotenv
+    from stonks.env_secrets import load_env
 
-    load_dotenv(override=False)
+    load_env()
     settings = load_settings()
     configure_logging(level=settings.logging.level)
     # the admin's console overrides (stonks.config_overrides) on top of TOML
@@ -308,7 +311,26 @@ def ingest_prices(
     settings = _settings()
     source = _build_source(settings, source_id)
 
-    with _open_lake(settings.lake.path) as lake:
+    try:
+        lake_cm = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the ingest as its own job (REQ-API-CLI-10).
+        if not _parse_tickers(tickers) and not exchange:
+            raise
+        from stonks.cli_forward import forward
+
+        body = {
+            "kind": "prices",
+            "source": source_id,
+            "tickers": _parse_tickers(tickers),
+            "exchange": None if _parse_tickers(tickers) else exchange,
+            "since": since,
+            "until": until,
+        }
+        clean = {k: v for k, v in body.items() if v is not None}
+        forward(settings, "/api/ingest/runs", clean, what="price ingest")
+        return
+    with lake_cm as lake:
         lake.migrate()
         ticker_list = _parse_tickers(tickers)
 
@@ -1139,9 +1161,18 @@ def tick(
         asset_class=asset_class,  # type: ignore[arg-type]
         scoped=scoped,
     )
+    try:
+        lake_cm = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the tick as its own job (REQ-API-CLI-10).
+        from stonks.cli_forward import forward
+
+        body = request.model_dump(mode="json", exclude_none=True)
+        forward(settings, "/api/ticks", body, what="trading run")
+        return
     state, registry = _open_registry(settings)
     try:
-        with _open_lake(settings.lake.path) as lake:
+        with lake_cm as lake:
             try:
                 result = execute_tick(settings, state, lake, registry, request)
             except ValidationError as exc:
@@ -1175,21 +1206,28 @@ def health(
         help="comma-separated tickers to check for fresh bars; overrides config.production.universe",
     ),
     notify: bool = typer.Option(
-        False, "--notify/--no-notify", help="send an alert through \\[notify] when unhealthy"
+        False,
+        "--notify/--no-notify",
+        help="send an alert through \\[notify] when the failing checks change",
     ),
 ) -> None:
     """Check data freshness, stuck/failed runs and open risk halts. Stale data
     or a stuck run opens the global operational halt (cleared by the next
     healthy check). Exit code 1 when unhealthy, so a scheduler can alert."""
     from stonks.production.halts import run_health
-    from stonks.production.health import notify_unhealthy
+    from stonks.production.health import notify_health_change
 
     settings = _settings()
     state = SqliteState(settings.state.path)
     try:
         with _open_lake(settings.lake.path) as lake:
             universe = _production_universe(lake, settings, None, tickers, required=False)
-            report = run_health(state, lake, universe, settings.production.health)
+            report = run_health(
+                state, lake, universe, settings.production.health, settings=settings
+            )
+        if notify:
+            # Alerts only on a change, a daily reminder or the recovery.
+            notify_health_change(report, notifier_from_settings(settings), state)
     finally:
         state.close()
 
@@ -1204,8 +1242,6 @@ def health(
         console.print("[green]healthy[/green]")
         return
     console.print(f"[red]UNHEALTHY[/red]: {len(report.failures)} check(s) failed")
-    if notify:
-        notify_unhealthy(report, notifier_from_settings(settings))
     raise typer.Exit(code=1)
 
 
@@ -1309,18 +1345,50 @@ def serve(
         console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
     if bind_host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("serve.non_loopback_bind", host=bind_host)
-    uvicorn.run(
-        "stonks.api.server:app_factory",
-        factory=True,
-        host=bind_host,
-        port=bind_port,
-        reload=reload,
-        log_config=None,
+    options: dict[str, Any] = {
+        "factory": True,
+        "host": bind_host,
+        "port": bind_port,
+        "log_config": None,
         # The client IP feeds the login limit and the audit log: believe a
         # forwarded header only from the reverse proxy.
-        proxy_headers=True,
-        forwarded_allow_ips=",".join(settings.api.trusted_proxies),
+        "proxy_headers": True,
+        "forwarded_allow_ips": ",".join(settings.api.trusted_proxies),
+    }
+    if reload:
+        uvicorn.run("stonks.api.server:app_factory", reload=True, **options)
+        return
+    from stonks.api.draining_server import DrainingServer
+    from stonks.app.drain import set_exit_hook
+    from stonks.autodeploy.contract import RESTART_EXIT_CODE
+
+    # SIGTERM (docker stop, a service stop) drains first
+    # ([api].signal_drain_seconds). Open event streams (the console's job
+    # streams) get 30 s to close after a drained exit was asked; the chat
+    # streams paused before.
+    server = DrainingServer(
+        uvicorn.Config("stonks.api.server:app_factory", timeout_graceful_shutdown=30, **options),
+        drain_seconds=settings.api.signal_drain_seconds,
     )
+    restart = threading.Event()
+
+    def request_exit() -> None:
+        # Prepare for restart finished: leave through the normal shutdown.
+        restart.set()
+        server.should_exit = True
+
+    set_exit_hook(request_exit)
+    try:
+        server.run()
+    finally:
+        set_exit_hook(None)
+    if not server.started:
+        # As uvicorn.run does: a server that never started is a failed start.
+        raise typer.Exit(3)
+    if restart.is_set() and not server.signal_drained:
+        # "Restart requested": the launcher starts the app again. A drain a
+        # stop signal began leaves as a stopped process, never as a restart.
+        raise typer.Exit(RESTART_EXIT_CODE)
 
 
 def _choice(flag: str, choices: tuple[str, ...]):
@@ -1351,7 +1419,10 @@ def _auth_service(settings: Settings) -> Any:
         with SqliteState(settings.state.path) as state:
             yield state
 
-    return AuthService(state_factory, settings=settings.auth)
+    from stonks.auth.notices import configured_notifier
+
+    # Shell resets (reset-password, reset-2fa) tell the person too.
+    return AuthService(state_factory, settings=settings.auth, notifier=configured_notifier())
 
 
 def _users_call(fn: Any) -> Any:
@@ -1505,6 +1576,30 @@ def users_list() -> None:
             "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+
+
+@users_app.command("deploy-token")
+def users_deploy_token(
+    email: str = typer.Option(..., "--email", help="the admin the token belongs to"),
+    out_file: str = typer.Option(
+        ..., "--out", help="new file to write the token to (never printed)"
+    ),
+    days: int = typer.Option(365, "--days", help="expire after this many days (1 to 365)"),
+) -> None:
+    """Make the home PC deployer's token (permission Deployer only) without a
+    console session, and write it to a new file for ``install.ps1 -TokenFile``
+    (REQ-OPS-CD). The token is never printed; delete the file once installed."""
+    out = Path(out_file)
+    if out.exists():
+        console.print(f"[red]error:[/red] {out} exists; pick a new file")
+        raise typer.Exit(1)
+    settings = _settings()
+    svc = _auth_service(settings)
+    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(token + "\n", encoding="utf-8")
+    del token
+    console.print(f"deploy token {info.id} for {email} written to {out}")
 
 
 @users_app.command("real-money")
@@ -1871,6 +1966,51 @@ def _parallel_settings(settings: Settings, workers: int | None):
     )
 
 
+class _CliLockboxContext:
+    """What :class:`~stonks.app.lab_lockbox.LabLockbox` reads, for the CLI."""
+
+    def __init__(self, settings: Any) -> None:
+        self.settings = settings
+
+    @contextmanager
+    def state(self) -> Iterator[Any]:
+        from stonks.store.state import SqliteState
+
+        state = SqliteState(self.settings.state.path)
+        try:
+            state.migrate()
+            yield state
+        finally:
+            state.close()
+
+
+def _cli_lockbox(settings: Any, end: date, reason: str | None) -> Any:
+    """REQ-LAB-DATA-12 for the admin's shell: a window into the lockbox
+    needs ``--open-lockbox REASON``. The opening to record, or None."""
+    from stonks.app.errors import ValidationError
+    from stonks.app.lab_lockbox import LabLockbox
+
+    try:
+        return LabLockbox(_CliLockboxContext(settings)).check(end=end, reason=reason, owner_id=None)
+    except ValidationError as exc:
+        raise typer.BadParameter(
+            str(exc).replace("ask an admin to open the lockbox", "pass --open-lockbox REASON"),
+            param_hint="--end",
+        ) from None
+
+
+def _record_cli_lockbox(
+    settings: Any, opening: Any, classes: list[str], start: date, end: date
+) -> None:
+    if opening is None:
+        return
+    from stonks.app.lab_lockbox import LabLockbox
+
+    LabLockbox(_CliLockboxContext(settings)).record(
+        opening, strategy_classes=classes, start=start, end=end, job_id=None
+    )
+
+
 @lab_app.command("run")
 def lab_run(
     strategy: str = typer.Argument(
@@ -2003,6 +2143,11 @@ def lab_run(
     ),
     premortem: str | None = typer.Option(
         None, "--premortem", help="how this strategy is expected to fail (recorded)"
+    ),
+    open_lockbox: str | None = typer.Option(
+        None,
+        "--open-lockbox",
+        help=r"read the lockbox (the last \[lab.lockbox] months), with this reason; recorded",
     ),
     register_if_passes: bool = typer.Option(
         False,
@@ -2137,6 +2282,14 @@ def lab_run(
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
 
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
+    _record_cli_lockbox(
+        settings,
+        opening,
+        [f"{strategy_cls.__module__}:{strategy_cls.__name__}"],
+        start_d,
+        end_d,
+    )
     ensure_source = None
     if ensure_data:
         from stonks.universes import commands as universe_commands
@@ -2295,6 +2448,19 @@ def lab_sweep(
     benchmark: str | None = _BENCHMARK,
     csv_out: str | None = typer.Option(None, "--csv-out", help="write the summary as CSV"),
     json_out: str | None = typer.Option(None, "--json-out", help="write the summary as JSON"),
+    hypothesis: str | None = typer.Option(
+        None,
+        "--hypothesis",
+        help="what the sweep looks for and who pays for it, at least 20 characters (P1)",
+    ),
+    premortem: str | None = typer.Option(
+        None, "--premortem", help="how the strategies are expected to fail (P1)"
+    ),
+    open_lockbox: str | None = typer.Option(
+        None,
+        "--open-lockbox",
+        help=r"read the lockbox (the last \[lab.lockbox] months), with this reason; recorded",
+    ),
 ) -> None:
     """Run every catalogued strategy (or --strategies) through the lab on a
     ticker basket, in parallel, and summarise the verdicts.
@@ -2307,6 +2473,7 @@ def lab_sweep(
     from stonks.app.strategies import StrategyRef
     from stonks.app.sweep import plan_sweep, run_sweep, write_csv, write_json
     from stonks.core.interval import Interval
+    from stonks.lab.governance import check_sweep_limits, hypothesis_problem
 
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
@@ -2333,6 +2500,15 @@ def lab_sweep(
         raise typer.BadParameter(str(exc), param_hint="--strategies") from None
     if not tasks:
         raise typer.BadParameter("no strategies left to sweep", param_hint="--strategies")
+    classes = sorted({t.class_path for t in tasks})
+    problem = hypothesis_problem(hypothesis, premortem)
+    if problem:
+        raise typer.BadParameter(problem, param_hint="--hypothesis")
+    try:
+        check_sweep_limits(settings.lab.limits, n_strategies=len(classes), n_tickers=len(basket))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
     try:
         request = LabRunRequest(
             strategy=StrategyRef(class_path=tasks[0].class_path),
@@ -2352,9 +2528,12 @@ def lab_sweep(
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
             test_options=_parse_test_options(test_option),
             benchmark=benchmark,
+            hypothesis=hypothesis,
+            premortem=premortem,
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
+    _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     parallel = _parallel_settings(settings, workers)
     console.print(
         f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
@@ -2796,17 +2975,25 @@ def report(
 
 
 @app.command("mcp")
-def mcp_server() -> None:
+def mcp_server(
+    remote: bool = typer.Option(
+        False,
+        "--remote",
+        help="Serve over Streamable HTTP with OAuth on loopback or the tailnet "
+        "(\\[mcp.remote]) instead of stdio.",
+    ),
+) -> None:
     """Run the MCP server over stdio for Claude Code / Claude Desktop.
 
     A client of the running REST API (\\[mcp].api_url, start it with
     `stonks serve`); it never opens the lake. Write and job tools send
-    STONKS_API_TOKEN. See docs/mcp.md.
+    STONKS_API_TOKEN. With --remote, people sign in with their own personal
+    API token instead (docs/mcp.md).
     """
-    from stonks.mcp.entry import McpConfigError, run
+    from stonks.mcp.entry import McpConfigError, run, run_remote
 
     try:
-        run(_settings())
+        (run_remote if remote else run)(_settings())
     except McpConfigError as exc:
         # stdout belongs to the MCP protocol; report on stderr.
         typer.echo(f"stonks mcp: {exc}", err=True)
@@ -2907,5 +3094,30 @@ from stonks.cli_data_rules import data_app, retention_app  # noqa: E402
 app.add_typer(retention_app, name="retention")
 app.add_typer(data_app, name="data")
 
+
+def main() -> None:
+    """The ``stonks`` entry point. A lake held by the running app is one
+    plain sentence and exit code 2, never a DuckDB traceback (REQ-API-CLI-10)."""
+    import duckdb
+
+    from stonks.store.lake import is_lock_conflict
+
+    try:
+        app()
+    except LakeLocked as exc:
+        console.print(str(exc), style="red", markup=False)
+        raise SystemExit(2) from None
+    except duckdb.IOException as exc:
+        if not is_lock_conflict(exc):
+            raise
+        console.print(
+            "the lake is open in another Stonks process (the running app); send this "
+            "through the app instead: the console, the API, or the command's --server option",
+            style="red",
+            markup=False,
+        )
+        raise SystemExit(2) from None
+
+
 if __name__ == "__main__":
-    app()
+    main()

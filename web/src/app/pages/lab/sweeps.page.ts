@@ -17,6 +17,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SweepResult } from '../../shared/lab-results/sweep-result';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -34,6 +36,7 @@ import { SweepFormView } from './sweep-form';
   selector: 'app-sweeps-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     PageHeader,
     LabNav,
     SweepFormView,
@@ -45,29 +48,33 @@ import { SweepFormView } from './sweep-form';
   ],
   template: `
     <app-page-header
-      title="Lab"
-      description="Run every strategy through the lab on one basket and compare the verdicts."
+      [title]="'Lab' | t"
+      [description]="
+        'Run every strategy through the lab on one basket and compare the verdicts.' | t
+      "
     />
     <app-lab-nav />
 
     <div class="lab-layout">
       <section class="panel" aria-labelledby="sweep-form-title">
         <div class="panel-head">
-          <h2 id="sweep-form-title">New sweep</h2>
+          <h2 id="sweep-form-title">{{ 'New sweep' | t }}</h2>
         </div>
         <div class="panel-body">
           <p class="lead">
-            Tests many strategies on the same data with the robustness tests you pick, and ranks
-            them. Nothing goes on trial, and every setting tried is counted.
+            {{
+              'Tests many strategies on the same data with the robustness tests you pick, and ranks them. Nothing goes on trial, and every setting tried is counted.'
+                | t
+            }}
           </p>
           @if (classes.error(); as err) {
             <app-error-state
-              title="Could not load the strategies"
+              [title]="'Could not load the strategies' | t"
               [error]="err"
               (retry)="classes.reload()"
             />
           } @else if (!classes.hasValue()) {
-            <app-loading-state label="Loading strategies" [rows]="4" />
+            <app-loading-state [label]="'Loading strategies' | t" [rows]="4" />
           } @else {
             <app-sweep-form
               [classes]="classes.value()"
@@ -82,12 +89,12 @@ import { SweepFormView } from './sweep-form';
 
       <section class="panel result-panel" aria-labelledby="sweep-result-title">
         <div class="panel-head">
-          <h2 id="sweep-result-title">Result</h2>
+          <h2 id="sweep-result-title">{{ 'Result' | t }}</h2>
         </div>
         <div class="panel-body result-body">
           @if (run.handle(); as h) {
             @if (!h.done() || h.status() !== 'succeeded') {
-              <app-job-progress label="Sweep" [handle]="h" />
+              <app-job-progress [label]="'Sweep' | t" [handle]="h" />
             }
             @if (!h.done() && h.status() === 'queued' && canRun()) {
               <button
@@ -97,24 +104,27 @@ import { SweepFormView } from './sweep-form';
                 [attr.aria-busy]="cancelling()"
                 (click)="cancel()"
               >
-                {{ cancelling() ? 'Cancelling…' : 'Cancel sweep' }}
+                {{ cancelling() ? ('Cancelling…' | t) : ('Cancel sweep' | t) }}
               </button>
             }
             @if (run.error(); as err) {
               <app-error-state
-                title="Could not load the sweep result"
+                [title]="'Could not load the sweep result' | t"
                 [error]="err"
                 (retry)="run.retry()"
               />
             } @else if (run.loading()) {
-              <app-loading-state label="Loading the sweep result" [rows]="6" />
+              <app-loading-state [label]="'Loading the sweep result' | t" [rows]="6" />
             } @else if (run.result(); as r) {
               <app-sweep-result [result]="r" [titles]="titles()" />
             }
           } @else {
             <app-empty-state
-              title="No sweep running"
-              message="Start a sweep and its progress shows here. Finished sweeps can be opened from the list of recent jobs on the Test a strategy screen."
+              [title]="'No sweep running' | t"
+              [message]="
+                'Start a sweep and its progress shows here. Finished sweeps can be opened from the list of recent jobs on the Test a strategy screen.'
+                  | t
+              "
             />
           }
         </div>
@@ -174,16 +184,30 @@ export class SweepsPage {
   async start(request: SweepRequest): Promise<void> {
     const count = request.strategies?.length;
     const universe = this.universeList().find((u) => u.id === request.universe_id);
+    const n = request.universe?.length ?? 0;
     const basket = request.universe_id
-      ? `the ${universe?.name || request.universe_id} universe`
-      : `${request.universe?.length ?? 0} ticker${request.universe?.length === 1 ? '' : 's'}`;
+      ? t('the {id} universe', { id: universe?.name || request.universe_id })
+      : n === 1
+        ? t('1 ticker')
+        : t('{n} tickers', { n });
+    const what = count
+      ? count === 1
+        ? t('1 strategy')
+        : t('{n} strategies', { n: count })
+      : t('Every strategy');
     const ok = await this.confirm.confirm({
-      title: 'Start a sweep?',
+      title: t('Start a sweep?'),
       message:
-        `${count ? `${count} strateg${count === 1 ? 'y' : 'ies'}` : 'Every strategy'} on ${basket}, ` +
-        `${request.start} to ${request.end}, with the ${request.preset} suite. ` +
-        'It can take a while and runs in the background.',
-      confirmLabel: 'Start sweep',
+        t('{what} on {basket}, {start} to {end}, with the {suite} suite.', {
+          what,
+          basket,
+          start: request.start,
+          end: request.end,
+          suite: request.preset ?? '',
+        }) +
+        ' ' +
+        t('It can take a while and runs in the background.'),
+      confirmLabel: t('Start sweep'),
     });
     if (!ok) return;
     this.starting.set(true);
@@ -195,7 +219,7 @@ export class SweepsPage {
     } finally {
       this.starting.set(false);
     }
-    this.toasts.success('Started a sweep.');
+    this.toasts.success(t('Started a sweep.'));
     await this.run.follow(jobId);
   }
 
@@ -203,17 +227,17 @@ export class SweepsPage {
     const id = this.run.jobId();
     if (!id) return;
     const ok = await this.confirm.confirm({
-      title: 'Cancel this sweep?',
-      message: 'It has not started yet and will not run.',
-      confirmLabel: 'Cancel sweep',
-      cancelLabel: 'Keep it',
+      title: t('Cancel this sweep?'),
+      message: t('It has not started yet and will not run.'),
+      confirmLabel: t('Cancel sweep'),
+      cancelLabel: t('Keep it'),
       tone: 'danger',
     });
     if (!ok) return;
     this.cancelling.set(true);
     try {
       await this.jobsApi.cancel(id);
-      this.toasts.success('Cancelled the sweep.');
+      this.toasts.success(t('Cancelled the sweep.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

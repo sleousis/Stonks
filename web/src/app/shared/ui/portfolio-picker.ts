@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { portfolioModeNote } from '../live-stages';
 
 interface PortfolioMode {
@@ -19,7 +21,7 @@ export function isReadOnly(p: PortfolioMode): boolean {
 }
 
 function modeNote(p: PortfolioMode): string {
-  return isReadOnly(p) ? ' (read only)' : portfolioModeNote(p);
+  return isReadOnly(p) ? ` ${t('(read only)')}` : portfolioModeNote(p);
 }
 import { ModeStamp } from './mode-stamp';
 
@@ -34,7 +36,7 @@ import { ModeStamp } from './mode-stamp';
 @Component({
   selector: 'app-portfolio-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp],
+  imports: [ModeStamp, TranslatePipe],
   template: `
     @let p = ctx.current();
     @if (ctx.hasChoice()) {
@@ -46,7 +48,7 @@ import { ModeStamp } from './mode-stamp';
             [readOnly]="readOnly(p)"
           />
         }
-        <span class="name" aria-hidden="true">{{ p?.name ?? 'Pick a portfolio' }}</span>
+        <span class="name" aria-hidden="true">{{ p?.name ?? ('Pick a portfolio' | t) }}</span>
         <svg
           class="caret"
           viewBox="0 0 12 12"
@@ -57,10 +59,10 @@ import { ModeStamp } from './mode-stamp';
         >
           <path d="m3 4.5 3 3 3-3" />
         </svg>
-        <label for="portfolio-picker" class="visually-hidden">Portfolio</label>
+        <label for="portfolio-picker" class="visually-hidden">{{ 'Portfolio' | t }}</label>
         <select id="portfolio-picker" (change)="ctx.select($any($event.target).value)">
           @if (!p) {
-            <option value="" selected>Pick a portfolio</option>
+            <option value="" selected>{{ 'Pick a portfolio' | t }}</option>
           }
           @for (o of ctx.options(); track o.id) {
             <option [value]="o.id" [selected]="o.id === p?.id">{{ o.name }}{{ note(o) }}</option>

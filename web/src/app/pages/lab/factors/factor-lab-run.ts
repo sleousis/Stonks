@@ -17,6 +17,8 @@ import { SessionService } from '../../../core/auth/session.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LabRunResultView } from '../../../shared/lab-results/lab-run-result';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PermissionNote } from '../../../shared/ui/permission-note';
@@ -35,9 +37,9 @@ import {
 } from './factor-requests';
 
 const SUITES: readonly { id: FactorSuite; label: string }[] = [
-  { id: 'quick', label: 'Quick: unseen data and each sub-period' },
-  { id: 'standard', label: 'Standard: adds noisy prices, walk-forward and higher costs' },
-  { id: 'promotion', label: 'Full: every test the approval check asks for, slow' },
+  { id: 'quick', label: msg('Quick: unseen data and each sub-period') },
+  { id: 'standard', label: msg('Standard: adds noisy prices, walk-forward and higher costs') },
+  { id: 'promotion', label: msg('Full: every test the approval check asks for, slow') },
 ];
 
 /**
@@ -49,7 +51,15 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
 @Component({
   selector: 'app-factor-lab-run',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BasketPicker, JobProgress, LabRunResultView, PermissionNote, ErrorState, LoadingState],
+  imports: [
+    BasketPicker,
+    JobProgress,
+    LabRunResultView,
+    PermissionNote,
+    ErrorState,
+    LoadingState,
+    TranslatePipe,
+  ],
   template: `
     @let f = form();
     <form class="form" novalidate (submit)="$event.preventDefault(); start()">
@@ -67,7 +77,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
       }
       <div class="grid">
         <div class="field">
-          <label for="fr-start">From</label>
+          <label for="fr-start">{{ 'From' | t }}</label>
           <input
             id="fr-start"
             class="input"
@@ -81,7 +91,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           }
         </div>
         <div class="field">
-          <label for="fr-end">To</label>
+          <label for="fr-end">{{ 'To' | t }}</label>
           <input
             id="fr-end"
             class="input"
@@ -95,19 +105,19 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           }
         </div>
         <div class="field">
-          <label for="fr-suite">Robustness tests</label>
+          <label for="fr-suite">{{ 'Robustness tests' | t }}</label>
           <select
             id="fr-suite"
             class="input"
             (change)="patch({ suite: $any($event.target).value })"
           >
             @for (s of suites; track s.id) {
-              <option [value]="s.id" [selected]="f.suite === s.id">{{ s.label }}</option>
+              <option [value]="s.id" [selected]="f.suite === s.id">{{ s.label | t }}</option>
             }
           </select>
         </div>
         <div class="field">
-          <label for="fr-budget">Settings to try</label>
+          <label for="fr-budget">{{ 'Settings to try' | t }}</label>
           <input
             id="fr-budget"
             class="input num"
@@ -125,13 +135,13 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
             <span class="error" id="fr-budget-hint">{{ e }}</span>
           } @else {
             <span class="hint" id="fr-budget-hint">
-              Slices of names to try. Every one counts against the factor strategy.
+              {{ 'Slices of names to try. Every one counts against the factor strategy.' | t }}
             </span>
           }
         </div>
       </div>
       <div class="field">
-        <label for="fr-hypothesis">Why it should work</label>
+        <label for="fr-hypothesis">{{ 'Why it should work' | t }}</label>
         <textarea
           id="fr-hypothesis"
           class="input"
@@ -153,7 +163,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           type="submit"
           [disabled]="starting() || !canRun() || !factor()"
         >
-          {{ starting() ? 'Starting' : 'Start lab run' }}
+          {{ starting() ? ('Starting' | t) : ('Start lab run' | t) }}
         </button>
         @if (!canRun()) {
           <app-permission-note permission="lab.run" />
@@ -163,16 +173,16 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
 
     @if (run.handle(); as h) {
       @if (!h.done() || h.status() !== 'succeeded') {
-        <app-job-progress label="Lab run" [handle]="h" />
+        <app-job-progress [label]="'Lab run' | t" [handle]="h" />
       }
       @if (run.error(); as err) {
         <app-error-state
-          title="Could not load the lab run result"
+          [title]="'Could not load the lab run result' | t"
           [error]="err"
           (retry)="run.retry()"
         />
       } @else if (run.loading()) {
-        <app-loading-state label="Loading the lab run result" [rows]="6" />
+        <app-loading-state [label]="'Loading the lab run result' | t" [rows]="6" />
       } @else if (run.result(); as r) {
         <app-lab-run-result [result]="r" />
       }
@@ -251,8 +261,8 @@ export class FactorLabRun {
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly hypothesisHint = computed(() =>
     this.info()
-      ? 'The factor’s own reason, recorded with the run. Edit it to say what you expect.'
-      : 'A formula has no reason of its own. Write one before you test it.',
+      ? t('The factor’s own reason, recorded with the run. Edit it to say what you expect.')
+      : t('A formula has no reason of its own. Write one before you test it.'),
   );
 
   /** The `factor` strategy's class, from the catalog when it loads. */
@@ -284,9 +294,12 @@ export class FactorLabRun {
     const f = this.current();
     const where = basketText(f.basket, this.watchlists());
     const ok = await this.confirm.confirm({
-      title: `Test ${this.shortName()} as a strategy?`,
-      message: `It holds the top slice of ${where} by this factor, rebalanced each month end, ${f.start} to ${f.end}. Every setting tried is kept in the Lab history. It runs in the background.`,
-      confirmLabel: 'Start lab run',
+      title: t('Test {name} as a strategy?', { name: this.shortName() }),
+      message: t(
+        'It holds the top slice of {basket} by this factor, rebalanced each month end, {start} to {end}. Every setting tried is kept in the Lab history. It runs in the background.',
+        { basket: where, start: f.start, end: f.end },
+      ),
+      confirmLabel: t('Start lab run'),
     });
     if (!ok) return;
     const body = buildFactorRunRequest(this.factor(), this.classPath(), f, this.watchlists());
@@ -299,12 +312,12 @@ export class FactorLabRun {
     } finally {
       this.starting.set(false);
     }
-    this.toasts.success(`Started the lab run of ${this.shortName()}.`);
+    this.toasts.success(t('Started the lab run of {name}.', { name: this.shortName() }));
     await this.run.follow(jobId);
   }
 
   private shortName(): string {
     const f = this.factor();
-    return f.length > 40 ? 'this formula' : f;
+    return f.length > 40 ? t('this formula') : f;
   }
 }

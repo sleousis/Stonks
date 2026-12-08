@@ -66,8 +66,10 @@ _log = get_logger("stonks.production.halts")
 #: ``runaway`` (a run that closes more than the ceiling, roadmap 19.6) and
 #: ``broker_drift`` (unexplained reconciliation drift, 19.5) came with
 #: migration 028. ``intraday_loss`` (a book lost more than its limit within
-#: a few minutes, roadmap 21.3.2) came with migration 042.
+#: a few minutes, roadmap 21.3.2) came with migration 042. ``day_loss`` (the
+#: one-day loss limit, REQ-PORT-RULE-20) came with migration 070.
 HaltKind = Literal[
+    "day_loss",
     "month_loss",
     "week_loss",
     "drawdown",
@@ -399,18 +401,32 @@ def run_health(
     now: datetime | None = None,
     *,
     actor: str = HEALTH_ACTOR,
+    settings: Any | None = None,
 ) -> HealthReport:
     """:func:`check_health`, then :func:`sync_operational_halt` on its
     report (as ``actor``), with :func:`halt_health_check` appended. Only
     trusted entry points run it: the scheduled health job, ``stonks
     health`` and the admin route. Reads use :func:`read_health`. Without
-    the halt table this is ``check_health`` alone."""
-    report = check_health(state, lake, universe, config, now=now)
+    the halt table this is ``check_health`` alone.
+
+    It first closes data updates a dead process left ``running`` (a no-op
+    on a read-only lake), so they never read as stuck."""
+    _sweep_interrupted_ingest(lake, now)
+    report = check_health(state, lake, universe, config, now=now, settings=settings)
     if not halts_enabled(state):
         return report
     sync_operational_halt(state, report, actor=actor)
     halt_check = halt_health_check(state, report.checked_at.date())
     return HealthReport(checks=[*report.checks, halt_check], checked_at=report.checked_at)
+
+
+def _sweep_interrupted_ingest(lake: DuckDBLake, now: datetime | None) -> None:
+    from stonks.store.ingest_runs import recover_interrupted_ingest_runs
+
+    try:
+        recover_interrupted_ingest_runs(lake, now=now)
+    except Exception as exc:  # the checks still run and report what they see
+        _log.warning("health.ingest_sweep_failed", error=str(exc))
 
 
 def read_health(
@@ -419,10 +435,12 @@ def read_health(
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
+    *,
+    settings: Any | None = None,
 ) -> HealthReport:
     """:func:`check_health` plus :func:`halt_health_check`, read-only: it
     never opens or clears a halt, whatever tickers it is asked about."""
-    report = check_health(state, lake, universe, config, now=now)
+    report = check_health(state, lake, universe, config, now=now, settings=settings)
     if not halts_enabled(state):
         return report
     halt_check = halt_health_check(state, report.checked_at.date())

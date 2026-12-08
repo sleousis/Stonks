@@ -1,4 +1,5 @@
 import type { DegradedBlockView, HealthCheckView, HealthConfig } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 import { CHECK_WORDS, type CheckOutcome } from '../../core/schedule/run-status';
 import { humanize } from '../../shared/ui/param-form/param-spec';
 import type { CheckState } from '../../shared/check-status';
@@ -30,9 +31,9 @@ export const LEVEL_LABEL: Record<HealthLevel, string> = {
 
 /** How urgent the overall state is, beside the count of failed checks. */
 export const LEVEL_URGENCY: Record<HealthLevel, string> = {
-  good: 'All good',
-  warning: 'Needs a look soon',
-  critical: 'Act now',
+  good: msg('All good'),
+  warning: msg('Needs a look soon'),
+  critical: msg('Act now'),
 };
 
 const FRESHNESS_PREFIX = 'freshness:';
@@ -146,43 +147,58 @@ export function checkGroups(checks: readonly HealthCheckView[]): CheckGroups {
  */
 export function checkGroupsText(g: CheckGroups): string | null {
   if (!g.freshness && !g.broker && !g.hidden) return null;
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const pick = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
   const parts: string[] = [];
-  if (g.system) parts.push(plural(g.system, 'system check', 'system checks'));
-  if (g.freshness) parts.push(`${plural(g.freshness, 'ticker', 'tickers')} in Data freshness`);
-  if (g.broker)
-    parts.push(`${plural(g.broker, 'broker gateway', 'broker gateways')} in Broker gateways`);
-  if (g.hidden) parts.push(plural(g.hidden, 'idle check not listed', 'idle checks not listed'));
+  if (g.system) parts.push(pick(g.system, '{n} system check', '{n} system checks'));
+  if (g.freshness) {
+    parts.push(pick(g.freshness, '{n} ticker in Data freshness', '{n} tickers in Data freshness'));
+  }
+  if (g.broker) {
+    parts.push(
+      pick(
+        g.broker,
+        '{n} broker gateway in Broker gateways',
+        '{n} broker gateways in Broker gateways',
+      ),
+    );
+  }
+  if (g.hidden) {
+    parts.push(pick(g.hidden, '{n} idle check not listed', '{n} idle checks not listed'));
+  }
   const last = parts.pop()!;
-  return `Counted: ${parts.length ? `${parts.join(', ')} and ${last}` : last}.`;
+  const list = parts.length ? t('{list} and {last}', { list: parts.join(', '), last }) : last;
+  return t('Counted: {list}.', { list });
 }
 
 /**
  * The limit a check compares against, in words, from the report's
  * `[production.health]` thresholds; `null` when the API did not send it.
  */
-export function checkThreshold(name: string, t: HealthConfig | null | undefined): string | null {
-  if (!t) return null;
-  const n = (v: number | undefined, unit: string) => (v == null ? null : `${v} ${unit}`);
+export function checkThreshold(name: string, cfg: HealthConfig | null | undefined): string | null {
+  if (!cfg) return null;
+  const n = (v: number | undefined, unit: string) => (v == null ? null : `${v} ${t(unit)}`);
   switch (name) {
     case 'stuck_ticks': {
-      const v = n(t.stuck_tick_minutes, 'min');
-      return v && `Stuck when running over ${v}`;
+      const v = n(cfg.stuck_tick_minutes, 'min');
+      return v && t('Stuck when running over {limit}', { limit: v });
     }
     case 'stuck_ingest_runs': {
-      const v = n(t.stuck_ingest_minutes, 'min');
-      return v && `Stuck when running over ${v}`;
+      const v = n(cfg.stuck_ingest_minutes, 'min');
+      return v && t('Stuck after {limit} with no progress', { limit: v });
     }
     case 'ingest_failures': {
-      const v = n(t.ingest_failure_lookback_hours, 'h');
-      return v && `Failures in the last ${v}`;
+      const v = n(cfg.ingest_failure_lookback_hours, 'h');
+      return v && t('Failures in the last {limit}', { limit: v });
     }
     case 'freshness': {
-      const days = t.max_bar_age_days;
-      return days == null ? null : `Latest price at most ${days} day${days === 1 ? '' : 's'} old`;
+      const days = cfg.max_bar_age_days;
+      if (days == null) return null;
+      return days === 1
+        ? t('Latest price at most {n} day old', { n: days })
+        : t('Latest price at most {n} days old', { n: days });
     }
     default:
-      return name.startsWith(FRESHNESS_PREFIX) ? checkThreshold('freshness', t) : null;
+      return name.startsWith(FRESHNESS_PREFIX) ? checkThreshold('freshness', cfg) : null;
   }
 }
 
@@ -199,33 +215,40 @@ export interface CheckInfo {
  */
 export const CHECKS: Readonly<Record<string, CheckInfo>> = {
   freshness: {
-    title: 'Price data is up to date',
-    meaning: 'Each traded ticker has a recent daily price, so trading runs decide on current data.',
+    title: msg('Price data is up to date'),
+    meaning: msg(
+      'Each traded ticker has a recent daily price, so trading runs decide on current data.',
+    ),
   },
   stuck_ticks: {
-    title: 'Stuck trading runs',
-    meaning: 'A trading run that runs far longer than usual has probably hung.',
+    title: msg('Stuck trading runs'),
+    meaning: msg('A trading run that runs far longer than usual has probably hung.'),
   },
   stuck_ingest_runs: {
-    title: 'Stuck data updates',
-    meaning: 'A data update that never finishes holds up the next one.',
+    title: msg('Stuck data updates'),
+    meaning: msg(
+      'A data update that stopped making progress has probably hung. One cut off by a restart shows as Interrupted instead.',
+    ),
   },
   ingest_failures: {
-    title: 'Recent data update failures',
-    meaning: 'Data updates that ended in an error lately.',
+    title: msg('Recent data update failures'),
+    meaning: msg('Data updates that ended in an error lately.'),
   },
   var_violations: {
-    title: 'Risk estimate accuracy',
-    meaning:
+    title: msg('Risk estimate accuracy'),
+    meaning: msg(
       'Counts the days a portfolio lost more than its daily risk estimate. Far too many or too few means the estimate is off.',
+    ),
   },
   lab_queue: {
-    title: 'Lab workers',
-    meaning: 'Lab jobs sent to separate workers get picked up and finish.',
+    title: msg('Lab workers'),
+    meaning: msg('Lab jobs sent to separate workers get picked up and finish.'),
   },
   risk_halts: {
-    title: 'Trading stops',
-    meaning: 'Whether a stop on trading is in force: Stop trading, a loss limit or a data problem.',
+    title: msg('Trading stops'),
+    meaning: msg(
+      'Whether a stop on trading is in force: Stop trading, a loss limit or a data problem.',
+    ),
   },
 };
 
@@ -236,30 +259,31 @@ export const CHECK_TITLES: Record<string, string> = Object.fromEntries(
 
 /** "Stuck trading runs", "Freshness of AAPL.US"; never the raw id. */
 export function checkTitle(name: string): string {
-  if (CHECKS[name]) return CHECKS[name].title;
+  if (CHECKS[name]) return t(CHECKS[name].title);
   if (name.startsWith(FRESHNESS_PREFIX)) {
-    return `Freshness of ${name.slice(FRESHNESS_PREFIX.length)}`;
+    return t('Freshness of {ticker}', { ticker: name.slice(FRESHNESS_PREFIX.length) });
   }
   if (name.startsWith(BROKER_PREFIX)) {
-    return `Broker gateway ${name.slice(BROKER_PREFIX.length)}`;
+    return t('Broker gateway {name}', { name: name.slice(BROKER_PREFIX.length) });
   }
   return humanize(name.replace(/:+/g, ' '));
 }
 
 /** Where an admin acts on a failing check. */
 export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: string }>> = {
-  stuck_ticks: { label: 'Open trading runs', link: '/orders/ticks' },
-  stuck_ingest_runs: { label: 'Open data updates', link: '/data' },
-  ingest_failures: { label: 'Open data updates', link: '/data' },
-  var_violations: { label: 'Open risk', link: '/insights/risk' },
-  lab_queue: { label: 'Open the lab', link: '/lab' },
-  risk_halts: { label: 'Open halts', link: '/ops/halts' },
+  stuck_ticks: { label: msg('Open trading runs'), link: '/orders/ticks' },
+  stuck_ingest_runs: { label: msg('Open data updates'), link: '/data' },
+  ingest_failures: { label: msg('Open data updates'), link: '/data' },
+  var_violations: { label: msg('Open risk'), link: '/insights/risk' },
+  lab_queue: { label: msg('Open the lab'), link: '/lab' },
+  risk_halts: { label: msg('Open halts'), link: '/ops/halts' },
 };
 
 /** One line on what the check watches, or null for a check we do not know. */
 export function checkMeaning(name: string): string | null {
   const base = name.startsWith(FRESHNESS_PREFIX) ? 'freshness' : name;
-  return CHECKS[base]?.meaning ?? null;
+  const meaning = CHECKS[base]?.meaning;
+  return meaning ? t(meaning) : null;
 }
 
 /** What the server says about a check that has never run (the price check). */
@@ -286,13 +310,15 @@ export function checkState(check: HealthCheckView): CheckState {
 
 /** The pill for one check: its word and tone. */
 export function checkPill(check: HealthCheckView): { label: string; tone: PillTone } {
-  if (check.ok && check.detail === NOT_RUN) return { label: 'Not run yet', tone: 'neutral' };
+  if (check.ok && check.detail === NOT_RUN) return { label: t('Not run yet'), tone: 'neutral' };
   if (checkOutcome(check) === 'no_data') return { label: CHECK_WORDS.no_data, tone: 'neutral' };
   const level = checkLevel(check);
   return { label: LEVEL_LABEL[level], tone: LEVEL_TONE[level] };
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** One of two catalogue sentences by count, `{n}` filled in. */
+const plural = (n: number, one: string, many: string, values: Record<string, unknown> = {}) =>
+  t(n === 1 ? one : many, { n, ...values });
 const listCount = (text: string) => text.split(',').filter((s) => s.trim()).length;
 
 /**
@@ -302,62 +328,107 @@ const listCount = (text: string) => text.split(',').filter((s) => s.trim()).leng
  */
 export function plainDetail(check: HealthCheckView): string {
   const d = check.detail.trim();
-  if (d === '' || d === 'none') return 'None.';
+  if (d === '' || d === 'none') return t('None.');
   if (d.startsWith('check error')) {
-    const reason = d.replace(/^check error:?\s*/, '') || 'no reason given';
-    return `The check could not run: ${reason}.`;
+    const reason = d.replace(/^check error:?\s*/, '') || t('no reason given');
+    return t('The check could not run: {why}.', { why: reason });
   }
   let m: RegExpExecArray | null;
   if (check.name.startsWith(FRESHNESS_PREFIX) || check.name === 'freshness') {
-    if (d === 'no daily bars') return 'No daily prices stored yet.';
+    if (d === 'no daily bars') return t('No daily prices stored yet.');
     if ((m = /^latest bar (\S+) \((\d+)d old/.exec(d))) {
-      return `Latest price ${m[1]}, ${plural(Number(m[2]), 'day')} old.`;
+      return plural(
+        Number(m[2]),
+        'Latest price {date}, {n} day old.',
+        'Latest price {date}, {n} days old.',
+        {
+          date: m[1],
+        },
+      );
     }
   }
   switch (check.name) {
     case 'stuck_ticks':
       if ((m = /^running > (\d+)m: (.*)$/.exec(d))) {
-        return `${plural(listCount(m[2]), 'trading run')} running over ${m[1]} minutes.`;
+        return plural(
+          listCount(m[2]),
+          '{n} trading run running over {min} minutes.',
+          '{n} trading runs running over {min} minutes.',
+          { min: m[1] },
+        );
       }
       break;
     case 'stuck_ingest_runs':
+      if ((m = /^no progress for > (\d+)m: (.*)$/.exec(d))) {
+        return plural(
+          listCount(m[2]),
+          '{n} data update made no progress for over {min} minutes.',
+          '{n} data updates made no progress for over {min} minutes.',
+          { min: m[1] },
+        );
+      }
       if ((m = /^running > (\d+)m: (.*)$/.exec(d))) {
-        return `${plural(listCount(m[2]), 'data update')} running over ${m[1]} minutes.`;
+        return plural(
+          listCount(m[2]),
+          '{n} data update running over {min} minutes.',
+          '{n} data updates running over {min} minutes.',
+          { min: m[1] },
+        );
       }
       break;
     case 'ingest_failures':
       if ((m = /^failed in last (\d+)h: (.*)$/.exec(d))) {
-        return `${plural(listCount(m[2]), 'data update')} failed in the last ${m[1]} hours.`;
+        return plural(
+          listCount(m[2]),
+          '{n} data update failed in the last {h} hours.',
+          '{n} data updates failed in the last {h} hours.',
+          { h: m[1] },
+        );
       }
       break;
     case 'var_violations':
-      if (d === 'not enough days yet') return 'Too few trading days scored to judge yet.';
+      if (d === 'not enough days yet') return t('Too few trading days scored to judge yet.');
       if (d === 'within band' || d === 'within band or too few days') {
-        return 'Within the expected range.';
+        return t('Within the expected range.');
       }
-      if (d === 'no risk_snapshots table') return 'No risk estimates recorded yet.';
+      if (d === 'no risk_snapshots table') return t('No risk estimates recorded yet.');
       if ((m = /^outside [^:]+: (.*)$/.exec(d))) {
-        return `${plural(listCount(m[1]), 'portfolio')} outside the expected range.`;
+        return plural(
+          listCount(m[1]),
+          '{n} portfolio outside the expected range.',
+          '{n} portfolios outside the expected range.',
+        );
       }
       break;
     case 'lab_queue': {
-      if (d === 'no lab queue table') return 'Lab workers are not in use.';
+      if (d === 'no lab queue table') return t('Lab workers are not in use.');
       const q = /(\d+) queued, (\d+) running, (\d+) worker\(s\) alive/.exec(d);
       const summary = q
-        ? `${q[1]} waiting, ${q[2]} running, ${plural(Number(q[3]), 'worker')} up.`
+        ? plural(
+            Number(q[3]),
+            '{waiting} waiting, {running} running, {n} worker up.',
+            '{waiting} waiting, {running} running, {n} workers up.',
+            { waiting: q[1], running: q[2] },
+          )
         : '';
       if ((m = /^(\d+) running job\(s\) lost their worker/.exec(d))) {
-        return `${plural(Number(m[1]), 'running job')} lost the worker. ${summary}`.trim();
+        const lost = plural(
+          Number(m[1]),
+          '{n} running job lost the worker.',
+          '{n} running jobs lost the worker.',
+        );
+        return `${lost} ${summary}`.trim();
       }
       if ((m = /^oldest job waited (\d+) min with no live worker/.exec(d))) {
-        return `A job waited ${m[1]} minutes with no worker running. ${summary}`.trim();
+        const waited = t('A job waited {min} minutes with no worker running.', { min: m[1] });
+        return `${waited} ${summary}`.trim();
       }
       if (summary) return summary;
       break;
     }
     case 'risk_halts':
-      if (d === 'no halt in force' || d === 'no risk_halts table') return 'No stop in force.';
-      return `${plural(d.split(';').length, 'stop')} in force.`;
+      if (d === 'no halt in force' || d === 'no risk_halts table') return t('No stop in force.');
+      return plural(d.split(';').length, '{n} stop in force.', '{n} stops in force.');
   }
   return d.charAt(0).toUpperCase() + d.slice(1);
 }
@@ -365,7 +436,8 @@ export function plainDetail(check: HealthCheckView): string {
 /** What the schedule says about the scheduler, as `GET /api/schedule` sends it. */
 export interface SchedulerView {
   hosted: boolean;
-  running?: boolean;
+  /** null: the server could not read the heartbeat (unknown, never "stopped"). */
+  running?: boolean | null;
   jobs: readonly { action: string; next_run_at: string | null }[];
 }
 
@@ -382,8 +454,8 @@ export interface SchedulerCheck {
 }
 
 export const SCHEDULER_CHECK: CheckInfo = {
-  title: 'Scheduler running',
-  meaning: 'A scheduler is alive to start the trading run and the other jobs on time.',
+  title: msg('Scheduler running'),
+  meaning: msg('A scheduler is alive to start the trading run and the other jobs on time.'),
 };
 
 /**
@@ -401,8 +473,8 @@ export function schedulerCheck(
     return {
       state: 'not_run',
       level: 'good',
-      label: 'Not checked',
-      detail: 'Could not read the schedule.',
+      label: t('Not checked'),
+      detail: t('Could not read the schedule.'),
       headline: null,
     };
   }
@@ -417,12 +489,12 @@ export function schedulerCheck(
     return {
       state: 'passed',
       level: 'good',
-      label: 'Passed',
+      label: t('Passed'),
       detail: next
-        ? `Running. The next trading run is at ${when(next)}.`
+        ? t('Running. The next trading run is at {when}.', { when: when(next) })
         : tick
-          ? 'Running. No trading run is due soon.'
-          : 'Running. No trading run is scheduled.',
+          ? t('Running. No trading run is due soon.')
+          : t('Running. No trading run is scheduled.'),
       headline: null,
     };
   }
@@ -430,8 +502,8 @@ export function schedulerCheck(
     return {
       state: 'not_run',
       level: 'good',
-      label: 'Not checked',
-      detail: 'The server did not say whether a scheduler runs.',
+      label: t('Not checked'),
+      detail: t('The server did not say whether a scheduler runs.'),
       headline: null,
     };
   }
@@ -439,18 +511,20 @@ export function schedulerCheck(
     return {
       state: 'failed',
       level: 'warning',
-      label: 'Stopped',
-      detail: 'No scheduler is running, so scheduled jobs do not start on their own.',
-      headline: 'Scheduler stopped: scheduled jobs will not start',
+      label: t('Stopped'),
+      detail: t('No scheduler is running, so scheduled jobs do not start on their own.'),
+      headline: t('Scheduler stopped: scheduled jobs will not start'),
     };
   }
-  const run = next ? `the ${when(next)} trading run` : 'the trading run';
+  const run = next ? t('the {when} trading run', { when: when(next) }) : t('the trading run');
   return {
     state: 'failed',
     level: 'critical',
-    label: 'Stopped',
-    detail: `No scheduler is running, so ${run} will not fire. Trading runs only start by hand.`,
-    headline: `Scheduler stopped: ${run} will not fire`,
+    label: t('Stopped'),
+    detail: t('No scheduler is running, so {run} will not fire. Trading runs only start by hand.', {
+      run,
+    }),
+    headline: t('Scheduler stopped: {run} will not fire', { run }),
   };
 }
 
@@ -477,11 +551,11 @@ export function lastRunAge(
   formatDay: (iso: string) => string,
   now: Date = new Date(),
 ): { text: string; late: boolean } {
-  if (!run) return { text: 'No trading run yet', late: false };
+  if (!run) return { text: t('No trading run yet'), late: false };
   const at = new Date(run.started_at);
   if (Number.isNaN(at.getTime())) return { text: formatDay(run.started_at), late: false };
   const days = Math.floor((now.getTime() - at.getTime()) / 86_400_000);
-  const ago = days <= 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
+  const ago = days <= 0 ? t('today') : days === 1 ? t('1 day ago') : t('{n} days ago', { n: days });
   return {
     text: `${formatDay(run.as_of ?? run.started_at)}, ${ago}`,
     late: weekdaysBetween(at, now) > 1,
@@ -493,15 +567,16 @@ export function lastRunAge(
 type DegradedBlock = DegradedBlockView['block'];
 
 const DEGRADED: Readonly<Record<DegradedBlock, { title: string; link: string | null }>> = {
-  backfill_status: { title: 'Backfill status', link: '/data/backfill' },
-  state_queries: { title: 'State database', link: null },
-  assistant_model: { title: 'Assistant model', link: '/assistant' },
-  lab_job: { title: 'Lab job', link: '/lab' },
+  backfill_status: { title: msg('Backfill status'), link: '/data/backfill' },
+  state_queries: { title: msg('State database'), link: null },
+  assistant_model: { title: msg('Assistant model'), link: '/assistant' },
+  lab_job: { title: msg('Lab job'), link: '/lab' },
 };
 
 /** A degraded block's name in plain words. */
 export function degradedTitle(block: DegradedBlock): string {
-  return DEGRADED[block]?.title ?? humanize(block);
+  const title = DEGRADED[block]?.title;
+  return title ? t(title) : humanize(block);
 }
 
 /** Where to look at a degraded block, when a page shows it. */

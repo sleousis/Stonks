@@ -156,28 +156,6 @@
   font-size: var(--text-sm);
 }
 
-.trial-name {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-}
-
-// The best trial so far: a cobalt-soft tag, since Stonks picked it.
-.best {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--accent-line);
-  border-radius: var(--r-pill);
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-}
-
 .row-actions {
   display: inline-flex;
   flex-wrap: nowrap;

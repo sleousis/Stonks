@@ -2,20 +2,32 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
-from typing import Any
+import threading
+import time
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, Literal, get_args
 
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
+from stonks.app.market_breadth import (
+    STOCK_RULE_LABEL,
+    BreadthReader,
+    BreadthResult,
+    BreadthView,
+    breadth_members,
+    read_closes,
+)
 from stonks.app.pagination import Page
 from stonks.app.serialize import finite
-from stonks.breadth import Breadth
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
-from stonks.store.bars import bars_relation, prices_relation
+from stonks.logging import get_logger
+from stonks.store.bars import bars_relation
+
+_log = get_logger(__name__)
 
 DEFAULT_BAR_LIMIT = 5_000
 MAX_BAR_LIMIT = 50_000
@@ -51,11 +63,24 @@ class BarSeries(BaseModel):
     #: True when the window held more bars than ``limit``; the most recent
     #: ``limit`` bars are returned.
     truncated: bool
+    #: ISO 4217 code the prices are in, from the instrument; null when unknown.
+    currency: str | None = None
+
+
+#: How current a series is from the age of its last bar.
+Freshness = Literal["fresh", "stale", "old"]
+#: The coverage columns the list can be sorted on.
+CoverageSort = Literal["ticker", "interval", "first_bar", "last_bar", "rows"]
+#: Days a last bar may be old and still count as fresh, then as stale, per
+#: interval (``None``: every other interval). The console's Coverage list
+#: uses the same limits (``web/src/app/pages/data/freshness.ts``).
+FRESHNESS_DAYS: dict[str | None, tuple[int, int]] = {"1w": (10, 21), None: (4, 10)}
 
 
 class CoverageRow(BaseModel):
     ticker: str
     interval: str
+    #: UTC (the lake stores naive UTC bar times).
     first_bar: datetime
     last_bar: datetime
     rows: int
@@ -84,6 +109,8 @@ _COVERAGE_TABLES: dict[str, tuple[str, ...]] = {
 class MarketDataService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
+        self._reader: BreadthReader | None = None
+        self._reader_lock = threading.Lock()
 
     def data_coverage(self) -> DataCoverage:
         """True for each kind of data with at least one stored row."""
@@ -170,6 +197,7 @@ class MarketDataService:
                 """,
                 [ticker, iv.code, lo, hi, limit + 1],
             )
+            currency = _instrument_currency(lake, ticker)
         truncated = len(df) > limit
         records = df.head(limit).to_dict(orient="records")[::-1]
         bars = [
@@ -179,111 +207,130 @@ class MarketDataService:
             )
             for r in records
         ]
-        return BarSeries(ticker=ticker, interval=iv.code, bars=bars, truncated=truncated)
+        return BarSeries(
+            ticker=ticker, interval=iv.code, bars=bars, truncated=truncated, currency=currency
+        )
 
     def coverage(
         self,
         *,
         ticker: str | None = None,
         interval: str | None = None,
+        q: str | None = None,
+        freshness: Freshness | None = None,
+        sort: str | None = None,
+        dir: Literal["asc", "desc"] = "asc",
         limit: int,
         offset: int,
+        now: datetime | None = None,
     ) -> Page[CoverageRow]:
-        where: list[str] = []
+        """One row per stored (ticker, interval). ``q`` matches part of the
+        ticker in any case, ``freshness`` keeps series by the age of their
+        last bar (the console's limits, :data:`FRESHNESS_DAYS`), and ``sort``
+        orders the whole list before the page is cut."""
+        if sort is not None and sort not in get_args(CoverageSort):
+            raise ValidationError(f"cannot sort coverage by {sort!r}")
+        inner: list[str] = []
         params: list[Any] = []
         if ticker:
-            where.append("ticker = ?")
+            inner.append("ticker = ?")
             params.append(ticker)
         if interval:
-            where.append("interval = ?")
+            inner.append("interval = ?")
             params.append(_parse_interval(interval).code)
-        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        clause = f" WHERE {' AND '.join(inner)}" if inner else ""
+        outer: list[str] = []
+        if q and q.strip():
+            outer.append("contains(lower(ticker), ?)")
+            params.append(q.strip().lower())
+        if freshness:
+            outer.append(_freshness_clause(freshness))
+            params.extend(_freshness_cutoffs(freshness, now or datetime.now(UTC)))
+        where = f" WHERE {' AND '.join(outer)}" if outer else ""
+        order = "ticker, interval"
+        if sort:
+            order = f"{sort} {'DESC' if dir == 'desc' else 'ASC'}, ticker, interval"
         with self._ctx.lake() as lake:
             if _bar_index_ready(lake):
                 # one row per series: never lists the Parquet bar files
-                total = int(lake.sql(f"SELECT COUNT(*) AS n FROM bar_series{clause}", params).n[0])
-                df = lake.sql(
-                    "SELECT ticker, interval, first_bar, last_bar, rows "
-                    f"FROM bar_series{clause} ORDER BY ticker, interval LIMIT ? OFFSET ?",
-                    [*params, limit, offset],
+                base = f"SELECT ticker, interval, first_bar, last_bar, rows FROM bar_series{clause}"
+            else:
+                base = (
+                    "SELECT ticker, interval, MIN(timestamp) AS first_bar, "
+                    f"MAX(timestamp) AS last_bar, COUNT(*) AS rows FROM bars{clause} "
+                    "GROUP BY ticker, interval"
                 )
-                return Page[CoverageRow](
-                    items=_coverage_rows(df), total=total, limit=limit, offset=offset
-                )
-            total = int(
-                lake.sql(
-                    f"SELECT COUNT(*) AS n FROM (SELECT DISTINCT ticker, interval FROM bars{clause})",
-                    params,
-                ).n[0]
-            )
+            total = int(lake.sql(f"SELECT COUNT(*) AS n FROM ({base}) s{where}", params).n[0])
             df = lake.sql(
-                "SELECT ticker, interval, MIN(timestamp) AS first_bar, MAX(timestamp) AS last_bar, "
-                f"COUNT(*) AS rows FROM bars{clause} GROUP BY ticker, interval "
-                "ORDER BY ticker, interval LIMIT ? OFFSET ?",
+                f"SELECT * FROM ({base}) s{where} ORDER BY {order} LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
         return Page[CoverageRow](items=_coverage_rows(df), total=total, limit=limit, offset=offset)
 
     # ---- breadth (roadmap 23.14) -----------------------------------------------
 
-    def breadth(self, *, as_of: date | None = None) -> BreadthView:
-        """Market breadth on the last day with bars on or before ``as_of``:
-        advances and declines, the share above the 50 and 200 day averages,
-        new highs and lows and distribution days on the index. Display
-        only."""
-        from datetime import timedelta
+    @property
+    def breadth_reader(self) -> BreadthReader:
+        """The time-bounded breadth cache (P49), following ``[breadth]``."""
+        settings = self._ctx.settings.breadth
+        with self._reader_lock:
+            if self._reader is None:
+                self._reader = BreadthReader(
+                    lambda as_of: self.compute_breadth(as_of=as_of),
+                    wait_seconds=settings.wait_seconds,
+                    fresh_seconds=settings.fresh_seconds,
+                    first_run_seconds=settings.first_run_seconds,
+                )
+            else:
+                self._reader.configure(
+                    wait_seconds=settings.wait_seconds,
+                    fresh_seconds=settings.fresh_seconds,
+                    first_run=settings.first_run_seconds,
+                )
+            return self._reader
 
+    def breadth(self, *, as_of: date | None = None) -> BreadthView:
+        """Market breadth within ``[breadth] wait_seconds``: the last known
+        value with its age while a refresh runs, ``computing`` before the
+        first value, ``failed`` with the reason. Never waits longer (P49)."""
+        return self.breadth_reader.get(as_of)
+
+    def refresh_breadth(self) -> None:
+        """Prices changed (an ingest finished): measure the latest day
+        again in the background, so the next view is warm. Never raises."""
+        try:
+            self.breadth_reader.refresh()
+        except Exception as exc:  # display only: an ingest must never fail on it
+            _log.warning("breadth.refresh_failed", error=str(exc))
+
+    def compute_breadth(self, *, as_of: date | None = None) -> BreadthResult:
+        """Measure breadth now, on the last day with bars on or before
+        ``as_of``: advances and declines, the share above the 50 and 200 day
+        averages, new highs and lows and distribution days on the index.
+        Display only. Can take seconds: the route serves it through
+        :attr:`breadth_reader`."""
         from stonks.breadth import market_breadth
 
+        started = time.perf_counter()
         settings = self._ctx.settings.breadth
         with self._ctx.lake() as lake:
             end = as_of or _last_price_day(lake)
             if end is None:
                 empty = pd.DataFrame(columns=["ticker", "date", "close", "volume"])
-                return BreadthView(
-                    universe=_universe_label(settings.universe_id),
+                return BreadthResult(
+                    universe=_empty_label(settings),
                     breadth=market_breadth(empty, None, settings=settings),
+                    seconds=time.perf_counter() - started,
                 )
             start = end - timedelta(days=settings.lookback_days)
-            members = self._breadth_members(lake, settings, end)
-            bars = (
-                lake.sql(
-                    "SELECT ticker, date, COALESCE(adj_close, close) AS close"
-                    f" FROM {prices_relation(lake, members)}"
-                    " WHERE ticker = ANY(?) AND date > ? AND date <= ?",
-                    [members, start, end],
-                )
-                if members
-                else pd.DataFrame(columns=["ticker", "date", "close"])
-            )
-            index = (
-                lake.sql(
-                    "SELECT date, COALESCE(adj_close, close) AS close, volume"
-                    f" FROM {prices_relation(lake, [settings.index])}"
-                    " WHERE ticker = ? AND date > ? AND date <= ? ORDER BY date",
-                    [settings.index, start, end],
-                )
-                if settings.index
-                else None
-            )
-        return BreadthView(
-            universe=_universe_label(settings.universe_id),
+            members, universe = breadth_members(lake, settings, end)
+            bars = read_closes(lake, members, start, end)
+            index = read_closes(lake, [settings.index], start, end) if settings.index else None
+        return BreadthResult(
+            universe=universe,
             breadth=market_breadth(bars, index, settings=settings, as_of=end),
+            seconds=time.perf_counter() - started,
         )
-
-    @staticmethod
-    def _breadth_members(lake: Any, settings: Any, day: date) -> list[str]:
-        """The stored universe's members on ``day``, else every equity in
-        the lake. Funds with a holdings list and the index are left out."""
-        if settings.universe_id:
-            return sorted(lake.members_as_of(settings.universe_id, day))
-        df = lake.sql(
-            "SELECT id FROM instruments WHERE asset_class = 'equity'"
-            " AND id NOT IN (SELECT DISTINCT fund FROM fund_holdings)"
-            " AND id IS DISTINCT FROM ?",
-            [settings.index],
-        )
-        return sorted(str(t) for t in df["id"])
 
 
 _PRICE_COLS = ("open", "high", "low", "close", "adj_close", "volume")
@@ -335,13 +382,37 @@ def _clean(record: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-class BreadthView(BaseModel):
-    universe: str = Field(description="What was measured, in words.")
-    breadth: Breadth
+def _empty_label(settings: Any) -> str:
+    return f"universe {settings.universe_id}" if settings.universe_id else STOCK_RULE_LABEL
 
 
-def _universe_label(universe_id: str | None) -> str:
-    return f"universe {universe_id}" if universe_id else "every stock in the lake"
+def _freshness_clause(freshness: Freshness) -> str:
+    """SQL over ``last_bar`` and ``interval``; parameters from
+    :func:`_freshness_cutoffs`."""
+    fresh = "last_bar >= CASE WHEN interval = '1w' THEN ? ELSE ? END"
+    stale = "last_bar >= CASE WHEN interval = '1w' THEN ? ELSE ? END"
+    if freshness == "fresh":
+        return fresh
+    if freshness == "stale":
+        return f"NOT ({fresh}) AND {stale}"
+    return f"NOT ({stale})"
+
+
+def _freshness_cutoffs(freshness: Freshness, now: datetime) -> list[datetime]:
+    """The naive UTC cut-off times for :func:`_freshness_clause`."""
+    utc = (now if now.tzinfo else now.replace(tzinfo=UTC)).astimezone(UTC).replace(tzinfo=None)
+    weekly, other = FRESHNESS_DAYS["1w"], FRESHNESS_DAYS[None]
+    fresh = [utc - timedelta(days=weekly[0]), utc - timedelta(days=other[0])]
+    stale = [utc - timedelta(days=weekly[1]), utc - timedelta(days=other[1])]
+    if freshness == "fresh":
+        return fresh
+    if freshness == "stale":
+        return [*fresh, *stale]
+    return stale
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def _coverage_rows(df: pd.DataFrame) -> list[CoverageRow]:
@@ -349,8 +420,8 @@ def _coverage_rows(df: pd.DataFrame) -> list[CoverageRow]:
         CoverageRow(
             ticker=r["ticker"],
             interval=r["interval"],
-            first_bar=_pydatetime(r["first_bar"]),
-            last_bar=_pydatetime(r["last_bar"]),
+            first_bar=_utc(_pydatetime(r["first_bar"])),
+            last_bar=_utc(_pydatetime(r["last_bar"])),
             rows=int(r["rows"]),
         )
         for r in df.to_dict(orient="records")
@@ -375,3 +446,15 @@ def _last_price_day(lake: Any) -> date | None:
         return None
     day = pd.Timestamp(value)
     return date.fromisoformat(str(day.date()))
+
+
+def _instrument_currency(lake: Any, ticker: str) -> str | None:
+    """The instrument's currency, upper case; None when the lake does not say."""
+    try:
+        df = lake.sql(
+            "SELECT currency FROM instruments WHERE id = ? AND currency IS NOT NULL LIMIT 1",
+            [ticker],
+        )
+    except Exception:  # bars still load without the instruments table
+        return None
+    return str(df["currency"].iloc[0]).upper() if not df.empty else None

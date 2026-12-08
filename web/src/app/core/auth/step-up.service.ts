@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import type { MfaCodeRequest } from '../../api/models';
+import { msg, t } from '../i18n/translate';
 import { ToastService } from '../notify/toast.service';
 import { SessionService } from './session.service';
 
@@ -10,7 +11,7 @@ export interface StepUpRequest {
   reason: string;
 }
 
-const DEFAULT_REASON = 'This action needs a fresh code from your authenticator app.';
+const DEFAULT_REASON = msg('This action needs a fresh code from your authenticator app.');
 
 /**
  * The step-up prompt: a fresh second factor before a sensitive action
@@ -36,9 +37,11 @@ export class StepUpService {
     if (!this.session.viaSession()) {
       this.toasts.error(
         this.session.me()
-          ? 'Sign in to the console with your password to do this. A token cannot confirm a code.'
-          : 'Sign in to do this.',
-        'Sign-in needed',
+          ? t(
+              'Sign in to the console with your password to do this. A token cannot confirm a code.',
+            )
+          : t('Sign in to do this.'),
+        t('Sign-in needed'),
       );
       return Promise.resolve(false);
     }
@@ -71,6 +74,12 @@ export class StepUpService {
   /** From the dialog. Throws the ApiError of a wrong code and stays open. */
   async submit(body: MfaCodeRequest): Promise<void> {
     await this.session.verify(body);
+    this.finish(true);
+  }
+
+  /** From the dialog: the phone's fingerprint or face, or a security key. */
+  async submitPasskey(): Promise<void> {
+    await this.session.verifyWithPasskey();
     this.finish(true);
   }
 

@@ -52,7 +52,8 @@ import shutil
 import time
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -64,8 +65,9 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.logging import get_logger
 from stonks.store.bar_revisions import RevisionSink, changed_rows_sql
-from stonks.store.duck import registered
+from stonks.store.duck import connect_memory, registered
 from stonks.store.filelock import FileLock
 from stonks.store.queries import fetch_scalar
 
@@ -88,6 +90,22 @@ BAR_COLUMNS: tuple[str, ...] = (
 BAR_KEY: tuple[str, ...] = ("ticker", "timestamp", "interval")
 
 # Columns inside a partition file, with the table's declared types.
+_log = get_logger("stonks.store.bars")
+
+
+def _file_facts(path: Path) -> dict[str, Any]:
+    """Size and modified time of a stored file, for the unreadable log line."""
+    try:
+        st = path.stat()
+    except OSError as exc:
+        return {"path": str(path), "stat_error": str(exc)}
+    return {
+        "path": str(path),
+        "bytes": st.st_size,
+        "modified": datetime.fromtimestamp(st.st_mtime, UTC).isoformat(timespec="seconds"),
+    }
+
+
 _FILE_TYPES: tuple[tuple[str, str], ...] = (
     ("timestamp", "TIMESTAMP"),
     ("open", "DOUBLE"),
@@ -117,6 +135,24 @@ _CHECKSUM_SQL = (
 PART_FILE = "part-0.parquet"
 _SENTINEL = ("_", "_", 0)
 _LOCK_DIR = "_locks"
+
+
+class BarPartitionUnreadable(Exception):
+    """A stored Parquet partition could not be read, twice in a row.
+
+    One ticker's problem: the ingest pipeline counts the ticker as failed
+    and moves on (it is a soft fail). The file is never deleted or moved,
+    so the bars it holds can be recovered by hand."""
+
+
+class TickerCaseClashError(ValueError):
+    """A ticker differs only by case from a stored series. One ticker's
+    problem: the ingest pipeline counts it as failed and moves on."""
+
+
+#: DuckDB errors reading a Parquet file (bad magic bytes, a ZSTD or Thrift
+#: decode failure, a short read).
+_PARQUET_READ_ERRORS = (duckdb.InvalidInputException, duckdb.IOException)
 
 
 class BarWriteListener(Protocol):
@@ -194,7 +230,7 @@ def open_bar_reader(root: str | Path) -> duckdb.DuckDBPyConnection:
     over the Parquet bar store at ``root`` (``<lake dir>/bars``), for a
     process that cannot open the lake file because another one holds its
     write lock. The views re-read the files on every query."""
-    con = duckdb.connect()
+    con = connect_memory()
     try:
         store = ParquetBarStore(root, con, read_only=True)
         store.install_view("bars")
@@ -480,6 +516,15 @@ class ParquetBarStore(BarStore):
             return f"({_EMPTY_BARS_SQL})"
         return f"({self._select_from(_list(globs))})"
 
+    def files_relation(self, paths: Iterable[Path]) -> str:
+        """A parenthesised SELECT with the ``bars`` columns over exactly
+        ``paths`` (partition files the caller knows exist, such as the ones
+        the ``bar_partitions`` index names), with no folder listing."""
+        paths = list(paths)
+        if not paths:
+            return f"({_EMPTY_BARS_SQL})"
+        return f"({self._select_from(_list(paths))})"
+
     def series_globs(
         self, tickers: Iterable[str], interval: str | Interval | None = None
     ) -> list[Path]:
@@ -538,16 +583,47 @@ class ParquetBarStore(BarStore):
         lo, hi = _year_of(start), _year_of(end)
         if lo is not None and hi is not None:
             where += f" AND year BETWEEN {lo} AND {hi}"
-        return self._con.execute(
-            f"""
-            SELECT CAST(? AS VARCHAR) AS ticker, {_FILE_COLS}
-              FROM read_parquet({_lit(series.as_posix() + "/year=*/*.parquet")},
-                                hive_partitioning = true, hive_types = {_HIVE_TYPES})
-             WHERE {where}
-             ORDER BY timestamp
-            """,
-            [ticker, start, end],
-        ).fetchdf()
+        return self._read_or_refuse(
+            ticker,
+            sorted(series.glob("year=*/*.parquet")),
+            lambda: self._con.execute(
+                f"""
+                SELECT CAST(? AS VARCHAR) AS ticker, {_FILE_COLS}
+                  FROM read_parquet({_lit(series.as_posix() + "/year=*/*.parquet")},
+                                    hive_partitioning = true, hive_types = {_HIVE_TYPES})
+                 WHERE {where}
+                 ORDER BY timestamp
+                """,
+                [ticker, start, end],
+            ).fetchdf(),
+        )
+
+    def _read_or_refuse[T](self, ticker: str, files: list[Path], read: Callable[[], T]) -> T:
+        """``read()`` the stored files of one series, once more when DuckDB
+        fails to decode one, then :class:`BarPartitionUnreadable`.
+
+        On 2026-12-06 one such failure aborted whole data updates (501 of
+        520 failed runs), while every file named decoded fine in a fresh
+        process. The log line keeps what the next case needs to find the
+        cause."""
+        try:
+            return read()
+        except _PARQUET_READ_ERRORS as first:
+            _log.warning(
+                "bars.partition_read_retry", ticker=ticker, error=str(first).splitlines()[0]
+            )
+            try:
+                return read()
+            except _PARQUET_READ_ERRORS as exc:
+                _log.error(
+                    "bars.partition_unreadable",
+                    ticker=ticker,
+                    files=[_file_facts(f) for f in files],
+                    error=str(exc),
+                )
+                raise BarPartitionUnreadable(
+                    f"stored bars of {ticker} are unreadable: {str(exc).splitlines()[0]}"
+                ) from exc
 
     def count(self, ticker: str, interval: str) -> int:
         files = sorted(self.series_dir(interval, ticker).glob("year=*/*.parquet"))
@@ -645,9 +721,15 @@ class ParquetBarStore(BarStore):
         *,
         tickers: Iterable[str] | None = None,
         end: date | None = None,
+        on_progress: Callable[[int, int], None] | None = None,
+        workers: int = 1,
     ) -> int:
         """Copy partitions (of ``tickers``, all when None) into a new store
         at ``target_root``, keeping only bars before the day after ``end``.
+        ``on_progress(done, total)`` is called with the partition files
+        listed, then after each series (a backup's progress and cancel
+        checkpoint: it may raise to stop the export). ``workers`` links
+        that many series at once (not with ``end``, which rewrites files).
 
         Whole partitions are hard-linked when the file system allows it
         (copied otherwise); writers never modify a file in place, so the
@@ -661,8 +743,12 @@ class ParquetBarStore(BarStore):
         for path in self.files(tickers=tickers):
             interval, ticker, _ = _partition_of(path)
             by_series.setdefault((interval, ticker), []).append(path)
-        written = 0
-        for (interval, ticker), paths in sorted(by_series.items()):
+        done, total = 0, sum(len(paths) for paths in by_series.values())
+        if on_progress is not None:
+            on_progress(0, total)
+
+        def export_series(interval: str, ticker: str, paths: list[Path]) -> int:
+            count = 0
             with self._series_lock(interval, ticker, required=False):
                 for path in paths:
                     year = _partition_of(path)[2]
@@ -679,7 +765,44 @@ class ParquetBarStore(BarStore):
                         target._write_file(query, dst)
                     else:
                         _link_or_copy(path, dst)
-                    written += 1
+                    count += 1
+            return count
+
+        series = sorted(by_series.items())
+        written = 0
+        if end is not None or workers <= 1:
+            # A cut-off rewrites files through the one DuckDB connection.
+            for (interval, ticker), paths in series:
+                written += export_series(interval, ticker, paths)
+                done += len(paths)
+                if on_progress is not None:
+                    on_progress(done, total)
+            return written
+        # Linking is file-system bound: several series at once, a bounded
+        # window of them in flight, progress and cancel on this thread.
+        pending: dict[Future[int], int] = {}
+        todo = iter(series)
+        with ThreadPoolExecutor(workers, thread_name_prefix="bars-export") as pool:
+            try:
+                while True:
+                    while len(pending) < workers * 4:
+                        item = next(todo, None)
+                        if item is None:
+                            break
+                        (interval, ticker), paths = item
+                        pending[pool.submit(export_series, interval, ticker, paths)] = len(paths)
+                    if not pending:
+                        break
+                    finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+                    for future in finished:
+                        done += pending.pop(future)
+                        written += future.result()
+                    if on_progress is not None:
+                        on_progress(done, total)
+            except BaseException:
+                for future in pending:
+                    future.cancel()
+                raise
         return written
 
     # ---- internals ---------------------------------------------------------------
@@ -765,7 +888,10 @@ class ParquetBarStore(BarStore):
             "ORDER BY timestamp"
         )
         target = part / PART_FILE
-        self._write_file(merged, target)
+        if existing:
+            self._read_or_refuse(ticker, existing, lambda: self._write_file(merged, target))
+        else:
+            self._write_file(merged, target)
         for path in existing:
             if path.name != PART_FILE:
                 self._retry_io(path.unlink)
@@ -859,7 +985,7 @@ class ParquetBarStore(BarStore):
 
     @staticmethod
     def _refuse_case(ticker: str, stored: str) -> None:
-        raise ValueError(
+        raise TickerCaseClashError(
             f"ticker {ticker!r} differs only by case from the stored series {stored!r}; "
             "the Parquet bar store cannot keep both on case-insensitive file systems"
         )

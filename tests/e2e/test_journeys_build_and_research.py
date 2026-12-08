@@ -190,9 +190,13 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     ship = page.locator("app-draft-ship")
     ship.get_by_role("button", name="Put on trial").click()
     page.get_by_role("dialog").get_by_role("button", name="Put on trial").click()
-    expect(ship).to_contain_text("on trial")
+    # Wait for the shipped state. The draft state already says "Put the saved
+    # rules on trial", so a bare "on trial" passes before the POST lands and
+    # the draft has no strategy id yet (GET /api/strategies/None is a 404).
+    expect(ship).to_contain_text("It is on trial")
     draft = next(d for d in v.api("GET", "/api/studio/drafts").json()["items"] if d["name"] == name)
     sid = draft["registered_strategy_id"]
+    assert sid, draft
     assert v.api("GET", f"/api/strategies/{sid}").json()["status"] == "shadow"
     v.go(f"/strategies/{sid}")
     back = page.get_by_role("link", name="Test the draft").first
@@ -244,7 +248,8 @@ def test_a_sweep_lands_in_lab_history_and_lab_verify_reruns_it(browse, stack, vi
     form.get_by_role("radio", name="Tickers I type").check()
     form.get_by_role("button", name="Start sweep").click()
     expect(form.get_by_role("alert").filter(has_text="Enter at least one ticker.")).to_be_visible()
-    expect(form.locator("p.summary")).to_contain_text("Fix the highlighted field")
+    # The basket, the hypothesis and what could go wrong are all missing.
+    expect(form.locator("p.summary")).to_contain_text("Fix the 3 highlighted fields")
     expect(page.locator("dialog[open]")).to_have_count(0)
     v.check_page("sweep-refused")
 
@@ -261,6 +266,9 @@ def test_a_sweep_lands_in_lab_history_and_lab_verify_reruns_it(browse, stack, vi
         form.get_by_role("checkbox", name=title, exact=True).check()
     page.locator("#sw-suite").select_option("quick")
     page.locator("#sw-budget").fill("2")
+    # REQ-LAB-RUN-12: a sweep says what it looks for before it starts.
+    page.locator("#sw-hypothesis").fill("Trends in these funds persist for weeks")
+    page.locator("#sw-premortem").fill("A choppy market whipsaws every entry")
     form.get_by_role("button", name="Start sweep").click()
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("2 strategies on 3 tickers")
@@ -284,6 +292,15 @@ def test_a_sweep_lands_in_lab_history_and_lab_verify_reruns_it(browse, stack, vi
     expect(page.get_by_role("heading", name="Summary")).to_be_visible()
     expect(page.get_by_role("heading", name="Settings tried")).to_be_visible()
     expect(page.get_by_role("table", name="Every setting this run tried")).to_be_attached()
+    # A row opens to show all its settings, and Escape closes it again.
+    toggles = page.get_by_role("button", name=re.compile(r"^All settings for No\. \d+$"))
+    if toggles.count():
+        toggle = toggles.first
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        expect(page.get_by_role("heading", name=re.compile(r"^No\. \d+ settings$"))).to_be_visible()
+        toggle.press("Escape")
+        expect(toggle).to_have_attribute("aria-expanded", "false")
     v.check_page("lab-history-run")
 
     # A run that is not in the ledger says so and links back.

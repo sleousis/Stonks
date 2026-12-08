@@ -1,29 +1,34 @@
 @if (notFound()) {
-  <app-page-header title="Draft" backPath="/studio" backLabel="Drafts" />
+  <app-page-header [title]="'Draft' | t" backPath="/studio" [backLabel]="'Drafts' | t" />
   <app-empty-state
-    title="This draft no longer exists"
-    message="It may have been deleted, or the link is wrong."
+    [title]="'This draft no longer exists' | t"
+    [message]="'It may have been deleted, or the link is wrong.' | t"
   >
-    <a routerLink="/studio" class="btn btn-primary">Back to drafts</a>
+    <a routerLink="/studio" class="btn btn-primary">{{ 'Back to drafts' | t }}</a>
   </app-empty-state>
 } @else if (draftRes.error(); as err) {
-  <app-page-header title="Draft" description="Strategy Studio draft." />
-  <app-error-state title="Could not load this draft" [error]="err" (retry)="draftRes.reload()" />
-  <p class="back"><a routerLink="/studio" class="btn">Back to drafts</a></p>
+  <app-page-header [title]="'Draft' | t" [description]="'Strategy Studio draft.' | t" />
+  <app-error-state
+    [title]="'Could not load this draft' | t"
+    [error]="err"
+    (retry)="draftRes.reload()"
+  />
+  <p class="back">
+    <a routerLink="/studio" class="btn">{{ 'Back to drafts' | t }}</a>
+  </p>
 } @else if (!draft()) {
-  <app-page-header title="Draft" description="Loading the draft…" />
-  <app-loading-state label="Loading draft" [rows]="8" />
+  <app-page-header [title]="'Draft' | t" [description]="'Loading the draft…' | t" />
+  <app-loading-state [label]="'Loading draft' | t" [rows]="8" />
 } @else {
   @let d = draft()!;
   <app-page-header
     [title]="d.name"
     backPath="/studio"
-    backLabel="Drafts"
+    [backLabel]="'Drafts' | t"
     [description]="
-      (isCode() ? 'Python code strategy' : 'Rule strategy') +
-      ', edited ' +
-      (d.updated_at | ago) +
-      '.'
+      isCode()
+        ? ('Python code strategy, edited {when}.' | t: { when: (d.updated_at | ago) })
+        : ('Rule strategy, edited {when}.' | t: { when: (d.updated_at | ago) })
     "
   >
     <div class="meta">
@@ -33,7 +38,7 @@
         <app-status-pill status="draft" />
       }
       @if (dirty()) {
-        <app-status-pill status="pending" label="Unsaved changes" />
+        <app-status-pill status="pending" [label]="'Unsaved changes' | t" />
       }
     </div>
     <button
@@ -44,7 +49,7 @@
       [disabled]="!canLab()"
       (click)="startRename()"
     >
-      Rename
+      {{ 'Rename' | t }}
     </button>
     <button
       actions
@@ -55,7 +60,7 @@
       [attr.aria-busy]="saving()"
       (click)="save()"
     >
-      {{ saving() ? 'Saving…' : dirty() ? 'Save' : 'Saved' }}
+      {{ saving() ? ('Saving…' | t) : dirty() ? ('Save' | t) : ('Saved' | t) }}
     </button>
     @if (!canLab()) {
       <span actions><app-permission-note permission="lab.run" /></span>
@@ -65,7 +70,7 @@
   @if (renaming()) {
     <form class="rename sheet-box" (submit)="$event.preventDefault(); rename()">
       <div class="field">
-        <label for="draft-rename">Draft name</label>
+        <label for="draft-rename">{{ 'Draft name' | t }}</label>
         <input
           id="draft-rename"
           class="input"
@@ -77,15 +82,15 @@
         />
       </div>
       <div class="rename-actions">
-        <button type="button" class="btn" (click)="closeRename()">Cancel</button>
+        <button type="button" class="btn" (click)="closeRename()">{{ 'Cancel' | t }}</button>
         <button type="submit" class="btn btn-primary" [disabled]="!nameDraft().trim()">
-          Rename
+          {{ 'Rename' | t }}
         </button>
       </div>
     </form>
   }
 
-  <div class="tabs" role="tablist" aria-label="Draft steps">
+  <div class="tabs" role="tablist" [attr.aria-label]="'Draft steps' | t">
     @for (t of tabs; track t.id; let i = $index) {
       <button
         type="button"
@@ -99,9 +104,16 @@
         (keydown)="onTabKey($event)"
       >
         <span class="tab-step" aria-hidden="true">{{ i + 1 }}</span>
-        {{ t.label }}
+        {{ t.label | t }}
         @if (t.id === 'build' && !isCode() && issues().length) {
-          <span class="tab-badge" [attr.aria-label]="issues().length + ' problems'">
+          <span
+            class="tab-badge"
+            [attr.aria-label]="
+              issues().length === 1
+                ? ('1 problem' | t)
+                : ('{n} problems' | t: { n: issues().length })
+            "
+          >
             {{ issues().length }}
           </span>
         }
@@ -118,24 +130,26 @@
   >
     @if (d.status === 'registered' && d.registered_strategy_id; as strategyId) {
       <div id="registered-note" class="callout" role="note">
-        <p class="callout-title">Edits here no longer change the running strategy</p>
+        <p class="callout-title">{{ 'Edits here no longer change the running strategy' | t }}</p>
         <p>
-          The strategy started from this draft keeps the rules it had then. Test your edits here,
-          then start a new strategy from them if you want the change.
-          <a [routerLink]="['/strategies', strategyId]">Open the strategy</a>
+          {{
+            'The strategy started from this draft keeps the rules it had then. Test your edits here, then start a new strategy from them if you want the change.'
+              | t
+          }}
+          <a [routerLink]="['/strategies', strategyId]">{{ 'Open the strategy' | t }}</a>
         </p>
       </div>
     }
     @if (isCode()) {
       @if (d.source_code === null) {
         <div class="callout" data-tone="warn" role="note">
-          <p class="callout-title">Code strategies are turned off</p>
-          <p>Code strategies are turned off on this server. Ask your admin.</p>
+          <p class="callout-title">{{ 'Code strategies are turned off' | t }}</p>
+          <p>{{ 'Code strategies are turned off on this server. Ask your admin.' | t }}</p>
         </div>
       } @else {
         <section class="page-section" aria-labelledby="code-title">
           <div class="section-head">
-            <h2 id="code-title">Source</h2>
+            <h2 id="code-title">{{ 'Source' | t }}</h2>
             <button
               type="button"
               class="btn"
@@ -143,15 +157,15 @@
               [attr.aria-busy]="checking()"
               (click)="check()"
             >
-              {{ checking() ? 'Checking…' : 'Check on sample data' }}
+              {{ checking() ? ('Checking…' | t) : ('Check on sample data' | t) }}
             </button>
           </div>
           <div class="section-body code-body">
             <p class="hint">
-              One <code>BaseStrategy</code> subclass per module. It runs in the server process with
-              no sandbox.
+              {{ 'One' | t }} <code>BaseStrategy</code>
+              {{ 'subclass per module. It runs in the server process with no sandbox.' | t }}
             </p>
-            <label class="visually-hidden" for="code-source">Python source</label>
+            <label class="visually-hidden" for="code-source">{{ 'Python source' | t }}</label>
             <textarea
               id="code-source"
               class="code"
@@ -163,7 +177,7 @@
               (input)="source.set($any($event.target).value)"
             ></textarea>
             <div class="field">
-              <label for="code-params">Constructor parameters (JSON)</label>
+              <label for="code-params">{{ 'Constructor parameters (JSON)' | t }}</label>
               <textarea
                 id="code-params"
                 class="code params"
@@ -184,7 +198,7 @@
       <div class="build-grid">
         <section class="page-section builder" aria-labelledby="rules-title">
           <header class="section-head">
-            <h2 id="rules-title">Rules</h2>
+            <h2 id="rules-title">{{ 'Rules' | t }}</h2>
           </header>
           <div class="section-body">
             <app-rule-builder
@@ -200,26 +214,32 @@
         <aside class="preview" aria-labelledby="check-title">
           <section class="page-section">
             <header class="section-head">
-              <h2 id="check-title">Check</h2>
+              <h2 id="check-title">{{ 'Check' | t }}</h2>
               @switch (validationState()) {
                 @case ('valid') {
-                  <app-status-pill status="pass" label="Valid" />
+                  <app-status-pill status="pass" [label]="'Valid' | t" />
                 }
                 @case ('invalid') {
                   <app-status-pill
                     status="fail"
-                    [label]="issues().length === 1 ? '1 problem' : issues().length + ' problems'"
+                    [label]="
+                      issues().length === 1
+                        ? ('1 problem' | t)
+                        : ('{n} problems' | t: { n: issues().length })
+                    "
                   />
                 }
                 @case ('checking') {
-                  <app-status-pill status="running" label="Checking…" />
+                  <app-status-pill status="running" [label]="'Checking…' | t" />
                 }
               }
             </header>
             <div class="section-body check-body">
               <p class="hint">
-                Runs the rules on sample data and shows how many signals they give. Nothing is saved
-                or traded.
+                {{
+                  'Runs the rules on sample data and shows how many signals they give. Nothing is saved or traded.'
+                    | t
+                }}
               </p>
               <button
                 type="button"
@@ -228,7 +248,7 @@
                 [attr.aria-busy]="checking()"
                 (click)="check()"
               >
-                {{ checking() ? 'Checking…' : 'Check on sample data' }}
+                {{ checking() ? ('Checking…' | t) : ('Check on sample data' | t) }}
               </button>
               @if (validationHint(); as h) {
                 <p class="notice callout" data-tone="warn">{{ h }}</p>
@@ -238,9 +258,9 @@
                   class="issues callout"
                   data-tone="loss"
                   role="region"
-                  aria-label="Problems to fix"
+                  [attr.aria-label]="'Problems to fix' | t"
                 >
-                  <p class="issues-title">Fix these before testing:</p>
+                  <p class="issues-title">{{ 'Fix these before testing:' | t }}</p>
                   <ul>
                     @for (issue of issues(); track $index) {
                       <li>
@@ -257,20 +277,38 @@
                 <div class="smoke" role="status">
                   <app-status-pill
                     [status]="sm.valid && sm.smoke?.ok ? 'pass' : 'fail'"
-                    [label]="sm.valid && sm.smoke?.ok ? 'Runs' : 'Fails'"
+                    [label]="sm.valid && sm.smoke?.ok ? ('Runs' | t) : ('Fails' | t)"
                   />
                   @if (sm.smoke; as run) {
                     <span class="smoke-line">
-                      {{ run.evaluations }} evaluations on
                       {{
-                        run.data === 'sample' ? 'synthetic sample data' : run.tickers.join(', ')
-                      }}, {{ run.signals }} {{ run.signals === 1 ? 'signal' : 'signals' }}.
+                        run.signals === 1
+                          ? ('{n} evaluations on {data}, 1 signal.'
+                            | t
+                              : {
+                                  n: run.evaluations,
+                                  data:
+                                    run.data === 'sample'
+                                      ? ('synthetic sample data' | t)
+                                      : run.tickers.join(', '),
+                                })
+                          : ('{n} evaluations on {data}, {signals} signals.'
+                            | t
+                              : {
+                                  n: run.evaluations,
+                                  data:
+                                    run.data === 'sample'
+                                      ? ('synthetic sample data' | t)
+                                      : run.tickers.join(', '),
+                                  signals: run.signals,
+                                })
+                      }}
                     </span>
                     @for (e of run.errors; track $index) {
                       <p class="error">{{ e }}</p>
                     }
                   } @else {
-                    <span>Fix the problems above, then check again.</span>
+                    <span>{{ 'Fix the problems above, then check again.' | t }}</span>
                   }
                 </div>
               }
@@ -281,8 +319,8 @@
             <details class="json">
               <summary class="json-head">
                 <span class="disclosure-chev" aria-hidden="true"></span>
-                <h2 id="json-title">Show JSON</h2>
-                <span class="muted">What the API stores</span>
+                <h2 id="json-title">{{ 'Show JSON' | t }}</h2>
+                <span class="muted">{{ 'What the API stores' | t }}</span>
               </summary>
               <div class="json-body">
                 <app-spec-json [spec]="s" (apply)="applyJson($event)" />
@@ -298,14 +336,18 @@
   <div role="tabpanel" id="panel-test" aria-labelledby="tab-test" [hidden]="activeTab() !== 'test'">
     @if (isCode() && d.source_code === null) {
       <div class="callout" data-tone="warn" role="note">
-        <p class="callout-title">Code strategies are turned off</p>
-        <p>Code strategies are turned off on this server. Ask your admin.</p>
+        <p class="callout-title">{{ 'Code strategies are turned off' | t }}</p>
+        <p>{{ 'Code strategies are turned off on this server. Ask your admin.' | t }}</p>
       </div>
     } @else {
       @if (!isCode() && issues().length) {
         <p class="notice callout" data-tone="warn">
-          The rules have {{ issues().length === 1 ? 'a problem' : issues().length + ' problems' }}.
-          Fix them on the Build tab before testing.
+          {{
+            issues().length === 1
+              ? ('The rules have a problem. Fix them on the Build tab before testing.' | t)
+              : ('The rules have {n} problems. Fix them on the Build tab before testing.'
+                | t: { n: issues().length })
+          }}
         </p>
       }
       <app-draft-test
@@ -324,9 +366,9 @@
   </div>
 
   @if (dirty()) {
-    <div class="save-bar" role="region" aria-label="Unsaved changes">
-      <span>Unsaved changes</span>
-      <button type="button" class="btn" (click)="discard()">Discard</button>
+    <div class="save-bar" role="region" [attr.aria-label]="'Unsaved changes' | t">
+      <span>{{ 'Unsaved changes' | t }}</span>
+      <button type="button" class="btn" (click)="discard()">{{ 'Discard' | t }}</button>
       <button
         type="button"
         class="btn btn-primary"
@@ -334,7 +376,7 @@
         [attr.aria-busy]="saving()"
         (click)="save()"
       >
-        {{ saving() ? 'Saving…' : 'Save' }}
+        {{ saving() ? ('Saving…' | t) : ('Save' | t) }}
       </button>
     </div>
   }

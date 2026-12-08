@@ -43,6 +43,8 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const HISTORY_PAGE = 20;
 /** A share this large reads as all of it. */
@@ -50,44 +52,45 @@ const ALL_OF_IT = 0.995;
 
 export type AllocationDimension = 'asset_class' | 'sector' | 'currency' | 'ticker';
 export const DIMENSIONS: readonly SegmentOption<AllocationDimension>[] = [
-  { value: 'asset_class', label: 'Asset class' },
-  { value: 'sector', label: 'Sector' },
-  { value: 'currency', label: 'Currency' },
-  { value: 'ticker', label: 'Holding' },
+  { value: 'asset_class', label: msg('Asset class') },
+  { value: 'sector', label: msg('Sector') },
+  { value: 'currency', label: msg('Currency') },
+  { value: 'ticker', label: msg('Holding') },
 ];
 
 export const PERIOD_LABELS: Record<PeriodPnl['period'], string> = {
-  '1d': 'Day',
-  '1w': 'Week',
-  '1m': 'Month',
-  '3m': 'Three months',
-  ytd: 'Year to date',
-  '1y': 'Year',
-  inception: 'Since the start',
+  '1d': msg('Day'),
+  '1w': msg('Week'),
+  '1m': msg('Month'),
+  '3m': msg('Three months'),
+  ytd: msg('Year to date'),
+  '1y': msg('Year'),
+  inception: msg('Since the start'),
 };
 
 /** A strategy's stance on a holding, as words and a shape (never colour alone). */
 export const STANCE: Record<Opinion['stance'], { text: string; mark: string }> = {
-  agree: { text: 'agrees', mark: '✓' },
-  disagree: { text: 'disagrees', mark: '✗' },
-  no_view: { text: 'has no view', mark: '–' },
-  not_applicable: { text: 'does not trade this', mark: '–' },
-  error: { text: 'could not score it', mark: '!' },
+  agree: { text: msg('agrees'), mark: '✓' },
+  disagree: { text: msg('disagrees'), mark: '✗' },
+  no_view: { text: msg('has no view'), mark: '–' },
+  not_applicable: { text: msg('does not trade this'), mark: '–' },
+  error: { text: msg('could not score it'), mark: '!' },
 };
 
 /** Asset classes as words people read ("Equity", not "equity"). */
 export const ASSET_CLASS_LABELS: Record<string, string> = {
-  cash: 'Cash',
-  equity: 'Equity',
-  crypto: 'Crypto',
-  commodity: 'Commodity',
-  bond: 'Bond',
+  cash: msg('Cash'),
+  equity: msg('Equity'),
+  crypto: msg('Crypto'),
+  commodity: msg('Commodity'),
+  bond: msg('Bond'),
 };
 
 /** "1 agrees, 2 disagree". */
 export function agreementLine(h: HoldingAgreement): string {
-  const agree = `${h.agree} ${h.agree === 1 ? 'agrees' : 'agree'}`;
-  const disagree = `${h.disagree} ${h.disagree === 1 ? 'disagrees' : 'disagree'}`;
+  const agree = h.agree === 1 ? t('{n} agrees', { n: h.agree }) : t('{n} agree', { n: h.agree });
+  const disagree =
+    h.disagree === 1 ? t('{n} disagrees', { n: h.disagree }) : t('{n} disagree', { n: h.disagree });
   return `${agree}, ${disagree}`;
 }
 
@@ -109,6 +112,7 @@ const SHADES = [
   selector: 'app-insights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     ExportButton,
@@ -208,21 +212,21 @@ export class InsightsPage {
    * is 26.10% of your holdings." The default stays while the page loads.
    */
   protected readonly description = computed(() => {
-    const fallback = 'Where your money sits, how it did and which strategies agree.';
+    const fallback = t('Where your money sits, how it did and which strategies agree.');
     if (!this.insights.hasValue()) return fallback;
     const i = this.insights.value();
     const top = [...i.allocation.asset_class].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))[0];
     if (!top || !top.weight) return fallback;
-    const label = (ASSET_CLASS_LABELS[top.key] ?? top.key).toLowerCase();
+    const label = t(ASSET_CLASS_LABELS[top.key] ?? top.key).toLowerCase();
     // At 99.5% or more it is all of it (F126).
     const lead =
       top.weight >= ALL_OF_IT
-        ? `All of it sits in ${label}.`
-        : `Most of it sits in ${label}, at ${this.pct(top.weight)}.`;
+        ? t('All of it sits in {label}.', { label })
+        : t('Most of it sits in {label}, at {weight}.', { label, weight: this.pct(top.weight) });
     const c = i.risk.concentration;
     // The largest holding's weight is a share of the holdings, cash left out.
     return c.largest && c.top_weight
-      ? `${lead} ${c.largest} is ${this.pct(c.top_weight)} of your holdings.`
+      ? `${lead} ${t('{ticker} is {weight} of your holdings.', { ticker: c.largest, weight: this.pct(c.top_weight) })}`
       : lead;
   });
 
@@ -230,10 +234,12 @@ export class InsightsPage {
   protected readonly asOf = computed(() => {
     if (!this.insights.hasValue()) return '';
     const i = this.insights.value();
-    const from = i.source === 'sync' ? 'the last broker sync' : 'the last trading run';
-    return i.taken_at
-      ? `From ${from} on ${formatDateTime(i.taken_at)}, valued at the latest prices.`
-      : 'No snapshot yet. The first trading run or broker sync fills this page.';
+    if (!i.taken_at)
+      return t('No snapshot yet. The first trading run or broker sync fills this page.');
+    const when = formatDateTime(i.taken_at);
+    return i.source === 'sync'
+      ? t('From the last broker sync on {when}, valued at the latest prices.', { when })
+      : t('From the last trading run on {when}, valued at the latest prices.', { when });
   });
 
   protected readonly dayChange = computed(() => {
@@ -251,14 +257,19 @@ export class InsightsPage {
   protected readonly betaDetail = computed(() => {
     if (!this.insights.hasValue()) return null;
     const e = this.insights.value().exposure;
-    if (e.beta == null) return 'No beta for these holdings yet';
-    return `Against ${e.benchmark ?? 'the benchmark'}, ${this.pct(e.beta_coverage, false)} of holdings covered`;
+    if (e.beta == null) return t('No beta for these holdings yet');
+    return t('Against {benchmark}, {share} of holdings covered', {
+      benchmark: e.benchmark ?? t('the benchmark'),
+      share: this.pct(e.beta_coverage, false),
+    });
   });
 
   /** Net exposure under the gross figure, said in words. */
   protected readonly netDetail = computed(() => {
     if (!this.insights.hasValue()) return null;
-    return `Net ${this.pct(this.insights.value().exposure.net)}, long minus short`;
+    return t('Net {share}, long minus short', {
+      share: this.pct(this.insights.value().exposure.net),
+    });
   });
 
   /** At least one month with a measured return for the heatmap. */
@@ -268,7 +279,7 @@ export class InsightsPage {
       (this.insights.value().monthly_returns ?? []).some((m) => m.value !== null),
   );
 
-  protected readonly periodLabel = (p: PeriodPnl) => PERIOD_LABELS[p.period];
+  protected readonly periodLabel = (p: PeriodPnl) => t(PERIOD_LABELS[p.period]);
   /** The time-weighted return of a period: deposits and withdrawals left out. */
   protected readonly twrText = (p: PeriodPnl) => (p.twr == null ? '–' : this.pct(p.twr, true));
   /** The money-weighted return since the start, per year. */
@@ -300,22 +311,49 @@ export class InsightsPage {
   protected readonly snapshotDay = (s: SnapshotView) => formatDate(s.as_of ?? s.taken_at);
 
   protected readonly historyColumns: TableColumn<SnapshotView>[] = [
-    { key: 'as_of', label: 'Trading day', mobile: 'title', value: (s) => s.as_of ?? s.taken_at },
-    { key: 'taken_at', label: 'Saved at', format: 'datetime', mobile: 'hide' },
-    { key: 'total_value', label: 'Value', format: 'money', currency: () => this.currency() },
-    { key: 'cash', label: 'Cash', format: 'money', currency: () => this.currency() },
+    {
+      key: 'as_of',
+      label: msg('Trading day'),
+      mobile: 'title',
+      priority: 1,
+      hoist: 'never',
+      value: (s) => s.as_of ?? s.taken_at,
+    },
+    {
+      key: 'total_value',
+      label: msg('Value'),
+      format: 'money',
+      mobile: 'figure',
+      priority: 1,
+      currency: () => this.currency(),
+    },
+    { key: 'cash', label: msg('Cash'), format: 'money', currency: () => this.currency() },
     {
       key: 'positions',
-      label: 'Positions',
-      format: 'number',
+      label: msg('Positions'),
+      format: 'integer',
       value: (s) => Object.keys(s.positions).length,
     },
+    // When the snapshot was written: an audit time, in the row detail.
+    {
+      key: 'taken_at',
+      label: msg('Saved at'),
+      format: 'datetime',
+      priority: 3,
+      group: msg('Audit'),
+    },
   ];
+  /** What the allocation rows are, for screen readers. */
+  protected readonly allocationCaption = computed(() =>
+    this.dimension() === 'ticker'
+      ? t('Allocation by holding: value and weight')
+      : t('Allocation by group: value and weight'),
+  );
   protected readonly snapshotKey = (s: SnapshotView) => String(s.id);
   protected readonly sliceKey = (s: AllocationSlice) => s.key;
   protected readonly sliceLabel = (s: AllocationSlice) =>
     this.dimension() === 'asset_class' || s.key === 'cash'
-      ? (ASSET_CLASS_LABELS[s.key] ?? s.key)
+      ? t(ASSET_CLASS_LABELS[s.key] ?? s.key)
       : s.key;
   /** The slices with a share of the split bar, largest first. */
   protected readonly splitSlices = computed(() =>

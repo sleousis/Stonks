@@ -1,11 +1,13 @@
-<app-page-header title="Risk" [description]="standfirst()">
+<app-page-header [title]="'Risk' | t" [description]="standfirst()">
   <app-updated-ago [at]="auto.updatedAt()" />
 </app-page-header>
 
 <app-insights-nav />
 
 @if (book() === 'none') {
-  <app-no-book message="How close your portfolio is to its limits shows here once you have one." />
+  <app-no-book
+    [message]="'How close your portfolio is to its limits shows here once you have one.' | t"
+  />
 } @else {
   <div class="cols risk-cols">
     <div class="section-stack">
@@ -13,7 +15,7 @@
       <section class="page-section" aria-labelledby="limits-title">
         <header class="section-head">
           <h2 id="limits-title">
-            Against the limits
+            {{ 'Against the limits' | t }}
             @if (limited().length) {
               <span class="count num">{{ limited().length }}</span>
             }
@@ -21,17 +23,17 @@
         </header>
         @if (policy.error(); as err) {
           <app-error-state
-            title="Could not load the limits"
+            [title]="'Could not load the limits' | t"
             [error]="err"
             (retry)="policy.reload()"
           />
         } @else if (limitsLoading()) {
-          <app-loading-state label="Loading the limits" [rows]="6" />
+          <app-loading-state [label]="'Loading the limits' | t" [rows]="6" />
         } @else {
           <!-- The limits that apply lead (F19); what is not limited comes last. -->
           @if (limited().length) {
-            <p class="section-body limits-lead">System limits apply:</p>
-            <ul class="limits" aria-label="Each measure against its limit">
+            <p class="section-body limits-lead">{{ 'System limits apply:' | t }}</p>
+            <ul class="limits" [attr.aria-label]="'Each measure against its limit' | t">
               @for (r of limited(); track r.key) {
                 <li [class]="'limit limit-' + r.status">
                   <span class="limit-label">
@@ -40,32 +42,32 @@
                       <app-help-tip [term]="r.help" />
                     }
                     @if (r.yours) {
-                      <span class="yours">Your limit</span>
+                      <span class="yours">{{ 'Your limit' | t }}</span>
                     }
                   </span>
                   <span class="limit-figures num">
-                    <span class="visually-hidden">Now </span>{{ r.now }}
-                    <span class="muted"> of {{ r.limit }}</span>
+                    <span class="visually-hidden">{{ 'Now' | t }} </span>{{ r.now }}
+                    <span class="muted"> {{ 'of {limit}' | t: { limit: r.limit } }}</span>
                   </span>
                   <span class="meter" aria-hidden="true">
                     <span [style.width]="meterWidth(r)"></span>
                   </span>
-                  <span class="limit-status">{{ statusText[r.status] }}</span>
+                  <span class="limit-status">{{ statusText[r.status] | t }}</span>
                 </li>
               }
             </ul>
           }
           <p class="section-body mine">
             @if (anyYours()) {
-              Rows marked Your limit follow your own limits, stricter than the system's.
-              <a class="touch-link" routerLink="/going-live" fragment="limits"
-                >Change your limits</a
-              >
+              {{ yoursText | t }}
+              <a class="touch-link" routerLink="/going-live" fragment="limits">{{
+                'Change your limits' | t
+              }}</a>
             } @else {
-              You have set none of your own.
-              <a class="touch-link" routerLink="/going-live" fragment="limits"
-                >Set a stricter limit</a
-              >
+              {{ 'You have set none of your own.' | t }}
+              <a class="touch-link" routerLink="/going-live" fragment="limits">{{
+                'Set a stricter limit' | t
+              }}</a>
             }
           </p>
           <p class="hint">
@@ -73,13 +75,13 @@
               {{ text }}
             }
             @if (smallestOrder(); as min) {
-              Buys worth less than {{ min }} are skipped.
+              {{ 'Buys worth less than {amount} are skipped.' | t: { amount: min } }}
             }
             @if (mine.error()) {
-              Your own limits could not load, so only the system limits show.
+              {{ 'Your own limits could not load, so only the system limits show.' | t }}
             }
             @if (insights.error() || live.error()) {
-              Some readings are missing because a panel below failed to load.
+              {{ 'Some readings are missing because a panel below failed to load.' | t }}
             }
           </p>
         }
@@ -88,30 +90,35 @@
       <!-- Sleeves ------------------------------------------------------------->
       <section class="page-section section-flush" aria-labelledby="sleeves-title">
         <header class="section-head">
-          <h2 id="sleeves-title">Each strategy's part <app-help-tip term="strategy_part" /></h2>
+          <h2 id="sleeves-title">
+            {{ "Each strategy's part" | t }} <app-help-tip term="strategy_part" />
+          </h2>
         </header>
         @if (live.error()) {
-          <p class="section-body muted">Each strategy's part shows once live risk loads.</p>
+          <p class="section-body muted">
+            {{ "Each strategy's part shows once live risk loads." | t }}
+          </p>
         } @else if (!live.hasValue()) {
-          <app-loading-state label="Loading each strategy's part" [rows]="3" />
+          <app-loading-state [label]="'Loading each strategy\'s part' | t" [rows]="3" />
         } @else if (live.value().strategies.length === 0) {
           <app-empty-state
-            title="No strategy parts yet"
-            message="Each strategy that trades this portfolio gets its own reading after a trading run."
+            [title]="'No strategy parts yet' | t"
+            [message]="
+              'Each strategy that trades this portfolio gets its own reading after a trading run.'
+                | t
+            "
           />
         } @else {
           <app-data-table
-            caption="Risk of each strategy's part of the portfolio"
+            [caption]="'Risk of each strategy\'s part of the portfolio' | t"
             [rows]="live.value().strategies"
             [columns]="sleeveColumns"
             [rowKey]="sleeveKey"
           >
             <ng-template appCell="decayed" [appCellOf]="live.value().strategies" let-s>
-              @if (s.decayed) {
-                <span class="decay">Fading. {{ s.decay_reason }}</span>
-              } @else {
-                <span class="decay muted">Holding up</span>
-              }
+              <span class="decay" [class.muted]="!s.decayed">{{
+                s.decayed ? ('Fading' | t) : ('Holding up' | t)
+              }}</span>
             </ng-template>
           </app-data-table>
         }
@@ -121,7 +128,7 @@
       <!-- Today --------------------------------------------------------------->
       <section class="page-section" aria-labelledby="today-title">
         <header class="section-head">
-          <h2 id="today-title">On a bad day</h2>
+          <h2 id="today-title">{{ 'On a bad day' | t }}</h2>
           @if (live.hasValue() && live.value().as_of) {
             <span class="muted num head-note">{{ live.value().as_of }}</span>
           }
@@ -129,48 +136,56 @@
         <div class="section-body">
           @if (live.error(); as err) {
             <app-error-state
-              title="Could not load live risk"
+              [title]="'Could not load live risk' | t"
               [error]="err"
               (retry)="live.reload()"
             />
           } @else if (!live.hasValue()) {
-            <app-loading-state label="Loading live risk" [rows]="4" />
+            <app-loading-state [label]="'Loading live risk' | t" [rows]="4" />
           } @else if (!live.value().portfolio) {
             <app-empty-state
-              title="No risk readings yet"
-              message="Each trading run measures the portfolio. Readings appear after the first one."
+              [title]="'No risk readings yet' | t"
+              [message]="
+                'Each trading run measures the portfolio. Readings appear after the first one.' | t
+              "
             >
-              <a class="btn" routerLink="/orders/ticks">Go to trading runs</a>
+              <a class="btn" routerLink="/orders/ticks">{{ 'Go to trading runs' | t }}</a>
             </app-empty-state>
           } @else {
             @let b = live.value().portfolio!;
             <dl class="figures bad-day">
               <div>
-                <dt>Likely worst day (1 in 20) <app-help-tip term="var" /></dt>
+                <dt>{{ 'Likely worst day (1 in 20)' | t }} <app-help-tip term="var" /></dt>
                 <dd>
-                  Could lose <span class="num">{{ loss(b.var_95) }}</span>
+                  {{ 'Could lose' | t }} <span class="num">{{ loss(b.var_95) }}</span>
                 </dd>
               </div>
               <div>
-                <dt>Average of the worst days <app-help-tip term="expected_shortfall" /></dt>
+                <dt>
+                  {{ 'Average of the worst days' | t }} <app-help-tip term="expected_shortfall" />
+                </dt>
                 <dd>
-                  Could lose <span class="num">{{ loss(b.es_95) }}</span>
+                  {{ 'Could lose' | t }} <span class="num">{{ loss(b.es_95) }}</span>
                 </dd>
               </div>
             </dl>
             <p class="hint">
-              One-day losses as a share of value, {{ money(b.value) }} today. On 19 days out of 20
-              the loss should be smaller than the first figure.
+              {{
+                'One-day losses as a share of value, {value} today. On 19 days out of 20 the loss should be smaller than the first figure.'
+                  | t: { value: money(b.value) }
+              }}
             </p>
             <p class="misses">
-              Over the last {{ b.window_days }} days:
+              {{ 'Over the last {n} days:' | t: { n: b.window_days } }}
               {{ violationText(b.violations_95, b.violation_ratio_95, b.kupiec_p_95) }}
               <app-help-tip term="violation_ratio" />
             </p>
             @if (b.ratio_out_of_band) {
               <p class="callout warning" data-tone="warn" role="note">
-                The model misses far more or far less often than it should. Treat these numbers with
-                care.
+                {{
+                  'The model misses far more or far less often than it should. Treat these numbers with care.'
+                    | t
+                }}
               </p>
             }
           }
@@ -183,7 +198,7 @@
     <!-- History chart ------------------------------------------------------->
     <section class="page-section" aria-labelledby="chart-title">
       <header class="section-head">
-        <h2 id="chart-title">Risk over time</h2>
+        <h2 id="chart-title">{{ 'Risk over time' | t }}</h2>
         @if (chartDays()) {
           <span class="muted num head-note"
             >{{ chartDays() }} {{ chartDays() === 1 ? 'day' : 'days' }}</span
@@ -193,20 +208,24 @@
       <div class="section-body">
         @if (chart.error(); as err) {
           <app-error-state
-            title="Could not load the history"
+            [title]="'Could not load the history' | t"
             [error]="err"
             (retry)="chart.reload()"
           />
         } @else if (!chart.hasValue()) {
-          <app-loading-state label="Loading the history" [rows]="6" />
+          <app-loading-state [label]="'Loading the history' | t" [rows]="6" />
         } @else if (chartDays() === 0) {
           <app-empty-state
-            title="No history yet"
-            message="One reading is saved per trading day. The chart fills as trading runs go by."
+            [title]="'No history yet' | t"
+            [message]="
+              'One reading is saved per trading day. The chart fills as trading runs go by.' | t
+            "
           />
         } @else {
           <app-time-series-chart
-            ariaLabel="Likely worst day and the average of the worst days, with each day's loss below"
+            [ariaLabel]="
+              'Likely worst day and the average of the worst days, with each day\'s loss below' | t
+            "
             [summary]="chartSummary()"
             [series]="chartSeries()"
             [height]="300"
@@ -218,7 +237,7 @@
     <!-- History table ------------------------------------------------------->
     <section class="page-section section-flush" aria-labelledby="history-title">
       <header class="section-head">
-        <h2 id="history-title">Daily readings</h2>
+        <h2 id="history-title">{{ 'Daily readings' | t }}</h2>
         @if (historyPage(); as p) {
           <span class="muted num head-note"
             >{{ p.total }} {{ p.total === 1 ? 'day' : 'days' }}</span
@@ -228,38 +247,30 @@
       @let hp = historyPage();
       @if (history.error(); as err) {
         <app-error-state
-          title="Could not load the readings"
+          [title]="'Could not load the readings' | t"
           [error]="err"
           (retry)="history.reload()"
         />
       } @else if (!hp) {
-        <app-loading-state label="Loading the readings" [rows]="5" />
+        <app-loading-state [label]="'Loading the readings' | t" [rows]="5" />
       } @else if (hp.items.length === 0) {
         <app-empty-state
-          title="No readings yet"
-          message="One reading is saved per trading day, after each trading run."
+          [title]="'No readings yet' | t"
+          [message]="'One reading is saved per trading day, after each trading run.' | t"
         />
       } @else {
         <app-data-table
-          caption="Daily risk readings, newest first"
+          [caption]="'Daily risk readings, newest first' | t"
           [rows]="hp.items"
           [columns]="historyColumns"
           [rowKey]="historyKey"
-          [total]="hp.total"
+          [total]="hp.total > hp.items.length ? hp.total : null"
           [offset]="hp.offset"
           [pageSize]="historyPageSize"
           [busy]="history.isLoading()"
+          [initialSort]="{ key: 'as_of', dir: 'desc' }"
           (pageChange)="historyOffset.set($event.offset)"
-        >
-          <ng-template appCell="violation_95" [appCellOf]="hp.items" let-r>
-            @if (r.violation_95 === null) {
-              <span class="muted" aria-hidden="true">–</span
-              ><span class="visually-hidden">Not available</span>
-            } @else {
-              {{ r.violation_95 ? 'Yes' : 'No' }}
-            }
-          </ng-template>
-        </app-data-table>
+        />
       }
     </section>
   </div>

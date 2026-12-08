@@ -15,6 +15,7 @@ Gatus checks, every minute:
   127.0.0.1:8001/api/health             the API
   127.0.0.1:8001/api/status/components  every in-app part (token)
   127.0.0.1:11434                       the assistant model server
+  127.0.0.1:8096/board                  the platform monitor (token)
   the market data vendor and Telegram   reachable from this PC
   its own public route and the app's tailnet route
 ```
@@ -25,14 +26,14 @@ The tool is [Gatus](https://github.com/TwiN/gatus) v5.38.0 (Apache-2.0): one pro
 
 | Group | Parts |
 |---|---|
-| Status | All systems normal, No part is down |
+| Status | All systems normal, No part is down, No update in progress |
 | Console and API | Web console, API, Health checks, Private access |
 | Data | Market data vendor, Market data allowance, Backfill, Data lake, Daily prices |
 | Research | Lab queue, Scheduler |
 | Trading | Daily tick, Safety halts, Broker connection, Reconciliation |
 | Notifications | Telegram bot, Telegram service, Web push, Email |
 | Assistant | Assistant, Assistant model server |
-| Platform | State database, Backups, Public status page |
+| Platform | State database, Backups, Backups off the machine, Public status page, Monitoring, Containers, Server resources, AI model server, Updates |
 
 A part turns red only when the app reports it **down**. Degraded, unknown and not set up count as working. **All systems normal** turns red on anything less than fully working, so a degraded part is still visible.
 
@@ -45,6 +46,24 @@ Normal work never counts against a part:
 - The vendor counts only connection, key and server failures. A delisted ticker or a used-up allowance is not an outage.
 - A store that cannot be read (the data lake, the state database) shows down at once, never its last good state.
 
+## Platform parts
+
+The platform monitor (`stonks-monitor`) runs natively on Windows, outside the app and outside WSL, so it can still report when the containers or the WSL VM are down. Gatus polls its board on loopback, like the app's board.
+
+| Part | Board key | Means |
+|---|---|---|
+| Monitoring | (the board answers) | The monitor itself. While it is down, the parts below show "No record", not down, and that time is not their downtime. |
+| Containers | `containers` | Every container is running and healthy. `off` before Docker exists. |
+| Server resources | `resources` | Processor, memory, disks and clock skew have room. |
+| AI model server | `model_server` | The model server's process or container and the graphics card. |
+| Updates | `updates` | Working when the last update went in or none waits. Paused, deferred or rolled back reads as degraded, which still passes. |
+
+**No update in progress** (Status group) fails while the board says `updating`. When the console or API is down during an update, the verdict reads "Stonks is updating", not "Stonks is down". Only a monitor that answers can say so: if the monitor is silent too, the page says the app is down. Only Monitoring, Containers and Server resources send alerts (Telegram, the same chat as the API alert): the monitor holds each condition before it turns a part down, and turns a container problem into degraded while an update runs, so a down there is a critical fault. The AI model server, Updates and the update check never alert. Warnings go to admins through the app ([monitoring.md](monitoring.md#alerts)).
+
+**The board contract.** `GET <monitor>/board` with `Authorization: Bearer <STONKS_MONITOR_TOKEN>`, under 1 s. The body has the app board's shape (`checked_at`, `overall`, `components` keyed as above, each with `name`, `group: "platform"`, `state`, `message`, `measured_at`, `age_seconds`, `refreshing`) plus a top-level `updating` boolean: true while a deploy, the drain or a restart for an update is under way. `state` is one of `up`, `degraded`, `down`, `off`, `unknown`; a part turns red only on `down`, and a missing key fails so a contract mismatch shows. Messages are fixed sentences with no figures, hosts, container names, paths or log text. `deploy/status/monitor-board.example.json` is the reference board, and the unit tests run every monitor check against it.
+
+**Turning it on.** Add the monitor's token to the repo `.env` as `STONKS_MONITOR_TOKEN` (the monitor reads the same line) and restart the **Stonks status** task. Without it the five Platform parts and the update check stay off and `logs\run-gatus.log` says so, so the page never shows them red before the monitor exists. `install.ps1 -NoMonitor` keeps them off even with a token; `-MonitorUrl` changes the address (default `http://127.0.0.1:8096`).
+
 ## What the page never shows
 
 The page is public, so every check hides its host, URL, port, conditions and errors, in the page and in its JSON API. Names and notices are plain words. The page never shows hostnames, IP addresses, ports, tickers, people, amounts, error text or quota numbers. Gatus talks to Stonks only on 127.0.0.1, and the app's status route needs a token.
@@ -53,12 +72,36 @@ The page is public, so every check hides its host, URL, port, conditions and err
 
 | In the repo | What it is |
 |---|---|
-| `deploy/status/gatus.yaml` | Every check, group, alert, incident and the colours |
-| `deploy/status/install.ps1` | Builds Gatus, copies the config, adds the task, publishes the page |
+| `deploy/status/gatus.yaml` | Every check, group, alert, incident and the page title |
+| `deploy/status/web/` | The page itself: `index.html`, `status.css`, `status.js`, `theme.js`, `manifest.json`, `parts.json` |
+| `deploy/status/build-gatus.ps1` | Builds Gatus with the Stonks page in it and smoke-tests the build |
+| `deploy/status/install.ps1` | Runs the build, copies the config, adds the task, publishes the page |
 | `deploy/status/run-gatus.ps1` | Starts Gatus with its settings and restarts it if it stops |
 | `deploy/status/tailscale-serve.ps1` | Publishes the page on port 8443, never touching 443 |
 
 The install goes to `%LOCALAPPDATA%\StonksStatus` (`bin`, `config`, `data\gatus.db`, `logs`), never into the repo or `data\`.
+
+## How it looks
+
+The page is Stonks, not stock Gatus. It uses the console's ink bar with the Ticket lockup, Archivo and Martian Mono, the console's colour tokens in light and dark, and flat sections on an ink rule. It has no money colour: nothing on it is real money.
+
+From top to bottom:
+
+- **Verdict.** One band: "All systems normal", "Stonks is running with reduced service" (every part passed, but the app reports something degraded), "Partial outage" (naming the parts that are down), "Stonks is updating" (the console or API is away while the monitor reports an update), "Stonks is down" (the console or API does not answer), "Checks are late", "Checks did not load" or "Checking Stonks". The **Status** group feeds it and is never listed as parts.
+- **Notices.** Active entries under `announcements`. `information` reads as planned work, `operational` as resolved.
+- **Parts.** One section per group, in the order of `web/parts.json`. Each part shows working or down, its 30-day uptime and a bar of the last 30 days: a quiet green with no downtime, orange under 30 minutes down, red for 30 minutes or more, hatched with no record. Opening a part shows what it is, the last check, uptime for 24 hours, 7 days and 30 days, the days with downtime and, for parts checked directly, the response time. The address changes to `/endpoints/<key>`, so the link can be shared. While the console or API is down, the parts its board reports on show "No record", are left out of the group counts and do not count that time as downtime: their state is unknown, not down. When the checks are late, every pill turns neutral and shows the time of its last check.
+- **Past incidents.** Archived announcements by day for 14 days, with runs of quiet days folded into one line. Older ones on request.
+- **Footer.** The Gatus credit, the font licences and the visitor's time zone.
+
+Every colour has a word and a glyph beside it. The page works at 360 px wide, with 44 px targets, keyboard and screen readers, forced colours and reduced motion.
+
+**How it is built.** Gatus compiles its web folder into `gatus.exe`, so `build-gatus.ps1` builds the pinned Gatus source with its `web/static` folder replaced by `deploy/status/web` plus the console's fonts, licences, favicon and icons, copied from `web/public` at build time. The page reads only Gatus's public JSON API (`/api/v1/...`) on the same server. It loads nothing from any other site, and a Content-Security-Policy tag holds it to its own server. Every file in `deploy/status/web` is public.
+
+**When it rebuilds.** `gatus.version` holds `v5.38.0+ui.<hash>`, a hash of the pinned versions and every staged file. Run `install.ps1` after changing anything in `deploy/status/web` or the console's fonts and icons: it rebuilds only when the hash changed. A change to `gatus.yaml` alone needs only `-ConfigOnly`.
+
+**Smoke test and rollback.** The new build is started on 127.0.0.1:8091 with a one-check config while the live page keeps serving. It must serve the page (also on `/endpoints/<key>`), its script, styles, fonts, licences and the API. Only then does it replace `gatus.exe`; the previous binary stays as `gatus.prev.exe`. If the test fails, the new build is deleted and the running page is left alone. To go back: `pwsh -File deploy\status\install.ps1 -Rollback`.
+
+**Adding a part.** Add the check to `gatus.yaml` and an entry to `web/parts.json` (group, a one-line public description, `board: true` for checks that read the console's board, and `responseTime: true` only for checks that probe something directly). A unit test fails when the two disagree.
 
 ## Install
 
@@ -71,17 +114,17 @@ Run in PowerShell 7 as your own user. It needs no admin rights and opens no wind
    STONKS_STATUS_TELEGRAM_CHAT_ID=<your private chat id>
    ```
 
-   `STONKS_TELEGRAM_BOT_TOKEN` is the bot the app already uses. The status route arrives with the app's next normal restart. Until then the in-app parts show down. Without a token the in-app checks stay off (the page shows only the console, API and outside checks) and `logsun-gatus.log` says so; restart the **Stonks status** task after you add it.
+   `STONKS_TELEGRAM_BOT_TOKEN` is the bot the app already uses. The status route arrives with the app's next normal restart. Until then the in-app parts show down. Without a token the in-app checks stay off (the page shows only the console, API and outside checks) and `logs\run-gatus.log` says so; restart the **Stonks status** task after you add it.
 2. Run:
 
    ```
    pwsh -NoProfile -File deploy\status\install.ps1
    ```
 
-   It downloads Go (checked against a pinned SHA-256), fetches the pinned Gatus source (checked against the Go checksum database and a pinned hash), builds `gatus.exe`, deletes Go again, registers the hidden task **Stonks status** (current user, Limited) and starts it. The task runs at startup, signed in or not, when Windows lets a normal user register that; otherwise it runs at sign-in and the installer says so.
+   It downloads Go (checked against a pinned SHA-256), fetches the pinned Gatus source (checked against the Go checksum database and a pinned hash), builds `gatus.exe` with the Stonks page in it, smoke-tests it on port 8091, deletes Go again, registers the hidden task **Stonks status** (current user, Limited) and starts it. The task runs at startup, signed in or not, when Windows lets a normal user register that; otherwise it runs at sign-in and the installer says so.
 3. It then turns on Tailscale Funnel for port 8443. The page is at `https://<this PC>.<tailnet>.ts.net:8443/`.
 
-Options: `-TailnetOnly` (no Funnel), `-SkipTailscale`, `-NoOllama`, `-NoStart`, `-KeepToolchain`, `-BoardPath` (the app's status route).
+Options: `-TailnetOnly` (no Funnel), `-SkipTailscale`, `-NoOllama`, `-NoMonitor`, `-MonitorUrl`, `-NoStart`, `-KeepToolchain`, `-BoardPath` (the app's status route), `-Rollback` (put the previous build back).
 
 ## Funnel
 
@@ -104,4 +147,5 @@ To take the page off the internet: `pwsh -File deploy\status\tailscale-serve.ps1
 - The page runs on the same PC as the app. If the PC is off, the page is gone too, and the page says so.
 - If Windows refused the startup task, the page starts only once you sign in. After a reboot with nobody signed in, the public address answers with a Tailscale error until then.
 - Gatus has no three-state parts (only working or not) and keeps up to 30 days of uptime, not 90.
+- The 30-day bars come from each part's up and down events, so a day before the first check shows as no record. Planned maintenance windows are not in Gatus's API: post an `information` announcement so the page shows them.
 - There is no email subscribe. A "Get updates" button can link to a public Telegram channel later (`ui.buttons`).

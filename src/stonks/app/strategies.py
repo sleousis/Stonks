@@ -11,11 +11,13 @@ audit row. Views carry each strategy's metadata card (BL-26) and history.
 from __future__ import annotations
 
 import math
+from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from stonks.accounts.default_book import default_mode, ensure_default_subscription
+from stonks.accounts.audit import AuditLog
+from stonks.accounts.default_book import ensure_default_subscription
 from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -25,6 +27,7 @@ from stonks.app.strategy_names import draft_refs, strategy_display_name
 from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
+from stonks.registry.reviews import ReviewState, record_review, review_states
 from stonks.registry.store import (
     GovernanceError,
     PromotionRefused,
@@ -143,6 +146,37 @@ class StarterLabelView(BaseModel):
     summary: str
 
 
+class StrategyReviewView(BaseModel):
+    """The periodic review of an approved strategy (REQ-STRAT-MON-4)."""
+
+    approved_at: date | None = None
+    last_reviewed_at: date | None = None
+    last_reviewed_by: str | None = None
+    #: Set while the strategy is approved: the last review (or the
+    #: approval) plus ``[registry] review_every_days``.
+    next_review_on: date | None = None
+    #: The next review date has passed: "Review due". Trading goes on.
+    due: bool = False
+
+    @classmethod
+    def of(cls, state: ReviewState) -> StrategyReviewView:
+        return cls(
+            approved_at=state.approved_at,
+            last_reviewed_at=state.last_reviewed_at,
+            last_reviewed_by=state.last_reviewed_by,
+            next_review_on=state.next_review_on,
+            due=state.due,
+        )
+
+
+class ReviewRequest(BaseModel):
+    """Body of ``POST /api/strategies/{id}/review``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notes: str = Field(default="", max_length=2_000)
+
+
 class StrategySummary(BaseModel):
     id: str
     #: The name people read: a starter's title, the Studio draft's name, or
@@ -165,11 +199,33 @@ class StrategySummary(BaseModel):
     starter: StarterLabelView | None = Field(
         default=None, description="Set for a starter strategy: its plain title and summary."
     )
+    review: StrategyReviewView = Field(
+        default_factory=StrategyReviewView,
+        description="The periodic review: next date and whether it is due (approved only).",
+    )
+
+
+class QuitRuleView(BaseModel):
+    """The quit rule as it applies to this strategy (REQ-STRAT-MON-7)."""
+
+    #: The attributed drawdown since promotion that trips it, as a fraction;
+    #: ``None`` when no backtest drawdown is on record (it is skipped).
+    limit: FiniteFloat | None
+    #: ``oos_multiple`` or ``mc_trades.p95_max_dd``.
+    limit_source: str | None
+    quit_multiple: float
+    #: ``real_money``: demote only while followed in auto with real money.
+    auto_demote_setting: Literal["real_money", "always", "never"]
+    #: Someone follows it in auto at a real-money portfolio now.
+    followed_with_real_money: bool
+    #: A breach today moves it to shadow (else it only alerts the admins).
+    auto_demote: bool
 
 
 class StrategyDetail(StrategySummary):
     survival_reports: list[SurvivalReportView]
     status_history: list[StatusChangeView]
+    quit_rule: QuitRuleView
 
 
 class StrategyStatusCounts(BaseModel):
@@ -203,7 +259,8 @@ class StrategyService:
         page = handles[offset : offset + limit]
         with self._ctx.state() as state:
             drafts = draft_refs(state, [h.id for h in page])
-        items = [self._summary(h, drafts.get(h.id)) for h in page]
+            reviews = self._reviews(state, [h.id for h in page])
+        items = [self._summary(h, drafts.get(h.id), reviews.get(h.id)) for h in page]
         return Page[StrategySummary](items=items, total=len(handles), limit=limit, offset=offset)
 
     def counts(self) -> StrategyStatusCounts:
@@ -226,8 +283,10 @@ class StrategyService:
             history = registry.status_history(strategy_id)
         with self._ctx.state() as state:
             draft = draft_refs(state, [strategy_id]).get(strategy_id)
+            review = self._reviews(state, [strategy_id]).get(strategy_id)
+            quit_view = self._quit_view(state, strategy_id, reports)
         return StrategyDetail(
-            **self._summary(handle, draft).model_dump(),
+            **self._summary(handle, draft, review).model_dump(),
             survival_reports=[
                 SurvivalReportView(
                     test_id=r.test_id,
@@ -238,6 +297,7 @@ class StrategyService:
                 for r in reports
             ],
             status_history=[_change_view(c) for c in history],
+            quit_rule=quit_view,
         )
 
     def history(self, strategy_id: str) -> list[StatusChangeView]:
@@ -278,6 +338,31 @@ class StrategyService:
     ) -> StrategyDetail:
         return self.set_status(strategy_id, "shadow", actor=actor, reason=reason)
 
+    def mark_reviewed(self, strategy_id: str, *, actor: str, notes: str = "") -> StrategyDetail:
+        """Record an admin's periodic review of an approved strategy
+        (REQ-STRAT-MON-4): the next review is due ``review_every_days``
+        from now. Only an approved strategy is reviewed."""
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
+            if not rows:
+                raise NotFoundError(f"no strategy with id {strategy_id!r}")
+            if rows[0]["status"] != "active":
+                raise ConflictError("only an approved strategy has a periodic review")
+            with state.transaction():
+                record_review(state, strategy_id, actor=actor, notes=notes)
+                AuditLog(state).record(
+                    actor, "strategy.reviewed", "strategy", strategy_id, details={"notes": notes}
+                )
+        return self.get(strategy_id)
+
+    def _reviews(self, state: Any, ids: list[str]) -> dict[str, StrategyReviewView]:
+        today = datetime.now(UTC).date()
+        every = self._ctx.settings.registry.review_every_days
+        return {
+            r.strategy_id: StrategyReviewView.of(r)
+            for r in review_states(state, today, every, strategy_ids=ids)
+        }
+
     def promotion_warnings(self, strategy_id: str) -> list[str]:
         """Non-blocking concerns to show before promoting (e.g. an empty
         hypothesis card, P1)."""
@@ -315,7 +400,36 @@ class StrategyService:
             except KeyError:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
 
-    def _summary(self, h: StrategyHandle, draft: tuple[str, str] | None = None) -> StrategySummary:
+    def _quit_view(self, state: Any, strategy_id: str, reports: Any) -> QuitRuleView:
+        from stonks.production.quit_rule import (
+            auto_demotes,
+            followed_with_real_money,
+            quit_limit,
+        )
+
+        settings = self._ctx.settings.production.quit_rule
+        metrics = {r.test_id: dict(r.metrics) for r in reports}
+        limit = quit_limit(metrics, settings)
+        setting: Literal["real_money", "always", "never"] = (
+            "real_money"
+            if settings.auto_demote is None
+            else ("always" if settings.auto_demote else "never")
+        )
+        return QuitRuleView(
+            limit=limit[0] if limit else None,
+            limit_source=limit[1] if limit else None,
+            quit_multiple=settings.quit_multiple,
+            auto_demote_setting=setting,
+            followed_with_real_money=followed_with_real_money(state, strategy_id),
+            auto_demote=auto_demotes(state, strategy_id, settings),
+        )
+
+    def _summary(
+        self,
+        h: StrategyHandle,
+        draft: tuple[str, str] | None = None,
+        review: StrategyReviewView | None = None,
+    ) -> StrategySummary:
         from stonks.starter import starter_info
 
         meta = _describe(h.class_path, h.params)
@@ -343,6 +457,7 @@ class StrategyService:
             starter=StarterLabelView(title=starter.title, summary=starter.summary)
             if starter is not None
             else None,
+            review=review or StrategyReviewView(),
         )
 
 
@@ -361,7 +476,7 @@ def change_status(
     and passes the report to the registry, which refuses the promotion
     unless it passed or ``override`` comes with a long enough reason; the
     report is stored with the audit row either way. A promotion also
-    subscribes ``pf_default`` to the strategy when it has no subscription
+    subscribes ``pf_default`` to the strategy in paper when it has none
     (``accounts.default_book``), in the same transaction. Demotions need a
     reason. Maps registry errors onto service errors: unknown id ->
     ``NotFoundError``, refused promotion -> ``ConflictError``, a broken
@@ -387,10 +502,9 @@ def change_status(
                     override=override,
                 )
                 if change is not None and status == "active":
-                    # the default book keeps trading every active strategy
-                    ensure_default_subscription(
-                        state, strategy_id, default_mode(ctx.settings.brokers.kind)
-                    )
+                    # the default book follows every active strategy, in
+                    # paper at every broker (REQ-STRAT-GATE-18)
+                    ensure_default_subscription(state, strategy_id)
         except KeyError:
             raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
         except PromotionRefused as exc:
@@ -399,6 +513,13 @@ def change_status(
             ) from None
         except GovernanceError as exc:
             raise ValidationError(str(exc)) from None
+        if change is not None and status == "retired":
+            # REQ-STRAT-XA-2: each owner holding its positions decides
+            from stonks.accounts.retirement import ask_retirement_choices
+
+            asked = ask_retirement_choices(state, strategy_id)
+            if asked:
+                _log.info("strategy.retirement_asked", strategy_id=strategy_id, asked=len(asked))
         if change is not None and status == "active":
             handle = next(h for h in registry.list_all() if h.id == strategy_id)
             for warning in _promotion_warnings(_describe(handle.class_path, handle.params)):

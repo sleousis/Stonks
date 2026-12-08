@@ -21,16 +21,21 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { PriceChart } from '../../shared/chart/price-chart';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PctPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { activeFormat, formatDate } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SideTag } from '../../shared/ui/side-tag';
+import type { PillTone } from '../../shared/ui/status-pill';
 import { NoBook } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
+import { ForecastFan } from './forecast-fan';
+import { InstrumentFacts } from './instrument-facts';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ValueText } from '../../shared/ui/value-text';
 import {
@@ -55,12 +60,12 @@ import {
   performanceSummary,
 } from './compare-data';
 
-const SIGNAL_WORDS: Record<string, string> = {
-  entry: 'Entry',
-  exit: 'Exit',
-  increase: 'Add',
-  decrease: 'Trim',
-  risk: 'Risk',
+const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
+  entry: { word: msg('Entry'), tone: 'positive' },
+  exit: { word: msg('Exit'), tone: 'neutral' },
+  increase: { word: msg('Add'), tone: 'positive' },
+  decrease: { word: msg('Trim'), tone: 'neutral' },
+  risk: { word: msg('Risk'), tone: 'warn' },
 };
 
 /**
@@ -79,7 +84,6 @@ const SIGNAL_WORDS: Record<string, string> = {
     PriceChart,
     TimeSeriesChart,
     DataTable,
-    TableCell,
     SideTag,
     WatchlistFilter,
     LoadingState,
@@ -90,6 +94,9 @@ const SIGNAL_WORDS: Record<string, string> = {
     TickerInput,
     HelpTip,
     ValueText,
+    InstrumentFacts,
+    ForecastFan,
+    TranslatePipe,
   ],
   templateUrl: './chart.page.html',
   styleUrl: './chart.page.scss',
@@ -233,16 +240,28 @@ export class ChartPage {
     const q = this.quote();
     const d = this.data();
     if (!this.symbol() || !q || !d || q.range === null) {
-      return 'Daily candles with volume, moving averages, your fills and strategy signals.';
+      return t('Daily candles with volume, moving averages, your fills and strategy signals.');
     }
     const last = d.candles.at(-1)?.time;
-    const span = `Daily candles over ${this.rangeLabel()}${typeof last === 'string' ? `, last close ${formatDate(last)}` : ''}`;
+    const range = t(this.rangeLabel());
+    const span =
+      typeof last === 'string'
+        ? t('Daily candles over {range}, last close {date}', { range, date: formatDate(last) })
+        : t('Daily candles over {range}', { range });
     const fills = d.markers.filter((m) => m.kind === 'buy' || m.kind === 'sell').length;
     const signals = d.markers.length - fills;
     const marks: string[] = [];
-    if (fills) marks.push(`${fills} of your ${fills === 1 ? 'fill' : 'fills'}`);
-    if (signals) marks.push(`${signals} strategy ${signals === 1 ? 'signal' : 'signals'}`);
-    return marks.length ? `${span}, with ${marks.join(' and ')} marked.` : `${span}.`;
+    if (fills) {
+      marks.push(fills === 1 ? t('1 of your fills') : t('{n} of your fills', { n: fills }));
+    }
+    if (signals) {
+      marks.push(
+        signals === 1 ? t('1 strategy signal') : t('{n} strategy signals', { n: signals }),
+      );
+    }
+    return marks.length
+      ? t('{span}, with {marks} marked.', { span, marks: marks.join(` ${t('and')} `) })
+      : `${span}.`;
   });
 
   /** Phones: the drawing toggles fold behind Layers (F66). */
@@ -271,22 +290,49 @@ export class ChartPage {
   );
 
   protected readonly fillColumns: TableColumn<ChartFillView>[] = [
-    { key: 'filled_at', label: 'Date', format: 'date', mobile: 'title' },
-    { key: 'side', label: 'Side', sortable: false },
-    { key: 'quantity', label: 'Qty', value: (f) => Math.abs(f.quantity), format: 'number' },
-    { key: 'price', label: 'Price', format: 'money' },
+    { key: 'filled_at', label: msg('Date'), format: 'date', mobile: 'title' },
+    { key: 'side', label: msg('Side'), format: 'side', hoist: 'never' },
+    { key: 'quantity', label: msg('Qty'), value: (f) => Math.abs(f.quantity), format: 'number' },
+    { key: 'price', label: msg('Price'), format: 'money' },
     {
       key: 'strategy_id',
-      label: 'Strategy',
+      label: msg('Strategy'),
       value: (f) => rowStrategyName(f) ?? '',
       mobile: 'hide',
     },
   ];
   protected readonly signalColumns: TableColumn<ChartSignalView>[] = [
-    { key: 'as_of', label: 'Date', format: 'date', mobile: 'title' },
-    { key: 'kind', label: 'Signal', value: (s) => SIGNAL_WORDS[s.kind] ?? s.kind },
-    { key: 'strategy_id', label: 'Strategy', value: (s) => rowStrategyName(s) ?? '' },
-    { key: 'reason', label: 'Why', value: (s) => s.reason ?? '', sortable: false },
+    { key: 'as_of', label: msg('Date'), format: 'date', mobile: 'title' },
+    {
+      key: 'kind',
+      label: msg('Signal'),
+      format: 'status',
+      facet: true,
+      hoist: 'never',
+      status: (s) => SIGNAL_WORDS[s.kind] ?? null,
+      mobile: 'inline',
+    },
+    {
+      key: 'strategy_id',
+      label: msg('Strategy'),
+      value: (s) => rowStrategyName(s) ?? '',
+      wrap: true,
+    },
+    {
+      key: 'target_weight',
+      label: msg('Target weight'),
+      value: (s) => s.target_weight ?? null,
+      format: 'percent',
+      mobile: 'figure',
+      help: 'Target weight',
+    },
+    {
+      key: 'reason',
+      label: msg('Why'),
+      value: (s) => s.reason ?? '',
+      priority: 3,
+      group: msg('Why'),
+    },
   ];
   protected readonly fillKey = (f: ChartFillView) => `${f.order_client_id}-${f.filled_at}`;
   protected readonly signalKey = (s: ChartSignalView) => `${s.as_of}-${s.strategy_id}-${s.kind}`;

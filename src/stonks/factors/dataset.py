@@ -18,7 +18,6 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pandas as pd
 
 from stonks.core.timeutil import day_end, day_start
@@ -33,7 +32,7 @@ from stonks.factors.engine import (
 from stonks.factors.expression import next_open_label
 from stonks.factors.panels import FactorEngine
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.store.duck import registered
+from stonks.store.duck import connect_memory, registered
 
 __all__ = ["LABEL", "factor_dataset", "write_dataset"]
 
@@ -98,7 +97,7 @@ def write_dataset(frame: pd.DataFrame, path: str | Path) -> None:
         return
     if suffix != ".parquet":
         raise ValueError(f"write a .csv or .parquet file, not {target.name!r}")
-    con = duckdb.connect()
+    con = connect_memory()
     try:
         quoted = str(target).replace("'", "''")
         with registered(con, "dataset", flat):

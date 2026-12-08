@@ -28,6 +28,7 @@ import pytest
 
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from tests.fixtures.db_templates import copy_migrated_lake, fast_state_migrate
 
 _LIVE_FLAG = "STONKS_RUN_LIVE_TESTS"
 
@@ -56,6 +57,7 @@ def enable_network_for_live_tests(items) -> None:
 def lake(tmp_path: Path) -> Iterator[DuckDBLake]:
     """An empty, migrated lake in the test's temp folder (TT-09). A test
     module that needs seeded data or another bar backend overrides it."""
+    copy_migrated_lake(tmp_path / "lake.duckdb")
     db = DuckDBLake(tmp_path / "lake.duckdb")
     db.migrate()
     yield db
@@ -70,6 +72,20 @@ def state(tmp_path: Path) -> Iterator[SqliteState]:
     db.migrate()
     yield db
     db.close()
+
+
+#: Test modules that check the migrations themselves run them for real on
+#: every DB; everything else copies a migrated template into a new state DB
+#: (tests/fixtures/db_templates.py).
+_REAL_MIGRATION_MODULES = ("migration", "state_roundtrip", "state_transactions", "db_templates")
+
+
+@pytest.fixture(autouse=True)
+def _fast_state_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    name = request.node.path.name if request.node.path else ""
+    if any(part in name for part in _REAL_MIGRATION_MODULES):
+        return
+    monkeypatch.setattr(SqliteState, "migrate", fast_state_migrate)
 
 
 # Test-run switches, not app settings: they must survive the isolation.
@@ -98,6 +114,11 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # ``stonks serve`` delivers alerts on its own thread by default. API
     # tests keep the deliveries they queued unless they ask for it.
     monkeypatch.setattr("stonks.scheduling.delivery.SERVE_DELIVERY_ENABLED", False)
+    # The lockbox (REQ-LAB-DATA-12) keeps the last 12 months before today
+    # from lab runs; most test windows are recent. It is off unless a test
+    # is marked ``lockbox``.
+    if request.node.get_closest_marker("lockbox") is None:
+        monkeypatch.setattr("stonks.app.lab_lockbox.LabLockbox.start", lambda self: None)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

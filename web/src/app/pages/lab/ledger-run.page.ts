@@ -13,9 +13,9 @@ import { RouterLink } from '@angular/router';
 
 import { LabChoices } from '../../api/lab-choices.service';
 import { LabService } from '../../api/lab.service';
-import type { LedgerTrialView } from '../../api/models';
 import { formatDateTime, formatNumber } from '../../core/format/format';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { TrialsTable } from '../../shared/lab-results/trials-table';
+import { TRIED_WORDS } from '../../shared/lab-results/trial-settings';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -24,33 +24,25 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { robustnessWords } from '../../shared/lab-results/robustness';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { SystemService } from '../../api/system.service';
-import { humanize } from '../../shared/ui/param-form/param-spec';
 import { LabNav } from './lab-nav';
 import { className, scoreText } from './ledger.page';
 import { strategyTitle } from './lab-requests';
 import { FAILED_RUN_TEXT } from '../../shared/lab-results/job-error';
 import { ApiError } from '../../core/http/api-error';
 import { JobFailure } from '../../shared/ui/job-failure';
-
-/** `{lookback_days: 20, threshold: 0}` -> "Lookback days 20, threshold 0". */
-export function paramsText(params: Record<string, unknown>): string {
-  const parts = Object.entries(params).map(([k, v], i) => {
-    const words = humanize(k);
-    const name = i === 0 ? words : words.charAt(0).toLowerCase() + words.slice(1);
-    return `${name} ${typeof v === 'number' ? formatNumber(v) : JSON.stringify(v)}`;
-  });
-  return parts.length ? parts.join(', ') : 'No settings';
-}
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const SEARCH_NAMES: Readonly<Record<string, string>> = {
-  random: 'Random',
-  grid: 'Grid',
-  optuna: 'Bayesian',
+  random: msg('Random'),
+  grid: msg('Grid'),
+  optuna: msg('Bayesian'),
 };
 
 /** The tuner a run used, in words: "random" -> "Random". */
 export function searchName(tuner: string): string {
-  return SEARCH_NAMES[tuner.toLowerCase().replace(/tuner$/, '')] ?? tuner;
+  const name = SEARCH_NAMES[tuner.toLowerCase().replace(/tuner$/, '')];
+  return name ? t(name) : tuner;
 }
 
 /** One recorded lab run: what it set out to show, its data, and every trial. */
@@ -58,12 +50,12 @@ export function searchName(tuner: string): string {
   selector: 'app-ledger-run-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     ExportButton,
     LabNav,
-    DataTable,
-    TableCell,
+    TrialsTable,
     HelpTip,
     StatTile,
     StatusPill,
@@ -76,14 +68,14 @@ export function searchName(tuner: string): string {
     <app-page-header
       [title]="heading()"
       backPath="/lab/ledger"
-      backLabel="Lab history"
-      description="One recorded lab run and every setting it tried."
+      [backLabel]="'Lab history' | t"
+      [description]="'One recorded lab run and every setting it tried.' | t"
     >
       @if (run.hasValue()) {
         <app-export-button
           actions
           kind="lab-trials"
-          label="Settings CSV"
+          [label]="'Settings CSV' | t"
           [ghost]="true"
           [runId]="runId()"
         />
@@ -93,23 +85,27 @@ export function searchName(tuner: string): string {
 
     @if (missing()) {
       <app-empty-state
-        title="No such lab run"
-        message="It may have been removed. Open Lab history to pick another."
+        [title]="'No such lab run' | t"
+        [message]="'It may have been removed. Open Lab history to pick another.' | t"
       >
-        <a class="btn" routerLink="/lab/ledger">Open Lab history</a>
+        <a class="btn" routerLink="/lab/ledger">{{ 'Open Lab history' | t }}</a>
       </app-empty-state>
     } @else if (run.error(); as err) {
-      <app-error-state title="Could not load this run" [error]="err" (retry)="run.reload()" />
+      <app-error-state
+        [title]="'Could not load this run' | t"
+        [error]="err"
+        (retry)="run.reload()"
+      />
     } @else if (!run.hasValue()) {
-      <app-loading-state label="Loading the run" [rows]="6" />
+      <app-loading-state [label]="'Loading the run' | t" [rows]="6" />
     } @else {
       @let r = run.value();
       <section class="panel" aria-labelledby="run-title">
         <div class="panel-head">
-          <h2 id="run-title">Summary</h2>
+          <h2 id="run-title">{{ 'Summary' | t }}</h2>
           @let w = robustness(r.robustness);
           <span class="verdict">
-            <span class="muted">Status</span>
+            <span class="muted">{{ 'Status' | t }}</span>
             <app-status-pill [status]="w.status" [label]="w.label" />
           </span>
         </div>
@@ -120,47 +116,54 @@ export function searchName(tuner: string): string {
               data-tone="loss"
               role="note"
               [live]="false"
-              [text]="r.error || failedText"
+              [text]="r.error || (failedText | t)"
               [detail]="r.error_detail"
             />
           }
           <div class="tiles summary-strip">
-            <app-stat-tile label="Settings tried" [value]="count(r.n_trials)" detail="This run" />
             <app-stat-tile
-              label="Settings with errors"
-              [value]="count(r.n_failed)"
-              detail="Settings that could not run"
+              [label]="'Settings tried' | t"
+              [value]="count(r.n_trials)"
+              [detail]="'This run' | t"
             />
-            <app-stat-tile label="Best score" [value]="best()" [detail]="objectiveName()" />
             <app-stat-tile
-              label="Settings tried in all runs"
+              [label]="'Settings with errors' | t"
+              [value]="count(r.n_failed)"
+              [detail]="'Settings that could not run' | t"
+            />
+            <app-stat-tile [label]="'Best score' | t" [value]="best()" [detail]="objectiveName()" />
+            <app-stat-tile
+              [label]="'Settings tried in all runs' | t"
               [value]="count(r.n_trials_class)"
-              detail="Of this strategy"
+              [detail]="'Of this strategy' | t"
             />
           </div>
           <p class="lead">
-            The more settings a strategy has tried, the more likely a good result is luck, so the
-            robustness tests <app-help-tip term="robustness_tests" /> count them all.
+            {{
+              'The more settings a strategy has tried, the more likely a good result is luck, so the robustness tests'
+                | t
+            }}
+            <app-help-tip term="robustness_tests" /> {{ 'count them all.' | t }}
           </p>
           <dl class="facts">
             @if (idea(); as idea) {
               <div>
-                <dt>Idea</dt>
+                <dt>{{ 'Idea' | t }}</dt>
                 <dd>{{ idea }}</dd>
               </div>
             }
             @if (r.premortem) {
               <div>
-                <dt>Premortem</dt>
+                <dt>{{ 'Premortem' | t }}</dt>
                 <dd>{{ r.premortem }}</dd>
               </div>
             }
             <div>
-              <dt>Data</dt>
+              <dt>{{ 'Data' | t }}</dt>
               <dd>{{ dataText() }}</dd>
             </div>
             <div>
-              <dt>Search</dt>
+              <dt>{{ 'Search' | t }}</dt>
               <dd>{{ searchText() }}</dd>
             </div>
           </dl>
@@ -169,32 +172,19 @@ export function searchName(tuner: string): string {
 
       <section class="panel" aria-labelledby="trials-title">
         <div class="panel-head">
-          <h2 id="trials-title">Settings tried</h2>
+          <h2 id="trials-title">{{ 'Settings tried' | t }}</h2>
         </div>
         @if (r.trials.length === 0) {
           <app-empty-state
-            title="No settings recorded"
-            message="The run stopped before its first setting finished."
+            [title]="'No settings recorded' | t"
+            [message]="'The run stopped before its first setting finished.' | t"
           />
         } @else {
-          <app-data-table
-            caption="Every setting this run tried"
-            [rows]="r.trials"
-            [columns]="columns"
-            [rowKey]="trialKey"
-            [pageSize]="50"
-            [initialSort]="{ key: 'trial_index', dir: 'asc' }"
-          >
-            <ng-template appCell="params" [appCellOf]="r.trials" let-t>
-              <span class="params">{{ params(t.params) }}</span>
-            </ng-template>
-            <ng-template appCell="status" [appCellOf]="r.trials" let-t>
-              <app-status-pill
-                [status]="t.status === 'ok' ? 'ok' : 'error'"
-                [label]="t.status === 'ok' ? 'Done' : 'Error'"
-              />
-            </ng-template>
-          </app-data-table>
+          <app-trials-table
+            [caption]="'Every setting this run tried, best first' | t"
+            [data]="r"
+            [words]="triedWords"
+          />
         }
       </section>
     }
@@ -227,7 +217,7 @@ export class LedgerRunPage {
   protected readonly heading = computed(() =>
     this.run.hasValue()
       ? `${this.strategyName()}, ${this.when(this.run.value().started_at)}`
-      : 'Lab',
+      : t('Lab'),
   );
 
   constructor() {
@@ -267,38 +257,27 @@ export class LedgerRunPage {
   protected readonly dataText = computed(() => {
     if (!this.run.hasValue()) return '';
     const r = this.run.value();
+    const n = r.tickers ?? 0;
     const basket = r.universe_id
-      ? `the ${r.universe_id} universe (${r.tickers ?? 0} tickers)`
-      : `${r.tickers ?? 0} tickers`;
-    const window = r.start && r.end ? `, ${r.start} to ${r.end}` : '';
-    return `${basket}${window}${r.interval ? `, ${r.interval} bars` : ''}`;
+      ? t('the {id} universe ({n} tickers)', { id: r.universe_id, n })
+      : t('{n} tickers', { n });
+    const window =
+      r.start && r.end ? `, ${t('{start} to {end}', { start: r.start, end: r.end })}` : '';
+    const bars = r.interval ? `, ${t('{interval} bars', { interval: r.interval })}` : '';
+    return `${basket}${window}${bars}`;
   });
   protected readonly searchText = computed(() => {
     if (!this.run.hasValue()) return '';
     const r = this.run.value();
     const parts = [
-      r.tuner ? `${searchName(r.tuner)} search` : null,
-      r.budget ? `up to ${r.budget} settings` : null,
+      r.tuner ? t('{name} search', { name: searchName(r.tuner) }) : null,
+      r.budget ? t('up to {n} settings', { n: r.budget }) : null,
     ];
-    return parts.filter(Boolean).join(', ') || 'Not recorded';
+    return parts.filter(Boolean).join(', ') || t('Not recorded');
   });
 
-  protected readonly trialKey = (t: LedgerTrialView) => String(t.trial_index);
+  /** "Trial" is kept for On trial: here each row is a setting tried. */
+  protected readonly triedWords = TRIED_WORDS;
   protected readonly when = (iso: string) => formatDateTime(iso);
   protected readonly count = (n: number | null | undefined) => formatNumber(n ?? 0);
-  protected readonly params = paramsText;
-
-  protected readonly columns: TableColumn<LedgerTrialView>[] = [
-    { key: 'trial_index', label: 'No.', format: 'number', mobile: 'title', help: false },
-    { key: 'params', label: 'Settings', sortable: false, value: (t) => paramsText(t.params) },
-    {
-      key: 'score',
-      label: 'Score',
-      value: (t) => t.score ?? null,
-      display: (t) => scoreText(t.score),
-      align: 'end',
-    },
-    { key: 'n_bars', label: 'Days of data', format: 'number', mobile: 'hide' },
-    { key: 'status', label: 'Ran', help: false },
-  ];
 }

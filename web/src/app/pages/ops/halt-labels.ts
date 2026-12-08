@@ -1,15 +1,17 @@
 import type { HaltView } from '../../api/models';
+import { msg } from '../../core/i18n/translate';
 import { killStopsText } from '../../core/halts/kill-ticket';
 
 export const HALT_KIND_LABEL: Record<HaltView['kind'], string> = {
-  kill: 'Stop trading',
-  month_loss: 'Monthly loss',
-  week_loss: 'Weekly loss',
-  drawdown: 'Drawdown',
-  operational: 'Operational',
-  runaway: 'Runaway orders',
-  broker_drift: 'Broker drift',
-  intraday_loss: 'Intraday loss',
+  kill: msg('Stop trading'),
+  day_loss: msg('Daily loss'),
+  month_loss: msg('Monthly loss'),
+  week_loss: msg('Weekly loss'),
+  drawdown: msg('Drawdown'),
+  operational: msg('Operational'),
+  runaway: msg('Runaway orders'),
+  broker_drift: msg('Broker drift'),
+  intraday_loss: msg('Intraday loss'),
 };
 
 /** "Stops: New buys", never "Buys only", which reads as "only buys allowed" (UX-66). */

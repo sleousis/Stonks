@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self, cast
 
@@ -24,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.app.catalog import CatalogService
 from stonks.app.context import AppContext
-from stonks.app.errors import ConfigurationError, ConflictError, NotFoundError
+from stonks.app.errors import ConfigurationError, ConflictError, FieldError, NotFoundError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import LabRunRequest, LabService
 from stonks.app.pagination import Page
@@ -43,7 +44,7 @@ from stonks.assistant.research_store import (
     ResearchStore,
     SessionNotFound,
 )
-from stonks.assistant.settings import AssistantConfig
+from stonks.assistant.settings import MODEL_ID_PATTERN, AssistantConfig, UnknownModel
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
@@ -60,8 +61,9 @@ NO_ENDPOINT = (
     "(Ollama, vLLM or a llama.cpp server)"
 )
 NO_CUTOFF = (
-    "the research loop is off: set [assistant.research] model_cutoff to your model's "
-    "training cutoff (only data after it counts as out-of-sample evidence)"
+    "the research loop is off for this model: it has no training cutoff (only data after "
+    "it counts as out-of-sample evidence). Choose a model with one, set cutoff on its "
+    "[[assistant.models]] entry, or [assistant.research] model_cutoff for the default model"
 )
 
 
@@ -80,6 +82,12 @@ class ResearchStart(BaseModel):
     max_trials: int | None = Field(default=None, ge=1, description="At most the setting.")
     max_proposals: int | None = Field(default=None, ge=1, description="At most the setting.")
     max_cpu_seconds: float | None = Field(default=None, gt=0, description="At most the setting.")
+    model: str | None = Field(
+        default=None,
+        pattern=MODEL_ID_PATTERN,
+        description="A model id from the assistant's models; it needs a training cutoff. "
+        "Null: the default model.",
+    )
 
     @model_validator(mode="after")
     def _has_a_universe(self) -> Self:
@@ -209,6 +217,13 @@ class _Checkpoints:
         if self._job is not None:
             self._job.check_cancelled()
 
+    def interrupting(self, callback: Callable[[], None]) -> AbstractContextManager[None]:
+        """The job's :meth:`JobContext.interrupting`, so a cancel of the
+        research job also stops the lake query a run is in (P49)."""
+        if self._job is None:
+            return nullcontext()
+        return self._job.interrupting(callback)
+
 
 class ServiceLabExecutor(LabExecutor):
     """Runs a proposal through :meth:`LabService.run_lab_class`: the normal
@@ -331,7 +346,7 @@ class ResearchService:
         self._model_factory = model_factory
         self._clock = clock or (lambda: datetime.now(UTC))
         self._store = ResearchStore(context.state)
-        runner.register(RESEARCH_JOB, self._handle, cancellable=True)
+        runner.register(RESEARCH_JOB, self._handle, cancellable=True, restart="wait")
 
     @property
     def config(self) -> AssistantConfig:
@@ -342,9 +357,12 @@ class ResearchService:
     def start(self, principal: Principal, body: ResearchStart) -> Job:
         """Queue a research session as a job (research only, never registers)."""
         require(principal, Permission.LAB_RUN)
-        cfg = self.config
-        if not cfg.enabled:
+        if not self.config.enabled:
             raise ConfigurationError(NO_ENDPOINT)
+        try:
+            cfg = self.config.for_turn(body.model)
+        except UnknownModel as exc:
+            raise FieldError("model", "unknown_model", str(exc)) from None
         research = cfg.research
         if research.model_cutoff is None:
             raise ConfigurationError(NO_CUTOFF)
@@ -364,12 +382,14 @@ class ResearchService:
             body.goal,
             universe=[t.strip().upper() for t in body.universe if t.strip()],
             universe_id=body.universe_id,
-            model=cfg.model,
+            model=cfg.model_name,
             model_cutoff=research.model_cutoff,
             budget=budget,
         )
         job = self._runner.submit(
-            RESEARCH_JOB, {"session_id": session.id}, owner_id=principal.user_id
+            RESEARCH_JOB,
+            {"session_id": session.id, "model": body.model},
+            owner_id=principal.user_id,
         )
         self._store.set_job(session.id, job.id)
         _log.info("research.queued", session_id=session.id, job_id=job.id)
@@ -399,7 +419,11 @@ class ResearchService:
         session_id = str(params["session_id"])
         session = self._store.session(session_id)
         owner = session.owner_id
-        cfg = self.config
+        try:
+            cfg = self.config.for_turn(params.get("model"))
+        except UnknownModel as exc:  # the catalog changed while it waited
+            self._store.finish_session(session_id, "failed", stop_reason=str(exc))
+            raise
 
         def frozen() -> str | None:
             try:

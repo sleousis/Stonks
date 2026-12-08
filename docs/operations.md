@@ -1,6 +1,6 @@
 # Operations
 
-How to run Stonks every day and know when something breaks. Server setup, updates, off-server backups and host monitoring are in [deploy.md](deploy.md). Incident steps are in the [runbooks](#runbooks).
+How to run Stonks every day and know when something breaks. Server setup, updates, off-server backups and host monitoring are in [deploy.md](deploy.md). Incident steps are in the [runbooks](#runbooks). The platform watcher outside the app (CPU, RAM, disks, GPU, containers, logs) is in [monitoring.md](monitoring.md).
 
 Stonks needs no broker. To get a strategy's signals on Telegram with no broker at all, follow [without-a-broker.md](without-a-broker.md).
 
@@ -11,18 +11,42 @@ Stonks 1.0.0 runs on the owner's Windows PC, not on a server. A hidden scheduled
 | Task | Command (PowerShell, from `C:\Git\Stonks`) |
 |------|-------------------------------------------|
 | Is the app up? | `curl http://127.0.0.1:8001/api/health` |
-| Start or stop it | `Start-ScheduledTask -TaskName 'Stonks app'`, `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Start it | `Start-ScheduledTask -TaskName 'Stonks app'` |
+| Restart it, losing nothing | `restart-app.ps1 -Reason "..."` in the deploy home's `bin\` (drains first). Never `Stop-ScheduledTask` while it works. |
 | Backfill progress | `uv run stonks ingest backfill status --server http://127.0.0.1:8001` |
 | Pause or resume the backfill | `uv run stonks ingest backfill pause --server http://127.0.0.1:8001`, then `resume` |
 | Backup while it runs | `uv run stonks backup backup --server http://127.0.0.1:8001` |
 | Run a job now | The console's Schedule page, or `POST /api/schedule/{job}/run-now` with the `in_process` scheduler backend |
+| Is the scheduler running? | The Dashboard's Scheduler check, or `GET /api/schedule` (`hosted: true`) |
 
 Rules for this setup:
 
 - The app is the lake's only writer, and DuckDB lets no other process open the lake while it runs. CLI commands that use the lake go through `--server` or the API, or wait until the task is stopped.
 - Commands for this app need `$env:STONKS_DATA_DIR` set to the same folder, and an admin `STONKS_API_TOKEN` when they call the app.
-- Pause the backfill before stopping the task. A hard stop is safe (the crash guard retries a unit left in flight), but a pause stops between two write batches.
+- Every restart goes through Prepare for restart (the drain, `POST /api/ops/drain`): new jobs are held, an ingest parks between batches with the tickers left, the backfill finishes its unit and stops, a lab run is waited for, chat streams pause between two events, and new orders are refused until the update is over. A tick running or due, a submit window, the intraday engine or a restore refuses the drain. Once drained the app exits with code 75 and its launcher starts it again; held and parked work resumes and admins get one notice listing it. See [design/auto-deploy.md](design/auto-deploy.md#12-graceful-drain-restart-without-losing-anything).
 - The task starts at sign-in, so the PC must stay on and signed in for the daily jobs.
+- The start script sets `STONKS_SCHEDULER_BACKEND=in_process`, so the app runs the scheduled jobs. Without it no job fires on its own.
+- A hard stop (or an out-of-memory kill) leaves the data update in flight marked running. The next start, and every health run, closes such rows as `interrupted`, so they never count as stuck.
+
+### Stopping the app
+
+A stop signal (SIGTERM: `docker stop`, `docker compose stop`, a service stop) no longer shuts the app down at once. `stonks serve` starts a drain, the same one as Prepare for restart, and leaves when every block is at a safe point.
+
+```mermaid
+flowchart LR
+  sig[SIGTERM] --> begin{drain starts?}
+  begin -- tick running --> begin
+  begin -- yes --> wait[wait until drained]
+  wait --> exit[drain exit: restart manifest saved]
+  begin -. deadline .-> stop[normal shutdown]
+  wait -. deadline or 2nd SIGTERM .-> stop
+```
+
+- The deadline is `[api] signal_drain_seconds` (env `STONKS_SIGNAL_DRAIN_SECONDS`), 540 seconds by default. Compose gives the api `stop_grace_period: 12m`, so Docker never kills it first.
+- A drain refused by a running tick is asked again every second, so a stop never cuts a tick off.
+- A second SIGTERM, Ctrl+C, or `signal_drain_seconds = 0` shuts down at once, as before.
+- The drain shows with origin `signal`. Once drained the app leaves as a stopped process, never with the restart code 75, so Compose does not start the old image again.
+- `stonks serve --reload` (development) keeps the old behaviour.
 
 ## The daily loop
 
@@ -107,6 +131,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `ingest_borrow`: IBKR's short stock files into `borrow_rates` (`[sources.ibkr_borrow] markets`) | close + 35 min | none |
 | `account_cleanup`: delete accounts never confirmed, expired data exports, old sign-up limits and spent links ([signup.md](signup.md)) | 04:30 UTC daily | none |
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
+| `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
@@ -114,6 +139,8 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
 | `health`: checks, and opens or clears the operational halt | every 4 hours | none |
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
+| `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
+| `restore_drill`: restore the newest copy from the bucket into a scratch folder, timed against the RTO; runs when the last drill is 30 days old, skips while off-machine backup is off | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
@@ -126,6 +153,9 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
+| `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
+| `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
+| `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)) | 08:15 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
@@ -183,13 +213,13 @@ DuckDB allows one writer per lake, so `[scheduler].backend` picks where jobs run
 | `in_process` | Inside the API process, on its job runner. | A single-process install. `stonks serve` starts and stops it with the app. |
 | `local` | In the scheduler process, opening the stores like the CLI. | Nothing else holds the lake. |
 
-`auto` (default) picks `api` when `STONKS_API_URL` or `[scheduler].api_url` is set, else `local`. The `api` backend sends `STONKS_API_TOKEN`, only over https, to loopback, or to hosts in `[scheduler].api_trusted_hosts` or the comma-separated `STONKS_API_TRUSTED_HOSTS` (Compose sets `api`).
+`auto` (default) picks `api` when `STONKS_API_URL` or `[scheduler].api_url` is set, else `local`. `STONKS_SCHEDULER_BACKEND` (`auto`, `api`, `in_process` or `local`) overrides `[scheduler].backend`. When `stonks serve` resolves to `local` and no scheduler has a fresh heartbeat, it logs `scheduler.none` at start. The `api` backend sends `STONKS_API_TOKEN`, only over https, to loopback, or to hosts in `[scheduler].api_trusted_hosts` or the comma-separated `STONKS_API_TRUSTED_HOSTS` (Compose sets `api`).
 
 ### Runs and catch-up
 
 Each fire is one `scheduled_runs` row keyed by job and run key (session date, local date, or UTC instant), so a fire never runs twice, even across restarts or two schedulers. At start, `catch_up` decides what happens to fires missed within `catch_up_window_hours`: `none` drops them, `latest` (default) runs the newest, `all` runs up to `max_catch_up_runs`, oldest first. A job that never ran has nothing to catch up.
 
-A failed run is not retried. It alerts; rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
+**Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
 
 A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. A same-day rerun of the tick is safe.
 
@@ -207,11 +237,11 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 |-------|------------|---------|
 | `freshness:<ticker>` (Price data is up to date) | The latest daily bar is older than N calendar days, or missing. | `max_bar_age_days` (4) |
 | `stuck_ticks` (Stuck trading runs) | A tick has been `running` for more than N minutes. | `stuck_tick_minutes` (60) |
-| `stuck_ingest_runs` (Stuck data updates) | An ingest has been `running` for more than N minutes. | `stuck_ingest_minutes` (180) |
+| `stuck_ingest_runs` (Stuck data updates) | An ingest whose process still runs it has made no progress (no heartbeat) for more than N minutes. A long ingest that keeps going is not stuck. Rows left by a process that died are closed as `interrupted` instead (at start and on every health run). | `stuck_ingest_minutes` (180) |
 | `ingest_failures` (Recent data update failures) | An ingest failed in the last N hours. | `ingest_failure_lookback_hours` (24) |
 | `var_violations` (Risk estimate accuracy) | A portfolio's rolling 95% VaR violation ratio is outside 0.5 to 1.5, after at least 60 scored days. It never opens a halt. | see Live risk below |
 | `lab_queue` (Lab workers) | Lab worker jobs waited more than N minutes with no live worker, or a running one lost its worker. It never opens a halt. | `stuck_lab_queue_minutes` (30) |
-| `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy or opens a halt. | [signup.md](signup.md) |
+| `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy, fails the health job, sends an alert or opens a halt. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
@@ -313,6 +343,31 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 - A remote worker takes lab runs and sweeps. Studio lab runs and lab runs of a registered strategy wait for a worker on the server. If one waits too long, `python -m stonks.lab.offload status` shows it queued; start the `lab-worker` service or run the job with `STONKS_LAB_EXECUTOR=in_process`.
 - Revoke a worker's token in Profile. Its running job then fails after `lease_seconds`, like a lost worker.
 
+## Memory
+
+On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Four things now stop that.
+
+- **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
+- **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
+- **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. DuckDB spills to disk or fails one query instead of taking the machine.
+- **A memory guard watches the app.** Every few seconds it reads the app's private memory. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `[lake] duckdb_memory_limit` | `""` | DuckDB memory cap, a size like `"8GB"`. Empty keeps DuckDB's own default (80 percent of RAM) or half of RAM, the larger. A bad value such as `"8G"` is ignored with a warning at start, so the app still starts. |
+| `[lake] duckdb_threads` | `0` | DuckDB threads. 0 is one per core. |
+| `[jobs] memory_limit_gb` | `0` | The guard's limit in GB. 0 uses `memory_fraction`. |
+| `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
+| `[jobs] memory_check_seconds` | `5` | How often the guard reads the app's memory. |
+
+The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. Freed memory does not always go back to the system at once, so the guard does not stop every new job while memory stays high:
+
+- Before it stops anything, it frees garbage and reads memory again.
+- It trips once. Then it waits until memory falls below 85 percent of the limit before a rise over the limit counts as a new trip.
+- While tripped, a job that started after the trip runs on, unless memory keeps growing past the trip reading.
+
+The CLI backfill sets its own `[ingest.backfill] duckdb_memory_limit` for its process. The in-app backfill sets none, so `[lake]` owns the app's lake. Jobs on a lab worker (`[lab.offload]`) run in their own process and are capped there by `worker_memory_gb`.
+
 ## Trial ledger
 
 Every lab run is a row in `lab_runs` and every trial a row in `lab_trials` (P2). The deflated Sharpe and PBO read these counts, so the ledger must not miss a trial.
@@ -339,7 +394,75 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
+Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. Verify compares the bar files' sizes against the index in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
+
+A backup job shows its steps in the console (state, lake, bar files, manifest, verify, prune) with counts. Cancel stops it within seconds, except during the single DuckDB copy of `lake.duckdb`. A cancelled or failed backup is renamed `<id>.deleting` and removed in the background. The next backup removes any `.deleting` folder left behind. Pruned backups are removed the same way. A `<id>.partial` folder left by a crash or a forced restart is never listed. It holds no data of its own (hard links), and you can delete it by hand.
+
+Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at least 7 years). Orders, fills, tickets, halts, stage changes, kill switch drills and reconcile reports stay in the state DB for good: a database trigger refuses any delete, so no retention job can remove them, and every backup holds the whole state DB. Backup pruning only removes old backup folders, never rows. An account deletion keeps orders and fills under a pseudonymous id.
+
 `stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
+
+### Backups off the machine
+
+A backup on the same disk is lost with the disk. With `[backup.offsite]` on, the `offsite_backup` job sends an encrypted copy of the newest backup to a bucket each night at 05:45 UTC, after the 05:00 backup. Any S3-compatible bucket works: Backblaze B2 or Cloudflare R2 cost cents a month at this size.
+
+**Recovery targets.**
+
+| Target | Value | How Stonks meets it |
+|---|---|---|
+| Recovery point objective (RPO) | 24 hours: at most one day of data is lost | One backup a night, sent off the machine the same night. `stonks health` fails when the newest copy in the bucket is older than 48 hours (`stale_hours`). |
+| Recovery time objective (RTO) | 4 hours: the app runs again within 4 hours of a lost machine | The monthly restore drill times a full download, decrypt, verify, restore and check, and fails when it takes longer than 4 hours. |
+
+```mermaid
+flowchart LR
+  A["backup job<br/>05:00"] --> L[("local backups")]
+  L --> O["offsite_backup job<br/>05:45"]
+  O -->|"tar, AES-GCM with STONKS_BACKUP_KEYS"| B[("bucket<br/>B2 or R2")]
+  B --> D["restore_drill<br/>monthly"]
+  D --> R["drills.jsonl<br/>time against RTO"]
+```
+
+**Set it up.**
+
+1. Make a private bucket, and a key that can read, write, list and delete in that bucket only.
+2. Make the backup key: `uv run stonks backup offsite keygen`. Put the line in `.env` and in your password manager. Without it the copies cannot be opened. Keep `STONKS_SECRET_KEYS` in the password manager too: a restored state database needs it to open broker credentials.
+3. Put the bucket key in `.env` as `STONKS_OFFSITE_ACCESS_KEY_ID` and `STONKS_OFFSITE_SECRET_ACCESS_KEY`. Keys never go in TOML.
+4. Turn it on in your local config:
+
+```toml
+[backup.offsite]
+enabled = true
+endpoint_url = "https://s3.eu-central-003.backblazeb2.com"   # R2: https://<account id>.r2.cloudflarestorage.com
+bucket = "my-stonks-backups"
+region = "eu-central-003"                                     # R2: "auto"
+# retention: 7 daily, 4 weekly, 12 monthly copies, as for local backups
+```
+
+5. Send the first copy now and run a drill: `uv run stonks backup offsite push`, then `uv run stonks backup offsite drill`.
+
+| Task | Command |
+|---|---|
+| Send the newest backup now | `uv run stonks backup offsite push` |
+| What is in the bucket | `uv run stonks backup offsite list` |
+| Age of the newest copy, last drills | `uv run stonks backup offsite status` |
+| Restore drill into a scratch folder | `uv run stonks backup offsite drill [--keep]` |
+| Get a copy back for a real restore | `uv run stonks backup offsite fetch --to D:\restore`, then `uv run stonks backup restore <folder> --data-dir <new folder>` |
+
+How it works:
+
+- A copy is one object `stonks/<backup id>.tar.sbk`: the backup folder as a tar stream, sealed in 4 MiB chunks with AES-GCM under a fresh data key, which the backup key wraps. A chunk that is changed, moved or cut off fails to open. Nothing but the backup time is readable in the bucket.
+- `push` reads only the backups folder, so it runs while the app holds the lake. It checks the local backup again before sending, sends nothing the bucket already has, and prunes the bucket by `[backup.offsite.retention]`. A failed push keeps every local backup and is written to `<backups>/offsite/status.json`.
+- `stonks health` (and the scheduled health job) shows `offsite_backup`: the age of the newest copy against the RPO. It reads the status file, never the network, and never stops trading. The status page shows "Backups off the machine".
+- The `restore_drill` job checks each Sunday and runs when the last drill is 30 days old (`drill_every_days`). It never touches the live data, and appends each result, passed or failed, with its time per step, to `<backups>/offsite/drills.jsonl`. A failed drill fails the job, which alerts.
+- To change the backup key, put the new one first in `STONKS_BACKUP_KEYS` and keep the old one after it until the old copies have aged out of the bucket.
+- On B2, set the bucket's lifecycle to keep only the last version of each file, or deleted copies keep costing space.
+- The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead.
+
+Full restore steps after a lost machine: [runbooks/restore.md](runbooks/restore.md#from-the-bucket-after-a-lost-machine).
+
+## Upgrading an older lake
+
+`stonks db init` refuses a migration that would drop stored data. A lake from before migration 005 that still holds the old `tickers` columns needs `STONKS_ALLOW_DESTRUCTIVE_MIGRATIONS=1`. Back up first (`uv run python -m stonks.ops backup`).
 
 ## Full backfill
 
@@ -408,13 +531,14 @@ Operator alerts go through the `Notifier` seam, set under `[notify]`:
 
 ```toml
 [notify]
-backends = ["log", "store", "webhook"]   # default ["log", "store"]; [] disables
+backends = ["log", "store", "webhook"]   # default ["log", "store", "outbox"]; [] disables
 min_level = "warning"                    # info | warning | error
 ```
 
 - `log`: a `notify` event in the structured log.
 - `store`: every alert, any level, in the `alerts` table, read by `GET /api/alerts`. Credentials are scrubbed first.
 - `webhook`: POSTs `{level, title, message, fields, text}` to `STONKS_NOTIFY_WEBHOOK_URL` (keep it in `.env`; Slack and Mattermost show `text`).
+- `outbox` (on by default): every active admin gets the alert in their own feed and on their own channels (Web Push, Telegram, email, their webhook), with their preferences and quiet hours. Only the title and message travel.
 
 A notifier never raises. Admins never see holdings, so an operator alert about one book carries counts only (orders rejected, corporate actions deferred, orders not reconciled). The portfolio's owner gets the detailed alert with the tickers, and the structured log keeps them for the operator.
 
@@ -425,8 +549,10 @@ What alerts:
 | tick | error | The tick raised (recorded as `error`, exit non-zero). |
 | tick | warning | Status `partial` (naming each failed portfolio and its error), or the broker rejected orders. |
 | tick | warning | A corporate action waits for its ex-date bar. |
-| `health --notify` | error | Any check failed. |
-| scheduler | error | A job failed or missed its deadline. |
+| health (scheduled job and `health --notify`) | error | A check failed. It alerts again only when the failing checks or their details change, or once a day while they stay the same. A warning check never alerts. |
+| health | info | The checks pass again after an alert ("stonks health check recovered"), sent once. |
+| scheduler | error | A job failed or missed its deadline. A data job that retries (see [Runs and catch-up](#runs-and-catch-up)) alerts once, when its last try fails. |
+| `stonks serve` | error | The app crashed 3 times within an hour (Windows service, see [deploy.md](deploy.md)). |
 | ingest | warning | Quarantined bars, many warnings, or fallback used. |
 
 Orders the risk rules clip or drop are not alerts; they are listed under `risk_adjustments` in the tick summary.
@@ -445,6 +571,35 @@ Set `STONKS_VAPID_PUBLIC_KEY`, `STONKS_VAPID_PRIVATE_KEY` and `STONKS_VAPID_SUBJ
 
 The scheduler runs the delivery worker, and `stonks serve` runs it while no scheduler does (`[notify] deliver_in_serve`, see [the scheduler](#scheduler)). With `deliver_in_serve = "off"` and no scheduler, run `deliver` every minute from cron or a timer. The console's install and push opt-in are described in [ui.md](ui.md#install-and-notifications-pwa).
 
+### Who hears what, and when
+
+| Category | What | Urgency |
+|----------|------|---------|
+| `fill` | An order filled on a real-money portfolio: "LIVE Main: order filled", side and ticker, never an amount. Once per order. Paper fills never notify; they show in the daily summary. | normal |
+| `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
+| `risk` | Halts, limits, broker drift and failures. | high on real money |
+| `briefing` | The assistant's morning note, with its own switches apart from `system`. | normal |
+
+Quiet hours hold everything but high urgency. Only halts, rejected orders, drift and failures on a real-money portfolio are high: the router publishes any event about a paper portfolio as normal, whatever its producer asked. Events about no single portfolio (a global halt, a test) keep their urgency.
+
+Every role manages its own push devices, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
+
+### Retention and clearing the feed
+
+The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
+
+### Signed webhooks
+
+Setting your webhook makes a signing secret, shown once (Alert settings, More channels). New signing secret makes another and retires the old one. Each request carries `X-Stonks-Signature-256: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed by the secret. Check it on the raw bytes before parsing:
+
+```python
+import hashlib, hmac
+
+def from_stonks(body: bytes, header: str, secret: str) -> bool:
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header)
+```
+
 ## Price alerts
 
 Each person keeps their own alert rules, on one ticker or on every ticker of one of their watchlists:
@@ -457,12 +612,14 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 
 - The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
+- A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
 - Manage rules in the console, over MCP or the API (`/api/price-alerts`), or from the shell:
 
 ```bash
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_above --level 250
 uv run stonks price-alerts create --user you@example.com --watchlist wl_... --condition moves_pct --pct 8 --window-days 5
+uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_below --level 180 --trigger every --cooldown-hours 48 --ends 2027-06-30
 uv run stonks price-alerts list|events --user you@example.com
 uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```
@@ -548,12 +705,109 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
-1. Run a model server that speaks the OpenAI chat API with tool calls: Ollama, vLLM or a llama.cpp server. Pick a model that supports tools.
-2. Set `[assistant] base_url` and `model` in `config/default.toml`, for example `base_url = "http://127.0.0.1:11434/v1"` and `model = "llama3.1"` for Ollama.
+1. Run a model server. Ollama is the default and is used natively (`/api/chat`). vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `qwen3.5:9b-q4_K_M`.
+2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers.
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
-4. Restart `stonks serve`. `GET /api/assistant/status` shows whether it is on.
+4. Restart `stonks serve`. `GET /api/assistant/status` shows whether the model is reachable and loaded, its GPU share, and any warning with the fix (admins only).
 
-Limits per turn, all under `[assistant]`: `max_steps` model calls (default 8), `max_tokens` per call (1024), `timeout_seconds` for the whole turn with its tool calls (120), `max_conversation_messages` sent to the model (40) and `max_tool_result_chars` of each tool result (8000).
+The chat is described in [assistant.md](assistant.md) and its design in [design/assistant-chat.md](design/assistant-chat.md).
+
+Limits, all under `[assistant]`:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `num_ctx` | 32768 | Context sent on every native call. Below 32k the status warns. |
+| `keep_alive` | 30m | How long Ollama keeps the model loaded. The chat warms it on open. |
+| `connect_timeout_seconds` | 3 | To reach the server. |
+| `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
+| `idle_timeout_seconds` | 30 | Between tokens. |
+| `turn_deadline_seconds` | 300 | One whole turn. |
+| `tool_timeout_seconds` | 30 | One tool call. |
+| `max_steps` | 8 | Model calls per turn. |
+| `queue_cap` | 10 | Messages waiting per chat. |
+| `deleted_retention_days`, `retention_days` | 7, 180 | Recently deleted, then old chats. The daily `assistant_purge` job removes them. |
+| `auto_titles` | true | The model names a chat after its first answer. |
+| `[assistant.attachments]` | 50 MB a file | The only chat cap: no limit on turns, tokens or total bytes per person (the model is local). Uploads pause below `min_free_disk_mb`. |
+| `[assistant.attachments] max_pdf_pages`, `ocr` | 50, auto | PDFs are read as text up to this many pages. `auto` reads scanned pages with Tesseract when `tesseract` is on the PATH; without it a scan is refused with a plain reason. |
+| `[assistant.envelope] live_suggestions` | false | Chat drafts go to paper portfolios only until the first soak period ends. An admin ends it in Settings, Assistant, with a reason (audited). |
+
+A model host outside loopback or the LAN, or a model name ending in `-cloud`, refuses every turn until an admin accepts the host: `POST /api/assistant/admin/remote-model/accept`.
+
+### Models and thinking
+
+Stonks knows two local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
+
+| Id | Model | Ollama name | Thinking | Images | Training cutoff |
+|----|-------|-------------|----------|--------|-----------------|
+| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | yes | yes | 2025-01-31 |
+| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | yes | yes | none stated |
+
+The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or an Ollama name. The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
+
+| Setting | Env | Console | Default | Effect |
+|---------|-----|---------|---------|--------|
+| `base_url` | `STONKS_ASSISTANT_BASE_URL` (or `STONKS_AI_BASE_URL`) | yes | unset | The endpoint. Unset: the assistant is off. |
+| `model` | `STONKS_ASSISTANT_MODEL` | yes | `gemma` | The default model, an id or a name. |
+| `thinking_default` | `STONKS_ASSISTANT_THINKING` | yes | `off` | Think first unless the chat says otherwise. |
+| `max_tokens` | `STONKS_ASSISTANT_MAX_TOKENS` | yes | 4096 | Answer tokens per model call. |
+| `reasoning_budget` | | | 4096 | Added to `max_tokens` when thinking is on. |
+| `think_timeout_seconds` | | yes | 60 | Longest a model thinks in one call (legacy loop). |
+| `thinking_allowed` | | yes | true | Off: no chat may think. |
+| `lock_to_default` | | yes | false | Every chat on the default model. |
+| `research.model_cutoff` | `STONKS_ASSISTANT_MODEL_CUTOFF` | yes | unset | Overrides the default model's cutoff. |
+
+Env beats TOML, and a console override beats both. Console changes are admin only, need a reason and land in the audit log. A `base_url` outside this machine or your LAN still needs an admin's acceptance before any chat runs. The model list itself stays in the TOML.
+
+How thinking is switched: the chat talks to Ollama natively (`POST /api/chat`) and sends `"think": true` or `false`. The OpenAI-compatible route (`/v1/chat/completions`, used by briefings, research, the legacy loop and non-Ollama servers) ignores `think` on Ollama 0.40, so Stonks sends `reasoning_effort`: `"none"` when thinking is off and `"medium"` when it is on. Checked on 2026-12-06: Qwen3.5 9B thinks by default and stops with `"none"`.
+
+The thinking comes back apart from the answer (`reasoning` from Ollama, `reasoning_content` from vLLM and llama.cpp). The chat stream sends it as `thinking` events, it is never stored as the answer, and each turn records how long and how much the model thought. The rules:
+
+- Past the reasoning budget or `think_timeout_seconds`, the reasoning stops and the same turn asks for the answer without thinking. The chat says "Thinking stopped at the 60 s limit".
+- **Answer now** (`POST /api/assistant/conversations/{id}/answer-now`) does the same at once.
+- An empty answer is asked for once more without thinking. If that is empty too, the chat says "The model gave no answer" with Retry. There is never an empty bubble.
+
+### Model switching
+
+Only one model fits a 10 GB GPU. A chat that picks the other model makes the server unload one and load the other, which takes about 9 s. The model slot does this work, one step at a time, and every chat sees each step.
+
+```mermaid
+flowchart LR
+  W[Waiting] --> U[Unloading]
+  U --> L[Loading]
+  L --> H[Warming up]
+  H --> R[Ready]
+  W --> F[Failed]
+  U --> F
+  L --> F
+  H --> F
+  W --> C[Cancelled]
+  L --> C
+```
+
+- A switch is a record with an id and the time of each phase. `POST /api/assistant/model/switches` starts one, `GET /api/assistant/model/switches/{id}` reads it, `GET /api/assistant/model/events` streams every phase to every open chat.
+- Every chat turn holds the slot while it calls the model. While a switch runs, the chat streams `status` events with `phase: "loading_model"` and the switch, then answers. A message on the legacy route that names another model waits for its switch and streams `model_switch` events first. If the switch fails, that turn ends with `done.unsent = true`: the message was not stored.
+- Turns from everyone share one first-in, first-out queue. A switch waits for running answers to end. A waiting turn gets `model_wait` events with its place and the wait estimate.
+- "Usually about N s" is the median of the last 10 loads of that model. Before 3 loads the chat says the first loads can take up to a minute. Past twice the estimate (at least 30 s) it says "Taking longer than usual".
+- Cancel (`.../cancel`) stops a load within 2 s. If the old model was already unloaded, it loads back.
+
+Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, load 240 s, warm-up 30 s. The load limit only ends the wait: Ollama aborts a load when its caller hangs up, so Stonks keeps the load running in the background (up to 30 minutes) and the next turn picks it up. What happens when something goes wrong:
+
+| Case | What the person sees | What the slot does |
+|------|---------------------|--------------------|
+| Server not answering | "The model server is not answering. Retrying in 15 s" | Nothing is unloaded. Retries after 5, 15, 30 and 60 s, for 10 minutes. |
+| Load slower than 240 s (busy disk) | "Gemma 4 12B is still loading on the server (a busy disk is slow). Try again in a minute" | The load goes on. No stuck alert. The next turn joins it. |
+| Server answers but cannot list or load | "The model server is stuck. Your admin has been told" | Admins get one alert. No more loads until `/api/ps` answers. |
+| Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
+| Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
+| Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
+| 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
+| Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
+| Two models loaded | Health: "Two models are loaded" | Unloads the extra one. Check `OLLAMA_MAX_LOADED_MODELS=1`. |
+| Server restarts mid-answer | "The model server restarted during this answer" | The words so far stay. Nothing is resent. |
+| Stonks restarts mid-switch | "The switch was interrupted by a restart" | Reads what is loaded after startup. |
+
+Admins see the model block in `GET /api/assistant/model` (loaded model, GPU share, Ollama version, load times, switches and failures in 24 hours) and act with `POST /api/assistant/model/admin`: load the default, unload all, lock or unlock every chat to the default, clear failed loads. Each action needs a reason and is audited. `GET /metrics` adds `stonks_assistant_model_switches_total`, `stonks_assistant_model_load_seconds` and the queue wait. The slot leaves any server that is not Ollama alone (`[assistant.slot] mode = "auto"`), and `mode = "off"` turns it off.
 
 Read tools run at once, and so do research writes (strategy drafts, lab jobs, price alerts). Any other tool that changes something waits: the chat shows what it will do, and runs it only when the person approves. Actions that need a fresh second factor stay in the web app. Conversations and every turn (model, prompt version, tool calls, drafts) are stored per person in the state database.
 
@@ -639,6 +893,8 @@ pick won), `constructor` (no weight), `buffer` (inside the no-trade band),
 **Insights, Risk** under "Why not X", with `GET /api/decisions`, the MCP
 tool `list_trade_decisions`, or by asking the assistant. Rows older than
 `[production.decisions] keep_days` (120) are pruned after each run.
+
+Change the default model with `POST /api/assistant/admin/default-model`. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
 
 Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1 --model qwen2.5` checks a real model on the same tasks (a planted prompt injection included). The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails.
 
@@ -753,7 +1009,7 @@ A live book can decide after the close and send before the next open (roadmap 19
 - `live_submit` sends the approved tickets from the open minus `[production.live.submit] window_minutes` (20) until the open minus `deadline_minutes` (2). Unsent tickets then expire and the next tick decides afresh. The job is never caught up late.
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
-- The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and expires at the deadline.
+- The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and expires at the deadline. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
 - By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Either still sends only tickets inside their window.
 - From the shell: `stonks tickets list|show|approve|reject`. The operator sees every ticket, `--user` acts as one person within their role. Approving asks you to type `APPROVE TICKETS` at a terminal and refuses a pipe or a script. API tokens and MCP still cannot approve.
 
@@ -853,7 +1109,7 @@ The page only reads; each change happens on the linked page with its own ticket 
 
 ### Live safeguards
 
-These risk rules act only on books at a real broker and never drop a closing order. All are off by default:
+These risk rules act only on books at a real broker and never drop a closing order. The live caps are on by default (REQ-PORT-PRE-4): 5,000 per order, 25,000 a day and a 5% price band, in the portfolio currency. A portfolio can only tighten them. While any of the three is unset, the `live_caps_required` rule drops every opening order of a live book: a live book opens nothing. The other rules are off by default:
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|
@@ -964,19 +1220,21 @@ Weights use portfolio value before the tick's orders. Sells are never blocked, o
 
 ### Safe defaults
 
-The shipped `config/default.toml` turns on three protections for a new install. The pydantic defaults stay permissive, so backtests and the library behave as before.
+The shipped `config/default.toml` turns on these protections for a new install. The pydantic defaults stay permissive, so backtests and the library behave as before.
 
 | Setting | Shipped value | What it does |
 |---------|---------------|--------------|
 | `[production.risk] max_weight_per_ticker` | `0.25` | One ticker holds at most 25% of a portfolio. A single-winner strategy leaves the rest in cash. |
-| `[production.risk.rules.circuit_breaker]` | `max_month_loss = 0.06`, `max_week_loss = 0.04`, `max_drawdown_halt = 0.20` | Halts new buys after a 6% month loss, a 4% loss over five runs, or a 20% drop from the peak (held until cleared). Sells always pass. |
+| `[production.risk.rules.circuit_breaker]` | `max_month_loss = 0.06`, `max_week_loss = 0.04`, `max_drawdown_halt = 0.20`, `max_day_loss = 0.03` | Halts new buys after a 6% month loss, a 4% loss over five runs, or a 20% drop from the peak (held until cleared). The daily loss limit (`day_loss` halt) stops new buys for the rest of the day after a 3% loss since the last run, and lifts by itself the next day. Sells always pass. |
+| `[production.risk.rules.live_notional_caps]`, `[production.risk.rules.price_band]` | `max_order_notional = 5000`, `max_day_notional = 25000`, `band_pct = 0.05` | The live caps. Real-money books only. |
+| `[production.fat_finger]` | `equity_share = 0.10`, `median_multiple = 5.0` | A manual order above 10% of the portfolio, or 5 times your median manual order, needs its amount typed back (`confirm_amount`). Otherwise the API answers 409 `large_order_unconfirmed`. |
 | `[production.risk.rules.drawdown_scaling]` | `schedule = [[0.10, 0.5], [0.20, 0.0]]` | Half-size new buys from 10% down, none from 20% down. |
 
 Stonks finds `config/default.toml` under the working folder first, then in the project that holds the code, so running from another folder keeps these limits. Without any config file, `stonks serve`, `stonks tick` and the scheduler refuse to start, and other commands log a warning, because the code defaults drop every limit above.
 
 The circuit breaker and the drawdown scaler read the book's value with deposits and withdrawals taken out, in the same way as the time-weighted return (see [returns and cash flows](#returns-and-cash-flows)). A deposit after a 10% loss still shows a 10% drawdown, and a withdrawal is not a loss. A flow in another currency is converted on its own day. If no rate converts it, only that day counts as flat, and every other flow is still taken out. The value history on the P&L pages stays as it was.
 
-There is no one-day loss limit: the shortest breaker is the week loss over `week_sessions` runs (set it to 1 for a day). An existing install that keeps its own config file keeps its own values. To loosen a protection, change it in the file or in the console (below); a portfolio or follow can only tighten it.
+An existing install that keeps its own config file keeps its own values. To loosen a protection, change it in the file or in the console (below); a portfolio or follow can only tighten it.
 
 ### System settings in the console
 
@@ -1049,6 +1307,20 @@ Once a quarter the admins review the risk controls. Nothing blocks while it wait
 - Sign off with the button, or `POST /api/controls-review/sign-off` (`operations.run`, audited as `controls_review.sign_off`). The sign-off keeps the checklist as it read then, in `controls_reviews` (append-only).
 - The `controls_review` job sends one `system` warning to every admin per quarter while the quarter is not signed off. `GET /api/controls-review?quarter=2026-Q4` reads any quarter.
 
+### Lab governance
+
+The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are settings.
+
+| Rule | What happens | Setting |
+|---|---|---|
+| Hypothesis | A run that registers a strategy and every sweep need a hypothesis of at least 20 characters and a premortem, or the request is refused with a 422. | none (P1) |
+| Request limits | At most 1,000 tickers and 30 years of daily bars (2 years intraday) per run or backtest, and 50 strategies and 500 tickers per sweep. Refused in words before any job starts. | `[lab.limits]` |
+| Fairness cap | Each person runs at most 2 lab jobs at once; a third waits, still queued. With 12 waiting or running, the next is refused (429 `lab_queue_full`). Admins are exempt. | `[lab.fairness]` |
+| Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Backtests are not lab runs. | `[lab.lockbox] months` |
+| Stalled run | No hard wall-time limit. A lab job whose progress has not moved for 30 minutes alerts its owner and the admins once (`lab_stalls`). Nothing stops it. | `[production.health] stalled_lab_job_minutes` |
+| Trials | A signal IC run is a trial of its strategy class, and a factor tear sheet a trial in the factor bench's family (P2). | none |
+| Periodic review | An approved strategy is due for review 90 days after its approval or last review. "Review due" shows on its page and in the To review queue, and the admins get one alert per due date (`strategy_reviews`). Mark it reviewed on its Review tab (`POST /api/strategies/{id}/review`, admins). Trading goes on. | `[registry] review_every_days` |
+
 ### Risk limits switch
 
 `production.risk.enabled` turns the whole risk layer on or off. The console and the API can only turn it on. Turning it off is refused there (403); set it in the TOML file or with `uv run stonks settings set production.risk.enabled false --reason "..."` in the shell.
@@ -1057,7 +1329,11 @@ Loosening a circuit breaker from the console or the API (a higher `max_month_los
 
 ### Quit rule
 
-After each tick the quit rule checks every active strategy. It sums the strategy's share of each portfolio's P&L since promotion. When the drawdown of that P&L passes 1.5 times the backtest drawdown, or the Monte Carlo 95th percentile when it is lower, the admins get an `error` notification. With `auto_demote` on, the strategy also moves to `shadow` with a logged reason.
+After each tick the quit rule checks every active strategy. It sums the strategy's share of each portfolio's P&L since promotion. When the drawdown of that P&L passes 1.5 times the backtest drawdown, or the Monte Carlo 95th percentile when it is lower, the admins get an `error` notification. `auto_demote` decides whether the strategy also moves to `shadow` with a logged reason. Left unset (the default), it demotes only a strategy someone follows in Automatic at a real-money portfolio. `true` always demotes, `false` never does. The strategy page shows the stop point and this setting side by side.
+
+### Retiring a strategy
+
+Retiring asks each portfolio owner whose book holds the strategy's positions what to do with them (REQ-STRAT-XA-2). The question shows on Today and arrives as a notification. Until the owner answers, the tick holds the positions and the strategy trades them no more. "Sell at the next run" exits them at the next tick. "Keep them" leaves them in the portfolio for the owner to sell by hand. A reminder goes out after 3 days. Each question and answer is in the audit log. The API is `GET /api/retirement-choices` and `POST /api/retirement-choices/{id}/answer`. Demoting back to On trial does not ask yet.
 
 ### Live risk
 
@@ -1339,6 +1615,8 @@ cron does not know exchange holidays; on those days the tick finds no new bars a
 - [Broker outage](runbooks/broker-outage.md)
 - [Disk full](runbooks/disk-full.md)
 - [Switch to the backfill lake](runbooks/switch-lake.md)
+- [Move the PC app into Compose](runbooks/pc-compose-cutover.md)
+- [Move the PC app back from Compose](runbooks/pc-compose-rollback.md)
 - [Stuck or unknown order](runbooks/stuck-order.md)
 - [Drift between Stonks and the broker](runbooks/reconcile-drift.md)
 - [Gateway login expired](runbooks/gateway-reauth.md)

@@ -3,12 +3,14 @@ import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/auth/session.service';
 import { dayChangeFrom } from '../../core/format/day-change';
+import { t } from '../../core/i18n/translate';
 import {
   activeFormat,
   formatLongDay,
   formatPercent,
   formatTime,
   formatWeekday,
+  wordsLocale,
   isoDay,
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -26,7 +28,9 @@ import { SetupCard } from './setup-card';
 import { SignalsCard } from './signals-card';
 import { StrategiesCard } from './strategies-card';
 import { TotalsCard } from './totals-card';
+import { RetiredHoldingsCard } from './retired-holdings-card';
 import { WaitingBlock } from './waiting-block';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** The data a standfirst is built from. */
 export interface StandfirstFacts {
@@ -54,31 +58,52 @@ export interface StandfirstFacts {
 export function standfirst(f: StandfirstFacts): string {
   const parts: string[] = [];
   if (f.mode) {
-    const book = f.mode === 'live' ? 'live portfolio' : 'paper portfolio';
+    const live = f.mode === 'live';
     let moved: string;
     if (f.dayReturn == null) {
       moved = '';
     } else if (f.dayReturn === 0) {
-      moved = 'was flat';
+      moved = t('was flat');
     } else {
-      const verb = f.dayReturn > 0 ? 'rose' : 'fell';
-      moved = `${verb} ${formatPercent(Math.abs(f.dayReturn), { digits: 2 })}`;
+      const pct = formatPercent(Math.abs(f.dayReturn), { digits: 2 });
+      moved = f.dayReturn > 0 ? t('rose {pct}', { pct }) : t('fell {pct}', { pct });
     }
-    if (!moved) parts.push(`Your ${book} has not moved yet.`);
-    else if (f.sessionDay) parts.push(`On ${f.sessionDay} your ${book} ${moved}.`);
-    else parts.push(`Your ${book} ${moved} today.`);
+    if (!moved) {
+      parts.push(
+        live
+          ? t('Your live portfolio has not moved yet.')
+          : t('Your paper portfolio has not moved yet.'),
+      );
+    } else if (f.sessionDay) {
+      const values = { day: f.sessionDay, moved };
+      parts.push(
+        live
+          ? t('On {day} your live portfolio {moved}.', values)
+          : t('On {day} your paper portfolio {moved}.', values),
+      );
+    } else {
+      parts.push(
+        live
+          ? t('Your live portfolio {moved} today.', { moved })
+          : t('Your paper portfolio {moved} today.', { moved }),
+      );
+    }
   } else {
-    parts.push('What your strategies signalled, and what runs next.');
+    parts.push(t('What your strategies signalled, and what runs next.'));
   }
-  if (f.lastRun) parts.push(`Last trading run ${f.lastRun.at}: ${f.lastRun.word}.`);
+  if (f.lastRun) {
+    parts.push(t('Last trading run {at}: {word}.', { at: f.lastRun.at, word: t(f.lastRun.word) }));
+  }
   if (f.stopped) {
     parts.push(
       f.nextRun
-        ? `Next trading run ${f.nextRun} does not start until an admin restarts the scheduler.`
-        : 'No trading run starts until an admin restarts the scheduler.',
+        ? t('Next trading run {at} does not start until an admin restarts the scheduler.', {
+            at: f.nextRun,
+          })
+        : t('No trading run starts until an admin restarts the scheduler.'),
     );
   } else if (f.nextRun) {
-    parts.push(`Next trading run ${f.nextRun}.`);
+    parts.push(t('Next trading run {at}.', { at: f.nextRun }));
   }
   return parts.join(' ');
 }
@@ -89,11 +114,11 @@ export function standfirst(f: StandfirstFacts): string {
  */
 export function sessionDayName(day: string | null | undefined, now = new Date()): string | null {
   if (!day) return null;
-  const { locale, timeZone } = activeFormat();
+  const { timeZone } = activeFormat();
   if (day === new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)) return null;
   const at = Date.parse(`${day}T00:00:00Z`);
   if (!Number.isFinite(at)) return null;
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(wordsLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
@@ -124,9 +149,11 @@ function runTime(at: string, now: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HomeStore],
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     WaitingBlock,
+    RetiredHoldingsCard,
     PortfolioCard,
     HoldingsSection,
     TotalsCard,
@@ -137,18 +164,23 @@ function runTime(at: string, now: number): string {
     BreadthCard,
   ],
   template: `
-    <app-page-header title="Today" [description]="dateLine()">
+    <app-page-header [title]="'Today' | t" [description]="dateLine()">
       <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
     </app-page-header>
 
     <app-waiting-block class="waiting" />
 
+    <app-retired-holdings-card class="retired" />
+
     <app-setup-card class="setup" />
 
     @if (session.status() === 'open') {
       <p class="banner callout" data-tone="info">
-        You are not signed in. Reads work on this machine, but your portfolio and strategies need
-        you to <a routerLink="/login">sign in</a>.
+        {{
+          'You are not signed in. Reads work on this machine, but your portfolio and strategies need you to'
+            | t
+        }}
+        <a routerLink="/login">{{ 'sign in' | t }}</a>.
       </p>
     }
 
@@ -196,6 +228,7 @@ function runTime(at: string, now: number): string {
       min-height: 12rem;
     }
     .waiting:not(:empty),
+    .retired:not(:empty),
     .setup:not(:empty),
     .banner {
       display: block;

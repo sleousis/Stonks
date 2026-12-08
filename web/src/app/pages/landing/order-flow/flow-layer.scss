@@ -66,3 +66,20 @@
     stroke: var(--halt);
   }
 }
+
+// Names the line behind the hero as a replay, with the sample's own time,
+// so no made-up time reads as the real clock on the strip.
+.replay-cap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+
+  b {
+    min-width: 5ch;
+    color: var(--mark);
+    font-weight: var(--weight-medium);
+  }
+}

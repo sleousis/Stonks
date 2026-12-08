@@ -136,8 +136,11 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     page.get_by_label("Price level").fill("5")
     page.get_by_label("Name").fill(f"Dip {viewport}")
     page.get_by_role("button", name="Save alert").click()
-    row = page.locator(".alerts li", has_text=f"Dip {viewport}")
+    alerts = page.locator("tbody tr", has=page.locator(".alert-cell"))
+    row = alerts.filter(has_text=f"Dip {viewport}")
     expect(row).to_contain_text("Falls below 5")
+    # A new alert fires once by default (REQ-NOTIF-PRICE-8).
+    expect(row).to_contain_text("Once")
 
     # A move alert on a watchlist.
     made = v.api(
@@ -151,16 +154,18 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     page.get_by_label("Percent move").fill("8")
     page.get_by_label("Over how many days").fill("5")
     page.get_by_role("button", name="Save alert").click()
-    swing = page.locator(".alerts li", has_text=f"Every ticker in Swing {viewport}")
+    swing = alerts.filter(has_text=f"Every ticker in Swing {viewport}")
     expect(swing).to_contain_text("Moves 8% either way in 5 days")
     v.check_page("price-alerts")
 
     # Off, then deleted.
-    row.get_by_role("checkbox").uncheck()
-    expect(row).to_have_class("off")
-    row.get_by_role("button", name="Delete").click()
+    row.get_by_role("switch").uncheck()
+    expect(row.locator(".alert-cell")).to_have_class(re.compile(r"(^| )off( |$)"))
+    # Change and Delete sit in the row's detail.
+    row.get_by_role("button", name=f"Details for Dip {viewport}").click()
+    page.get_by_role("button", name=f"Delete Dip {viewport}").click()
     page.get_by_role("dialog").get_by_role("button", name="Delete alert").click()
-    expect(page.locator(".alerts li", has_text=f"Dip {viewport}")).to_have_count(0)
+    expect(alerts.filter(has_text=f"Dip {viewport}")).to_have_count(0)
     rules = v.api("GET", "/api/price-alerts").json()["items"]
     assert [r["condition"] for r in rules] == ["moves_pct"]
     v.guard.assert_clean()

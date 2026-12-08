@@ -31,6 +31,11 @@ class ApiScope(StrEnum):
     #: Simulated portfolios and notify and paper follows on them: no money
     #: moves, so every role holds it (open sign-up, viewers paper trade).
     PAPER = "paper"
+    #: The deployer on the home PC (``stonks-deploy``, docs/deploy.md): reads
+    #: readiness, drains the app, posts deploy notices. Admins only, and a
+    #: token holding only this scope reaches the deploy agent routes and
+    #: nothing else (see :data:`CONFINED_SCOPES`).
+    DEPLOY_AGENT = "deploy_agent"
 
 
 ROLE_SCOPES: dict[Role, frozenset[ApiScope]] = {
@@ -41,12 +46,19 @@ ROLE_SCOPES: dict[Role, frozenset[ApiScope]] = {
 
 #: Scopes that allow any unsafe HTTP method (the method-keyed floor).
 WRITE_SCOPES = frozenset(
-    {ApiScope.PAPER, ApiScope.TRADE, ApiScope.LAB, ApiScope.ADMIN, ApiScope.LAB_WORKER}
+    {
+        ApiScope.PAPER,
+        ApiScope.TRADE,
+        ApiScope.LAB,
+        ApiScope.ADMIN,
+        ApiScope.LAB_WORKER,
+        ApiScope.DEPLOY_AGENT,
+    }
 )
 
 #: Machine scopes: a credential holding only these may call just the routes
 #: whose permission one of them grants, reads included.
-CONFINED_SCOPES = frozenset({ApiScope.LAB_WORKER, ApiScope.STATUS_PROBE})
+CONFINED_SCOPES = frozenset({ApiScope.LAB_WORKER, ApiScope.DEPLOY_AGENT, ApiScope.STATUS_PROBE})
 
 #: ``assistant`` and ``telegram``: a signed-in user acting through the in-app
 #: assistant or a linked Telegram chat. Like a token, they never pass step-up.

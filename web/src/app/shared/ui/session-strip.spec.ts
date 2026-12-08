@@ -16,6 +16,7 @@ import { nextRequest, tick } from '../../../testing/http';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { StopTradingVisibility } from '../../shell/stop-visibility';
 import { activeFormat, browserFormat } from '../../core/format/format';
+import { activeLanguage } from '../../core/i18n/language';
 import { DEFAULT_KILL_REASON } from './kill-sheet';
 import { SCHEDULE_POLL_MS, SessionStrip, countdown, nextJob, sessionPhase } from './session-strip';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -129,6 +130,15 @@ describe('sessionPhase', () => {
     const off = sessionPhase({ ...MARKET, today: null }, Date.parse('2026-09-27T12:00:00Z'));
     expect(off.track).toBeNull();
     expect(off.at).toBe('Tue 13:30');
+  });
+
+  it("gives the exchange's own time for the tooltip (REQ-UX-DS-7)", () => {
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' });
+    const zoned = { ...MARKET, time_zone: 'America/New_York' };
+    const open = sessionPhase(zoned, Date.parse('2026-09-28T19:00:00Z'));
+    expect(open.at).toBe('22:00');
+    expect(open.atExchange).toBe('Exchange time: 16:00 New York');
+    expect(sessionPhase(MARKET, Date.parse('2026-09-28T19:00:00Z')).atExchange).toBeNull();
   });
 });
 
@@ -345,6 +355,23 @@ describe('SessionStrip', () => {
     expect(el.querySelector('.phase')!.getAttribute('data-phase')).toBe('closed');
     // A day off draws the next session's hours.
     expect(el.querySelector('app-day-spine .seg[data-kind="regular"]')).not.toBeNull();
+  });
+
+  it('QUAL-I18N: in Greek the rail reads in Greek, from the market phase to Stop trading', async () => {
+    activeLanguage.set('el');
+    try {
+      overview.mockResolvedValue({ ...schedule(), market: { ...MARKET, today: null } });
+      const el = await renderEl();
+      const text = (el.textContent ?? '').replace(/\s+/g, ' ');
+      for (const english of ['Market closed', 'Opens', 'Trading run', 'Stop trading', 'Next:']) {
+        expect(text).not.toContain(english);
+      }
+      expect(el.querySelector('.phase')!.textContent).toContain('Αγορά κλειστή');
+      expect(el.querySelector('a.next')!.textContent).toContain('Κύκλος συναλλαγών');
+      expect(el.querySelector('.stop')!.getAttribute('aria-label')).toBe('Διακοπή συναλλαγών');
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('turns red while a kill switch is on and gives an admin the same resume ticket (F85)', async () => {

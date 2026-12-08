@@ -1,0 +1,498 @@
+"""The turn runner: turns run on the server, not in the request (design D2, D3).
+
+:class:`AssistantRuntime` lives for the app's lifetime (started in the API
+lifespan). Each turn is a task in its task group with its own cancel scope:
+
+- a dropped connection never touches it; only :meth:`stop` cancels it
+  (CHAT-FAIL-4, CHAT-FAIL-5);
+- however it ends (answer, stop, error, deadline, a card), the end runs in
+  a shielded scope: partial text kept, open tool calls answered
+  ``cancelled`` (valid history, CHAT-FAIL-6), the turn row finished, the
+  outcome and the terminal event written, the person's slot released and
+  the next queued message started;
+- a confirm card or a question ends the run at once (D5): the model and the
+  slot are free while the person reads.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+import anyio
+from anyio.abc import TaskGroup
+
+from stonks.assistant.chat_loop import ChatTurn, SessionRevoked, TurnDeadline, TurnState
+from stonks.assistant.chat_store import ChatStore, now_iso
+from stonks.assistant.errors import Failure, classify, detail
+from stonks.assistant.errors import failure as failure_of
+from stonks.assistant.events import ChatEvent
+from stonks.assistant.model import ModelError, ToolCall
+from stonks.assistant.runtime.eventlog import EventLog
+from stonks.assistant.runtime.scheduler import ModelScheduler
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.assistant.runner")
+
+#: Endings that hold the conversation's queue (R2.3): nothing starts by itself.
+HOLD_FOR: dict[str, str] = {
+    "awaiting_confirm": "card",
+    "awaiting_input": "question",
+    "stopped": "stopped",
+}
+
+SWEEP_SECONDS = 30.0
+FLUSH_SECONDS = 0.05
+
+
+@dataclass
+class TurnPlan:
+    conversation_id: str
+    owner_id: str
+    turn_id: str
+    kind: str
+    user_message_id: int | None
+    parent_id: int | None
+    parent_turn_id: str | None = None
+    extra: dict[str, Any] = field(default_factory=dict[str, Any])
+
+
+#: Builds the turn's worker: ``(plan, emit, slot) -> (turn, cleanup)``.
+TurnBuilder = Callable[
+    [TurnPlan, Callable[[ChatEvent], None], Callable[[], Any]],
+    Awaitable[tuple[ChatTurn, Callable[[], Awaitable[None]]]],
+]
+#: After a turn: ``(plan, state, ending)``, for grounding, outcome and drafts.
+TurnFinisher = Callable[[TurnPlan, TurnState, str, Callable[[ChatEvent], None]], Awaitable[None]]
+
+
+@dataclass
+class _Running:
+    plan: TurnPlan
+    scope: anyio.CancelScope
+    stop_requested: bool = False
+    done: anyio.Event = field(default_factory=anyio.Event)
+
+
+#: A model slot hold for one model call: ``gate(owner_id, emit, conversation_id)``.
+ModelGate = Callable[
+    [str, Callable[[str, dict[str, Any]], None], str], AbstractAsyncContextManager[None]
+]
+
+
+class AssistantRuntime:
+    def __init__(
+        self,
+        store: ChatStore,
+        events: EventLog,
+        *,
+        scheduler: ModelScheduler | None = None,
+        builder: TurnBuilder,
+        finisher: TurnFinisher | None = None,
+        on_idle: Callable[[str], None] | None = None,
+        structured_wait: Callable[[], float] = lambda: 600.0,
+    ) -> None:
+        self.store = store
+        self.events = events
+        self.scheduler = scheduler or ModelScheduler()
+        #: Set by the service when a model slot manages the server: held
+        #: around every model call, given the owner and the run's emitter.
+        self.gate: ModelGate | None = None
+        self._builder = builder
+        self._finisher = finisher
+        self.on_idle = on_idle
+        self._structured_wait = structured_wait
+        self._tg: TaskGroup | None = None
+        self._running: dict[str, _Running] = {}
+        self.metrics: dict[str, Any] = {
+            "turns": {},
+            "ttft": [],
+            "tps": [],
+            "load": [],
+            "truncated": 0,
+        }
+
+    # ---- lifetime ----------------------------------------------------------------
+
+    @property
+    def started(self) -> bool:
+        return self._tg is not None
+
+    @asynccontextmanager
+    async def serve(self) -> AsyncIterator[AssistantRuntime]:
+        from stonks.assistant.runtime.recovery import recover
+
+        recover(self.store, self.events)
+        async with anyio.create_task_group() as tg:
+            self._tg = tg
+            tg.start_soon(self._housekeeping)
+            try:
+                yield self
+            finally:
+                for running in list(self._running.values()):
+                    running.scope.cancel()
+                tg.cancel_scope.cancel()
+        self._tg = None
+
+    async def _housekeeping(self) -> None:
+        last_sweep = 0.0
+        while True:
+            await anyio.sleep(FLUSH_SECONDS)
+            try:
+                self.events.flush_due()
+                if time.monotonic() - last_sweep >= SWEEP_SECONDS:
+                    last_sweep = time.monotonic()
+                    self.events.sweep()
+            except Exception as exc:  # never let housekeeping kill the runtime
+                _log.warning("assistant.housekeeping_failed", error=type(exc).__name__)
+
+    # ---- turns -------------------------------------------------------------------
+
+    def emit_for(self, conversation_id: str) -> Callable[[ChatEvent], None]:
+        def emit(event: ChatEvent) -> None:
+            self.events.append(conversation_id, event)
+
+        return emit
+
+    def is_running(self, turn_id: str) -> bool:
+        return turn_id in self._running
+
+    def launch(self, plan: TurnPlan) -> None:
+        """Start a turn whose row is already ``running``."""
+        if self._tg is None:
+            raise RuntimeError("the assistant runtime is not started")
+        running = _Running(plan, anyio.CancelScope())
+        self._running[plan.turn_id] = running
+        self._tg.start_soon(self._run, running)
+
+    def spawn(self, job: Callable[[], Awaitable[None]], name: str = "job") -> None:
+        """Run a side job (a summary, a title) on the runtime; errors are logged."""
+        if self._tg is None:
+            raise RuntimeError("the assistant runtime is not started")
+
+        async def guarded() -> None:
+            try:
+                await job()
+            except Exception as exc:
+                _log.warning("assistant.side_job_failed", job=name, error=type(exc).__name__)
+
+        self._tg.start_soon(guarded)
+
+    async def stop(self, turn_id: str) -> bool:
+        """Stop a running turn (idempotent). False when it was not running."""
+        running = self._running.get(turn_id)
+        if running is None:
+            return False
+        running.stop_requested = True
+        running.scope.cancel()
+        with anyio.move_on_after(5):
+            await running.done.wait()
+        return True
+
+    async def wait(self, turn_id: str, wait_seconds: float = 10.0) -> None:
+        running = self._running.get(turn_id)
+        if running is not None:
+            with anyio.move_on_after(wait_seconds):
+                await running.done.wait()
+
+    async def _run(self, running: _Running) -> None:
+        plan = running.plan
+        emit = self.emit_for(plan.conversation_id)
+
+        def run_event(kind: str, data: dict[str, Any]) -> None:
+            emit(ChatEvent(kind, data, run_id=plan.turn_id))  # type: ignore[arg-type]
+
+        turn: ChatTurn | None = None
+        cleanup: Callable[[], Awaitable[None]] | None = None
+        failure: BaseException | None = None
+        started = time.monotonic()
+
+        @asynccontextmanager
+        async def slot() -> AsyncIterator[None]:
+            def position(ahead: int) -> None:
+                run_event(
+                    "status",
+                    {"phase": "queued", "startedAt": int(time.time() * 1000), "ahead": ahead},
+                )
+
+            async with self.scheduler.slot(
+                "interactive", on_position=position, owner=plan.owner_id
+            ):
+                if self.gate is None:
+                    yield
+                else:  # the model slot: wait for this chat's model to load
+                    async with self.gate(plan.owner_id, run_event, plan.conversation_id):
+                        yield
+
+        with running.scope:
+            try:
+                run_event(
+                    "run_started",
+                    {
+                        "userMessageId": plan.user_message_id or 0,
+                        "kind": plan.kind,
+                        **({"parentRunId": plan.parent_turn_id} if plan.parent_turn_id else {}),
+                    },
+                )
+                turn, cleanup = await self._builder(plan, emit, slot)
+                await turn.run()
+            except anyio.get_cancelled_exc_class():
+                raise
+            except Exception as exc:
+                failure = exc
+        # the end of every turn, whatever happened: never cut short
+        with anyio.CancelScope(shield=True):
+            try:
+                await self._finish(plan, turn, running, failure, run_event, started)
+            except Exception as exc:  # the end must never raise
+                _log.error("assistant.finish_failed", turn_id=plan.turn_id, error=detail(exc))
+                self._release(plan, "failed", "internal")
+            finally:
+                if cleanup is not None:
+                    with anyio.move_on_after(5):
+                        try:
+                            await cleanup()
+                        except Exception as exc:
+                            _log.warning("assistant.cleanup_failed", error=type(exc).__name__)
+                self._running.pop(plan.turn_id, None)
+                running.done.set()
+                if self.on_idle is not None:
+                    try:
+                        self.on_idle(plan.owner_id)
+                    except Exception as exc:
+                        _log.warning("assistant.dispatch_failed", error=type(exc).__name__)
+
+    async def _finish(
+        self,
+        plan: TurnPlan,
+        turn: ChatTurn | None,
+        running: _Running,
+        failure: BaseException | None,
+        run_event: Callable[[str, dict[str, Any]], None],
+        started: float,
+    ) -> None:
+        state = turn.state if turn is not None else TurnState()
+        error: Failure | None = None
+        error_detail: str | None = None
+        if running.stop_requested and failure is None:
+            ending = "stopped"
+        elif failure is not None:
+            if isinstance(failure, TurnDeadline):
+                ending, error = "deadline", failure_of("turn_deadline")
+            elif isinstance(failure, SessionRevoked):
+                ending, error = "refused", failure_of("session_revoked")
+            else:
+                ending, error = "refused", classify(failure)
+            error_detail = detail(failure)
+            # every failure is in the server log with its turn (CHAT-FAIL-33)
+            _log.error(
+                "assistant.turn_failed",
+                turn_id=plan.turn_id,
+                conversation_id=plan.conversation_id,
+                code=error.code,
+                error=error_detail,
+                model_error=isinstance(failure, ModelError),
+            )
+        else:
+            ending = state.ending or "answered"
+        if turn is not None:
+            self._close_partial(turn, ending, error is not None)
+            self._cancel_open_calls(turn)
+        if error is not None:
+            self._keep_error(plan, state, error)
+        if self._finisher is not None and turn is not None:
+            try:
+                with anyio.move_on_after(5):
+                    await self._finisher(plan, state, ending, self.emit_for(plan.conversation_id))
+            except Exception as exc:
+                _log.warning("assistant.finisher_failed", error=type(exc).__name__)
+        ttft_ms = int((state.first_token_at - started) * 1000) if state.first_token_at else None
+        tps = (
+            round(state.completion_tokens / (state.eval_ms / 1000), 2)
+            if state.eval_ms and state.completion_tokens
+            else None
+        )
+        status = "failed" if error else ("stopped" if ending == "stopped" else "done")
+        if ending in ("awaiting_confirm", "awaiting_input"):
+            status = "paused"
+        self.store.finish_turn(
+            plan.turn_id,
+            status=status,
+            outcome=ending,
+            error_code=error.code if error else None,
+            error_detail=error_detail,
+            trace=state.trace,
+            draft_ids=state.draft_ids,
+            steps=state.steps,
+            metrics={
+                "ttft_ms": ttft_ms,
+                "load_ms": state.load_ms,
+                "prompt_tokens": state.prompt_tokens or None,
+                "completion_tokens": state.completion_tokens or None,
+                "tokens_per_second": tps,
+                "model_calls": state.model_calls,
+                "tool_ms": state.tool_ms,
+                "model_digest": state.model_digest,
+            },
+            flags={"stopped": ending == "stopped", "context_dropped": state.context_dropped},
+        )
+        self._record(ending, ttft_ms, tps, state.load_ms)
+        assistant_id = state.text_message_id or state.step_message_id
+        if error is not None:
+            run_event(
+                "error",
+                {
+                    "message": error.message,
+                    "code": error.code,
+                    "partialKept": bool(state.text.strip()),
+                },
+            )
+        elif ending in ("awaiting_confirm", "awaiting_input"):
+            run_event(
+                "interrupt",
+                {
+                    "interrupts": state.interrupts,
+                    "ending": ending,
+                    "assistantMessageId": assistant_id,
+                },
+            )
+        else:
+            run_event("done", {"ending": ending, "assistantMessageId": assistant_id})
+        self.events.seal_run(plan.conversation_id, plan.turn_id)
+        hold = HOLD_FOR.get(ending) or ("error" if error else None)
+        if state.draft_ids and hold is None:
+            hold = "suggested_order"
+        waiting = bool(self.store.queued(plan.conversation_id))
+        if hold is not None and (waiting or hold in ("card", "question")):
+            self.store.set_hold(plan.conversation_id, hold)
+            self.emit_queue(plan.conversation_id)
+        elif waiting:
+            self.emit_queue(plan.conversation_id)
+
+    def _keep_error(self, plan: TurnPlan, state: TurnState, f: Failure) -> None:
+        """The error stays on the turn's answer (a new empty one if none), so
+        a reload shows it too."""
+        mid = state.text_message_id or state.step_message_id
+        if mid is None:
+            conv = self.store.conversation(plan.conversation_id)
+            parent = (
+                state.leaf_id
+                if state.leaf_id is not None
+                else (conv.active_leaf_id if conv else None)
+            )
+            mid = self.store.add_message(
+                plan.conversation_id,
+                "assistant",
+                "",
+                parent_id=parent,
+                turn_id=plan.turn_id,
+                status="failed",
+            )
+            state.step_message_id = mid
+        self.store.update_message(mid, meta={"error": {"code": f.code, "message": f.message}})
+
+    def _close_partial(self, turn: ChatTurn, ending: str, failed: bool) -> None:
+        s = turn.state
+        if s.reasoning_open and s.step_message_id is not None:
+            s.reasoning_open = False
+            self.store.update_message(s.step_message_id, reasoning=s.reasoning)
+            turn.emit("reasoning_end", {"messageId": s.step_message_id})
+        if s.step_message_id is not None:
+            status = {"stopped": "stopped", "deadline": "stopped"}.get(ending, "complete")
+            if failed:
+                status = "failed"
+            msg = self.store.message(s.step_message_id)
+            if msg is not None and msg.status in ("streaming",):
+                self.store.update_message(s.step_message_id, content=s.text, status=status)
+        if s.text_open and s.text_message_id is not None:
+            s.text_open = False
+            turn.emit("text_end", {"messageId": s.text_message_id})
+
+    def _cancel_open_calls(self, turn: ChatTurn) -> None:
+        """Every call the model made gets an answer (CHAT-FAIL-6)."""
+        for call_id, name in list(turn.state.open_calls.items()):
+            if any(i["toolCallId"] == call_id for i in turn.state.interrupts):
+                continue  # a card waiting for the person stays open
+            turn._answer(  # pyright: ignore[reportPrivateUsage]
+                ToolCall(call_id, name, {}),
+                {"ok": False, "error": "cancelled"},
+                status="cancelled",
+                reason="cancelled",
+            )
+
+    def _record(
+        self, ending: str, ttft_ms: int | None, tps: float | None, load: int | None
+    ) -> None:
+        turns: dict[str, int] = self.metrics["turns"]
+        turns[ending] = turns.get(ending, 0) + 1
+        if ttft_ms is not None:
+            self.metrics["ttft"].append(ttft_ms / 1000)
+        if tps is not None:
+            self.metrics["tps"].append(tps)
+        if load is not None:
+            self.metrics["load"].append(load / 1000)
+        for key in ("ttft", "tps", "load"):
+            del self.metrics[key][:-1000]
+
+    def _release(self, plan: TurnPlan, status: str, code: str) -> None:
+        try:
+            self.store.finish_turn(plan.turn_id, status=status, outcome="refused", error_code=code)
+        except Exception as exc:
+            _log.error("assistant.release_failed", error=type(exc).__name__)
+
+    # ---- queue snapshots ------------------------------------------------------------
+
+    def queue_snapshot(self, conversation_id: str) -> dict[str, Any]:
+        conv = self.store.conversation(conversation_id)
+        items = self.store.queued(conversation_id)
+        hold = conv.queue_hold if conv else None
+        out: list[dict[str, Any]] = []
+        for item in items:
+            state = "held" if hold else "queued"
+            other = None
+            if item.state == "starting":
+                state = "starting"
+            elif item.editing_until is not None and item.editing_until > utc_now():
+                state = "waiting_edit"
+            elif not hold:
+                running = self.store.running_turn(item.owner_id)
+                if running is not None and running.conversation_id != conversation_id:
+                    other_conv = self.store.conversation(running.conversation_id)
+                    state = "waiting_other_chat"
+                    other = {
+                        "id": running.conversation_id,
+                        "title": other_conv.title if other_conv else "",
+                    }
+            entry: dict[str, Any] = {
+                "id": item.id,
+                "clientMessageId": item.client_message_id,
+                "text": item.text,
+                "attachmentIds": item.attachment_ids,
+                "contextRefs": [
+                    {
+                        "kind": r.get("kind", ""),
+                        "id": r.get("id", ""),
+                        "label": r.get("label", r.get("id", "")),
+                    }
+                    for r in item.context_refs
+                ],
+                "state": state,
+                "createdAt": int(datetime.fromisoformat(item.created_at).timestamp() * 1000),
+            }
+            if other is not None:
+                entry["otherConversation"] = other
+            out.append(entry)
+        return {"conversationId": conversation_id, "items": out, "hold": hold}
+
+    def emit_queue(self, conversation_id: str) -> None:
+        self.events.append(
+            conversation_id, ChatEvent("queue", self.queue_snapshot(conversation_id))
+        )
+
+
+def utc_now() -> str:
+    return now_iso(datetime.now(UTC))

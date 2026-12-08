@@ -19,19 +19,21 @@ import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { bps1, formatBps, portfolioName } from './trades-format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export type Grouping = 'strategy' | 'ticker' | 'portfolio';
 
 const GROUPINGS: readonly SegmentOption<Grouping>[] = [
-  { value: 'strategy', label: 'By strategy' },
-  { value: 'ticker', label: 'By ticker' },
-  { value: 'portfolio', label: 'By portfolio' },
+  { value: 'strategy', label: msg('By strategy') },
+  { value: 'ticker', label: msg('By ticker') },
+  { value: 'portfolio', label: msg('By portfolio') },
 ];
 
 const KEY_LABELS: Record<Grouping, string> = {
-  strategy: 'Strategy',
-  ticker: 'Ticker',
-  portfolio: 'Portfolio',
+  strategy: msg('Strategy'),
+  ticker: msg('Ticker'),
+  portfolio: msg('Portfolio'),
 };
 
 /**
@@ -42,65 +44,78 @@ const KEY_LABELS: Record<Grouping, string> = {
 @Component({
   selector: 'app-tca-summary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, Segmented, StatTile, EmptyState, ErrorState, LoadingState],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    DataTable,
+    Segmented,
+    StatTile,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+  ],
   styleUrl: './trades.scss',
   template: `
     <section class="totals" aria-labelledby="costs-title">
-      <h2 id="costs-title" class="visually-hidden">What trading cost</h2>
+      <h2 id="costs-title" class="visually-hidden">{{ 'What trading cost' | t }}</h2>
       @if (totals.error(); as err) {
         <app-error-state
-          title="Could not load trade costs"
+          [title]="'Could not load trade costs' | t"
           [error]="err"
           (retry)="totals.reload()"
         />
       } @else if (!totals.hasValue()) {
-        <app-loading-state label="Loading trade costs" [rows]="3" />
+        <app-loading-state [label]="'Loading trade costs' | t" [rows]="3" />
       } @else if (headline(); as g) {
-        <div class="summary-strip" aria-label="Trade cost totals">
+        <div class="summary-strip" [attr.aria-label]="'Trade cost totals' | t">
           <app-stat-tile
-            label="Total cost"
+            [label]="'Total cost' | t"
             [value]="totalCost(g)"
-            detail="Shortfall plus missed fills"
+            [detail]="'Shortfall plus missed fills' | t"
             [help]="false"
           />
           <app-stat-tile
-            label="Shortfall"
+            [label]="'Shortfall' | t"
             [value]="bps(g.is_bps)"
             [detail]="money(headlineMoney(g).is_cost, totalsCurrency())"
             [help]="false"
           />
           <app-stat-tile
-            label="Fees"
+            [label]="'Fees' | t"
             [value]="bps(g.fee_bps)"
-            detail="Part of the shortfall"
+            [detail]="'Part of the shortfall' | t"
             [help]="false"
           />
           <app-stat-tile
-            label="Orders filled"
-            [value]="count(g.filled_orders) + ' of ' + count(g.orders)"
+            [label]="'Orders filled' | t"
+            [value]="
+              '{filled} of {orders}'
+                | t: { filled: count(g.filled_orders), orders: count(g.orders) }
+            "
             [detail]="fillRate(g)"
             [help]="false"
           />
           <app-stat-tile
-            label="Versus the cost model"
+            [label]="'Versus the cost model' | t"
             [value]="bps(g.model_gap_bps)"
-            [detail]="'Expected ' + bps(g.expected_bps)"
+            [detail]="'Expected {bps}' | t: { bps: bps(g.expected_bps) }"
             [help]="false"
           />
         </div>
       } @else {
         <!-- One empty state for the page: the cost per order below stays hidden until a trade. -->
         <app-empty-state
-          title="No trades yet"
-          message="Costs show here after the first filled order."
+          [title]="'No trades yet' | t"
+          [message]="'Costs show here after the first filled order.' | t"
         >
-          <a class="btn" routerLink="/orders">See orders</a>
+          <a class="btn" routerLink="/orders">{{ 'See orders' | t }}</a>
         </app-empty-state>
         <!-- The shortfall line shows before the first trade too (old tca-summary.ts:50). -->
         <p class="lead">
-          Shortfall is the gap between the price when the order was decided and the price actually
-          paid, fees included. Positive figures are costs. A negative figure means the price moved
-          in your favour.
+          {{
+            'Shortfall is the gap between the price when the order was decided and the price actually paid, fees included. Positive figures are costs. A negative figure means the price moved in your favour.'
+              | t
+          }}
         </p>
       }
     </section>
@@ -110,27 +125,29 @@ const KEY_LABELS: Record<Grouping, string> = {
       <div class="cols-facts">
         <section class="page-section section-flush" aria-labelledby="breakdown-title">
           <header class="section-head">
-            <h2 id="breakdown-title">Breakdown</h2>
-            <app-segmented label="Group costs" [options]="groupings" [(value)]="grouping" />
+            <h2 id="breakdown-title">{{ 'Breakdown' | t }}</h2>
+            <app-segmented [label]="'Group costs' | t" [options]="groupings" [(value)]="grouping" />
           </header>
           <div class="section-body">
             @if (breakdown.error(); as err) {
               <app-error-state
-                title="Could not load the breakdown"
+                [title]="'Could not load the breakdown' | t"
                 [error]="err"
                 (retry)="breakdown.reload()"
               />
             } @else if (!breakdown.hasValue()) {
-              <app-loading-state label="Loading the breakdown" [rows]="4" />
+              <app-loading-state [label]="'Loading the breakdown' | t" [rows]="4" />
             } @else if (breakdown.value().groups.length === 0) {
               <app-empty-state
-                title="No trades yet"
-                message="Costs appear after the first filled order."
+                [title]="'No trades yet' | t"
+                [message]="'Costs appear after the first filled order.' | t"
               />
             } @else {
               @let rows = breakdown.value().groups;
               <app-data-table
-                [caption]="'Trade costs ' + groupingLabel().toLowerCase()"
+                [caption]="
+                  'Trade costs {grouping}' | t: { grouping: groupingLabel().toLowerCase() }
+                "
                 [rows]="rows"
                 [columns]="columns()"
                 [rowKey]="rowKey"
@@ -139,14 +156,15 @@ const KEY_LABELS: Record<Grouping, string> = {
             }
           </div>
         </section>
-        <aside class="callout reading" aria-label="How to read trade costs">
-          <p class="callout-title">How to read this</p>
+        <aside class="callout reading" [attr.aria-label]="'How to read trade costs' | t">
+          <p class="callout-title">{{ 'How to read this' | t }}</p>
           <p class="lead">
-            Shortfall is the gap between the price when the order was decided and the price actually
-            paid, fees included. Positive figures are costs. A negative figure means the price moved
-            in your favour.
+            {{
+              'Shortfall is the gap between the price when the order was decided and the price actually paid, fees included. Positive figures are costs. A negative figure means the price moved in your favour.'
+                | t
+            }}
           </p>
-          <p>A basis point (bps) is one hundredth of a percent.</p>
+          <p>{{ 'A basis point (bps) is one hundredth of a percent.' | t }}</p>
         </aside>
       </div>
     }
@@ -181,8 +199,8 @@ export class TcaSummary {
     () => this.totals.hasValue() && !this.totals.error() && this.headline() === null,
   );
 
-  protected readonly groupingLabel = computed(
-    () => GROUPINGS.find((g) => g.value === this.grouping())?.label ?? '',
+  protected readonly groupingLabel = computed(() =>
+    t(GROUPINGS.find((g) => g.value === this.grouping())?.label ?? ''),
   );
 
   protected readonly columns = computed<TableColumn<TcaGroupView>[]>(() => {
@@ -199,33 +217,42 @@ export class TcaSummary {
         value: (g) =>
           (by === 'portfolio' ? portfolioName(g.key, options) : null) ??
           (by === 'strategy' && g.key ? strategyDisplayName(g.key) : null) ??
-          (g.key || 'None recorded'),
-      },
-      { key: 'orders', label: 'Orders', format: 'number' },
-      { key: 'filled_orders', label: 'Filled', format: 'number', mobile: 'hide' },
-      {
-        key: 'is_bps',
-        label: 'Shortfall (bps)',
-        format: 'number',
-        value: (g) => bps1(g.is_bps),
+          (g.key || t('None recorded')),
       },
       {
         key: 'is_cost',
-        label: 'Shortfall',
+        label: msg('Shortfall'),
         format: 'money',
+        mobile: 'figure',
+        priority: 1,
         value: (g) => inBase(g).is_cost,
         currency: () => currency,
       },
       {
-        key: 'fee_bps',
-        label: 'Fees (bps)',
+        key: 'is_bps',
+        label: msg('Shortfall'),
+        sub: 'bps',
+        help: 'Shortfall',
         format: 'number',
+        digits: 1,
+        priority: 1,
+        value: (g) => bps1(g.is_bps),
+      },
+      { key: 'orders', label: msg('Orders'), format: 'integer', measure: true },
+      { key: 'filled_orders', label: msg('Filled'), format: 'integer', mobile: 'hide' },
+      {
+        key: 'fee_bps',
+        label: msg('Fees'),
+        sub: 'bps',
+        help: false,
+        format: 'number',
+        digits: 1,
         mobile: 'hide',
         value: (g) => bps1(g.fee_bps),
       },
       {
         key: 'opportunity_cost',
-        label: 'Missed fills',
+        label: msg('Missed fills'),
         format: 'money',
         mobile: 'hide',
         value: (g) => inBase(g).opportunity_cost,
@@ -233,8 +260,11 @@ export class TcaSummary {
       },
       {
         key: 'model_gap_bps',
-        label: 'Versus model (bps)',
+        label: msg('Versus model'),
+        sub: 'bps',
+        help: false,
         format: 'number',
+        digits: 1,
         mobile: 'hide',
         value: (g) => bps1(g.model_gap_bps),
       },
@@ -272,7 +302,9 @@ export class TcaSummary {
   }
 
   protected fillRate(g: TcaGroupView): string {
-    return g.orders > 0 ? `${formatPercent(g.filled_orders / g.orders, { digits: 0 })} filled` : '';
+    return g.orders > 0
+      ? t('{pct} filled', { pct: formatPercent(g.filled_orders / g.orders, { digits: 0 }) })
+      : '';
   }
 }
 

@@ -1,3 +1,4 @@
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
@@ -21,6 +22,7 @@ import {
   jobRows,
   localWhen,
   nextTickDelay,
+  schedulerState,
 } from './schedule.page';
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
@@ -148,6 +150,7 @@ describe('schedule helpers', () => {
     expect(OFF_REASONS['no_live_portfolio']).toBe('No portfolio trades at a broker.');
     expect(OFF_REASONS['no_connections']).toBe('No broker is connected.');
     expect(OFF_REASONS['no_learning_strategies']).toBe('No strategy learns from data.');
+    expect(OFF_REASONS['offsite_off']).toBe('Backup off the machine is not set up.');
   });
 
   it('gives a daily time in the viewer zone with the server zone in brackets', () => {
@@ -243,7 +246,14 @@ describe('SchedulePage', () => {
         'The scheduler is running',
       );
       // Run now is grouped above the table (F94), never a button per row.
-      expect(jobs.querySelectorAll('tbody button').length).toBe(0);
+      expect(jobs.querySelectorAll('tbody button:not(.row-toggle)').length).toBe(0);
+      // When in a few words; the full sentence is in the row's detail.
+      expect(jobs.textContent).toContain('45 min after US close');
+      const tradingToggle = [...jobs.querySelectorAll<HTMLButtonElement>('.row-toggle')].find((b) =>
+        b.getAttribute('aria-label')?.includes('Trading run'),
+      )!;
+      tradingToggle.click();
+      fixture.detectChanges();
       expect(jobs.textContent).toContain('45 minutes after the New York market closes');
       expect(jobs.textContent).not.toContain('XNYS close +45m');
       expect(jobs.textContent).toContain('Never');
@@ -255,7 +265,15 @@ describe('SchedulePage', () => {
       expect(jobs.querySelector('.until')!.textContent).toMatch(/in |due now/);
       expect(jobs.textContent).not.toContain('in_process');
       const runs = el.querySelector('[aria-labelledby="runs-title"]')!;
+      // The error text sits in the run's detail.
+      expect(runs.querySelector('tbody')!.textContent).not.toContain('broker down');
+      for (const toggle of runs.querySelectorAll<HTMLButtonElement>('.row-toggle')) {
+        toggle.click();
+        fixture.detectChanges();
+        if (runs.textContent?.includes('broker down')) break;
+      }
       expect(runs.textContent).toContain('broker down');
+      expect(auditTable(jobs)).toEqual([]);
       const backups = el.querySelector('[aria-labelledby="backups-title"]')!;
       expect(backups.textContent).toContain('5 MB');
       expect(backups.querySelector('button[aria-label^="Verify the backup from"]')).not.toBeNull();
@@ -632,5 +650,18 @@ describe('nextTickDelay', () => {
 
   it('follows the soonest change across jobs', () => {
     expect(nextTickDelay([job(2 * 3_600_000 + 30_000), job(10_700)], NOW)).toBe(700);
+  });
+});
+
+describe('schedulerState', () => {
+  it('says the scheduler could not be checked when the heartbeat is unknown', () => {
+    const state = schedulerState({ hosted: false, running: null });
+    expect(state.running).toBeNull();
+    expect(state.text).toContain('Could not check');
+  });
+
+  it('says stopped only when the server says so', () => {
+    expect(schedulerState({ hosted: false, running: false }).running).toBe(false);
+    expect(schedulerState({ hosted: true, running: null }).running).toBe(true);
   });
 });

@@ -95,6 +95,8 @@ describe('HomePage', () => {
 
   /** Signed-in people also get their watchlists and the first-run guide. */
   async function flushPersonal() {
+    // Questions about a retired strategy's positions (REQ-STRAT-XA-2), none here.
+    (await nextRequest(controller, '/api/retirement-choices')).flush(page([]));
     (await nextRequest(controller, '/api/watchlists')).flush(page([]));
     (await nextRequest(controller, '/api/onboarding')).flush({
       steps: [],
@@ -110,7 +112,13 @@ describe('HomePage', () => {
   }
 
   const EMPTY_BREADTH = {
-    universe: 'every stock in the lake',
+    status: 'ready',
+    universe: 'US common stocks with recent prices',
+    age_seconds: 5,
+    refreshing: false,
+    error: null,
+    running_seconds: null,
+    expected_seconds: 3,
     breadth: {
       as_of: null,
       members: 0,

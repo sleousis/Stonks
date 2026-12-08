@@ -28,6 +28,8 @@ import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type EquityPoint, EquityArea } from '../../shared/chart/equity-area';
 import { HomeStore } from './home-store';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** A yearly rate means little before about three months of history (NB-14). */
 const YEARLY_AFTER_DAYS = 90;
@@ -72,6 +74,7 @@ export { splitMoney } from '../../core/format/format';
   selector: 'app-portfolio-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     BrandMark,
     FlapFigure,
@@ -87,33 +90,38 @@ export { splitMoney } from '../../core/format/format';
     <section class="overview" aria-labelledby="home-portfolio">
       <div class="main">
         <header class="head">
-          <h2 id="home-portfolio">My portfolio</h2>
+          <h2 id="home-portfolio">{{ 'My portfolio' | t }}</h2>
           @if (mode(); as m) {
             <app-mode-stamp [live]="m === 'live'" [stage]="stage()" [readOnly]="readOnly()" />
           }
           @if (hasBook()) {
-            <a routerLink="/insights" class="text-link details">Details</a>
+            <a routerLink="/insights" class="text-link details">{{ 'Details' | t }}</a>
           }
         </header>
         @if (store.portfolio.error(); as err) {
           <app-error-state
-            title="Could not load your portfolio"
+            [title]="'Could not load your portfolio' | t"
             [error]="err"
             (retry)="store.portfolio.reload()"
           />
         } @else if (!store.portfolio.hasValue()) {
-          <app-loading-state label="Loading your portfolio" [rows]="4" />
+          <app-loading-state [label]="'Loading your portfolio' | t" [rows]="4" />
         } @else if (store.portfolio.value() === null) {
           @if (viewer()) {
             <!-- Read only: viewers hold paper.manage (open sign-up), so this is
                  a credential without the paper scope. -->
             <app-empty-state
-              title="No portfolio"
-              message="As a viewer you can read every page, but you do not hold a portfolio."
+              [title]="'No portfolio' | t"
+              [message]="
+                'As a viewer you can read every page, but you do not hold a portfolio.' | t
+              "
             />
           } @else {
             <app-no-book
-              message="You get signals from the strategies you follow. A paper portfolio lets them trade for you with pretend money."
+              [message]="
+                'You get signals from the strategies you follow. A paper portfolio lets them trade for you with pretend money.'
+                  | t
+              "
             />
           }
         } @else {
@@ -121,7 +129,7 @@ export { splitMoney } from '../../core/format/format';
             <app-flap-figure
               [value]="figure()[0]"
               [minor]="figure()[1]"
-              [label]="'Value ' + figure()[0] + figure()[1]"
+              [label]="'Value {value}' | t: { value: figure()[0] + figure()[1] }"
             />
           </p>
           @if (baseLine(); as line) {
@@ -135,7 +143,7 @@ export { splitMoney } from '../../core/format/format';
               }
               <span class="when">{{ dayPhrase() }}</span>
             } @else {
-              <span class="when">No change yet</span>
+              <span class="when">{{ 'No change yet' | t }}</span>
             }
           </p>
           @if (returnsLine(); as line) {
@@ -156,29 +164,31 @@ export { splitMoney } from '../../core/format/format';
             <!-- Holds the curve's place so the page does not jump when the second day lands. -->
             <div class="curve-empty">
               <app-brand-mark mode="line" [size]="24" />
-              <p class="hint">The value curve starts once the portfolio has two days of history.</p>
+              <p class="hint">
+                {{ 'The value curve starts once the portfolio has two days of history.' | t }}
+              </p>
             </div>
           }
         }
       </div>
 
       @if (hasBook()) {
-        <aside class="facts" aria-label="Portfolio facts">
+        <aside class="facts" [attr.aria-label]="'Portfolio facts' | t">
           <dl class="fact-list">
             <div>
-              <dt>Cash</dt>
+              <dt>{{ 'Cash' | t }}</dt>
               <dd>{{ cash() }}</dd>
             </div>
             <div>
-              <dt>Invested</dt>
+              <dt>{{ 'Invested' | t }}</dt>
               <dd>{{ invested() }}</dd>
             </div>
             <div>
-              <dt>Open orders</dt>
+              <dt>{{ 'Open orders' | t }}</dt>
               <dd>{{ openOrders() }}</dd>
             </div>
             <div>
-              <dt>Worst drop</dt>
+              <dt>{{ 'Worst drop' | t }}</dt>
               <dd [class.loss]="worstDropValue() < 0">{{ worstDrop() }}</dd>
             </div>
           </dl>
@@ -186,8 +196,10 @@ export { splitMoney } from '../../core/format/format';
             <div class="meter">
               <!-- The one place Today says it (F41), in the vocabulary's words (F102). -->
               <p class="meter-head">
-                <span>Your paper days</span>
-                <span class="num-text">{{ m.done }} of {{ m.required }}</span>
+                <span>{{ 'Your paper days' | t }}</span>
+                <span class="num-text">{{
+                  '{count} of {total}' | t: { count: m.done, total: m.required }
+                }}</span>
               </p>
               @if (m.ticks.length) {
                 <ol class="ticks" aria-hidden="true">
@@ -198,7 +210,7 @@ export { splitMoney } from '../../core/format/format';
               }
               <p class="meter-text">
                 {{ m.text }}
-                <a class="text-link" routerLink="/going-live">Going live</a>
+                <a class="text-link" routerLink="/going-live">{{ 'Going live' | t }}</a>
               </p>
             </div>
           }
@@ -390,7 +402,7 @@ export class PortfolioCard {
 
   protected readonly ranges: readonly SegmentOption<Range>[] = (
     ['1W', '1M', '3M', '1Y', 'All'] as const
-  ).map((r) => ({ value: r, label: r }));
+  ).map((r) => ({ value: r, label: r === 'All' ? msg('All') : r }));
   protected readonly range = signal<Range>('1M');
 
   private readonly book = computed(() =>
@@ -443,12 +455,20 @@ export class PortfolioCard {
     if (series.twr == null && !yearly) return null;
     const parts: string[] = [];
     if (series.twr != null) {
-      parts.push(`return ${formatPercent(series.twr, { signed: true, digits: 1 })}`);
+      parts.push(
+        t('return {pct}', { pct: formatPercent(series.twr, { signed: true, digits: 1 }) }),
+      );
     }
     if (yearly && series.mwr != null) {
-      parts.push(`${formatPercent(series.mwr, { signed: true, digits: 1 })} a year on your money`);
+      parts.push(
+        t('{pct} a year on your money', {
+          pct: formatPercent(series.mwr, { signed: true, digits: 1 }),
+        }),
+      );
     }
-    return `Since the start: ${parts.join(', ')}. Deposits and withdrawals left out.`;
+    return t('Since the start: {parts}. Deposits and withdrawals left out.', {
+      parts: parts.join(', '),
+    });
   });
   /** Paper or live, when the portfolio list is known. Brass means live. */
   protected readonly mode = computed(() => this.portfolioCtx.current()?.trading ?? null);
@@ -485,7 +505,11 @@ export class PortfolioCard {
     if (c.length < 2) return '';
     const from = formatMoney(c[0].value, { currency: this.currency() });
     const to = formatMoney(c.at(-1)!.value, { currency: this.currency() });
-    return `Portfolio value over ${this.range() === 'All' ? 'all time' : this.range()}: from ${from} to ${to}.`;
+    return t('Portfolio value over {range}: from {from} to {to}.', {
+      range: this.range() === 'All' ? t('all time') : this.range(),
+      from,
+      to,
+    });
   });
 
   protected readonly cash = computed(() =>
@@ -530,8 +554,12 @@ export class PortfolioCard {
       required <= METER_MAX_TICKS ? Array.from({ length: required }, (_, i) => i < done) : [];
     const text =
       done >= required
-        ? `A strategy has its ${required} paper days. It can trade a broker account now.`
-        : `After ${required} paper days you can let a strategy trade a broker account.`;
+        ? t('A strategy has its {n} paper days. It can trade a broker account now.', {
+            n: required,
+          })
+        : t('After {n} paper days you can let a strategy trade a broker account.', {
+            n: required,
+          });
     return { done, required, ticks, text };
   });
 }

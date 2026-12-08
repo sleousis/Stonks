@@ -238,3 +238,32 @@ def test_a_fresh_point_in_time_session_sees_bars_written_since(lake):
     stamp, close = caches.for_lake(v2).last_close("X.US", Interval.HOUR_1, later)
     assert stamp == later
     assert close == pytest.approx(200.0)
+
+
+def test_decision_views_are_freed_once_the_backtest_drops_them(lake):
+    """Incident 2026-12-08: the clamped cache kept its own key view alive,
+    so every decision view of a run leaked (and every memo keyed by it)."""
+    from stonks.store.pit import PitSession, PointInTimeLake
+
+    caches = LakeBarCaches()
+    session = PitSession(lake)
+    for day in pd.bdate_range("2026-01-05", periods=50):
+        view = session.at(day.to_pydatetime(), decision_interval=Interval.HOUR_1)
+        caches.for_lake(view).last_close("X.US", Interval.HOUR_1, day.to_pydatetime())
+        del view
+    gc.collect()
+    assert len(caches._views) == 0
+    assert not [o for o in gc.get_objects() if isinstance(o, PointInTimeLake)]
+    # the series stay cached per session: one read for the whole run
+    assert len(caches._sessions[session]._series) == 1
+
+
+def test_a_clamped_cache_still_caps_reads_after_its_view_is_gone(lake):
+    from stonks.store.pit import PitSession
+
+    caches = LakeBarCaches()
+    as_of = datetime(2026, 1, 6, 16)
+    cache = caches.for_lake(PitSession(lake).at(as_of, decision_interval=Interval.HOUR_1))
+    gc.collect()
+    stamp, _ = cache.last_close("X.US", Interval.HOUR_1, datetime(2026, 2, 27, 20))
+    assert stamp <= as_of

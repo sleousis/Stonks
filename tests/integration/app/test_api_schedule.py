@@ -357,6 +357,31 @@ def test_jobs_for_features_that_are_off_say_why(settings, seeded, fake_source, t
     }
 
 
+def test_runs_here_matches_the_schedule_without_working_out_fire_times(
+    settings, seeded, fake_source, tmp_path, monkeypatch
+):
+    """The status board asks only whether a job runs here; that answer
+    agrees with the schedule page and never computes a next fire time."""
+    config = _config(tmp_path)
+    config.jobs.append(
+        JobConfig(
+            name="engine_start",
+            action="engine_start",
+            trigger=IntervalTriggerConfig(every_minutes=60),
+        )
+    )
+    services = _services(settings, fake_source, config)
+    from stonks.scheduling import triggers
+
+    def no_fire(*args, **kwargs):
+        raise AssertionError("runs_here worked out a fire time")
+
+    monkeypatch.setattr(triggers.Trigger, "next_fire", no_fire)
+    assert services.schedule.runs_here("health") is True
+    assert services.schedule.runs_here("engine_start") is False  # engine_off
+    assert services.schedule.runs_here("backup") is False  # not scheduled
+
+
 def test_a_run_now_in_progress_is_not_a_running_scheduler(services):
     """Run now from the console runs on serve's own thread: no scheduler
     heartbeat, so the page must not claim a scheduler service runs."""
@@ -436,6 +461,80 @@ def test_a_broker_portfolio_turns_the_live_jobs_on(settings, seeded, fake_source
     assert jobs["live_submit"] is None
 
 
+# ---- 2026-12-06: the scheduler never ran on the Local PC install ---------------------
+
+
+def test_a_failed_liveness_read_is_unknown_not_stopped(services, monkeypatch):
+    """A slow or locked state DB must not show a live scheduler as Stopped."""
+    from datetime import UTC, datetime
+
+    import stonks.app.schedule as schedule_mod
+
+    def boom(*_a, **_k):
+        raise TimeoutError("database is locked")
+
+    monkeypatch.setattr(schedule_mod, "scheduler_liveness", boom)
+    schedule = services.schedule
+    assert schedule._scheduler_running(schedule._store(), [], datetime.now(UTC)) is None
+
+
+def test_a_dead_hosted_scheduler_thread_is_not_hosted(services):
+    import threading
+
+    from stonks.scheduling.in_process import SchedulerHandle
+
+    dead = threading.Thread(target=lambda: None)
+    dead.start()
+    dead.join()
+    services.schedule.handle = SchedulerHandle(scheduler=None, thread=dead, lock=None)
+    try:
+        assert services.schedule.overview().hosted is False
+    finally:
+        services.schedule.handle = None
+
+
+def test_the_environment_makes_serve_host_the_scheduler(
+    settings, seeded, fake_source, tmp_path, monkeypatch
+):
+    """``STONKS_SCHEDULER_BACKEND=in_process`` from the start script, since
+    the Local PC install has no local config layer for ``[scheduler]``."""
+    from stonks.config import load_settings
+
+    (tmp_path / "s.toml").write_text("")
+    monkeypatch.setenv("STONKS_SCHEDULER_BACKEND", "in_process")
+    assert load_settings(tmp_path / "s.toml").scheduler.backend == "in_process"
+
+    config = _config(tmp_path)
+    config.backend = load_settings(tmp_path / "s.toml").scheduler.backend
+    services = _services(settings, fake_source, config)
+    with TestClient(create_app(settings, services=services), client=LOOPBACK) as c:
+        assert c.get("/api/schedule").json()["hosted"] is True
+
+
+def test_a_bad_scheduler_backend_in_the_environment_is_refused(tmp_path, monkeypatch):
+    from stonks.config import load_settings
+
+    (tmp_path / "s.toml").write_text("")
+    monkeypatch.setenv("STONKS_SCHEDULER_BACKEND", "cron")
+    with pytest.raises(ValueError, match="backend"):
+        load_settings(tmp_path / "s.toml")
+
+
+def test_serve_without_any_scheduler_says_so_in_the_log(services, monkeypatch):
+    """No scheduler hosted and none configured elsewhere: a warning, never silence."""
+    from stonks.app import schedule as schedule_mod
+
+    events: list[str] = []
+    monkeypatch.setattr(schedule_mod._log, "warning", lambda event, **_k: events.append(event))
+    monkeypatch.delenv("STONKS_API_URL", raising=False)
+    services.schedule.stop_hosted()
+    services.schedule.start_hosted()
+    try:
+        assert "scheduler.none" in events
+    finally:
+        services.schedule.stop_hosted()
+
+
 # ---- Run now on a job that touches real money (owner decision OPS8) ----------------
 
 
@@ -458,7 +557,7 @@ def _real_money_book(settings) -> str:
     with SqliteState(settings.state.path) as state:
         owner = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
         pid = PortfolioRepository(state).create(owner, name="Real", kind="broker").id
-        for stage in ("broker_paper", "live_small"):
+        for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(
                 state,
                 pid,
@@ -506,3 +605,40 @@ def test_run_now_on_a_live_job_needs_no_phrase_without_real_money(
     with TestClient(create_app(settings, services=services), client=LOOPBACK) as client:
         resp = client.post("/api/schedule/live_submit/run-now", json={}, headers=AUTH)
         assert resp.status_code == 202, resp.text
+
+
+def _public_market_at(settings, fake_source, tmp_path, now):
+    svc = _services(settings, fake_source, _config(tmp_path))
+    svc.schedule = ScheduleService(svc.context, config=_config(tmp_path), clock=lambda: now)
+    svc.schedule.bind(svc)
+    with TestClient(create_app(settings, services=svc), client=REMOTE) as c:
+        return c.get("/api/schedule/market")
+
+
+def test_market_hours_are_public_and_cacheable(settings, seeded, fake_source, tmp_path):
+    """The signed-out landing page shows the real session (no principal, remote peer)."""
+    from datetime import UTC, datetime
+
+    # Friday 2026-09-25 14:00 UTC: the NYSE is open.
+    resp = _public_market_at(settings, fake_source, tmp_path, datetime(2026, 9, 25, 14, tzinfo=UTC))
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["cache-control"] == "public, max-age=300"
+    body = resp.json()
+    assert set(body) == {"calendar", "time_zone", "is_open", "today", "next"}
+    assert body["time_zone"] == "America/New_York"
+    assert body["is_open"] is True
+    assert body["today"]["open"].startswith("2026-09-25T13:30:00")
+    assert body["next"]["date"] == "2026-09-28"
+
+
+def test_market_hours_skip_holidays(settings, seeded, fake_source, tmp_path):
+    from datetime import UTC, datetime
+
+    # Thursday 2026-11-26 is Thanksgiving; Friday 27 is an early close (13:00 New York).
+    resp = _public_market_at(
+        settings, fake_source, tmp_path, datetime(2026, 11, 26, 15, tzinfo=UTC)
+    )
+    body = resp.json()
+    assert body["today"] is None and body["is_open"] is False
+    assert body["next"]["date"] == "2026-11-27"
+    assert body["next"]["close"].startswith("2026-11-27T18:00:00")

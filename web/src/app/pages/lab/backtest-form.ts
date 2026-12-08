@@ -16,6 +16,7 @@ import type {
   StrategyClassInfo,
 } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ParamForm } from '../../shared/ui/param-form/param-form';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type ParamValues, defaultParamValues } from '../../shared/ui/param-form/param-spec';
@@ -39,7 +40,15 @@ import { WindowFields } from './window-fields';
 @Component({
   selector: 'app-backtest-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StrategyPicker, ParamForm, WindowFields, BenchmarkField, CostField, PermissionNote],
+  imports: [
+    StrategyPicker,
+    ParamForm,
+    WindowFields,
+    BenchmarkField,
+    CostField,
+    PermissionNote,
+    TranslatePipe,
+  ],
   templateUrl: './backtest-form.html',
   styleUrl: './lab-form.scss',
 })

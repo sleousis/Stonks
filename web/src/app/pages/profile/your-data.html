@@ -1,25 +1,27 @@
 <!-- Quotas: what this account may use, against what it used. -->
 <div class="setting-row">
   <div class="setting-text">
-    <h3 id="quota-title">Limits</h3>
-    <p class="muted">Daily counts start again at midnight UTC. Ask an admin for a higher limit.</p>
+    <h3 id="quota-title">{{ 'Limits' | t }}</h3>
+    <p class="muted">
+      {{ 'Daily counts start again at midnight UTC. Ask an admin for a higher limit.' | t }}
+    </p>
   </div>
   <div class="setting-control">
     @if (exempt()) {
-      <p class="muted">Admins have no limits.</p>
+      <p class="muted">{{ 'Admins have no limits.' | t }}</p>
     } @else if (quotas.isLoading()) {
-      <p class="muted" role="status">Loading…</p>
+      <p class="muted" role="status">{{ 'Loading…' | t }}</p>
     } @else if (quotaList().length) {
       <dl class="quota-list" aria-labelledby="quota-title">
         @for (q of quotaList(); track q.kind) {
           <div>
-            <dt>{{ labels[q.kind] ?? q.kind }}</dt>
+            <dt>{{ labels[q.kind] ? (labels[q.kind] | t) : q.kind }}</dt>
             <dd class="num">{{ quotaText(q) }}</dd>
           </div>
         }
       </dl>
     } @else {
-      <p class="muted">No limits to show.</p>
+      <p class="muted">{{ 'No limits to show.' | t }}</p>
     }
   </div>
 </div>
@@ -27,23 +29,25 @@
 <!-- Download my data (P1). -->
 <div class="setting-row">
   <div class="setting-text">
-    <h3>{{ copy.P1.action }}</h3>
-    <p class="muted">{{ copy.P1.help }}</p>
+    <h3>{{ copy.P1.action | t }}</h3>
+    <p class="muted">{{ copy.P1.help | t }}</p>
   </div>
   <div class="setting-control">
     @if (latest(); as e) {
       <div class="export" [attr.data-status]="e.status" role="status">
         @if (preparing()) {
-          <p>Preparing your file. Started {{ formatDateTime(e.created_at) }}.</p>
+          <p>
+            {{ 'Preparing your file. Started {at}.' | t: { at: formatDateTime(e.created_at) } }}
+          </p>
         } @else if (e.status === 'failed') {
-          <p>{{ e.error || 'The file could not be made.' }} Try again.</p>
+          <p>{{ e.error || ('The file could not be made.' | t) }} {{ 'Try again.' | t }}</p>
         } @else if (expired(e)) {
-          <p>Expired, request again.</p>
+          <p>{{ 'Expired, request again.' | t }}</p>
         } @else if (e.status === 'ready') {
           <p>
-            Ready until <span class="num">{{ formatDateTime(e.expires_at) }}</span>.
+            {{ 'Ready until' | t }} <span class="num">{{ formatDateTime(e.expires_at) }}</span>.
           </p>
-          <a class="btn btn-primary" [href]="downloadUrl(e)" download>Download</a>
+          <a class="btn btn-primary" [href]="downloadUrl(e)" download>{{ 'Download' | t }}</a>
         }
       </div>
     }
@@ -56,7 +60,9 @@
         [attr.aria-describedby]="exportBlocked() ? 'export-blocked' : null"
         (click)="startExport()"
       >
-        {{ starting() ? 'Asking…' : latest() ? 'Make a new file' : copy.P1.action }}
+        {{
+          starting() ? ('Asking…' | t) : latest() ? ('Make a new file' | t) : (copy.P1.action | t)
+        }}
       </button>
       @if (exportBlocked(); as why) {
         <p id="export-blocked" class="muted">{{ why }}</p>
@@ -71,12 +77,14 @@
 <!-- Delete my account (P2, P3). -->
 <div class="setting-row">
   <div class="setting-text">
-    <h3>Delete my account</h3>
-    <p class="muted">Removes your personal data for good. Asks for a code from your app.</p>
+    <h3>{{ 'Delete my account' | t }}</h3>
+    <p class="muted">
+      {{ 'Removes your personal data for good. Asks for a code from your app.' | t }}
+    </p>
   </div>
   <div class="setting-control end">
     <button type="button" class="btn btn-danger" aria-haspopup="dialog" (click)="openDelete()">
-      Delete my account…
+      {{ 'Delete my account…' | t }}
     </button>
   </div>
 </div>
@@ -89,17 +97,19 @@
 >
   @if (deleting()) {
     <form class="sheet-form" (submit)="$event.preventDefault(); deleteAccount()" novalidate>
-      <h2 id="delete-title">{{ copy.P2.title }}</h2>
-      <p id="delete-message" class="sheet-message">{{ copy.P3 }}</p>
-      <a class="text-link" href="/profile#data" (click)="closeDelete()">Download your data first</a>
+      <h2 id="delete-title">{{ copy.P2.title | t }}</h2>
+      <p id="delete-message" class="sheet-message">{{ copy.P3 | t }}</p>
+      <a class="text-link" href="/profile#data" (click)="closeDelete()">{{
+        'Download your data first' | t
+      }}</a>
       @for (b of blockers(); track $index) {
-        <p class="callout" data-tone="warn" role="alert">{{ b }}</p>
+        <p class="callout" data-tone="warn" role="alert">{{ b | t }}</p>
       }
       @if (deleteError(); as e) {
         <p class="callout" data-tone="error" role="alert">{{ e }}</p>
       }
       <div class="field">
-        <label for="delete-phrase">Type {{ phrase }} to confirm</label>
+        <label for="delete-phrase">{{ 'Type {phrase} to confirm' | t: { phrase: phrase } }}</label>
         <input
           id="delete-phrase"
           class="input phrase"
@@ -112,7 +122,7 @@
       </div>
       <div class="sheet-actions">
         <button type="button" class="btn" [disabled]="removing()" (click)="closeDelete()">
-          Cancel
+          {{ 'Cancel' | t }}
         </button>
         <button
           type="submit"
@@ -120,7 +130,7 @@
           [disabled]="!canDelete()"
           [attr.aria-busy]="removing()"
         >
-          {{ removing() ? 'Deleting account' : copy.P2.action }}
+          {{ removing() ? ('Deleting account' | t) : (copy.P2.action | t) }}
         </button>
       </div>
     </form>

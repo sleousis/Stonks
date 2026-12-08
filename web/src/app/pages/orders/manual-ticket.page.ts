@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderRequest, ManualOrderResult, TradePlanView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
@@ -30,6 +32,7 @@ import { EarningsWarningLine } from './earnings-warning';
 import { OrderRefusalPanel, type OrderRefusal, refusalOf, tidyMessage } from './order-refusal';
 import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
+import { costsLine } from '../../shared/ui/order-costs';
 
 type Side = 'buy' | 'sell';
 type OrderType = 'market' | 'limit';
@@ -39,19 +42,31 @@ type TicketErrors = Partial<
 >;
 
 const SIDES: SegmentOption<Side>[] = [
-  { value: 'buy', label: 'Buy' },
-  { value: 'sell', label: 'Sell' },
+  { value: 'buy', label: msg('Buy') },
+  { value: 'sell', label: msg('Sell') },
 ];
 const TYPES: SegmentOption<OrderType>[] = [
-  { value: 'market', label: 'Market' },
-  { value: 'limit', label: 'Limit' },
+  { value: 'market', label: msg('Market') },
+  { value: 'limit', label: msg('Limit') },
 ];
 const RISK_MODES: SegmentOption<RiskMode>[] = [
-  { value: 'percent', label: 'Percent of portfolio' },
-  { value: 'amount', label: 'Amount' },
+  { value: 'percent', label: msg('Percent of portfolio') },
+  { value: 'amount', label: msg('Amount') },
 ];
 
 /** An optional positive price field: null when empty, NaN when not a price. */
+/** The whole amount a trader types to confirm a large order: "12345". */
+export function largeAmountText(notional: number): string {
+  return String(Math.round(notional));
+}
+
+/** Why an order is large, as one sentence: "It is 15% of the portfolio, above 10% of its value." */
+export function largeReasonText(reasons: readonly string[]): string {
+  if (!reasons.length) return t('It is much larger than usual.');
+  const text = reasons.join(', and ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
 function optionalPrice(raw: string): number | null {
   if (!raw.trim()) return null;
   const n = Number(raw);
@@ -61,16 +76,21 @@ function optionalPrice(raw: string): number | null {
 /** "Risk 498.00 at the stop, 166 shares, 3.0 to 1" for a worked-out size. */
 export function planText(p: TradePlanView, currency: string): string {
   if (p.quantity === 0) {
-    if (p.capped_by === 'cash') return 'Not enough cash for one share.';
-    return p.note ? tidyMessage(p.note) : 'The risk is too small for one share.';
+    if (p.capped_by === 'cash') return t('Not enough cash for one share.');
+    return p.note ? tidyMessage(p.note) : t('The risk is too small for one share.');
   }
   const parts = [
-    `${formatNumber(p.quantity)} shares risk ${formatMoney(p.risk_amount, { currency })} at the stop`,
+    t('{quantity} shares risk {risk} at the stop', {
+      quantity: formatNumber(p.quantity),
+      risk: formatMoney(p.risk_amount, { currency }),
+    }),
   ];
   if (p.reward_risk !== null && p.reward_risk !== undefined) {
-    parts.push(`${formatNumber(p.reward_risk, { digits: 1 })} to 1 reward to risk`);
+    parts.push(
+      t('{ratio} to 1 reward to risk', { ratio: formatNumber(p.reward_risk, { digits: 1 }) }),
+    );
   }
-  if (p.capped_by === 'cash') parts.push('cut to the cash on hand');
+  if (p.capped_by === 'cash') parts.push(t('cut to the cash on hand'));
   return parts.join(', ') + '.';
 }
 
@@ -90,39 +110,41 @@ export function orderLines(
   currency: string,
 ): TicketLine[] {
   const lines: TicketLine[] = [
-    { label: 'Portfolio', value: portfolio },
-    { label: 'Ticker', value: r.ticker },
-    { label: 'Quantity', value: formatNumber(r.quantity) },
+    { label: t('Portfolio'), value: portfolio },
+    { label: t('Ticker'), value: r.ticker },
+    { label: t('Quantity'), value: formatNumber(r.quantity) },
   ];
   if (r.quantity !== r.requested_quantity) {
-    lines.push({ label: 'Asked for', value: formatNumber(r.requested_quantity) });
+    lines.push({ label: t('Asked for'), value: formatNumber(r.requested_quantity) });
   }
   lines.push({
-    label: 'Type',
+    label: t('Type'),
     value:
       r.order_type === 'limit'
-        ? `Limit at ${formatMoney(r.limit_price, { currency })}`
+        ? t('Limit at {price}', { price: formatMoney(r.limit_price, { currency }) })
         : r.live
-          ? 'Market, at the next price'
-          : 'Market, fills at the last close',
+          ? t('Market, at the next price')
+          : t('Market, fills at the last close'),
   });
-  lines.push({ label: 'Last close', value: formatMoney(r.reference_price, { currency }) });
+  lines.push({ label: t('Last close'), value: formatMoney(r.reference_price, { currency }) });
   if (r.stop_price !== null && r.stop_price !== undefined) {
-    lines.push({ label: 'Stop', value: formatMoney(r.stop_price, { currency }) });
+    lines.push({ label: t('Stop'), value: formatMoney(r.stop_price, { currency }) });
   }
   if (r.target_price !== null && r.target_price !== undefined) {
-    lines.push({ label: 'Target', value: formatMoney(r.target_price, { currency }) });
+    lines.push({ label: t('Target'), value: formatMoney(r.target_price, { currency }) });
   }
   if (r.reward_risk !== null && r.reward_risk !== undefined) {
     lines.push({
-      label: 'Reward to risk',
-      value: `${formatNumber(r.reward_risk, { digits: 1 })} to 1`,
+      label: t('Reward to risk'),
+      value: t('{ratio} to 1', { ratio: formatNumber(r.reward_risk, { digits: 1 }) }),
     });
   }
   lines.push({
-    label: 'About',
+    label: t('About'),
     value: formatMoney(r.quantity * (r.limit_price ?? r.reference_price), { currency }),
   });
+  // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
+  lines.push(costsLine(r.estimated_costs?.total ?? null, currency));
   return lines;
 }
 
@@ -139,6 +161,7 @@ export function orderLines(
   selector: 'app-manual-ticket-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     Segmented,
     SideTag,
@@ -161,23 +184,24 @@ export function orderLines(
       >
         <header class="sheet-head">
           <app-mode-stamp [live]="live()" />
-          <h2 id="ticket-form-title">Order ticket</h2>
+          <h2 id="ticket-form-title">{{ 'Order ticket' | t }}</h2>
           <span class="book">{{ portfolioName() }}</span>
         </header>
         <form class="form" novalidate (submit)="$event.preventDefault(); place()">
           <p class="lead">
-            Trades in <strong>{{ portfolioName() }}</strong>. It goes through the same halts and
-            risk limits as a strategy's order.
+            {{ 'Trades in' | t }} <strong>{{ portfolioName() }}</strong>{{
+              ". It goes through the same halts and risk limits as a strategy's order." | t
+            }}
             @if (live()) {
-              This portfolio trades real money.
+              {{ 'This portfolio trades real money.' | t }}
             }
           </p>
 
           <div class="field side-field">
-            <span class="label">Side</span>
+            <span class="label">{{ 'Side' | t }}</span>
             <app-segmented
               class="side-seg"
-              label="Side"
+              [label]="'Side' | t"
               emphasis="strong"
               [options]="sides"
               [value]="sideField()"
@@ -185,22 +209,22 @@ export function orderLines(
             />
             <span class="side-now" aria-live="polite">
               <app-side-tag [side]="sideField()" />
-              {{ sideField() === 'buy' ? 'You are buying' : 'You are selling' }}
+              {{ sideField() === 'buy' ? ('You are buying' | t) : ('You are selling' | t) }}
             </span>
           </div>
 
           <div class="pair">
             <app-ticker-input
-              label="Ticker"
+              [label]="'Ticker' | t"
               idPrefix="mo-ticker"
-              placeholder="e.g. AAPL"
+              [placeholder]="'e.g. AAPL' | t"
               [single]="true"
               [tickers]="tickerField() ? [tickerField()] : []"
               [error]="errors().ticker ?? null"
               (tickersChange)="edit(tickerField, $event[0] ?? '')"
             />
             <div class="field">
-              <label for="mo-qty">Quantity</label>
+              <label for="mo-qty">{{ 'Quantity' | t }}</label>
               <input
                 id="mo-qty"
                 class="input num"
@@ -221,9 +245,9 @@ export function orderLines(
           <app-earnings-warning [ticker]="tickerField()" />
 
           <div class="field">
-            <span class="label">Order type</span>
+            <span class="label">{{ 'Order type' | t }}</span>
             <app-segmented
-              label="Order type"
+              [label]="'Order type' | t"
               [options]="types"
               [value]="orderType()"
               (valueChange)="edit(orderType, $any($event))"
@@ -232,7 +256,7 @@ export function orderLines(
 
           @if (orderType() === 'limit') {
             <div class="field">
-              <label for="mo-limit">Limit price</label>
+              <label for="mo-limit">{{ 'Limit price' | t }}</label>
               <input
                 id="mo-limit"
                 class="input num"
@@ -249,18 +273,22 @@ export function orderLines(
                 <span id="mo-limit-error" class="hint error">{{ e }}</span>
               } @else {
                 <span id="mo-limit-hint" class="hint">
-                  A paper portfolio fills at the last close, and only when that close is at or
-                  better than this. Otherwise the order is refused.
+                  {{
+                    'A paper portfolio fills at the last close, and only when that close is at or better than this. Otherwise the order is refused.'
+                      | t
+                  }}
                 </span>
               }
             </div>
           }
 
           <fieldset class="plan">
-            <legend>Trade plan <span class="optional">Optional</span></legend>
+            <legend>
+              {{ 'Trade plan' | t }} <span class="optional">{{ 'Optional' | t }}</span>
+            </legend>
             <div class="pair">
               <div class="field">
-                <label for="mo-stop">Stop</label>
+                <label for="mo-stop">{{ 'Stop' | t }}</label>
                 <input
                   id="mo-stop"
                   class="input num"
@@ -275,7 +303,7 @@ export function orderLines(
                 />
               </div>
               <div class="field">
-                <label for="mo-target">Target</label>
+                <label for="mo-target">{{ 'Target' | t }}</label>
                 <input
                   id="mo-target"
                   class="input num"
@@ -295,9 +323,12 @@ export function orderLines(
             } @else {
               <span id="mo-stop-hint" class="hint">
                 @if (live()) {
-                  Your broker gets a stop order once the entry fills.
+                  {{ 'Your broker gets a stop order once the entry fills.' | t }}
                 } @else {
-                  Paper does not sell at your stop. It sets the size and goes in your journal.
+                  {{
+                    'Paper does not sell at your stop. It sets the size and goes in your journal.'
+                      | t
+                  }}
                 }
               </span>
             }
@@ -305,9 +336,9 @@ export function orderLines(
               <span id="mo-target-error" class="hint error">{{ e }}</span>
             }
             <div class="field">
-              <span class="label">Size from risk</span>
+              <span class="label">{{ 'Size from risk' | t }}</span>
               <app-segmented
-                label="Risk as"
+                [label]="'Risk as' | t"
                 [options]="riskModes"
                 [value]="riskMode()"
                 (valueChange)="riskMode.set($any($event)); plan.set(null)"
@@ -315,7 +346,11 @@ export function orderLines(
             </div>
             <div class="risk-row">
               <label for="mo-risk" class="visually-hidden">
-                {{ riskMode() === 'percent' ? 'Risk, percent of the portfolio' : 'Risk, amount' }}
+                {{
+                  riskMode() === 'percent'
+                    ? ('Risk, percent of the portfolio' | t)
+                    : ('Risk, amount' | t)
+                }}
               </label>
               <input
                 id="mo-risk"
@@ -334,7 +369,7 @@ export function orderLines(
                 <span class="unit" aria-hidden="true">%</span>
               }
               <button type="button" class="btn" [disabled]="busy()" (click)="workOutSize()">
-                Work out size
+                {{ 'Work out size' | t }}
               </button>
             </div>
             @if (errors().risk; as e) {
@@ -344,13 +379,13 @@ export function orderLines(
               @if (plan(); as pl) {
                 {{ planLine(pl) }}
               } @else {
-                The size whose loss at the stop fits your risk, in whole shares.
+                {{ 'The size whose loss at the stop fits your risk, in whole shares.' | t }}
               }
             </p>
           </fieldset>
 
           <div class="field">
-            <label for="mo-reason">Why this trade</label>
+            <label for="mo-reason">{{ 'Why this trade' | t }}</label>
             <textarea
               id="mo-reason"
               class="input"
@@ -364,14 +399,16 @@ export function orderLines(
             @if (errors().reason; as e) {
               <span id="mo-reason-error" class="hint error">{{ e }}</span>
             } @else {
-              <span id="mo-reason-hint" class="hint">Kept with the order and in your journal.</span>
+              <span id="mo-reason-hint" class="hint">{{
+                'Kept with the order and in your journal.' | t
+              }}</span>
             }
           </div>
 
           <!-- What the ticket says so far, in mono rows. -->
-          <dl class="preview" aria-label="Your order so far">
+          <dl class="preview" [attr.aria-label]="'Your order so far' | t">
             <div>
-              <dt>Order</dt>
+              <dt>{{ 'Order' | t }}</dt>
               @if (tickerField() && previewQty() !== '0') {
                 <dd>
                   <app-side-tag [side]="sideField()" />
@@ -379,16 +416,16 @@ export function orderLines(
                   <strong>{{ tickerField() }}</strong>
                 </dd>
               } @else {
-                <dd class="muted">Add a ticker and a quantity</dd>
+                <dd class="muted">{{ 'Add a ticker and a quantity' | t }}</dd>
               }
             </div>
             <div>
-              <dt>Price</dt>
+              <dt>{{ 'Price' | t }}</dt>
               <dd [class.num]="orderType() === 'limit'">{{ previewPrice() }}</dd>
             </div>
             @if (previewValue(); as v) {
               <div>
-                <dt>About</dt>
+                <dt>{{ 'About' | t }}</dt>
                 <dd class="num">{{ v }}</dd>
               </div>
             }
@@ -402,13 +439,13 @@ export function orderLines(
               [class.btn-primary]="!live()"
               [disabled]="busy() || !canTrade()"
             >
-              Review order
+              {{ 'Review order' | t }}
             </button>
             <app-permission-note permission="portfolio.trade" />
           </div>
         </form>
 
-        <aside class="result-area" aria-label="Order result">
+        <aside class="result-area" [attr.aria-label]="'Order result' | t">
           <app-tax-preview [question]="taxQuestion()" />
 
           @if (refusal(); as r) {
@@ -430,24 +467,36 @@ export function orderLines(
                 <app-order-status [status]="r.status" [reason]="r.reason ?? null" />
               </p>
               @if (r.fill_price !== null && r.fill_price !== undefined) {
-                <p class="num-text">Filled at {{ money(r.fill_price) }}</p>
+                <p class="num-text">
+                  {{ 'Filled at {price}' | t: { price: money(r.fill_price) } }}
+                </p>
               }
               @if (r.protective_stop) {
-                <p>Your stop at {{ money(r.stop_price ?? 0) }} is working at the broker.</p>
+                <p>
+                  {{
+                    'Your stop at {price} is working at the broker.'
+                      | t: { price: money(r.stop_price ?? 0) }
+                  }}
+                </p>
               } @else if (r.stop_price && live()) {
-                <p>The stop goes to your broker once the entry fills.</p>
+                <p>{{ 'The stop goes to your broker once the entry fills.' | t }}</p>
               }
-              <a class="text-link" [routerLink]="['/orders', r.client_id]">Open the order</a>
+              <a class="text-link" [routerLink]="['/orders', r.client_id]">{{
+                'Open the order' | t
+              }}</a>
             </div>
           }
         </aside>
       </section>
 
       <p class="history">
-        Orders you place by hand stay on Orders, where a working one can be changed or cancelled.
-        <a class="text-link" routerLink="/orders" [queryParams]="{ origin: 'manual' }"
-          >See your orders by hand</a
-        >
+        {{
+          'Orders you place by hand stay on Orders, where a working one can be changed or cancelled.'
+            | t
+        }}
+        <a class="text-link" routerLink="/orders" [queryParams]="{ origin: 'manual' }">{{
+          'See your orders by hand' | t
+        }}</a>
       </p>
     </div>
   `,
@@ -722,7 +771,9 @@ export class ManualTicketPage implements OnInit {
   private key = newKey();
 
   protected readonly live = computed(() => this.ctx.live());
-  protected readonly portfolioName = computed(() => this.ctx.current()?.name ?? 'your portfolio');
+  protected readonly portfolioName = computed(
+    () => this.ctx.current()?.name ?? t('your portfolio'),
+  );
   private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
 
@@ -730,14 +781,14 @@ export class ManualTicketPage implements OnInit {
     const out: TicketErrors = {};
     if (this.triedPlan()) this.planErrors(out);
     if (!this.tried()) return out;
-    if (!this.tickerField().trim()) out.ticker = 'Enter a ticker, like AAPL.US.';
+    if (!this.tickerField().trim()) out.ticker = t('Enter a ticker, like AAPL.US.');
     const qty = Number(this.quantity());
-    if (!(qty > 0)) out.quantity = 'Enter a quantity above zero.';
+    if (!(qty > 0)) out.quantity = t('Enter a quantity above zero.');
     if (this.orderType() === 'limit' && !(Number(this.limit()) > 0)) {
-      out.limit = 'Enter a limit price above zero.';
+      out.limit = t('Enter a limit price above zero.');
     }
     if (this.reason().trim().length < 3) {
-      out.reason = 'Say why in a few words (3 letters or more).';
+      out.reason = t('Say why in a few words (3 letters or more).');
     }
     this.planErrors(out);
     return out;
@@ -770,13 +821,15 @@ export class ManualTicketPage implements OnInit {
   protected readonly previewPrice = computed(() => {
     if (this.orderType() === 'limit') {
       const limit = Number(this.limit());
-      return limit > 0 ? `Limit ${this.money(limit)}` : 'Limit, no price yet';
+      return limit > 0
+        ? t('Limit {price}', { price: this.money(limit) })
+        : t('Limit, no price yet');
     }
-    if (this.live()) return 'Market, at the next price';
+    if (this.live()) return t('Market, at the next price');
     const close = this.lastClose();
     return close && close.ticker === this.tickerField()
-      ? `Market. Fills at the last close, ${this.money(close.price)}`
-      : 'Market. Fills at the last close';
+      ? t('Market. Fills at the last close, {price}', { price: this.money(close.price) })
+      : t('Market. Fills at the last close');
   });
   protected readonly previewValue = computed(() => {
     const qty = Number(this.quantity());
@@ -792,19 +845,19 @@ export class ManualTicketPage implements OnInit {
   private planErrors(out: TicketErrors): void {
     const stop = optionalPrice(this.stop());
     const target = optionalPrice(this.target());
-    if (Number.isNaN(stop)) out.stop = 'Enter a stop price above zero, or leave it empty.';
-    if (Number.isNaN(target)) out.target = 'Enter a target above zero, or leave it empty.';
+    if (Number.isNaN(stop)) out.stop = t('Enter a stop price above zero, or leave it empty.');
+    if (Number.isNaN(target)) out.target = t('Enter a target above zero, or leave it empty.');
     const price = this.entryPrice();
     if (stop !== null && !Number.isNaN(stop) && price !== null) {
       if (this.sideField() === 'buy' && stop >= price) {
-        out.stop = 'For a buy, the stop goes below the price.';
+        out.stop = t('For a buy, the stop goes below the price.');
       } else if (this.sideField() === 'sell' && stop <= price) {
-        out.stop = 'For a sale, the stop goes above the price.';
+        out.stop = t('For a sale, the stop goes above the price.');
       }
     }
     if (this.triedPlan()) {
-      if (stop === null) out.stop = 'Enter the stop to size from risk.';
-      if (!(Number(this.risk()) > 0)) out.risk = 'Enter the risk you accept, above zero.';
+      if (stop === null) out.stop = t('Enter the stop to size from risk.');
+      if (!(Number(this.risk()) > 0)) out.risk = t('Enter the risk you accept, above zero.');
     }
   }
 
@@ -911,7 +964,9 @@ export class ManualTicketPage implements OnInit {
     if (!this.request()) return;
     let live = this.live();
     if (live) {
-      const ok = await this.stepUp.ensure(`Place a real-money order for ${this.tickerField()}.`);
+      const ok = await this.stepUp.ensure(
+        t('Place a real-money order for {ticker}.', { ticker: this.tickerField() }),
+      );
       if (!ok) return;
     }
     const checked = await this.check();
@@ -919,14 +974,25 @@ export class ManualTicketPage implements OnInit {
     // The server's check says whether the book trades real money; the picker
     // may not know (its list failed, or no default is picked).
     if (checked.live && !live) {
-      const fresh = await this.stepUp.ensure(`Place a real-money order for ${checked.ticker}.`);
+      const fresh = await this.stepUp.ensure(
+        t('Place a real-money order for {ticker}.', { ticker: checked.ticker }),
+      );
       if (!fresh) return;
       live = true;
     }
     const ok = await this.confirm.confirm({
-      title: `${checked.side === 'buy' ? 'Buy' : 'Sell'} ${formatNumber(checked.quantity)} ${checked.ticker}?`,
+      title:
+        checked.side === 'buy'
+          ? t('Buy {quantity} {ticker}?', {
+              quantity: formatNumber(checked.quantity),
+              ticker: checked.ticker,
+            })
+          : t('Sell {quantity} {ticker}?', {
+              quantity: formatNumber(checked.quantity),
+              ticker: checked.ticker,
+            }),
       message: this.confirmText(checked, live),
-      confirmLabel: 'Place order',
+      confirmLabel: t('Place order'),
       tone: live ? 'danger' : 'default',
       typedConfirmation: live ? checked.ticker : undefined,
       ticket: {
@@ -936,8 +1002,12 @@ export class ManualTicketPage implements OnInit {
       },
     });
     if (!ok) return;
-    const body = this.request();
-    if (!body) return;
+    // REQ-PORT-PRE-14: a large order needs its amount typed back.
+    const confirmAmount = await this.confirmLarge(checked);
+    if (confirmAmount === false) return;
+    const request = this.request();
+    if (!request) return;
+    const body = confirmAmount === null ? request : { ...request, confirm_amount: confirmAmount };
     this.busy.set(true);
     try {
       const result = await this.api.place(body);
@@ -945,7 +1015,7 @@ export class ManualTicketPage implements OnInit {
       this.preview.set(null);
       if (result.status === 'rejected') {
         // Nothing traded: keep what was typed so the trader can fix and retry.
-        this.toasts.error(this.placedText(result), 'Order rejected');
+        this.toasts.error(this.placedText(result), t('Order rejected'));
         this.key = newKey();
         return;
       }
@@ -966,30 +1036,65 @@ export class ManualTicketPage implements OnInit {
     }
   }
 
+  /**
+   * The fat-finger check (REQ-PORT-PRE-14): an order above 10% of the
+   * portfolio or 5 times the trader's usual order asks a second time, with
+   * the amount typed back in the portfolio currency. Returns the amount to
+   * send, null when the order is not large, or false when the trader stops.
+   */
+  private async confirmLarge(r: ManualOrderResult): Promise<number | false | null> {
+    const large = r.large_order;
+    if (!large) return null;
+    const whole = largeAmountText(large.notional);
+    const ok = await this.confirm.confirm({
+      title: t('This order is worth {value}', {
+        value: formatMoney(large.notional, { currency: large.currency }),
+      }),
+      message: `${largeReasonText(large.reasons)} ${t('Type {amount} to place it.', { amount: whole })}`,
+      confirmLabel: t('Place this large order'),
+      tone: 'danger',
+      typedConfirmation: whole,
+    });
+    return ok ? Math.round(large.notional) : false;
+  }
+
   /** What placing does, plus a cut by the risk limits or a halt that lets it through. */
   private confirmText(r: ManualOrderResult, live: boolean): string {
     const parts = [
       live
-        ? 'This order goes to your broker with real money.'
-        : 'This order trades with pretend money in your paper portfolio.',
+        ? t('This order goes to your broker with real money.')
+        : t('This order trades with pretend money in your paper portfolio.'),
     ];
     if (r.quantity < r.requested_quantity) {
       const cut = formatNumber(r.quantity);
       const asked = formatNumber(r.requested_quantity);
-      parts.push(`The risk limits cut it to ${cut} of the ${asked} you asked for.`);
+      parts.push(
+        t('The risk limits cut it to {cut} of the {asked} you asked for.', { cut, asked }),
+      );
     }
     if (r.halt) parts.push(tidyMessage(r.halt));
     return parts.join(' ');
   }
 
   private placedText(r: ManualOrderResult): string {
-    const what = `${r.side === 'buy' ? 'Bought' : 'Sold'} ${formatNumber(r.quantity)} ${r.ticker}`;
-    if (r.duplicate) return `This order was already placed. ${r.ticker} is unchanged.`;
-    if (r.status === 'filled')
-      return `${what} at ${this.money(r.fill_price ?? r.reference_price)}.`;
-    if (r.status === 'rejected')
-      return `Order for ${r.ticker} was rejected: ${r.reason ?? 'no reason given'}.`;
-    return `Placed the order for ${formatNumber(r.quantity)} ${r.ticker}. It is working.`;
+    const values = {
+      quantity: formatNumber(r.quantity),
+      ticker: r.ticker,
+      price: this.money(r.fill_price ?? r.reference_price),
+    };
+    if (r.duplicate) return t('This order was already placed. {ticker} is unchanged.', values);
+    if (r.status === 'filled') {
+      return r.side === 'buy'
+        ? t('Bought {quantity} {ticker} at {price}.', values)
+        : t('Sold {quantity} {ticker} at {price}.', values);
+    }
+    if (r.status === 'rejected') {
+      return t('Order for {ticker} was rejected: {reason}.', {
+        ticker: r.ticker,
+        reason: r.reason ?? t('no reason given'),
+      });
+    }
+    return t('Placed the order for {quantity} {ticker}. It is working.', values);
   }
 
   private showFailure(err: unknown): void {
@@ -1003,8 +1108,14 @@ export class ManualTicketPage implements OnInit {
       return;
     }
     this.refusal.set(null);
+    if (err instanceof ApiError && err.code === 'large_order_unconfirmed') {
+      this.failure.set(
+        t('Not placed. This order is larger than usual: review it again and type its amount.'),
+      );
+      return;
+    }
     if (err instanceof ApiError && err.code === 'step_up_required') {
-      this.failure.set('Not placed. A real-money order needs a fresh code from your app.');
+      this.failure.set(t('Not placed. A real-money order needs a fresh code from your app.'));
       return;
     }
     this.failure.set(errorMessage(err));

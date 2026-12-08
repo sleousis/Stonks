@@ -28,6 +28,7 @@ from stonks.app.universes import (
     UniverseCreate,
     UniverseMembers,
     UniverseRefreshView,
+    UniverseSharing,
     UniverseUpdate,
     UniverseView,
 )
@@ -56,23 +57,29 @@ def guard_trading_universe(services: ServicesDep, principal: Principal, universe
         require(principal, Permission.STRATEGY_PROMOTE)
 
 
-def _guard_trading_index(services: ServicesDep, principal: Principal, index_id: str) -> None:
-    """An index universe follows the constituents imported for its index."""
+def _guard_trading_index(services: ServicesDep, principal: Principal, index_id: str) -> bool:
+    """An index universe follows the constituents imported for its index.
+    True when the trading universe follows ``index_id``."""
     trading = _trading_universe(services)
     if trading is None:
-        return
+        return False
     try:
         definition = services.universes.get(trading)
     except NotFoundError:
-        return
+        return False
     if definition.kind == "index" and definition.spec.get("index_id") == index_id:
         require(principal, Permission.STRATEGY_PROMOTE)
+        return True
+    return False
 
 
 @router.get("", response_model=Page[UniverseView], operation_id="listUniverses")
-def list_universes(services: ServicesDep, page: PageDep) -> Page[UniverseView]:
-    """Every stored universe, by id."""
-    return page_of(services.universes.list(), page)
+def list_universes(
+    services: ServicesDep, page: PageDep, principal: OptionalPrincipalDep
+) -> Page[UniverseView]:
+    """The stored universes you may see, by id: yours, the ones shared with
+    everyone and the one the daily tick trades (REQ-UNIV-SET-23)."""
+    return page_of(services.universes.list(principal), page)
 
 
 @router.post(
@@ -86,9 +93,9 @@ def create_universe(
     body: UniverseCreate, services: ServicesDep, principal: PrincipalDep
 ) -> UniverseView:
     """Store a universe definition (409 when the id exists). It has no
-    members until its first refresh."""
+    members until its first refresh. It is private to you until you share it."""
     guard_trading_universe(services, principal, body.id)
-    return services.universes.create(body)
+    return services.universes.create(body, principal)
 
 
 @router.post(
@@ -102,9 +109,9 @@ def import_index_history(
 ) -> IndexHistoryView:
     """Import an index's constituents and changes (CSV or JSON) for
     ``index`` universes to rebuild membership from. The index the trading
-    universe follows needs ``strategy.promote``."""
-    _guard_trading_index(services, principal, body.index_id)
-    return services.universes.import_index_history(body)
+    universe follows needs ``strategy.promote`` and a reason."""
+    trading = _guard_trading_index(services, principal, body.index_id)
+    return services.universes.import_index_history(body, principal, trading=trading)
 
 
 @router.get("/exchanges", response_model=Page[ExchangeView], operation_id="listUniverseExchanges")
@@ -137,8 +144,24 @@ def get_ensure_result(
 
 
 @router.get("/{universe_id}", response_model=UniverseView, operation_id="getUniverse")
-def get_universe(universe_id: str, services: ServicesDep) -> UniverseView:
-    return services.universes.get(universe_id)
+def get_universe(
+    universe_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> UniverseView:
+    return services.universes.get(universe_id, principal)
+
+
+@router.put(
+    "/{universe_id}/sharing",
+    response_model=UniverseView,
+    operation_id="shareUniverse",
+    dependencies=_lab,
+)
+def share_universe(
+    universe_id: str, body: UniverseSharing, services: ServicesDep, principal: PrincipalDep
+) -> UniverseView:
+    """Share the universe with everyone, read only, or make it private
+    again (Owner UNIV1). Only its owner or an admin."""
+    return services.universes.set_shared(principal, universe_id, body)
 
 
 @router.put(
@@ -151,10 +174,10 @@ def update_universe(
     universe_id: str, body: UniverseUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> UniverseView:
     """Replace the definition. The members stay as they are until the next
-    refresh. The trading universe (``[production].universe``) needs
-    ``strategy.promote``."""
+    refresh. Only its owner or an admin. The trading universe
+    (``[production].universe``) needs ``strategy.promote`` and a reason."""
     guard_trading_universe(services, principal, universe_id)
-    return services.universes.update(universe_id, body)
+    return services.universes.update(universe_id, body, principal)
 
 
 @router.delete(
@@ -163,19 +186,29 @@ def update_universe(
     operation_id="deleteUniverse",
     dependencies=_admin,
 )
-def delete_universe(universe_id: str, services: ServicesDep) -> UniverseView:
+def delete_universe(
+    universe_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    reason: Annotated[
+        str | None, Query(max_length=500, description="why; needed for the trading universe")
+    ] = None,
+) -> UniverseView:
     """Delete the definition and its membership rows (returns the definition)."""
-    return services.universes.delete(universe_id)
+    return services.universes.delete(universe_id, principal, reason=reason)
 
 
 @router.get(
     "/{universe_id}/members", response_model=UniverseMembers, operation_id="getUniverseMembers"
 )
 def get_members(
-    universe_id: str, services: ServicesDep, as_of: date | None = None
+    universe_id: str,
+    services: ServicesDep,
+    principal: OptionalPrincipalDep,
+    as_of: date | None = None,
 ) -> UniverseMembers:
     """Members on ``as_of`` (default today), point in time."""
-    return services.universes.members(universe_id, as_of)
+    return services.universes.members(universe_id, as_of, principal)
 
 
 @router.get(
@@ -187,13 +220,14 @@ def get_history(
     universe_id: str,
     services: ServicesDep,
     page: PageDep,
+    principal: OptionalPrincipalDep,
     ticker: Annotated[
         str | None, Query(max_length=64, description="tickers containing this")
     ] = None,
 ) -> Page[MembershipSpanView]:
     """Membership spans, latest change first: who joined and left, when."""
     return services.universes.history(
-        universe_id, ticker=ticker, limit=page.limit, offset=page.offset
+        universe_id, ticker=ticker, limit=page.limit, offset=page.offset, principal=principal
     )
 
 
@@ -206,7 +240,10 @@ def refresh_universe(
     """Queue a refresh that rebuilds the universe's membership; poll
     ``/api/jobs/{id}`` or stream its events."""
     return accepted(
-        services.universes.submit_refresh(universe_id, owner_id=principal.user_id), response
+        services.universes.submit_refresh(
+            universe_id, owner_id=principal.user_id, principal=principal
+        ),
+        response,
     )
 
 
@@ -223,6 +260,8 @@ def ensure_data(
     """Queue a job that fetches the missing bars of every member over the
     window, delisted names included."""
     return accepted(
-        services.universes.submit_ensure(universe_id, body, owner_id=principal.user_id),
+        services.universes.submit_ensure(
+            universe_id, body, owner_id=principal.user_id, principal=principal
+        ),
         response,
     )

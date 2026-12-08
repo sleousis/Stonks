@@ -7,10 +7,10 @@
 // Session strip --------------------------------------------------------------
 .strip {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
-    'brand private'
-    'rail rail';
+    'brand private lang'
+    'rail rail rail';
   align-items: center;
   column-gap: var(--space-7);
   padding: env(safe-area-inset-top) var(--gutter) 0;
@@ -19,19 +19,26 @@
   color: var(--chrome-ink);
 
   @include bp.from-tablet {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'brand rail private';
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'brand rail private lang';
   }
 
   // Phones stack the wordmark over the sample-day line, so the badge never
-  // sits on the wordmark (checked at 320 and 375 px).
+  // sits on the wordmark (checked at 320 and 375 px). The language switch
+  // stays level with the wordmark.
   @include bp.phone {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'brand'
-      'private'
-      'rail';
+      'brand lang'
+      'private private'
+      'rail rail';
   }
+}
+
+// The EN / ΕΛ switch (REQ-QUAL-I18N-9), the strip's last item.
+.lang {
+  grid-area: lang;
+  justify-self: end;
 }
 
 .brand {
@@ -62,6 +69,52 @@
   }
 }
 
+// The market's state: a quiet chip, cobalt while the market trades.
+.market {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--chrome-ink);
+  font-weight: var(--weight-medium);
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--chrome-muted);
+    border-radius: 50%;
+  }
+
+  &.open::before {
+    border-color: var(--chrome-accent);
+    background: var(--chrome-accent);
+  }
+}
+
+.market-next {
+  color: var(--chrome-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+// The strip label; it gives way first where the bar is narrow.
+.motto {
+  padding-left: 10px;
+  border-left: 1px solid var(--chrome-rule);
+
+  @include bp.from-tablet {
+    @include bp.below-wide {
+      display: none;
+    }
+  }
+
+  // Phones give it its own line, without the divider.
+  @include bp.phone {
+    flex-basis: 100%;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
 .rail {
   grid-area: rail;
   position: relative;
@@ -72,20 +125,8 @@
 .hours,
 .done,
 .mark,
-.halt-tick,
 .now {
   position: absolute;
-}
-
-// The sample day's halt at 16:04: the same red as its band on the tape.
-.halt-tick {
-  left: var(--at-halt);
-  top: 17px;
-  width: 3px;
-  height: 14px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: var(--halt);
 }
 
 .track {
@@ -108,15 +149,10 @@
   background: color-mix(in srgb, var(--chrome-accent) 28%, var(--chrome-2));
 }
 
+// The part of today's session already traded.
 .done {
-  width: max(0px, calc(var(--at-day) - var(--at-open)));
+  width: calc((var(--at-close) - var(--at-open)) * var(--traded, 0));
   background: var(--chrome-accent);
-  transition: background-color var(--t-step) var(--ease-step);
-}
-
-// The halt's pause turns the session red, as it does in the console.
-.strip[data-halted] .done {
-  background: var(--halt);
 }
 
 .mark {
@@ -135,7 +171,7 @@
 }
 
 .now {
-  left: var(--at-day);
+  left: var(--at-now);
   top: 19px;
   width: 2px;
   height: 14px;
@@ -164,34 +200,21 @@
     top: 31px;
   }
 
-  &.at-pre {
-    left: 0;
-  }
-
   &.at-open {
     left: var(--at-open);
-  }
-
-  &.at-now {
-    // Centred on the mark, but never past either edge of the rail.
-    left: clamp(2rem, var(--at-day), calc(100% - 2rem));
-    color: var(--chrome-ink);
     transform: translateX(-50%);
   }
 
+  &.at-now {
+    // Slides from left-aligned at the rail's start to right-aligned at its
+    // end, so it never runs past either edge.
+    left: var(--at-now);
+    color: var(--chrome-ink);
+    transform: translateX(calc(var(--at-now) * -1));
+  }
+
   &.at-close {
-    right: calc(100% - var(--at-close));
-  }
-
-  &.at-run {
-    right: 0;
-  }
-
-  // Phones keep the three marks that matter: open, now, close.
-  @include bp.phone {
-    &.at-pre,
-    &.at-run {
-      display: none;
-    }
+    left: var(--at-close);
+    transform: translateX(-50%);
   }
 }

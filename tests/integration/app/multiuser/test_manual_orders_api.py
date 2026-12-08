@@ -80,6 +80,10 @@ def test_preview_places_nothing(client, people, settings):
     pid = _book(settings, alice["id"])
     r = client.post("/api/orders/manual/preview", json=_body(pid), headers=alice["headers"])
     assert r.status_code == 200 and r.json()["status"] == "preview"
+    # Every ticket shows the cost model's estimate, paper included (REQ-UX-MONEY-8).
+    costs = r.json()["estimated_costs"]
+    assert costs is not None and costs["total"] >= 0
+    assert costs["total"] == pytest.approx(costs["spread_and_impact"] + costs["fees"])
     assert (
         client.get("/api/orders", params={"portfolio_id": pid}, headers=alice["headers"]).json()[
             "total"
@@ -280,3 +284,25 @@ def test_plan_sizes_an_entry_and_the_order_keeps_its_stop(client, people, settin
         headers=people["vic"]["headers"],
     )
     assert viewer.status_code == 403
+
+
+def test_pre14_a_large_order_answers_409_with_the_amount_to_type(client, people, settings):
+    """REQ-PORT-PRE-14: above 10% of equity the API asks for the amount,
+    in the portfolio currency, and places the order once it is typed."""
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    big = _body(pid, quantity=20)  # 20 shares, well above 10% of a 10,000 book
+    preview = client.post("/api/orders/manual/preview", json=big, headers=alice["headers"]).json()
+    amount = 20 * preview["reference_price"]
+    assert amount > 1_000.0
+    large = preview["large_order"]
+    assert large["notional"] == pytest.approx(amount) and large["currency"] == "USD"
+    r = client.post("/api/orders/manual", json=big, headers=alice["headers"])
+    assert r.status_code == 409, r.text
+    problem = r.json()
+    assert problem["code"] == "large_order_unconfirmed"
+    assert problem["large_order"]["notional"] == pytest.approx(amount)
+    ok = client.post(
+        "/api/orders/manual", json=big | {"confirm_amount": amount}, headers=alice["headers"]
+    )
+    assert ok.status_code == 200 and ok.json()["status"] == "filled"

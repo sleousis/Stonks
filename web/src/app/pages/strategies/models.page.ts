@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type ModelVersionView, ModelVersionsService } from '../../api/model-versions.service';
 import { trainWindow, versionLook } from '../../shared/model-versions';
 import { strategyDisplayName } from '../../shared/strategy-names';
@@ -20,6 +22,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
   selector: 'app-models-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     DataTable,
@@ -31,17 +34,17 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
   ],
   template: `
     <app-page-header
-      title="Model versions"
+      [title]="'Model versions' | t"
       [description]="standfirst()"
       backPath="/strategies"
-      backLabel="Strategies"
+      [backLabel]="'Strategies' | t"
     />
 
     <div class="cols-facts">
       <section class="page-section" aria-labelledby="candidates-title">
         <div class="section-head">
           <h2 id="candidates-title">
-            Candidates
+            {{ 'Candidates' | t }}
             @if (candidates.hasValue()) {
               <span class="count num">{{ candidates.value().length }}</span>
             }
@@ -49,20 +52,23 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
         </div>
         @if (candidates.error(); as err) {
           <app-error-state
-            title="Could not load the candidates"
+            [title]="'Could not load the candidates' | t"
             [error]="err"
             (retry)="candidates.reload()"
           />
         } @else if (!candidates.hasValue()) {
-          <app-loading-state label="Loading candidates" [rows]="3" />
+          <app-loading-state [label]="'Loading candidates' | t" [rows]="3" />
         } @else if (candidates.value().length === 0) {
           <app-empty-state
-            title="No candidates"
-            message="Each new version waits here until it is put in use or rejected. Only strategies that learn from data get new versions, so this stays empty while none of them is approved or on trial. Use Retrain all to retrain now."
+            [title]="'No candidates' | t"
+            [message]="
+              'Each new version waits here until it is put in use or rejected. Only strategies that learn from data get new versions, so this stays empty while none of them is approved or on trial. Use Retrain all to retrain now.'
+                | t
+            "
           />
         } @else {
           <app-data-table
-            caption="Candidate models, one per strategy"
+            [caption]="'Candidate models, one per strategy' | t"
             [rows]="candidates.value()"
             [columns]="columns"
             [rowKey]="key"
@@ -71,7 +77,10 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
               <a
                 [routerLink]="['/strategies', v.strategy_id]"
                 [queryParams]="{ tab: 'versions' }"
-                [attr.aria-label]="'Review v' + v.version + ' of ' + name(v.strategy_id)"
+                [attr.aria-label]="
+                  'Review v{version} of {name}'
+                    | t: { version: v.version, name: name(v.strategy_id) }
+                "
                 >{{ name(v.strategy_id) }}</a
               >
             </ng-template>
@@ -84,14 +93,16 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
       <section class="page-section" aria-labelledby="retrain-title">
         <div class="section-head">
-          <h2 id="retrain-title">Retrain</h2>
+          <h2 id="retrain-title">{{ 'Retrain' | t }}</h2>
         </div>
         <div class="retrain">
           <p class="note">
-            Retrains every strategy that learns from data on its latest data now, the same as the
-            weekly run.
+            {{
+              'Retrains every strategy that learns from data on its latest data now, the same as the weekly run.'
+                | t
+            }}
           </p>
-          <app-retrain-job label="Retrain all" (finished)="candidates.reload()" />
+          <app-retrain-job [label]="'Retrain all' | t" (finished)="candidates.reload()" />
         </div>
       </section>
     </div>
@@ -118,13 +129,18 @@ export class ModelsPage {
   /** One sentence from the list: how many versions wait for a decision. */
   protected readonly standfirst = computed(() => {
     // The weekly retrain is said once, here (F139).
-    const weekly = 'A retrain runs every Saturday.';
-    const words = 'Each trades on its own test book until an admin decides.';
-    if (!this.candidates.hasValue())
-      return `New versions of strategies that learn from data. ${weekly}`;
+    const weekly = t('A retrain runs every Saturday.');
+    const words = t('Each trades on its own test book until an admin decides.');
+    if (!this.candidates.hasValue()) {
+      return `${t('New versions of strategies that learn from data.')} ${weekly}`;
+    }
     const n = this.candidates.value().length;
-    if (n === 0) return `No new version waits for a decision. ${weekly}`;
-    return `${n === 1 ? '1 new version waits' : n + ' new versions wait'} for a decision. ${words} ${weekly}`;
+    if (n === 0) return `${t('No new version waits for a decision.')} ${weekly}`;
+    const waiting =
+      n === 1
+        ? t('1 new version waits for a decision.')
+        : t('{n} new versions wait for a decision.', { n });
+    return `${waiting} ${words} ${weekly}`;
   });
 
   private readonly api = inject(ModelVersionsService);
@@ -134,14 +150,14 @@ export class ModelsPage {
   protected readonly columns: readonly TableColumn<ModelVersionView>[] = [
     {
       key: 'strategy',
-      label: 'Strategy',
+      label: msg('Strategy'),
       mobile: 'title',
       value: (v) => strategyDisplayName(v.strategy_id),
     },
-    { key: 'version', label: 'Version', value: (v) => v.version },
-    { key: 'status', label: 'Status', value: (v) => versionLook(v.status).label },
-    { key: 'train', label: 'Trained on', value: (v) => trainWindow(v), sortable: false },
-    { key: 'created_at', label: 'Fitted', format: 'date' },
+    { key: 'version', label: msg('Version'), value: (v) => v.version },
+    { key: 'status', label: msg('Status'), value: (v) => versionLook(v.status).label, facet: true },
+    { key: 'train', label: msg('Trained on'), value: (v) => trainWindow(v), sortable: false },
+    { key: 'created_at', label: msg('Fitted'), format: 'date' },
   ];
   protected readonly key = (v: ModelVersionView) => `${v.strategy_id}@${v.version}`;
   protected readonly name = (id: string) => strategyDisplayName(id);

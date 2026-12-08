@@ -1,0 +1,29 @@
+{
+  "name": "run_started_resume",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "run_started",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "userMessageId": 11,
+        "kind": "resume",
+        "parentRunId": "trn_prev"
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_STARTED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "input": {
+        "userMessageId": 11,
+        "kind": "resume",
+        "parentRunId": "trn_prev"
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

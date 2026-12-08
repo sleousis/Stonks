@@ -169,6 +169,7 @@ class _BacktestObjective:
             returns=returns,
             index=index,
             metrics=self.components(report),
+            n_trades=len(report.trades),
         )
 
     def components(self, report: BacktestReport) -> dict[str, float] | None:

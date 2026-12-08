@@ -90,7 +90,7 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 015 | `universe_membership` (point-in-time universes, BL-37) |
 | 018 | `income_statement_versions`, `balance_sheet_versions`, `cash_flow_statement_versions` (P12) |
 | 025 | `macro_indicators_versions`, `fund_holdings_versions` (P12) |
-| 029 | `instruments.delisting_reason`, `delisting_price`; `bar_revisions`; release columns on `quarantined_bars` |
+| 030 | `instruments.delisting_reason`, `delisting_price`; `bar_revisions`; release columns on `quarantined_bars` |
 
 ### Statement versions
 

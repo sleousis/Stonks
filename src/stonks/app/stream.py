@@ -90,6 +90,9 @@ class EngineView(BaseModel):
     stream: StreamHealthView | None
     dispatch_lag: LatencyView
     event_to_order: LatencyView
+    #: Bars come from delayed quotes (paper books only, ADV5): label the
+    #: engine's results "Delayed data".
+    delayed_data: bool = False
 
 
 class IntradayPnlView(BaseModel):
@@ -224,6 +227,7 @@ def engine_view(
         stream=_stream_view(status, now, live),
         dispatch_lag=latency_view(status.latency("dispatch_lag")),
         event_to_order=latency_view(status.latency("event_to_order")),
+        delayed_data=bool(status.snapshot.get("delayed_data")),
     )
 
 

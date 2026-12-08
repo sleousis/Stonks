@@ -1,0 +1,259 @@
+@use 'breakpoints' as bp;
+
+// Flat on the ground: a 2px ink rule under "Chats", hairline rows, the
+// current row in a cobalt soft wash (spec 9.8, DESIGN "Tape").
+:host {
+  display: block;
+  min-width: 0;
+}
+.list {
+  display: grid;
+  gap: var(--space-3);
+}
+.search .input {
+  width: 100%;
+}
+.body {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.group-title {
+  padding: var(--space-2) 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-label);
+}
+.item {
+  border-bottom: 1px solid var(--rule);
+}
+.item.current .row {
+  background: var(--accent-soft);
+}
+.row {
+  display: flex;
+  align-items: stretch;
+  min-height: var(--row-h);
+}
+.open {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.open:hover {
+  background: var(--sunk);
+}
+.item.current .open:hover {
+  background: transparent;
+}
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  min-width: 0;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.time {
+  margin-left: auto;
+}
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-weight: var(--weight-label);
+}
+.mark.running {
+  color: var(--accent);
+}
+.mark.order::before {
+  content: '';
+  width: 10px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: currentColor;
+}
+.skill {
+  overflow: hidden;
+  max-width: 14ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--touch-min);
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.more:hover {
+  background: var(--sunk);
+}
+.more svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+.rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.rename .input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.skel {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-height: var(--row-h);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+.skel .bar {
+  height: 10px;
+  width: 70%;
+  border-radius: 3px;
+  background: var(--sunk);
+}
+.skel .bar.short {
+  width: 35%;
+}
+.empty,
+.no-match {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  color: var(--ink-2);
+}
+.inline-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.hit {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--row-h);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hit:hover {
+  background: var(--sunk);
+}
+.snippet {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.snippet mark {
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.row.plain {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap; // Restore and Delete forever now wrap under the title on a phone
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+.row.plain .title {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.extra {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+}
+.extra > div {
+  width: 100%;
+}
+.disclose[aria-expanded='true'] {
+  color: var(--ink);
+}
+.muted {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.more-btn {
+  justify-self: start;
+}
+@media (pointer: coarse) {
+  .acts .btn,
+  .row.plain .btn,
+  .rename .btn {
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+  }
+}
+@include bp.phone {
+  .acts .btn,
+  .row.plain .btn,
+  .rename .btn {
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+  }
+}

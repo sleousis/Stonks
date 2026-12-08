@@ -63,6 +63,14 @@ class BackfillSettings(BaseModel):
 
     #: Days the bulk top-up looks back at most.
     topup_days: int = Field(default=10, ge=1, le=60)
+    #: Tickers a bulk day stores between two stop checks. A bulk day of a big
+    #: exchange (EUFUND: 72,000 funds) takes hours ticker by ticker, so it is
+    #: stored in chunks: each chunk beats the heartbeat, and a pause ends the
+    #: unit after the chunk in hand, to resume after it on the next run.
+    write_chunk_tickers: int = Field(default=500, ge=1)
+    #: In the app: longest wait for the ``lake_write`` lane before one write.
+    #: The run then stops with the reason in its status (resume to go on).
+    lane_wait_minutes: float = Field(default=60.0, gt=0)
 
     #: Market cap history for delisted stocks too (EODHD's series starts in
     #: 2021, so most delisted names return nothing).

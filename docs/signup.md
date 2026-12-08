@@ -50,7 +50,7 @@ Confirmation and password reset links go by email. Set:
 - `STONKS_NOTIFY_PUBLIC_BASE_URL`, the console's public address. Links are built from it, never from a request's host.
 - `STONKS_SECRET_KEYS`: queued emails are sealed because they hold a link.
 
-Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`), and also when sign-up is open with no captcha.
+Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`). Sign-up with no captcha is the default (owner decision S7) and is not a warning.
 
 A reset link also confirms the email, but never skips approval mode. Changing a password or disabling an account revokes its open links.
 

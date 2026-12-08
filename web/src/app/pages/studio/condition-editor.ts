@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 import {
   COMPARISON_OPS,
   type CompareNode,
@@ -34,6 +36,7 @@ const MAX_DEPTH = 16;
   selector: 'app-condition-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[attr.data-node]': 'path()' },
+  imports: [TranslatePipe],
   templateUrl: './condition-editor.html',
   styleUrl: './condition-editor.scss',
 })

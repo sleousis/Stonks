@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Nightly, the whole suite with the coverage gates (main runs it on every
+  # push too). By hand from the Actions tab.
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
 
 # TT-13 (BE-48): read-only token, and every job has a time limit.
 permissions:
@@ -19,14 +24,26 @@ concurrency:
 # test modules by file, balanced by the measured seconds in
 # tools/test_durations.json, deterministically, and every module lands in
 # exactly one shard. Keep the shard lists below and CI_SHARDS in step.
+#
+# Four shards: the suite is about 36 min of 4-core runner time, so each
+# shard runs about 9 min (3 shards would be about 12). Fewer, bigger shards
+# take fewer runner slots from other pull requests.
+#
+# A pull request runs only the test modules its changes can reach
+# (tools/affected_tests.py, CONTRIBUTING.md "Which tests a pull request
+# runs"), on as few shards as keep each one no slower than in a full run.
+# A push to main, the nightly run and a run by hand run the whole suite.
 env:
-  CI_SHARDS: 6
+  CI_SHARDS: 4
 
 jobs:
   # Docs-only pull requests skip lint and the test shards; the required
   # "test" check still reports success. Generated docs (docs/api, docs/site)
   # and Markdown under src/ or tests/ count as code, since tests read them.
-  # A push to main never skips.
+  # "image" and "deploy" say whether a pull request touches what the image
+  # build or the deploy lint check. "tests" says which Python tests run:
+  # all, none or some (then "selection" lists the modules and "shards" is
+  # the shard matrix). Anything but a pull request runs everything.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -35,8 +52,18 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      image: ${{ steps.diff.outputs.image }}
+      deploy: ${{ steps.diff.outputs.deploy }}
+      tests: ${{ steps.diff.outputs.tests }}
+      shards: ${{ steps.diff.outputs.shards }}
+      shard_count: ${{ steps.diff.outputs.shard_count }}
+      selection: ${{ steps.diff.outputs.selection }}
     steps:
-      - name: Does the change touch more than docs?
+      # The selector reads the import graph from the sources. The changed
+      # files come from the GitHub API, so no history is needed.
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+      - name: Does the change touch more than docs, and which tests run?
         id: diff
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,15 +71,38 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          everything() {
+            {
+              echo "code=true"; echo "image=true"; echo "deploy=true"; echo "tests=all"
+              echo "shards=[$(seq -s, 1 "$CI_SHARDS")]"; echo "shard_count=$CI_SHARDS"
+              echo "selection=[]"
+            } >> "$GITHUB_OUTPUT"
+          }
           if [ "$EVENT" != pull_request ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            everything
             exit 0
           fi
-          if ! files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')" || [ -z "$files" ]; then
+          # One "status<TAB>path" line per file; a rename names the old path too.
+          if ! changed="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] |
+                if .status == "renamed" then "R\t\(.previous_filename)\t\(.filename)"
+                elif .status == "removed" then "D\t\(.filename)"
+                else "M\t\(.filename)" end')" || [ -z "$changed" ]; then
             echo "could not list the changed files, running everything"
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            everything
             exit 0
           fi
+          files="$(cut -f2- <<< "$changed" | tr '\t' '\n')"
+          printf '%s\n' "$changed" > "$RUNNER_TEMP/changed-files.txt"
+          # Standard library only, so it runs before anything is installed.
+          if ! python3 -m tools.affected_tests --files "$RUNNER_TEMP/changed-files.txt" \
+              --max-shards "$CI_SHARDS" --github-output "$RUNNER_TEMP/selection.txt" \
+              > "$RUNNER_TEMP/selection.json"; then
+            echo "the test selector failed, running everything"
+            everything
+            exit 0
+          fi
+          cat "$RUNNER_TEMP/selection.txt" >> "$GITHUB_OUTPUT"
+          python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("tests:", d["mode"], "-", d["reason"], "-", len(d["tests"]), "modules on", d["shards"], "shards"); print("\n".join(d["tests"]))' "$RUNNER_TEMP/selection.json"
           docs_only() {
             case "$1" in
               docs/api/* | docs/site/* | src/* | tests/*) return 1 ;;
@@ -60,15 +110,39 @@ jobs:
               *) return 1 ;;
             esac
           }
+          # The image's own recipe and dependency locks. Other changes
+          # (src/, web/src) rarely break the build, and main builds the
+          # image on every push, so a break there still shows within the hour.
+          image_input() {
+            case "$1" in
+              Dockerfile | .dockerignore | deploy/* | pyproject.toml | uv.lock | web/package-lock.json | .github/workflows/ci.yml) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          deploy_input() {
+            case "$1" in
+              deploy/* | infra/* | .github/workflows/ci.yml) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
           code=false
+          image=false
+          deploy=false
           while IFS= read -r file; do
-            if ! docs_only "$file"; then
+            if [ "$code" = false ] && ! docs_only "$file"; then
               echo "code change: $file"
               code=true
-              break
+            fi
+            if [ "$image" = false ] && image_input "$file"; then
+              echo "image input: $file"
+              image=true
+            fi
+            if [ "$deploy" = false ] && deploy_input "$file"; then
+              echo "deploy file: $file"
+              deploy=true
             fi
           done <<< "$files"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "image=$image"; echo "deploy=$deploy"; } >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -92,15 +166,18 @@ jobs:
       - name: Type check (new pyright errors only)
         run: uv run python -m tools.pyright_gate
 
+  # The whole suite (tests == all) over CI_SHARDS shards with coverage, or a
+  # pull request's selection (tests == some) over as many shards as it
+  # needs, without coverage (the gates need the whole suite).
   test-shard:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tests != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -111,14 +188,27 @@ jobs:
       # Each shard writes raw coverage data only. The per-shard total is
       # partial, so fail_under waits for the combined report in "test".
       # The junit report feeds `python -m tools.ci_durations refresh`.
-      - name: Test shard ${{ matrix.shard }} with coverage
+      - name: Test shard ${{ matrix.shard }}
+        env:
+          TESTS: ${{ needs.changes.outputs.tests }}
+          SHARD_COUNT: ${{ needs.changes.outputs.shard_count }}
+          SELECTION: ${{ needs.changes.outputs.selection }}
         run: |
-          mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$CI_SHARDS")
+          only=()
+          cov=(--cov --cov-report= --cov-fail-under=0)
+          if [ "$TESTS" = some ]; then
+            printf '%s' "$SELECTION" > "$RUNNER_TEMP/selected.json"
+            only=(--only "$RUNNER_TEMP/selected.json")
+            cov=()
+          fi
+          mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$SHARD_COUNT" "${only[@]}")
           [ "${#files[@]}" -gt 0 ]
-          echo "shard ${{ matrix.shard }} of $CI_SHARDS: ${#files[@]} test modules"
-          uv run pytest -q -n auto --cov --cov-report= --cov-fail-under=0 \
+          echo "shard ${{ matrix.shard }} of $SHARD_COUNT ($TESTS): ${#files[@]} test modules"
+          uv run pytest -q -n auto "${cov[@]}" \
             --junitxml="junit-python-${{ matrix.shard }}.xml" "${files[@]}"
-          mv .coverage "coverage-${{ matrix.shard }}.data"
+          if [ "$TESTS" = all ]; then
+            mv .coverage "coverage-${{ matrix.shard }}.data"
+          fi
       - name: Upload the shard's junit report
         if: always()
         uses: actions/upload-artifact@v7
@@ -128,6 +218,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Upload the shard's coverage data
+        if: needs.changes.outputs.tests == 'all'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
@@ -135,39 +226,52 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The required check. It fails when lint or any shard fails, then merges
-  # the shards' coverage and runs the gates on the whole suite. On a
-  # docs-only pull request it passes at once.
+  # The required check. It fails when lint or any shard fails. After a run
+  # of the whole suite it merges the shards' coverage and runs the gates.
+  # A pull request that runs a selection skips the gates: they need the
+  # whole suite, which runs again on main after the merge. On a docs-only
+  # pull request it passes at once.
   test:
     if: always()
     needs: [changes, lint, test-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      FULL: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.tests == 'all' }}
     steps:
       - name: Lint and every shard passed
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
+          TESTS: ${{ needs.changes.outputs.tests }}
           LINT: ${{ needs.lint.result }}
           SHARDS: ${{ needs.test-shard.result }}
         run: |
-          echo "changes: $CHANGES (code: $CODE), lint: $LINT, shards: $SHARDS"
+          echo "changes: $CHANGES (code: $CODE, tests: $TESTS), lint: $LINT, shards: $SHARDS"
           [ "$CHANGES" = success ]
           if [ "$CODE" != true ]; then
             echo "docs-only change: lint and tests skipped"
             exit 0
           fi
-          [ "$LINT" = success ] && [ "$SHARDS" = success ]
-      - if: needs.changes.outputs.code == 'true'
+          [ "$LINT" = success ]
+          if [ "$TESTS" = none ]; then
+            echo "no Python test reaches the change: shards skipped"
+            exit 0
+          fi
+          [ "$SHARDS" = success ]
+          if [ "$TESTS" != all ]; then
+            echo "selected tests passed; the coverage gates run on main"
+          fi
+      - if: env.FULL == 'true'
         uses: actions/checkout@v7
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.FULL == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - name: Install dependencies
-        if: needs.changes.outputs.code == 'true'
+        if: env.FULL == 'true'
         run: uv sync --locked
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.FULL == 'true'
         uses: actions/download-artifact@v8
         with:
           pattern: coverage-shard-*
@@ -178,117 +282,79 @@ jobs:
       # holds the per-package floors for core, production, execution, auth
       # and portfolio (target 95, floors at today's value where lower).
       - name: Combine the shards' coverage
-        if: needs.changes.outputs.code == 'true'
+        if: env.FULL == 'true'
         run: |
           uv run coverage combine shards/*.data
           uv run coverage json -o coverage.json --fail-under=0
           uv run coverage report
       - name: Coverage floors per package
-        if: needs.changes.outputs.code == 'true'
+        if: env.FULL == 'true'
         run: uv run python -m tools.coverage_gate coverage.json
       - name: Upload the coverage report
-        if: always() && needs.changes.outputs.code == 'true'
+        if: always() && env.FULL == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: python-coverage
           path: coverage.json
           if-no-files-found: ignore
 
-  # TT-12 (BE-48): pyproject says Python 3.12+, so the oldest supported
-  # version runs the whole suite too (no coverage, "test" has it), in the
-  # same shards. The full run is on push to main only; a pull request gets
-  # an import and collection smoke check under the same job name.
-  test-python-3-12-shard:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          python-version: "3.12"
-      - name: Install dependencies
-        run: uv sync --locked --python 3.12
-      - name: Test shard ${{ matrix.shard }}
-        run: |
-          mapfile -t files < <(uv run --python 3.12 python -m tools.ci_shards "${{ matrix.shard }}" "$CI_SHARDS")
-          [ "${#files[@]}" -gt 0 ]
-          uv run --python 3.12 pytest -q -n auto "${files[@]}"
+  # TT-12 (BE-48): the Python 3.12 run lives in python-3-12.yml. It runs on
+  # push to main, nightly and by hand, not on pull requests.
 
-  test-python-3-12:
-    if: always()
-    needs: [test-python-3-12-shard]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Every shard passed
-        if: github.event_name == 'push'
-        env:
-          SHARDS: ${{ needs.test-python-3-12-shard.result }}
-        run: |
-          echo "shards: $SHARDS"
-          [ "$SHARDS" = success ]
-      - if: github.event_name != 'push'
-        uses: actions/checkout@v7
-      - if: github.event_name != 'push'
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          python-version: "3.12"
-      - name: Imports and test collection on Python 3.12
-        if: github.event_name != 'push'
-        shell: bash
-        run: |
-          uv sync --locked --python 3.12
-          uv run --python 3.12 python -c "import stonks, stonks.app.services"
-          uv run --python 3.12 pytest -q --co tests/unit -x | tail -1
-
+  # Required check: on a docs-only pull request the job still runs and
+  # reports success, but every step is skipped.
   ui:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install dependencies
+        if: needs.changes.outputs.code == 'true'
         run: npm ci
       - name: Generated API client is up to date
+        if: needs.changes.outputs.code == 'true'
         run: npm run api:check
       - name: Lint
+        if: needs.changes.outputs.code == 'true'
         run: npm run lint
       - name: Format
+        if: needs.changes.outputs.code == 'true'
         run: npm run format:check
       # Vitest coverage through the Angular unit-test builder. The v8
       # provider is installed for this run only, at vitest's own version, so
       # web/package.json is unchanged. Report only, no threshold yet
       # (measured 2026-09-26: 87.4 lines, 76.6 branches).
       - name: Test with coverage
+        if: needs.changes.outputs.code == 'true'
         run: |
           npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p "require('vitest/package.json').version")"
           npx ng test --watch=false --coverage --coverage-reporters=text-summary --coverage-reporters=lcov
       - name: Upload the coverage report
-        if: always()
+        if: always() && needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: web-coverage
           path: web/coverage
           if-no-files-found: ignore
       - name: Build
+        if: needs.changes.outputs.code == 'true'
         run: npm run build
 
   # ---- Security (Phase 12.8) ------------------------------------------------
   audit-python:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -306,6 +372,8 @@ jobs:
           uvx pip-audit --disable-pip --require-hashes -r requirements-audit.txt "${ignores[@]}"
 
   audit-npm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -320,7 +388,10 @@ jobs:
         run: node ../.github/audit/npm-audit.mjs --level=moderate
 
   # ---- Packaging and deploy files (Phases 12.7, 14) ---------------------------
+  # On main always; on a pull request only when an image input changed.
   image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -335,21 +406,18 @@ jobs:
           tags: stonks:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Size budget, health, migrations, uid, and docker stop ending the app
+      # by itself (SIGTERM drain). images.yml runs the same script before it
+      # pushes the main-branch image (docs/images.md).
       - name: Smoke test the image
-        run: |
-          docker run -d --name stonks-ci -e STONKS_API_TOKEN=ci stonks:ci
-          for _ in $(seq 1 30); do
-            status="$(docker inspect -f '{{.State.Health.Status}}' stonks-ci)"
-            [ "$status" = healthy ] && break
-            sleep 3
-          done
-          docker logs stonks-ci | tail -n 20
-          [ "$status" = healthy ]
-          docker run --rm stonks:ci stonks db init  # own container: serve holds the lake (one writer)
-          docker exec stonks-ci test -f /app/web/dist/index.html
-          docker exec stonks-ci sh -c 'test "$(id -u)" = 10001'
+        run: bash deploy/scripts/image-smoke.sh stonks:ci
+      - name: No secret in docker inspect or logs (secret files, REQ-OPS-DEP-33)
+        run: python3 tools/secret_leak_check.py run --image stonks:ci
 
+  # On main always; on a pull request only when deploy/ or infra/ changed.
   deploy-lint:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

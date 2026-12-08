@@ -1,5 +1,6 @@
 import { strategyDisplayName } from '../../shared/strategy-names';
-import { MISSING, formatNumber, formatPercent } from '../../core/format/format';
+import { MISSING, formatNumber, formatPercent, wordsLocale } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 
 /** An R multiple ("+2.0R"), or the empty mark when no stop is known. */
 export function formatR(value: number | null | undefined): string {
@@ -36,25 +37,26 @@ export function formatHolding(days: number): string {
   if (!Number.isFinite(days) || days < 0) return MISSING;
   if (days < 1) {
     const hours = Math.round(days * 24);
-    return hours <= 1 ? 'Under an hour' : `${hours} hours`;
+    return hours <= 1 ? t('Under an hour') : t('{n} hours', { n: hours });
   }
   const rounded = Math.round(days * 10) / 10;
-  return rounded === 1 ? '1 day' : `${formatNumber(rounded, { digits: 1 })} days`;
+  return rounded === 1 ? t('1 day') : t('{n} days', { n: formatNumber(rounded, { digits: 1 }) });
 }
 
 const EXITS: Record<string, string> = {
-  stop: 'Stop',
-  signal: 'Strategy signal',
-  exit_no_pick: 'No new pick',
-  risk_rule: 'Risk rule',
-  manual: 'By hand',
+  stop: msg('Stop'),
+  signal: msg('Strategy signal'),
+  exit_no_pick: msg('No new pick'),
+  risk_rule: msg('Risk rule'),
+  manual: msg('By hand'),
 };
 
 /** Why a trade closed, in plain words. */
 export function exitLabel(trigger: string | null | undefined, open: boolean): string {
-  if (open) return 'Still open';
-  if (!trigger) return 'Not recorded';
-  return EXITS[trigger] ?? trigger.replace(/_/g, ' ');
+  if (open) return t('Still open');
+  if (!trigger) return t('Not recorded');
+  const label = EXITS[trigger];
+  return label ? t(label) : trigger.replace(/_/g, ' ');
 }
 
 /**
@@ -62,36 +64,37 @@ export function exitLabel(trigger: string | null | undefined, open: boolean): st
  * sends one as `sleeve_name`), or "By hand" for manual trades.
  */
 export function sleeveLabel(sleeve: string, name?: string | null): string {
-  if (sleeve === 'manual') return 'By hand';
-  if (sleeve === 'unattributed') return 'No strategy';
+  if (sleeve === 'manual') return t('By hand');
+  if (sleeve === 'unattributed') return t('No strategy');
   return strategyDisplayName(sleeve, { name });
 }
 
 export function planLabel(followed: boolean | null | undefined): string {
-  if (followed === true) return 'Followed the plan';
-  if (followed === false) return 'Broke the plan';
-  return 'Not said';
+  if (followed === true) return t('Followed the plan');
+  if (followed === false) return t('Broke the plan');
+  return t('Not said');
 }
 
 const GROUP_KEYS: Record<string, string> = {
-  followed: 'Followed the plan',
-  broke: 'Broke the plan',
-  not_said: 'Not said',
-  untagged: 'No tag',
-  none: 'None',
-  manual: 'By hand',
-  strategy: 'Strategy',
-  long: 'Long',
-  short: 'Short',
-  open: 'Still open',
-  all: 'All trades',
+  followed: msg('Followed the plan'),
+  broke: msg('Broke the plan'),
+  not_said: msg('Not said'),
+  untagged: msg('No tag'),
+  none: msg('None'),
+  manual: msg('By hand'),
+  strategy: msg('Strategy'),
+  long: msg('Long'),
+  short: msg('Short'),
+  open: msg('Still open'),
+  all: msg('All trades'),
 };
 
 /** A breakdown group's key in plain words. */
 export function groupLabel(key: string, by: string): string {
   if (by === 'exit_trigger') return exitLabel(key === 'open' ? null : key, key === 'open');
   if (by === 'sleeve') return sleeveLabel(key);
-  return GROUP_KEYS[key] ?? key;
+  const label = GROUP_KEYS[key];
+  return label ? t(label) : key;
 }
 
 /** "gap up, earnings" as ["gap up", "earnings"]: trimmed, lower case, no repeats. */
@@ -167,7 +170,7 @@ export function shiftMonth(month: string, by: number): string {
 /** "March 2026". */
 export function monthName(month: string): string {
   const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, {
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(wordsLocale(), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

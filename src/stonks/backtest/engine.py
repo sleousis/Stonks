@@ -213,6 +213,7 @@ from stonks.backtest.report import (
     periods_per_year,
 )
 from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.core.cancel import checkpoint
 from stonks.core.corporate_actions import CorporateActionsProvider, Split
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
@@ -302,6 +303,12 @@ class BacktestConfig:
     #: ``delisting_return``, except a merger with a deal price and a
     #: bankruptcy, which take the defaults of :class:`DelistingSettings`.
     delisting: DelistingSettings | None = None
+    #: The names a strategy's ``lake.bar_tickers`` lists (a cross-sectional
+    #: strategy's universe when its ``universe`` param is empty). ``None``:
+    #: every name in the lake. The lab passes its run's data tickers, the
+    #: names a worker snapshot holds (RS-01), so a run never ranks or scans
+    #: the whole store (P49).
+    listed_tickers: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.dividend_withholding_rate <= 1.0:
@@ -371,7 +378,7 @@ class Backtester:
         self.delistings: list[DelistingRecord] = []
         # BL-49: strategies read the lake through a point-in-time view of
         # the current decision bar; the views of one run share a session.
-        self._pit = PitSession(lake)
+        self._pit = PitSession(lake, listed=config.listed_tickers)
         #: Typed ``Any``: strategies take it where they take a lake.
         self._view: Any = None
         #: The target book of every pipeline decision, by bar.
@@ -390,7 +397,7 @@ class Backtester:
     def run(self) -> BacktestReport:
         self._decided_at, self._roots, self._parts = {}, {}, {}
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
-        self._pit = PitSession(self._lake)
+        self._pit = PitSession(self._lake, listed=self._config.listed_tickers)
         self.target_books = {}
         self.decision_prices = {}
         self.forced_orders = []
@@ -448,6 +455,9 @@ class Backtester:
 
         bars_since_rebalance: int | None = None
         for as_of, bars in bars_by_ts.items():
+            # a cancel (or the job memory guard) stops the run here, within
+            # one bar (the 2026-12-08 incident: nothing could stop it)
+            checkpoint()
             # 0. financing for the nights since the last bar, before this bar's
             #    events and fills change the book: whoever held overnight pays
             #    (BE-29), at the last marks

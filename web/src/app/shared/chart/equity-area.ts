@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { wordsLocale } from '../../core/format/format';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /** The SVG path of a line through `values`, scaled to a `w` by `h` box. */
 export function linePath(values: readonly number[], w: number, h: number, pad = 2): string {
   if (values.length < 2) return '';
@@ -27,12 +30,12 @@ const PAD = 12;
 const TICKS = 5;
 let nextFillId = 0;
 
-/** "11 Sep" in the reader's locale, for the axis under the curve. */
+/** "11 Sep" in the console's language, for the axis under the curve. */
 export function axisDay(day: string): string {
   const d = new Date(`${day}T12:00:00Z`);
   return Number.isNaN(d.getTime())
     ? day
-    : new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    : new Intl.DateTimeFormat(wordsLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' })
         .format(d)
         .replace('.', '');
 }
@@ -52,11 +55,12 @@ export function tickIndexes(n: number, count = TICKS): number[] {
  */
 @Component({
   selector: 'app-equity-area',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.live]': 'live()' },
   template: `
     <figure>
-      <div class="plot" role="img" [attr.aria-label]="summary()">
+      <div class="plot" role="img" [attr.aria-label]="summary() | t">
         <svg [attr.viewBox]="'0 0 ' + w + ' ' + h" preserveAspectRatio="none" focusable="false">
           <defs>
             <linearGradient [attr.id]="fillId" x1="0" y1="0" x2="0" y2="1">

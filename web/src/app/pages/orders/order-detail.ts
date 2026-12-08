@@ -1,0 +1,45 @@
+import type { OrderView } from '../../api/models';
+import { formatDateTime, formatMoney } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
+import type { DetailGroup, DetailItem } from '../../shared/ui/data-table/row-detail';
+
+/** Fewer than half the rows have a value: the column moves into the row detail. */
+export function mostlyEmpty<T>(rows: readonly T[], value: (row: T) => unknown): boolean {
+  const filled = rows.filter((r) => {
+    const v = value(r);
+    return v !== null && v !== undefined && v !== '';
+  }).length;
+  return filled * 2 < rows.length || rows.length === 0;
+}
+
+/** "Market", "Limit at US$97.50" or "Stop at US$90.50". */
+function orderType(o: OrderView): string {
+  if (o.stop_price != null) return t('Stop at {price}', { price: formatMoney(o.stop_price) });
+  if (o.limit_price != null) return t('Limit at {price}', { price: formatMoney(o.limit_price) });
+  return t('Market');
+}
+
+/**
+ * An order's row detail: the order itself, what it cost against its
+ * decision price (filled orders with a known cost), and where it came from.
+ */
+export function orderDetail(o: OrderView, cost: number | null | undefined): DetailGroup[] {
+  const order: DetailItem[] = [
+    { label: t('Type'), text: orderType(o) },
+    { label: t('Created'), text: formatDateTime(o.created_at), figure: true },
+    { label: t('Updated'), text: formatDateTime(o.updated_at), figure: true },
+  ];
+  const groups: DetailGroup[] = [{ title: t('Order'), items: order }];
+  if (cost != null) {
+    groups.push({
+      title: t('Costs'),
+      items: [{ label: t('Cost'), text: formatMoney(cost), figure: true }],
+    });
+  }
+  const manual = o.origin === 'manual' || !o.tick_id;
+  groups.push({
+    title: t('Source'),
+    items: [{ label: t('Placed by'), text: manual ? t('By hand') : t('A trading run') }],
+  });
+  return groups;
+}

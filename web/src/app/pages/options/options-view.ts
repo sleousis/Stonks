@@ -5,8 +5,15 @@ import type {
   PayoffLegView,
   PayoffPointView,
 } from '../../api/models';
-import { formatDate, formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import {
+  columnDigits,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+} from '../../core/format/format';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { msg, t } from '../../core/i18n/translate';
 
 /** Which side of the chain the table shows. */
 export type ChainSide = 'both' | 'calls' | 'puts';
@@ -17,30 +24,37 @@ type Field = 'bid' | 'ask' | 'iv' | 'delta' | 'gamma' | 'theta' | 'vega' | 'open
 function fixed(v: number | null, digits: number): string {
   return formatNumber(v !== null && Object.is(Math.round(v * 10 ** digits), -0) ? 0 : v, {
     digits,
+    fixed: true,
   });
 }
 
-const FIELDS: readonly {
+interface FieldSpec {
   key: Field;
   label: string;
   /** Glossary key for the column's tip, or false. */
   help: string | false;
-  show: (v: number | null) => string;
-}[] = [
-  { key: 'bid', label: 'Bid', help: false, show: (v) => fixed(v, 2) },
-  { key: 'ask', label: 'Ask', help: false, show: (v) => fixed(v, 2) },
-  {
-    key: 'iv',
-    label: 'IV',
-    help: 'implied_volatility',
-    show: (v) => formatPercent(v, { digits: 1 }),
-  },
-  { key: 'delta', label: 'Delta', help: 'delta', show: (v) => fixed(v, 2) },
-  { key: 'gamma', label: 'Gamma', help: 'gamma', show: (v) => fixed(v, 3) },
-  { key: 'theta', label: 'Theta', help: 'theta', show: (v) => fixed(v, 3) },
-  { key: 'vega', label: 'Vega', help: 'vega', show: (v) => fixed(v, 3) },
-  { key: 'open_interest', label: 'Open interest', help: 'open_interest', show: (v) => fixed(v, 0) },
+  /** Decimals: the fewest in this range that keep the column's values apart. */
+  digits: [number, number];
+  /** A price in the chain's currency (named once in the header). */
+  money?: boolean;
+  percent?: boolean;
+}
+
+const FIELDS: readonly FieldSpec[] = [
+  { key: 'bid', label: msg('Bid'), help: false, digits: [2, 2], money: true },
+  { key: 'ask', label: msg('Ask'), help: false, digits: [2, 2], money: true },
+  { key: 'iv', label: msg('IV'), help: 'implied_volatility', digits: [1, 1], percent: true },
+  { key: 'delta', label: msg('Delta'), help: 'delta', digits: [2, 2] },
+  { key: 'gamma', label: msg('Gamma'), help: 'gamma', digits: [2, 4] },
+  { key: 'theta', label: msg('Theta'), help: 'theta', digits: [2, 4] },
+  { key: 'vega', label: msg('Vega'), help: 'vega', digits: [2, 4] },
+  { key: 'open_interest', label: msg('Open interest'), help: 'open_interest', digits: [0, 0] },
 ];
+
+function fieldText(f: FieldSpec, v: number | null, digits: number): string {
+  if (f.percent) return formatPercent(v, { digits });
+  return fixed(v, digits);
+}
 
 /** "Call IV", "Put delta": short forms stay in capitals. */
 function sideLabel(prefix: string, label: string): string {
@@ -63,9 +77,25 @@ export interface ChainCell {
   phone: boolean;
   /** Kept on tablets when both sides show: bid, ask, IV and delta. */
   tablet: boolean;
-  show: (row: OptionChainRow) => string;
+  /** A price in the chain's currency: the header names it once. */
+  money: boolean;
+  /** The decimals range; `chainDigits` picks one precision per column. */
+  digits: [number, number];
+  /** The cell's text at the column's precision (the lowest by default). */
+  show: (row: OptionChainRow, digits?: number) => string;
   /** The raw number, for sorting by this column. */
   value: (row: OptionChainRow) => number | null;
+}
+
+/** One precision per chain column: the fewest decimals that keep its values apart. */
+export function chainDigits(rows: readonly OptionChainRow[], cell: ChainCell): number {
+  const [min, max] = cell.digits;
+  if (min === max) return min;
+  return columnDigits(
+    rows.map((r) => cell.value(r)),
+    min,
+    max,
+  );
 }
 
 const PHONE_FIELDS: readonly Field[] = ['bid', 'ask', 'delta'];
@@ -75,15 +105,17 @@ function chainCells(side: 'call' | 'put', prefix: string): ChainCell[] {
   return FIELDS.map((f) => ({
     key: `${side}:${f.key}`,
     side,
-    label: sideLabel(prefix, f.label),
-    prefix,
-    short: f.label,
+    label: sideLabel(t(prefix), t(f.label)),
+    prefix: t(prefix),
+    short: t(f.label),
     help: f.help,
     phone: PHONE_FIELDS.includes(f.key),
     tablet: TABLET_FIELDS.includes(f.key),
-    show: (row: OptionChainRow) => {
+    money: !!f.money,
+    digits: f.digits,
+    show: (row: OptionChainRow, digits = f.digits[0]) => {
       const q: OptionQuoteView | null | undefined = row[side];
-      return f.show(q ? (q[f.key] ?? null) : null);
+      return fieldText(f, q ? (q[f.key] ?? null) : null, digits);
     },
     value: (row: OptionChainRow) => {
       const q: OptionQuoteView | null | undefined = row[side];
@@ -106,16 +138,16 @@ export function chainLayout(
     chainCells(s, prefix).filter((c) => all || c.tablet);
   if (side === 'calls') return { calls: [], puts: cells('call', '') };
   if (side === 'puts') return { calls: [], puts: cells('put', '') };
-  return { calls: cells('call', 'Call').reverse(), puts: cells('put', 'Put') };
+  return { calls: cells('call', msg('Call')).reverse(), puts: cells('put', msg('Put')) };
 }
 
 /** One line on what an options strategy is for, in place of its own name again (F132). */
 export const STRATEGY_PURPOSE: Readonly<Record<string, string>> = {
-  cash_secured_put: 'Earn premium by offering to buy shares lower.',
-  covered_call: 'Earn premium on shares you hold.',
-  protective_put: 'Insure shares, buying puts only in a downtrend.',
-  vertical_spread: 'Bet on direction with the loss capped.',
-  vol_premium_condor: 'Earn premium while the price stays in a range.',
+  cash_secured_put: msg('Earn premium by offering to buy shares lower.'),
+  covered_call: msg('Earn premium on shares you hold.'),
+  protective_put: msg('Insure shares, buying puts only in a downtrend.'),
+  vertical_spread: msg('Bet on direction with the loss capped.'),
+  vol_premium_condor: msg('Earn premium while the price stays in a range.'),
 };
 
 /**
@@ -126,7 +158,7 @@ export const STRATEGY_PURPOSE: Readonly<Record<string, string>> = {
 export function phoneColumnTerms(side: ChainSide): { label: string; term: string }[] {
   const keep: readonly Field[] = side === 'both' ? PHONE_FIELDS : TABLET_FIELDS;
   return FIELDS.filter((f) => keep.includes(f.key) && f.help).map((f) => ({
-    label: f.label,
+    label: t(f.label),
     term: f.help as string,
   }));
 }
@@ -174,71 +206,101 @@ export function inTheMoney(
 
 /** "Bull call spread" from `bull_call_spread`. */
 export function structureLabel(name: string): string {
-  return humanize(name);
+  return t(STRUCTURE_NAMES[name] ?? humanize(name));
 }
 
+const STRUCTURE_NAMES: Record<string, string> = {
+  long_call: msg('Long call'),
+  long_put: msg('Long put'),
+  covered_call: msg('Covered call'),
+  cash_secured_put: msg('Cash secured put'),
+  protective_put: msg('Protective put'),
+  bull_call_spread: msg('Bull call spread'),
+  bear_put_spread: msg('Bear put spread'),
+  bull_put_spread: msg('Bull put spread'),
+  bear_call_spread: msg('Bear call spread'),
+  iron_condor: msg('Iron condor'),
+};
+
 const STRATEGY_NAMES: Record<string, string> = {
-  vol_premium_condor: 'Volatility premium condor',
+  vertical_spread: msg('Vertical spread'),
+  vol_premium_condor: msg('Volatility premium condor'),
 };
 
 /** An options strategy's plain name: "Covered call" from `covered_call`. */
 export function optionsStrategyName(id: string): string {
-  return STRATEGY_NAMES[id] ?? humanize(id);
+  return t(STRATEGY_NAMES[id] ?? STRUCTURE_NAMES[id] ?? humanize(id));
 }
 
 const MODEL_NAMES: Record<string, string> = {
   black_scholes: 'Black-Scholes',
   black76: 'Black 76',
-  american_baw: 'Barone-Adesi Whaley (American)',
-  american_bjerksund: 'Bjerksund-Stensland (American)',
-  american_binomial: 'binomial tree (American)',
+  american_baw: msg('Barone-Adesi Whaley (American)'),
+  american_bjerksund: msg('Bjerksund-Stensland (American)'),
+  american_binomial: msg('binomial tree (American)'),
 };
 
 /** A pricing model's plain name: "Black-Scholes" from `black_scholes`. */
 export function pricingModelName(id: string): string {
-  return MODEL_NAMES[id] ?? humanize(id);
+  return t(MODEL_NAMES[id] ?? humanize(id));
 }
 
 /** "the Black-Scholes pricing model" or "the Black-Scholes and ... pricing models". */
 export function pricingModelsText(ids: readonly string[]): string {
   const names = ids.map(pricingModelName);
-  if (!names.length) return 'its pricing model';
-  const list =
-    names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-  return `the ${list} pricing ${names.length === 1 ? 'model' : 'models'}`;
+  if (!names.length) return t('its pricing model');
+  if (names.length === 1) return t('the {name} pricing model', { name: names[0] });
+  const list = t('{list} and {last}', {
+    list: names.slice(0, -1).join(', '),
+    last: names.at(-1) ?? '',
+  });
+  return t('the {list} pricing models', { list });
 }
 
 const PARAM_LABELS: Record<string, string> = {
-  dte: 'Days to expiry',
-  delta: 'Delta',
-  long_delta: 'Long leg delta',
-  short_delta: 'Short leg delta',
-  wing_delta: 'Wing delta',
+  dte: msg('Days to expiry'),
+  delta: msg('Delta'),
+  long_delta: msg('Long leg delta'),
+  short_delta: msg('Short leg delta'),
+  wing_delta: msg('Wing delta'),
 };
 
 export function paramLabel(name: string): string {
-  return PARAM_LABELS[name] ?? humanize(name);
+  return t(PARAM_LABELS[name] ?? humanize(name));
 }
 
 /** "Sell 1 call 105, 2026-02-20" or "Hold 100 shares of AAPL.US". */
 export function legText(leg: PayoffLegView): string {
   const qty = Math.abs(leg.quantity);
   if (leg.kind === 'shares') {
-    return `${leg.quantity >= 0 ? 'Hold' : 'Short'} ${formatNumber(qty, { digits: 0 })} shares of ${leg.instrument}`;
+    const values = { n: formatNumber(qty, { digits: 0 }), instrument: leg.instrument ?? '' };
+    return leg.quantity >= 0
+      ? t('Hold {n} shares of {instrument}', values)
+      : t('Short {n} shares of {instrument}', values);
   }
-  const verb = leg.quantity >= 0 ? 'Buy' : 'Sell';
   const expiry = leg.expiry ? `, ${formatDate(leg.expiry)}` : '';
-  return `${verb} ${formatNumber(qty, { digits: 0 })} ${leg.right ?? ''} ${formatNumber(leg.strike, { digits: 2 })}${expiry}`;
+  const values = {
+    n: formatNumber(qty, { digits: 0 }),
+    right: leg.right ?? '',
+    strike: formatNumber(leg.strike, { digits: 2 }),
+  };
+  const line =
+    leg.quantity >= 0
+      ? t('Buy {n} {right} {strike}', values)
+      : t('Sell {n} {right} {strike}', values);
+  return `${line}${expiry}`;
 }
 
 /** "Unlimited" for a missing bound, money otherwise. */
 export function boundText(value: number | null | undefined): string {
-  return value === null || value === undefined ? 'Unlimited' : formatMoney(value);
+  return value === null || value === undefined ? t('Unlimited') : formatMoney(value);
 }
 
 /** "Debit $250.00" or "Credit $200.00". */
 export function costText(cost: number): string {
-  return cost >= 0 ? `Debit ${formatMoney(cost)}` : `Credit ${formatMoney(-cost)}`;
+  return cost >= 0
+    ? t('Debit {amount}', { amount: formatMoney(cost) })
+    : t('Credit {amount}', { amount: formatMoney(-cost) });
 }
 
 // ---- the payoff diagram ------------------------------------------------------------
@@ -366,15 +428,15 @@ export const MAX_UNDERLYINGS = 10;
 /** Field → what is wrong, in words, before anything is sent. */
 export function backtestErrors(f: BacktestForm): Record<string, string> {
   const out: Record<string, string> = {};
-  if (!f.strategy) out['strategy'] = 'Pick a strategy.';
+  if (!f.strategy) out['strategy'] = t('Pick a strategy.');
   const tickers = splitTickers(f.underlyings);
-  if (!tickers.length) out['underlyings'] = 'Name at least one underlying, such as AAPL.US.';
+  if (!tickers.length) out['underlyings'] = t('Name at least one underlying, such as AAPL.US.');
   else if (tickers.length > MAX_UNDERLYINGS)
-    out['underlyings'] = `At most ${MAX_UNDERLYINGS} underlyings.`;
-  if (!f.start) out['start'] = 'Pick the first day.';
-  if (!f.end) out['end'] = 'Pick the last day.';
-  else if (f.start && f.start > f.end) out['end'] = 'The last day comes after the first.';
-  if (f.cash === null || !(f.cash > 0)) out['cash'] = 'Starting cash must be above zero.';
+    out['underlyings'] = t('At most {n} underlyings.', { n: MAX_UNDERLYINGS });
+  if (!f.start) out['start'] = t('Pick the first day.');
+  if (!f.end) out['end'] = t('Pick the last day.');
+  else if (f.start && f.start > f.end) out['end'] = t('The last day comes after the first.');
+  if (f.cash === null || !(f.cash > 0)) out['cash'] = t('Starting cash must be above zero.');
   return out;
 }
 
@@ -394,14 +456,14 @@ export function buildBacktestRequest(
 }
 
 const CHECK_LABELS: Record<string, string> = {
-  oos: 'Out of sample',
-  deflated_sharpe: 'Deflated Sharpe',
-  fill_stress: 'Wider fills',
-  missing_quotes: 'Missing quote days',
-  cost_stress: 'Doubled fees',
+  oos: msg('Out of sample'),
+  deflated_sharpe: msg('Deflated Sharpe'),
+  fill_stress: msg('Wider fills'),
+  missing_quotes: msg('Missing quote days'),
+  cost_stress: msg('Doubled fees'),
 };
 
 /** A validation check's display name. */
 export function checkLabel(id: string): string {
-  return CHECK_LABELS[id] ?? humanize(id);
+  return t(CHECK_LABELS[id] ?? humanize(id));
 }

@@ -79,7 +79,7 @@ def test_a_real_money_resume_in_the_shell_still_types_the_phrase(runner, workdir
 
     state = SqliteState(workdir / "data" / "state.sqlite")
     try:
-        for stage in ("broker_paper", "live_small"):
+        for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(
                 state,
                 "pf_default",

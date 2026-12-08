@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
 import type { ProblemDetails } from '../../api/generated/types.gen';
+import { msg, t } from '../i18n/translate';
 
 export interface FieldError {
   field: string;
@@ -17,13 +18,13 @@ export interface FieldError {
  * (`mfa_required: ...`), with what the trader should read instead.
  */
 const AUTH_CODE_MESSAGES: Readonly<Record<string, string>> = {
-  not_authenticated: 'You are signed out. Sign in again.',
-  invalid_credentials: 'That did not match. Try again.',
-  mfa_required: 'Finish signing in with your code.',
-  step_up_required: 'Confirm it is you with a code from your authenticator app.',
-  too_many_attempts: 'Too many tries. Wait a few minutes, then try again.',
-  csrf_failed: 'Your session is out of date. Reload the page.',
-  forbidden: 'Your role cannot do this.',
+  not_authenticated: msg('You are signed out. Sign in again.'),
+  invalid_credentials: msg('That did not match. Try again.'),
+  mfa_required: msg('Finish signing in with your code.'),
+  step_up_required: msg('Confirm it is you with a code from your authenticator app.'),
+  too_many_attempts: msg('Too many tries. Wait a few minutes, then try again.'),
+  csrf_failed: msg('Your session is out of date. Reload the page.'),
+  forbidden: msg('Your role cannot do this.'),
 };
 
 export type AuthCode = keyof typeof AUTH_CODE_MESSAGES;
@@ -71,8 +72,10 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
   if (status === 0) {
     return new ApiError(
       0,
-      'Cannot reach Stonks',
-      'Cannot reach the Stonks server. Check your connection and try again. If it keeps failing, tell your admin.',
+      t('Cannot reach Stonks'),
+      t(
+        'Cannot reach the Stonks server. Check your connection and try again. If it keeps failing, tell your admin.',
+      ),
     );
   }
 
@@ -90,7 +93,7 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
     return new ApiError(
       status,
       title,
-      AUTH_CODE_MESSAGES[code],
+      t(AUTH_CODE_MESSAGES[code]),
       fieldErrors,
       code,
       nextStepOf(body),
@@ -131,7 +134,7 @@ export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof HttpErrorResponse) return toApiError(error).message;
   if (error instanceof Error && error.message) return error.message;
-  return 'Something went wrong.';
+  return t('Something went wrong.');
 }
 
 function isProblem(body: unknown): body is ProblemDetails {
@@ -158,25 +161,29 @@ function statusTitle(status: number, code: string | null): string {
   switch (status) {
     case 400:
     case 422:
-      return 'Check what you entered';
+      return t('Check what you entered');
     case 401:
-      return 'Sign in again';
+      return t('Sign in again');
     case 403:
       // Seen only when the code prompt was closed: the interceptor asks first.
       return code === 'step_up_required'
-        ? 'This needs a code from your authenticator app'
-        : 'You do not have access to this';
+        ? t('This needs a code from your authenticator app')
+        : t('You do not have access to this');
     case 404:
-      return 'This no longer exists';
+      return t('This no longer exists');
     case 409:
       // Refused orders, promotions, auto mode and resumes: never "already done".
-      return 'This was not done';
+      return t('This was not done');
+    case 413:
+      return t('This is too large');
     case 429:
-      return 'Too many tries';
+      return t('Too many tries');
     case 503:
-      return 'Stonks is busy. Try again in a minute';
+      return t('Stonks is busy. Try again in a minute');
     default:
-      return status >= 500 ? 'Something went wrong on the server. Try again' : 'This was not done';
+      return status >= 500
+        ? t('Something went wrong on the server. Try again')
+        : t('This was not done');
   }
 }
 
@@ -202,13 +209,15 @@ const BARE_STATUS = new Set([
 
 /** What to do, for a status whose server message was only its name (or nothing). */
 function statusHint(status: number): string {
-  if (status === 400 || status === 422) return 'Check the form and try again.';
-  if (status === 401) return 'Your session ended.';
-  if (status === 403) return 'Ask an admin if you need it.';
-  if (status === 404) return 'It may have been removed. Reload the page to see what is there now.';
-  if (status === 503) return 'Nothing was changed.';
-  if (status >= 500) return 'Nothing was changed. If it keeps happening, tell your admin.';
-  return 'Nothing was changed. Reload the page and try again.';
+  if (status === 400 || status === 422) return t('Check the form and try again.');
+  if (status === 401) return t('Your session ended.');
+  if (status === 403) return t('Ask an admin if you need it.');
+  if (status === 404) {
+    return t('It may have been removed. Reload the page to see what is there now.');
+  }
+  if (status === 503) return t('Nothing was changed.');
+  if (status >= 500) return t('Nothing was changed. If it keeps happening, tell your admin.');
+  return t('Nothing was changed. Reload the page and try again.');
 }
 
 /**
@@ -255,8 +264,8 @@ export function fieldLabel(field: string): string {
 /** "Fill in Start date." or "Tickers: string should match pattern." */
 function fieldSentence(e: FieldError): string {
   const label = fieldLabel(e.field);
-  const msg = stripIds(e.message).replace(/[.\s]+$/, '');
-  if (label && /^field required$/i.test(msg)) return `Fill in ${label}.`;
-  if (!label) return `${msg.charAt(0).toUpperCase()}${msg.slice(1)}.`;
-  return `${label}: ${msg.charAt(0).toLowerCase()}${msg.slice(1)}.`;
+  const text = stripIds(e.message).replace(/[.\s]+$/, '');
+  if (label && /^field required$/i.test(text)) return t('Fill in {label}.', { label });
+  if (!label) return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  return `${label}: ${text.charAt(0).toLowerCase()}${text.slice(1)}.`;
 }

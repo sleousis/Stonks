@@ -7,9 +7,10 @@ route's permission, as the signed-in person, and never passes step-up."""
 from __future__ import annotations
 
 from collections.abc import AsyncIterable, AsyncIterator
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
@@ -18,13 +19,17 @@ from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.app.assistant import (
     ActionDecision,
     AssistantEventView,
-    AssistantStatusView,
-    ConversationCreate,
-    ConversationDetailView,
-    ConversationView,
+    ConversationChoice,
+    ConversationChoiceView,
     MessageCreate,
     TurnView,
     event_view,
+)
+from stonks.app.assistant_models import (
+    ModelAdminAction,
+    ModelSlotView,
+    SwitchRequest,
+    SwitchView,
 )
 from stonks.app.assistant_research import (
     ResearchSessionDetailView,
@@ -45,63 +50,6 @@ from stonks.auth import Permission
 router = APIRouter(prefix="/api/assistant", tags=["assistant"], responses=PROBLEM_RESPONSES)
 
 Events = AsyncIterator[AssistantEvent]
-
-
-@router.get("/status", response_model=AssistantStatusView, operation_id="getAssistantStatus")
-def assistant_status(services: ServicesDep, principal: PrincipalDep) -> AssistantStatusView:
-    """Whether a model endpoint is configured, its model and the turn limits."""
-    return services.assistant.status(principal)
-
-
-@router.get(
-    "/conversations",
-    response_model=Page[ConversationView],
-    operation_id="listAssistantConversations",
-)
-def list_conversations(
-    services: ServicesDep, principal: PrincipalDep, page: PageDep
-) -> Page[ConversationView]:
-    """Your conversations, most recent first."""
-    return services.assistant.list(principal, limit=page.limit, offset=page.offset)
-
-
-@router.post(
-    "/conversations",
-    response_model=ConversationView,
-    status_code=201,
-    operation_id="createAssistantConversation",
-    dependencies=needs(Permission.READ),
-)
-def create_conversation(
-    body: ConversationCreate, services: ServicesDep, principal: PrincipalDep
-) -> ConversationView:
-    return services.assistant.create(principal, body)
-
-
-@router.get(
-    "/conversations/{conversation_id}",
-    response_model=ConversationDetailView,
-    operation_id="getAssistantConversation",
-)
-def get_conversation(
-    conversation_id: str, services: ServicesDep, principal: PrincipalDep
-) -> ConversationDetailView:
-    """One of your conversations with its messages and pending actions."""
-    return services.assistant.get(principal, conversation_id)
-
-
-@router.delete(
-    "/conversations/{conversation_id}",
-    status_code=204,
-    response_class=Response,
-    operation_id="deleteAssistantConversation",
-    dependencies=needs(Permission.READ),
-)
-def delete_conversation(
-    conversation_id: str, services: ServicesDep, principal: PrincipalDep
-) -> Response:
-    services.assistant.delete(principal, conversation_id)
-    return Response(status_code=204)
 
 
 @router.get(
@@ -175,7 +123,8 @@ def _message_turn(
     principal: PrincipalDep,
 ) -> Events:
     # Checked before the stream starts, so a refusal is a normal problem.
-    return services.assistant.open_message(principal, request.app, conversation_id, body)
+    events = services.assistant.open_message(principal, request.app, conversation_id, body)
+    return _pausable(events, services.chat_streams, conversation_id)
 
 
 def _decision_turn(
@@ -186,28 +135,67 @@ def _decision_turn(
     services: ServicesDep,
     principal: PrincipalDep,
 ) -> Events:
-    return services.assistant.open_decision(
+    events = services.assistant.open_decision(
         principal, request.app, conversation_id, action_id, body
     )
+    return _pausable(events, services.chat_streams, conversation_id)
+
+
+class _Paused:
+    """The stream ends here because the app prepares to restart (CD-53)."""
+
+    def __init__(self, conversation_id: str) -> None:
+        self.conversation_id = conversation_id
+
+
+async def _pausable(events: Events, streams: Any, conversation_id: str) -> Events:
+    """Pass the turn's events through; once the drain's grace period is
+    over, end the stream after the next event with a ``paused`` marker, so
+    the turn stops between steps and never inside a tool call."""
+    sid, pause = streams.open(conversation_id)
+    try:
+        async for event in events:
+            yield event
+            if pause.is_set():
+                yield _Paused(conversation_id)  # type: ignore[misc]
+                return
+    finally:
+        streams.close(sid)
+        aclose = getattr(events, "aclose", None)
+        if aclose is not None:
+            await aclose()
 
 
 async def _sse(events: Events) -> AsyncIterator[ServerSentEvent]:
     seq = 0
     async for event in events:
         seq += 1
+        if isinstance(event, _Paused):
+            yield ServerSentEvent(
+                data={
+                    "conversation_id": event.conversation_id,
+                    "resume_after": "update",
+                    "text": "Paused for an update. Send your message again after it.",
+                },
+                event="paused",
+                id=str(seq),
+            )
+            return
         yield ServerSentEvent(data=event_view(event), event=event.kind, id=str(seq))
 
 
 @router.post(
-    "/conversations/{conversation_id}/messages",
+    "/conversations/{conversation_id}/legacy-messages",
     response_class=EventSourceResponse,
-    operation_id="sendAssistantMessage",
+    operation_id="sendAssistantMessageLegacy",
     dependencies=needs(Permission.READ),
+    deprecated=True,
 )
 async def send_message(
     events: Annotated[Events, Depends(_message_turn)],
 ) -> AsyncIterable[AssistantEventView]:
-    """Send a message. The answer streams as events (text pieces, tool
+    """Deprecated: use ``POST /conversations/{id}/messages`` and the event
+    stream. Send a message. The answer streams as events (text pieces, tool
     calls and results) and ends with ``done``. A write action stops the
     turn with ``confirm_required``: approve or reject it with the actions
     route."""
@@ -220,14 +208,171 @@ async def send_message(
     response_class=EventSourceResponse,
     operation_id="decideAssistantAction",
     dependencies=needs(Permission.READ),
+    deprecated=True,
 )
 async def decide_action(
     events: Annotated[Events, Depends(_decision_turn)],
 ) -> AsyncIterable[AssistantEventView]:
-    """Approve (run) or reject a write action the assistant asked for. The
+    """Deprecated: answer cards with ``POST /turns/{id}/resume``. Approve (run) or reject a write action the assistant asked for. The
     turn then continues as a new event stream."""
     async for item in _sse(events):
         yield item  # type: ignore[misc]
+
+
+@router.post(
+    "/conversations/{conversation_id}/answer-now",
+    status_code=204,
+    response_class=Response,
+    operation_id="answerAssistantNow",
+    dependencies=needs(Permission.READ),
+)
+def answer_now(conversation_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Stop the running turn's thinking and ask for the answer at once
+    (within about 2 s). Nothing happens when the chat is not thinking."""
+    services.assistant.answer_now(principal, conversation_id)
+    return Response(status_code=204)
+
+
+@router.put(
+    "/conversations/{conversation_id}/choice",
+    response_model=ConversationChoiceView,
+    operation_id="setAssistantConversationChoice",
+    dependencies=needs(Permission.READ),
+)
+def set_choice(
+    conversation_id: str, body: ConversationChoice, services: ServicesDep, principal: PrincipalDep
+) -> ConversationChoiceView:
+    """Keep this chat's model and thinking choice, so it holds across a
+    reload and another device. Null: the defaults."""
+    return services.assistant.set_choice(principal, conversation_id, body)
+
+
+# ---- the model slot (model switching) ---------------------------------------------
+
+
+@router.get("/model", response_model=ModelSlotView, operation_id="getAssistantModelSlot")
+def model_slot(services: ServicesDep, principal: PrincipalDep) -> ModelSlotView:
+    """The models a chat may pick with each one's state ("Loaded", "About
+    9 s to load", "Not installed", ...), the switch running now, the queue,
+    the model server's health, and for admins the model block."""
+    return services.assistant_models.status(principal)
+
+
+@router.post(
+    "/model/switches",
+    response_model=SwitchView,
+    status_code=202,
+    operation_id="switchAssistantModel",
+    dependencies=needs(Permission.READ),
+)
+def switch_model(body: SwitchRequest, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """Load a model. Only one fits the GPU, so this unloads the other. The
+    switch answers at once; follow its phases on the events stream or by
+    id. A newer pick of yours replaces a waiting or loading one."""
+    return services.assistant_models.switch(principal, body)
+
+
+@router.post(
+    "/model/warm",
+    response_model=SwitchView | None,
+    operation_id="warmAssistantModelSlot",
+    dependencies=needs(Permission.READ),
+)
+def warm_model(
+    body: SwitchRequest, services: ServicesDep, principal: PrincipalDep
+) -> SwitchView | None:
+    """Warm a chat's model as it opens, only when the model server is idle.
+    Null when skipped."""
+    return services.assistant_models.warm(principal, body)
+
+
+@router.get(
+    "/model/switches",
+    response_model=Page[SwitchView],
+    operation_id="listAssistantModelSwitches",
+)
+def list_switches(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    page: PageDep,
+    since: Annotated[
+        datetime | None, Query(description="Only switches asked for since then.")
+    ] = None,
+) -> Page[SwitchView]:
+    """Your recent switches, newest first: what happened while you were away."""
+    return services.assistant_models.list_switches(principal, since=since, window=page)
+
+
+@router.get(
+    "/model/switches/{switch_id}",
+    response_model=SwitchView,
+    operation_id="getAssistantModelSwitch",
+)
+def get_switch(switch_id: str, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """One of your switches: its phase now, or how it ended."""
+    return services.assistant_models.get_switch(principal, switch_id)
+
+
+@router.post(
+    "/model/switches/{switch_id}/cancel",
+    response_model=SwitchView,
+    operation_id="cancelAssistantModelSwitch",
+    dependencies=needs(Permission.READ),
+)
+def cancel_switch(switch_id: str, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """Cancel your switch. If the old model was already unloaded it loads
+    back, with its own progress."""
+    return services.assistant_models.cancel(principal, switch_id)
+
+
+@router.post(
+    "/model/switches/{switch_id}/retry",
+    response_model=SwitchView,
+    operation_id="retryAssistantModelSwitch",
+    dependencies=needs(Permission.READ),
+)
+def retry_switch(switch_id: str, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """Retry a failed switch now, as a new switch."""
+    return services.assistant_models.retry(principal, switch_id)
+
+
+@router.post(
+    "/model/admin",
+    response_model=ModelSlotView,
+    operation_id="adminAssistantModel",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+def admin_model(
+    body: ModelAdminAction, services: ServicesDep, principal: PrincipalDep
+) -> ModelSlotView:
+    """Load the default model, unload every model, lock or unlock every
+    chat to the default model, or clear failed loads. Written to the audit
+    log with the reason."""
+    return services.assistant_models.admin(principal, body)
+
+
+def _model_events(services: ServicesDep, principal: PrincipalDep) -> AsyncIterator[dict[str, Any]]:
+    # Checked before the stream starts, so a refusal is a normal problem.
+    services.assistant_models._slot()
+    return services.assistant_models.events(principal)
+
+
+@router.get(
+    "/model/events",
+    response_class=EventSourceResponse,
+    operation_id="streamAssistantModelEvents",
+)
+async def model_events(
+    events: Annotated[AsyncIterator[dict[str, Any]], Depends(_model_events)],
+) -> AsyncIterable[dict[str, Any]]:
+    """Every model switch phase as it starts, for all your open chats:
+    ``slot`` first (the state now), then ``switch`` events with a switch
+    view, and ``keepalive`` every 15 s. Closing the stream never cancels a
+    switch."""
+    seq = 0
+    async for item in events:
+        seq += 1
+        yield ServerSentEvent(data=item, event=item["kind"], id=str(seq))  # type: ignore[misc]
 
 
 # ---- the research loop (roadmap 22.9) ---------------------------------------------

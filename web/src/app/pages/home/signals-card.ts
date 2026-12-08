@@ -38,6 +38,8 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HomeStore } from './home-store';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FEED_LIMIT = 100;
@@ -97,12 +99,13 @@ export function ownRunCounts(run: TickRun): { orders: number; fills: number } | 
  */
 export function runDetail(run: TickRun): string {
   const s = run.summary;
-  if (run.status === 'running') return 'Deciding and placing orders now.';
+  if (run.status === 'running') return t('Deciding and placing orders now.');
   if (s?.error) return s.error;
   const own = ownRunCounts(run);
   if (!own) return '';
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  return `${plural(own.orders, 'order')}, ${plural(own.fills, 'fill')} in your portfolios.`;
+  const orders = own.orders === 1 ? t('1 order') : t('{n} orders', { n: own.orders });
+  const fills = own.fills === 1 ? t('1 fill') : t('{n} fills', { n: own.fills });
+  return t('{orders}, {fills} in your portfolios.', { orders, fills });
 }
 
 /**
@@ -119,7 +122,9 @@ export function runIsOwnRow(run: TickRun): boolean {
 
 /** "10 trading runs finished, nothing for you". */
 export function quietRunsTitle(n: number): string {
-  return `${n} trading ${n === 1 ? 'run' : 'runs'} finished, nothing for you`;
+  return n === 1
+    ? t('{n} trading run finished, nothing for you', { n })
+    : t('{n} trading runs finished, nothing for you', { n });
 }
 
 /**
@@ -147,39 +152,43 @@ export function priceCheckWords(check: { status: string; held: readonly string[]
 } {
   switch (check.status) {
     case 'clean':
-      return { text: 'Prices agree with a second source.', tone: 'default' };
+      return { text: t('Prices agree with a second source.'), tone: 'default' };
     case 'gaps': {
       const n = check.held.length;
       return {
-        text: n
-          ? `${n} ${n === 1 ? 'ticker differs' : 'tickers differ'} from a second source. New orders in ${n === 1 ? 'it wait' : 'them wait'}.`
-          : 'Some prices differ from a second source.',
+        text:
+          n === 1
+            ? t('1 ticker differs from a second source. New orders in it wait.')
+            : n
+              ? t('{n} tickers differ from a second source. New orders in them wait.', { n })
+              : t('Some prices differ from a second source.'),
         tone: 'warn',
       };
     }
     case 'systematic':
-      return { text: 'Prices differ across the board. Trading is halted.', tone: 'halt' };
+      return { text: t('Prices differ across the board. Trading is halted.'), tone: 'halt' };
     default:
-      return { text: 'The second source could not be read.', tone: 'warn' };
+      return { text: t('The second source could not be read.'), tone: 'warn' };
   }
 }
 
 const RUN_TITLE: Record<TickRun['status'], string> = {
-  running: 'Trading run going',
-  ok: 'Trading run finished',
-  partial: 'Trading run finished with problems',
-  error: 'Trading run failed',
+  running: msg('Trading run going'),
+  ok: msg('Trading run finished'),
+  partial: msg('Trading run finished with problems'),
+  error: msg('Trading run failed'),
 };
 
 const HALT_TITLE: Record<HaltView['kind'], string> = {
-  kill: 'Trading stopped',
-  month_loss: 'Monthly loss breaker',
-  week_loss: 'Weekly loss breaker',
-  drawdown: 'Drawdown breaker',
-  operational: 'Operational halt',
-  runaway: 'Runaway order halt',
-  broker_drift: 'Broker drift halt',
-  intraday_loss: 'Intraday loss halt',
+  kill: msg('Trading stopped'),
+  day_loss: msg('Daily loss limit'),
+  month_loss: msg('Monthly loss breaker'),
+  week_loss: msg('Weekly loss breaker'),
+  drawdown: msg('Drawdown breaker'),
+  operational: msg('Operational halt'),
+  runaway: msg('Runaway order halt'),
+  broker_drift: msg('Broker drift halt'),
+  intraday_loss: msg('Intraday loss halt'),
 };
 
 type RowKind = 'signal' | 'run' | 'fill' | 'waiting' | 'halt' | 'check' | 'quiet' | 'now' | 'next';
@@ -222,11 +231,11 @@ function weekdayOf(at: string | number, now: number): string | null {
 @Component({
   selector: 'app-signals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SideTag, LoadingState, EmptyState, ErrorState, StatusPill],
+  imports: [TranslatePipe, RouterLink, SideTag, LoadingState, EmptyState, ErrorState, StatusPill],
   template: `
     <section class="page-section" aria-labelledby="home-tape">
       <header class="section-head">
-        <h2 id="home-tape">Today's tape</h2>
+        <h2 id="home-tape">{{ "Today's tape" | t }}</h2>
         <span class="head-links">
           @if (unread().length) {
             <button
@@ -235,32 +244,36 @@ function weekdayOf(at: string | number, now: number): string | null {
               [disabled]="marking()"
               (click)="markRead()"
             >
-              Mark all read
+              {{ 'Mark all read' | t }}
             </button>
           }
-          <a routerLink="/notifications" class="text-link">All signals</a>
+          <a routerLink="/notifications" class="text-link">{{ 'All signals' | t }}</a>
         </span>
       </header>
       @if (feed.error(); as err) {
         <div class="section-body">
-          <app-error-state title="Could not load signals" [error]="err" (retry)="feed.reload()" />
+          <app-error-state
+            [title]="'Could not load signals' | t"
+            [error]="err"
+            (retry)="feed.reload()"
+          />
         </div>
       } @else if (!feed.hasValue() || !day.settled()) {
         <!-- Waits for the schedule too, so the next run does not push the list down. -->
         <div class="section-body">
-          <app-loading-state label="Loading today's tape" [rows]="4" />
+          <app-loading-state [label]="loadingLabel" [rows]="4" />
         </div>
       } @else if (rows().length === 0 && !next()) {
         <div class="section-body">
           <app-empty-state
-            title="No signals today"
-            message="Signals from the strategies you follow show here after each daily run."
+            [title]="'No signals today' | t"
+            [message]="'Signals from the strategies you follow show here after each daily run.' | t"
           >
-            <a routerLink="/strategies" class="btn">Find strategies to follow</a>
+            <a routerLink="/strategies" class="btn">{{ 'Find strategies to follow' | t }}</a>
           </app-empty-state>
         </div>
       } @else {
-        <ol class="tape" aria-label="Today, in time order">
+        <ol class="tape" [attr.aria-label]="'Today, in time order' | t">
           @for (r of tape(); track r.key) {
             <li
               class="row"
@@ -278,7 +291,7 @@ function weekdayOf(at: string | number, now: number): string | null {
               >
               <span class="event">
                 @if (r.unread) {
-                  <span class="visually-hidden">New.</span>
+                  <span class="visually-hidden">{{ 'New.' | t }}</span>
                 }
                 @if (r.link; as href) {
                   <a [routerLink]="href" class="title">{{ r.title }}</a>
@@ -300,7 +313,7 @@ function weekdayOf(at: string | number, now: number): string | null {
               <span class="figs">
                 @if (r.qty) {
                   <span class="num">{{ r.qty }}</span>
-                  <span class="at">at</span>
+                  <span class="at">{{ 'at' | t }}</span>
                   <span class="num">{{ r.price }}</span>
                 }
               </span>
@@ -310,9 +323,9 @@ function weekdayOf(at: string | number, now: number): string | null {
           @if (signals().length > shownLimit) {
             <li class="row more">
               <span class="time"></span>
-              <a routerLink="/notifications" class="title"
-                >See all {{ signals().length }} in Notifications</a
-              >
+              <a routerLink="/notifications" class="title">{{
+                'See all {n} in Notifications' | t: { n: signals().length }
+              }}</a>
             </li>
           }
         </ol>
@@ -576,6 +589,8 @@ export class SignalsCard {
   });
   protected readonly unread = computed(() => this.signals().filter((s) => !s.read_at));
   protected readonly shownLimit = SIGNALS_SHOWN;
+  /** Translated by the loading state itself. */
+  protected readonly loadingLabel = msg("Loading today's tape");
   protected readonly marking = signal(false);
 
   private row(
@@ -629,7 +644,7 @@ export class SignalsCard {
     const today = todaysRuns(this.ticks.hasValue() ? this.ticks.value() : []);
     for (const r of today.filter(runIsOwnRow)) {
       out.push(
-        this.row(`t${r.id}`, 'run', r.finished_at ?? r.started_at, RUN_TITLE[r.status], {
+        this.row(`t${r.id}`, 'run', r.finished_at ?? r.started_at, t(RUN_TITLE[r.status]), {
           message: runDetail(r),
           link: `/orders/ticks/${r.id}`,
           status: RUN_WORDS[r.status],
@@ -649,7 +664,7 @@ export class SignalsCard {
     const fills = this.store?.fills.hasValue() ? (this.store.fills.value() ?? []) : [];
     for (const f of latestFills(fills, new Date(now)).filter((x) => this.watch.keeps(x.ticker))) {
       out.push(
-        this.row(`f${f.id}`, 'fill', f.filled_at, 'Fill', {
+        this.row(`f${f.id}`, 'fill', f.filled_at, t('Fill'), {
           link: `/orders/${f.order_client_id}`,
           side: f.side ?? null,
           ticker: f.ticker,
@@ -663,8 +678,11 @@ export class SignalsCard {
     for (const group of groupTickets(tickets)) {
       const n = group.tickets.length;
       out.push(
-        this.row(`w${group.key}`, 'waiting', group.at, 'Waiting for you', {
-          message: `${n} ${n === 1 ? 'order waits' : 'orders wait'} for your OK in ${group.name}.`,
+        this.row(`w${group.key}`, 'waiting', group.at, t('Waiting for you'), {
+          message:
+            n === 1
+              ? t('1 order waits for your OK in {portfolio}.', { portfolio: group.name })
+              : t('{n} orders wait for your OK in {portfolio}.', { n, portfolio: group.name }),
           link: '/orders/approvals',
           tone: 'warn',
         }),
@@ -674,7 +692,7 @@ export class SignalsCard {
     for (const h of this.halts.active()) {
       if (!h.active || Date.parse(h.tripped_at) < since) continue;
       out.push(
-        this.row(`h${h.id}`, 'halt', h.tripped_at, HALT_TITLE[h.kind] ?? 'Trading halted', {
+        this.row(`h${h.id}`, 'halt', h.tripped_at, t(HALT_TITLE[h.kind] ?? msg('Trading halted')), {
           message: h.reason,
           link: '/ops/halts',
           tone: 'halt',
@@ -686,7 +704,7 @@ export class SignalsCard {
     if (check && Date.parse(check.checked_at) >= since) {
       const words = priceCheckWords(check);
       out.push(
-        this.row(`c${check.id}`, 'check', check.checked_at, 'Price check', {
+        this.row(`c${check.id}`, 'check', check.checked_at, t('Price check'), {
           message: words.text,
           tone: words.tone,
         }),
@@ -701,8 +719,8 @@ export class SignalsCard {
     const now = this.now();
     if (this.day.schedulerStopped()) {
       return {
-        ...this.row('next', 'next', new Date(now).toISOString(), 'Scheduler stopped', {
-          message: 'No trading run will fire until it starts again.',
+        ...this.row('next', 'next', new Date(now).toISOString(), t('Scheduler stopped'), {
+          message: t('No trading run will fire until it starts again.'),
           link: this.session.isAdmin() ? '/ops/schedule' : null,
           tone: 'warn',
         }),
@@ -713,8 +731,8 @@ export class SignalsCard {
     // The run that trades, never the earliest system job (UX-08).
     const job = nextTradingRun(this.day.jobs(), now);
     if (!job?.next_run_at) return null;
-    return this.row('next', 'next', job.next_run_at, `Next: ${jobLabel(job)}`, {
-      message: `Runs in ${countdown(Date.parse(job.next_run_at) - now)}`,
+    return this.row('next', 'next', job.next_run_at, t('Next: {job}', { job: jobLabel(job) }), {
+      message: t('Runs in {time}', { time: countdown(Date.parse(job.next_run_at) - now) }),
     });
   });
 
@@ -724,13 +742,13 @@ export class SignalsCard {
     const rows = [...this.rows()];
     if (rows.length === 0) {
       rows.push({
-        ...this.row('quiet', 'quiet', nowAt, 'Nothing yet today', {
-          message: 'Signals, runs and fills show here as they happen.',
+        ...this.row('quiet', 'quiet', nowAt, t('Nothing yet today'), {
+          message: t('Signals, runs and fills show here as they happen.'),
         }),
         time: '',
       });
     }
-    rows.push(this.row('now', 'now', nowAt, 'Now'));
+    rows.push(this.row('now', 'now', nowAt, t('Now')));
     const next = this.next();
     if (next) rows.push(next);
     return rows;
@@ -758,12 +776,17 @@ export function groupTickets(
     string,
     { key: string; name: string; at: string; tickets: TicketView[] }
   >();
-  for (const t of tickets) {
-    if (t.status !== 'awaiting_approval') continue;
-    const key = `${t.portfolio_id}-${t.as_of}`;
-    const group = groups.get(key) ?? { key, name: t.portfolio_name, at: t.created_at, tickets: [] };
-    group.tickets.push(t);
-    if (Date.parse(t.created_at) < Date.parse(group.at)) group.at = t.created_at;
+  for (const ticket of tickets) {
+    if (ticket.status !== 'awaiting_approval') continue;
+    const key = `${ticket.portfolio_id}-${ticket.as_of}`;
+    const group = groups.get(key) ?? {
+      key,
+      name: ticket.portfolio_name,
+      at: ticket.created_at,
+      tickets: [],
+    };
+    group.tickets.push(ticket);
+    if (Date.parse(ticket.created_at) < Date.parse(group.at)) group.at = ticket.created_at;
     groups.set(key, group);
   }
   return [...groups.values()];

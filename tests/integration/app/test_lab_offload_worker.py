@@ -32,6 +32,8 @@ def _request(**overrides) -> LabRunRequest:
         "tuner": "random",
         "budget": 2,
         "survival_tests": ["oos"],
+        "hypothesis": "Winners keep winning for months",  # REQ-LAB-RUN-12
+        "premortem": "Chop",
     }
     base.update(overrides)
     return LabRunRequest(**base)
@@ -101,6 +103,8 @@ def test_the_worker_runs_a_sweep(api, worker):
             tuner="random",
             budget=1,
             survival_tests=["oos"],
+            hypothesis="Momentum persists in this basket",  # REQ-LAB-RUN-12
+            premortem="Chop",
         )
     )
     assert api.runner.store.executor_of(job.id) == "worker"

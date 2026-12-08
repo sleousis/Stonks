@@ -1,0 +1,263 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  ViewEncapsulation,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
+
+import type { SuggestedOrder } from '../../../api/assistant-events';
+import { MarkdownView } from '../../../shared/markdown/markdown-view';
+import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './chat-state';
+import { type EndingAction, EndingLine } from './ending-line';
+import { AnswerInfo } from './grounding/answer-info';
+import { FIGURE_STYLES, groundingNote, markFigures } from './grounding/figure-marks';
+import { type FeedbackChoice, type MessageAction, MessageActions } from './message-actions';
+import { MessageTime, shortTime } from './message-time';
+import { NoticeLine } from './notice-line';
+import { OutcomeLine } from './outcome-line';
+import { ThinkingBlock } from './thinking-block';
+import { VersionNav } from './version-nav';
+import { ChangesList } from './tools/changes-list';
+import { ToolGroup } from './tools/tool-group';
+import { SuggestedOrderCard } from './widgets/suggested-order-card';
+import { WidgetHost } from './widgets/widget-host';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+
+/** The tool rows, widgets and orders of one tools part, in call order. */
+export function partTools(ids: readonly string[], tools: Record<string, ToolRow>): ToolRow[] {
+  return ids.map((id) => tools[id]).filter((t): t is ToolRow => !!t);
+}
+
+/**
+ * One answer (spec 9.3): reasoning, text and tool rows interleaved as they
+ * streamed, widgets and suggested orders under the tool that made them, the
+ * ending line, notices, grounding marks and the outcome. aria-busy while it
+ * streams; the caret shows only on the open text block (CHAT-STREAM-12).
+ */
+@Component({
+  selector: 'app-message-answer',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    TranslatePipe,
+    AnswerInfo,
+    ChangesList,
+    EndingLine,
+    MarkdownView,
+    MessageActions,
+    MessageTime,
+    NoticeLine,
+    OutcomeLine,
+    SuggestedOrderCard,
+    ThinkingBlock,
+    ToolGroup,
+    VersionNav,
+    WidgetHost,
+  ],
+  template: `
+    @let m = message();
+    <h3 class="visually-hidden">{{ 'Assistant said, {time}' | t: { time: when() } }}</h3>
+    <div class="answer" [attr.aria-busy]="m.streaming">
+      @if (m.reasoning; as r) {
+        <app-thinking-block
+          [text]="r.text"
+          [startedAt]="r.startedAt"
+          [endedAt]="r.endedAt"
+          [now]="now()"
+        />
+      }
+      @for (p of m.parts; track $index) {
+        @if (p.kind === 'text') {
+          <app-markdown class="text" [markdown]="p.text" [streaming]="p.streaming" />
+        } @else {
+          @let rows = rowsOf(p.ids);
+          <app-tool-group
+            [rows]="rows"
+            [running]="m.streaming"
+            [now]="now()"
+            [fetchFull]="fetchFull()"
+            (stop)="stop.emit()"
+            (undo)="undo.emit($event)"
+          />
+          @for (t of rows; track t.id) {
+            @for (w of t.widgets; track w.kind) {
+              <app-widget-host [widget]="w" [timeZone]="timeZone()" />
+            }
+            @for (oid of t.orderIds; track oid) {
+              @if (orders()[oid]; as o) {
+                <app-suggested-order-card
+                  [order]="o"
+                  [now]="now()"
+                  [timeZone]="timeZone()"
+                  (discard)="discardOrder.emit($event)"
+                  (source)="showStep.emit($event)"
+                />
+              }
+            }
+          }
+        }
+      }
+      @if (!m.parts.length && m.streaming) {
+        <app-markdown class="text" markdown="" [streaming]="true" />
+      }
+    </div>
+    @for (n of m.notices; track $index) {
+      <app-notice-line [notice]="n" />
+    }
+    <app-ending-line
+      [ending]="m.ending"
+      [error]="m.error"
+      [outcome]="m.outcome"
+      [maxSteps]="maxSteps()"
+      [isAdmin]="isAdmin()"
+      (act)="endingAct.emit($event)"
+    />
+    @if (!m.streaming) {
+      @if (figuresNote(); as g) {
+        <p class="grnd">{{ g }}</p>
+      }
+      @if (m.grounding || m.info) {
+        <app-answer-info
+          [grounding]="m.grounding"
+          [facts]="m.info"
+          [timeZone]="timeZone()"
+          [now]="now()"
+        />
+      }
+      @if (m.outcome; as o) {
+        <app-changes-list
+          [changes]="o.changes"
+          (show)="showStep.emit($event)"
+          (undo)="undo.emit($event)"
+        />
+        <app-outcome-line [outcome]="o" />
+      }
+      @if (m.id !== null && (hasText() || versions())) {
+        <div class="foot">
+          @if (hasText()) {
+            <app-message-actions
+              [markdown]="markdown()"
+              [rating]="m.feedback"
+              [canRegenerate]="!running()"
+              (act)="act.emit($event)"
+              (feedback)="feedback.emit($event)"
+            />
+          }
+          <span class="end">
+            @if (versions(); as v) {
+              <app-version-nav
+                [info]="v"
+                [disabled]="running()"
+                (switchTo)="switchVersion.emit($event)"
+                (blocked)="versionBlocked.emit()"
+              />
+            }
+            @if (m.info?.modelLabel; as label) {
+              <!-- The model that answered (CHAT-MODEL-10). -->
+              <span class="model">{{ m.info.thinking ? label + ', thinking' : label }}</span>
+            }
+            <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
+          </span>
+        </div>
+      }
+    }
+  `,
+  styles: [
+    `
+      app-message-answer {
+        display: block;
+        margin: var(--space-3) 0 var(--space-4);
+        min-width: 0;
+        max-width: 100%;
+      }
+      app-message-answer .answer {
+        min-width: 0;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+      }
+      app-message-answer .text {
+        display: block;
+      }
+      app-message-answer .grnd {
+        margin: var(--space-2) 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+      app-message-answer .foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-1);
+      }
+      app-message-answer .foot .model {
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+      app-message-answer .foot .end {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        margin-left: auto;
+      }
+    `,
+    FIGURE_STYLES,
+  ],
+  encapsulation: ViewEncapsulation.None,
+})
+export class MessageAnswer {
+  readonly message = input.required<ChatMessage>();
+  readonly tools = input.required<Record<string, ToolRow>>();
+  readonly orders = input.required<Record<string, SuggestedOrder>>();
+  /** A turn is running in this chat (disables Answer again). */
+  readonly running = input(false);
+  readonly now = input(0);
+  readonly timeZone = input('Europe/Berlin');
+  readonly isAdmin = input(false);
+  readonly maxSteps = input(8);
+  readonly fetchFull = input<((id: string) => Promise<string | null>) | null>(null);
+  /** Earlier answers to the same question (CHAT-MSG-5): "< 1/2 >" in the foot. */
+  readonly versions = input<VersionInfo | null>(null);
+
+  readonly stop = output<void>();
+  readonly endingAct = output<Exclude<EndingAction, null>>();
+  readonly act = output<MessageAction>();
+  readonly feedback = output<FeedbackChoice>();
+  readonly discardOrder = output<string>();
+  readonly undo = output<string>();
+  readonly showStep = output<string>();
+  readonly switchVersion = output<number>();
+  readonly versionBlocked = output<void>();
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));
+  protected readonly markdown = computed(() => answerText(this.message()));
+  protected readonly hasText = computed(() => this.markdown().trim().length > 0);
+  protected readonly figuresNote = computed(() => {
+    const m = this.message();
+    if (!this.hasText() || m.error || m.ending === 'stopped') return null;
+    return groundingNote(m.grounding, m.textEndedAt, this.now());
+  });
+
+  constructor() {
+    // Mark figures once the text is final and grounding arrived (CHAT-GRND-1).
+    afterRenderEffect(() => {
+      const m = this.message();
+      if (m.streaming || !m.grounding) return;
+      const tz = this.timeZone();
+      for (const el of Array.from(
+        this.host.nativeElement.querySelectorAll<HTMLElement>('app-markdown.text'),
+      )) {
+        markFigures(el, m.grounding.figures, tz);
+      }
+    });
+  }
+
+  protected rowsOf(ids: readonly string[]): ToolRow[] {
+    return partTools(ids, this.tools());
+  }
+}

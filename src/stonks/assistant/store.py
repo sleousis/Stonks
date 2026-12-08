@@ -52,6 +52,22 @@ class Conversation:
     updated_at: str
     research_only: bool = False
     tool_categories: tuple[str, ...] = ()
+    #: The person's last model and thinking choice (None: the defaults).
+    model_id: str | None = None
+    thinking: bool | None = None
+
+
+@dataclass(frozen=True)
+class ThinkingRecord:
+    """How a turn thought (CHAT-THINK-11)."""
+
+    reasoning_tokens: int = 0
+    reasoning_seconds: float = 0.0
+    reasoning_text: str = ""
+    thought_while_off: bool = False
+    empty_retry: bool = False
+    think_limit: bool = False
+    first_answer_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +101,14 @@ class PendingAction:
     result: Any
     created_at: str
     decided_at: str | None
+
+
+def _column(row: Any, name: str) -> Any:
+    """A column that older selects may not carry."""
+    try:
+        return row[name]
+    except (IndexError, KeyError):
+        return None
 
 
 def _calls_json(calls: tuple[ToolCall, ...]) -> str | None:
@@ -150,14 +174,33 @@ class ConversationStore:
     # ---- turns (the trace) -------------------------------------------------------
 
     def start_turn(
-        self, conversation_id: str, owner_id: str, model: str, prompt_version: str
+        self,
+        conversation_id: str,
+        owner_id: str,
+        model: str,
+        prompt_version: str,
+        *,
+        model_id: str | None = None,
+        thinking: bool = False,
+        switch_id: str | None = None,
     ) -> str:
         tid = f"trn_{secrets.token_hex(8)}"
         with self._open() as state:
             state.execute(
                 "INSERT INTO assistant_turns (id, conversation_id, owner_id, model,"
-                " prompt_version, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
-                [tid, conversation_id, owner_id, model, prompt_version, _now()],
+                " prompt_version, status, started_at, model_id, thinking, switch_id)"
+                " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)",
+                [
+                    tid,
+                    conversation_id,
+                    owner_id,
+                    model,
+                    prompt_version,
+                    _now(),
+                    model_id,
+                    int(thinking),
+                    switch_id,
+                ],
             )
         return tid
 
@@ -169,20 +212,60 @@ class ConversationStore:
         steps: int,
         trace: list[dict[str, Any]],
         draft_ids: list[str],
+        thinking: ThinkingRecord | None = None,
     ) -> None:
+        t = thinking or ThinkingRecord()
         with self._open() as state:
             state.execute(
                 "UPDATE assistant_turns SET status = ?, steps = ?, trace_json = ?,"
-                " draft_ids_json = ?, finished_at = ? WHERE id = ?",
+                " draft_ids_json = ?, finished_at = ?, reasoning_tokens = ?,"
+                " reasoning_seconds = ?, reasoning_text = ?, thought_while_off = ?,"
+                " empty_retry = ?, think_limit = ?, first_answer_seconds = ? WHERE id = ?",
                 [
                     status,
                     steps,
                     json.dumps(trace, default=str),
                     json.dumps(draft_ids),
                     _now(),
+                    t.reasoning_tokens,
+                    t.reasoning_seconds,
+                    t.reasoning_text,
+                    int(t.thought_while_off),
+                    int(t.empty_retry),
+                    int(t.think_limit),
+                    t.first_answer_seconds,
                     turn_id,
                 ],
             )
+
+    def first_answer_seconds(self, model: str, *, thinking: bool, last: int = 20) -> list[float]:
+        """Recent times to the first answer token of ``model`` with thinking
+        on or off (the "about 25 s" of CHAT-THINK-3)."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT first_answer_seconds FROM assistant_turns WHERE model = ? AND"
+                " thinking = ? AND first_answer_seconds IS NOT NULL"
+                " ORDER BY started_at DESC LIMIT ?",
+                [model, int(thinking), last],
+            )
+        return [float(r["first_answer_seconds"]) for r in rows]
+
+    def set_choice(
+        self, conversation_id: str, *, model_id: str | None, thinking: bool | None
+    ) -> None:
+        """Keep the person's model and thinking choice on the chat
+        (CHAT-THINK-12). ``thinking`` None leaves the chat's thinking as it is."""
+        with self._open() as state:
+            if thinking is None:
+                state.execute(
+                    "UPDATE assistant_conversations SET model_id = ? WHERE id = ?",
+                    [model_id, conversation_id],
+                )
+            else:
+                state.execute(
+                    "UPDATE assistant_conversations SET model_id = ?, thinking = ? WHERE id = ?",
+                    [model_id, int(thinking), conversation_id],
+                )
 
     def turns(self, conversation_id: str) -> list[dict[str, Any]]:
         with self._open() as state:
@@ -201,6 +284,16 @@ class ConversationStore:
                 "draft_ids": json.loads(r["draft_ids_json"] or "[]"),
                 "started_at": r["started_at"],
                 "finished_at": r["finished_at"],
+                "model_id": r["model_id"],
+                "thinking": bool(r["thinking"]),
+                "reasoning_tokens": int(r["reasoning_tokens"] or 0),
+                "reasoning_seconds": float(r["reasoning_seconds"] or 0.0),
+                "reasoning": r["reasoning_text"] or "",
+                "thought_while_off": bool(r["thought_while_off"]),
+                "empty_retry": bool(r["empty_retry"]),
+                "think_limit": bool(r["think_limit"]),
+                "first_answer_seconds": r["first_answer_seconds"],
+                "switch_id": r["switch_id"],
             }
             for r in rows
         ]
@@ -264,6 +357,8 @@ class ConversationStore:
             updated_at=row["updated_at"],
             research_only=bool(row["research_only"]),
             tool_categories=tuple(json.loads(row["tool_categories_json"] or "[]")),
+            model_id=_column(row, "model_id"),
+            thinking=None if _column(row, "thinking") is None else bool(row["thinking"]),
         )
 
     # ---- messages ------------------------------------------------------------
@@ -271,10 +366,14 @@ class ConversationStore:
     def add_message(self, conversation_id: str, message: ChatMessage) -> int:
         now = _now()
         with self._open() as state, state.transaction():
+            # the legacy loop writes one linear branch (migration 073 tree)
             cur = state.execute(
-                "INSERT INTO assistant_messages (conversation_id, role, content, tool_calls_json,"
-                " tool_call_id, tool_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO assistant_messages (conversation_id, parent_id, role, content,"
+                " tool_calls_json, tool_call_id, tool_name, created_at)"
+                " VALUES (?, (SELECT active_leaf_id FROM assistant_conversations WHERE id = ?),"
+                " ?, ?, ?, ?, ?, ?)",
                 [
+                    conversation_id,
                     conversation_id,
                     message.role,
                     message.content,
@@ -284,11 +383,11 @@ class ConversationStore:
                     now,
                 ],
             )
+            assert cur.lastrowid is not None
             state.execute(
-                "UPDATE assistant_conversations SET updated_at = ? WHERE id = ?",
-                [now, conversation_id],
+                "UPDATE assistant_conversations SET updated_at = ?, active_leaf_id = ? WHERE id = ?",
+                [now, int(cur.lastrowid), conversation_id],
             )
-        assert cur.lastrowid is not None
         return int(cur.lastrowid)
 
     def messages(self, conversation_id: str, *, last: int | None = None) -> list[StoredMessage]:

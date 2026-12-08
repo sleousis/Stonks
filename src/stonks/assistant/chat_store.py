@@ -1,0 +1,1183 @@
+"""The agentic chat's state (migration 073): conversations as message trees,
+turns, the queue, cards, the tool audit and full tool results.
+
+Every read that takes an id from a client names the owner, so another
+person's chat reads as missing. Each call opens its own state connection.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import sqlite3
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from stonks.assistant.model import ChatMessage, ToolCall
+from stonks.store.state import SqliteState
+
+StateFactory = Callable[[], AbstractContextManager[SqliteState]]
+
+TITLE_MAX = 80
+#: The ``audit_log`` action the write rate limit counts (same as the first
+#: assistant's, :data:`stonks.assistant.store.WRITE_AUDIT_ACTION`).
+WRITE_AUDIT_ACTION = "assistant.write"
+
+
+class ConversationNotFound(LookupError):
+    """No such conversation, or it belongs to someone else."""
+
+
+class TurnBusy(RuntimeError):
+    """The person already has a running turn (one per person)."""
+
+
+def now_iso(now: datetime | None = None) -> str:
+    return (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="milliseconds")
+
+
+def epoch_ms(iso: str | None) -> int | None:
+    if not iso:
+        return None
+    return int(datetime.fromisoformat(iso).timestamp() * 1000)
+
+
+def _j(value: Any) -> str:
+    return json.dumps(value, default=str, separators=(",", ":"))
+
+
+@dataclass(frozen=True)
+class ConversationRow:
+    id: str
+    owner_id: str
+    title: str
+    title_source: str
+    research_only: bool
+    tool_categories: tuple[str, ...]
+    active_leaf_id: int | None
+    skill_id: str | None
+    portfolio_id: str | None
+    thinking: bool
+    ask_before_change: bool
+    model: str | None
+    pinned_at: str | None
+    archived_at: str | None
+    deleted_at: str | None
+    purge_after: str | None
+    last_seq: int
+    seen_seq: int
+    source_conversation_id: str | None
+    source_message_id: int | None
+    queue_hold: str | None
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class MessageRow:
+    id: int
+    conversation_id: str
+    parent_id: int | None
+    role: str
+    content: str
+    tool_calls: tuple[ToolCall, ...]
+    tool_call_id: str | None
+    tool_name: str | None
+    turn_id: str | None
+    client_message_id: str | None
+    status: str
+    reasoning: str | None
+    reasoning_ms: int | None
+    attachments: list[str]
+    context_refs: list[dict[str, Any]]
+    meta: dict[str, Any]
+    feedback: str | None
+    feedback_note: str | None
+    created_at: str
+
+    def chat(self) -> ChatMessage:
+        role = "user" if self.role == "system" else self.role
+        return ChatMessage(
+            role=role,  # type: ignore[arg-type]
+            content=self.content,
+            tool_calls=self.tool_calls,
+            tool_call_id=self.tool_call_id,
+            name=self.tool_name,
+        )
+
+
+@dataclass(frozen=True)
+class TurnRow:
+    id: str
+    conversation_id: str
+    owner_id: str
+    kind: str
+    status: str
+    outcome: str | None
+    user_message_id: int | None
+    parent_turn_id: str | None
+    model: str
+    prompt_version: str
+    error_code: str | None
+    error_detail: str | None
+    thinking: bool
+    started_at: str
+    finished_at: str | None
+    extra: dict[str, Any] = field(default_factory=dict[str, Any])
+
+
+@dataclass(frozen=True)
+class QueueRow:
+    id: str
+    conversation_id: str
+    owner_id: str
+    client_message_id: str
+    text: str
+    attachment_ids: list[str]
+    context_refs: list[dict[str, Any]]
+    parent_id: int | None
+    state: str
+    drop_reason: str | None
+    created_at: str
+    editing_until: str | None = None
+
+
+@dataclass(frozen=True)
+class InterruptRow:
+    id: str
+    turn_id: str
+    conversation_id: str
+    kind: str
+    tool_call_id: str
+    payload: dict[str, Any]
+    status: str
+    answer: dict[str, Any] | None
+    expires_at: str
+    created_at: str
+
+
+def _calls(raw: str | None) -> tuple[ToolCall, ...]:
+    if not raw:
+        return ()
+    return tuple(
+        ToolCall(c["id"], c["name"], dict(c.get("arguments") or {})) for c in json.loads(raw)
+    )
+
+
+def _calls_json(calls: Sequence[ToolCall]) -> str | None:
+    if not calls:
+        return None
+    return _j([{"id": c.id, "name": c.name, "arguments": c.arguments} for c in calls])
+
+
+def _conv(r: Any) -> ConversationRow:
+    return ConversationRow(
+        id=r["id"],
+        owner_id=r["owner_id"],
+        title=r["title"],
+        title_source=r["title_source"],
+        research_only=bool(r["research_only"]),
+        tool_categories=tuple(json.loads(r["tool_categories_json"] or "[]")),
+        active_leaf_id=r["active_leaf_id"],
+        skill_id=r["skill_id"],
+        portfolio_id=r["portfolio_id"],
+        thinking=bool(r["thinking"]),
+        ask_before_change=bool(r["ask_before_change"]),
+        model=r["model"],
+        pinned_at=r["pinned_at"],
+        archived_at=r["archived_at"],
+        deleted_at=r["deleted_at"],
+        purge_after=r["purge_after"],
+        last_seq=int(r["last_seq"]),
+        seen_seq=int(r["seen_seq"]),
+        source_conversation_id=r["source_conversation_id"],
+        source_message_id=r["source_message_id"],
+        queue_hold=r["queue_hold"],
+        created_at=r["created_at"],
+        updated_at=r["updated_at"],
+    )
+
+
+def _msg(r: Any) -> MessageRow:
+    return MessageRow(
+        id=int(r["id"]),
+        conversation_id=r["conversation_id"],
+        parent_id=r["parent_id"],
+        role=r["role"],
+        content=r["content"],
+        tool_calls=_calls(r["tool_calls_json"]),
+        tool_call_id=r["tool_call_id"],
+        tool_name=r["tool_name"],
+        turn_id=r["turn_id"],
+        client_message_id=r["client_message_id"],
+        status=r["status"],
+        reasoning=r["reasoning"],
+        reasoning_ms=r["reasoning_ms"],
+        attachments=list(json.loads(r["attachments_json"] or "[]")),
+        context_refs=list(json.loads(r["context_refs_json"] or "[]")),
+        meta=dict(json.loads(r["meta_json"] or "{}")),
+        feedback=r["feedback"],
+        feedback_note=r["feedback_note"],
+        created_at=r["created_at"],
+    )
+
+
+_TURN_COLUMNS = (
+    "ttft_ms",
+    "load_ms",
+    "prompt_tokens",
+    "completion_tokens",
+    "tokens_per_second",
+    "model_calls",
+    "tool_ms",
+    "unverified_share",
+    "claims_flagged",
+    "grounding_outcome",
+    "model_digest",
+    "skill_id",
+    "skill_version",
+    "prefs_version",
+    "catalog_version",
+    "deadline_at",
+    "steps",
+)
+
+
+def _turn(r: Any) -> TurnRow:
+    keys = r.keys()
+    extra = {k: r[k] for k in _TURN_COLUMNS if k in keys}
+    extra["flags"] = json.loads(r["flags_json"] or "{}") if "flags_json" in keys else {}
+    extra["trace"] = json.loads(r["trace_json"] or "[]") if "trace_json" in keys else []
+    return TurnRow(
+        id=r["id"],
+        conversation_id=r["conversation_id"],
+        owner_id=r["owner_id"],
+        kind=r["kind"],
+        status=r["status"],
+        outcome=r["outcome"],
+        user_message_id=r["user_message_id"],
+        parent_turn_id=r["parent_turn_id"],
+        model=r["model"],
+        prompt_version=r["prompt_version"],
+        error_code=r["error_code"],
+        error_detail=r["error_detail"],
+        thinking=bool(r["thinking"]),
+        started_at=r["started_at"],
+        finished_at=r["finished_at"],
+        extra=extra,
+    )
+
+
+def _queue(r: Any) -> QueueRow:
+    return QueueRow(
+        id=r["id"],
+        conversation_id=r["conversation_id"],
+        owner_id=r["owner_id"],
+        client_message_id=r["client_message_id"],
+        text=r["text"],
+        attachment_ids=list(json.loads(r["attachment_ids_json"] or "[]")),
+        context_refs=list(json.loads(r["context_refs_json"] or "[]")),
+        parent_id=r["parent_id"],
+        state=r["state"],
+        drop_reason=r["drop_reason"],
+        created_at=r["created_at"],
+        editing_until=r["editing_until"],
+    )
+
+
+def _interrupt(r: Any) -> InterruptRow:
+    return InterruptRow(
+        id=r["id"],
+        turn_id=r["turn_id"],
+        conversation_id=r["conversation_id"],
+        kind=r["kind"],
+        tool_call_id=r["tool_call_id"],
+        payload=json.loads(r["payload_json"]),
+        status=r["status"],
+        answer=json.loads(r["answer_json"]) if r["answer_json"] else None,
+        expires_at=r["expires_at"],
+        created_at=r["created_at"],
+    )
+
+
+class ChatStore:
+    def __init__(self, state_factory: StateFactory) -> None:
+        self._state = state_factory
+
+    def _open(self) -> AbstractContextManager[SqliteState]:
+        return self._state()
+
+    # ---- conversations -------------------------------------------------------------
+
+    def create(
+        self,
+        owner_id: str,
+        title: str = "",
+        *,
+        research_only: bool = False,
+        skill_id: str | None = None,
+        portfolio_id: str | None = None,
+        thinking: bool = False,
+        source: tuple[str, int] | None = None,
+    ) -> ConversationRow:
+        cid = f"cnv_{secrets.token_hex(8)}"
+        now = now_iso()
+        with self._open() as state:
+            state.execute(
+                "INSERT INTO assistant_conversations (id, owner_id, title, research_only,"
+                " skill_id, portfolio_id, thinking, source_conversation_id, source_message_id,"
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    cid,
+                    owner_id,
+                    title.strip()[:TITLE_MAX],
+                    int(research_only),
+                    skill_id,
+                    portfolio_id,
+                    int(thinking),
+                    source[0] if source else None,
+                    source[1] if source else None,
+                    now,
+                    now,
+                ],
+            )
+        return self.get(owner_id, cid)
+
+    def get(
+        self, owner_id: str, conversation_id: str, *, include_deleted: bool = True
+    ) -> ConversationRow:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_conversations WHERE id = ? AND owner_id = ?",
+                [conversation_id, owner_id],
+            )
+        if not rows or (not include_deleted and rows[0]["deleted_at"]):
+            raise ConversationNotFound(f"no conversation {conversation_id!r}")
+        return _conv(rows[0])
+
+    def conversation(self, conversation_id: str) -> ConversationRow | None:
+        """Any owner's conversation (server-side use only)."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_conversations WHERE id = ?", [conversation_id]
+            )
+        return _conv(rows[0]) if rows else None
+
+    def list(
+        self,
+        owner_id: str,
+        *,
+        q: str | None = None,
+        archived: bool = False,
+        deleted: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[ConversationRow], int]:
+        where = ["owner_id = ?"]
+        args: list[Any] = [owner_id]
+        where.append("deleted_at IS NOT NULL" if deleted else "deleted_at IS NULL")
+        if not deleted:
+            where.append("archived_at IS NOT NULL" if archived else "archived_at IS NULL")
+        if q:
+            where.append("title LIKE ? ESCAPE '\\'")
+            args.append("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        clause = " AND ".join(where)
+        with self._open() as state:
+            total = int(
+                state.sql(f"SELECT COUNT(*) FROM assistant_conversations WHERE {clause}", args)[0][
+                    0
+                ]
+            )
+            rows = state.sql(
+                f"SELECT * FROM assistant_conversations WHERE {clause}"
+                " ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC"
+                " LIMIT ? OFFSET ?",
+                [*args, limit, offset],
+            )
+        return [_conv(r) for r in rows], total
+
+    def update(self, conversation_id: str, **values: Any) -> None:
+        if not values:
+            return
+        cols = ", ".join(f"{k} = ?" for k in values)
+        with self._open() as state:
+            state.execute(
+                f"UPDATE assistant_conversations SET {cols} WHERE id = ?",
+                [*values.values(), conversation_id],
+            )
+
+    def touch(self, conversation_id: str) -> None:
+        self.update(conversation_id, updated_at=now_iso())
+
+    def set_hold(self, conversation_id: str, reason: str | None) -> None:
+        self.update(conversation_id, queue_hold=reason)
+
+    def owner_of(self, conversation_id: str) -> str | None:
+        row = self.conversation(conversation_id)
+        return row.owner_id if row else None
+
+    # ---- messages ------------------------------------------------------------------
+
+    def add_message(
+        self,
+        conversation_id: str,
+        role: str,
+        content: str = "",
+        *,
+        parent_id: int | None,
+        turn_id: str | None = None,
+        client_message_id: str | None = None,
+        status: str = "complete",
+        tool_calls: Sequence[ToolCall] = (),
+        tool_call_id: str | None = None,
+        tool_name: str | None = None,
+        attachments: Sequence[str] = (),
+        context_refs: Sequence[dict[str, Any]] = (),
+        meta: dict[str, Any] | None = None,
+        set_leaf: bool = True,
+    ) -> int:
+        now = now_iso()
+        with self._open() as state, state.transaction():
+            cur = state.execute(
+                "INSERT INTO assistant_messages (conversation_id, parent_id, role, content,"
+                " tool_calls_json, tool_call_id, tool_name, turn_id, client_message_id, status,"
+                " attachments_json, context_refs_json, meta_json, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    conversation_id,
+                    parent_id,
+                    role,
+                    content,
+                    _calls_json(tool_calls),
+                    tool_call_id,
+                    tool_name,
+                    turn_id,
+                    client_message_id,
+                    status,
+                    _j(list(attachments)),
+                    _j(list(context_refs)),
+                    _j(meta or {}),
+                    now,
+                ],
+            )
+            assert cur.lastrowid is not None
+            mid = int(cur.lastrowid)
+            if set_leaf:
+                state.execute(
+                    "UPDATE assistant_conversations SET active_leaf_id = ?, updated_at = ?"
+                    " WHERE id = ?",
+                    [mid, now, conversation_id],
+                )
+        return mid
+
+    def update_message(
+        self,
+        message_id: int,
+        *,
+        content: str | None = None,
+        status: str | None = None,
+        reasoning: str | None = None,
+        reasoning_ms: int | None = None,
+        tool_calls: Sequence[ToolCall] | None = None,
+        meta: dict[str, Any] | None = None,
+        feedback: tuple[str | None, str | None] | None = None,
+    ) -> None:
+        sets: list[str] = []
+        args: list[Any] = []
+        if content is not None:
+            sets.append("content = ?")
+            args.append(content)
+        if status is not None:
+            sets.append("status = ?")
+            args.append(status)
+        if reasoning is not None:
+            sets.append("reasoning = ?")
+            args.append(reasoning)
+        if reasoning_ms is not None:
+            sets.append("reasoning_ms = ?")
+            args.append(reasoning_ms)
+        if tool_calls is not None:
+            sets.append("tool_calls_json = ?")
+            args.append(_calls_json(tool_calls))
+        if feedback is not None:
+            sets.append("feedback = ?, feedback_note = ?")
+            args.extend(feedback)
+        with self._open() as state, state.transaction():
+            if meta:
+                row = state.sql(
+                    "SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id]
+                )
+                merged = dict(json.loads(row[0]["meta_json"] or "{}")) if row else {}
+                for key, value in meta.items():
+                    if isinstance(value, list) and isinstance(merged.get(key), list):
+                        merged[key] = [*merged[key], *value]
+                    else:
+                        merged[key] = value
+                sets.append("meta_json = ?")
+                args.append(_j(merged))
+            if sets:
+                state.execute(
+                    f"UPDATE assistant_messages SET {', '.join(sets)} WHERE id = ?",
+                    [*args, message_id],
+                )
+
+    def message(self, message_id: int) -> MessageRow | None:
+        with self._open() as state:
+            rows = state.sql("SELECT * FROM assistant_messages WHERE id = ?", [message_id])
+        return _msg(rows[0]) if rows else None
+
+    def message_by_client(self, conversation_id: str, client_message_id: str) -> MessageRow | None:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_messages WHERE conversation_id = ?"
+                " AND client_message_id = ?",
+                [conversation_id, client_message_id],
+            )
+        return _msg(rows[0]) if rows else None
+
+    def all_messages(self, conversation_id: str) -> list[MessageRow]:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_messages WHERE conversation_id = ? ORDER BY id",
+                [conversation_id],
+            )
+        return [_msg(r) for r in rows]
+
+    def path(self, conversation_id: str, leaf_id: int | None) -> list[MessageRow]:
+        """Root to ``leaf_id``: the messages of one branch, oldest first."""
+        if leaf_id is None:
+            return []
+        by_id = {m.id: m for m in self.all_messages(conversation_id)}
+        out: list[MessageRow] = []
+        current: int | None = leaf_id
+        seen: set[int] = set()
+        while current is not None and current in by_id and current not in seen:
+            seen.add(current)
+            out.append(by_id[current])
+            current = by_id[current].parent_id
+        out.reverse()
+        return out
+
+    def newest_leaf_under(self, conversation_id: str, message_id: int) -> int:
+        """The newest message in the subtree under ``message_id`` (itself if none)."""
+        msgs = self.all_messages(conversation_id)
+        children: dict[int | None, list[int]] = {}
+        for m in msgs:
+            children.setdefault(m.parent_id, []).append(m.id)
+        leaf = message_id
+        while children.get(leaf):
+            leaf = max(children[leaf])
+        return leaf
+
+    # ---- turns ---------------------------------------------------------------------
+
+    def start_turn(
+        self,
+        conversation_id: str,
+        owner_id: str,
+        *,
+        kind: str,
+        user_message_id: int | None,
+        model: str,
+        prompt_version: str,
+        thinking: bool,
+        parent_turn_id: str | None = None,
+        skill_id: str | None = None,
+        skill_version: int | None = None,
+        catalog_version: str | None = None,
+    ) -> str:
+        tid = f"trn_{secrets.token_hex(8)}"
+        try:
+            with self._open() as state:
+                state.execute(
+                    "INSERT INTO assistant_turns (id, conversation_id, owner_id, model,"
+                    " prompt_version, status, started_at, kind, user_message_id, parent_turn_id,"
+                    " thinking, skill_id, skill_version, catalog_version)"
+                    " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        tid,
+                        conversation_id,
+                        owner_id,
+                        model,
+                        prompt_version,
+                        now_iso(),
+                        kind,
+                        user_message_id,
+                        parent_turn_id,
+                        int(thinking),
+                        skill_id,
+                        skill_version,
+                        catalog_version,
+                    ],
+                )
+        except sqlite3.IntegrityError as exc:
+            raise TurnBusy(owner_id) from exc
+        return tid
+
+    def finish_turn(
+        self,
+        turn_id: str,
+        *,
+        status: str,
+        outcome: str | None,
+        error_code: str | None = None,
+        error_detail: str | None = None,
+        trace: list[dict[str, Any]] | None = None,
+        draft_ids: Sequence[str] = (),
+        steps: int = 0,
+        metrics: dict[str, Any] | None = None,
+        flags: dict[str, Any] | None = None,
+    ) -> None:
+        cols: dict[str, Any] = {
+            "status": status,
+            "outcome": outcome,
+            "error_code": error_code,
+            "error_detail": error_detail,
+            "trace_json": _j(trace or []),
+            "draft_ids_json": _j(list(draft_ids)),
+            "steps": steps,
+            "finished_at": now_iso(),
+            "flags_json": _j(flags or {}),
+        }
+        cols.update({k: v for k, v in (metrics or {}).items() if k in _TURN_COLUMNS})
+        sets = ", ".join(f"{k} = ?" for k in cols)
+        with self._open() as state:
+            state.execute(
+                f"UPDATE assistant_turns SET {sets} WHERE id = ?", [*cols.values(), turn_id]
+            )
+
+    def turn(self, turn_id: str, owner_id: str | None = None) -> TurnRow | None:
+        with self._open() as state:
+            rows = state.sql("SELECT * FROM assistant_turns WHERE id = ?", [turn_id])
+        if not rows or (owner_id is not None and rows[0]["owner_id"] != owner_id):
+            return None
+        return _turn(rows[0])
+
+    def running_turn(self, owner_id: str) -> TurnRow | None:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_turns WHERE owner_id = ? AND status = 'running'",
+                [owner_id],
+            )
+        return _turn(rows[0]) if rows else None
+
+    def running_in(self, conversation_id: str) -> TurnRow | None:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_turns WHERE conversation_id = ? AND status = 'running'",
+                [conversation_id],
+            )
+        return _turn(rows[0]) if rows else None
+
+    def turns_of(self, conversation_id: str) -> list[TurnRow]:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_turns WHERE conversation_id = ? ORDER BY started_at, id",
+                [conversation_id],
+            )
+        return [_turn(r) for r in rows]
+
+    def running_turns(self) -> list[TurnRow]:
+        with self._open() as state:
+            rows = state.sql("SELECT * FROM assistant_turns WHERE status = 'running'")
+        return [_turn(r) for r in rows]
+
+    # ---- queue ---------------------------------------------------------------------
+
+    def enqueue(
+        self,
+        conversation_id: str,
+        owner_id: str,
+        client_message_id: str,
+        text: str,
+        attachment_ids: Sequence[str],
+        context_refs: Sequence[dict[str, Any]],
+        parent_id: int | None,
+    ) -> QueueRow:
+        qid = f"aq_{secrets.token_hex(8)}"
+        with self._open() as state:
+            state.execute(
+                "INSERT INTO assistant_queue (id, conversation_id, owner_id, client_message_id,"
+                " text, attachment_ids_json, context_refs_json, parent_id, state, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)",
+                [
+                    qid,
+                    conversation_id,
+                    owner_id,
+                    client_message_id,
+                    text,
+                    _j(list(attachment_ids)),
+                    _j(list(context_refs)),
+                    parent_id,
+                    now_iso(),
+                ],
+            )
+        item = self.queue_item(qid)
+        assert item is not None
+        return item
+
+    def queue_item(self, item_id: str) -> QueueRow | None:
+        with self._open() as state:
+            rows = state.sql("SELECT * FROM assistant_queue WHERE id = ?", [item_id])
+        return _queue(rows[0]) if rows else None
+
+    def queue_item_by_client(self, owner_id: str, client_message_id: str) -> QueueRow | None:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_queue WHERE owner_id = ? AND client_message_id = ?",
+                [owner_id, client_message_id],
+            )
+        return _queue(rows[0]) if rows else None
+
+    def queued(self, conversation_id: str) -> list[QueueRow]:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_queue WHERE conversation_id = ?"
+                " AND state IN ('queued', 'starting') ORDER BY created_at, id",
+                [conversation_id],
+            )
+        return [_queue(r) for r in rows]
+
+    def next_queued_for(self, owner_id: str) -> QueueRow | None:
+        """The person's oldest queued message in a chat whose queue is not held."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT q.* FROM assistant_queue q JOIN assistant_conversations c"
+                " ON c.id = q.conversation_id WHERE q.owner_id = ? AND q.state = 'queued'"
+                " AND c.queue_hold IS NULL AND c.deleted_at IS NULL"
+                " AND NOT EXISTS (SELECT 1 FROM assistant_queue h"
+                " WHERE h.conversation_id = q.conversation_id AND h.state = 'queued'"
+                " AND h.editing_until IS NOT NULL AND h.editing_until > ?)"
+                " ORDER BY q.created_at, q.id LIMIT 1",
+                [owner_id, now_iso(datetime.now(UTC))],
+            )
+        return _queue(rows[0]) if rows else None
+
+    def set_queue_state(
+        self,
+        item_id: str,
+        state_value: str,
+        *,
+        reason: str | None = None,
+        only_from: str | None = None,
+    ) -> bool:
+        with self._open() as state:
+            if only_from is None:
+                cur = state.execute(
+                    "UPDATE assistant_queue SET state = ?, drop_reason = ? WHERE id = ?",
+                    [state_value, reason, item_id],
+                )
+            else:
+                cur = state.execute(
+                    "UPDATE assistant_queue SET state = ?, drop_reason = ? WHERE id = ?"
+                    " AND state = ?",
+                    [state_value, reason, item_id, only_from],
+                )
+        return cur.rowcount == 1
+
+    def set_queue_edit_hold(self, item_id: str, until: str | None) -> bool:
+        """Hold a queued row while it is edited (CHAT-QUEUE-2), or let it go."""
+        with self._open() as state:
+            cur = state.execute(
+                "UPDATE assistant_queue SET editing_until = ? WHERE id = ? AND state = 'queued'",
+                [until, item_id],
+            )
+        return cur.rowcount == 1
+
+    def edit_queue_item(
+        self, item_id: str, *, text: str | None, attachment_ids: Sequence[str] | None
+    ) -> bool:
+        sets, args = [], []
+        if text is not None:
+            sets.append("text = ?")
+            args.append(text)
+        if attachment_ids is not None:
+            sets.append("attachment_ids_json = ?")
+            args.append(_j(list(attachment_ids)))
+        if not sets:
+            return True
+        sets.append("editing_until = NULL")
+        with self._open() as state:
+            cur = state.execute(
+                f"UPDATE assistant_queue SET {', '.join(sets)} WHERE id = ? AND state = 'queued'",
+                [*args, item_id],
+            )
+        return cur.rowcount == 1
+
+    def take_queue(self, conversation_id: str) -> list[QueueRow]:
+        """Remove every waiting message of a chat at once, in order."""
+        with self._open() as state, state.transaction():
+            rows = state.sql(
+                "SELECT * FROM assistant_queue WHERE conversation_id = ? AND state = 'queued'"
+                " ORDER BY created_at, id",
+                [conversation_id],
+            )
+            state.execute(
+                "UPDATE assistant_queue SET state = 'returned' WHERE conversation_id = ?"
+                " AND state = 'queued'",
+                [conversation_id],
+            )
+        return [_queue(r) for r in rows]
+
+    def drop_queue_of(self, owner_id: str, reason: str) -> list[str]:
+        """Drop every waiting message of a person; the conversations touched."""
+        with self._open() as state, state.transaction():
+            rows = state.sql(
+                "SELECT DISTINCT conversation_id FROM assistant_queue WHERE owner_id = ?"
+                " AND state IN ('queued', 'starting')",
+                [owner_id],
+            )
+            state.execute(
+                "UPDATE assistant_queue SET state = 'dropped', drop_reason = ? WHERE owner_id = ?"
+                " AND state IN ('queued', 'starting')",
+                [reason, owner_id],
+            )
+        return [r[0] for r in rows]
+
+    def reset_starting(self) -> list[str]:
+        """Queue rows a crash left starting go back to queued; their chats."""
+        with self._open() as state, state.transaction():
+            rows = state.sql(
+                "SELECT DISTINCT conversation_id FROM assistant_queue WHERE state = 'starting'"
+            )
+            state.execute("UPDATE assistant_queue SET state = 'queued' WHERE state = 'starting'")
+        return [r[0] for r in rows]
+
+    # ---- cards (confirm and questions) ------------------------------------------------
+
+    def add_interrupt(
+        self,
+        turn_id: str,
+        conversation_id: str,
+        kind: str,
+        tool_call_id: str,
+        payload: dict[str, Any],
+        *,
+        wait_seconds: float,
+        action_id: str | None = None,
+    ) -> InterruptRow:
+        iid = f"int_{secrets.token_hex(8)}"
+        now = datetime.now(UTC)
+        with self._open() as state:
+            state.execute(
+                "INSERT INTO assistant_interrupts (id, turn_id, conversation_id, kind,"
+                " tool_call_id, action_id, payload_json, status, expires_at, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
+                [
+                    iid,
+                    turn_id,
+                    conversation_id,
+                    kind,
+                    tool_call_id,
+                    action_id,
+                    _j(payload),
+                    now_iso(now + timedelta(seconds=wait_seconds)),
+                    now_iso(now),
+                ],
+            )
+        row = self.interrupt(iid)
+        assert row is not None
+        return row
+
+    def interrupt(self, interrupt_id: str) -> InterruptRow | None:
+        with self._open() as state:
+            rows = state.sql("SELECT * FROM assistant_interrupts WHERE id = ?", [interrupt_id])
+        return _interrupt(rows[0]) if rows else None
+
+    def open_interrupts(self, conversation_id: str) -> list[InterruptRow]:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_interrupts WHERE conversation_id = ? AND status = 'open'"
+                " ORDER BY created_at",
+                [conversation_id],
+            )
+        return [_interrupt(r) for r in rows]
+
+    def answer_interrupt(
+        self, interrupt_id: str, status: str, answer: dict[str, Any] | None
+    ) -> bool:
+        """Claim an open card; False when another device answered first."""
+        with self._open() as state:
+            cur = state.execute(
+                "UPDATE assistant_interrupts SET status = ?, answer_json = ?, answered_at = ?"
+                " WHERE id = ? AND status = 'open'",
+                [status, _j(answer) if answer is not None else None, now_iso(), interrupt_id],
+            )
+        return cur.rowcount == 1
+
+    # ---- tool audit and full results --------------------------------------------------
+
+    def reserve_write(
+        self,
+        user_id: str,
+        conversation_id: str,
+        tool_call_id: str,
+        tool: str,
+        check: Callable[[SqliteState], str | None],
+        *,
+        now: datetime | None = None,
+    ) -> str | None:
+        """Count one assistant write against the person's write rate, or
+        refuse it. ``check`` (:func:`stonks.assistant.guard.write_limiter`)
+        and the ``audit_log`` row it counts share one ``BEGIN IMMEDIATE``
+        transaction, so two turns at once cannot both pass the limit. The
+        audit row outlives the chat: deleting a chat never resets the rate.
+        A refusal (and any freeze the check wrote) is committed too."""
+        with self._open() as state, state.transaction():
+            refusal = check(state)
+            if refusal is not None:
+                return refusal
+            state.execute(
+                "INSERT INTO audit_log (actor, action, target_kind, target_id, details_json,"
+                " created_at) VALUES (?, ?, 'assistant_tool_call', ?, ?, ?)",
+                [
+                    f"user:{user_id}",
+                    WRITE_AUDIT_ACTION,
+                    tool_call_id,
+                    _j({"tool": tool, "conversation_id": conversation_id}),
+                    (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds"),
+                ],
+            )
+        return None
+
+    def audit(
+        self,
+        *,
+        user_id: str,
+        conversation_id: str | None,
+        turn_id: str | None,
+        tool_call_id: str | None,
+        tool: str,
+        arguments_sha256: str,
+        status: str,
+        duration_ms: int,
+        write: bool,
+        across_users: bool = False,
+        change_summary: str | None = None,
+    ) -> None:
+        with self._open() as state:
+            state.execute(
+                "INSERT INTO assistant_tool_audit (user_id, conversation_id, turn_id,"
+                " tool_call_id, tool, arguments_sha256, status, duration_ms, write,"
+                " across_users, change_summary, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    user_id,
+                    conversation_id,
+                    turn_id,
+                    tool_call_id,
+                    tool,
+                    arguments_sha256,
+                    status,
+                    duration_ms,
+                    int(write),
+                    int(across_users),
+                    change_summary,
+                    now_iso(),
+                ],
+            )
+
+    def audit_rows(
+        self, *, turn_ids: Iterable[str] | None = None, user_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        where, args = [], []
+        if turn_ids is not None:
+            ids = list(turn_ids)
+            if not ids:
+                return []
+            where.append(f"turn_id IN ({', '.join('?' * len(ids))})")
+            args.extend(ids)
+        if user_id is not None:
+            where.append("user_id = ?")
+            args.append(user_id)
+        clause = " AND ".join(where) or "1 = 1"
+        with self._open() as state:
+            rows = state.sql(f"SELECT * FROM assistant_tool_audit WHERE {clause} ORDER BY id", args)
+        return [dict(zip(r.keys(), tuple(r), strict=True)) for r in rows]
+
+    def save_tool_result(
+        self, tool_call_id: str, conversation_id: str, full: Any, shown_chars: int
+    ) -> None:
+        text = _j(full)
+        with self._open() as state:
+            state.execute(
+                "INSERT OR REPLACE INTO assistant_tool_results (tool_call_id, conversation_id,"
+                " full_json, shown_chars, total_chars, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [tool_call_id, conversation_id, text, shown_chars, len(text), now_iso()],
+            )
+
+    def tool_result(self, tool_call_id: str) -> tuple[str, Any, int, int] | None:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_tool_results WHERE tool_call_id = ?", [tool_call_id]
+            )
+        if not rows:
+            return None
+        r = rows[0]
+        return (
+            r["conversation_id"],
+            json.loads(r["full_json"]),
+            int(r["shown_chars"]),
+            int(r["total_chars"]),
+        )
+
+    # ---- feedback, seen, search ----------------------------------------------------------
+
+    def set_feedback(self, message_id: int, rating: str | None, note: str | None) -> None:
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_messages SET feedback = ?, feedback_note = ? WHERE id = ?",
+                [rating, note, message_id],
+            )
+
+    def mark_seen(self, conversation_id: str, seq: int) -> None:
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_conversations SET seen_seq = MAX(seen_seq, MIN(?, last_seq))"
+                " WHERE id = ?",
+                [seq, conversation_id],
+            )
+
+    def search(
+        self, owner_id: str, query: str, *, before_id: int | None, limit: int
+    ) -> list[dict[str, Any]]:
+        """Full-text hits in the person's live chats, newest first. Each word
+        is matched as a quoted prefix, so search text never reads as FTS syntax."""
+        words = [w.replace('"', '""') for w in query.split() if w.strip()][:8]
+        if not words:
+            return []
+        match = " ".join(f'"{w}"*' for w in words)
+        args: list[Any] = [match, owner_id]
+        extra = ""
+        if before_id is not None:
+            extra = " AND m.id < ?"
+            args.append(before_id)
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT m.id, m.conversation_id, c.title,"
+                " snippet(assistant_messages_fts, 0, char(2), char(3), '...', 12) AS snip"
+                " FROM assistant_messages_fts f JOIN assistant_messages m ON m.id = f.rowid"
+                " JOIN assistant_conversations c ON c.id = m.conversation_id"
+                " WHERE assistant_messages_fts MATCH ? AND c.owner_id = ?"
+                " AND c.deleted_at IS NULL AND m.role IN ('user', 'assistant')"
+                f"{extra} ORDER BY m.id DESC LIMIT ?",
+                [*args, limit],
+            )
+        return [dict(zip(r.keys(), tuple(r), strict=True)) for r in rows]
+
+    def drafts_of_turns(self, turn_ids: Sequence[str]) -> list[dict[str, Any]]:
+        if not turn_ids:
+            return []
+        marks = ", ".join("?" * len(turn_ids))
+        with self._open() as state:
+            rows = state.sql(
+                f"SELECT id, ticker, side, status, turn_id FROM order_drafts WHERE turn_id IN ({marks})",
+                list(turn_ids),
+            )
+        return [dict(zip(r.keys(), tuple(r), strict=True)) for r in rows]
+
+    def user_active(self, user_id: str) -> bool:
+        with self._open() as state:
+            rows = state.sql("SELECT status FROM users WHERE id = ?", [user_id])
+        return bool(rows) and rows[0]["status"] == "active"
+
+    def user_role(self, user_id: str) -> str | None:
+        """The person's role as stored now (None: no such user)."""
+        with self._open() as state:
+            rows = state.sql("SELECT role FROM users WHERE id = ?", [user_id])
+        return str(rows[0]["role"]) if rows else None
+
+    # ---- summaries -----------------------------------------------------------------------
+
+    def save_summary(
+        self, conversation_id: str, leaf_id: int, last_message_id: int, text: str
+    ) -> None:
+        with self._open() as state:
+            state.execute(
+                "INSERT OR REPLACE INTO assistant_summaries (conversation_id, leaf_id,"
+                " last_message_id, text, created_at) VALUES (?, ?, ?, ?, ?)",
+                [conversation_id, leaf_id, last_message_id, text, now_iso()],
+            )
+
+    def summary_for(self, conversation_id: str, path_ids: Sequence[int]) -> tuple[int, str] | None:
+        """The newest summary whose last message is on this path:
+        ``(last_message_id, text)``."""
+        if not path_ids:
+            return None
+        on_path = set(path_ids)
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT last_message_id, text FROM assistant_summaries WHERE conversation_id = ?"
+                " ORDER BY last_message_id DESC",
+                [conversation_id],
+            )
+        for r in rows:
+            if int(r["last_message_id"]) in on_path:
+                return int(r["last_message_id"]), str(r["text"])
+        return None
+
+    # ---- prefs ---------------------------------------------------------------------------
+
+    def prefs(self, user_id: str) -> dict[str, Any]:
+        with self._open() as state:
+            rows = state.sql("SELECT * FROM assistant_prefs WHERE user_id = ?", [user_id])
+        if not rows:
+            return {
+                "instructions": "",
+                "instructions_version": 0,
+                "first_visit_done": False,
+                "single_key_shortcuts": True,
+                "notify_on_ready": False,
+                "retention_days": None,
+                "time_zone": None,
+            }
+        r = rows[0]
+        return {
+            "instructions": r["instructions"],
+            "instructions_version": int(r["instructions_version"]),
+            "first_visit_done": bool(r["first_visit_done"]),
+            "single_key_shortcuts": bool(r["single_key_shortcuts"]),
+            "notify_on_ready": bool(r["notify_on_ready"]),
+            "retention_days": r["retention_days"],
+            "time_zone": r["time_zone"],
+        }
+
+    def save_prefs(self, user_id: str, values: dict[str, Any]) -> None:
+        current = {**self.prefs(user_id), **values}
+        with self._open() as state:
+            state.execute(
+                "INSERT OR REPLACE INTO assistant_prefs (user_id, instructions,"
+                " instructions_version, first_visit_done, single_key_shortcuts, notify_on_ready,"
+                " retention_days, time_zone, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    user_id,
+                    current["instructions"],
+                    current["instructions_version"],
+                    int(current["first_visit_done"]),
+                    int(current["single_key_shortcuts"]),
+                    int(current["notify_on_ready"]),
+                    current["retention_days"],
+                    current["time_zone"],
+                    now_iso(),
+                ],
+            )
+
+    def set_card_status(self, message_id: int, draft_id: str, status: str) -> None:
+        """The new status of one suggested-order card kept on a message."""
+        with self._open() as state, state.transaction():
+            row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
+            if not row:
+                return
+            meta = dict(json.loads(row[0]["meta_json"] or "{}"))
+            cards = meta.get("suggestedOrders")
+            if not isinstance(cards, list):
+                return
+            meta["suggestedOrders"] = [
+                {**c, "status": status} if c.get("draftId") == draft_id else c for c in cards
+            ]
+            state.execute(
+                "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
+            )

@@ -79,7 +79,7 @@ def test_a_broker_portfolio_is_live_only_at_a_real_money_stage(
 
     mirror = _portfolio(settings, people["alice"], "Mirror", kind="broker")
     with SqliteState(settings.state.path) as state:
-        for stage in stages:
+        for stage in ("gateway_readonly", *stages):
             change_stage(
                 state, mirror, stage, actor="t", reason="setup",
                 gate_report={"target": stage, "passed": True},

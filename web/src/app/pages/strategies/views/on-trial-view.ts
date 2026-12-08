@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { PnlRowView, ShadowDecisionView, ShadowPnlSummary } from '../../../api/models';
 import { PortfolioService } from '../../../api/portfolio.service';
 import { ShadowService } from '../../../api/shadow.service';
@@ -20,10 +22,10 @@ import { CATEGORICAL_LINES, type ChartSeries } from '../../../shared/chart/chart
 import { TimeSeriesChart } from '../../../shared/chart/time-series-chart';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import type { PillTone } from '../../../shared/ui/status-pill';
 import { keepLatest } from '../../../shared/ui/data-table/keep-latest';
 import { rowStrategyName, strategyDisplayName } from '../../../shared/strategy-names';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
-import { SideTag } from '../../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
 import { TickerInput } from '../../../shared/ui/ticker-input/ticker-input';
@@ -59,9 +61,11 @@ function sameIds(a: readonly string[] | undefined, b: readonly string[] | undefi
  */
 export function aheadOrBehind(excess: number | null): string | null {
   if (excess == null) return null;
-  if (excess === 0) return 'Level with your portfolio';
+  if (excess === 0) return t('Level with your portfolio');
   const gap = formatPercent(Math.abs(excess));
-  return excess > 0 ? `${gap} ahead of your portfolio` : `${gap} behind your portfolio`;
+  return excess > 0
+    ? t('{gap} ahead of your portfolio', { gap })
+    : t('{gap} behind your portfolio', { gap });
 }
 
 /** A summary row joined with its comparison against your portfolio. */
@@ -80,10 +84,23 @@ export interface ShadowRow extends ShadowPnlSummary {
  * (UX-26). With no test book yet it is one empty state (F56). It refreshes
  * itself every minute (F119).
  */
+/** A test book order's state in the status words (vocabulary.md). */
+const REAL_ERROR_TITLE = msg("Could not load your portfolio's P&L");
+
+const DECISION_STATUS: Record<string, { word: string; tone: PillTone; status: string }> = {
+  working: { word: msg('Waiting'), tone: 'progress', status: 'queued' },
+  submitted: { word: msg('Waiting'), tone: 'progress', status: 'queued' },
+  filled: { word: msg('Filled'), tone: 'positive', status: 'filled' },
+  partially_filled: { word: msg('Partly filled'), tone: 'warn', status: 'partial' },
+  cancelled: { word: msg('Cancelled'), tone: 'neutral', status: 'cancelled' },
+  rejected: { word: msg('Rejected'), tone: 'negative', status: 'rejected' },
+};
+
 @Component({
   selector: 'app-on-trial-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     StatusPill,
     ModeStamp,
@@ -91,7 +108,6 @@ export interface ShadowRow extends ShadowPnlSummary {
     TableCell,
     TimeSeriesChart,
     UpdatedAgo,
-    SideTag,
     TrialMeter,
     TickerInput,
     LoadingState,
@@ -102,6 +118,7 @@ export interface ShadowRow extends ShadowPnlSummary {
   styleUrl: './on-trial-view.scss',
 })
 export class OnTrialView {
+  protected readonly realErrorTitle = REAL_ERROR_TITLE;
   /** `?strategy=<id>`: open on that strategy (chart and decisions). */
   readonly strategy = input<string | null>(null);
   /** The data-built standfirst for the page header. */
@@ -203,15 +220,25 @@ export class OnTrialView {
   /** The standfirst, from the data: "3 strategies on trial. Momentum is 2.10% ahead of your portfolio." */
   protected readonly standfirst = computed(() => {
     if (!this.summaries.hasValue()) {
-      return 'Each strategy on its own paper test book, next to your portfolio over the same days.';
+      return t(
+        'Each strategy on its own paper test book, next to your portfolio over the same days.',
+      );
     }
     const n = this.summaries.value().total;
-    if (!n) return 'Each strategy on trial against your portfolio, once its test book has a day.';
-    const head = n === 1 ? '1 strategy on trial.' : `${n} strategies on trial.`;
+    if (!n)
+      return t('Each strategy on trial against your portfolio, once its test book has a day.');
+    const head = n === 1 ? t('1 strategy on trial.') : t('{n} strategies on trial.', { n });
     const lead = this.leader();
-    const words = aheadOrBehind(lead?.comparison?.excess ?? null);
-    if (!lead || !words) return head;
-    return `${head} ${lead.name} is ${words.charAt(0).toLowerCase()}${words.slice(1)}.`;
+    const excess = lead?.comparison?.excess ?? null;
+    if (!lead || excess == null) return head;
+    const gap = formatPercent(Math.abs(excess));
+    const tail =
+      excess === 0
+        ? t('{name} is level with your portfolio.', { name: lead.name })
+        : excess > 0
+          ? t('{name} is {gap} ahead of your portfolio.', { name: lead.name, gap })
+          : t('{name} is {gap} behind your portfolio.', { name: lead.name, gap });
+    return `${head} ${tail}`;
   });
 
   // Chart -------------------------------------------------------------------
@@ -240,7 +267,7 @@ export class OnTrialView {
     const series: ChartSeries[] = [
       {
         id: 'real',
-        label: 'Your portfolio',
+        label: t('Your portfolio'),
         kind: 'line',
         color: this.portfolioCtx.live() ? 'brass' : 'muted',
         format: 'number',
@@ -261,7 +288,7 @@ export class OnTrialView {
       const rows = this.shadowSeries().find((s) => s.id === focus)?.rows ?? [];
       series.push({
         id: 'drawdown',
-        label: `${this.name(focus)} drawdown`,
+        label: t('{name} drawdown', { name: this.name(focus) }),
         kind: 'area',
         color: 'loss',
         pane: 1,
@@ -278,9 +305,9 @@ export class OnTrialView {
     const end = (points: { value: number }[]) =>
       formatNumber(points.at(-1)?.value ?? null, { digits: 1 });
     const parts = input.shadows.map((s) => `${this.name(s.id)} ${end(s.points)}`);
-    return (
-      `Your portfolio starts at 100 on ${formatDate(input.baseDay)} and ends at ` +
-      `${end(input.real)}. Each strategy starts on its own first day: ${parts.join(', ')}.`
+    return t(
+      'Your portfolio starts at 100 on {day} and ends at {end}. Each strategy starts on its own first day: {list}.',
+      { day: formatDate(input.baseDay), end: end(input.real), list: parts.join(', ') },
     );
   });
 
@@ -292,24 +319,24 @@ export class OnTrialView {
 
   // Summary table -----------------------------------------------------------
   protected readonly summaryColumns: TableColumn<ShadowRow>[] = [
-    { key: 'strategy_id', label: 'Strategy', mobile: 'title', value: (r) => r.name },
+    { key: 'strategy_id', label: msg('Strategy'), mobile: 'title', value: (r) => r.name },
     {
       key: 'days',
-      label: 'Trial days',
-      format: 'number',
+      label: msg('Trial days'),
+      format: 'integer',
       // The count of days on its test book, the same days the chart draws (m5).
       value: (r) => r.days,
     },
     {
       key: 'return',
-      label: 'Return',
+      label: msg('Return'),
       format: 'signedPercent',
       tone: true,
       value: (r) => r.comparison?.shadowReturn ?? r.cumulative_return,
     },
     {
       key: 'real',
-      label: 'Yours, same days',
+      label: msg('Yours, same days'),
       format: 'signedPercent',
       tone: true,
       mobile: 'hide',
@@ -317,27 +344,41 @@ export class OnTrialView {
     },
     {
       key: 'excess',
-      label: 'Vs yours',
+      label: msg('Vs yours'),
       format: 'signedPercent',
       tone: true,
       value: (r) => r.comparison?.excess ?? null,
     },
     {
       key: 'drawdown',
-      label: 'Drawdown',
+      label: msg('Drawdown'),
       format: 'percent',
       mobile: 'hide',
       value: (r) => r.comparison?.drawdown ?? null,
     },
     {
       key: 'max_drawdown',
-      label: 'Max drawdown',
+      label: msg('Max drawdown'),
       format: 'percent',
       value: (r) => r.comparison?.maxDrawdown ?? r.max_drawdown,
     },
-    { key: 'total_value', label: 'Value', format: 'money', mobile: 'hide' },
-    { key: 'status', label: 'Status', mobile: 'hide' },
-    { key: 'go_live', label: 'Review', sortable: false, align: 'end' },
+    { key: 'total_value', label: msg('Value'), format: 'money', mobile: 'hide' },
+    {
+      key: 'status',
+      label: msg('Status'),
+      value: (r) => r.status ?? 'shadow',
+      mobile: 'hide',
+      facet: true,
+    },
+    {
+      key: 'go_live',
+      label: msg('Review'),
+      value: () => null,
+      sortable: false,
+      hoist: 'never',
+      align: 'end',
+      help: false,
+    },
   ];
   protected readonly summaryKey = (r: ShadowRow) => r.strategy_id;
 
@@ -366,14 +407,30 @@ export class OnTrialView {
   protected readonly decisionsPage = DECISIONS_PAGE;
 
   protected readonly decisionColumns: TableColumn<ShadowDecisionView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'strategy_id', label: 'Strategy', value: (d) => rowStrategyName(d) },
-    { key: 'side', label: 'Side' },
-    { key: 'quantity', label: 'Qty', format: 'number' },
-    { key: 'price', label: 'Price', format: 'money' },
-    { key: 'status', label: 'Status' },
-    { key: 'as_of', label: 'As of', format: 'date' },
-    { key: 'tick_id', label: 'Run', sortable: false, mobile: 'hide' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'strategy_id', label: msg('Strategy'), value: (d) => rowStrategyName(d) },
+    { key: 'side', label: msg('Side'), format: 'side', mobile: 'inline' },
+    { key: 'quantity', label: msg('Qty'), format: 'number' },
+    { key: 'price', label: msg('Price'), format: 'money', mobile: 'figure' },
+    {
+      key: 'status',
+      label: msg('Status'),
+      format: 'status',
+      status: (d) => {
+        const look = DECISION_STATUS[d.status];
+        return look ? { ...look, word: t(look.word) } : null;
+      },
+    },
+    { key: 'as_of', label: msg('As of'), format: 'date' },
+    {
+      key: 'tick_id',
+      label: msg('Run'),
+      value: () => null,
+      sortable: false,
+      mobile: 'hide',
+      align: 'end',
+      help: false,
+    },
   ];
   protected readonly decisionRowKey = (d: ShadowDecisionView) => String(d.id);
 

@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, get_args
 
+from stonks.core.paths import resolve_stored_path
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.registry.artifact import ArtifactBundle
 from stonks.store.state import SqliteState
@@ -346,12 +347,12 @@ class StrategyRegistry:
         time; those resolve to the same bundle name under the current
         artifacts folder when it exists there (after a restore into a new
         data folder), and to the stored path otherwise.
+
+        Either spelling may come from Windows (backslashes, a drive letter) and be
+        read on Linux, or the other way round, after the data folder moves
+        into a container (:func:`stonks.core.paths.resolve_stored_path`).
         """
-        path = Path(stored)
-        if not path.is_absolute():
-            return self._artifacts_dir / path
-        moved = self._artifacts_dir / path.name
-        return moved if moved.is_dir() else path
+        return resolve_stored_path(str(stored), self._artifacts_dir)
 
     def _now_iso(self) -> str:
         if self._clock is None:

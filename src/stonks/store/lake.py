@@ -25,19 +25,24 @@ from stonks.core.timeutil import day_end, day_start
 from stonks.frames import columns
 from stonks.frames import rows as masked
 from stonks.logging import get_logger
+from stonks.processes import this_owner
 from stonks.store import bar_series
 from stonks.store.bar_revisions import REVISED_COLUMNS
 from stonks.store.bars import (
     BAR_COLUMNS,
     BAR_KEY,
+    PART_FILE,
     BarBackend,
     BarStore,
     DuckDBTableBarStore,
     ParquetBarStore,
     checksums,
 )
-from stonks.store.duck import registered
+from stonks.store.duck import apply_limits, registered
+from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.macro_lags import check_lag, default_lag_sql
+from stonks.store.migration_files import migration_files
+from stonks.store.migration_names import check_names
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -448,6 +453,25 @@ def _dates_to_python(df: pd.DataFrame, cols: tuple[str, ...]) -> pd.DataFrame:
     return df
 
 
+class LakeLocked(RuntimeError):
+    """Another process (normally ``stonks serve``) holds the lake's write
+    lock. DuckDB allows one writing process per file (REQ-API-CLI-10)."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"the lake {path.name} is open in another Stonks process (the running app); "
+            "send this through the app instead: the console, the API, or the command's "
+            "--server option"
+        )
+        self.path = path
+
+
+def is_lock_conflict(exc: BaseException) -> bool:
+    """True for DuckDB's "could not set lock" error on a held file."""
+    text = str(exc).lower()
+    return "lock" in text and ("conflicting" in text or "could not set" in text)
+
+
 class DuckDBLake:
     def __init__(
         self,
@@ -476,13 +500,25 @@ class DuckDBLake:
         self.read_only = read_only
         if not read_only:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._con: duckdb.DuckDBPyConnection | None = duckdb.connect(
-            str(self._path), read_only=read_only
-        )
+        try:
+            self._con: duckdb.DuckDBPyConnection | None = duckdb.connect(
+                str(self._path), read_only=read_only
+            )
+        except duckdb.IOException as exc:
+            if is_lock_conflict(exc):
+                raise LakeLocked(self._path) from None
+            raise
         # Pin the session to UTC so tz-aware inputs (e.g. UTC intraday
         # timestamps from EODHD) aren't silently shifted into the host's
         # local time when they land in naive-TIMESTAMP columns.
         self._con.execute("SET TimeZone = 'UTC'")
+        try:
+            # memory_limit, spill folder and threads (store/duck.py): DuckDB's
+            # default would let the lake take 80 percent of RAM inside the app.
+            apply_limits(self._con)
+        except BaseException:
+            self.close()
+            raise
         self._column_type_cache: dict[str, dict[str, str]] = {}
         self._requested_bar_backend = bar_backend
         try:
@@ -502,6 +538,19 @@ class DuckDBLake:
         if self._con is not None:
             self._con.close()
             self._con = None
+
+    def interrupt(self) -> None:
+        """Stop the query running on this lake's connection, from any
+        thread: it raises ``duckdb.InterruptException`` in the thread that
+        runs it. A job's cancel calls it so a long read cannot hold the
+        worker (P49). Harmless when nothing runs or the lake is closed."""
+        con = self._con
+        if con is None:
+            return
+        try:
+            con.interrupt()
+        except duckdb.Error as exc:  # closed in the meantime
+            get_logger("stonks.store.lake").debug("lake.interrupt_failed", error=str(exc))
 
     @property
     def con(self) -> duckdb.DuckDBPyConnection:
@@ -592,6 +641,40 @@ class DuckDBLake:
         return (
             "(SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low, close, "
             f"adj_close, volume FROM {self.bars_for(tickers, '1d')} WHERE interval = '1d')"
+        )
+
+    def prices_window(self, tickers: Iterable[str], start: date, end: date) -> str:
+        """Like :meth:`prices_for`, for reads of ``tickers`` between
+        ``start`` and ``end`` only. On a Parquet lake with a ready
+        ``bar_series`` index it names just the partition files of those
+        years that hold bars in the window (from ``bar_partitions``), so a
+        read of thousands of tickers lists no folder and opens no other
+        year. Callers keep their own date filter. A file the index names
+        but the disk lost fails the read (``duckdb.IOException``)."""
+        store = self._bars
+        if not isinstance(store, ParquetBarStore) or not self.bar_series_ready():
+            return self.prices_for(tickers)
+        wanted = list(dict.fromkeys(str(t) for t in tickers))
+        rows = (
+            self.con.execute(
+                "SELECT ticker, year FROM bar_partitions WHERE interval = '1d'"
+                " AND ticker = ANY(?) AND year BETWEEN ? AND ?"
+                " AND last_bar >= ? AND first_bar < ? ORDER BY ticker, year",
+                [
+                    wanted,
+                    start.year,
+                    end.year,
+                    datetime(start.year, start.month, start.day),
+                    datetime(end.year, end.month, end.day) + timedelta(days=1),
+                ],
+            ).fetchall()
+            if wanted
+            else []
+        )
+        files = [store.partition_dir("1d", str(t), int(y)) / PART_FILE for t, y in rows]
+        return (
+            "(SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low, close, "
+            f"adj_close, volume FROM {store.files_relation(files)} WHERE interval = '1d')"
         )
 
     def bar_series_ready(self) -> bool:
@@ -797,14 +880,20 @@ class DuckDBLake:
     def migrate(self) -> None:
         self.con.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
-            " version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
+            " version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL, name VARCHAR)"
         )
-        applied = {
-            row[0] for row in self.con.execute("SELECT version FROM schema_migrations").fetchall()
-        }
+        self._ensure_migration_names()
+        files = migration_files(MIGRATIONS_DIR)
+        applied = self._applied_names()
+        # A number applied from another file is refused before anything runs
+        # (review finding 5); rows from before names were kept get this
+        # release's name.
+        for version, stem in check_names("lake", applied, {v: p.stem for v, p in files}):
+            self.con.execute(
+                "UPDATE schema_migrations SET name = ? WHERE version = ?", [stem, version]
+            )
         log = get_logger("stonks.store.lake.migrate")
-        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-            version = int(path.stem.split("_", 1)[0])
+        for version, path in files:
             if version in applied:
                 continue
             sql = path.read_text(encoding="utf-8")
@@ -813,8 +902,8 @@ class DuckDBLake:
             try:
                 self.con.execute(sql)
                 self.con.execute(
-                    "INSERT INTO schema_migrations VALUES (?, ?)",
-                    [version, datetime.now(UTC)],
+                    "INSERT INTO schema_migrations (version, applied_at, name) VALUES (?, ?, ?)",
+                    [version, datetime.now(UTC), path.stem],
                 )
                 self.con.execute("COMMIT")
             except Exception:
@@ -876,6 +965,31 @@ class DuckDBLake:
                     f"SELECT COUNT({column}) FROM {table}",
                     "non-NULL value(s)",
                 )
+
+    def _migration_columns(self) -> set[str]:
+        rows = self.con.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'schema_migrations' AND table_schema = 'main'"
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    def _ensure_migration_names(self) -> None:
+        if "name" not in self._migration_columns():
+            self.con.execute("ALTER TABLE schema_migrations ADD COLUMN name VARCHAR")
+
+    def _applied_names(self) -> dict[int, str | None]:
+        if "name" not in self._migration_columns():
+            rows = self.con.execute("SELECT version FROM schema_migrations").fetchall()
+            return {r[0]: None for r in rows}
+        rows = self.con.execute("SELECT version, name FROM schema_migrations").fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def applied_migration_names(self) -> list[str]:
+        """Applied migrations as file stems, or the bare number for a row
+        from before names were kept."""
+        if "schema_migrations" not in self.tables():
+            return []
+        return [name or str(v) for v, name in sorted(self._applied_names().items())]
 
     def applied_migrations(self) -> list[int]:
         return [
@@ -987,7 +1101,7 @@ class DuckDBLake:
             self._revision_tag = before
 
     def _tracks_bar_revisions(self) -> bool:
-        """True once the lake has ``bar_revisions`` (lake migration 029)."""
+        """True once the lake has ``bar_revisions`` (lake migration 030)."""
         if not getattr(self, "_has_bar_revisions", False):
             self._has_bar_revisions = "bar_revisions" in self._base_tables()
         return self._has_bar_revisions
@@ -1816,14 +1930,30 @@ class DuckDBLake:
 
     # ---- ingest_runs --------------------------------------------------------
 
+    @property
+    def path(self) -> Path:
+        """The lake file."""
+        return self._path
+
     def open_ingest_run(self, source: str, kind: str) -> int:
-        return int(
+        """Open a ``running`` row owned by this process (store/ingest_runs.py)."""
+        now = datetime.now(UTC)
+        run_id = int(
             fetch_scalar(
                 self.con,
-                "INSERT INTO ingest_runs (source, kind, started_at, status) "
-                "VALUES (?, ?, ?, 'running') RETURNING id",
-                [source, kind, datetime.now(UTC)],
+                "INSERT INTO ingest_runs (source, kind, started_at, status, owner, heartbeat_at) "
+                "VALUES (?, ?, ?, 'running', ?, ?) RETURNING id",
+                [source, kind, now, this_owner(), now],
             )
+        )
+        mark_live(self._path, run_id)
+        return run_id
+
+    def touch_ingest_run(self, run_id: int) -> None:
+        """Record that a running update made progress just now."""
+        self.con.execute(
+            "UPDATE ingest_runs SET heartbeat_at = ? WHERE id = ? AND status = 'running'",
+            [datetime.now(UTC), run_id],
         )
 
     def close_ingest_run(
@@ -1833,15 +1963,28 @@ class DuckDBLake:
         tickers_failed: int,
         status: str,
         error: str | None = None,
+        error_detail: str | None = None,
     ) -> None:
-        self.con.execute(
-            """
-            UPDATE ingest_runs
-               SET finished_at = ?, tickers_ok = ?, tickers_failed = ?, status = ?, error = ?
-             WHERE id = ?
-            """,
-            [datetime.now(UTC), tickers_ok, tickers_failed, status, error, run_id],
-        )
+        try:
+            self.con.execute(
+                """
+                UPDATE ingest_runs
+                   SET finished_at = ?, tickers_ok = ?, tickers_failed = ?, status = ?,
+                       error = ?, error_detail = ?
+                 WHERE id = ?
+                """,
+                [
+                    datetime.now(UTC),
+                    tickers_ok,
+                    tickers_failed,
+                    status,
+                    error,
+                    error_detail,
+                    run_id,
+                ],
+            )
+        finally:
+            mark_done(self._path, run_id)
 
     # ---- extended fundamentals (migrations 002 / 004 / 005) ----------------
 
@@ -3210,16 +3353,43 @@ class DuckDBLake:
         ).fetchall()
         return {row[0]: row[1] for row in rows}
 
-    def bar_first_stamps(self, interval: Interval) -> dict[str, datetime]:
+    def bar_first_stamps(
+        self, interval: Interval, *, tickers: Iterable[str] | None = None
+    ) -> dict[str, datetime]:
         """``{ticker: first bar timestamp}`` for every ticker with bars at
-        ``interval`` (the point-in-time lake lists a name only once its
-        first bar exists, BL-49)."""
-        rows = self.sql(
-            "SELECT ticker, MIN(timestamp) AS first FROM bars WHERE interval = ? GROUP BY ticker",
-            [interval.code],
-        )
+        ``interval``, or only for ``tickers`` when given (the point-in-time
+        lake lists a name only once its first bar exists, BL-49).
+
+        On a Parquet lake whose ``bar_series`` index is ready this reads the
+        index, never the store. Otherwise ``tickers`` names only their own
+        files: the ``bars`` view over a full store lists millions of files
+        first (P49, the lab run that never finished on 2026-12-06)."""
+        names = None if tickers is None else list(dict.fromkeys(str(t) for t in tickers))
+        if names is not None and not names:
+            return {}
+        if self.bar_series_ready():
+            query = "SELECT ticker, first_bar AS first FROM bar_series WHERE interval = ?"
+            params: list[Any] = [interval.code]
+            if names is not None:
+                query += " AND ticker = ANY(?)"
+                params.append(names)
+            rows = self.con.execute(query, params).fetchdf()
+        elif names is not None:
+            rows = self.sql(
+                f"SELECT ticker, MIN(timestamp) AS first FROM {self.bars_for(names, interval)} "
+                "WHERE interval = ? AND ticker = ANY(?) GROUP BY ticker",
+                [interval.code, names],
+            )
+        else:
+            rows = self.sql(
+                "SELECT ticker, MIN(timestamp) AS first FROM bars WHERE interval = ? "
+                "GROUP BY ticker",
+                [interval.code],
+            )
         out: dict[str, datetime] = {}
         for t, ts in zip(rows["ticker"], rows["first"], strict=True):
+            if ts is None or pd.isna(ts):
+                continue
             out[str(t)] = cast(datetime, pd.Timestamp(ts).to_pydatetime())
         return out
 

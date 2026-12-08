@@ -129,8 +129,11 @@ class OperationsService:
         context: AppContext,
         *,
         degraded: Callable[[], list[DegradedBlockView]] | None = None,
+        deploy_warnings: Callable[[], list[str] | None] | None = None,
     ) -> None:
         self._ctx = context
+        #: Automatic deploy problems (REQ-OPS-CD-39); None while deploys are off.
+        self._deploy_warnings = deploy_warnings
         self._degraded = degraded or list
 
     # ---- risk --------------------------------------------------------------
@@ -147,7 +150,7 @@ class OperationsService:
         p = self._ctx.settings.production
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
-            report = read_health(state, lake, universe, p.health)
+            report = read_health(state, lake, universe, p.health, settings=self._ctx.settings)
         return self._with_warnings(_health_view(report, p.health, self._degraded()))
 
     def run_health(
@@ -160,11 +163,31 @@ class OperationsService:
         p = self._ctx.settings.production
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
-            report = run_health(state, lake, universe, p.health, actor=actor)
+            report = run_health(
+                state, lake, universe, p.health, actor=actor, settings=self._ctx.settings
+            )
         return self._with_warnings(_health_view(report, p.health, self._degraded()))
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
-        return view.model_copy(update={"checks": [*view.checks, *self.signup_checks()]})
+        return view.model_copy(
+            update={"checks": [*view.checks, *self.signup_checks(), *self.deploy_checks()]}
+        )
+
+    def deploy_checks(self) -> list[HealthCheckView]:
+        """``deploys`` (REQ-OPS-CD-39): a warning when an update failed and
+        left the app stopped, updates have waited a day, or the deployer is
+        silent. No check while automatic deploys are off."""
+        if self._deploy_warnings is None:
+            return []
+        try:
+            problems = self._deploy_warnings()
+        except Exception as exc:  # a broken deploy home never breaks health
+            problems = [f"the deploy folder could not be read ({type(exc).__name__})"]
+        if problems is None:
+            return []
+        if not problems:
+            return [HealthCheckView(name="deploys", ok=True, detail="ok")]
+        return [HealthCheckView(name="deploys", ok=False, detail="; ".join(problems), warning=True)]
 
     def signup_checks(self, *, email_available: bool | None = None) -> list[HealthCheckView]:
         """``signup_email`` (open sign-up, REQ-ACCT-SIGNUP-13): warns when
@@ -190,11 +213,6 @@ class OperationsService:
             )[0]["n"]
         if waiting:
             problems.append(f"{waiting} account(s) waited more than 48 hours for approval")
-        if mode != "closed" and self._ctx.settings.accounts.signup.captcha == "none":
-            problems.append(
-                "sign-up is open with no captcha; only the per-IP limits stop bots"
-                " (set accounts.signup.captcha)"
-            )
         if mode != "closed":
             from stonks.signup.limits import PROXY_WATCH
 
@@ -368,7 +386,10 @@ def _health_view(
     return HealthReportView(
         healthy=report.healthy,
         checked_at=report.checked_at,
-        checks=[HealthCheckView(name=c.name, ok=c.ok, detail=c.detail) for c in report.checks],
+        checks=[
+            HealthCheckView(name=c.name, ok=c.ok, detail=c.detail, warning=c.warning)
+            for c in report.checks
+        ],
         thresholds=thresholds.model_copy(),
         degraded=bool(degraded),
         degraded_blocks=degraded,

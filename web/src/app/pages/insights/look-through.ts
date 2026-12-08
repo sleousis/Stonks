@@ -13,6 +13,8 @@ import type { LookThroughView } from '../../api/models';
 import { formatDate, formatMoney, formatPercent } from '../../core/format/format';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type LookThrough = LookThroughView['look_through'];
 type Dimension = 'names' | 'sector' | 'country';
@@ -27,26 +29,37 @@ interface Row {
 }
 
 const DIMENSIONS: readonly SegmentOption<Dimension>[] = [
-  { value: 'names', label: 'Single names' },
-  { value: 'sector', label: 'Sector' },
-  { value: 'country', label: 'Country' },
+  { value: 'names', label: msg('Single names') },
+  { value: 'sector', label: msg('Sector') },
+  { value: 'country', label: msg('Country') },
 ];
 
-const NOT_LISTED = 'Not in the fund list';
+const NOT_LISTED = msg('Not in the fund list');
 
 /** Readable labels for the groups the API names in lower case. */
 function groupLabel(key: string): string {
-  if (key === 'cash') return 'Cash';
-  if (key === 'unknown') return 'Unknown';
-  if (key === 'not listed') return NOT_LISTED;
+  if (key === 'cash') return t('Cash');
+  if (key === 'unknown') return t('Unknown');
+  if (key === 'not listed') return t(NOT_LISTED);
   return key;
 }
 
 function split(direct: number, viaFunds: number, total: number, funds: readonly string[]): string {
   if (!viaFunds) return '';
-  const through = funds.length ? ` through ${funds.join(' and ')}` : ' through funds';
   const share = (n: number) => (total > 0 ? formatPercent(n / total, { digits: 1 }) : '');
-  return direct ? `${share(direct)} direct, ${share(viaFunds)}${through}` : `All${through}`;
+  if (funds.length) {
+    const names = funds.join(` ${t('and')} `);
+    return direct
+      ? t('{direct} direct, {funds} through {names}', {
+          direct: share(direct),
+          funds: share(viaFunds),
+          names,
+        })
+      : t('All through {names}', { names });
+  }
+  return direct
+    ? t('{direct} direct, {funds} through funds', { direct: share(direct), funds: share(viaFunds) })
+    : t('All through funds');
 }
 
 /** Rows for one view of the look-through, largest first as the API sends them. */
@@ -63,7 +76,7 @@ export function lookThroughRows(
       value: n.value,
       weight: n.weight,
       detail: unlisted.includes(n.key)
-        ? 'fund, no list'
+        ? t('fund, no list')
         : split(n.direct_value, n.fund_value, total, n.funds) || null,
     }));
     // The part of the funds their lists leave out, so the weights add up.
@@ -71,7 +84,7 @@ export function lookThroughRows(
     if (rest > 0) {
       rows.push({
         key: 'not listed',
-        label: NOT_LISTED,
+        label: t(NOT_LISTED),
         value: rest,
         weight: total > 0 ? rest / total : null,
         detail: null,
@@ -96,38 +109,46 @@ export function lookThroughRows(
 @Component({
   selector: 'app-look-through',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Segmented, LoadingState, ErrorState, EmptyState],
+  imports: [TranslatePipe, Segmented, LoadingState, ErrorState, EmptyState],
   host: { '[class.is-hidden]': 'hidden()' },
   template: `
     <section class="page-section" aria-labelledby="look-title">
       <header class="section-head">
-        <h2 id="look-title">Inside your funds</h2>
-        <app-segmented label="Show" [options]="dimensions" [(value)]="dimension" />
+        <h2 id="look-title">{{ 'Inside your funds' | t }}</h2>
+        <app-segmented [label]="'Show' | t" [options]="dimensions" [(value)]="dimension" />
       </header>
       <div class="section-body body">
         <p class="hint">
-          Each fund you hold counts as the companies it owns, by its latest published weights.
+          {{
+            'Each fund you hold counts as the companies it owns, by its latest published weights.'
+              | t
+          }}
         </p>
         @if (data.error(); as err) {
           <app-error-state
-            title="Could not look inside your funds"
+            [title]="'Could not look inside your funds' | t"
             [error]="err"
             (retry)="data.reload()"
           />
         } @else if (!data.hasValue()) {
-          <app-loading-state label="Loading the look-through" [rows]="4" />
+          <app-loading-state [label]="'Loading the look-through' | t" [rows]="4" />
         } @else if (rows().length === 0) {
           <app-empty-state
-            title="Nothing to show"
-            message="The book holds no priced positions yet."
+            [title]="'Nothing to show' | t"
+            [message]="'The book holds no priced positions yet.' | t"
           />
         } @else {
-          <table class="table rows" [attr.aria-label]="listLabel()">
+          <table class="table rows">
+            <caption class="visually-hidden">
+              {{
+                '{list}, value and weight' | t: { list: listLabel() }
+              }}
+            </caption>
             <thead>
               <tr>
                 <th scope="col">{{ listLabel() }}</th>
-                <th scope="col" class="end">Value</th>
-                <th scope="col" class="end">Weight</th>
+                <th scope="col" class="end">{{ 'Value' | t }}</th>
+                <th scope="col" class="end">{{ 'Weight' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -147,7 +168,10 @@ export function lookThroughRows(
           </table>
           @for (f of funds(); track f.fund) {
             <p class="hint">
-              {{ f.fund }}: {{ share(f.covered) }} of its holdings are listed, as of
+              {{
+                '{fund}: {share} of its holdings are listed, as of'
+                  | t: { fund: f.fund, share: share(f.covered) }
+              }}
               <span class="num">{{ day(f.as_of) }}</span>.
             </p>
           }
@@ -222,8 +246,8 @@ export class LookThroughPanel {
     this.data.hasValue() ? this.data.value().look_through.funds : [],
   );
   protected readonly notes = computed(() => (this.data.hasValue() ? this.data.value().notes : []));
-  protected readonly listLabel = computed(
-    () => DIMENSIONS.find((d) => d.value === this.dimension())?.label ?? 'Look-through',
+  protected readonly listLabel = computed(() =>
+    t(DIMENSIONS.find((d) => d.value === this.dimension())?.label ?? 'Look-through'),
   );
 
   protected money(value: number): string {

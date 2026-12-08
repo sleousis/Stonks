@@ -19,6 +19,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AgoPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -91,6 +93,7 @@ interface StartOption {
     EmptyState,
     ErrorState,
     AgoPipe,
+    TranslatePipe,
   ],
   templateUrl: './studio.page.html',
   styleUrl: './studio.page.scss',
@@ -122,15 +125,18 @@ export class StudioPage {
   /** The standfirst, from the drafts: "4 drafts, 1 on trial." */
   protected readonly standfirst = computed(() => {
     if (!this.drafts.hasValue())
-      return 'Build a strategy from rules, test it, then put it on trial.';
+      return t('Build a strategy from rules, test it, then put it on trial.');
     const items = this.drafts.value().items;
     const total = this.drafts.value().total;
-    if (!total) return 'Build a strategy from rules, test it, then put it on trial.';
+    if (!total) return t('Build a strategy from rules, test it, then put it on trial.');
     const onTrial = items.filter((d) => d.status === 'registered').length;
-    const head = total === 1 ? '1 draft' : `${total} drafts`;
+    if (total === 1)
+      return onTrial
+        ? t('1 draft, {onTrial} on trial. Open one to edit and test it.', { onTrial })
+        : t('1 draft. Open one to edit and test it.');
     return onTrial
-      ? `${head}, ${onTrial} on trial. Open one to edit and test it.`
-      : `${head}. Open one to edit and test it.`;
+      ? t('{n} drafts, {onTrial} on trial. Open one to edit and test it.', { n: total, onTrial })
+      : t('{n} drafts. Open one to edit and test it.', { n: total });
   });
   protected readonly capabilities = resource({ loader: () => this.studio.capabilities() });
 
@@ -155,19 +161,31 @@ export class StudioPage {
     return [
       {
         id: BLANK,
-        title: 'Blank rules',
-        description: 'Buys when the price closes above its 50 day average. Change it from there.',
+        title: t('Blank rules'),
+        description: t(
+          'Buys when the price closes above its 50 day average. Change it from there.',
+        ),
       },
-      ...templates.map((t) => ({ id: `t:${t.id}`, title: t.title, description: t.description })),
+      ...templates.map((tpl) => ({
+        id: `t:${tpl.id}`,
+        title: tpl.title,
+        description: tpl.description,
+      })),
       // Python code only on a server that allows it (NB-08): hidden otherwise.
       ...(this.codeDisabled()
         ? []
-        : [{ id: CODE, title: 'Python code', description: 'A strategy written in Python.' }]),
+        : [
+            {
+              id: CODE,
+              title: t('Python code'),
+              description: t('A strategy written in Python.'),
+            },
+          ]),
     ];
   });
 
   protected readonly nameError = computed(() =>
-    this.nameTouched() && !this.newName().trim() ? 'Give the draft a name.' : null,
+    this.nameTouched() && !this.newName().trim() ? t('Give the draft a name.') : null,
   );
 
   /** Up to five starting points for the empty page: blank rules, then templates. */
@@ -202,10 +220,10 @@ export class StudioPage {
     const choice = this.start();
     if (choice === CODE) return { name, kind: 'code', source_code: CODE_STARTER, spec: {} };
     if (choice.startsWith('t:')) {
-      const t = this.templates.hasValue()
+      const tpl = this.templates.hasValue()
         ? this.templates.value().find((x) => `t:${x.id}` === choice)
         : undefined;
-      if (t) return { name, kind: 'rule', spec: { ...t.spec, name } };
+      if (tpl) return { name, kind: 'rule', spec: { ...tpl.spec, name } };
     }
     return { name, kind: 'rule', spec: blankSpec(name) as Record<string, unknown> };
   }
@@ -216,7 +234,7 @@ export class StudioPage {
     this.createBusy.set(true);
     try {
       const draft = await this.studio.create(this.buildCreate());
-      this.toasts.success(`Created ${draft.name}.`);
+      this.toasts.success(t('Created {name}.', { name: draft.name }));
       this.creating.set(false);
       this.newName.set('');
       await this.router.navigate(['/studio', draft.id]);
@@ -260,7 +278,7 @@ export class StudioPage {
     }
     try {
       await this.studio.update(d.id, { name });
-      this.toasts.success(`Renamed to ${name}.`);
+      this.toasts.success(t('Renamed to {name}.', { name }));
       this.cancelRename();
       this.drafts.reload();
     } catch {
@@ -273,19 +291,21 @@ export class StudioPage {
   async remove(d: Draft): Promise<void> {
     if (!this.canLab()) return;
     const ok = await this.confirm.confirm({
-      title: `Delete ${d.name}?`,
+      title: t('Delete {name}?', { name: d.name }),
       message:
         d.status === 'registered'
-          ? `The draft is removed. The strategy made from it stays in Strategies as ${d.name}.`
-          : 'The draft and its rules are removed. This cannot be undone.',
-      confirmLabel: 'Delete',
+          ? t('The draft is removed. The strategy made from it stays in Strategies as {name}.', {
+              name: d.name,
+            })
+          : t('The draft and its rules are removed. This cannot be undone.'),
+      confirmLabel: t('Delete'),
       tone: 'danger',
     });
     if (!ok) return;
     this.deletingId.set(d.id);
     try {
       await this.studio.delete(d.id);
-      this.toasts.success(`Deleted ${d.name}.`);
+      this.toasts.success(t('Deleted {name}.', { name: d.name }));
       this.drafts.reload();
     } catch {
       // The error interceptor already showed the API's message.
@@ -295,10 +315,12 @@ export class StudioPage {
   }
 
   protected summary(d: Draft): string {
-    if (d.kind === 'code') return 'Python code';
+    if (d.kind === 'code') return t('Python code');
     const spec = d.spec as { indicators?: unknown[]; universe?: { asset_classes?: string[] } };
     const n = Array.isArray(spec.indicators) ? spec.indicators.length : 0;
     const classes = spec.universe?.asset_classes?.join(', ') || 'equity';
-    return `${n} ${n === 1 ? 'indicator' : 'indicators'} · ${classes}`;
+    return n === 1
+      ? t('1 indicator · {classes}', { classes })
+      : t('{n} indicators · {classes}', { n, classes });
   }
 }

@@ -37,7 +37,7 @@ from pathlib import Path
 import pyotp
 
 from stonks.accounts.default_book import ensure_default_subscription
-from stonks.accounts.models import DEFAULT_OWNER_ID, DEFAULT_PORTFOLIO_ID, Mode
+from stonks.accounts.models import DEFAULT_OWNER_ID, DEFAULT_PORTFOLIO_ID
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope
 from stonks.accounts.users import UserRepository
@@ -221,6 +221,11 @@ benchmark = "{BENCHMARK}"
 [lab.parallel]
 max_workers = 1
 
+# The journeys run the lab on the last weeks of synthetic bars, which the
+# lockbox (REQ-LAB-DATA-12) would keep back. Its own tests turn it on.
+[lab.lockbox]
+months = 0
+
 [brokers]
 kind = "simulated"
 
@@ -238,9 +243,15 @@ max_concurrent_jobs = 2
 catch_up = "none"
 {scheduler}
 # On, but served by tests.e2e.fake_assistant: nothing listens at this address.
+# A loopback address, so the remote model check (CHAT-PRIV-1) lets chats run,
+# and provider openai, so no turn waits for an Ollama probe.
 [assistant]
-base_url = "http://assistant.invalid/v1"
+base_url = "http://127.0.0.1:9/v1"
+provider = "openai"
 model = "e2e-keyword"
+
+[assistant.slot]
+mode = "off"                      # nothing to load: the fake answers at once
 """.lstrip()
 
 
@@ -346,7 +357,7 @@ def _seed_strategies(state: SqliteState, artifacts: Path) -> None:
             sid, "active", actor="test:e2e", reason="seeded for the e2e stack", override=True
         )
         # like a promotion: the default book follows every active strategy
-        ensure_default_subscription(state, sid, Mode.PAPER)
+        ensure_default_subscription(state, sid)
     # Registered strategies start in shadow: the go-live gate refuses it.
     for sid in SHADOW_IDS.values():
         registry.register(BuyAndHold({"ticker": "CCC.US", "allocation": 0.5}), [report], sid)
@@ -392,6 +403,10 @@ def build_stack(
         # password or code on purpose. The per-IP limit of 5 would lock out
         # later journeys on the same stack; the limit itself has unit tests.
         "STONKS_AUTH_MAX_FAILURES": "100",
+        # One signed-in context walks every page in a burst (the axe sweep),
+        # well past 600 requests a minute; the ceiling itself has its own
+        # tests (tests/integration/app/test_api_hardening.py).
+        "STONKS_API_RATE_CEILING_PER_MINUTE": "0",
         # Account emails count as available and stay queued for the sign-up
         # journeys to read (tests/e2e/serve.py); no SMTP server is asked.
         "STONKS_E2E_MAIL": "1",

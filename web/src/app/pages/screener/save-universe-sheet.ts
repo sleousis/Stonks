@@ -8,24 +8,26 @@ import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { Sheet } from '../../shared/ui/sheet';
 import { addDays } from '../calendar/calendar-view';
 import { UNIVERSE_ID, universeSlug } from './screen-form';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type Mode = 'rule' | 'snapshot';
 type Rebalance = 'weekly' | 'monthly' | 'quarterly';
 
 const MODES: SegmentOption<Mode>[] = [
-  { value: 'rule', label: 'Re-run the screen' },
-  { value: 'snapshot', label: "Today's matches" },
+  { value: 'rule', label: msg('Re-run the screen') },
+  { value: 'snapshot', label: msg("Today's matches") },
 ];
 const REBALANCES: SegmentOption<Rebalance>[] = [
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'quarterly', label: 'Quarterly' },
+  { value: 'weekly', label: msg('Weekly') },
+  { value: 'monthly', label: msg('Monthly') },
+  { value: 'quarterly', label: msg('Quarterly') },
 ];
 
 /** The survivorship warning a snapshot always carries. */
-export const SNAPSHOT_WARNING =
-  "Today's matches are a fixed list. Companies that failed, merged or were delisted since " +
-  'are missing from it, so a backtest on it looks better than trading it would have been.';
+export const SNAPSHOT_WARNING = msg(
+  "Today's matches are a fixed list. Companies that failed, merged or were delisted since are missing from it, so a backtest on it looks better than trading it would have been.",
+);
 
 interface Open {
   spec: ScreenSpec;
@@ -47,7 +49,7 @@ interface Open {
 @Component({
   selector: 'app-save-universe-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, Segmented],
+  imports: [TranslatePipe, Sheet, Segmented],
   template: `
     <app-sheet
       [open]="!!current()"
@@ -58,13 +60,16 @@ interface Open {
     >
       @if (current(); as c) {
         <form class="sheet-form" novalidate (submit)="$event.preventDefault(); submit()">
-          <h2 id="su-title">Save as a universe</h2>
+          <h2 id="su-title">{{ 'Save as a universe' | t }}</h2>
           <p id="su-message" class="sheet-message">
-            The lab can then test strategies on it. Its members appear once the refresh finishes.
+            {{
+              'The lab can then test strategies on it. Its members appear once the refresh finishes.'
+                | t
+            }}
           </p>
 
           <div class="field">
-            <label for="su-name">Name</label>
+            <label for="su-name">{{ 'Name' | t }}</label>
             <input
               id="su-name"
               class="input"
@@ -74,7 +79,7 @@ interface Open {
             />
           </div>
           <div class="field">
-            <label for="su-id">Short name</label>
+            <label for="su-id">{{ 'Short name' | t }}</label>
             <input
               id="su-id"
               class="input num"
@@ -87,14 +92,16 @@ interface Open {
               (input)="setId($any($event.target).value)"
             />
             <span id="su-id-hint" class="hint" [class.error]="tried() && !!idError()">
-              {{ tried() && idError() ? idError() : 'Lower case letters, digits and dashes.' }}
+              {{
+                tried() && idError() ? idError() : ('Lower case letters, digits and dashes.' | t)
+              }}
             </span>
           </div>
 
           <div class="field">
-            <span class="label" id="su-mode-label">Members</span>
+            <span class="label" id="su-mode-label">{{ 'Members' | t }}</span>
             <app-segmented
-              label="Members"
+              [label]="'Members' | t"
               [options]="modes"
               [value]="mode()"
               (valueChange)="mode.set($any($event))"
@@ -103,12 +110,14 @@ interface Open {
 
           @if (mode() === 'rule') {
             <p class="hint">
-              The screen runs again on each rebalance date, on the data known that day. Companies
-              that later failed stay in, so backtests stay honest.
+              {{
+                'The screen runs again on each rebalance date, on the data known that day. Companies that later failed stay in, so backtests stay honest.'
+                  | t
+              }}
             </p>
             <div class="row">
               <div class="field">
-                <label for="su-start">From</label>
+                <label for="su-start">{{ 'From' | t }}</label>
                 <input
                   id="su-start"
                   class="input"
@@ -117,12 +126,12 @@ interface Open {
                   [value]="start()"
                   (change)="start.set($any($event.target).value)"
                 />
-                <span id="su-start-hint" class="hint">A year ago unless you pick.</span>
+                <span id="su-start-hint" class="hint">{{ 'A year ago unless you pick.' | t }}</span>
               </div>
               <div class="field">
-                <span class="label">Rebalance</span>
+                <span class="label">{{ 'Rebalance' | t }}</span>
                 <app-segmented
-                  label="Rebalance"
+                  [label]="'Rebalance' | t"
                   [options]="rebalances"
                   [value]="rebalance()"
                   (valueChange)="rebalance.set($any($event))"
@@ -131,7 +140,7 @@ interface Open {
             </div>
           } @else {
             <p class="callout warning" data-tone="warn" role="note">
-              <strong>Backtests look too good.</strong> {{ snapshotWarning }}
+              <strong>{{ 'Backtests look too good.' | t }}</strong> {{ snapshotWarning | t }}
             </p>
           }
 
@@ -140,9 +149,11 @@ interface Open {
           }
           <div class="sheet-actions">
             <button type="button" class="btn" [disabled]="busy()" (click)="close(null)">
-              Cancel
+              {{ 'Cancel' | t }}
             </button>
-            <button type="submit" class="btn btn-primary" [disabled]="busy()">Save universe</button>
+            <button type="submit" class="btn btn-primary" [disabled]="busy()">
+              {{ 'Save universe' | t }}
+            </button>
           </div>
         </form>
       }
@@ -191,7 +202,9 @@ export class SaveUniverseSheet {
   protected readonly idError = computed(() =>
     UNIVERSE_ID.test(this.universeId())
       ? null
-      : 'Use 1 to 64 lower case letters, digits, dots, dashes or underscores, starting with a letter or digit.',
+      : t(
+          'Use 1 to 64 lower case letters, digits, dots, dashes or underscores, starting with a letter or digit.',
+        ),
   );
 
   open(
@@ -200,7 +213,7 @@ export class SaveUniverseSheet {
     name: string,
   ): Promise<ScreenUniverseView | null> {
     this.current()?.resolve(null);
-    const title = name.trim() || 'My screen';
+    const title = name.trim() || t('My screen');
     this.name.set(title);
     this.universeId.set(universeSlug(title));
     this.idEdited.set(false);

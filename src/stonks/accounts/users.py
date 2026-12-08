@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
-from stonks.accounts.models import NotFound, Role, User, UserKind, UserStatus
+from stonks.accounts.models import NotFound, Role, UiLanguage, User, UserKind, UserStatus
 from stonks.store.state import SqliteState
 
 
@@ -99,6 +99,19 @@ class UserRepository:
                 "user",
                 user_id,
                 details={"from": before.status, "to": status},
+            )
+        return self.get(user_id)
+
+    def set_language(self, user_id: str, language: UiLanguage | None, *, actor: str) -> User:
+        """Keep the console language on the account (REQ-QUAL-I18N-9); None
+        goes back to following the browser."""
+        if language not in (None, "en", "el"):
+            raise ValueError(f"unknown console language {language!r}")
+        self.get(user_id)
+        with self._state.transaction():
+            self._state.execute("UPDATE users SET language = ? WHERE id = ?", [language, user_id])
+            self._audit.record(
+                actor, "user.language", "user", user_id, details={"language": language}
             )
         return self.get(user_id)
 

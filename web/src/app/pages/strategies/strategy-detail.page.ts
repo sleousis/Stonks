@@ -11,10 +11,13 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type {
   GoLiveReport,
   OrderView,
   PnlRowView,
+  QuitRuleView,
   ShadowDecisionView,
   StatusChangeView,
   StrategyDetail,
@@ -87,7 +90,7 @@ export function asTab(value: string | null | undefined): DetailTab {
 }
 
 /** A status action: the lifecycle steps, plus the admin's override (UX-23). */
-export type DetailAction = LifecycleAction | 'override';
+export type DetailAction = LifecycleAction | 'override' | 'review';
 
 export interface ActionButton {
   key: DetailAction;
@@ -113,18 +116,18 @@ export function detailActions(
   golivePassed: boolean | null,
   canPromote: boolean,
 ): ActionButton[] {
-  if (status === 'retired') return [button('paper', LIFECYCLE.paper.label, true)];
+  if (status === 'retired') return [button('paper', t(LIFECYCLE.paper.label), true)];
   if (status === 'active') return [];
-  if (golivePassed === true) return [button('live', LIFECYCLE.live.label, true)];
-  return canPromote ? [button('override', 'Override…')] : [];
+  if (golivePassed === true) return [button('live', t(LIFECYCLE.live.label), true)];
+  return canPromote ? [button('override', t('Override…'))] : [];
 }
 
 /** The quiet steps back, on the Review tab: Back on trial and Retire. Never red. */
 export function statusActions(status: StrategyDetail['status']): ActionButton[] {
   if (status === 'active') {
-    return [button('pause', LIFECYCLE.pause.label), button('stop', LIFECYCLE.stop.label)];
+    return [button('pause', t(LIFECYCLE.pause.label)), button('stop', t(LIFECYCLE.stop.label))];
   }
-  if (status === 'shadow') return [button('stop', LIFECYCLE.stop.label)];
+  if (status === 'shadow') return [button('stop', t(LIFECYCLE.stop.label))];
   return [];
 }
 
@@ -161,22 +164,22 @@ export function paperPerformance(rows: readonly PnlRowView[]): PaperPerformance 
 
 /** Research-card labels for the metadata enums. */
 export const ALPHA_FAMILY_LABELS: Record<StrategyMetadataView['alpha_family'], string> = {
-  trend: 'Trend',
-  reversion: 'Mean reversion',
-  carry: 'Carry',
-  value: 'Value',
-  quality: 'Quality',
-  growth: 'Growth',
-  sentiment: 'Sentiment',
-  data_driven: 'Data-driven',
-  benchmark: 'Benchmark',
-  other: 'Other',
+  trend: msg('Trend'),
+  reversion: msg('Mean reversion'),
+  carry: msg('Carry'),
+  value: msg('Value'),
+  quality: msg('Quality'),
+  growth: msg('Growth'),
+  sentiment: msg('Sentiment'),
+  data_driven: msg('Data-driven'),
+  benchmark: msg('Benchmark'),
+  other: msg('Other'),
 };
 
 const PREMISE_LABELS: Record<StrategyMetadataView['premise'], string> = {
-  trend: 'Trends persist',
-  mean_reversion: 'Prices return to a mean',
-  none: 'None stated',
+  trend: msg('Trends persist'),
+  mean_reversion: msg('Prices return to a mean'),
+  none: msg('None stated'),
 };
 
 /** Who changed a status, as people read it: the system is "Stonks" (F31). */
@@ -247,17 +250,45 @@ export function detailStandfirst(
   perf: PaperPerformance | null,
 ): string {
   const head = kind ? `${kind}.` : '';
-  if (!perf) return `${head} ${STATUS_MEANING[status]}`.trim();
+  if (!perf) return `${head} ${t(STATUS_MEANING[status])}`.trim();
   const ret = perf.totalReturn ?? 0;
-  const move = ret === 0 ? 'Flat' : `${ret > 0 ? 'Up' : 'Down'} ${formatPercent(Math.abs(ret))}`;
-  const days = perf.days === 1 ? '1 trial day' : `${perf.days} trial days`;
-  return `${head} ${move} over ${days}, worst drop ${formatPercent(perf.maxDrawdown)}.`.trim();
+  const pct = formatPercent(Math.abs(ret));
+  const move = ret === 0 ? t('Flat') : ret > 0 ? t('Up {pct}', { pct }) : t('Down {pct}', { pct });
+  const days = perf.days === 1 ? t('1 trial day') : t('{n} trial days', { n: perf.days });
+  return `${head} ${t('{move} over {days}, worst drop {dd}.', {
+    move,
+    days,
+    dd: formatPercent(perf.maxDrawdown),
+  })}`.trim();
+}
+
+/** The stop point in words: "A drawdown past 7.5% (1.5x its backtest)" (REQ-STRAT-MON-7). */
+export function quitLimitWords(q: QuitRuleView | null | undefined): string {
+  if (!q || q.limit == null) return t('None yet: no backtest drawdown on record');
+  const source =
+    q.limit_source === 'mc_trades.p95_max_dd'
+      ? t('the Monte Carlo worst case')
+      : t('{n}x its backtest', { n: q.quit_multiple });
+  return t('A drawdown past {limit} ({source})', { limit: formatPercent(q.limit), source });
+}
+
+/** What a breach does today, next to the stop point (REQ-STRAT-MON-7). */
+export function autoDemoteWords(q: QuitRuleView | null | undefined): string {
+  if (!q) return '';
+  if (q.auto_demote_setting === 'always') return t('On: a breach moves it back to On trial');
+  if (q.auto_demote_setting === 'never') return t('Off: a breach only alerts the admins');
+  return q.auto_demote
+    ? t(
+        'On: someone follows it automatically with real money, so a breach moves it back to On trial',
+      )
+    : t('Off while no one follows it automatically with real money: a breach alerts the admins');
 }
 
 @Component({
   selector: 'app-strategy-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     HelpTip,
     ModeStamp,
     RouterLink,
@@ -314,11 +345,11 @@ export class StrategyDetailPage {
   );
   /** The page's sections, in the console's one tab style (`<app-page-tabs>`, M4). */
   protected readonly tabs = computed<PageTab[]>(() => [
-    { id: 'overview', label: 'Overview' },
-    { id: 'results', label: 'Results' },
-    { id: 'review', label: 'Review' },
-    { id: 'details', label: 'Details' },
-    ...(this.canSeeVersions() ? [{ id: 'versions', label: 'Model versions' }] : []),
+    { id: 'overview', label: msg('Overview') },
+    { id: 'results', label: msg('Results') },
+    { id: 'review', label: msg('Review') },
+    { id: 'details', label: msg('Details') },
+    ...(this.canSeeVersions() ? [{ id: 'versions', label: msg('Model versions') }] : []),
   ]);
   protected readonly shownTab = linkedSignal<DetailTab>(() => asTab(this.tab()));
 
@@ -373,7 +404,7 @@ export class StrategyDetailPage {
   );
   /** One verb (F53): back to the draft it came from, else into the lab. */
   protected readonly testAgainLabel = computed(() =>
-    this.detail()?.draft_id ? 'Test the draft' : 'Test in the lab',
+    this.detail()?.draft_id ? t('Test the draft') : t('Test in the lab'),
   );
   /** "Test again": the Studio draft it came from, else the Lab (NB-09). */
   protected readonly testAgain = computed(() => {
@@ -449,10 +480,15 @@ export class StrategyDetailPage {
     const p = this.performance();
     if (!p) return null;
     return (
-      `Its test book went from ${formatMoney(p.firstValue)} on ${formatDate(p.firstDay)} to ` +
-      `${formatMoney(p.lastValue)} on ${formatDate(p.lastDay)}, a return of ` +
-      `${formatPercent(p.totalReturn, { signed: true })}. ` +
-      `The worst drop was ${formatPercent(p.maxDrawdown)}.`
+      t('Its test book went from {from} on {fromDay} to {to} on {toDay}, a return of {ret}.', {
+        from: formatMoney(p.firstValue),
+        fromDay: formatDate(p.firstDay),
+        to: formatMoney(p.lastValue),
+        toDay: formatDate(p.lastDay),
+        ret: formatPercent(p.totalReturn, { signed: true }),
+      }) +
+      ' ' +
+      t('The worst drop was {dd}.', { dd: formatPercent(p.maxDrawdown) })
     );
   });
   protected readonly resultsSummary = computed(() => curveSummary(this.curve()));
@@ -468,26 +504,26 @@ export class StrategyDetailPage {
       v === null || v === undefined ? NA : formatNumber(v, { digits: 2 });
     const early = p.days < DAYS_FOR_RATIOS;
     return [
-      { label: 'Total return', value: pct(p.total_return, true), help: 'total_return' },
-      { label: 'CAGR', value: early ? TOO_EARLY : pct(p.cagr, true), help: 'cagr' },
-      { label: 'Sharpe', value: early ? TOO_EARLY : num(p.sharpe), help: 'sharpe' },
-      { label: 'Worst drop', value: pct(p.max_drawdown), help: 'max_drawdown' },
-      { label: 'Volatility', value: pct(p.volatility), help: 'volatility' },
-      { label: 'Days on trial', value: formatNumber(p.days), help: false as const },
+      { label: msg('Total return'), value: pct(p.total_return, true), help: 'total_return' },
+      { label: 'CAGR', value: early ? t(TOO_EARLY) : pct(p.cagr, true), help: 'cagr' },
+      { label: 'Sharpe', value: early ? t(TOO_EARLY) : num(p.sharpe), help: 'sharpe' },
+      { label: msg('Worst drop'), value: pct(p.max_drawdown), help: 'max_drawdown' },
+      { label: msg('Volatility'), value: pct(p.volatility), help: 'volatility' },
+      { label: msg('Days on trial'), value: formatNumber(p.days), help: false as const },
       {
-        label: 'Trades',
+        label: msg('Trades'),
         value: formatNumber(p.trades + sheet.book_trades),
         help: false as const,
       },
     ];
   });
   protected readonly tradeColumns: TableColumn<ShadowDecisionView>[] = [
-    { key: 'as_of', label: 'Date', format: 'date', mobile: 'title' },
-    { key: 'side', label: 'Side', sortable: false },
-    { key: 'ticker', label: 'Ticker' },
-    { key: 'quantity', label: 'Qty', format: 'number' },
-    { key: 'price', label: 'Price', format: 'money' },
-    { key: 'status', label: 'Status', mobile: 'hide' },
+    { key: 'as_of', label: msg('Date'), format: 'date', mobile: 'title' },
+    { key: 'side', label: msg('Side'), sortable: false },
+    { key: 'ticker', label: msg('Ticker') },
+    { key: 'quantity', label: msg('Qty'), format: 'number' },
+    { key: 'price', label: msg('Price'), format: 'money' },
+    { key: 'status', label: msg('Status'), mobile: 'hide' },
   ];
   protected readonly tradeKey = (d: ShadowDecisionView) => String(d.id);
 
@@ -497,11 +533,11 @@ export class StrategyDetailPage {
     loader: ({ params }) => this.ordersApi.list({ strategy_id: params.id, limit: RECENT_ORDERS }),
   });
   protected readonly orderColumns: TableColumn<OrderView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'side', label: 'Side' },
-    { key: 'quantity', label: 'Qty', format: 'number' },
-    { key: 'status', label: 'Status' },
-    { key: 'created_at', label: 'Placed', format: 'datetime' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'side', label: msg('Side') },
+    { key: 'quantity', label: msg('Qty'), format: 'number' },
+    { key: 'status', label: msg('Status') },
+    { key: 'created_at', label: msg('Placed'), format: 'datetime' },
   ];
   protected readonly orderKey = (o: OrderView) => o.client_id;
 
@@ -516,20 +552,54 @@ export class StrategyDetailPage {
 
   protected readonly description = computed(() => {
     const s = this.detail();
-    if (!s) return 'Verdict, trial results and how to follow it.';
-    if (!this.sheet.hasValue()) return `${this.kindName()}. ${STATUS_WORDS[s.status]}.`;
+    if (!s) return t('Verdict, trial results and how to follow it.');
+    if (!this.sheet.hasValue()) return `${this.kindName()}. ${t(STATUS_WORDS[s.status])}.`;
     return detailStandfirst(this.kindName(), s.status, this.performance());
   });
+  protected readonly quitWords = computed(() => quitLimitWords(this.detail()?.quit_rule));
+  protected readonly demoteWords = computed(() => autoDemoteWords(this.detail()?.quit_rule));
   protected readonly statusWord = computed(() => {
     const s = this.detail();
-    return s ? STATUS_WORDS[s.status] : '';
+    return s ? t(STATUS_WORDS[s.status]) : '';
   });
   protected readonly meaning = computed(() => {
     const s = this.detail();
-    return s ? STATUS_MEANING[s.status] : '';
+    return s ? t(STATUS_MEANING[s.status]) : '';
   });
 
   protected readonly canPromote = computed(() => this.session.can('strategy.promote'));
+
+  /** The periodic review in one line (REQ-STRAT-MON-4); empty unless approved. */
+  protected readonly reviewLine = computed(() => {
+    const s = this.detail();
+    if (!s || s.status !== 'active') return '';
+    const r = s.review;
+    const last = r?.last_reviewed_at
+      ? t('Last reviewed on {date}.', { date: r.last_reviewed_at })
+      : r?.approved_at
+        ? t('Approved on {date}, not reviewed since.', { date: r.approved_at })
+        : t('Not reviewed yet.');
+    if (!r?.next_review_on) return `${last} ${t('Mark it reviewed to set the next date.')}`;
+    return r.due
+      ? `${last} ${t('The review was due on {date}. Trading goes on while it waits.', { date: r.next_review_on })}`
+      : `${last} ${t('Next review by {date}.', { date: r.next_review_on })}`;
+  });
+
+  /** Record the periodic review: the next one is due 90 days from today. */
+  protected async markReviewed(): Promise<void> {
+    const s = this.detail();
+    if (!s || this.busy() !== null) return;
+    this.busy.set('review');
+    try {
+      await this.strategiesApi.markReviewed(s.id);
+      this.toasts.success(t('Marked reviewed.'));
+      this.strategy.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(null);
+    }
+  }
 
   /** The header's forward step, in the order offered. */
   protected readonly actions = computed<ActionButton[]>(() => {
@@ -547,8 +617,10 @@ export class StrategyDetailPage {
     if (!m) return null;
     return {
       hypothesis: m.hypothesis.trim(),
-      family: ALPHA_FAMILY_LABELS[m.alpha_family] ?? m.alpha_family,
-      premise: PREMISE_LABELS[m.premise] ?? m.premise,
+      family: ALPHA_FAMILY_LABELS[m.alpha_family]
+        ? t(ALPHA_FAMILY_LABELS[m.alpha_family])
+        : m.alpha_family,
+      premise: PREMISE_LABELS[m.premise] ? t(PREMISE_LABELS[m.premise]) : m.premise,
       horizon: m.label_horizon_bars,
       history: m.required_history_bars,
     };
@@ -580,7 +652,7 @@ export class StrategyDetailPage {
       passed,
       total: reports.length,
       allPassed: passed === reports.length,
-      label: `${passed} of ${reports.length} passed`,
+      label: t('{passed} of {total} passed', { passed, total: reports.length }),
     };
   });
 
@@ -592,7 +664,7 @@ export class StrategyDetailPage {
 
   protected async run(action: DetailAction): Promise<void> {
     const s = this.detail();
-    if (!s || this.busy() || !this.canPromote()) return;
+    if (!s || this.busy() || !this.canPromote() || action === 'review') return;
     const done =
       action === 'live' || action === 'override'
         ? await this.promote(s.id, action === 'override')
@@ -609,7 +681,7 @@ export class StrategyDetailPage {
     const names = this.portfolioCtx.options();
     return subs
       .filter((s) => s.strategy_id === id && s.portfolio_id && s.mode !== 'notify')
-      .map((s) => names.find((p) => p.id === s.portfolio_id)?.name ?? 'One of your portfolios');
+      .map((s) => names.find((p) => p.id === s.portfolio_id)?.name ?? t('One of your portfolios'));
   }
 
   private async promote(id: string, overrideFirst: boolean): Promise<boolean> {
@@ -624,9 +696,9 @@ export class StrategyDetailPage {
       broker: () => this.systemApi.broker(),
       followers: () => this.followers(id),
       overrideFirst,
-      title: `Approve ${name}?`,
-      message: 'People can follow it from the next trading run.',
-      confirmLabel: LIFECYCLE.live.label,
+      title: t('Approve {name}?', { name }),
+      message: t('People can follow it from the next trading run.'),
+      confirmLabel: t(LIFECYCLE.live.label),
       busy: (on) => this.busy.set(on ? (overrideFirst ? 'override' : 'live') : null),
     });
     if (!result) return false;
@@ -641,11 +713,11 @@ export class StrategyDetailPage {
       action === 'pause' || action === 'stop'
         ? demoteOptions(action, name)
         : {
-            title: `Put ${name} on trial?`,
-            message:
-              'The system paper-tests it on its own test book from the next trading run. ' +
-              'No portfolio trades it until someone approves it.',
-            confirmLabel: words.label,
+            title: t('Put {name} on trial?', { name }),
+            message: t(
+              'The system paper-tests it on its own test book from the next trading run. No portfolio trades it until someone approves it.',
+            ),
+            confirmLabel: t(words.label),
             minReason: 1,
           },
     );

@@ -193,6 +193,80 @@ def test_backfill_writes_wait_for_a_busy_lane(paid):
     assert svc.backfill.status().state == "finished"
 
 
+def _hold_lane(svc) -> tuple[threading.Thread, threading.Event]:
+    """Another lake writer holding ``lake_write`` until the event is set."""
+    busy, free = threading.Event(), threading.Event()
+
+    def long_write() -> None:
+        busy.set()
+        assert free.wait(WAIT)
+
+    holder = threading.Thread(
+        target=lambda: svc.runner.run_in_lane(LAKE_WRITE_LANE, long_write, timeout=WAIT)
+    )
+    holder.start()
+    assert busy.wait(WAIT)
+    return holder, free
+
+
+def test_a_wait_for_a_busy_lane_beats_says_why_and_yields_to_a_pause(paid, monkeypatch):
+    """Waiting for the lake writer is never silent (2026-12-08: "pausing"
+    for hours): the wait beats ``alive_at``, ``detail`` says what it waits
+    for, and a pause ends the run at once with nothing marked in flight."""
+    import time
+
+    from stonks.app import backfill_job
+
+    monkeypatch.setattr(backfill_job, "_LANE_POLL_SECONDS", 0.02)
+    svc = _services(paid, FakeVendor())
+    holder, free = _hold_lane(svc)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        deadline = time.monotonic() + WAIT
+        first = svc.backfill.status()
+        while "lake writer" not in (first.detail or "") and time.monotonic() < deadline:
+            time.sleep(0.02)
+            first = svc.backfill.status()
+        assert first.running is True
+        assert "lake writer" in (first.detail or ""), first.detail
+        assert first.progress is not None and first.progress.alive_at is not None
+        time.sleep(0.2)
+        later = svc.backfill.status()
+        assert later.progress is not None and later.progress.alive_at is not None
+        assert later.progress.alive_at > first.progress.alive_at
+
+        svc.backfill.pause()
+        assert svc.backfill.wait(5.0), "a pause must not wait for the busy lane"
+        paused = svc.backfill.status()
+        assert paused.state == "paused"
+        assert _summary(paid)["in_flight"] == []
+    finally:
+        free.set()
+        holder.join(WAIT)
+        svc.shutdown()
+
+
+def test_a_lane_that_stays_busy_ends_the_run_with_a_plain_reason(paid, monkeypatch):
+    from stonks.app import backfill_job
+
+    monkeypatch.setattr(backfill_job, "_LANE_POLL_SECONDS", 0.02)
+    paid.ingest.backfill.lane_wait_minutes = 0.005  # 0.3 s
+    svc = _services(paid, FakeVendor())
+    holder, free = _hold_lane(svc)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert svc.backfill.wait(10.0), "a lane wait has a timeout"
+        status = svc.backfill.status()
+        assert status.state == "stopped"
+        assert status.last_stop == "stopped"
+        assert "lake writer" in (status.detail or "")
+        assert _summary(paid)["in_flight"] == []
+    finally:
+        free.set()
+        holder.join(WAIT)
+        svc.shutdown()
+
+
 # ---- pause and resume -----------------------------------------------------------------
 
 

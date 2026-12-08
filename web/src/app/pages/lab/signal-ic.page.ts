@@ -13,6 +13,8 @@ import { SignalsService } from '../../api/signals.service';
 import { SystemService } from '../../api/system.service';
 import { JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SignalIcResult } from '../../shared/lab-results/signal-ic-result';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -26,6 +28,7 @@ import { SignalIcFormView } from './signal-ic-form';
   selector: 'app-signal-ic-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     PageHeader,
     LabNav,
     SignalIcFormView,
@@ -36,31 +39,29 @@ import { SignalIcFormView } from './signal-ic-form';
     EmptyState,
   ],
   template: `
-    <app-page-header
-      title="Lab"
-      description="Check whether a strategy's scores pick the tickers that go on to do best."
-    />
+    <app-page-header [title]="'Lab' | t" [description]="description | t" />
     <app-lab-nav />
 
     <div class="lab-layout">
       <section class="panel" aria-labelledby="ic-form-title">
         <div class="panel-head">
-          <h2 id="ic-form-title">Measure a signal</h2>
+          <h2 id="ic-form-title">{{ 'Measure a signal' | t }}</h2>
         </div>
         <div class="panel-body">
           <p class="lead">
-            Checks whether a strategy's scores pick the tickers that go on to do best. It scores
-            every ticker on each date, then compares that ranking with the moves that followed.
-            Nothing trades and nothing goes on trial.
+            {{
+              "Checks whether a strategy's scores pick the tickers that go on to do best. It scores every ticker on each date, then compares that ranking with the moves that followed. Nothing trades and nothing goes on trial."
+                | t
+            }}
           </p>
           @if (classes.error(); as err) {
             <app-error-state
-              title="Could not load the strategies"
+              [title]="'Could not load the strategies' | t"
               [error]="err"
               (retry)="classes.reload()"
             />
           } @else if (!classes.hasValue()) {
-            <app-loading-state label="Loading strategies" [rows]="4" />
+            <app-loading-state [label]="'Loading strategies' | t" [rows]="4" />
           } @else {
             <app-signal-ic-form
               [classes]="classes.value()"
@@ -74,28 +75,31 @@ import { SignalIcFormView } from './signal-ic-form';
 
       <section class="panel result-panel" aria-labelledby="ic-result-title">
         <div class="panel-head">
-          <h2 id="ic-result-title">Result</h2>
+          <h2 id="ic-result-title">{{ 'Result' | t }}</h2>
         </div>
         <div class="panel-body result-body">
           @if (run.handle(); as h) {
             @if (!h.done() || h.status() !== 'succeeded') {
-              <app-job-progress label="Signal check" [handle]="h" />
+              <app-job-progress [label]="'Signal check' | t" [handle]="h" />
             }
             @if (run.error(); as err) {
               <app-error-state
-                title="Could not load the signal result"
+                [title]="'Could not load the signal result' | t"
                 [error]="err"
                 (retry)="run.retry()"
               />
             } @else if (run.loading()) {
-              <app-loading-state label="Loading the signal result" [rows]="5" />
+              <app-loading-state [label]="'Loading the signal result' | t" [rows]="5" />
             } @else if (run.result(); as r) {
               <app-signal-ic-result [result]="r" />
             }
           } @else {
             <app-empty-state
-              title="Nothing measured yet"
-              message="Pick a strategy and at least 10 tickers, then measure. How well it ranked them shows here."
+              [title]="'Nothing measured yet' | t"
+              [message]="
+                'Pick a strategy and at least 10 tickers, then measure. How well it ranked them shows here.'
+                  | t
+              "
             />
           }
         </div>
@@ -111,6 +115,9 @@ import { SignalIcFormView } from './signal-ic-form';
   `,
 })
 export class SignalIcPage {
+  protected readonly description = msg(
+    "Check whether a strategy's scores pick the tickers that go on to do best.",
+  );
   private readonly signals = inject(SignalsService);
   private readonly system = inject(SystemService);
   private readonly toasts = inject(ToastService);
@@ -130,7 +137,7 @@ export class SignalIcPage {
 
   /** A read-only check: it starts at once, no confirmation. */
   async start(request: SignalIcRequest): Promise<void> {
-    const name = request.strategy.class_path?.split(':').at(-1) ?? 'the strategy';
+    const name = request.strategy.class_path?.split(':').at(-1) ?? t('the strategy');
     this.starting.set(true);
     let jobId: string;
     try {
@@ -140,7 +147,7 @@ export class SignalIcPage {
     } finally {
       this.starting.set(false);
     }
-    this.toasts.success(`Started measuring the signal of ${name}.`);
+    this.toasts.success(t('Started measuring the signal of {name}.', { name }));
     await this.run.follow(jobId);
   }
 }

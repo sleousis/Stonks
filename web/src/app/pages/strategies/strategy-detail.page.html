@@ -2,7 +2,7 @@
   [title]="displayName()"
   [description]="description()"
   backPath="/strategies"
-  backLabel="Strategies"
+  [backLabel]="'Strategies' | t"
 >
   @if (detail(); as s) {
     <p class="title-meta">
@@ -10,9 +10,9 @@
       <span class="meta-note"
         >{{ kindName() }}.
         @if (s.status === 'active' && realMoney()) {
-          Followers trade real money.
+          {{ 'Followers trade real money.' | t }}
         } @else {
-          Tested on its own paper book.
+          {{ 'Tested on its own paper book.' | t }}
         }
       </span>
     </p>
@@ -27,7 +27,7 @@
       [attr.aria-busy]="busy() === a.key"
       (click)="run(a.key)"
     >
-      {{ busy() === a.key ? 'Working…' : a.label }}
+      {{ busy() === a.key ? ('Working…' | t) : a.label }}
     </button>
   }
   <a actions class="btn" [routerLink]="testAgain().commands" [queryParams]="testAgain().query">{{
@@ -41,11 +41,15 @@
 <app-status-change-dialog />
 
 @if (strategy.error(); as err) {
-  <app-error-state title="Could not load this strategy" [error]="err" (retry)="strategy.reload()" />
+  <app-error-state
+    [title]="'Could not load this strategy' | t"
+    [error]="err"
+    (retry)="strategy.reload()"
+  />
 } @else if (detail(); as s) {
-  <section class="summary-strip" aria-label="Trial result">
+  <section class="summary-strip" [attr.aria-label]="'Trial result' | t">
     <app-stat-tile
-      label="Trial return"
+      [label]="'Trial return' | t"
       [loading]="!sheet.hasValue() && !sheet.error()"
       [value]="performance() ? pct(performance()!.totalReturn, true) : '–'"
       [class.gain]="(performance()?.totalReturn ?? 0) > 0"
@@ -53,24 +57,24 @@
       help="total_return"
     />
     <app-stat-tile
-      label="Worst drop"
+      [label]="'Worst drop' | t"
       [loading]="!sheet.hasValue() && !sheet.error()"
       [value]="performance() ? pct(performance()!.maxDrawdown) : '–'"
       [class.loss]="(performance()?.maxDrawdown ?? 0) < 0"
       help="max_drawdown"
     />
     <app-stat-tile
-      label="Days on trial"
+      [label]="'Days on trial' | t"
       [loading]="!sheet.hasValue() && !sheet.error()"
       [value]="'' + trialDays()"
-      [detail]="trialDaysNeeded() ? 'of ' + trialDaysNeeded() + ' needed' : null"
+      [detail]="trialDaysNeeded() ? ('of ' | t) + trialDaysNeeded() + ' needed' : null"
       [help]="false"
     />
     <app-stat-tile
-      label="Approval check"
+      [label]="'Approval check' | t"
       [loading]="!sheet.hasValue() && !sheet.error()"
       [value]="verdictChecks() ? verdictChecks()!.passed + '/' + verdictChecks()!.total : '–'"
-      [detail]="verdictChecks() ? 'checks pass' : 'not checked'"
+      [detail]="verdictChecks() ? ('checks pass' | t) : ('not checked' | t)"
       [help]="false"
     />
   </section>
@@ -87,7 +91,7 @@
     #tabBar
     class="tabs"
     idPrefix="strategy"
-    label="Strategy sections"
+    [label]="'Strategy sections' | t"
     [tabs]="tabs()"
     [selected]="shownTab()"
     (selectedChange)="setTab($event ?? 'overview')"
@@ -104,25 +108,27 @@
       @case ('results') {
         @if (sheet.error(); as err) {
           <app-error-state
-            title="Could not load its results"
+            [title]="'Could not load its results' | t"
             [error]="err"
             (retry)="sheet.reload()"
           />
         } @else if (!sheet.hasValue()) {
-          <app-loading-state label="Loading results" [rows]="6" />
+          <app-loading-state [label]="'Loading results' | t" [rows]="6" />
         } @else {
           @let r = sheet.value();
           <div class="section-stack">
             <div class="results-lead callout">
               <p>
-                Results from its own test book: the system paper-tests it on every trading run. No
-                real money.
+                {{
+                  'Results from its own test book: the system paper-tests it on every trading run. No real money.'
+                    | t
+                }}
               </p>
-              <a class="text-link" [routerLink]="['/strategies', s.id, 'tearsheet']"
-                >Printable tear sheet</a
-              >
+              <a class="text-link" [routerLink]="['/strategies', s.id, 'tearsheet']">{{
+                'Printable tear sheet' | t
+              }}</a>
             </div>
-            <section class="summary-strip strip-4 tiles" aria-label="Trial ratios">
+            <section class="summary-strip strip-4 tiles" [attr.aria-label]="'Trial ratios' | t">
               @for (t of tiles(); track t.label) {
                 <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
               }
@@ -130,20 +136,20 @@
 
             <section class="page-section" aria-labelledby="curve-title">
               <header class="section-head">
-                <h2 id="curve-title">Test book value</h2>
+                <h2 id="curve-title">{{ 'Test book value' | t }}</h2>
                 @if (r.paper.latest_day) {
-                  <span class="count">to {{ date(r.paper.latest_day) }}</span>
+                  <span class="count">{{ 'to {day}' | t: { day: date(r.paper.latest_day) } }}</span>
                 }
               </header>
               <div class="section-body">
                 @if (r.curve.length < 2) {
                   <app-empty-state
-                    title="Not enough trial days"
-                    message="Each trading run adds a point to this curve."
+                    [title]="'Not enough trial days' | t"
+                    [message]="'Each trading run adds a point to this curve.' | t"
                   />
                 } @else {
                   <app-time-series-chart
-                    ariaLabel="Test book value, with drawdown below"
+                    [ariaLabel]="'Test book value, with drawdown below' | t"
                     [summary]="resultsSummary()"
                     [series]="chartSeries()"
                     [height]="300"
@@ -156,16 +162,16 @@
               <section class="page-section section-flush" aria-labelledby="trades-title">
                 <header class="section-head">
                   <h2 id="trades-title">
-                    Recent test book trades
+                    {{ 'Recent test book trades' | t }}
                     <span class="count num">{{ r.recent_trades.length }}</span>
                   </h2>
                 </header>
                 <div class="section-body">
                   @if (r.recent_trades.length === 0) {
-                    <p class="quiet">No test book trades yet.</p>
+                    <p class="quiet">{{ 'No test book trades yet.' | t }}</p>
                   } @else {
                     <app-data-table
-                      caption="Recent test book trades of this strategy"
+                      [caption]="'Recent test book trades of this strategy' | t"
                       [rows]="r.recent_trades"
                       [columns]="tradeColumns"
                       [rowKey]="tradeKey"
@@ -181,14 +187,14 @@
 
               <section class="page-section" aria-labelledby="months-title">
                 <header class="section-head">
-                  <h2 id="months-title">Monthly returns</h2>
+                  <h2 id="months-title">{{ 'Monthly returns' | t }}</h2>
                 </header>
                 <div class="section-body">
                   @if (r.monthly_returns.length === 0) {
-                    <p class="quiet">No full month on trial yet.</p>
+                    <p class="quiet">{{ 'No full month on trial yet.' | t }}</p>
                   } @else {
                     <app-monthly-returns
-                      caption="Trial return by month"
+                      [caption]="'Trial return by month' | t"
                       [months]="r.monthly_returns"
                     />
                   }
@@ -204,50 +210,87 @@
         <div class="cols">
           <section class="page-section" aria-labelledby="check-title">
             <header class="section-head">
-              <h2 id="check-title">Approval check</h2>
+              <h2 id="check-title">{{ 'Approval check' | t }}</h2>
               @if (goliveReport(); as g) {
                 <app-status-pill
                   [status]="g.passed ? 'pass' : 'fail'"
                   [label]="
                     s.status === 'active'
                       ? g.passed
-                        ? 'Still passes'
-                        : 'No longer passes'
+                        ? ('Still passes' | t)
+                        : ('No longer passes' | t)
                       : g.passed
-                        ? 'Ready to approve'
-                        : 'Not ready yet'
+                        ? ('Ready to approve' | t)
+                        : ('Not ready yet' | t)
                   "
                 />
               }
             </header>
             @if (sheet.error(); as err) {
               <app-error-state
-                title="Could not run the approval check"
+                [title]="'Could not run the approval check' | t"
                 [error]="err"
                 (retry)="sheet.reload()"
               />
             } @else if (!sheet.hasValue()) {
-              <app-loading-state label="Running the approval check" [rows]="6" />
+              <app-loading-state [label]="'Running the approval check' | t" [rows]="6" />
             } @else if (goliveReport(); as g) {
               <app-golive-check-list [report]="g" />
             } @else {
               <app-empty-state
-                title="Not checked"
-                message="A retired strategy is not checked. Put it on trial to check it again."
+                [title]="'Not checked' | t"
+                [message]="
+                  'A retired strategy is not checked. Put it on trial to check it again.' | t
+                "
               />
             }
           </section>
 
           <div class="section-stack">
+            @if (s.status === 'active') {
+              <section class="page-section" aria-labelledby="periodic-title">
+                <header class="section-head">
+                  <h2 id="periodic-title">{{ 'Periodic review' | t }}</h2>
+                  @if (s.review?.due) {
+                    <app-status-pill status="warn" [label]="'Review due' | t" />
+                  }
+                </header>
+                <div class="section-body back">
+                  <p class="quiet">{{ reviewLine() }}</p>
+                  @if (canPromote()) {
+                    <div class="back-actions">
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy() !== null"
+                        [attr.aria-busy]="busy() === 'review'"
+                        (click)="markReviewed()"
+                      >
+                        @if (busy() === 'review') {
+                          {{ 'Working…' | t }}
+                        } @else {
+                          {{ 'Mark reviewed' | t }}
+                        }
+                      </button>
+                    </div>
+                  } @else {
+                    <app-permission-note permission="strategy.promote" />
+                  }
+                </div>
+              </section>
+            }
             @if (backActions().length) {
               <section class="page-section" aria-labelledby="status-title">
                 <header class="section-head">
-                  <h2 id="status-title">Change its status</h2>
+                  <h2 id="status-title">{{ 'Change its status' | t }}</h2>
                 </header>
                 <div class="section-body back">
                   <p class="quiet">
-                    {{ meaning() }} Stepping back takes effect from the next trading run and never
-                    closes positions it already holds.
+                    {{ meaning() }}
+                    {{
+                      'Stepping back takes effect from the next trading run and never closes positions it already holds.'
+                        | t
+                    }}
                   </p>
                   <div class="back-actions">
                     @for (a of backActions(); track a.key) {
@@ -258,7 +301,7 @@
                         [attr.aria-busy]="busy() === a.key"
                         (click)="run(a.key)"
                       >
-                        {{ busy() === a.key ? 'Working…' : a.label }}
+                        {{ busy() === a.key ? ('Working…' | t) : a.label }}
                       </button>
                     }
                   </div>
@@ -272,7 +315,7 @@
             <section class="page-section" aria-labelledby="history-title">
               <header class="section-head">
                 <h2 id="history-title">
-                  Status history
+                  {{ 'Status history' | t }}
                   @if (history.hasValue()) {
                     <span class="count num">{{ timeline().length }}</span>
                   }
@@ -280,19 +323,22 @@
               </header>
               @if (history.error(); as err) {
                 <app-error-state
-                  title="Could not load the status history"
+                  [title]="'Could not load the status history' | t"
                   [error]="err"
                   (retry)="history.reload()"
                 />
               } @else if (!history.hasValue()) {
-                <app-loading-state label="Loading status history" [rows]="4" />
+                <app-loading-state [label]="'Loading status history' | t" [rows]="4" />
               } @else if (timeline().length === 0) {
                 <app-empty-state
-                  title="No status changes yet"
-                  message="Every move on trial, to approved and to retired is recorded here with who did it and why."
+                  [title]="'No status changes yet' | t"
+                  [message]="
+                    'Every move on trial, to approved and to retired is recorded here with who did it and why.'
+                      | t
+                  "
                 />
               } @else {
-                <ol class="timeline" aria-label="Status changes, newest first">
+                <ol class="timeline" [attr.aria-label]="'Status changes, newest first' | t">
                   @for (h of timeline(); track h.id) {
                     <li [class.override]="h.override">
                       <time class="when num" [attr.datetime]="h.when">{{ dateTime(h.when) }}</time>
@@ -313,28 +359,32 @@
                                   aria-hidden="true"
                                 >
                                   <path d="M3 8h10m-3.5-3.5L13 8l-3.5 3.5" /></svg
-                                ><span class="visually-hidden">to</span></span
+                                ><span class="visually-hidden">{{ 'to' | t }}</span></span
                               >
                               <app-status-pill [status]="h.to" />
                             </span>
                           } @else if (h.shape === 'added') {
                             <span class="move">
-                              Added as
+                              {{ 'Added as' | t }}
                               <app-status-pill [status]="h.to" />
                             </span>
                           }
                         </p>
-                        <p class="reason">{{ h.reason || 'No reason given.' }}</p>
+                        <p class="reason">{{ h.reason || ('No reason given.' | t) }}</p>
                         <p class="entry-meta">
-                          <span>By {{ h.actor }}</span>
+                          <span>{{ 'By {actor}' | t: { actor: h.actor } }}</span>
                           @if (h.golive !== null) {
                             <app-status-pill
                               [status]="h.golive ? 'pass' : 'fail'"
-                              [label]="h.golive ? 'Approval check passed' : 'Approval check failed'"
+                              [label]="
+                                h.golive
+                                  ? ('Approval check passed' | t)
+                                  : ('Approval check failed' | t)
+                              "
                             />
                           }
                           @if (h.override) {
-                            <app-status-pill status="warn" label="Check overridden" />
+                            <app-status-pill status="warn" [label]="'Check overridden' | t" />
                           }
                         </p>
                       </div>
@@ -354,36 +404,40 @@
             @if (research(); as r) {
               <section class="page-section" aria-labelledby="research-title">
                 <header class="section-head">
-                  <h2 id="research-title">Why it should work</h2>
+                  <h2 id="research-title">{{ 'Why it should work' | t }}</h2>
                 </header>
                 <div class="research section-body">
                   <div class="hypothesis">
-                    <p class="research-label">Hypothesis <app-help-tip term="hypothesis" /></p>
+                    <p class="research-label">
+                      {{ 'Hypothesis' | t }} <app-help-tip term="hypothesis" />
+                    </p>
                     @if (r.hypothesis) {
                       <blockquote>{{ r.hypothesis }}</blockquote>
                     } @else {
                       <p class="quiet">
-                        Not recorded. Add one when you next run it in Lab: the approval check asks
-                        for it.
+                        {{
+                          'Not recorded. Add one when you next run it in Lab: the approval check asks for it.'
+                            | t
+                        }}
                       </p>
                     }
                   </div>
                   <dl class="fact-list">
                     <div>
-                      <dt>Alpha family</dt>
+                      <dt>{{ 'Alpha family' | t }}</dt>
                       <dd class="text">{{ r.family }}</dd>
                     </div>
                     <div>
-                      <dt>Premise</dt>
+                      <dt>{{ 'Premise' | t }}</dt>
                       <dd class="text">{{ r.premise }}</dd>
                     </div>
                     <div>
-                      <dt>Horizon <app-help-tip term="label_horizon" /></dt>
-                      <dd>{{ r.horizon }} periods</dd>
+                      <dt>{{ 'Horizon' | t }} <app-help-tip term="label_horizon" /></dt>
+                      <dd>{{ '{n} periods' | t: { n: r.horizon } }}</dd>
                     </div>
                     <div>
-                      <dt>History needed</dt>
-                      <dd>{{ r.history }} periods</dd>
+                      <dt>{{ 'History needed' | t }}</dt>
+                      <dd>{{ '{n} periods' | t: { n: r.history } }}</dd>
                     </div>
                   </dl>
                 </div>
@@ -393,13 +447,13 @@
             <section class="page-section" aria-labelledby="params-title">
               <header class="section-head">
                 <h2 id="params-title">
-                  Parameters <span class="count num">{{ params().length }}</span>
+                  {{ 'Parameters' | t }} <span class="count num">{{ params().length }}</span>
                 </h2>
               </header>
               @if (params().length === 0) {
                 <app-empty-state
-                  title="No parameters"
-                  message="It runs with its defaults. A Lab run records tuned values here."
+                  [title]="'No parameters' | t"
+                  [message]="'It runs with its defaults. A Lab run records tuned values here.' | t"
                 />
               } @else {
                 <dl class="fact-list params">
@@ -413,9 +467,10 @@
               }
               <details class="tech">
                 <summary>
-                  <span class="disclosure-chev" aria-hidden="true"></span>Technical details
+                  <span class="disclosure-chev" aria-hidden="true"></span
+                  >{{ 'Technical details' | t }}
                 </summary>
-                <span class="class-path">Id {{ s.id }}</span>
+                <span class="class-path">{{ 'Id {id}' | t: { id: s.id } }}</span>
                 <span class="class-path">{{ s.class_path }}</span>
               </details>
             </section>
@@ -423,15 +478,18 @@
 
           <section class="page-section" aria-labelledby="survival-title">
             <header class="section-head">
-              <h2 id="survival-title">Robustness tests</h2>
+              <h2 id="survival-title">{{ 'Robustness tests' | t }}</h2>
               @if (reportSummary(); as sum) {
                 <app-status-pill [status]="sum.allPassed ? 'pass' : 'fail'" [label]="sum.label" />
               }
             </header>
             @if (s.survival_reports.length === 0) {
               <app-empty-state
-                title="No robustness tests yet"
-                message="Results are saved when a Lab run tests this strategy (out of sample, period stability, perturbation, drift). Test it again in Lab to add them."
+                [title]="'No robustness tests yet' | t"
+                [message]="
+                  'Results are saved when a Lab run tests this strategy (out of sample, period stability, perturbation, drift). Test it again in Lab to add them.'
+                    | t
+                "
               >
                 <a
                   [routerLink]="testAgain().commands"
@@ -480,9 +538,9 @@
       @default {
         <div class="section-stack overview-stack">
           @if (sheet.error(); as err) {
-            <section class="verdict-panel" aria-label="Verdict">
+            <section class="verdict-panel" [attr.aria-label]="'Verdict' | t">
               <app-error-state
-                title="Could not judge it yet"
+                [title]="'Could not judge it yet' | t"
                 [error]="err"
                 (retry)="sheet.reload()"
               />
@@ -490,21 +548,23 @@
           } @else if (verdict(); as v) {
             <!-- One line on the checks here; the full check is on Review (F12). No
                  coloured box: the pill carries the tone (F15). -->
-            <section class="verdict-panel" aria-label="Verdict">
+            <section class="verdict-panel" [attr.aria-label]="'Verdict' | t">
               <app-strategy-verdict [verdict]="v" />
               @if (verdictChecks(); as vc) {
                 <p class="check-line">
-                  <span class="num-text">{{ vc.passed }} of {{ vc.total }}</span> approval checks
-                  pass.
+                  <span class="num-text">{{
+                    '{passed} of {total}' | t: { passed: vc.passed, total: vc.total }
+                  }}</span>
+                  {{ 'approval checks pass.' | t }}
                   <button type="button" class="btn-link" (click)="setTab('review')">
-                    All {{ vc.total }} checks
+                    {{ 'All {total} checks' | t: { total: vc.total } }}
                   </button>
                 </p>
               }
             </section>
           } @else {
-            <section class="verdict-panel" aria-label="Verdict">
-              <app-loading-state label="Judging it" [rows]="2" />
+            <section class="verdict-panel" [attr.aria-label]="'Verdict' | t">
+              <app-loading-state [label]="'Judging it' | t" [rows]="2" />
             </section>
           }
 
@@ -525,32 +585,35 @@
             <div class="section-stack main-col">
               <section class="page-section" aria-labelledby="perf-title">
                 <header class="section-head">
-                  <h2 id="perf-title">Trial results</h2>
-                  <span class="head-note">Its own test book. No real money.</span>
+                  <h2 id="perf-title">{{ 'Trial results' | t }}</h2>
+                  <span class="head-note">{{ 'Its own test book. No real money.' | t }}</span>
                 </header>
                 @if (sheet.error(); as err) {
                   <app-error-state
-                    title="Could not load its trial results"
+                    [title]="'Could not load its trial results' | t"
                     [error]="err"
                     (retry)="sheet.reload()"
                   />
                 } @else if (!sheet.hasValue()) {
-                  <app-loading-state label="Loading trial results" [rows]="4" />
+                  <app-loading-state [label]="'Loading trial results' | t" [rows]="4" />
                 } @else if (!performance()) {
                   <app-empty-state
-                    [title]="s.status === 'shadow' ? 'No trial days yet' : 'No trial record'"
+                    [title]="
+                      s.status === 'shadow' ? ('No trial days yet' | t) : ('No trial record' | t)
+                    "
                     [message]="
                       s.status === 'shadow'
-                        ? 'Its test book gets a value after the next trading run.'
+                        ? ('Its test book gets a value after the next trading run.' | t)
                         : s.status === 'active'
-                          ? 'It was approved before its test book recorded a day. Follow it on Paper to see how it does in your own portfolio.'
-                          : 'It was retired before its test book recorded a day.'
+                          ? ('It was approved before its test book recorded a day. Follow it on Paper to see how it does in your own portfolio.'
+                            | t)
+                          : ('It was retired before its test book recorded a day.' | t)
                     "
                   />
                 } @else {
                   <div class="chart section-body">
                     <app-time-series-chart
-                      ariaLabel="Test book value, with drawdown below"
+                      [ariaLabel]="'Test book value, with drawdown below' | t"
                       [summary]="chartSummary()"
                       [series]="chartSeries()"
                       [height]="260"
@@ -561,30 +624,32 @@
 
               <section class="page-section section-flush" aria-labelledby="orders-title">
                 <header class="section-head">
-                  <h2 id="orders-title">Orders in this portfolio</h2>
-                  <a routerLink="/orders" class="text-link touch-link">All orders</a>
+                  <h2 id="orders-title">{{ 'Orders in this portfolio' | t }}</h2>
+                  <a routerLink="/orders" class="text-link touch-link">{{ 'All orders' | t }}</a>
                 </header>
                 <div class="section-body">
                   @if (orders.error(); as err) {
                     <app-error-state
-                      title="Could not load its orders"
+                      [title]="'Could not load its orders' | t"
                       [error]="err"
                       (retry)="orders.reload()"
                     />
                   } @else if (!orders.hasValue()) {
-                    <app-loading-state label="Loading orders" [rows]="4" />
+                    <app-loading-state [label]="'Loading orders' | t" [rows]="4" />
                   } @else if (orders.value().items.length === 0) {
                     <app-empty-state
-                      title="No orders yet"
+                      [title]="'No orders yet' | t"
                       [message]="
                         s.status === 'active'
-                          ? 'Orders show here once you follow it on Paper, Approve each trade or Automatic and a trading run places them.'
-                          : 'It places no orders for anyone until it is approved. Its test book trades are under Results.'
+                          ? ('Orders show here once you follow it on Paper, Approve each trade or Automatic and a trading run places them.'
+                            | t)
+                          : ('It places no orders for anyone until it is approved. Its test book trades are under Results.'
+                            | t)
                       "
                     />
                   } @else {
                     <app-data-table
-                      caption="Recent orders from this strategy"
+                      [caption]="'Recent orders from this strategy' | t"
                       [rows]="orders.value().items"
                       [columns]="orderColumns"
                       [rowKey]="orderKey"
@@ -610,26 +675,34 @@
             <div class="about-slot">
               <section class="page-section" aria-labelledby="about-title">
                 <header class="section-head">
-                  <h2 id="about-title">About it</h2>
+                  <h2 id="about-title">{{ 'About it' | t }}</h2>
                 </header>
                 <dl class="fact-list about">
                   <div>
-                    <dt>Status</dt>
+                    <dt>{{ 'Status' | t }}</dt>
                     <dd class="text">{{ statusWord() }}</dd>
                   </div>
                   <div>
-                    <dt>Kind</dt>
+                    <dt>{{ 'Kind' | t }}</dt>
                     <dd class="text">
                       <span class="class-name">{{ kindName() }}</span>
                     </dd>
                   </div>
                   <div>
-                    <dt>Trades</dt>
-                    <dd class="text">{{ assetWords() || 'None declared' }}</dd>
+                    <dt>{{ 'Trades' | t }}</dt>
+                    <dd class="text">{{ assetWords() || ('None declared' | t) }}</dd>
                   </div>
                   <div>
-                    <dt>Added</dt>
+                    <dt>{{ 'Added' | t }}</dt>
                     <dd>{{ date(s.created_at) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'Stop point' | t }}</dt>
+                    <dd class="text">{{ quitWords() }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'Auto-demote' | t }}</dt>
+                    <dd class="text">{{ demoteWords() }}</dd>
                   </div>
                 </dl>
               </section>
@@ -642,5 +715,5 @@
     }
   </div>
 } @else {
-  <app-loading-state label="Loading strategy" [rows]="6" />
+  <app-loading-state [label]="'Loading strategy' | t" [rows]="6" />
 }

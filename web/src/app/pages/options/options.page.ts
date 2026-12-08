@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  type Signal,
   computed,
   effect,
   inject,
@@ -11,6 +13,7 @@ import {
 import type { OptionChainRow, OptionPayoffView, OptionStructureView } from '../../api/models';
 import { OptionsService } from '../../api/options.service';
 import { formatDate, formatNumber } from '../../core/format/format';
+import { currencyLabel } from '../../shared/ui/data-table/cell-format';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
@@ -20,6 +23,7 @@ import {
   type ChainCell,
   type ChainSide,
   type ChainSort,
+  chainDigits,
   chainLayout,
   phoneColumnTerms,
   STRATEGY_PURPOSE,
@@ -33,11 +37,13 @@ import {
 import { SessionService } from '../../core/auth/session.service';
 import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { PayoffDiagram } from './payoff-diagram';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const SIDES: SegmentOption<ChainSide>[] = [
-  { value: 'both', label: 'Both' },
-  { value: 'calls', label: 'Calls' },
-  { value: 'puts', label: 'Puts' },
+  { value: 'both', label: msg('Both') },
+  { value: 'calls', label: msg('Call options') },
+  { value: 'puts', label: msg('Put options') },
 ];
 
 /** Payoff inputs: days to expiry and the deltas a structure reads. */
@@ -63,6 +69,7 @@ const DEFAULTS: Record<string, number> = {
   selector: 'app-options-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     DataPlanNote,
     PageHeader,
     Segmented,
@@ -82,6 +89,7 @@ export class OptionsPage {
   protected readonly sides = SIDES;
   protected readonly paramLabel = paramLabel;
   protected readonly structureLabel = structureLabel;
+  protected readonly sharesHint = msg("Includes one contract's worth of shares held.");
   protected readonly strategyName = optionsStrategyName;
   protected readonly modelsText = pricingModelsText;
   private readonly session = inject(SessionService);
@@ -110,6 +118,25 @@ export class OptionsPage {
   protected readonly allColumns = signal(false);
   /** The explained columns a phone keeps, listed under the chain. */
   protected readonly phoneTerms = computed(() => phoneColumnTerms(this.side()));
+  /** The screen size, for the Calls and Puts headers' span. */
+  protected readonly screen = screenSize();
+  /** Columns under Calls and under Puts at this screen size: one header each. */
+  protected readonly groupSpan = computed(() => {
+    const screen = this.screen();
+    if (screen === 'phone') return this.phoneCount();
+    if (screen === 'tablet') return this.tabletCount();
+    return this.layout().puts.length;
+  });
+  /** One precision per column over the expiry's rows. */
+  protected readonly digits = computed(() => {
+    const rows = this.chain.hasValue() ? this.chain.value().rows : [];
+    const { calls, puts } = this.layout();
+    return new Map([...calls, ...puts].map((c) => [c.key, chainDigits(rows, c)]));
+  });
+  /** Bid and ask are in the chain's currency, named once under their header. */
+  protected readonly currencySub = computed(() =>
+    this.chain.hasValue() ? currencyLabel(this.chain.value().currency ?? 'USD') : null,
+  );
   /** Columns each side keeps on phones (bid, ask, delta). */
   protected readonly phoneCount = computed(() => this.layout().puts.filter((c) => c.phone).length);
   /** Columns each side keeps on tablets when both sides show (bid, ask, IV, delta). */
@@ -153,7 +180,11 @@ export class OptionsPage {
     const dir: ChainSort['dir'] =
       current.key === key ? (current.dir === 'asc' ? 'desc' : 'asc') : first;
     this.chainSort.set({ key, dir });
-    this.sortMessage.set(`Sorted by ${label}, ${dir === 'asc' ? 'ascending' : 'descending'}`);
+    this.sortMessage.set(
+      dir === 'asc'
+        ? t('Sorted by {column}, ascending', { column: t(label) })
+        : t('Sorted by {column}, descending', { column: t(label) }),
+    );
   }
 
   /** The header's visible words: "bid" under Calls, the short form for IV. */
@@ -172,11 +203,22 @@ export class OptionsPage {
   /** "AAA.US at 97.04. 14 strikes, expiry in 42 days." */
   protected readonly standfirst = computed(() => {
     if (!this.chain.hasValue()) {
-      return 'Look at option prices and test option strategies on past prices. Nothing here trades.';
+      return t(
+        'Look at option prices and test option strategies on past prices. Nothing here trades.',
+      );
     }
     const c = this.chain.value();
-    const price = c.spot === null || c.spot === undefined ? '' : ` at ${this.spotText(c.spot)}`;
-    return `${this.underlying()}${price}. ${c.rows.length} strikes, expiry in ${c.days_to_expiry} days. Nothing here trades.`;
+    const head =
+      c.spot === null || c.spot === undefined
+        ? this.underlying()
+        : t('{underlying} at {price}', {
+            underlying: this.underlying(),
+            price: this.spotText(c.spot),
+          });
+    return `${head}. ${t('{n} strikes, expiry in {days} days. Nothing here trades.', {
+      n: c.rows.length,
+      days: c.days_to_expiry ?? '',
+    })}`;
   });
 
   protected readonly payoffForm = signal<PayoffForm>({ structure: '', values: {} });
@@ -218,8 +260,10 @@ export class OptionsPage {
   }
 
   protected chainTitle(asOf: string, spot: number | null | undefined): string {
-    const price = spot === null || spot === undefined ? '' : `, price ${formatNumber(spot)}`;
-    return `${this.underlying()} on ${formatDate(asOf)}${price}`;
+    const values = { underlying: this.underlying(), date: formatDate(asOf) };
+    return spot === null || spot === undefined
+      ? t('{underlying} on {date}', values)
+      : t('{underlying} on {date}, price {price}', { ...values, price: formatNumber(spot) });
   }
 
   protected pickStructure(name: string): void {
@@ -247,7 +291,8 @@ export class OptionsPage {
 
   /** What a strategy is for in one line; the structures it uses when no line is known. */
   protected purpose(id: string, structures: readonly string[]): string {
-    return STRATEGY_PURPOSE[id] ?? this.structureList(structures);
+    const line = STRATEGY_PURPOSE[id];
+    return line ? t(line) : this.structureList(structures);
   }
 
   protected isDte(name: string): boolean {
@@ -277,4 +322,22 @@ export class OptionsPage {
       this.drawing.set(false);
     }
   }
+}
+
+/** "phone", "tablet" or "desktop" from the layout breakpoints, kept current. */
+function screenSize(): Signal<'phone' | 'tablet' | 'desktop'> {
+  const size = signal<'phone' | 'tablet' | 'desktop'>('desktop');
+  const media = globalThis.matchMedia;
+  if (typeof media !== 'function') return size;
+  const phone = media('(max-width: 767.98px)');
+  const tablet = media('(max-width: 1099.98px)');
+  const read = () => size.set(phone.matches ? 'phone' : tablet.matches ? 'tablet' : 'desktop');
+  read();
+  phone.addEventListener?.('change', read);
+  tablet.addEventListener?.('change', read);
+  inject(DestroyRef).onDestroy(() => {
+    phone.removeEventListener?.('change', read);
+    tablet.removeEventListener?.('change', read);
+  });
+  return size;
 }

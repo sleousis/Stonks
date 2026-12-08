@@ -121,6 +121,12 @@ class MarketCalendar(ABC):
                 return s
         raise CalendarRangeError(f"{self.name}: no session within {_MAX_SEARCH_DAYS}d of {before}")
 
+    @property
+    def time_zone(self) -> str:
+        """The market's own IANA time zone (``UTC`` when it has none), so a
+        person can see a market time in the exchange's local hours."""
+        return "UTC"
+
     def next_open(self, after: datetime) -> datetime:
         """The first session open strictly after ``after``."""
         return self._next_edge(ensure_utc(after), lambda s: s.open)
@@ -227,6 +233,10 @@ class ExchangeCalendar(MarketCalendar):
 
     def is_regular_weekday(self, day: date) -> bool:
         return self._weekmask[day.weekday()] == "1"
+
+    @property
+    def time_zone(self) -> str:
+        return str(self._cal.tz)
 
     @property
     def first_session(self) -> date:

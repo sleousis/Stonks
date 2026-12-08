@@ -383,6 +383,52 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('');
   });
 
+  it('asks for the amount typed back before a large order (REQ-PORT-PRE-14)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    button(el, 'Review order').click();
+    const large = {
+      notional: 2500.4,
+      currency: 'USD',
+      equity: 10000,
+      median: null,
+      reasons: ['it is 25% of the portfolio, above 10% of its value'],
+    };
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+      result({ large_order: large }),
+    );
+    const placed = await nextRequest(http, '/api/orders/manual', 'POST');
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: 'This order is worth $2,500.40',
+        typedConfirmation: '2500',
+        tone: 'danger',
+      }),
+    );
+    expect(confirm.mock.lastCall![0].message).toContain('It is 25% of the portfolio');
+    expect(placed.request.body).toMatchObject({ confirm_amount: 2500 });
+    placed.flush(result({ status: 'filled', fill_price: 25 }));
+    await settle();
+  });
+
+  it('places nothing when the trader stops at the large-order check', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    confirm.mockImplementation(async (o) => o.typedConfirmation === undefined);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+      result({
+        large_order: { notional: 9000, currency: 'USD', equity: 10000, median: null, reasons: [] },
+      }),
+    );
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    http.expectNone('/api/orders/manual');
+  });
+
   it('confirms as real money when the check says the book trades real money', async () => {
     // The picker thinks paper (the list failed, say); the server knows better.
     setup();
@@ -566,8 +612,15 @@ describe('orderLines', () => {
       'Type',
       'Last close',
       'About',
+      'Costs and fees',
     ]);
     expect(lines.find((l) => l.label === 'About')?.value).toBe('$100.00');
+  });
+
+  it("shows the cost model's estimate on a paper ticket too (REQ-UX-MONEY-8)", () => {
+    const costs = { spread_and_impact: 0.2, fees: 1, total: 1.2, model: 'cost_model' as const };
+    const lines = orderLines(result({ estimated_costs: costs }), 'Book', 'USD');
+    expect(lines.find((l) => l.label === 'Costs and fees')?.value).toBe('about $1.20');
   });
 
   it('says a paper market order fills at the last close (PO-16)', () => {

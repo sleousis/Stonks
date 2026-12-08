@@ -62,6 +62,10 @@ export interface ProgressFields {
   server_time?: string | null;
   cancellable?: boolean | null;
   cancel_requested?: boolean | null;
+  /** Set by the server when the job's progress stopped for the stall limit (ISO). */
+  stalled_since?: string | null;
+  /** The step a stalled job is in, in words. */
+  stalled_step?: string | null;
   /** The queue lane a queued job waits on, when the server names it. */
   lane?: string | null;
 }
@@ -71,6 +75,8 @@ export interface JobBeat {
   job_id?: string;
   alive_at?: string | null;
   server_time?: string | null;
+  stalled_since?: string | null;
+  stalled_step?: string | null;
 }
 
 /** Reads the progress fields off a `Job` or `JobEvent`, typed or not. */

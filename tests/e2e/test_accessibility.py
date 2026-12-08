@@ -26,6 +26,7 @@ ADMIN_PAGES = (
     "/insights/risk",
     "/lab/ledger",
     "/admin/users",
+    "/admin/audit",
     "/strategies",
     "/strategies?view=ranked",
     "/strategies?view=on-trial",
@@ -108,12 +109,21 @@ def _expect_live_settings_refusals(visit) -> None:
     visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
 
 
+# Pages that hold an event stream open (the assistant follows the model slot's
+# events, CHAT-MODEL-2), so they never go network idle.
+LIVE_PATHS = ("/assistant",)
+
+
+def _settle(page, path: str) -> None:
+    page.wait_for_load_state("load" if path.startswith(LIVE_PATHS) else "networkidle")
+
+
 def _audit(visit, pages, who: str) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for path in pages:
         page = visit.go(path)
         expect(page.get_by_role("heading", level=1)).to_be_visible()
-        page.wait_for_load_state("networkidle")
+        _settle(page, path)
         violations = new_axe_violations(page, record_axe(page, f"{who} {path}", visit.viewport))
         problems = [f"{v['id']} ({v['impact']})" for v in violations]
         if visit.phone:
@@ -161,7 +171,58 @@ def test_known_axe_violation_is_still_there(browse, stack, viewport, path, rule)
     visit = browse(stack.admin)
     page = visit.go(path)
     expect(page.get_by_role("heading", level=1)).to_be_visible()
-    page.wait_for_load_state("networkidle")
+    _settle(page, path)
     found = [v["id"] for v in record_axe(page, f"admin {path} (known)", viewport)]
     if rule in found:
         pytest.xfail(KNOWN_AXE[(path, rule)])
+
+
+# ---- the assistant page (CHAT-A11Y-2, CHAT-A11Y-7, CHAT-A11Y-17, CHAT-A11Y-24)
+
+ASSISTANT_NAMES = """
+() => [...document.querySelectorAll('app-assistant-page button, app-assistant-page [role=switch], app-assistant-page a[href]')]
+  .filter((el) => el.getClientRects().length > 0 && !el.closest('dialog:not([open])'))
+  .filter((el) => !(el.getAttribute('aria-label') || el.textContent || '').trim())
+  .map((el) => el.outerHTML.slice(0, 80))
+"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_assistant_axe_light_and_dark(browse, stack, viewport, scheme):
+    """CHAT-A11Y-24: the assistant passes axe, colour contrast included, in both themes."""
+    from tests.e2e.test_chat_shell import chat_person, open_assistant, seed_chat
+
+    person = chat_person(stack, viewport, f"a11y-{scheme}")
+    visit = browse(person)
+    seed_chat(visit, "Contrast chat")
+    visit.page.emulate_media(color_scheme=scheme)
+    page = open_assistant(visit)
+    _settle(page, "/assistant")
+    expect(page.get_by_text("Contrast chat").first).to_be_attached()
+    violations = new_axe_violations(page, record_axe(page, f"assistant {scheme}", viewport))
+    assert not violations, [f"{v['id']} ({v['impact']})" for v in violations]
+
+
+def test_assistant_names_and_forced_colors(browse, stack, viewport):
+    """CHAT-A11Y-2, CHAT-A11Y-7: every control has a name; CHAT-A11Y-17: forced colours keep focus rings."""
+    from tests.e2e.test_chat_shell import chat_person, open_assistant, seed_chat
+
+    person = chat_person(stack, viewport, "a11y-names")
+    visit = browse(person)
+    seed_chat(visit, "Named chat")
+    page = open_assistant(visit)
+    assert page.evaluate(ASSISTANT_NAMES) == []
+    visit.page.emulate_media(forced_colors="active")
+    page.reload()
+    _settle(page, "/assistant")
+    expect(page.get_by_text("Named chat").first).to_be_attached()
+    page.keyboard.press("Tab")
+    outline = page.evaluate(
+        "() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle + ' ' + s.outlineWidth; }"
+    )
+    assert not outline.startswith("none"), f"focus ring lost in forced colours: {outline}"
+    violations = new_axe_violations(page, record_axe(page, "assistant forced colours", viewport))
+    # In forced colours the user's own palette sets contrast and axe still reads the
+    # author colours; contrast is checked in light and dark above.
+    violations = [v for v in violations if v["id"] != "color-contrast"]
+    assert not violations, [f"{v['id']} ({v['impact']})" for v in violations]

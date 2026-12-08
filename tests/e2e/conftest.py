@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -255,6 +256,9 @@ class Visit:
             )
             if csrf:
                 headers["X-CSRF-Token"] = csrf
+        if method.upper() == "POST":
+            # The console sends a key with every POST (REQ-API-WRITE-2).
+            headers.setdefault("Idempotency-Key", uuid.uuid4().hex)
         return req.fetch(self.stack.base_url + path, method=method, headers=headers, **kwargs)
 
     def open_nav(self) -> Locator:
@@ -286,11 +290,12 @@ class Visit:
         if toggle.first.get_attribute("aria-expanded") != "true":
             toggle.first.click()
 
-    def check_page(self, name: str) -> None:
+    def check_page(self, name: str, *, live: bool = False) -> None:
         """What every page must pass: no sideways scroll on phones and no
-        axe-core violation (findings also go to the report)."""
+        axe-core violation (findings also go to the report). ``live`` is for a
+        page holding an event stream open (a chat), which never goes network idle."""
         page = self.page
-        page.wait_for_load_state("networkidle")
+        page.wait_for_load_state("load" if live else "networkidle")
         if self.phone:
             widths = page.evaluate(
                 "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"

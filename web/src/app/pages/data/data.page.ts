@@ -30,6 +30,8 @@ import { DataTabs } from './data-tabs';
 import { priceFreshnessLine } from './freshness';
 import { InstrumentSearch } from './instrument-search';
 import { PricePanel } from './price-panel';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }];
 /** Daily series read for the freshness lead; more than this says "Of the first". */
@@ -45,6 +47,7 @@ const FRESHNESS_LIMIT = 500;
   selector: 'app-data-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     PageHeader,
     RouterLink,
     UpdatedAgo,
@@ -118,16 +121,16 @@ export class DataPage {
     const last = this.last();
     const running =
       last?.status === 'running'
-        ? ` An update of ${kindLabel(last.kind).toLowerCase()} is running now.`
+        ? ` ${t('An update of {what} is running now.', { what: kindLabel(last.kind).toLowerCase() })}`
         : '';
     if (fresh) return fresh + running;
     if (this.daily.hasValue()) {
-      return `No daily prices stored yet. Use Update data below to fetch them.${running}`;
+      return `${t('No daily prices stored yet. Use Update data below to fetch them.')}${running}`;
     }
-    if (!last) return 'The price data we hold, how fresh it is, and the updates that fill it.';
+    if (!last) return t('The price data we hold, how fresh it is, and the updates that fill it.');
     const what = kindLabel(last.kind).toLowerCase();
-    if (last.status === 'running') return `An update of ${what} is running now.`;
-    return `The last update of ${what} ran ${formatAgo(last.started_at)}. ${updateOutcome(last)}`;
+    if (last.status === 'running') return t('An update of {what} is running now.', { what });
+    return `${t('The last update of {what} ran {ago}.', { what, ago: formatAgo(last.started_at) })} ${updateOutcome(last)}`;
   });
 
   protected readonly lastStatus = computed(() => runStatusLabel(this.last()?.status));

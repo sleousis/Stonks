@@ -88,8 +88,8 @@ class RunNowView(BaseModel):
 
 #: Why a job has nothing to do on this install: the intraday engine is off,
 #: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, or no strategy learns from data.
-#: The job still fires and skips. The console groups it apart and offers no
+#: broker, no broker connection exists, no strategy learns from data, or
+#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
 #: Run now.
 JobOffReason = Literal[
     "engine_off",
@@ -98,7 +98,17 @@ JobOffReason = Literal[
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "offsite_off",
 ]
+
+#: Jobs that trade: a restart never falls inside one or just before one
+#: (docs/design/auto-deploy.md section 12.5).
+TRADING_ACTIONS = frozenset(
+    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
+)
+
+#: Jobs that need ``[backup.offsite]`` on.
+_OFFSITE_ACTIONS = frozenset({"offsite_backup", "restore_drill"})
 
 #: Jobs that act only on portfolios at a broker or past the simulated stage.
 _LIVE_ACTIONS = frozenset(
@@ -224,15 +234,19 @@ class MarketSessionsView(BaseModel):
     today: SessionTimesView | None
     #: The first session after today.
     next: SessionTimesView
+    #: The exchange's IANA time zone, for the console's "exchange time"
+    #: tooltip next to times shown in the person's own zone (REQ-UX-DS-7).
+    time_zone: str = "UTC"
 
 
 class ScheduleView(BaseModel):
     #: The backend ``[scheduler].backend`` resolves to.
     backend: str
-    #: True while this API process hosts the scheduler loop.
+    #: True while this API process hosts the scheduler loop (its thread is alive).
     hosted: bool
-    #: A scheduler (here or on its own) heartbeated lately or is running a job.
-    running: bool = False
+    #: A scheduler (here or on its own) heartbeated lately or is running a
+    #: job. Null when the heartbeat could not be read (unknown).
+    running: bool | None = False
     jobs: list[ScheduledJobView]
     recent: list[ScheduledRunView]
     #: Market session times from the calendar (null if it cannot be read).
@@ -302,6 +316,36 @@ class ScheduleService:
         except ValueError as exc:  # unknown action or calendar in [scheduler]
             raise ValidationError(f"[scheduler] config: {exc}") from None
 
+    def next_trading_fire(self, now: datetime | None = None) -> tuple[str, datetime] | None:
+        """The next fire of a trading job this install really runs (a tick,
+        a submit window, stops, algo slices, the engine): ``(job name, when)``
+        or ``None``. A restart never falls inside one (REQ-OPS-CD-50)."""
+        now = now or self._clock()
+        specs = [s for s in self._specs() if s.action in TRADING_ACTIONS]
+        if not specs or not self.config.enabled:
+            return None
+        facts = self._install_facts({s.action for s in specs})
+        best: tuple[str, datetime] | None = None
+        for spec in specs:
+            if self._off_reason(spec.action, facts) is not None:
+                continue
+            fire = spec.trigger.next_fire(now)
+            if fire is None:
+                continue
+            if best is None or fire.scheduled_for < best[1]:
+                best = (spec.name, fire.scheduled_for)
+        return best
+
+    def trading_run_now(self) -> str | None:
+        """The trading job the hosted scheduler runs right now, if any."""
+        handle = self.handle
+        scheduler = getattr(handle, "scheduler", None)
+        running = getattr(scheduler, "running", None)
+        if running is None:
+            return None
+        actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
+        return running if actions.get(running) in TRADING_ACTIONS else None
+
     # ---- hosting ------------------------------------------------------------------
 
     def start_hosted(self) -> SchedulerHandle | None:
@@ -310,12 +354,15 @@ class ScheduleService:
         then serve's own delivery worker (``[notify] deliver_in_serve``:
         in ``auto`` a standby worker that sends only while no scheduler
         holds the lock)."""
-        if self.handle is None and resolve_backend(self.config, os.environ) == "in_process":
+        backend = resolve_backend(self.config, os.environ)
+        if self.handle is None and backend == "in_process":
             self.handle = start_in_process_scheduler(
                 self._services, self._ctx.settings, config=self.config
             )
             if self.handle is not None:
                 _log.info("scheduler.hosted")
+        if self.handle is None and backend == "local":
+            self._warn_if_no_scheduler()
         if self.delivery is None:
             self.delivery = delivery.start_serve_delivery_worker(
                 self._ctx.settings,
@@ -324,6 +371,29 @@ class ScheduleService:
                 hosted_delivery=self.handle is not None and self.handle.delivery is not None,
             )
         return self.handle
+
+    def _warn_if_no_scheduler(self) -> None:
+        """Serve hosts no scheduler and expects a separate ``local`` one:
+        say so when none has a fresh heartbeat. On 2026-12-06 the Local PC
+        install had run without any scheduler since v1.0, silently."""
+        try:
+            alive = self._scheduler_running(self._store(), [], self._clock())
+        except Exception:
+            alive = None
+        if alive:
+            return
+        _log.warning(
+            "scheduler.none",
+            backend="local",
+            hint="no scheduler runs scheduled jobs; set STONKS_SCHEDULER_BACKEND=in_process "
+            "to run it inside stonks serve, or start `python -m stonks.scheduling run`",
+        )
+
+    def hosting(self) -> bool:
+        """Whether this process's scheduler thread is alive right now."""
+        handle = self.handle
+        thread = getattr(handle, "thread", None)
+        return handle is not None and thread is not None and thread.is_alive()
 
     def stop_hosted(self, timeout: float = 30.0) -> None:
         worker, self.delivery = self.delivery, None
@@ -335,6 +405,16 @@ class ScheduleService:
             _log.info("scheduler.hosted_stopped")
 
     # ---- reads ----------------------------------------------------------------------
+
+    def runs_here(self, action: str) -> bool:
+        """Whether a job with ``action`` is scheduled here and not off, the
+        same answer as :meth:`overview` without working out any fire time
+        (the status board polls this, P49)."""
+        specs = [s for s in self._specs() if s.action == action]
+        if not specs:
+            return False
+        facts = self._install_facts({action})
+        return self._off_reason(action, facts) is None
 
     def overview(self, *, limit: int = 50) -> ScheduleView:
         now = self._clock()
@@ -364,7 +444,7 @@ class ScheduleService:
         )[:limit]
         return ScheduleView(
             backend=resolve_backend(self.config, os.environ),
-            hosted=self.handle is not None,
+            hosted=self.hosting(),
             running=self._scheduler_running(store, recent, now),
             jobs=jobs,
             recent=recent,
@@ -447,6 +527,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
+            return "offsite_off"
         return None
 
     def _outside_runs(self, jobs: list[ScheduledJobView], limit: int) -> list[ScheduledRunView]:
@@ -462,10 +544,12 @@ class ScheduleService:
 
     def _scheduler_running(
         self, store: RunStore, recent: list[ScheduledRunView], now: datetime
-    ) -> bool:
+    ) -> bool | None:
         """A fresh heartbeat, or a scheduled run in progress (the heartbeat
         is written between jobs, so a long trading run is not a silence).
-        A Run now runs on serve's own thread, so it never counts."""
+        A Run now runs on serve's own thread, so it never counts. None
+        when the heartbeat could not be read (a slow or locked state
+        database): unknown, never "stopped"."""
         if any(r.status == "running" and r.origin == "schedule" for r in recent):
             return True
         silence = max(timedelta(minutes=5), timedelta(seconds=3 * self.config.watchdog_seconds))
@@ -473,7 +557,7 @@ class ScheduleService:
             return scheduler_liveness(store, now=now, max_silence=silence).ok
         except Exception as exc:
             _log.warning("schedule.liveness_failed", error_type=type(exc).__name__)
-            return False
+            return None
 
     def market_sessions(self, now: datetime | None = None) -> MarketSessionsView | None:
         """Pre-open, open and close for today and the next session, from
@@ -509,6 +593,7 @@ class ScheduleService:
             is_open=today is not None and today.open <= now < today.close,
             today=times(today) if today is not None else None,
             next=times(upcoming),
+            time_zone=calendar.time_zone,
         )
 
     # ---- run now ---------------------------------------------------------------------
@@ -613,7 +698,19 @@ class ScheduleService:
             except Exception as exc:  # data age is optional; the rest still renders
                 _log.warning("metrics.data_age_failed", error_type=type(exc).__name__)
         text = metrics_text(settings.state.path, now=self._clock(), specs=specs, latest_bars=bars)
-        return text + self._lab_queue_metrics() + self._engine_metrics()
+        return text + self._lab_queue_metrics() + self._engine_metrics() + self._assistant_metrics()
+
+    def _assistant_metrics(self) -> str:
+        """The assistant's model switches (CHAT-MODEL-36), when the slot runs."""
+        services = getattr(self, "_services", None)
+        slot = getattr(getattr(services, "assistant", None), "slot", None)
+        if slot is None:
+            return ""
+        try:
+            return slot.metrics_text()
+        except Exception as exc:
+            _log.warning("metrics.assistant_failed", error_type=type(exc).__name__)
+            return ""
 
     def _engine_metrics(self) -> str:
         """Roadmap 21.3.4: stream and engine families from the engine's
