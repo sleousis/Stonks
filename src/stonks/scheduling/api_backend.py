@@ -387,6 +387,15 @@ def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", run_cleanup(ctx.settings))
 
 
+@API_ACTIONS.register("api_housekeeping")
+def api_api_housekeeping(ctx: RunContext) -> JobOutcome:
+    """State only (SQLite takes several writers), so it runs here like in
+    every backend."""
+    from stonks.app.housekeeping import run_api_housekeeping
+
+    return JobOutcome("succeeded", run_api_housekeeping(ctx.settings))
+
+
 @API_ACTIONS.register("screen_alerts")
 def api_screen_alerts(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it runs the screens

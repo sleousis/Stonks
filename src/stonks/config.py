@@ -519,6 +519,23 @@ class ApiConfig(BaseModel):
     # Strategy Studio: allow saving and running user Python strategies
     # (arbitrary code with the server's privileges). Off by default.
     allow_code_strategies: bool = False
+    # The one safety ceiling against runaway scripts: requests a minute per
+    # credential (a session or a token), reads and writes. Over it: 429
+    # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
+    # 0 turns the ceiling off. Env: STONKS_API_RATE_CEILING_PER_MINUTE.
+    rate_ceiling_per_minute: int = Field(default=600, ge=0)
+    # Request bodies over this answer 413 ``too_large`` (REQ-API-OPS-3).
+    max_body_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    # Uploads (multipart bodies: statement imports, files) may be this large.
+    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
+    # A broker or vendor call inside a request gives up after this and
+    # answers 503 ``upstream_unavailable`` (REQ-API-ERR-12).
+    upstream_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    # A repeated Idempotency-Key returns the first answer for this long.
+    idempotency_hours: int = Field(default=24, ge=1, le=168)
+    # Finished jobs are kept this long, then the ``api_housekeeping`` job
+    # deletes them; a pruned id answers 404 ``job_expired``.
+    job_retention_days: int = Field(default=30, ge=1)
 
     @model_validator(mode="before")
     @classmethod
@@ -896,6 +913,10 @@ def _overlay_env(data: dict) -> None:
         data.setdefault("api", {})["trusted_proxies"] = [
             p.strip() for p in proxies.split(",") if p.strip()
         ]
+
+    ceiling = os.environ.get("STONKS_API_RATE_CEILING_PER_MINUTE")
+    if ceiling is not None and ceiling.strip():
+        data.setdefault("api", {})["rate_ceiling_per_minute"] = ceiling.strip()
 
     api_host = os.environ.get("STONKS_API_HOST")
     if api_host is not None and api_host.strip():

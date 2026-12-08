@@ -22,6 +22,7 @@ from stonks.signup.service import SignupService
 from stonks.signup.settings import SignupSettings
 from stonks.store.state import SqliteState
 from tests.fakes.signup import FakeCaptcha, FakeMailer
+from tests.integration.app.console_keys import like_the_console
 from tests.integration.app.test_api import REMOTE
 from tests.integration.auth.helpers import FAST_HASHER, PASSWORD, add_user
 
@@ -110,6 +111,7 @@ def _body(email="new@example.com", **kw):
 
 
 def _sign_in(client: TestClient, email: str) -> dict[str, str]:
+    like_the_console(client)
     resp = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
     assert resp.status_code == 200, resp.text
     csrf = {"X-CSRF-Token": resp.json()["csrf_token"]}
