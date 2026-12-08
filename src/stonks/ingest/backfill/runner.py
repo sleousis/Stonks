@@ -41,7 +41,13 @@ while the run sleeps: once it answers true the run stores the batch in
 flight and returns ``stopped``. ``write_gate`` wraps every write (outside
 the in-flight marks), so the host can hold its lake-writer lane for one
 batch at a time; a gate that raises :class:`StopRun` ends the run with no
-unit marked and no attempt counted.
+unit marked and no attempt counted. ``heartbeat`` is told what the run
+does now: before each listing and write, every few seconds while it waits
+on a fetch, and while it sleeps. Phases get both hooks on the context
+(``should_stop`` and ``heartbeat``), so a long write can stop between
+chunks. The run never sits silent: no wait goes on without a beat and a
+stop check, and a fetch that does not answer a stop request within
+``_STOP_GRACE_SECONDS`` is left behind (its unit stays as it was).
 """
 
 from __future__ import annotations
@@ -49,7 +55,7 @@ from __future__ import annotations
 import contextlib
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -82,6 +88,12 @@ _NAP_SECONDS = 300.0
 #: longest one (the pause doubles with each refusal in a row).
 _RATE_PAUSE_SECONDS = 60.0
 _RATE_PAUSE_MAX_SECONDS = 900.0
+#: Longest wait on a fetch thread between two heartbeats and stop checks.
+_BEAT_SECONDS = 5.0
+#: How long a stop request waits for the fetches in flight to answer
+#: before the run ends without them (a vendor call has its own timeout,
+#: so this only cuts a fetch that hangs).
+_STOP_GRACE_SECONDS = 120.0
 
 
 @dataclass
@@ -117,10 +129,15 @@ class BackfillRunner:
         clock: Callable[[], datetime] | None = None,
         should_stop: Callable[[], bool] | None = None,
         write_gate: Callable[[], AbstractContextManager[object]] | None = None,
+        heartbeat: Callable[[str], None] | None = None,
     ) -> None:
         self._ctx = ctx
         self._should_stop = should_stop or (lambda: False)
         self._write_gate = write_gate or contextlib.nullcontext
+        self._heartbeat = heartbeat or (lambda detail: None)
+        # a long write stops between chunks and says how far it got
+        ctx.should_stop = self._should_stop
+        ctx.heartbeat = self._beat
         self._phases = list(phases)
         self._budget = budget
         self._until_budget = until_budget
@@ -167,6 +184,13 @@ class BackfillRunner:
     def _check_stop(self) -> None:
         if self._should_stop():
             raise StopRun("stop requested")
+
+    def _beat(self, detail: str) -> None:
+        """Tell the host what the run does now. Never raises."""
+        try:
+            self._heartbeat(detail)
+        except Exception as exc:  # a heartbeat never stops the backfill
+            _log.warning("backfill.heartbeat_failed", error=str(exc))
 
     def _loop(self) -> RunReport:
         while True:
@@ -244,6 +268,7 @@ class BackfillRunner:
             left = (moment - self._clock()).total_seconds()
             if left <= 0:
                 return
+            self._beat(f"waiting until {moment.isoformat(timespec='minutes')}")
             self._sleep(min(left, _NAP_SECONDS))
 
     # ---- one phase ----------------------------------------------------------------
@@ -260,43 +285,55 @@ class BackfillRunner:
         if stale and not self._list(phase):
             return
         workers = ctx.settings.network_threads
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="backfill") as pool:
-            current = self._submit(pool, phase, exclude=())
-            while current:
-                stop: BudgetExhausted | None = None
-                try:
-                    following = self._submit(
-                        pool, phase, exclude=[f.unit.key for f, _ in current], in_flight=current
-                    )
-                except BudgetExhausted as exc:
-                    following, stop = [], exc
-                try:
-                    self._finish(phase, self._gather(current))
-                except BudgetExhausted:
-                    # the batch already in flight is still stored before stopping
-                    if following:
-                        with contextlib.suppress(BudgetExhausted):
-                            self._finish(phase, self._gather(following))
-                    raise
-                if stop is not None:
-                    raise stop
-                if self._should_stop():
-                    # store what is in flight, then end the run
-                    if following:
+        pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="backfill")
+        stopping = False
+        try:
+            self._run_batches(pool, phase)
+        except StopRun:
+            stopping = True
+            raise
+        finally:
+            # a stop does not wait for a fetch left behind (one that hangs)
+            pool.shutdown(wait=not stopping, cancel_futures=stopping)
+
+    def _run_batches(self, pool: ThreadPoolExecutor, phase: BackfillPhase) -> None:
+        current = self._submit(pool, phase, exclude=())
+        while current:
+            stop: BudgetExhausted | None = None
+            try:
+                following = self._submit(
+                    pool, phase, exclude=[f.unit.key for f, _ in current], in_flight=current
+                )
+            except BudgetExhausted as exc:
+                following, stop = [], exc
+            try:
+                self._finish(phase, self._gather(current))
+            except BudgetExhausted:
+                # the batch already in flight is still stored before stopping
+                if following:
+                    with contextlib.suppress(BudgetExhausted):
                         self._finish(phase, self._gather(following))
-                    raise StopRun("stop requested")
-                if self._past_deadline():
-                    # the budget reset: store what is in flight and give way
-                    if following:
-                        self._finish(phase, self._gather(following))
-                    return
-                # units that ran a step are runnable again once stored
-                current = following or self._submit(pool, phase, exclude=())
+                raise
+            if stop is not None:
+                raise stop
+            if self._should_stop():
+                # store what is in flight, then end the run
+                if following:
+                    self._finish(phase, self._gather(following))
+                raise StopRun("stop requested")
+            if self._past_deadline():
+                # the budget reset: store what is in flight and give way
+                if following:
+                    self._finish(phase, self._gather(following))
+                return
+            # units that ran a step are runnable again once stored
+            current = following or self._submit(pool, phase, exclude=())
 
     def _list(self, phase: BackfillPhase) -> bool:
         """List the phase's units. A listing the vendor refuses for the day
         stops the run. One that fails otherwise skips the phase this pass."""
         ctx = self._ctx
+        self._beat(f"listing {phase.phase_id}")
         try:
             added = ctx.state.add_units(phase.phase_id, phase.list_units(ctx))
         except QuotaExceededError as exc:
@@ -364,7 +401,29 @@ class BackfillRunner:
         return out
 
     def _gather(self, batch: list[tuple[_Fetched, Future[_Fetched]]]) -> list[_Fetched]:
-        return [future.result() for _, future in batch]
+        """The batch's fetches, waited for in slices of ``_BEAT_SECONDS``
+        with a heartbeat each time. Once a stop is requested the wait lasts
+        at most ``_STOP_GRACE_SECONDS`` more; then the run ends, leaving the
+        units as they were (the calls they spent are still stored)."""
+        pending = [future for _, future in batch]
+        units = [item.unit.key for item, _ in batch]
+        what = units[0] if len(units) == 1 else f"{len(units)} units"
+        phase = batch[0][0].unit.phase if batch else ""
+        stop_seen: float | None = None
+        while True:
+            _done, waiting = wait(pending, timeout=_BEAT_SECONDS)
+            if not waiting:
+                return [future.result() for future in pending]
+            self._beat(f"fetching {phase} {what}")
+            if self._should_stop():
+                now = time.monotonic()
+                stop_seen = stop_seen if stop_seen is not None else now
+                if now - stop_seen >= _STOP_GRACE_SECONDS:
+                    _log.warning("backfill.fetch_abandoned", phase=phase, units=units)
+                    raise StopRun(
+                        f"stop requested; the fetch of {what} did not answer "
+                        f"within {_STOP_GRACE_SECONDS:g} seconds and was left behind"
+                    )
 
     def _finish(self, phase: BackfillPhase, fetched: list[_Fetched]) -> None:
         state = self._ctx.state
@@ -401,6 +460,9 @@ class BackfillRunner:
             else:
                 raise exc  # KeyboardInterrupt, SystemExit
         if ok:
+            keys = [i.unit.key for i in ok]
+            what = keys[0] if len(keys) == 1 else f"{len(keys)} units"
+            self._beat(f"storing {phase.phase_id} {what}")
             outcomes = self._write(phase, ok)
             for item in ok:
                 outcome = outcomes.get(item.unit.key, Outcome())
@@ -474,6 +536,7 @@ class BackfillRunner:
         self._rate_pauses += 1
         pause = min(_RATE_PAUSE_SECONDS * 2 ** (self._rate_pauses - 1), _RATE_PAUSE_MAX_SECONDS)
         _log.warning("backfill.rate_limited", pause_seconds=pause)
+        self._beat(f"the vendor asked to slow down: pausing {pause:g} seconds")
         self._sleep(pause)
 
     def _record(self, phase: BackfillPhase, item: _Fetched, outcome: Outcome) -> None:

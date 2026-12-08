@@ -95,10 +95,11 @@ How it shares the lake:
 
 - It runs the same phases, budget and crash guard as `run`, on a thread of its own, and sleeps through each budget reset.
 - Each write batch queues on the `lake_write` lane, the queue every other lake writer of the app uses. It holds the lane for one batch, then queues again, so a job waiting on the lane runs between two batches. Fetching never holds the lane.
+- It never sits silent. While it waits (for the lane, a fetch or a budget reset) it moves `progress.alive_at` every few seconds and `detail` says what it waits for, for example `waiting for the lake writer: another job holds the lake_write lane (40 s so far)` or `storing daily_topup EUFUND:2026-11-16: 3,000 of 72,262 tickers`. A lane wait longer than `lane_wait_minutes` stops the run with that reason; resume to try again.
 - Reads never wait for it: DuckDB lets them read while a write goes on.
 - It does not set `duckdb_memory_limit` or `duckdb_threads`: those would apply to the whole app.
 
-Pause and stop come between batches, never inside a write, so no unit is left marked in flight. What it was doing (running, paused or finished, with its phases) is kept in `backfill_app.json` next to the state database. When the app starts again, a backfill that was running carries on from `backfill_units`, and a paused one stays paused. `auto_start` starts it when nothing was saved yet, or after it finished.
+Pause and stop come between batches, never inside a write, so no unit is left marked in flight. A bulk day is stored differently. One `daily_topup` unit of a big exchange (EUFUND has about 72,000 funds) took over two hours to store ticker by ticker, so it is stored in chunks of `write_chunk_tickers`, and a pause ends it after the chunk in hand. The unit keeps the last ticker stored as its cursor, and the next run fetches the day again and stores the rest. A pause also stops a wait for the lane at once, and a fetch that does not answer within two minutes of a pause is left behind with its unit as it was. What it was doing (running, paused or finished, with its phases) is kept in `backfill_app.json` next to the state database. When the app starts again, a backfill that was running carries on from `backfill_units`, and a paused one stays paused. `auto_start` starts it when nothing was saved yet, or after it finished.
 
 `start` refuses with HTTP 409 while `run_in_app` is false, and with 503 on a plan other than All-in-one.
 
@@ -209,6 +210,8 @@ Under `[ingest.backfill]`, all optional:
 | `extra_exchanges` | none | codes to list besides the exchange list |
 | `symbols_relist_days` | 7 | how often symbol lists are read again |
 | `topup_days` | 10 | how far the bulk top-up looks back |
+| `write_chunk_tickers` | 500 | tickers of a bulk day stored between two pause checks |
+| `lane_wait_minutes` | 60 | in the app, longest wait for the `lake_write` lane before the run stops with the reason |
 | `market_cap_delisted` | false | market cap for delisted stocks too |
 | `insider_exchanges` | none | exchanges whose stocks get insider trades. Off because EODHD answered empty lists for AAPL on 2026-10-12. `stonks ingest edgar` has US insider trades |
 | `calendar_start` | 2000-01-01 | first day of the calendars |
