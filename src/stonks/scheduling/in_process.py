@@ -339,6 +339,14 @@ def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
 
 
+@IN_PROCESS_ACTIONS.register("api_housekeeping")
+def in_process_api_housekeeping(ctx: RunContext) -> JobOutcome:
+    """State only: old jobs, idempotency answers, token expiry notices."""
+    from stonks.app.housekeeping import run_api_housekeeping
+
+    return JobOutcome("succeeded", run_api_housekeeping(_executor(ctx).services.context.settings))
+
+
 @IN_PROCESS_ACTIONS.register("screen_alerts")
 def in_process_screen_alerts(ctx: RunContext) -> JobOutcome:
     """Every due screen alert of every person on the day's data."""

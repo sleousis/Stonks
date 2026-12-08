@@ -432,6 +432,25 @@ def _dates_to_python(df: pd.DataFrame, cols: tuple[str, ...]) -> pd.DataFrame:
     return df
 
 
+class LakeLocked(RuntimeError):
+    """Another process (normally ``stonks serve``) holds the lake's write
+    lock. DuckDB allows one writing process per file (REQ-API-CLI-10)."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"the lake {path.name} is open in another Stonks process (the running app); "
+            "send this through the app instead: the console, the API, or the command's "
+            "--server option"
+        )
+        self.path = path
+
+
+def is_lock_conflict(exc: BaseException) -> bool:
+    """True for DuckDB's "could not set lock" error on a held file."""
+    text = str(exc).lower()
+    return "lock" in text and ("conflicting" in text or "could not set" in text)
+
+
 class DuckDBLake:
     def __init__(
         self,
@@ -460,9 +479,14 @@ class DuckDBLake:
         self.read_only = read_only
         if not read_only:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._con: duckdb.DuckDBPyConnection | None = duckdb.connect(
-            str(self._path), read_only=read_only
-        )
+        try:
+            self._con: duckdb.DuckDBPyConnection | None = duckdb.connect(
+                str(self._path), read_only=read_only
+            )
+        except duckdb.IOException as exc:
+            if is_lock_conflict(exc):
+                raise LakeLocked(self._path) from None
+            raise
         # Pin the session to UTC so tz-aware inputs (e.g. UTC intraday
         # timestamps from EODHD) aren't silently shifted into the host's
         # local time when they land in naive-TIMESTAMP columns.
