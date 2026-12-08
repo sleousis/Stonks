@@ -5507,6 +5507,19 @@
       "ConversationCreate": {
         "additionalProperties": false,
         "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model id from the catalog for this chat; null: the default.",
+            "title": "Model"
+          },
           "portfolioId": {
             "anyOf": [
               {
@@ -5808,6 +5821,12 @@
             ],
             "title": "Askbeforechange"
           },
+          "clearModel": {
+            "default": false,
+            "description": "Back to the default model.",
+            "title": "Clearmodel",
+            "type": "boolean"
+          },
           "clearPortfolio": {
             "default": false,
             "title": "Clearportfolio",
@@ -5817,6 +5836,19 @@
             "default": false,
             "title": "Clearskill",
             "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pick a model from the catalog for this chat (CHAT-MODEL-9).",
+            "title": "Model"
           },
           "pinned": {
             "anyOf": [
@@ -19292,6 +19324,18 @@
             ],
             "title": "Busy Message"
           },
+          "default_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog id of the default model.",
+            "title": "Default Model"
+          },
           "health": {
             "items": {
               "$ref": "#/components/schemas/HealthItemView"
@@ -19439,6 +19483,12 @@
               }
             ],
             "title": "Failed Until"
+          },
+          "hint": {
+            "default": "",
+            "description": "One line the picker shows under the name.",
+            "title": "Hint",
+            "type": "string"
           },
           "id": {
             "title": "Id",
