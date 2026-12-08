@@ -225,7 +225,13 @@ describe('ChatSession', () => {
       detail({
         lastSeq: 9,
         messages: [
-          { id: 12, role: 'user', content: 'Test', createdAt: '2026-12-08T11:06:54Z', turnId: 'trn_1' },
+          {
+            id: 12,
+            role: 'user',
+            content: 'Test',
+            createdAt: '2026-12-08T11:06:54Z',
+            turnId: 'trn_1',
+          },
           {
             id: 13,
             role: 'assistant',
