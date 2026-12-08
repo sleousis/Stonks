@@ -96,6 +96,10 @@ describe('PriceAlertEditor', () => {
       window_days: null,
       name: null,
       enabled: true,
+      // A new alert fires once by default (REQ-NOTIF-PRICE-8).
+      trigger_mode: 'once',
+      cooldown_hours: null,
+      expires_on: null,
     });
     req.flush(alert({ condition: 'crosses_below', level: 180 }));
     await tick();
@@ -134,6 +138,23 @@ describe('PriceAlertEditor', () => {
     await tick();
   });
 
+  it('makes an every-time alert with a cooldown and an end date', async () => {
+    setTickers(fixture, 'pa-ticker', ['AAA.US']);
+    type('#pa-level', '300');
+    pick('How often', 'Every time');
+    type('#pa-cooldown', '48');
+    type('#pa-ends', '2027-06-30');
+    submit();
+    const req = await nextRequest(http, '/api/price-alerts', 'POST');
+    expect(req.request.body).toMatchObject({
+      trigger_mode: 'every',
+      cooldown_hours: 48,
+      expires_on: '2027-06-30',
+    });
+    req.flush(alert({ trigger_mode: 'every', cooldown_hours: 48, expires_on: '2027-06-30' }));
+    await tick();
+  });
+
   it('checks the percent and the days', () => {
     pick('Fires when the price', 'Moves by');
     setTickers(fixture, 'pa-ticker', ['AAA.US']);
@@ -160,6 +181,9 @@ describe('PriceAlertEditor', () => {
       pct: null,
       window_days: null,
       name: 'Breakout',
+      trigger_mode: 'once',
+      cooldown_hours: null,
+      expires_on: null,
     });
     req.flush(alert({ level: 260 }));
     await tick();

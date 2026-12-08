@@ -48,6 +48,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'killswitch.resume': { roles: TRADERS, scopes: ['trade'] },
   'risk.reset': { roles: TRADERS, scopes: ['trade'] },
   'notifications.manage': { roles: TRADERS, scopes: ['trade'] },
+  // Your own push devices, Telegram link and quiet hours: they touch only you.
+  'notifications.self': { roles: ALL, scopes: ['read', 'paper', 'trade'] },
   'killswitch.global': { roles: ADMINS, scopes: ['admin'] },
   'strategy.promote': { roles: ADMINS, scopes: ['admin'] },
   'strategy.go_live': { roles: ADMINS, scopes: ['admin'] },

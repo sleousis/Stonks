@@ -100,7 +100,7 @@ export function botLink(username: string | null | undefined): string | null {
               >
                 {{ 'Unlink Telegram' | t }}
               </button>
-              <app-permission-note permission="notifications.manage" />
+              <app-permission-note permission="notifications.self" />
             </div>
           } @else {
             <p class="lead">
@@ -151,7 +151,7 @@ export function botLink(username: string | null | undefined): string | null {
                 >
                   {{ 'Get a link code' | t }}
                 </button>
-                <app-permission-note permission="notifications.manage" />
+                <app-permission-note permission="notifications.self" />
               </div>
             }
             @if (!l.bot_enabled) {
@@ -211,7 +211,7 @@ export class TelegramLink {
   protected readonly code = signal<TelegramLinkCodeView | null>(null);
   protected readonly busy = signal(false);
   protected readonly isAdmin = computed(() => this.session.isAdmin());
-  protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  protected readonly canManage = computed(() => this.session.can('notifications.self'));
 
   protected readonly botName = computed(() => {
     const fromCode = this.code()?.bot_username;

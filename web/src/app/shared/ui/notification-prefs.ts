@@ -37,8 +37,14 @@ const CATEGORIES: readonly { value: Category; label: string; hint: string }[] = 
     label: msg('Screen alerts'),
     hint: msg('Saved screens with new matches'),
   },
-  { value: 'order', label: msg('Orders and fills'), hint: msg('Orders placed and filled') },
+  {
+    value: 'order',
+    label: msg('Orders'),
+    hint: msg('Rejected, waiting for you, not reconciled'),
+  },
+  { value: 'fill', label: msg('Fills'), hint: msg('Orders filled on a real-money portfolio') },
   { value: 'risk', label: msg('Risk alerts'), hint: msg('Limits, loss halts, stops') },
+  { value: 'briefing', label: msg('Briefings'), hint: msg("The assistant's morning note") },
   { value: 'system', label: msg('System'), hint: msg('Data and server problems') },
 ];
 
@@ -295,7 +301,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
               <legend class="visually-hidden">{{ 'Quiet hours' | t }}</legend>
               <p class="hint">
                 {{
-                  'Signals, fills, price alerts and upcoming events wait for a morning summary. Risk alerts always come through.'
+                  'Signals, fills, price alerts and upcoming events wait for a morning summary. Only halts, rejected orders, drift and failures on a real-money portfolio come through.'
                     | t
                 }}
               </p>
@@ -306,7 +312,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                     id="quiet-start"
                     class="input"
                     type="time"
-                    [disabled]="!canManage()"
+                    [disabled]="!canSelf()"
                     [value]="quietStart()"
                     (input)="quietStart.set($any($event.target).value)"
                   />
@@ -317,7 +323,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                     id="quiet-end"
                     class="input"
                     type="time"
-                    [disabled]="!canManage()"
+                    [disabled]="!canSelf()"
                     [value]="quietEnd()"
                     (input)="quietEnd.set($any($event.target).value)"
                   />
@@ -327,14 +333,14 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                 <p class="error" role="alert">{{ err }}</p>
               }
               <div class="actions">
-                <button type="button" class="btn" [disabled]="locked()" (click)="saveQuiet()">
+                <button type="button" class="btn" [disabled]="selfLocked()" (click)="saveQuiet()">
                   {{ 'Save quiet hours' | t }}
                 </button>
                 @if (view()?.quiet_start) {
                   <button
                     type="button"
                     class="btn btn-ghost"
-                    [disabled]="locked()"
+                    [disabled]="selfLocked()"
                     (click)="clearQuiet()"
                   >
                     {{ 'Turn off' | t }}
@@ -387,6 +393,9 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                   @if (view()?.webhook; as current) {
                     <p class="current">
                       {{ 'Sending to' | t }} <span class="num">{{ current }}</span>
+                      @if (view()?.webhook_signed) {
+                        <span class="muted">{{ ', signed' | t }}</span>
+                      }
                     </p>
                   } @else {
                     <p class="current muted">{{ 'No webhook set.' | t }}</p>
@@ -411,11 +420,33 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                   @if (webhookError(); as err) {
                     <p class="error" role="alert">{{ err }}</p>
                   }
+                  @if (newSecret(); as secret) {
+                    <div class="secret" role="status">
+                      <p>
+                        {{
+                          'Your signing secret. Copy it now: it is not shown again. Each request carries {header}, the HMAC-SHA256 of the body keyed by this secret.'
+                            | t: { header: 'X-Stonks-Signature-256' }
+                        }}
+                      </p>
+                      <code class="num secret-value">{{ secret }}</code>
+                      <button type="button" class="btn btn-ghost" (click)="copySecret(secret)">
+                        {{ 'Copy secret' | t }}
+                      </button>
+                    </div>
+                  }
                   <div class="actions">
                     <button type="button" class="btn" [disabled]="locked()" (click)="saveWebhook()">
                       {{ 'Save webhook' | t }}
                     </button>
                     @if (view()?.webhook) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost"
+                        [disabled]="locked()"
+                        (click)="rotateSecret()"
+                      >
+                        {{ 'New signing secret' | t }}
+                      </button>
                       <button
                         type="button"
                         class="btn btn-ghost"
@@ -610,6 +641,22 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+    .secret {
+      display: grid;
+      gap: var(--space-2);
+      padding: var(--space-3);
+      border-radius: var(--radius-sm);
+      background: var(--sunk);
+      font-size: var(--text-sm);
+    }
+    .secret-value {
+      overflow-wrap: anywhere;
+      user-select: all;
+    }
+    .secret .btn {
+      justify-self: start;
+      min-height: 44px;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -710,8 +757,13 @@ export class NotificationPrefs {
   protected readonly quietError = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  /** Quiet hours touch only you, so every role may set them (REQ-NOTIF-ROLE-2). */
+  protected readonly canSelf = computed(() => this.session.can('notifications.self'));
   /** Controls are off while a save runs, or for a user who may not change settings. */
   protected readonly locked = computed(() => this.saving() || !this.canManage());
+  protected readonly selfLocked = computed(() => this.saving() || !this.canSelf());
+  /** The webhook signing secret from the save that made it: shown once. */
+  protected readonly newSecret = signal<string | null>(null);
   protected readonly hasWebhook = computed(
     () => this.view()?.channels.includes('webhook') ?? false,
   );
@@ -815,9 +867,42 @@ export class NotificationPrefs {
       return;
     }
     this.webhookError.set(null);
-    if (await this.save(() => this.api.setWebhook(url))) {
+    let secret: string | null = null;
+    const saved = await this.save(async () => {
+      const view = await this.api.setWebhook(url);
+      secret = view.webhook_signing_secret ?? null;
+      return view;
+    });
+    if (saved) {
       this.webhookUrl.set('');
-      this.toasts.success(t('Saved the webhook.'));
+      this.newSecret.set(secret);
+      this.toasts.success(t('Saved the webhook. Copy its signing secret now.'));
+    }
+  }
+
+  protected async rotateSecret(): Promise<void> {
+    const ok = await this.confirm.confirm({
+      title: t('Make a new signing secret?'),
+      message: t('The old secret stops working at once. Update your receiver with the new one.'),
+      confirmLabel: t('New secret'),
+    });
+    if (!ok) return;
+    this.saving.set(true);
+    try {
+      this.newSecret.set((await this.api.rotateWebhookSecret()).secret);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected async copySecret(secret: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(secret);
+      this.toasts.success(t('Copied the signing secret.'));
+    } catch {
+      this.toasts.info(t('Select the secret and copy it.'));
     }
   }
 
@@ -831,6 +916,7 @@ export class NotificationPrefs {
     if (!ok) return;
     this.webhookError.set(null);
     if (await this.save(() => this.api.setWebhook(null))) {
+      this.newSecret.set(null);
       this.toasts.success(t('Removed the webhook.'));
     }
   }

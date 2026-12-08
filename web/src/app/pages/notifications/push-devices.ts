@@ -135,7 +135,7 @@ export function isThisBrowser(
             </li>
           }
         </ul>
-        <div class="note-row"><app-permission-note permission="notifications.manage" /></div>
+        <div class="note-row"><app-permission-note permission="notifications.self" /></div>
       }
     </section>
   `,
@@ -202,7 +202,7 @@ export class PushDevices implements OnInit {
   private readonly swPush = inject(SwPush, { optional: true });
 
   protected readonly devices = resource({ loader: () => this.api.pushDevices() });
-  protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  protected readonly canManage = computed(() => this.session.can('notifications.self'));
   protected readonly removing = signal<string | null>(null);
   /** This browser's push endpoint, when it is subscribed. */
   private readonly endpoint = signal<string | null>(null);

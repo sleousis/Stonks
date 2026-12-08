@@ -327,7 +327,7 @@
                   <label for="token-expiry">{{ 'Ends after' | t }}</label>
                   <select id="token-expiry" class="input" formControlName="expires">
                     @for (e of expiry; track e.label) {
-                      <option [value]="e.days ?? 'never'">{{ e.label | t }}</option>
+                      <option [value]="e.days">{{ e.label | t }}</option>
                     }
                   </select>
                 </div>

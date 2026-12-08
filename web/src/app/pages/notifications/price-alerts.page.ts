@@ -27,6 +27,7 @@ import {
   alertTitle,
   conditionText,
   distanceToLevel,
+  frequencyText,
   lastPrice,
   levelText,
   targetText,
@@ -116,6 +117,7 @@ import {
                   }
                   {{ condition(a) }}
                 </span>
+                <span class="rule muted">{{ frequency(a) }}</span>
               </span>
             </ng-template>
             <ng-template appCell="last_fired" [appCellOf]="alerts.value()" let-a>
@@ -368,6 +370,9 @@ export class PriceAlertsPage {
   }
   protected condition(a: PriceAlertView): string {
     return conditionText(a);
+  }
+  protected frequency(a: PriceAlertView): string {
+    return frequencyText(a);
   }
 
   protected afterSave(): void {

@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import type { FeedItemView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatDateTime, formatTime, formatWeekday } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -36,7 +37,9 @@ const CATEGORY_LABELS: Record<string, string> = {
   event_alert: msg('Upcoming event'),
   screen_alert: msg('Screen alert'),
   order: msg('Order'),
+  fill: msg('Fill'),
   risk: msg('Risk'),
+  briefing: msg('Briefing'),
   system: msg('System'),
 };
 
@@ -93,6 +96,11 @@ export function categoryLabel(category: string | null): string {
             >
               {{ 'Mark all read' | t }}
             </button>
+            @if (items().length > 0) {
+              <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="clearAll()">
+                {{ 'Clear feed' | t }}
+              </button>
+            }
           </div>
         }
       </header>
@@ -317,6 +325,7 @@ export class NotificationFeed {
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
   private readonly day = inject(TradingDayService);
+  private readonly confirm = inject(ConfirmService);
 
   /** When the first notifications come: after the next trading run, named when known. */
   protected readonly emptyMessage = computed(() => {
@@ -407,6 +416,31 @@ export class NotificationFeed {
       // The error interceptor already showed the API's message.
     } finally {
       this.loadingMore.set(false);
+    }
+  }
+
+  /** Hide every notification here; Stonks keeps its audit copy (REQ-NOTIF-DELIV-9). */
+  protected async clearAll(): Promise<void> {
+    const ok = await this.confirm.confirm({
+      title: t('Clear your feed?'),
+      message: t(
+        'Every notification here is hidden from you. Stonks keeps its own copy for the audit trail. New ones still arrive.',
+      ),
+      confirmLabel: t('Clear feed'),
+    });
+    if (!ok) return;
+    this.busy.set(true);
+    try {
+      const out = await this.api.clearFeed();
+      this.filterEpoch += 1;
+      this.items.set([]);
+      this.hasMore.set(false);
+      this.counter.set(out.unread_count);
+      this.toasts.success(t('Cleared your feed.'));
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(false);
     }
   }
 

@@ -79,6 +79,11 @@ def _threshold(rule: Any) -> str:
     return f"{rule.level:g}"
 
 
+def _fires(rule: Any) -> str:
+    out = "once" if rule.trigger_mode == "once" else f"every ({rule.cooldown_hours or 0} h)"
+    return out + (f", ends {rule.expires_on}" if rule.expires_on else "")
+
+
 @app.command("list")
 def list_rules(user: str = _USER) -> None:
     """A person's rules, with the price each last saw."""
@@ -88,7 +93,7 @@ def list_rules(user: str = _USER) -> None:
         console.print("no price alerts")
         return
     table = Table(title="price alerts")
-    for col in ("id", "name", "target", "condition", "threshold", "on", "last seen"):
+    for col in ("id", "name", "target", "condition", "threshold", "fires", "on", "last seen"):
         table.add_column(col)
     for r in rules:
         seen = ", ".join(f"{t} {v['price']:g} ({v['observed_at']})" for t, v in r.last_seen.items())
@@ -98,6 +103,7 @@ def list_rules(user: str = _USER) -> None:
             _target(r),
             r.condition,
             _threshold(r),
+            _fires(r),
             "yes" if r.enabled else "no",
             seen or "-",
         )
@@ -115,9 +121,17 @@ def create(
     pct: float | None = typer.Option(None, "--pct", help="percent move (moves_pct)"),
     window_days: int | None = typer.Option(None, "--window-days", help="days (moves_pct)"),
     name: str | None = typer.Option(None, "--name"),
+    trigger: str = typer.Option(
+        "once", "--trigger", help="once (turns off after it fires) | every (with a cooldown)"
+    ),
+    cooldown_hours: int | None = typer.Option(
+        None, "--cooldown-hours", help="every: hours between firings (default 24)"
+    ),
+    ends: str | None = typer.Option(None, "--ends", help="last day checked, YYYY-MM-DD"),
     user: str = _USER,
 ) -> None:
-    """Create a rule on a ticker or one of the person's watchlists."""
+    """Create a rule on a ticker or one of the person's watchlists. It fires
+    once and turns itself off unless --trigger every."""
     from stonks.app.price_alerts import PriceAlertCreate
 
     context, service = _service()
@@ -131,6 +145,9 @@ def create(
             pct=pct,
             window_days=window_days,
             name=name,
+            trigger_mode=trigger,  # type: ignore[arg-type]
+            cooldown_hours=cooldown_hours,
+            expires_on=ends,  # type: ignore[arg-type]
         )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None

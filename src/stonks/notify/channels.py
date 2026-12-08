@@ -27,7 +27,7 @@ from stonks.logging import get_logger
 from stonks.notify.base import Notification
 from stonks.notify.events import Message
 from stonks.notify.settings import NotifySettings
-from stonks.notify.webhook import RedirectRefused, WebhookNotifier, _Session
+from stonks.notify.webhook import RedirectRefused, WebhookNotifier, WebhookTarget, _Session
 from stonks.security.netguard import Resolver, UnsafeAddress, pinned_session, resolve_public
 from stonks.store.state import SqliteState
 
@@ -208,15 +208,22 @@ class WebhookChannel(Channel):
         self._session = session
         self._resolver = resolver
 
-    def resolve(self, state: SqliteState, user_id: str, target_id: str) -> str | None:
+    def resolve(self, state: SqliteState, user_id: str, target_id: str) -> WebhookTarget | None:
         rows = state.sql(
-            "SELECT webhook_url FROM notification_settings WHERE user_id = ?", [user_id]
+            "SELECT webhook_url, webhook_secret FROM notification_settings WHERE user_id = ?",
+            [user_id],
         )
-        return rows[0]["webhook_url"] if rows and rows[0]["webhook_url"] else None
+        if not rows or not rows[0]["webhook_url"]:
+            return None
+        return WebhookTarget(url=rows[0]["webhook_url"], secret=rows[0]["webhook_secret"])
 
-    def send(self, message: Message, target: str) -> DeliveryResult:
-        parts = urlsplit(target)
-        redact = WebhookNotifier(url=target)._redact
+    def send(self, message: Message, target: WebhookTarget | str) -> DeliveryResult:
+        if isinstance(target, str):
+            target = WebhookTarget(url=target)
+        secret = target.secret
+        url = target.url
+        parts = urlsplit(url)
+        redact = WebhookNotifier(url=url)._redact
         try:
             kwargs = {"resolver": self._resolver} if self._resolver is not None else {}
             address = resolve_public(parts.hostname or "", parts.port or 443, **kwargs)
@@ -224,7 +231,11 @@ class WebhookChannel(Channel):
             return DeliveryResult.dead(redact(f"refused: {exc}"))
         session = self._session if self._session is not None else pinned_session(address)
         notifier = WebhookNotifier(
-            url=target, timeout_seconds=self._timeout, session=session, follow_redirects=False
+            url=url,
+            timeout_seconds=self._timeout,
+            session=session,
+            follow_redirects=False,
+            secret=secret,
         )
         fields = {"category": message.category, "deep_link": message.deep_link}
         try:

@@ -82,11 +82,11 @@ const SCOPES: readonly ScopeOption[] = [
 /** The scopes shown up front; the rest fold under More permissions (F44). */
 const MAIN_SCOPES: readonly ApiScope[] = ['read', 'paper', 'trade'];
 
-const EXPIRY: readonly { days: number | null; label: string }[] = [
+/** Every token ends within a year (REQ-API-AUTH-9): a year by default, never "Never". */
+const EXPIRY: readonly { days: number; label: string }[] = [
   { days: 30, label: msg('30 days') },
   { days: 90, label: msg('90 days') },
   { days: 365, label: msg('1 year') },
-  { days: null, label: msg('Never') },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -278,7 +278,7 @@ export class ProfilePage {
     admin: [false],
     lab_worker: [false],
     status_probe: [false],
-    expires: ['90'],
+    expires: ['365'],
   });
   /** MCP tool groups a token can be limited to (roadmap 23.8), read on first open. */
   protected readonly toolsetOptions = signal<ToolsetView[] | null>(null);
@@ -369,7 +369,7 @@ export class ProfilePage {
       const created = await this.authApi.createToken({
         name: v.name.trim(),
         scopes,
-        expires_in_days: v.expires === 'never' ? null : Number(v.expires),
+        expires_in_days: Number(v.expires),
         toolsets: this.pickedToolsets().length ? this.pickedToolsets() : null,
       });
       this.pickedToolsets.set([]);

@@ -174,6 +174,8 @@ function statusTitle(status: number, code: string | null): string {
     case 409:
       // Refused orders, promotions, auto mode and resumes: never "already done".
       return t('This was not done');
+    case 413:
+      return t('This is too large');
     case 429:
       return t('Too many tries');
     case 503:

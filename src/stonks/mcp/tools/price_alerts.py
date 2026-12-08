@@ -35,6 +35,16 @@ Window = Annotated[
 ]
 
 
+Trigger = Annotated[
+    Literal["once", "every"] | None,
+    Field(description="once (default) turns the alert off after it fires; every fires again"),
+]
+Cooldown = Annotated[
+    int | None, Field(ge=0, le=8760, description="every: hours between firings (default 24)")
+]
+Ends = Annotated[str | None, Field(description="the last day checked, YYYY-MM-DD")]
+
+
 def register(t: ToolContext) -> None:
     server = t.server
 
@@ -65,10 +75,14 @@ def register(t: ToolContext) -> None:
         pct: Pct = None,
         window_days: Window = None,
         name: Annotated[str | None, Field(max_length=80)] = None,
+        trigger_mode: Trigger = None,
+        cooldown_hours: Cooldown = None,
+        expires_on: Ends = None,
     ) -> dict[str, Any]:
         """Create a price alert on a ticker or one of your watchlists. It is
         checked after each data refresh and sent through your notification
-        channels (push, email, Telegram) with your quiet hours."""
+        channels (push, email, Telegram) with your quiet hours. It fires
+        once and turns itself off unless trigger_mode is every."""
         body = drop_none(
             {
                 "condition": condition,
@@ -78,6 +92,9 @@ def register(t: ToolContext) -> None:
                 "pct": pct,
                 "window_days": window_days,
                 "name": name,
+                "trigger_mode": trigger_mode,
+                "cooldown_hours": cooldown_hours,
+                "expires_on": expires_on,
             }
         )
         return await t.post("/api/price-alerts", body)
@@ -90,8 +107,12 @@ def register(t: ToolContext) -> None:
         window_days: Window = None,
         name: Annotated[str | None, Field(max_length=80)] = None,
         enabled: bool | None = None,
+        trigger_mode: Trigger = None,
+        cooldown_hours: Cooldown = None,
+        expires_on: Ends = None,
     ) -> dict[str, Any]:
-        """Change a price alert's thresholds or name, or switch it on or off."""
+        """Change a price alert's thresholds, name, how often it fires or its
+        end date, or switch it on or off."""
         body = drop_none(
             {
                 "level": level,
@@ -99,6 +120,9 @@ def register(t: ToolContext) -> None:
                 "window_days": window_days,
                 "name": name,
                 "enabled": enabled,
+                "trigger_mode": trigger_mode,
+                "cooldown_hours": cooldown_hours,
+                "expires_on": expires_on,
             }
         )
         return await t.patch(f"/api/price-alerts/{seg(alert_id)}", body)
