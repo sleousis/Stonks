@@ -251,8 +251,9 @@ class LakeConfig(BaseModel):
     path: Path = Path("data/lake.duckdb")
     bars: LakeBarsConfig = LakeBarsConfig()
     # DuckDB ``memory_limit`` of the lake and of every scratch DuckDB
-    # database (a size like "8GB"). Empty: DuckDB's own default (80
-    # percent of RAM) or half of RAM, the larger (store/duck.py). A bad
+    # database (a size like "8GB"). Empty: the smaller of 12 GiB and 40
+    # percent of RAM (store/duck.py), so DuckDB spills to disk instead of
+    # taking 80 percent of RAM, its own default. A bad
     # value is refused here; at startup :class:`Settings` drops it with a
     # warning so the app still starts (P49).
     duckdb_memory_limit: str = Field(default="", max_length=16)
