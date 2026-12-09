@@ -246,3 +246,11 @@ def types(wire: list[dict[str, Any]]) -> list[str]:
 
 def run(fn: Callable[[], Awaitable[Any]]) -> Any:
     return anyio.run(fn)
+
+
+async def until(check: Callable[[], Any], timeout: float = 10.0) -> None:  # noqa: ASYNC109
+    """Wait for ``check()`` instead of a fixed sleep: a loaded CI runner is
+    slower than a laptop, so a fixed sleep before Stop races the turn."""
+    with anyio.fail_after(timeout):
+        while not check():  # noqa: ASYNC110 - polls stored state, there is no event
+            await anyio.sleep(0.02)

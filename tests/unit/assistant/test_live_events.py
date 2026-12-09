@@ -18,7 +18,7 @@ from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ModelTurn, ReasoningDelta, ToolCall, ToolCallDelta
 from stonks.store.state import SqliteState
 
-from .chat_support import OWNER, FakeBridge, StreamModel, harness, run, types
+from .chat_support import OWNER, FakeBridge, StreamModel, harness, run, types, until
 
 
 def _custom(wire, name):
@@ -27,14 +27,6 @@ def _custom(wire, name):
 
 def _index(names, wanted, start=0):
     return names.index(wanted, start)
-
-
-async def _until(check):
-    """Wait for ``check()`` instead of a fixed sleep: a loaded CI runner is
-    slower than a laptop, so a fixed sleep races the turn."""
-    with anyio.fail_after(10):
-        while not check():  # noqa: ASYNC110 - polls stored state, there is no event
-            await anyio.sleep(0.02)
 
 
 def _bars_then_text():
@@ -207,7 +199,7 @@ def test_stop_during_a_write_says_it_finishes_first(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await _until(lambda: h.bridge.calls)  # the write has started
+            await until(lambda: h.bridge.calls)  # the write has started
             await h.runtime.stop(tid, wait=False)
             await h.runtime.wait(tid)
 
@@ -237,7 +229,7 @@ def test_running_snapshot_and_replay_rebuild_a_turn(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await _until(both_chunks_stored)
+            await until(both_chunks_stored)
             seen["snap"] = h.store.running_snapshot(cid)
             seen["tid"] = tid
             await h.runtime.stop(tid)
