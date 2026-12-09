@@ -154,6 +154,28 @@ describe('QueuePanel', () => {
     );
   });
 
+  it('CHAT-QUEUE-2: an edit opened before the server confirms the row stays open with its text', () => {
+    // ACHAT-E2E-30: Edit right after queueing closed when the server row
+    // replaced the local one, so the person lost the field mid typing.
+    const local = { ...item('local:c_q1', 'first'), clientMessageId: 'c_q1' };
+    const { f, el, session } = mount({ conversationId: 'cnv_1', items: [local], hold: null });
+    f.componentInstance.startEdit(local);
+    f.detectChanges();
+    const box = el.querySelector('textarea') as HTMLTextAreaElement;
+    box.value = 'first, better';
+    box.dispatchEvent(new Event('input'));
+    f.componentRef.setInput('queue', {
+      conversationId: 'cnv_1',
+      items: [item('q1', 'first')],
+      hold: null,
+    });
+    f.detectChanges();
+    expect(f.componentInstance.editingId()).toBe('q1');
+    expect((el.querySelector('textarea') as HTMLTextAreaElement).value).toBe('first, better');
+    expect(session.handBack).not.toHaveBeenCalled();
+    expect(session.holdQueueItem).toHaveBeenCalledWith('q1');
+  });
+
   it('CHAT-A11Y-4: after Remove focus moves to the next row, else the composer', async () => {
     const { f, el } = mount({
       conversationId: 'cnv_1',

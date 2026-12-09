@@ -11,7 +11,7 @@ import { COPY } from './copy';
 import { UserMessage } from './user-message';
 import { fakeAttachments, fakeSession, fakeStatus } from './testing';
 
-function setup(opts: { confirm?: boolean; liveClock?: boolean } = {}) {
+function setup(opts: { confirm?: boolean; liveClock?: boolean; role?: string } = {}) {
   localStorage.clear();
   const session = fakeSession();
   if (opts.liveClock) {
@@ -31,7 +31,7 @@ function setup(opts: { confirm?: boolean; liveClock?: boolean } = {}) {
       { provide: SKILL_PORT, useValue: { openMenu } },
       { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
       { provide: ConfirmService, useValue: { confirm } },
-      { provide: SessionService, useValue: { me: signal({ user_id: 'u1' }) } },
+      { provide: SessionService, useValue: { me: signal({ user_id: 'u1', role: opts.role }) } },
     ],
   });
   const f = TestBed.createComponent(Composer);
@@ -428,6 +428,28 @@ describe('Composer', () => {
     expect(el.querySelector('app-composer-footer .mode')?.textContent).toContain(
       'Changes without asking',
     );
+  });
+
+  it('CHAT-SAFE-6: a viewer reads Research only and cannot cycle to Ask or Auto', async () => {
+    // ACHAT-E2E-54 found the pill read Ask before changes for a viewer, whom
+    // the server keeps at research only (guard.modes_allowed).
+    const { f, el, box, session } = setup({ role: 'viewer' });
+    expect(el.querySelector('app-composer-footer .mode')?.textContent).toContain('Research only');
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    f.detectChanges();
+    expect(session.setMode).not.toHaveBeenCalledWith('ask');
+    expect(session.setMode).not.toHaveBeenCalledWith('auto');
+  });
+
+  it('CHAT-SAFE-6: a new chat is created in the mode the pill shows', () => {
+    const viewer = setup({ role: 'viewer' });
+    expect(viewer.session.newChatMode).toHaveBeenLastCalledWith('research');
+    TestBed.resetTestingModule();
+    const trader = setup();
+    expect(trader.session.newChatMode).toHaveBeenLastCalledWith('ask');
   });
 
   it('spec 5.3: the stash key stores the box and brings it back', () => {

@@ -68,8 +68,8 @@ Note on CHAT-CONV-7 and CHAT-CONV-25: the old CHAT-CONV-7 mixed a copy test with
 
 | ID | Requirement | Priority | Source |
 |---|---|---|---|
-| CHAT-QUEUE-1 | A message sent while a turn streams joins a visible queue under the transcript and starts when the running turn ends. | must | existing |
-| CHAT-QUEUE-2 | A queued message can be edited or removed before it starts. | must | existing |
+| CHAT-QUEUE-1 | A message sent while a turn streams joins a visible queue under the transcript and starts when the running turn ends. Messages sent in quick succession reach the server one at a time, so they run in the order typed. | must | existing, ACHAT-E2E-31; built: `web/src/app/pages/assistant/chat/chat-session.ts` |
+| CHAT-QUEUE-2 | A queued message can be edited or removed before it starts, and an edit opened before the server confirms the row stays open with its text, and one saved before then reaches the server once it has the row. | must | existing, ACHAT-E2E-30; built: `web/src/app/pages/assistant/chat/queue-panel.ts` |
 | CHAT-QUEUE-3 | With a queue present, the first Escape removes the queued messages and puts their text back in the composer, and a second Escape stops the running turn. | must | existing |
 | CHAT-QUEUE-4 | Stop keeps the partial answer, labels it "Stopped" and offers Retry. | must | existing, RS U1 |
 | CHAT-QUEUE-5 | Clicking a sent user message, or pressing Up in an empty composer, opens that message for editing. | must | existing |
@@ -337,7 +337,7 @@ Note on CHAT-LIST-3: critic proposed 30 days in Recently deleted, VR 7 days. 7 d
 | CHAT-SAFE-3 | The system prompt, model and envelope are fixed on the server and cannot be changed by the client, a skill, custom instructions or memory. | must | RS 2.7, RS S6, RS S7 |
 | CHAT-SAFE-4 | Injection defence is deterministic: writes outside RESEARCH_WRITES always wait for the person and draft_order accepts only a resolver ticker, whatever text came from tools, attachments, skills or memory. | must | CM risks, W4-38 |
 | CHAT-SAFE-5 | News, filings and statement text from tools carry a "from an outside source" badge, and once a turn has received a tool result tagged external, no write tool is offered for the rest of that turn unless the server classified the user's own message as a write intent before the first model call. | should | W3-R43 (OWASP LLM01), critic |
-| CHAT-SAFE-6 | The chat header always shows the envelope mode (Research only, Drafts allowed, or Frozen until HH:MM with the reason) and updates within 5 s of a change. | should | W1-29 (guard.py Gate) |
+| CHAT-SAFE-6 | The chat header always shows the envelope mode (Research only, Drafts allowed, or Frozen until HH:MM with the reason) and updates within 5 s of a change. A new chat is created in the mode its footer pill shows: Ask before changes for a trader, Research only for a viewer or a halted desk. | should | W1-29 (guard.py Gate), ACHAT-E2E-11 and 54; built: `web/src/app/pages/assistant/chat/chat-session.ts`, `web/src/app/pages/assistant/chat/composer.ts` |
 | CHAT-SAFE-7 | The status line shows active halts and the kill switch, and a halt that covers the user puts a red banner above the composer. | should | W3-R19 |
 | CHAT-SAFE-8 | The composer and skill picker show only tools and skills the user's role can run, and a viewer sees "Research only: your role cannot draft orders". | should | W3-R31 |
 | CHAT-SAFE-9 | An admin's assistant never reads or drafts against another user's portfolio unless the admin names that user, and such turns are flagged "acting across users" in the audit log. | must | W3-R32, CM (catalog.py L185-190) |
@@ -550,6 +550,8 @@ Note on CHAT-PRIV-7: W3 suggested a 180-day default, W4 a per-user setting. Both
 | CHAT-OBS-15 | Hermetic tests cover a server restart mid-turn, a structured question that times out and two devices on the same chat. | must | critic |
 | CHAT-OBS-16 | Each turn records its share of unverified numbers and its flagged action claims, and the eval set gains cases for a claimed action with no tool call, a drawdown prompt that invites a trade suggestion and a follow-up chip that proposes a trade. | must | VR |
 | CHAT-OBS-17 | No engagement figure (turns per user, session length, return rate) is a target, and every assistant metric review pairs usage with thumbs-down rate and unverified-number rate. | should | VR (Goodhart) |
+| CHAT-OBS-18 | A Playwright scenario suite (ACHAT-E2E-01 to 58, `docs/design/assistant-chat-e2e.md`) drives the live chat on desktop and phone with roles and accessible names and no sleeps: the full turn, tools, interrupt and recovery, queue, composer keys, chat list, accessibility, phone, permissions and Greek. A behaviour not built yet is an expected failure with its reason. | should | Claude Code parity e2e 2026-12-09; built: `tests/e2e/test_achat_turn.py`, `tests/e2e/test_achat_tools.py`, `tests/e2e/test_achat_composer.py`, `tests/e2e/test_achat_list_a11y.py`, `tests/e2e/achat.py` |
+| CHAT-OBS-19 | The e2e fake model plays a per-scenario script: thinking deltas, tool calls with delays and failures, a slow first byte, a cold load, low memory, a server error a set number of times and a stall, the same on every run. | should | Claude Code parity e2e 2026-12-09; built: `tests/e2e/fake_assistant.py`, `tests/e2e/test_achat_fake.py` |
 
 Note on CHAT-PRIV-11 (critic, lock-screen notices): merged into CHAT-PHONE-14, so the PRIV numbers continue with backup restore and masking.
 

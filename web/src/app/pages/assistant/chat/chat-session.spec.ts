@@ -129,6 +129,8 @@ describe('ChatSession', () => {
     expect(performance.now() - t).toBeLessThan(100);
     expect(session.messages().map((m) => m.text)).toEqual(['How is AAPL?']);
     expect(session.messages()[0].local).toBe('sending');
+    // The post goes after any earlier send has its answer (CHAT-QUEUE-1).
+    await vi.waitFor(() => expect(api['send']).toHaveBeenCalled());
     release();
   });
 
@@ -373,6 +375,84 @@ describe('ChatSession', () => {
     expect(api['create']).toHaveBeenCalledTimes(1);
     expect(session.created()).toBe('cnv_new');
     expect(api['send'].mock.calls[0][0]).toBe('cnv_new');
+  });
+
+  it('spec 5.5: a new chat is created in the mode its pill shows (Ask before changes)', async () => {
+    // ACHAT-E2E-11 found a new chat created with no mode: the pill read Ask
+    // before changes while the server ran changes without asking.
+    await session.open(null, 'new');
+    expect(session.mode()).toBe('ask');
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).toMatchObject({ mode: 'ask' });
+  });
+
+  it('CHAT-SAFE-6: a new chat takes the mode the composer shows (a viewer: research)', async () => {
+    await session.open(null, 'new');
+    session.newChatMode('research');
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).toMatchObject({ mode: 'research' });
+  });
+
+  it('CHAT-QUEUE-1: queued sends reach the server one at a time, in the order typed', async () => {
+    // ACHAT-E2E-31 saw Alpha, Charlie, Bravo: two posts in flight at once
+    // reached the server out of order.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    let finishFirst!: (v: unknown) => void;
+    api['send'].mockImplementationOnce(() => new Promise((r) => (finishFirst = r)));
+    const first = session.send({ text: 'Bravo', attachmentIds: [], contextRefs: [] }, 'cm-b');
+    const second = session.send({ text: 'Charlie', attachmentIds: [], contextRefs: [] }, 'cm-c');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api['send']).toHaveBeenCalledTimes(1);
+    expect(session.queue().items.map((q) => q.text)).toEqual(['Bravo', 'Charlie']);
+    finishFirst({ message: { id: 9, createdAt: '' }, turn: null });
+    await Promise.all([first, second]);
+    expect(api['send']).toHaveBeenCalledTimes(2);
+    expect(api['send'].mock.calls[1][1]).toMatchObject({ text: 'Charlie' });
+  });
+
+  it('CHAT-QUEUE-2: an edit saved before the server has the row reaches the server', async () => {
+    // ACHAT-E2E-30 on CI: Save came while the row was still local, so the
+    // edit stayed in the page and the server ran the old text.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    let answer!: (v: unknown) => void;
+    api['send'].mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const sent = session.send({ text: 'first', attachmentIds: [], contextRefs: [] }, 'cm-q');
+    await new Promise((r) => setTimeout(r, 0));
+    await session.editQueueItem('local:cm-q', 'first, better');
+    expect(api['updateQueueItem']).not.toHaveBeenCalled();
+    answer({
+      message: { id: 9, createdAt: '' },
+      queueItem: {
+        id: 'q1',
+        clientMessageId: 'cm-q',
+        text: 'first',
+        attachmentIds: [],
+        contextRefs: [],
+        state: 'queued',
+        createdAt: T0,
+      },
+    });
+    await sent;
+    await vi.waitFor(() =>
+      expect(api['updateQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1', 'first, better'),
+    );
+    expect(session.queue().items.map((q) => q.text)).toEqual(['first, better']);
   });
 
   it('CHAT-QUEUE-1: a send while a turn runs joins the queue at once', async () => {
