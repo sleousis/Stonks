@@ -51,7 +51,7 @@ DEFAULT_SINCE = date(2010, 1, 1)
 class Fja05680Sp500Source(IndexSource):
     source_id = SOURCE_ID
     index_ids = (INDEX_ID,)
-    index_names: ClassVar[Mapping[str, str]] = {INDEX_ID: "S&P 500 (point in time)"}
+    index_names: ClassVar[Mapping[str, str]] = {INDEX_ID: "Point-in-time S&P 500 (fja05680)"}
     priority: ClassVar[int] = 60
 
     def __init__(
