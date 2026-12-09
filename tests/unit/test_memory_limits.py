@@ -72,10 +72,10 @@ def test_without_a_setting_duckdb_takes_the_smaller_of_the_cap_and_a_share_of_ra
     want = min(duck.DEFAULT_MEMORY_CAP_BYTES, int(total * duck.DEFAULT_MEMORY_FRACTION))
     con = duck.connect_memory()
     try:
-        got = _bytes(_setting(con, "memory_limit"))
+        # DuckDB shows sizes rounded (6.4 GiB), so compare as it shows them
+        assert _setting(con, "memory_limit") == _as_duckdb_shows(f"{want // 2**20}MiB")
     finally:
         con.close()
-    assert abs(got - want) <= 2**20
 
 
 @pytest.mark.parametrize(
@@ -109,7 +109,7 @@ def test_the_default_lowers_duckdbs_own_default(tmp_path):
     with DuckDBLake(tmp_path / "lake.duckdb") as lake:
         got = _bytes(_setting(lake.con, "memory_limit"))
     assert got < duckdb_default
-    assert got <= duck.DEFAULT_MEMORY_CAP_BYTES + 2**20
+    assert got <= _bytes(_as_duckdb_shows(f"{duck.DEFAULT_MEMORY_CAP_BYTES // 2**20}MiB"))
 
 
 def test_a_configured_limit_above_the_default_is_kept():
