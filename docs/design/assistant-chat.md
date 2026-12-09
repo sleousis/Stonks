@@ -259,6 +259,7 @@ Summarize from or up to a message calls `POST /summarize` with the range.
   the reader leaving the end (CHAT-STREAM-2).
 - The "About this answer" button sits on the figures line ("Checking
   figures", "Figures not checked"), not on a line of its own.
+  A failed turn with no text shows no such button.
 - A finished tool row shows its duration once, at the right of the row.
   The line under it keeps the result summary ("252 rows").
 

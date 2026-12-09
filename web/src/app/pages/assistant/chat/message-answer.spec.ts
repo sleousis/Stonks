@@ -106,6 +106,18 @@ describe('MessageAnswer', () => {
     expect(meta!.querySelector('app-answer-info button')).not.toBeNull();
   });
 
+  it('CHAT-STATE-6: a failed turn with no text shows no "About this answer" button', () => {
+    const { el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      error: { code: 'model_offline', message: 'Cannot reach the model.', partialKept: false },
+      info: { model: 'gemma' },
+      parts: [],
+    });
+    expect(el.querySelector('app-answer-info')).toBeNull();
+  });
+
   it('CHAT-SAFE-30: the info popover lists what shaped the answer and its speed (CHAT-OBS-3)', () => {
     const { f, el } = mount({
       ...streaming,
