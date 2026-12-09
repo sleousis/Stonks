@@ -254,6 +254,96 @@ describe('ChatSession', () => {
     expect(view.action).toBe('retry');
   });
 
+  function storedReply(partial: Record<string, unknown> = {}) {
+    return detail({
+      id: 'cnv_new',
+      title: 'Test chat',
+      lastSeq: 9,
+      messages: [
+        {
+          id: 20,
+          role: 'user',
+          content: 'TEST',
+          createdAt: '2026-12-08T21:03:43Z',
+          turnId: 'trn_1',
+        },
+        {
+          id: 21,
+          role: 'assistant',
+          content: 'Test received.',
+          createdAt: '2026-12-08T21:03:45Z',
+          turnId: 'trn_1',
+        },
+      ],
+      ...partial,
+    });
+  }
+
+  it('CHAT-STREAM-4, P49: a new chat whose stream never delivers still shows the stored reply and title', async () => {
+    // Incident 2026-12-08 21:03: New chat, "TEST", reply stored at 21:03:45,
+    // and the console kept "Still waiting for the first word" with the list
+    // still on "New chat". The stream stayed open and silent.
+    vi.useFakeTimers();
+    await session.open(null, 'new');
+    await session.send({ text: 'TEST', attachmentIds: [], contextRefs: [] });
+    expect(stream.current.conversationId).toBe('cnv_new');
+    expect(session.isRunning()).toBe(true);
+    api['detail'].mockResolvedValue(storedReply());
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(api['detail']).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+    expect(api['detail'].mock.calls[0][0]).toBe('cnv_new');
+    expect(session.isRunning()).toBe(false);
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answerText(answer)).toBe('Test received.');
+    expect(session.title()).toBe('Test chat');
+    // Nothing runs any more: no more reads.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+  });
+
+  it('P49: while the turn still runs and the stream is silent, the stored chat is read again with backoff', async () => {
+    vi.useFakeTimers();
+    await session.open(null, 'new');
+    await session.send({ text: 'TEST', attachmentIds: [], contextRefs: [] });
+    api['detail'].mockResolvedValue(
+      detail({
+        id: 'cnv_new',
+        lastSeq: 1,
+        runningTurn: { id: 'trn_1', startedAt: '2026-12-08T21:03:43Z', kind: 'message' },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+    expect(session.isRunning()).toBe(true);
+    await vi.advanceTimersByTimeAsync(9_900);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api['detail']).toHaveBeenCalledTimes(2);
+    api['detail'].mockResolvedValue(storedReply());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(api['detail']).toHaveBeenCalledTimes(3);
+    expect(session.isRunning()).toBe(false);
+    expect(answerText(session.messages().find((m) => m.role === 'assistant')!)).toBe(
+      'Test received.',
+    );
+  });
+
+  it('P49: a stream that keeps delivering events is not read again from the store', async () => {
+    vi.useFakeTimers();
+    await session.open('cnv_1', 'cnv_1');
+    api['detail'].mockClear();
+    await session.send({ text: 'Test', attachmentIds: [], contextRefs: [] });
+    const script = answerScript('trn_1', 1, 2, ['a', 'b', 'c', 'd', 'e', 'f']);
+    for (const e of script.slice(0, -1)) {
+      await vi.advanceTimersByTimeAsync(3_000);
+      stream.emit(e);
+      session.flush();
+    }
+    expect(api['detail']).not.toHaveBeenCalled();
+  });
+
   it('CHAT-CONV-19: a failed send marks the bubble Not sent and keeps text and chips for Retry with the same id', async () => {
     await session.open('cnv_1', 'cnv_1');
     api['send'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Boom'));
