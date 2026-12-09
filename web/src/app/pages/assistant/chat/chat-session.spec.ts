@@ -810,6 +810,22 @@ describe('ChatSession', () => {
     expect(api['releaseQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1');
   });
 
+  it('CHAT-QUEUE-2: a save waits for the hold, so the hold never lands after it', async () => {
+    // ACHAT-E2E-30: a hold that reached the server after the save held the
+    // edited row again, and it did not start when the turn ended.
+    await session.open('cnv_1', 'cnv_1');
+    queueRows('q1');
+    let holdDone!: () => void;
+    api['holdQueueItem'].mockImplementationOnce(() => new Promise<void>((r) => (holdDone = r)));
+    const hold = session.holdQueueItem('q1');
+    const save = session.editQueueItem('q1', 'better');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api['updateQueueItem']).not.toHaveBeenCalled();
+    holdDone();
+    await Promise.all([hold, save]);
+    expect(api['updateQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1', 'better');
+  });
+
   it('CHAT-CONV-10: the Thinking switch is saved on the chat and undone when the save fails', async () => {
     await session.open('cnv_1', 'cnv_1');
     await session.setThinking(true);

@@ -1228,6 +1228,7 @@ export class ChatSession {
     }));
     if (id && !itemId.startsWith('local:')) {
       try {
+        await this.afterHold(itemId);
         await withTimeout(this.api.updateQueueItem(id, itemId, text));
       } catch {
         await this.refetch();
@@ -1244,6 +1245,7 @@ export class ChatSession {
     this.announcer.announce(COPY['C-A11Y-20']);
     if (id && !itemId.startsWith('local:')) {
       try {
+        await this.afterHold(itemId);
         await withTimeout(this.api.removeQueueItem(id, itemId));
       } catch {
         await this.refetch();
@@ -1251,21 +1253,35 @@ export class ChatSession {
     }
   }
 
+  /** Holds still on their way to the server, by row: a later change waits for them. */
+  private readonly holds = new Map<string, Promise<void>>();
+
   /** Hold a queued row on the server while it is edited (CHAT-QUEUE-2). Best effort. */
   async holdQueueItem(itemId: string): Promise<void> {
     const id = this.conversationId;
     if (!id || itemId.startsWith('local:')) return;
-    try {
-      await withTimeout(this.api.holdQueueItem(id, itemId));
-    } catch {
-      // The row may have started; the queue panel sees it leave and hands the text back.
-    }
+    const hold = (async () => {
+      try {
+        await withTimeout(this.api.holdQueueItem(id, itemId));
+      } catch {
+        // The row may have started; the queue panel sees it leave and hands the text back.
+      }
+    })();
+    this.holds.set(itemId, hold);
+    await hold;
+    if (this.holds.get(itemId) === hold) this.holds.delete(itemId);
+  }
+
+  /** Wait until a hold sent for this row has an answer, so a save or release never comes first. */
+  private async afterHold(itemId: string): Promise<void> {
+    await this.holds.get(itemId);
   }
 
   async releaseQueueItem(itemId: string): Promise<void> {
     const id = this.conversationId;
     if (!id || itemId.startsWith('local:')) return;
     try {
+      await this.afterHold(itemId);
       await withTimeout(this.api.releaseQueueItem(id, itemId));
     } catch {
       // The hold is a lease: the server lets it go by itself.
