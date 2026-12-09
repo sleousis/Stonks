@@ -40,7 +40,14 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantChatService {
-  create(body: { title?: string; thinking?: boolean; model?: string | null } = {}) {
+  create(
+    body: {
+      title?: string;
+      thinking?: boolean;
+      model?: string | null;
+      mode?: 'ask' | 'auto' | 'research' | null;
+    } = {},
+  ) {
     return unwrap(createAssistantConversation({ body }));
   }
 

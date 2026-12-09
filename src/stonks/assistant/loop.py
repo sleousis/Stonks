@@ -52,11 +52,11 @@ from stonks.assistant.guard import Gate
 from stonks.assistant.model import (
     ChatMessage,
     ChatModel,
-    ModelChunk,
     ModelError,
     ModelTurn,
     ThinkingDelta,
     ToolCall,
+    ToolCallDelta,
     ToolSpec,
 )
 from stonks.assistant.prompt import PROMPT_VERSION, system_prompt
@@ -440,7 +440,7 @@ class AgentLoop:
         extra: tuple[ChatMessage, ...] = (),
         *,
         model: ChatModel | None = None,
-    ) -> AsyncIterator[ModelChunk]:
+    ) -> AsyncIterator[str | ThinkingDelta | ModelTurn]:
         messages = [
             ChatMessage(role="system", content=system_prompt()),
             *self._history(conversation_id),
@@ -464,6 +464,8 @@ class AgentLoop:
                         chunk = await stream.__anext__()
                 except StopAsyncIteration:
                     return
+                if isinstance(chunk, ToolCallDelta):
+                    continue  # this loop reads the calls from the final turn
                 yield chunk
         finally:
             aclose = getattr(stream, "aclose", None)

@@ -77,11 +77,11 @@ describe('stk-chat-view', () => {
     }
   });
 
-  it('CHAT-CONV-19: opens the chat, shows the empty state slot and the check-figures line', async () => {
+  it('CHAT-CONV-19: opens the chat and shows the empty state slot; the check-figures line moved to the empty chat (F16)', async () => {
     const { el, session } = setup();
     expect(session.open).toHaveBeenCalledWith('cnv_1', 'cnv_1', null);
     expect(el.textContent).toContain('Ask anything');
-    expect(el.textContent).toContain(COPY['C-NOTICE-2']);
+    expect(el.textContent).not.toContain(COPY['C-NOTICE-2']);
     expect(el.querySelector('app-composer textarea')).toBeTruthy();
   });
 
@@ -186,5 +186,47 @@ describe('stk-chat-view', () => {
     f.detectChanges();
     await new Promise((r) => setTimeout(r, 0));
     expect(said).toContain(COPY['C-A11Y-4']);
+  });
+
+  it('F3, F10: the live line sits at the tail of the running answer and there is one Stop', () => {
+    const { f, el, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        newMessage({ key: 'c:1', role: 'user', id: 1, text: 'hi' }),
+        newMessage({ key: 'r:r', role: 'assistant', runId: 'r', streaming: true }),
+      ],
+      run,
+      status: { phase: 'thinking', startedAt: 0 },
+    }));
+    f.detectChanges();
+    expect(el.querySelector('.dock app-status-line')).toBeNull();
+    const line = el.querySelector('[role="log"] app-status-line')!;
+    expect(line.closest('[data-key]')?.getAttribute('data-key')).toBe('r:r');
+    // Stop lives only in the composer: nothing else on the page offers it.
+    const stops = Array.from(el.querySelectorAll('button')).filter(
+      (b) =>
+        !b.closest('app-composer') &&
+        /^stop/i.test((b.getAttribute('aria-label') ?? b.textContent ?? '').trim()),
+    );
+    expect(stops).toHaveLength(0);
+    expect(el.querySelector('app-composer button.send')).toBeTruthy();
+  });
+
+  it('spec 4.7: the plan card sits in the dock while a turn with a plan runs', () => {
+    const { f, el, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      run,
+      plan: {
+        runId: 'r',
+        items: [
+          { id: 'a', text: 'Read prices', status: 'active' },
+          { id: 'b', text: 'Compare', status: 'pending' },
+        ],
+      },
+    }));
+    f.detectChanges();
+    expect(el.querySelector('.dock app-plan-card')!.textContent).toContain(COPY['C-PLAN-1'](0, 2));
   });
 });

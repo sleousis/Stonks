@@ -26,6 +26,7 @@ import { t } from '../../../core/i18n/translate';
         <section class="band first" aria-labelledby="first-title">
           <h2 id="first-title">{{ firstTitle }}</h2>
           <p>{{ firstBody }}</p>
+          <p data-copy="C-NOTICE-2">{{ check }}</p>
           <button type="button" class="btn" (click)="dismissFirst.emit()">{{ gotIt }}</button>
         </section>
       }
@@ -34,6 +35,7 @@ import { t } from '../../../core/i18n/translate';
         <h2 class="title">{{ title }}</h2>
         @if (!firstVisit()) {
           <p class="notice" data-copy="C-NOTICE-1">{{ notice }}</p>
+          <p class="notice" data-copy="C-NOTICE-2">{{ check }}</p>
         }
       </div>
       @if (starters().length) {
@@ -140,6 +142,8 @@ export class EmptyChat {
 
   protected readonly title = COPY['C-EMPTY-TITLE'];
   protected readonly notice = COPY['C-NOTICE-1'];
+  /** The check-figures line lives here, not under every message box (F16). */
+  protected readonly check = COPY['C-NOTICE-2'];
   protected readonly firstTitle = COPY['C-FIRST-1-TITLE'];
   protected readonly firstBody = COPY['C-FIRST-1-BODY'];
   protected readonly gotIt = COPY['C-FIRST-1-BUTTON'];

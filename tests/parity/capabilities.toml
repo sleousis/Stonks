@@ -2168,6 +2168,8 @@ routes = [
   "POST /api/assistant/conversations/{conversation_id}/queue/return",
   "POST /api/assistant/conversations/{conversation_id}/queue/release",
   "POST /api/assistant/conversations/{conversation_id}/summarize",
+  "POST /api/assistant/conversations/{conversation_id}/btw",
+  "GET /api/assistant/prompt-history",
   "GET /api/assistant/conversations/{conversation_id}/export",
   "GET /api/assistant/export",
   "GET /api/assistant/skills",

@@ -6,8 +6,9 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
  * Every key the chat knows, with what it does (CHAT-KEY-6). Opened with
- * Ctrl+/ (Cmd+/ on a Mac) or from the More sheet, so no key is the only
- * way to find it. Single keys are marked, and say so when they are off.
+ * Ctrl+/ (Cmd+/ on a Mac), "?" in an empty message box, the footer or the
+ * More sheet, so no key is the only way to find it. Only single keys say
+ * they can be turned off (F15).
  */
 @Component({
   selector: 'app-shortcut-sheet',
@@ -36,8 +37,11 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
               <td>
                 {{ r.action }}
                 @if (r.note) {
+                  <span class="note">{{ r.note }}</span>
+                }
+                @if (r.single) {
                   <span class="note"
-                    >{{ r.note }}{{ singleKeys() ? '' : (', off in settings' | t) }}</span
+                    >{{ 'Single key' | t }}{{ singleKeys() ? '' : (', off in settings' | t) }}</span
                   >
                 }
               </td>
@@ -48,9 +52,15 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
     </app-panel-sheet>
   `,
   styles: `
+    /* Fixed columns: a long key list wraps in its own cell instead of
+       squeezing "What it does" to one letter a line. */
     .keys {
       width: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
+    }
+    th:first-child {
+      width: 42%;
     }
     th {
       padding: 0 0 var(--space-2);
@@ -65,7 +75,11 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
       vertical-align: top;
     }
     kbd {
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: start;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
       font-size: var(--text-xs);
     }
     .note {

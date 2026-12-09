@@ -89,6 +89,17 @@ export interface QuestionPayload {
   }[];
 }
 
+/** What a turn used, summed by the server (RUN_FINISHED, RUN_ERROR, runningTurn). */
+export interface RunUsage {
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  tokensPerSecond?: number | null;
+  loadMs?: number | null;
+  elapsedMs?: number | null;
+  modelCalls?: number;
+  toolMs?: number;
+}
+
 export interface RunFinishedEvent extends Base {
   type: 'RUN_FINISHED';
   threadId: ThreadId;
@@ -96,6 +107,7 @@ export interface RunFinishedEvent extends Base {
   outcome: 'success' | 'interrupt';
   interrupts?: Interrupt[];
   result: { ending: Ending; assistantMessageId: number | null };
+  usage?: RunUsage;
 }
 
 export interface RunErrorEvent extends Base {
@@ -104,6 +116,7 @@ export interface RunErrorEvent extends Base {
   code: ErrorCode;
   retryAfterMs?: number;
   partialKept: boolean;
+  usage?: RunUsage;
 }
 
 export interface StepEvent extends Base {
@@ -129,6 +142,21 @@ export interface TextMessageEndEvent extends Base {
 export interface ReasoningEvent extends Base {
   type: 'REASONING_START' | 'REASONING_MESSAGE_START' | 'REASONING_MESSAGE_END' | 'REASONING_END';
   messageId: number;
+  /** Which reasoning segment of the message, from 0: one per model call that reasons. */
+  segment?: number;
+  /** On the END events: how long the segment ran. */
+  durationMs?: number;
+  /** On the END events, when the model reported it. */
+  tokens?: number;
+}
+
+/** One stored reasoning segment (message meta ``reasoningSegments``). */
+export interface ReasoningSegment {
+  segment: number;
+  text: string;
+  durationMs: number;
+  /** The index of the message part it follows (-1: before every part). */
+  afterPartIndex: number;
 }
 export interface ReasoningContentEvent extends Base {
   type: 'REASONING_MESSAGE_CONTENT';
@@ -162,7 +190,15 @@ export interface ToolCallResultEvent extends Base {
 // ---- Stonks custom events ----------------------------------------------------
 
 export type StatusPhase =
-  'queued' | 'loading_model' | 'thinking' | 'tool' | 'writing' | 'checking_figures' | 'idle_wait';
+  | 'queued'
+  | 'loading_model'
+  | 'thinking'
+  | 'tool'
+  | 'writing'
+  | 'checking_figures'
+  | 'idle_wait'
+  | 'stopping'
+  | 'finishing_write';
 
 export interface StatusValue {
   phase: StatusPhase;
@@ -171,6 +207,10 @@ export interface StatusValue {
   step?: number; // tool
   maxSteps?: number;
   toolLabel?: string;
+  /** A plain sentence for the spinner ("Pulling prices for AAPL.US"). */
+  label?: string;
+  /** loading_model: the model being loaded. */
+  model?: string;
   sinceMs?: number; // idle_wait
   contextPct?: number;
   switch?: StatusSwitch; // loading_model: the model slot's switch, phase by phase
@@ -200,7 +240,50 @@ export interface ToolMeta {
   external?: boolean;
   change?: { summary: string; link?: string; undo?: boolean };
   jobId?: string;
+  /** running: server epoch ms the tool started. */
+  startedAt?: number;
+  /** Plain text, at most 80 characters ("AAPL.US, MSFT.US · 1y daily"). */
+  argsSummary?: string;
+  /** Terminal: plain text, at most 80 characters ("252 rows"). */
+  resultSummary?: string;
+  /** running: this call's place among the calls of the step, from 1. */
+  index?: number;
+  total?: number;
 }
+
+/** Live token use during a model call, at most once a second. */
+export interface UsageValue {
+  runId: RunId;
+  completionTokens: number;
+  tokensPerSecond: number | null;
+  elapsedMs: number;
+  /** True while counted from characters; false once the model reports. */
+  estimated: boolean;
+  contextPct?: number;
+}
+
+export interface ToolProgressValue {
+  toolCallId: string;
+  message?: string;
+  pct?: number;
+  jobId?: string;
+}
+
+export type PlanItemStatus = 'pending' | 'active' | 'done' | 'skipped';
+
+export interface PlanValue {
+  runId: RunId;
+  items: { id: string; text: string; status: PlanItemStatus }[];
+}
+
+export interface StopAckValue {
+  runId: RunId;
+  /** A change was running: it finishes before the turn stops. */
+  writeRunning: boolean;
+}
+
+/** What the assistant may do in a chat. */
+export type ChatMode = 'ask' | 'auto' | 'research';
 
 export type WidgetKind = 'price_chart' | 'positions' | 'pnl' | 'run_card' | 'table' | 'empty';
 
@@ -368,6 +451,7 @@ export interface ConversationChange {
   /** The chat's picked model (catalog id); null: the default (CHAT-MODEL-9). */
   model?: string | null;
   askBeforeChange?: boolean;
+  mode?: ChatMode;
   activeLeafId?: number;
 }
 
@@ -397,7 +481,11 @@ export type CustomEvent =
       name: 'stonks.reset';
       value: { reason: 'buffer_expired' | 'deleted' };
     })
-  | (Base & { type: 'CUSTOM'; name: 'stonks.heartbeat'; value: { serverTime: number } });
+  | (Base & { type: 'CUSTOM'; name: 'stonks.heartbeat'; value: { serverTime: number } })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.usage'; value: UsageValue })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.tool_progress'; value: ToolProgressValue })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.plan'; value: PlanValue })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.stop_ack'; value: StopAckValue });
 
 export type AssistantStreamEvent =
   | RunStartedEvent

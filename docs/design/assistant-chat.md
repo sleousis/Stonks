@@ -43,6 +43,79 @@ subscriber that falls 1000 events behind is dropped and reconnects.
 
 Golden frames for the console tests are in `tests/fixtures/assistant/agui`.
 
+## Live events
+
+These events let the page show what the agent does as it happens. Every
+new field is optional, so an older page keeps working.
+
+| Event | When | What it carries |
+|---|---|---|
+| `stonks.status` | Phase changes | `phase`, `label`, `model` |
+| `REASONING_START`, `REASONING_END` | Each model call that reasons | `segment`, and at the end `durationMs` |
+| `TOOL_CALL_START` | The model's stream names a call | Sent once, before ARGS and END |
+| `stonks.tool_meta` | A tool starts and ends | `startedAt`, `argsSummary`, `index`, `total`, then `resultSummary` |
+| `stonks.tool_progress` | A job wait reports progress | `pct`, `message`, `jobId`, at most once a second |
+| `stonks.plan` | The model calls `update_plan` | The whole list, one step active |
+| `stonks.usage` | During a model call | Tokens, rate, `estimated`, `contextPct`, at most once a second |
+| `STEP_STARTED`, `STEP_FINISHED` | Each step of the turn | `step:<n>` |
+| `stonks.stop_ack` | Stop is pressed | `writeRunning` |
+| `RUN_FINISHED`, `RUN_ERROR` | The turn ends | `usage` for the whole turn |
+
+Phases:
+
+- `queued` while a call waits for its first byte.
+- `loading_model` when the first byte is 1.5 s late and the model server
+  says the model is not in memory.
+- `thinking` on the first reasoning delta of a call, `writing` on the
+  first text delta. The phase follows what arrives.
+- `tool` while a tool runs, with a label such as "Pulling prices for
+  AAPL.US · daily".
+- `stopping`, or `finishing_write` when a change still runs.
+
+Usage while a call streams is an estimate (characters / 4). The done line
+sends the exact count with `estimated: false`.
+
+Tool summaries come from `assistant/tool_summaries/`. Add a module named
+after the tool with `VERB`, `summarize_args` or `summarize_result`. Tools
+without one use the defaults.
+
+Reasoning segments are numbered from 0 in a turn. The message keeps
+`reasoningSegments` (text, duration and the answer part each follows).
+`reasoning_ms` stays the total.
+
+### Reattach
+
+`runningTurn` in the conversation carries `startSeq`, the last status and
+the last usage. They are read with `lastSeq` in one transaction. A page
+that opens mid turn replays from `startSeq - 1` to rebuild the partial
+thinking and text. The runner finishes the turn row before it writes
+RUN_FINISHED, so the page never misses the end.
+
+### Stop, send now and modes
+
+- Stop answers 202 at once with `{turnId, stopping}`. `stopping` is false
+  when the turn had already ended. The ack and the stopping status are on
+  the stream first. A write runs to its end.
+- `deliver: steer` adds the message, and every queued one, to the running
+  turn before its next model call. A turn that is writing its final answer
+  with no tool pending stops, and a new turn starts with them.
+- A chat's mode is `ask`, `auto` or `research`. Research refuses writes on
+  the server. Write tools are hidden from the model. If it calls one
+  anyway, the refusal names research, not an unknown tool. A viewer, or a
+  frozen or halted desk, stays at research.
+  `askBeforeChange` is still read and written.
+- "Don't ask again" (`remember: tool`) lets one tool run without a card for
+  the rest of the chat. It never covers orders, the kill switch or deletes.
+
+### Other endpoints
+
+- `GET /assistant/prompt-history`: your sent prompts, newest first, as a
+  page (`limit`, `offset`) over the newest 1000.
+- `POST /conversations/{id}/summarize` takes `fromMessageId`,
+  `uptoMessageId` and a `note`.
+- `POST /conversations/{id}/btw`: a side question with no tools and
+  nothing saved. It answers `waiting` while another answer holds the model.
+
 ## A turn
 
 1. `POST /conversations/{id}/messages` stores the message and answers 202.
@@ -56,6 +129,160 @@ Golden frames for the console tests are in `tests/fixtures/assistant/agui`.
 5. A card (confirm) or a question (`ask_user`) ends the run as `paused`.
    The answer starts a resume turn.
 6. The end writes the message meta and an `outcome` event.
+
+## The live transcript
+
+The console shows what the server is doing while a turn runs. The server
+owns the phase. The console only adds one state of its own, quiet.
+
+- **Status line.** One line at the end of the running answer: the mark,
+  what really runs (the server's `stonks.status` phase, or the tool's label),
+  the time since the run started, the token count from `stonks.usage` and
+  "Esc to stop". The mark pulses only while text arrives. It is still and
+  grey when the stream stalls. Stop lives only in the composer.
+- **Thinking.** Each model call that reasons is its own part, in the order
+  it arrived. While it streams it shows its last three lines. When it ends
+  it folds to "Thought for 4.2 s", a button that opens the full text.
+- **Tools.** A row shows the label, the arguments in short, and the time.
+  One line under it says the progress or the result. The turn you watched
+  stays open. It folds when the next turn starts.
+- **Plan.** A `stonks.plan` snapshot shows as a card above the queue.
+- **Verbose.** `ViewPrefs.verbose` opens every thinking block and tool row.
+  It is kept per person in the browser.
+- **One ticker.** `LiveClock` ticks once a second only while a run is set.
+  Only the status line, running tool rows and an open thinking header read
+  it, so the rest of the transcript never redraws on the tick.
+
+```mermaid
+flowchart LR
+  A[Frame arrives] --> B[Watchdog reset]
+  B -->|20 s, no frame| C[Quiet: Checking the server]
+  C --> D{Stored chat}
+  D -->|Turn ended| E[Show the stored answer]
+  D -->|Still running| F[Take its phase, reopen the stream]
+  B -->|35 s, no frame| G[Close and reconnect]
+```
+
+Any frame counts, a heartbeat too. A clean close of the stream reconnects
+quietly. A reload during a turn reads `runningTurn.startSeq` and replays
+the turn from there, so the partial thinking and text come back with the
+true phase. A server that does not send the new fields still works: the
+console then falls back to the old single reasoning text and the phase it
+has.
+
+## Keys and the composer
+
+The message box follows Claude Code's keys where a browser allows them.
+Every key goes through one pure function, `composerKeyAction` in
+`web/src/app/pages/assistant/chat/composer-keys.ts`, so each row has a test.
+Page keys (thinking, show all steps, plan, model, mode) are in
+`shell/shortcuts.ts`. The shortcut sheet lists both from `SHORTCUT_SHEET`.
+
+| Claude Code | Windows and Linux | Mac | What it does |
+|---|---|---|---|
+| Enter | Enter | Enter | Send. While an answer runs it queues. |
+| Shift+Enter | Shift+Enter, Alt+Enter, Ctrl+J, `\` then Enter | Shift+Enter, Ctrl+J, `\` then Enter | New line |
+| Ctrl+Enter | Ctrl+Enter | Cmd+Enter | Send now: joins the running answer (`deliver: steer`) |
+| Esc | Esc | Esc | Close a list or sheet, cancel an edit, then stop. Queued messages stay. |
+| Esc Esc | Esc Esc within 500 ms | same | Clear the box (Up brings it back), or open Rewind when empty |
+| Ctrl+C | Ctrl+C with nothing selected | Ctrl+C | Clear the box (Up brings it back). With text selected it copies. |
+| Up, Down | Up, Down | Up, Down, Ctrl+P, Ctrl+N | Take queued messages back, then walk what you sent |
+| Ctrl+R | Alt+R | Ctrl+R | Search what you asked |
+| Ctrl+S | Alt+S | Ctrl+S | Stash the box, or bring it back |
+| Ctrl+G | Alt+G | Ctrl+G | Expand the box |
+| Shift+Tab | Shift+Tab (empty box), Alt+M | Shift+Tab (empty box), Ctrl+M | Change the mode |
+| Alt+T | Alt+T | Ctrl+Shift+T | Thinking on or off |
+| Ctrl+O | Alt+O | Ctrl+O | Show all steps |
+| Ctrl+T | Alt+Shift+T | Ctrl+T | Show or hide the plan |
+| Alt+P | Alt+P | Ctrl+Shift+P | Change the model |
+| `/`, `@`, `?` | same | same | Commands and skills, items, the shortcut sheet |
+
+Rules that hold for every key:
+
+- Letters are read from the physical key (`e.code`), so a layout never
+  changes a shortcut.
+- AltGr (or Ctrl+Alt, as Windows reports it) and IME composition never
+  trigger a key, so Polish, Greek and Japanese typing keep working.
+- On a Mac chat keys use Ctrl, because Option types characters. Ctrl+T,
+  Ctrl+O and Ctrl+S then replace the text box's own Mac keys.
+- Off a Mac chat keys use Alt and stop the browser default, so Firefox's
+  menu bar does not open. Ctrl+T, Ctrl+W, Ctrl+N, Ctrl+L and Cmd keys stay
+  the browser's.
+
+### Modes
+
+`ask` (Ask before changes), `auto` (Changes without asking) and
+`research` (Research only). The pill under the box and Shift+Tab cycle
+them in that order and skip steps your role or a halt locks. A viewer
+stays at `research`, as the server allows. A halted or paused desk stays
+at `research`. The server enforces `research`. A new chat is created in
+the mode its pill shows (`ask` for a trader), so the pill and the server
+agree from the first send. A server that does not know `mode` yet gets
+the older `askBeforeChange` switch for `ask` and `auto`.
+
+### Slash commands, mentions and history
+
+The palette (`chat/command-palette.ts`) is an inline list above the box,
+never a dialog. `chat/commands.ts` holds one entry per command and the
+`ChatCommandBus` that hands a pick to its owner: the page (sheets, the
+chat list, copy) or the composer (mode, thinking, rewind, side questions,
+history). Names match from the start or from a word start, ignoring `-`,
+`_` and `:`. A typo shows no highlight and Enter sends it as text. An
+unknown `/word` sent alone is refused in place.
+
+`@` opens the mention picker (`chat/mention-picker.ts`) over
+`GET /mentions`, grouped as Instruments, Portfolios, Strategies, Lab runs,
+Universes, Screens, Watchlists, Factors and Chats. A pick becomes a chip
+and is sent as a context reference.
+
+Prompt history (`chat/prompt-history.ts`) is a ring of 200 per person in
+the browser, merged with `GET /assistant/prompt-history` when the server
+has it. Esc Esc keeps the last 10 cleared drafts for the session.
+
+Rewind (`shell/rewind-sheet.ts`) lists your sent messages. Restore
+conversation opens an edit in place, so the old branch stays reachable.
+Summarize from or up to a message calls `POST /summarize` with the range.
+
+### Small screens and scrolling
+
+- Under 480 px the composer bar keeps the attach button, the model,
+  Thinking and Send, and shows the model's whole name, also while an
+  answer runs. To make room, Expand moves into the footer's More and the
+  bar's gaps tighten. More also opens the model list (CHAT-PHONE-19).
+- On a phone the chat title shares its row only with the list button and
+  New chat. The header chips sit on the row under it (CHAT-PHONE-18).
+- The shortcut sheet has fixed columns. A long key list wraps in its own
+  column, so "What it does" stays readable in the side sheet and on a
+  phone (CHAT-KEY-17).
+- The transcript stops following new text only when the reader scrolls
+  up: a move up counts within a second of their wheel, touch, key or
+  pointer press on the transcript. Text that grows before the page's own
+  scroll lands, or the stored answer redrawn at the end of a turn, is not
+  the reader leaving the end (CHAT-STREAM-2).
+- The "About this answer" button sits on the figures line ("Checking
+  figures", "Figures not checked"), not on a line of its own.
+  A failed turn with no text shows no such button.
+- A finished tool row shows its duration once, at the right of the row.
+  The line under it keeps the result summary ("252 rows").
+
+## End-to-end scenarios
+
+`docs/design/assistant-chat-e2e.md` is the catalog of the Playwright
+scenarios ACHAT-E2E-01 to 58. Each one is Given, When, Then, with the
+keys, the visible text or role, and the script the fake model plays. The
+tests live in `tests/e2e/test_achat_*.py` and run on desktop-chromium and
+phone-chromium in the e2e shards.
+
+- **Scripts.** `fake_assistant.write_script(root, name, steps)` stores a
+  script under the stack's `e2e-scripts` and returns `[[script:NAME]]` for
+  the message. Each step is one model call: `think`, `tools` (with `delay`
+  and `fail`), `text`, `paragraphs`, `reply: auto`, `first_byte`, `cold`,
+  `error` (or `low_memory`) with `error_times`, `stall` and `pause`.
+- **Clean ends.** Every scenario stops the turns it left running, so the
+  next one finds the model free.
+- **Not built yet.** A behaviour the console does not have yet is an
+  expected failure with its reason: Esc on a confirm card (13), "Don't ask
+  again" (15), the unread mark (43) and tool labels in Greek (58).
 
 ## Message meta
 

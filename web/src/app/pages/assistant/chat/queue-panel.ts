@@ -271,6 +271,8 @@ export class QueuePanel {
   protected readonly sendNow = COPY['C-QUEUE-4-button'];
   protected readonly limit = COPY['C-QUEUE-6'];
   protected readonly draft = signal('');
+  /** The edited row followed from its local id to its server id. */
+  private rekeyed = false;
   protected readonly items = computed(() => this.queue().items);
   protected readonly held = computed(
     () => this.queue().hold !== null && this.items().some((q) => q.state === 'held'),
@@ -287,8 +289,13 @@ export class QueuePanel {
       if (!id) return;
       untracked(() => {
         const item = this.items().find((q) => q.id === id);
-        this.original = item?.text ?? '';
-        this.draft.set(this.original);
+        if (this.rekeyed) {
+          // The same row under its server id: keep what the person typed.
+          this.rekeyed = false;
+        } else {
+          this.original = item?.text ?? '';
+          this.draft.set(this.original);
+        }
         // The row waits on the server while it is edited (CHAT-QUEUE-2).
         void this.session.holdQueueItem(id);
         this.focusSoon(`#q-edit-${CSS.escape(id)}`, true);
@@ -300,6 +307,14 @@ export class QueuePanel {
       untracked(() => {
         const id = this.editingId();
         if (!id || items.some((q) => q.id === id)) return;
+        // A local row the server has now confirmed: follow it to its server id.
+        const sent = id.startsWith('local:') ? id.slice('local:'.length) : undefined;
+        const same = sent ? items.find((q) => q.clientMessageId === sent) : undefined;
+        if (same) {
+          this.rekeyed = true;
+          this.editingId.set(same.id);
+          return;
+        }
         this.editingId.set(null);
         const text = this.draft().trim();
         if (text && text !== this.original.trim())

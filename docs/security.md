@@ -316,7 +316,7 @@ Admins read it on System, Audit log (`GET /api/audit`): filter by person, action
 
 ## Code strategies
 
-A code strategy is Python a person wrote, so it never runs inside Stonks. It runs in a sandbox worker, one process per strategy, started by `stonks.sandbox` (REQ-STRAT-CODE-7). Any trader may write one once an admin sets `[api] allow_code_strategies = true`.
+A code strategy is Python a person wrote, so it never runs inside Stonks. It runs in a sandbox worker, one process per strategy, started by `stonks.sandbox` (REQ-STRAT-CODE-7). Any trader may write one once an admin turns on **Python strategies on** under Settings, System (the console override of `[api] allow_code_strategies`, admin only with a fresh second factor, audited with a reason, no restart). The assistant may write one too, and the person confirms each code draft before it is saved.
 
 ```mermaid
 flowchart LR

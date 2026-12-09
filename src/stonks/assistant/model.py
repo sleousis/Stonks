@@ -91,9 +91,20 @@ class ReasoningDelta:
     text: str
 
 
-#: What :meth:`ChatModel.stream` yields: text deltas (``str``) and reasoning
-#: deltas, then exactly one turn.
-ModelChunk = str | ReasoningDelta | ModelTurn
+@dataclass(frozen=True)
+class ToolCallDelta:
+    """The stream named a tool call, before the model's done line. Its
+    ``id`` is the one the call keeps in :attr:`ModelTurn.tool_calls`, so the
+    chat can show the call at once and fill in the rest when it is complete.
+    Only some endpoints send it (native Ollama); a consumer may ignore it."""
+
+    id: str
+    name: str
+
+
+#: What :meth:`ChatModel.stream` yields: text deltas (``str``), reasoning
+#: deltas and tool call deltas, then exactly one turn.
+ModelChunk = str | ReasoningDelta | ToolCallDelta | ModelTurn
 
 #: The legacy loop's name for a reasoning delta.
 ThinkingDelta = ReasoningDelta
@@ -132,6 +143,11 @@ class ChatModel(ABC):
         health report's "assistant model offline", P49). A model with no
         endpoint is always up."""
         return
+
+    async def loaded(self) -> bool | None:
+        """Whether the model is in memory now, so a slow first word reads
+        as a cold start. None when the endpoint cannot tell."""
+        return None
 
     def with_thinking(self, on: bool) -> ChatModel:
         """This model with thinking turned on or off for the next calls (the

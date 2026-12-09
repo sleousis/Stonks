@@ -251,8 +251,9 @@ class LakeConfig(BaseModel):
     path: Path = Path("data/lake.duckdb")
     bars: LakeBarsConfig = LakeBarsConfig()
     # DuckDB ``memory_limit`` of the lake and of every scratch DuckDB
-    # database (a size like "8GB"). Empty: DuckDB's own default (80
-    # percent of RAM) or half of RAM, the larger (store/duck.py). A bad
+    # database (a size like "8GB"). Empty: the smaller of 12 GiB and 40
+    # percent of RAM (store/duck.py), so DuckDB spills to disk instead of
+    # taking 80 percent of RAM, its own default. A bad
     # value is refused here; at startup :class:`Settings` drops it with a
     # warning so the app still starts (P49).
     duckdb_memory_limit: str = Field(default="", max_length=16)
@@ -284,7 +285,7 @@ def check_memory_size(value: str) -> str:
 class JobsConfig(BaseModel):
     """``[jobs]``: the memory guard of the in-app job runner
     (app/memory_guard.py, the 2026-12-08 incident). When the app's private
-    memory passes the limit, the guard stops every running research job
+    memory outside DuckDB's cache passes the limit, the guard stops every running research job
     (backtests, lab runs, sweeps) with a plain error, so a runaway job
     cannot take the app and the machine down."""
 

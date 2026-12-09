@@ -20,6 +20,9 @@ import { type FeedbackChoice, type MessageAction, MessageActions } from './messa
 import { MessageTime, shortTime } from './message-time';
 import { NoticeLine } from './notice-line';
 import { OutcomeLine } from './outcome-line';
+import { COPY } from './copy';
+import { LiveClock, compactCount, formatDuration } from './live-clock';
+import { StatusLine } from './status-line';
 import { ThinkingBlock } from './thinking-block';
 import { VersionNav } from './version-nav';
 import { ChangesList } from './tools/changes-list';
@@ -53,6 +56,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
     NoticeLine,
     OutcomeLine,
     SuggestedOrderCard,
+    StatusLine,
     ThinkingBlock,
     ToolGroup,
     VersionNav,
@@ -62,25 +66,18 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
     @let m = message();
     <h3 class="visually-hidden">{{ 'Assistant said, {time}' | t: { time: when() } }}</h3>
     <div class="answer" [attr.aria-busy]="m.streaming">
-      @if (m.reasoning; as r) {
-        <app-thinking-block
-          [text]="r.text"
-          [startedAt]="r.startedAt"
-          [endedAt]="r.endedAt"
-          [now]="now()"
-        />
-      }
       @for (p of m.parts; track $index) {
         @if (p.kind === 'text') {
           <app-markdown class="text" [markdown]="p.text" [streaming]="p.streaming" />
+        } @else if (p.kind === 'thinking') {
+          <app-thinking-block [part]="p" [streaming]="m.streaming" />
         } @else {
           @let rows = rowsOf(p.ids);
           <app-tool-group
             [rows]="rows"
             [running]="m.streaming"
-            [now]="now()"
+            [watched]="watched()"
             [fetchFull]="fetchFull()"
-            (stop)="stop.emit()"
             (undo)="undo.emit($event)"
           />
           @for (t of rows; track t.id) {
@@ -91,7 +88,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
               @if (orders()[oid]; as o) {
                 <app-suggested-order-card
                   [order]="o"
-                  [now]="now()"
+                  [now]="coarseNow()"
                   [timeZone]="timeZone()"
                   (discard)="discardOrder.emit($event)"
                   (source)="showStep.emit($event)"
@@ -101,10 +98,11 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
           }
         }
       }
-      @if (!m.parts.length && m.streaming) {
-        <app-markdown class="text" markdown="" [streaming]="true" />
-      }
     </div>
+    @if (live()) {
+      <!-- The live line sits at the tail of the running answer (spec 4.2). -->
+      <app-status-line />
+    }
     @for (n of m.notices; track $index) {
       <app-notice-line [notice]="n" />
     }
@@ -114,19 +112,28 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       [outcome]="m.outcome"
       [maxSteps]="maxSteps()"
       [isAdmin]="isAdmin()"
+      [autoRetry]="watched()"
       (act)="endingAct.emit($event)"
     />
     @if (!m.streaming) {
-      @if (figuresNote(); as g) {
-        <p class="grnd">{{ g }}</p>
+      @if (summaryLine(); as line) {
+        <p class="summary">{{ line }}</p>
       }
-      @if (m.grounding || m.info) {
-        <app-answer-info
-          [grounding]="m.grounding"
-          [facts]="m.info"
-          [timeZone]="timeZone()"
-          [now]="now()"
-        />
+      @if (figuresNote() || showInfo()) {
+        <!-- One line: the figures note, then the "About this answer" button. -->
+        <div class="meta">
+          @if (figuresNote(); as g) {
+            <p class="grnd">{{ g }}</p>
+          }
+          @if (showInfo()) {
+            <app-answer-info
+              [grounding]="m.grounding"
+              [facts]="m.info"
+              [timeZone]="timeZone()"
+              [now]="coarseNow()"
+            />
+          }
+        </div>
       }
       @if (m.outcome; as o) {
         <app-changes-list
@@ -182,8 +189,28 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       app-message-answer .text {
         display: block;
       }
-      app-message-answer .grnd {
+      app-message-answer .summary {
         margin: var(--space-2) 0 0;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+      /* The caret blinks only while text arrives; otherwise it rests solid and muted (F11). */
+      .caret-rest app-message-answer div.open > :last-child::after,
+      .caret-rest app-message-answer div.open:empty::after {
+        animation: none;
+        background: var(--muted);
+      }
+      app-message-answer .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        margin: var(--space-2) 0 0;
+      }
+      app-message-answer .grnd {
+        margin: 0;
         color: var(--muted);
         font-size: var(--text-xs);
       }
@@ -215,7 +242,10 @@ export class MessageAnswer {
   readonly orders = input.required<Record<string, SuggestedOrder>>();
   /** A turn is running in this chat (disables Answer again). */
   readonly running = input(false);
-  readonly now = input(0);
+  /** This is the running answer: the live line sits at its tail (spec 4.2). */
+  readonly live = input(false);
+  /** The turn this page watched live: its groups stay open, its summary shows (F6, C-LIVE-2). */
+  readonly watched = input(false);
   readonly timeZone = input('Europe/Berlin');
   readonly isAdmin = input(false);
   readonly maxSteps = input(8);
@@ -223,7 +253,6 @@ export class MessageAnswer {
   /** Earlier answers to the same question (CHAT-MSG-5): "< 1/2 >" in the foot. */
   readonly versions = input<VersionInfo | null>(null);
 
-  readonly stop = output<void>();
   readonly endingAct = output<Exclude<EndingAction, null>>();
   readonly act = output<MessageAction>();
   readonly feedback = output<FeedbackChoice>();
@@ -234,13 +263,33 @@ export class MessageAnswer {
   readonly versionBlocked = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Expiries and figure age move every 10 s, never on the live tick (F18). */
+  protected readonly coarseNow = inject(LiveClock).coarse;
+  /** "Answered in 1 m 3 s · 4 steps · 2.1k tokens · 38 tok/s" (C-LIVE-2). */
+  protected readonly summaryLine = computed(() => {
+    const m = this.message();
+    const s = m.summary;
+    if (!this.watched() || !s || m.error || m.ending !== 'answered') return null;
+    return COPY['C-LIVE-2'](
+      formatDuration(s.elapsedMs),
+      s.steps,
+      s.completionTokens ? compactCount(s.completionTokens) : null,
+      s.tokensPerSecond,
+    );
+  });
   protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));
   protected readonly markdown = computed(() => answerText(this.message()));
   protected readonly hasText = computed(() => this.markdown().trim().length > 0);
+  /** A failed turn with no text has nothing to explain: no "About this answer" button. */
+  protected readonly showInfo = computed(() => {
+    const m = this.message();
+    if (m.error && !this.hasText()) return false;
+    return !!(m.grounding || m.info);
+  });
   protected readonly figuresNote = computed(() => {
     const m = this.message();
     if (!this.hasText() || m.error || m.ending === 'stopped') return null;
-    return groundingNote(m.grounding, m.textEndedAt, this.now());
+    return groundingNote(m.grounding, m.textEndedAt, this.coarseNow());
   });
 
   constructor() {

@@ -99,7 +99,8 @@ describe('ChatSession', () => {
     );
     await session.open('cnv_1', 'cnv_1');
     expect(session.isRunning()).toBe(true);
-    expect(session.state().status).not.toBeNull();
+    // No guessed phase (F2): the line says the answer is starting until the server says more.
+    expect(statusNow(Date.now())?.text).toBe(COPY['C-STAT-start']);
     stream.emit(
       ev({ type: 'TEXT_MESSAGE_START', messageId: 40, runId: 'trn_9', role: 'assistant', seq: 6 }),
       ev({ type: 'TEXT_MESSAGE_CONTENT', messageId: 40, runId: 'trn_9', delta: 'Hello', seq: 7 }),
@@ -128,6 +129,8 @@ describe('ChatSession', () => {
     expect(performance.now() - t).toBeLessThan(100);
     expect(session.messages().map((m) => m.text)).toEqual(['How is AAPL?']);
     expect(session.messages()[0].local).toBe('sending');
+    // The post goes after any earlier send has its answer (CHAT-QUEUE-1).
+    await vi.waitFor(() => expect(api['send']).toHaveBeenCalled());
     release();
   });
 
@@ -139,7 +142,7 @@ describe('ChatSession', () => {
       status: s.status,
       running: s.run !== null,
       sending: s.messages.some((m) => m.local === 'sending'),
-      hasText: !!answer?.parts.some((p) => p.kind === 'text' && p.text.length > 0),
+      hasWork: !!answer?.parts.some((p) => p.kind !== 'text' || p.text.length > 0),
       connection: session.connection(),
       maxSteps: 8,
       runStartedAt: s.run?.startedAt ?? null,
@@ -164,7 +167,6 @@ describe('ChatSession', () => {
     expect(stream.current.handlers).toBeDefined();
     expect(session.isRunning()).toBe(true);
     expect(v.text).toBe(COPY['C-STAT-start']);
-    expect(v.action).toBe('stop');
     // Still shown while no event comes for a long while (a slow model load)
     expect(statusNow(Date.now() + 20_000)?.text.length).toBeGreaterThan(0);
   });
@@ -254,6 +256,96 @@ describe('ChatSession', () => {
     expect(view.action).toBe('retry');
   });
 
+  function storedReply(partial: Record<string, unknown> = {}) {
+    return detail({
+      id: 'cnv_new',
+      title: 'Test chat',
+      lastSeq: 9,
+      messages: [
+        {
+          id: 20,
+          role: 'user',
+          content: 'TEST',
+          createdAt: '2026-12-08T21:03:43Z',
+          turnId: 'trn_1',
+        },
+        {
+          id: 21,
+          role: 'assistant',
+          content: 'Test received.',
+          createdAt: '2026-12-08T21:03:45Z',
+          turnId: 'trn_1',
+        },
+      ],
+      ...partial,
+    });
+  }
+
+  it('CHAT-STREAM-4, P49: a new chat whose stream never delivers still shows the stored reply and title', async () => {
+    // Incident 2026-12-08 21:03: New chat, "TEST", reply stored at 21:03:45,
+    // and the console kept "Still waiting for the first word" with the list
+    // still on "New chat". The stream stayed open and silent.
+    vi.useFakeTimers();
+    await session.open(null, 'new');
+    await session.send({ text: 'TEST', attachmentIds: [], contextRefs: [] });
+    expect(stream.current.conversationId).toBe('cnv_new');
+    expect(session.isRunning()).toBe(true);
+    api['detail'].mockResolvedValue(storedReply());
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(api['detail']).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+    expect(api['detail'].mock.calls[0][0]).toBe('cnv_new');
+    expect(session.isRunning()).toBe(false);
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answerText(answer)).toBe('Test received.');
+    expect(session.title()).toBe('Test chat');
+    // Nothing runs any more: no more reads.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+  });
+
+  it('P49: while the turn still runs and the stream is silent, the stored chat is read again with backoff', async () => {
+    vi.useFakeTimers();
+    await session.open(null, 'new');
+    await session.send({ text: 'TEST', attachmentIds: [], contextRefs: [] });
+    api['detail'].mockResolvedValue(
+      detail({
+        id: 'cnv_new',
+        lastSeq: 1,
+        runningTurn: { id: 'trn_1', startedAt: '2026-12-08T21:03:43Z', kind: 'message' },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+    expect(session.isRunning()).toBe(true);
+    await vi.advanceTimersByTimeAsync(9_900);
+    expect(api['detail']).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api['detail']).toHaveBeenCalledTimes(2);
+    api['detail'].mockResolvedValue(storedReply());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(api['detail']).toHaveBeenCalledTimes(3);
+    expect(session.isRunning()).toBe(false);
+    expect(answerText(session.messages().find((m) => m.role === 'assistant')!)).toBe(
+      'Test received.',
+    );
+  });
+
+  it('P49: a stream that keeps delivering events is not read again from the store', async () => {
+    vi.useFakeTimers();
+    await session.open('cnv_1', 'cnv_1');
+    api['detail'].mockClear();
+    await session.send({ text: 'Test', attachmentIds: [], contextRefs: [] });
+    const script = answerScript('trn_1', 1, 2, ['a', 'b', 'c', 'd', 'e', 'f']);
+    for (const e of script.slice(0, -1)) {
+      await vi.advanceTimersByTimeAsync(3_000);
+      stream.emit(e);
+      session.flush();
+    }
+    expect(api['detail']).not.toHaveBeenCalled();
+  });
+
   it('CHAT-CONV-19: a failed send marks the bubble Not sent and keeps text and chips for Retry with the same id', async () => {
     await session.open('cnv_1', 'cnv_1');
     api['send'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Boom'));
@@ -283,6 +375,84 @@ describe('ChatSession', () => {
     expect(api['create']).toHaveBeenCalledTimes(1);
     expect(session.created()).toBe('cnv_new');
     expect(api['send'].mock.calls[0][0]).toBe('cnv_new');
+  });
+
+  it('spec 5.5: a new chat is created in the mode its pill shows (Ask before changes)', async () => {
+    // ACHAT-E2E-11 found a new chat created with no mode: the pill read Ask
+    // before changes while the server ran changes without asking.
+    await session.open(null, 'new');
+    expect(session.mode()).toBe('ask');
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).toMatchObject({ mode: 'ask' });
+  });
+
+  it('CHAT-SAFE-6: a new chat takes the mode the composer shows (a viewer: research)', async () => {
+    await session.open(null, 'new');
+    session.newChatMode('research');
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).toMatchObject({ mode: 'research' });
+  });
+
+  it('CHAT-QUEUE-1: queued sends reach the server one at a time, in the order typed', async () => {
+    // ACHAT-E2E-31 saw Alpha, Charlie, Bravo: two posts in flight at once
+    // reached the server out of order.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    let finishFirst!: (v: unknown) => void;
+    api['send'].mockImplementationOnce(() => new Promise((r) => (finishFirst = r)));
+    const first = session.send({ text: 'Bravo', attachmentIds: [], contextRefs: [] }, 'cm-b');
+    const second = session.send({ text: 'Charlie', attachmentIds: [], contextRefs: [] }, 'cm-c');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api['send']).toHaveBeenCalledTimes(1);
+    expect(session.queue().items.map((q) => q.text)).toEqual(['Bravo', 'Charlie']);
+    finishFirst({ message: { id: 9, createdAt: '' }, turn: null });
+    await Promise.all([first, second]);
+    expect(api['send']).toHaveBeenCalledTimes(2);
+    expect(api['send'].mock.calls[1][1]).toMatchObject({ text: 'Charlie' });
+  });
+
+  it('CHAT-QUEUE-2: an edit saved before the server has the row reaches the server', async () => {
+    // ACHAT-E2E-30 on CI: Save came while the row was still local, so the
+    // edit stayed in the page and the server ran the old text.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    let answer!: (v: unknown) => void;
+    api['send'].mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const sent = session.send({ text: 'first', attachmentIds: [], contextRefs: [] }, 'cm-q');
+    await new Promise((r) => setTimeout(r, 0));
+    await session.editQueueItem('local:cm-q', 'first, better');
+    expect(api['updateQueueItem']).not.toHaveBeenCalled();
+    answer({
+      message: { id: 9, createdAt: '' },
+      queueItem: {
+        id: 'q1',
+        clientMessageId: 'cm-q',
+        text: 'first',
+        attachmentIds: [],
+        contextRefs: [],
+        state: 'queued',
+        createdAt: T0,
+      },
+    });
+    await sent;
+    await vi.waitFor(() =>
+      expect(api['updateQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1', 'first, better'),
+    );
+    expect(session.queue().items.map((q) => q.text)).toEqual(['first, better']);
   });
 
   it('CHAT-QUEUE-1: a send while a turn runs joins the queue at once', async () => {

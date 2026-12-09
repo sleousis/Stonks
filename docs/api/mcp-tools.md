@@ -993,7 +993,7 @@ No inputs.
 
 ### `get_studio_capabilities`
 
-What the Studio allows on this server: whether code drafts are allowed (an operator setting MCP cannot change) and the draft kinds you can create.
+What the Studio allows on this server: whether Python code drafts are allowed (code_strategies, an admin setting MCP cannot change) and the draft kinds you can create.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2047,8 +2047,9 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 ### `create_draft`
 
 Create a Studio draft (saved, not registered, never traded). Rule
-drafts take a spec; code drafts take source_code and are refused (403)
-unless the API allows code strategies.
+drafts take a spec; code drafts (kind code) take source_code, run only
+in the sandbox and are refused (403) unless get_studio_capabilities
+says code_strategies is true. Test a draft with validate_draft.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
 
@@ -2057,7 +2058,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `name` | string | yes |  | draft name |
 | `spec` | object \| null | no | `null` | rule spec (see get_rule_schema); constructor params for code drafts |
 | `kind` | "rule" \| "code" | no | `"rule"` |  |
-| `source_code` | string \| null | no | `null` | Python source of a code draft (API must allow code strategies) |
+| `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
 
 ### `create_price_alert`
 
@@ -2361,7 +2362,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `draft_id` | string | yes |  |  |
 | `name` | string \| null | no | `null` |  |
 | `spec` | object \| null | no | `null` | replaces the spec |
-| `source_code` | string \| null | no | `null` | Python source of a code draft (API must allow code strategies) |
+| `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
 
 ### `update_price_alert`
 
@@ -2409,7 +2410,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 ### `validate_draft`
 
 Validate a draft and smoke-run it (on lake tickers or synthetic data).
-Saves nothing, but a code draft's Python runs inside the API server.
+Saves nothing. A code draft's Python runs in the sandbox on sample data.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
 

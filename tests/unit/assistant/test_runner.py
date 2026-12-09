@@ -10,7 +10,7 @@ import anyio
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.model import ModelError, ModelTurn
 
-from .chat_support import FakeBridge, StreamModel, harness, run, types
+from .chat_support import FakeBridge, StreamModel, harness, run, types, until
 
 
 def _ending(wire):
@@ -22,6 +22,12 @@ def _ending(wire):
 
 def _last(wire):
     return next(w for w in reversed(wire) if w["type"] in ("RUN_FINISHED", "RUN_ERROR"))
+
+
+def _text_so_far(h, cid):
+    h.events.flush(cid)
+    rows = h.events.replay(cid, 0) or []
+    return "".join(w["delta"] for w in rows if w["type"] == "TEXT_MESSAGE_CONTENT")
 
 
 def test_plain_answer_streams_and_is_stored(tmp_path):
@@ -87,7 +93,8 @@ def test_stop_cancels_within_a_second_and_keeps_the_partial(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.3)
+            # both chunks are in before Stop
+            await until(lambda: _text_so_far(h, cid) == "Partial answer")
             started = time.monotonic()
             assert await h.runtime.stop(tid)
             return tid, time.monotonic() - started
@@ -422,7 +429,7 @@ def test_stop_during_a_write_lets_the_write_finish(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.2)
+            await until(lambda: bridge.calls)  # the write has started
             await h.runtime.stop(tid)
             return tid
 
@@ -442,7 +449,7 @@ def test_stop_during_a_read_answers_the_call_cancelled(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.3)
+            await until(lambda: bridge.calls)  # the read has started
             await h.runtime.stop(tid)
 
     run(go)

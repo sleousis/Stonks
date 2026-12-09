@@ -74,6 +74,16 @@ class ConversationRow:
     queue_hold: str | None
     created_at: str
     updated_at: str
+    #: The stored chat mode; None for a chat from before modes.
+    mode_raw: str | None = None
+
+    @property
+    def mode(self) -> str:
+        """What the assistant may do here: 'ask', 'auto' or 'research'. A
+        chat from before modes reads its Ask before changes switch."""
+        if self.mode_raw in ("ask", "auto", "research"):
+            return self.mode_raw
+        return "ask" if self.ask_before_change else "auto"
 
 
 @dataclass(frozen=True)
@@ -127,6 +137,17 @@ class TurnRow:
     started_at: str
     finished_at: str | None
     extra: dict[str, Any] = field(default_factory=dict[str, Any])
+
+
+@dataclass(frozen=True)
+class RunningSnapshot:
+    """What a reattaching console needs, read in one transaction."""
+
+    turn: TurnRow | None
+    last_seq: int
+    start_seq: int | None = None
+    status: dict[str, Any] | None = None
+    usage: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -198,7 +219,21 @@ def _conv(r: Any) -> ConversationRow:
         queue_hold=r["queue_hold"],
         created_at=r["created_at"],
         updated_at=r["updated_at"],
+        mode_raw=r["mode"] if "mode" in r.keys() else None,  # noqa: SIM118 - a sqlite3.Row
     )
+
+
+def _last_custom(state: Any, conversation_id: str, run_id: str, name: str) -> dict[str, Any] | None:
+    """The value of a run's last ``CUSTOM <name>`` event, or None."""
+    rows = state.sql(
+        "SELECT payload_json FROM assistant_events WHERE conversation_id = ? AND run_id = ?"
+        " AND type = 'CUSTOM' AND payload_json LIKE ? ORDER BY seq DESC LIMIT 1",
+        [conversation_id, run_id, f'%"name":"{name}"%'],
+    )
+    if not rows:
+        return None
+    value = json.loads(rows[0]["payload_json"]).get("value")
+    return value if isinstance(value, dict) else None  # pyright: ignore[reportUnknownVariableType]
 
 
 def _msg(r: Any) -> MessageRow:
@@ -672,6 +707,39 @@ class ChatStore:
             )
         return _turn(rows[0]) if rows else None
 
+    def running_snapshot(self, conversation_id: str) -> RunningSnapshot:
+        """The running turn, its start seq, last status and usage, and the
+        chat's last seq, read in one transaction: a turn that ends between
+        the reads can never lose its RUN_FINISHED for a reattaching client."""
+        with self._open() as state, state.transaction():
+            last = state.sql(
+                "SELECT last_seq FROM assistant_conversations WHERE id = ?", [conversation_id]
+            )
+            rows = state.sql(
+                "SELECT * FROM assistant_turns WHERE conversation_id = ? AND status = 'running'",
+                [conversation_id],
+            )
+            turn = _turn(rows[0]) if rows else None
+            start_seq: int | None = None
+            status: dict[str, Any] | None = None
+            usage: dict[str, Any] | None = None
+            if turn is not None:
+                started = state.sql(
+                    "SELECT seq FROM assistant_events WHERE conversation_id = ? AND run_id = ?"
+                    " AND type = 'RUN_STARTED' ORDER BY seq LIMIT 1",
+                    [conversation_id, turn.id],
+                )
+                start_seq = int(started[0]["seq"]) if started else None
+                status = _last_custom(state, conversation_id, turn.id, "stonks.status")
+                usage = _last_custom(state, conversation_id, turn.id, "stonks.usage")
+        return RunningSnapshot(
+            turn=turn,
+            last_seq=int(last[0]["last_seq"]) if last else 0,
+            start_seq=start_seq,
+            status=status,
+            usage=usage,
+        )
+
     def turns_of(self, conversation_id: str) -> list[TurnRow]:
         with self._open() as state:
             rows = state.sql(
@@ -807,8 +875,11 @@ class ChatStore:
             )
         return cur.rowcount == 1
 
-    def take_queue(self, conversation_id: str) -> list[QueueRow]:
-        """Remove every waiting message of a chat at once, in order."""
+    def take_queue(self, conversation_id: str, *, as_state: str = "returned") -> list[QueueRow]:
+        """Remove every waiting message of a chat at once, in order:
+        ``returned`` to the composer, or ``done`` when they joined a turn."""
+        if as_state not in ("returned", "done"):
+            raise ValueError(f"cannot take the queue as {as_state!r}")
         with self._open() as state, state.transaction():
             rows = state.sql(
                 "SELECT * FROM assistant_queue WHERE conversation_id = ? AND state = 'queued'"
@@ -816,9 +887,9 @@ class ChatStore:
                 [conversation_id],
             )
             state.execute(
-                "UPDATE assistant_queue SET state = 'returned' WHERE conversation_id = ?"
+                "UPDATE assistant_queue SET state = ? WHERE conversation_id = ?"
                 " AND state = 'queued'",
-                [conversation_id],
+                [as_state, conversation_id],
             )
         return [_queue(r) for r in rows]
 
@@ -907,6 +978,25 @@ class ChatStore:
                 [status, _j(answer) if answer is not None else None, now_iso(), interrupt_id],
             )
         return cur.rowcount == 1
+
+    # ---- per-chat tool allows ("Yes, and don't ask again") ----------------------------
+
+    def allow_tool(self, conversation_id: str, tool: str) -> None:
+        """Run ``tool`` without a confirm card for the rest of this chat."""
+        with self._open() as state:
+            state.execute(
+                "INSERT OR IGNORE INTO assistant_tool_allows (conversation_id, tool, created_at)"
+                " VALUES (?, ?, ?)",
+                [conversation_id, tool, now_iso()],
+            )
+
+    def allowed_tools(self, conversation_id: str) -> frozenset[str]:
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT tool FROM assistant_tool_allows WHERE conversation_id = ?",
+                [conversation_id],
+            )
+        return frozenset(str(r["tool"]) for r in rows)
 
     # ---- tool audit and full results --------------------------------------------------
 
@@ -1068,6 +1158,51 @@ class ChatStore:
             )
         return [dict(zip(r.keys(), tuple(r), strict=True)) for r in rows]
 
+    def prompt_history(
+        self,
+        owner_id: str,
+        *,
+        query: str = "",
+        conversation_id: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """The person's own sent prompts, newest first, with a repeat of the
+        one just before merged (Up in the composer, the history search)."""
+        args: list[Any] = [owner_id]
+        extra = ""
+        if conversation_id is not None:
+            extra += " AND m.conversation_id = ?"
+            args.append(conversation_id)
+        if query.strip():
+            needle = query.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            extra += " AND m.content LIKE ? ESCAPE '!'"
+            args.append(f"%{needle}%")
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT m.content, m.conversation_id, c.title, m.created_at"
+                " FROM assistant_messages m JOIN assistant_conversations c"
+                " ON c.id = m.conversation_id WHERE c.owner_id = ? AND c.deleted_at IS NULL"
+                " AND m.role = 'user' AND TRIM(m.content) != ''"
+                f"{extra} ORDER BY m.created_at DESC, m.id DESC LIMIT ?",
+                [*args, limit * 2],
+            )
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            text = str(r["content"])
+            if out and out[-1]["text"] == text:
+                continue
+            out.append(
+                {
+                    "text": text,
+                    "conversation_id": str(r["conversation_id"]),
+                    "title": str(r["title"] or ""),
+                    "sent_at": str(r["created_at"]),
+                }
+            )
+            if len(out) == limit:
+                break
+        return out
+
     def drafts_of_turns(self, turn_ids: Sequence[str]) -> list[dict[str, Any]]:
         if not turn_ids:
             return []
@@ -1093,14 +1228,45 @@ class ChatStore:
     # ---- summaries -----------------------------------------------------------------------
 
     def save_summary(
-        self, conversation_id: str, leaf_id: int, last_message_id: int, text: str
+        self,
+        conversation_id: str,
+        leaf_id: int,
+        last_message_id: int,
+        text: str,
+        *,
+        first_message_id: int | None = None,
     ) -> None:
+        """Keep a summary of a branch: its start up to ``last_message_id``,
+        or with ``first_message_id`` the stretch from there to the last."""
         with self._open() as state:
             state.execute(
                 "INSERT OR REPLACE INTO assistant_summaries (conversation_id, leaf_id,"
-                " last_message_id, text, created_at) VALUES (?, ?, ?, ?, ?)",
-                [conversation_id, leaf_id, last_message_id, text, now_iso()],
+                " last_message_id, text, created_at, first_message_id)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                [conversation_id, leaf_id, last_message_id, text, now_iso(), first_message_id],
             )
+
+    def summary_range_for(
+        self, conversation_id: str, path_ids: Sequence[int]
+    ) -> tuple[int | None, int, str] | None:
+        """The newest summary that fits this path: ``(first, last, text)``.
+        ``first`` is None for a summary of the path's start; else both ends
+        must be on the path."""
+        if not path_ids:
+            return None
+        on_path = set(path_ids)
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT first_message_id, last_message_id, text FROM assistant_summaries"
+                " WHERE conversation_id = ? ORDER BY created_at DESC, last_message_id DESC",
+                [conversation_id],
+            )
+        for r in rows:
+            first = r["first_message_id"]
+            last = int(r["last_message_id"])
+            if last in on_path and (first is None or int(first) in on_path):
+                return (int(first) if first is not None else None), last, str(r["text"])
+        return None
 
     def summary_for(self, conversation_id: str, path_ids: Sequence[int]) -> tuple[int, str] | None:
         """The newest summary whose last message is on this path:
