@@ -12,7 +12,8 @@ import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../testing/http';
 import { makeDraft } from '../../../testing/studio-fixtures';
-import { defaultWindow } from '../lab/lab-requests';
+import { defaultLabWindow, defaultWindow } from '../lab/lab-requests';
+import { dayBefore, fallbackLockboxStart } from '../lab/lockbox';
 import { DraftTest } from './draft-test';
 
 const PRESETS: CostModelPreset[] = [
@@ -87,6 +88,10 @@ function finishedHandle(jobId: string, status: 'succeeded' | 'failed' = 'succeed
 }
 
 const labAllowed = signal(true);
+const admin = signal(false);
+/** The server's lockbox start in these tests: the default, 12 months back. */
+const LOCKBOX_START = fallbackLockboxStart()!;
+const REFUSAL = `the window reaches into the lockbox, the last 12 months from ${LOCKBOX_START}, which lab runs and sweeps never read: end it before ${LOCKBOX_START}, or ask an admin to open the lockbox with a reason`;
 
 describe('DraftTest', () => {
   let fixture: ComponentFixture<DraftTest>;
@@ -111,6 +116,7 @@ describe('DraftTest', () => {
     controller = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockImplementation(() => labAllowed());
+    vi.spyOn(session, 'isAdmin').mockImplementation(() => admin());
     vi.spyOn(session, 'whyNot').mockImplementation(() =>
       labAllowed() ? null : 'Traders and admins only.',
     );
@@ -119,6 +125,11 @@ describe('DraftTest', () => {
     fixture.componentRef.setInput('specTickers', ['AAPL.US']);
     fixture.detectChanges();
     el = fixture.nativeElement;
+    (await nextRequest(controller, '/api/lab/lockbox')).flush({
+      months: 12,
+      start: LOCKBOX_START,
+      openings: [],
+    });
     (await nextRequest(controller, '/api/lab/cost-models')).flush(PRESETS);
     (await nextRequest(controller, '/api/lab/survival-presets')).flush([
       { name: 'quick', tests: ['oos', 'period_stability'], options: {} },
@@ -129,6 +140,7 @@ describe('DraftTest', () => {
 
   afterEach(() => {
     labAllowed.set(true);
+    admin.set(false);
     controller.verify();
   });
 
@@ -266,7 +278,8 @@ describe('DraftTest', () => {
     expect(body['cost_model']).toBeUndefined();
     expect(body['slippage_bps']).toBeUndefined();
     expect(body['fee_per_trade']).toBeUndefined();
-    expect(body['start']).toBe(defaultWindow().start);
+    // Up to today for a backtest; it starts two years before the lockbox.
+    expect(body['start']).toBe(defaultLabWindow().start);
     expect(body['end']).toBe(defaultWindow().end);
     req.flush({ ...job('job_bt', null), status: 'queued', progress: 0 });
     (await nextRequest(controller, '/api/jobs/job_bt')).flush(job('job_bt', RESULT));
@@ -332,6 +345,100 @@ describe('DraftTest', () => {
     await settle();
     expect(el.textContent).toContain('Enter at least one ticker');
     expect(el.textContent).toContain('start date must be before the end date');
+  });
+
+  it('starts a lab run with the default window on dates before the lockbox (REQ-LAB-DATA-12)', async () => {
+    // The window ends today: the setup says the lab run stops the day before the lockbox.
+    expect(el.textContent).toContain(`Lab runs end on ${dayBefore(LOCKBOX_START)}`);
+    expect(el.querySelector('#t-lockbox-reason')).toBeNull();
+    buttonNamed('Run lab').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
+    const body = req.request.body as Record<string, string>;
+    expect(body['end']).toBe(dayBefore(LOCKBOX_START));
+    expect(body['start'] < body['end']).toBe(true);
+    expect(body['open_lockbox_reason']).toBeUndefined();
+    req.flush({ ...job('job_lab', null), status: 'queued', progress: 0 });
+    (await nextRequest(controller, '/api/jobs/job_lab')).flush(job('job_lab', LAB));
+    await settle();
+  });
+
+  it('lets an admin open the lockbox with a reason', async () => {
+    admin.set(true);
+    fixture.detectChanges();
+    const reason = el.querySelector<HTMLInputElement>('#t-lockbox-reason')!;
+    expect(reason).not.toBeNull();
+    reason.value = 'Final check before going live';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('This run reads the lockbox');
+    buttonNamed('Run lab').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
+    expect(req.request.body).toMatchObject({
+      end: defaultWindow().end,
+      open_lockbox_reason: 'Final check before going live',
+    });
+    req.flush({ ...job('job_lab', null), status: 'queued', progress: 0 });
+    (await nextRequest(controller, '/api/jobs/job_lab')).flush(job('job_lab', LAB));
+    await settle();
+  });
+
+  it('shows a lockbox refusal by the window with a one-click fix, not as a toast', async () => {
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    buttonNamed('Run lab').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
+    const sent = (req.request.body as Record<string, string>)['end'];
+    req.flush(
+      { title: 'Unprocessable', status: 422, detail: REFUSAL },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    // The lockbox is read again: here it starts a month earlier than the console knew.
+    const later = new Date(`${LOCKBOX_START}T00:00:00Z`);
+    later.setUTCMonth(later.getUTCMonth() - 1);
+    const moved = later.toISOString().slice(0, 10);
+    (await nextRequest(controller, '/api/lab/lockbox')).flush({
+      months: 13,
+      start: moved,
+      openings: [],
+    });
+    await settle();
+    expect(error).not.toHaveBeenCalled();
+    expect(sent).toBe(dayBefore(LOCKBOX_START));
+    expect(el.textContent).toContain('Lab runs end on ' + dayBefore(moved));
+    buttonNamed('Run lab').click();
+    const again = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
+    expect((again.request.body as Record<string, string>)['end']).toBe(dayBefore(moved));
+    again.flush({ ...job('job_lab', null), status: 'queued', progress: 0 });
+    (await nextRequest(controller, '/api/jobs/job_lab')).flush(job('job_lab', LAB));
+    await settle();
+  });
+
+  it('toasts any other refusal as before', async () => {
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    buttonNamed('Run lab').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
+    req.flush(
+      { title: 'Unprocessable', status: 422, detail: 'the window is longer than 20 years' },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await settle();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('longer than 20 years'),
+      expect.anything(),
+    );
+  });
+
+  it('holds a lab run whose whole window sits in the lockbox and offers a fix', async () => {
+    const inside = new Date(`${LOCKBOX_START}T00:00:00Z`);
+    inside.setUTCDate(inside.getUTCDate() + 10);
+    set('#t-start', inside.toISOString().slice(0, 10));
+    expect(el.textContent).toContain('Start the window before it');
+    buttonNamed('Run lab').click();
+    await settle();
+    controller.expectNone('/api/studio/drafts/draft_abc123/lab-runs');
+    buttonNamed('Use two years before the lockbox').click();
+    fixture.detectChanges();
+    expect((el.querySelector('#t-start') as HTMLInputElement).value).toBe(defaultLabWindow().start);
+    expect((el.querySelector('#t-end') as HTMLInputElement).value).toBe(dayBefore(LOCKBOX_START));
   });
 
   it('runs a lab run and shows survival verdicts as pass / fail pills', async () => {

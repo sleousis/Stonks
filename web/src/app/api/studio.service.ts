@@ -71,8 +71,15 @@ export class StudioService {
     return unwrap(startDraftBacktest({ path: { draft_id: draftId }, body }));
   }
 
-  startLabRun(draftId: string, body: DraftLabRunRequest) {
-    return unwrap(startDraftLabRun({ path: { draft_id: draftId }, body }));
+  /** `silent` skips the error toast: the caller shows a lockbox refusal by the window. */
+  startLabRun(draftId: string, body: DraftLabRunRequest, silent = false) {
+    return unwrap(
+      startDraftLabRun({
+        path: { draft_id: draftId },
+        body,
+        headers: silent ? SILENT_HEADERS : undefined,
+      }),
+    );
   }
 
   register(draftId: string) {

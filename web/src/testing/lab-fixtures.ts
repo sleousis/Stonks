@@ -1,3 +1,4 @@
+import { fallbackLockboxStart } from '../app/pages/lab/lockbox';
 import type {
   BacktestResult,
   LabRunView,
@@ -238,3 +239,8 @@ export const LAB_RUN_VIEW_FULL: LabRunView = {
     },
   ],
 };
+
+/** `GET /api/lab/lockbox` (REQ-LAB-DATA-12): the server's default, the last 12 months. */
+export function lockboxView(start: string | null = fallbackLockboxStart()) {
+  return { months: 12, start, openings: [] };
+}

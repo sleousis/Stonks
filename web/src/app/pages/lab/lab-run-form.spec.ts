@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { setTickers, submitButton } from '../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../testing/http';
-import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
+import { CATALOG, MOMENTUM, lockboxView } from '../../../testing/lab-fixtures';
 import type { LabRunRequest, MeView, SurvivalPresetInfo, UniverseView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -47,6 +47,7 @@ describe('LabRunFormView', () => {
     (await nextRequest(controller, '/api/lab/survival-presets')).flush(presets);
     (await nextRequest(controller, '/api/lab/objectives')).flush(LAB_OBJECTIVES);
     (await nextRequest(controller, '/api/lab/tuners')).flush(LAB_TUNERS);
+    (await nextRequest(controller, '/api/lab/lockbox')).flush(lockboxView());
     await tick();
     fixture.detectChanges();
   }

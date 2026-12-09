@@ -20,6 +20,7 @@ import type {
   UniverseView,
 } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -40,12 +41,15 @@ import {
   type WindowForm,
   buildLabRunRequest,
   defaultLabRunForm,
+  defaultLabWindow,
   labRunErrors,
   strategyTitle,
   suiteTests,
   suitesFromPresets,
   withUnresolved,
 } from './lab-requests';
+import { LockboxNote } from './lockbox-note';
+import { LabLockboxState } from './lockbox-state.service';
 import { StrategyPicker } from './strategy-picker';
 import type { StrategyPreset } from './strategy-preset';
 import { filledCount, optionCatalog } from './test-options';
@@ -94,6 +98,7 @@ export function isAdvancedField(key: string): boolean {
     ErrorState,
     LoadingState,
     RouterLink,
+    LockboxNote,
     TranslatePipe,
   ],
   templateUrl: './lab-run-form.html',
@@ -119,6 +124,7 @@ export class LabRunFormView {
   private readonly lab = inject(LabService);
   private readonly choices = inject(LabChoices);
   private readonly session = inject(SessionService);
+  protected readonly lockbox = inject(LabLockboxState);
   /** May this user start lab jobs? Otherwise the button is off with a note. */
   protected readonly canRun = computed(() => this.session.can('lab.run'));
 
@@ -139,12 +145,25 @@ export class LabRunFormView {
       preset: StrategyPreset | null;
       tickers: string | null;
       prefill: Partial<LabRunForm> | null;
+      lockboxStart: string | null;
     },
     LabRunForm
   >({
-    source: () => ({ preset: this.preset(), tickers: this.tickers(), prefill: this.prefill() }),
-    computation: ({ preset, tickers, prefill }) => {
-      let form = { ...defaultLabRunForm(), tickers: tickers ?? '' };
+    source: () => ({
+      preset: this.preset(),
+      tickers: this.tickers(),
+      prefill: this.prefill(),
+      // The window ends the day before the server's lockbox (REQ-LAB-DATA-12).
+      lockboxStart: this.lockbox.defaultStart(),
+    }),
+    computation: ({ preset, tickers, prefill, lockboxStart }, prev) => {
+      const same = prev?.source;
+      if (prev && same?.preset === preset && same.tickers === tickers && same.prefill === prefill)
+        // Only the lockbox moved (the server answered): move the window, keep what was typed.
+        return prefill
+          ? prev.value
+          : { ...prev.value, ...defaultLabWindow(undefined, lockboxStart) };
+      let form = { ...defaultLabRunForm(undefined, lockboxStart), tickers: tickers ?? '' };
       const known = preset && this.classes().some((c) => c.class_path === preset.classPath);
       if (known) form = { ...form, classPath: preset.classPath };
       return prefill ? { ...form, ...prefill } : form;
@@ -223,9 +242,14 @@ export class LabRunFormView {
 
   /** Typed codes the ticker field could not match; they hold the submit. */
   protected readonly unresolved = signal<string[]>([]);
+  /** An admin's reason to open the lockbox (REQ-LAB-DATA-12). */
+  protected readonly lockboxReason = signal('');
   private readonly allErrors = computed(() => {
-    const e = labRunErrors(this.form(), this.catalog(), this.suites());
-    return this.form().universeId ? e : withUnresolved(e, this.unresolved());
+    const f = this.form();
+    const e = labRunErrors(f, this.catalog(), this.suites());
+    if (this.lockbox.blocks(f.end, this.lockboxReason()))
+      e['lockbox'] = t('End the window before the lockbox.');
+    return f.universeId ? e : withUnresolved(e, this.unresolved());
   });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);
@@ -333,7 +357,10 @@ export class LabRunFormView {
     this.tried.set(true);
     const errors = Object.keys(this.allErrors());
     if (errors.some(isAdvancedField)) this.advancedOpen.set(true);
+    if (errors.includes('lockbox')) document.getElementById('lr-lockbox-fix')?.focus();
     if (errors.length) return;
-    this.submitted.emit(buildLabRunRequest(this.form(), this.catalog(), this.suites()));
+    const body = buildLabRunRequest(this.form(), this.catalog(), this.suites());
+    const reason = this.lockbox.reason(body.end, this.lockboxReason());
+    this.submitted.emit(reason ? { ...body, open_lockbox_reason: reason } : body);
   }
 }

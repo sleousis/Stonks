@@ -169,15 +169,18 @@ def delete_output_dir() -> None:
 # ---- stack ------------------------------------------------------------------
 
 
-def serve_stack(tmp_path_factory: pytest.TempPathFactory, name: str = "") -> Iterator[Stack]:
+def serve_stack(
+    tmp_path_factory: pytest.TempPathFactory, name: str = "", **build: Any
+) -> Iterator[Stack]:
     """Build a seeded stack, run its server, and on the way out stop it and
     copy its log to ``test-results/server[-name][-worker].log``. A module
     that needs a fresh stack, whatever ran before it on this worker,
-    overrides ``stack`` with a module-scoped fixture that yields from this."""
+    overrides ``stack`` with a module-scoped fixture that yields from this.
+    ``build`` goes to :func:`build_stack` (``market_end``, ``lockbox_months``)."""
     dist = Path(os.environ.get("STONKS_E2E_DIST", DEFAULT_DIST))
     if not (dist / "index.html").is_file():
         pytest.fail(f"no built console at {dist}: run `npm ci && npm run build` in web/")
-    built = build_stack(tmp_path_factory.mktemp(name or "stack"), dist=dist)
+    built = build_stack(tmp_path_factory.mktemp(name or "stack"), dist=dist, **build)
     start_server(built)
     try:
         yield built

@@ -25,7 +25,7 @@ import {
   suitesFromPresets,
 } from './lab-requests';
 
-const TODAY = new Date(2026, 8, 26);
+const TODAY = new Date(Date.UTC(2026, 8, 26));
 
 function backtestForm(patch: Partial<BacktestForm> = {}): BacktestForm {
   return {
@@ -242,7 +242,12 @@ describe('lab requests', () => {
 
     it('starts on a window that ends before the lockbox', () => {
       expect(defaultLabWindow(TODAY)).toEqual({ start: '2023-09-25', end: '2025-09-25' });
-      expect(defaultLabWindow(new Date(2024, 2, 1)).end).toBe('2023-02-28');
+      expect(defaultLabWindow(new Date(Date.UTC(2024, 2, 1))).end).toBe('2023-02-28');
+      // The server's lockbox start, when known, decides.
+      expect(defaultLabWindow(TODAY, '2024-09-26')).toEqual({
+        start: '2022-09-25',
+        end: '2024-09-25',
+      });
     });
 
     it('sends the benchmark and embargo only when set', () => {

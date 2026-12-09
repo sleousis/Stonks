@@ -38,12 +38,12 @@ export interface SweepForm {
   premortem: string;
 }
 
-export function defaultSweepForm(today?: Date): SweepForm {
+export function defaultSweepForm(today?: Date, lockboxStart?: string | null): SweepForm {
   return {
     basket: 'tickers',
     tickers: '',
     universeId: '',
-    ...defaultLabWindow(today),
+    ...defaultLabWindow(today, lockboxStart),
     interval: '1d',
     strategies: [],
     suite: 'quick',

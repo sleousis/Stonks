@@ -24,6 +24,8 @@ import { JobProgress } from '../../../shared/ui/job-progress';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
 import { JobFollower } from '../job-follower';
+import { LockboxNote } from '../lockbox-note';
+import { LabLockboxState } from '../lockbox-state.service';
 import { BasketPicker } from './basket-picker';
 import {
   FACTOR_STRATEGY_CLASS,
@@ -58,6 +60,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
     PermissionNote,
     ErrorState,
     LoadingState,
+    LockboxNote,
     TranslatePipe,
   ],
   template: `
@@ -140,6 +143,15 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           }
         </div>
       </div>
+      @if (lockbox.reaches(f.end)) {
+        <app-lockbox-note
+          idPrefix="fr"
+          [end]="f.end"
+          [reason]="lockboxReason()"
+          (fix)="patch({ end: $event })"
+          (reasonChange)="lockboxReason.set($event)"
+        />
+      }
       <div class="field">
         <label for="fr-hypothesis">{{ 'Why it should work' | t }}</label>
         <textarea
@@ -234,6 +246,7 @@ export class FactorLabRun {
   private readonly session = inject(SessionService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
+  protected readonly lockbox = inject(LabLockboxState);
 
   /** A library id or a checked formula. */
   readonly factor = input.required<string>();
@@ -246,10 +259,22 @@ export class FactorLabRun {
 
   protected readonly suites = SUITES;
   protected readonly canRun = computed(() => this.session.can('lab.run'));
-  protected readonly form = linkedSignal<FactorView | null, FactorRunForm>({
-    source: () => this.info(),
-    computation: (info) => defaultFactorRunForm(info),
+  /** Five years that end the day before the server's lockbox (REQ-LAB-DATA-12). */
+  protected readonly form = linkedSignal<
+    { info: FactorView | null; lockboxStart: string | null },
+    FactorRunForm
+  >({
+    source: () => ({ info: this.info(), lockboxStart: this.lockbox.defaultStart() }),
+    computation: ({ info, lockboxStart }, prev) => {
+      const fresh = defaultFactorRunForm(info, undefined, lockboxStart);
+      // Only the lockbox moved (the server answered): move the window, keep what was typed.
+      return prev && prev.source.info === info
+        ? { ...prev.value, start: fresh.start, end: fresh.end }
+        : fresh;
+    },
   });
+  /** An admin's reason to open the lockbox. */
+  protected readonly lockboxReason = signal('');
   protected readonly tried = signal(false);
   protected readonly starting = signal(false);
   /** The form with the shared basket laid over it. */
@@ -257,7 +282,12 @@ export class FactorLabRun {
     const b = this.sharedBasket();
     return b ? { ...this.form(), basket: b } : this.form();
   });
-  private readonly allErrors = computed(() => factorRunErrors(this.current(), this.watchlists()));
+  private readonly allErrors = computed(() => {
+    const e = factorRunErrors(this.current(), this.watchlists());
+    if (this.lockbox.blocks(this.current().end, this.lockboxReason()))
+      e['lockbox'] = t('End the window before the lockbox.');
+    return e;
+  });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly hypothesisHint = computed(() =>
     this.info()
@@ -290,7 +320,9 @@ export class FactorLabRun {
   async start(): Promise<void> {
     if (!this.canRun()) return;
     this.tried.set(true);
-    if (Object.keys(this.allErrors()).length) return;
+    const errors = Object.keys(this.allErrors());
+    if (errors.includes('lockbox')) document.getElementById('fr-lockbox-fix')?.focus();
+    if (errors.length) return;
     const f = this.current();
     const where = basketText(f.basket, this.watchlists());
     const ok = await this.confirm.confirm({
@@ -302,13 +334,15 @@ export class FactorLabRun {
       confirmLabel: t('Start lab run'),
     });
     if (!ok) return;
-    const body = buildFactorRunRequest(this.factor(), this.classPath(), f, this.watchlists());
+    const request = buildFactorRunRequest(this.factor(), this.classPath(), f, this.watchlists());
+    const reason = this.lockbox.reason(f.end, this.lockboxReason());
+    const body = reason ? { ...request, open_lockbox_reason: reason } : request;
     this.starting.set(true);
     let jobId: string;
     try {
-      jobId = (await this.lab.startLabRun(body)).id;
+      jobId = (await this.lockbox.send(f.end, () => this.lab.startLabRun(body, true))).id;
     } catch {
-      return; // toasted by the error interceptor
+      return; // shown already: a lockbox refusal by the window, anything else as a toast
     } finally {
       this.starting.set(false);
     }

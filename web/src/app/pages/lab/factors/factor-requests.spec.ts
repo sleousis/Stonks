@@ -103,7 +103,9 @@ describe('factor requests', () => {
     expect(defaultFactorRunForm(MOM, TODAY).hypothesis).toBe(MOM.hypothesis);
     const blank = defaultFactorRunForm(null, TODAY);
     expect(blank.hypothesis).toBe('');
-    expect(blank.start).toBe('2021-09-27');
+    // REQ-LAB-DATA-12: five years that end the day before the lockbox.
+    expect(blank.end).toBe('2025-09-26');
+    expect(blank.start).toBe('2020-09-26');
     expect(factorRunErrors(blank)).toMatchObject({
       basket: 'Pick a universe.',
       hypothesis: expect.stringContaining('Say why'),
@@ -122,8 +124,8 @@ describe('factor requests', () => {
         class_path: FACTOR_STRATEGY_CLASS,
         params: { factor: '$close / Ref($close, 20)' },
       },
-      start: '2021-09-27',
-      end: '2026-09-27',
+      start: '2020-09-26',
+      end: '2025-09-26',
       interval: '1d',
       tuner: 'random',
       budget: 20,
@@ -169,7 +171,8 @@ describe('default factor windows on a leap day', () => {
   it('starts on a real date', () => {
     const leap = new Date(2028, 1, 29);
     expect(defaultTearsheetForm(leap).start).toBe('2025-02-28');
-    expect(defaultFactorRunForm(MOM, leap).start).toBe('2023-02-28');
+    // Five years up to the day before the lockbox (2027-02-28).
+    expect(defaultFactorRunForm(MOM, new Date(Date.UTC(2028, 1, 29))).start).toBe('2022-02-27');
     expect(defaultTearsheetForm(new Date(2026, 8, 26)).start).toBe('2023-09-26');
   });
 });

@@ -49,6 +49,7 @@ import { BacktestResultView } from '../../shared/lab-results/backtest-result';
 import { LabRunFormView } from './lab-run-form';
 import { SimpleTestFormView, timeEstimate } from './simple-test-form';
 import { readAdvancedOpen, rememberLabInputs, writeAdvancedOpen } from './lab-memory';
+import { LabLockboxState } from './lockbox-state.service';
 import { LabRunResultView, heldUp, verdictSentence } from '../../shared/lab-results/lab-run-result';
 import { robustnessWords } from '../../shared/lab-results/robustness';
 import { SignalIcResult } from '../../shared/lab-results/signal-ic-result';
@@ -196,6 +197,7 @@ export class LabPage {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly lockbox = inject(LabLockboxState);
 
   /** Query param `?strategy=<id>`: start both forms from a saved strategy. */
   readonly strategy = input<string | undefined>();
@@ -477,7 +479,7 @@ export class LabPage {
     await this.start(
       'lab_run',
       this.nameOf(request.strategy.class_path),
-      () => this.lab.startLabRun(request),
+      () => this.sendLabRun(request),
       msg('Started a test of {label}.'),
       request,
     );
@@ -543,7 +545,7 @@ export class LabPage {
     await this.start(
       'lab_run',
       name,
-      () => this.lab.startLabRun(request),
+      () => this.sendLabRun(request),
       msg('Started a lab run of {label}.'),
       request,
     );
@@ -601,13 +603,23 @@ export class LabPage {
       this.cancelling.set(null);
     }
     const request = f.params as unknown as LabRunRequest;
-    await this.start(
-      'lab_run',
-      f.label,
-      () => this.lab.startLabRun(request),
-      msg('Started the lab run again of {label}.'),
-      request,
-    );
+    // A window the lockbox has reached since (REQ-LAB-DATA-12): fill the form, where it says so.
+    const held = () => !request.open_lockbox_reason && this.lockbox.reaches(request.end);
+    if (!held()) {
+      await this.start(
+        'lab_run',
+        f.label,
+        () => this.sendLabRun(request),
+        msg('Started the lab run again of {label}.'),
+        request,
+      );
+    }
+    if (held()) this.rerun(false);
+  }
+
+  /** A lockbox refusal is shown by the form's window; anything else is toasted. */
+  private sendLabRun(request: LabRunRequest): Promise<Job> {
+    return this.lockbox.send(request.end, () => this.lab.startLabRun(request, true));
   }
 
   /** Follow a job from the history table (running or finished). */

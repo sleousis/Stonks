@@ -10,7 +10,7 @@ import { TRADER } from '../../../../testing/auth-fixtures';
 import { setTickers, submitButton } from '../../../../testing/ticker-field';
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { nextRequest, page, tick } from '../../../../testing/http';
-import { CATALOG, LAB_RUN_VIEW } from '../../../../testing/lab-fixtures';
+import { CATALOG, LAB_RUN_VIEW, lockboxView } from '../../../../testing/lab-fixtures';
 import type { Job, StrategyClassInfo, UniverseView, WatchlistView } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
 import { SessionService } from '../../../core/auth/session.service';
@@ -116,6 +116,8 @@ describe('FactorDetailPage', () => {
     switch (path) {
       case '/api/factors/mom_12_1':
         return req.flush(MOM);
+      case '/api/lab/lockbox':
+        return req.flush(lockboxView());
       case '/api/universes':
         return req.flush(page(universes as (typeof UNIVERSE)[]));
       case '/api/watchlists':

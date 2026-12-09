@@ -348,6 +348,43 @@ flowchart LR
   A --> R
 ```
 
+### The lockbox in the lab forms
+
+The lockbox (REQ-LAB-DATA-12) is the last 12 months before today. Lab runs
+and sweeps never read it, so a final check sees data nobody tuned on. The
+server refuses a window that reaches into it. The console keeps people
+from sending one (REQ-LAB-DATA-17):
+
+- Every form that starts a lab run, a sweep or a factor test starts on a
+  window that ends the day before the lockbox: the simple test, the Lab run
+  tab, Sweeps, a factor's lab run and Studio's Test tab. The start comes
+  from `GET /api/lab/lockbox`. Until it answers, 12 months stand in.
+- Studio's Test tab has one window for the backtest and the lab run. The
+  backtest reads up to today. The lab run ends the day before the lockbox,
+  and the setup says so. One window keeps the form short, and the backtest
+  still sees the recent months.
+- A window that reaches into the lockbox shows a note next to the window
+  (`<app-lockbox-note>`, `pages/lab/lockbox-note.ts`) with an
+  **End on** button that names the day before the lockbox. The run is held
+  until the end is fixed.
+- Admins also see an optional **Open the lockbox** reason. With a reason the
+  run reads the lockbox and the server records who opened it and why
+  (`open_lockbox_reason`). Others never see the field.
+- A refusal that still comes back (the lockbox moved since the page loaded)
+  shows in the same note, not as a toast. `LabLockboxState`
+  (`pages/lab/lockbox-state.service.ts`) reads the lockbox again.
+- A stalled run that is started again, whose window the lockbox has reached
+  since, fills the Lab run tab instead, where the note says so.
+
+```mermaid
+flowchart LR
+  F[Lab form] -->|end before the lockbox| S[Start]
+  F -->|end in the lockbox| N[Note: End on date]
+  N -->|one click| F
+  N -->|admin gives a reason| S
+  S -->|422 refusal| N
+```
+
 The strategy picker (`strategy-picker.ts`) never shows code. Each strategy
 shows its plain name and one line on what it does, from the catalog's
 `title` and `description` (the class `summary` in Python, else the first

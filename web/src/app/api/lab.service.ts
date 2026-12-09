@@ -1,9 +1,11 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   getBacktestResult,
   getLabEnsureResult,
+  getLabLockbox,
   getLabRunResult,
   getLabRunTrials,
   getLedgerRun,
@@ -45,8 +47,17 @@ export class LabService {
     return unwrap(getBacktestResult({ path: { job_id: jobId } }));
   }
 
-  startLabRun(body: LabRunRequest) {
-    return unwrap(startLabRun({ body }));
+  /**
+   * The lockbox (REQ-LAB-DATA-12): its length, first day and openings. Read
+   * in the background (no toast): the forms fall back to the default 12 months.
+   */
+  lockbox() {
+    return unwrap(getLabLockbox({ headers: SILENT_HEADERS }));
+  }
+
+  /** `silent` skips the error toast: the caller shows a lockbox refusal by the window. */
+  startLabRun(body: LabRunRequest, silent = false) {
+    return unwrap(startLabRun({ body, headers: silent ? SILENT_HEADERS : undefined }));
   }
 
   labRunResult(jobId: string) {
@@ -64,8 +75,9 @@ export class LabService {
     return unwrap(getLabEnsureResult({ path: { job_id: jobId } }));
   }
 
-  startSweep(body: SweepRequest) {
-    return unwrap(startSweep({ body }));
+  /** `silent` skips the error toast: the caller shows a lockbox refusal by the window. */
+  startSweep(body: SweepRequest, silent = false) {
+    return unwrap(startSweep({ body, headers: silent ? SILENT_HEADERS : undefined }));
   }
 
   sweepResult(jobId: string) {

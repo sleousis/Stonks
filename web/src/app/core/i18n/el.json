@@ -8243,5 +8243,15 @@
   "Create one in the Studio.": "Δημιουργήστε μία στο Στούντιο.",
   "Create one in Portfolio.": "Δημιουργήστε ένα στο Χαρτοφυλάκιο.",
   "Try a wider range or another name.": "Δοκιμάστε μεγαλύτερο εύρος ή άλλο όνομα.",
-  "Nothing here yet.": "Τίποτα εδώ ακόμη."
+  "Nothing here yet.": "Τίποτα εδώ ακόμη.",
+  "End the window before the lockbox.": "Τελειώστε το διάστημα πριν από το κλειδωμένο διάστημα.",
+  "End on {date}": "Τέλος στις {date}",
+  "This run reads the lockbox, the last {months} months from {start}. Stonks records your reason.": "Αυτή η εκτέλεση διαβάζει το κλειδωμένο διάστημα, τους τελευταίους {months} μήνες από {start}. Το Stonks καταγράφει τον λόγο σας.",
+  "Lab runs end on {date}, the day before the lockbox: the last {months} months from {start}, kept for a final check. The backtest keeps your dates.": "Οι εκτελέσεις εργαστηρίου τελειώνουν στις {date}, την ημέρα πριν από το κλειδωμένο διάστημα: τους τελευταίους {months} μήνες από {start}, που φυλάσσονται για τον τελικό έλεγχο. Η ιστορική δοκιμή κρατά τις ημερομηνίες σας.",
+  "This window reaches into the lockbox: the last {months} months from {start}. Lab runs and sweeps never read them, so a final check sees data nobody tuned on.": "Αυτό το διάστημα φτάνει στο κλειδωμένο διάστημα: τους τελευταίους {months} μήνες από {start}. Οι εκτελέσεις εργαστηρίου και οι σαρώσεις δεν τους διαβάζουν ποτέ, ώστε ο τελικός έλεγχος να βλέπει δεδομένα που κανείς δεν χρησιμοποίησε για ρύθμιση.",
+  "Open the lockbox": "Άνοιγμα του κλειδωμένου διαστήματος",
+  "(optional, admins only)": "(προαιρετικό, μόνο για διαχειριστές)",
+  "Say why this run may read the lockbox. Stonks records who opened it and why.": "Πείτε γιατί αυτή η εκτέλεση μπορεί να διαβάσει το κλειδωμένο διάστημα. Το Stonks καταγράφει ποιος το άνοιξε και γιατί.",
+  "Use two years before the lockbox": "Χρήση των δύο ετών πριν από το κλειδωμένο διάστημα",
+  "Lab runs end on {date}, the day before the lockbox. Start the window before it.": "Οι εκτελέσεις εργαστηρίου τελειώνουν στις {date}, την ημέρα πριν από το κλειδωμένο διάστημα. Ξεκινήστε το διάστημα πριν από αυτήν."
 }

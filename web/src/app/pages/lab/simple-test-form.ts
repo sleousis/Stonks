@@ -36,6 +36,8 @@ import {
   windowFromMemory,
   windowWords,
 } from './lab-memory';
+import { LockboxNote } from './lockbox-note';
+import { LabLockboxState } from './lockbox-state.service';
 import { StrategyPicker } from './strategy-picker';
 import { WindowFields } from './window-fields';
 
@@ -101,13 +103,14 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
  * strategy search inline at the top, the basket (typed tickers or a stored
  * universe, read point in time), one sentence stating the defaults, and
  * Test it. The suite and window are the person's last ones, kept in this
- * browser, else Quick tests on the last 12 months; every other field sits
- * under the page's Advanced disclosure.
+ * browser, else Quick tests on the two years before the lockbox
+ * (REQ-LAB-DATA-12); every other field sits under the page's Advanced
+ * disclosure.
  */
 @Component({
   selector: 'app-simple-test-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StrategyPicker, WindowFields, PermissionNote, TranslatePipe],
+  imports: [StrategyPicker, WindowFields, PermissionNote, LockboxNote, TranslatePipe],
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
       <app-strategy-picker
@@ -194,6 +197,15 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
           @if (windowError(); as e) {
             <p class="error">{{ e }} {{ 'Change the dates under Advanced.' | t }}</p>
           }
+          @if (lockbox.reaches(form().end)) {
+            <app-lockbox-note
+              idPrefix="st"
+              [end]="form().end"
+              [reason]="lockboxReason()"
+              (fix)="patch({ end: $event })"
+              (reasonChange)="lockboxReason.set($event)"
+            />
+          }
         </div>
         <button
           type="submit"
@@ -255,22 +267,40 @@ export class SimpleTestFormView {
   readonly submitted = output<LabRunRequest>();
 
   private readonly session = inject(SessionService);
+  protected readonly lockbox = inject(LabLockboxState);
   protected readonly canRun = computed(() => this.session.can('lab.run'));
+  /** An admin's reason to open the lockbox (REQ-LAB-DATA-12). */
+  protected readonly lockboxReason = signal('');
 
   /** The window and suite to run on: the person's last ones, else the defaults. */
   private readonly memory = readLabMemory();
   protected readonly suite = signal<SuitePreset>(this.memory.suite ?? SIMPLE_SUITE);
 
   protected readonly form = linkedSignal<
-    { tickers: string | null; universe: string | null; classPath: string | null },
+    {
+      tickers: string | null;
+      universe: string | null;
+      classPath: string | null;
+      lockboxStart: string | null;
+    },
     SimpleTestForm
   >({
     source: () => ({
       tickers: this.tickers(),
       universe: this.universe(),
       classPath: this.classPath(),
+      lockboxStart: this.lockbox.defaultStart(),
     }),
-    computation: ({ tickers, universe, classPath }) => {
+    computation: ({ tickers, universe, classPath, lockboxStart }, prev) => {
+      const same = prev?.source;
+      if (
+        prev &&
+        same?.tickers === tickers &&
+        same.universe === universe &&
+        same.classPath === classPath
+      )
+        // Only the lockbox moved (the server answered): move the window, keep what was typed.
+        return { ...prev.value, ...windowFromMemory(this.memory, undefined, lockboxStart) };
       const m = this.memory;
       const has = (path: string | null | undefined) =>
         !!path && this.classes().some((c) => c.class_path === path);
@@ -285,7 +315,7 @@ export class SimpleTestFormView {
         classPath: pick,
         tickers: tickers ?? (linked ? '' : (m.tickers ?? '')),
         universeId: universe ?? (linked ? '' : (m.universeId ?? '')),
-        ...windowFromMemory(m),
+        ...windowFromMemory(m, undefined, lockboxStart),
       };
     },
   });
@@ -333,13 +363,18 @@ export class SimpleTestFormView {
     if (!this.canRun()) return;
     this.tried.set(true);
     if (Object.keys(this.allErrors()).length) return;
+    const end = this.form().end;
+    if (this.lockbox.blocks(end, this.lockboxReason())) {
+      document.getElementById('st-lockbox-fix')?.focus();
+      return;
+    }
     const idea = this.classes().find((c) => c.class_path === this.form().classPath)?.description;
-    this.submitted.emit(
-      simpleTestRequest(
-        { ...this.form(), universeId: this.universeId(), suite: this.suite() },
-        undefined,
-        idea ?? '',
-      ),
+    const body = simpleTestRequest(
+      { ...this.form(), universeId: this.universeId(), suite: this.suite() },
+      undefined,
+      idea ?? '',
     );
+    const reason = this.lockbox.reason(end, this.lockboxReason());
+    this.submitted.emit(reason ? { ...body, open_lockbox_reason: reason } : body);
   }
 }
