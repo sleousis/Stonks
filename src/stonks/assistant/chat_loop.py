@@ -238,6 +238,8 @@ class ChatTurn:
         self._bridge = bridge
         self._cfg = config
         self._gate = gate
+        # every tool the bridge has, offered or not (set at the start of run)
+        self._all_infos: dict[str, ToolInfo] = {}
         self._emit_cb = emit
         self._slot = slot
         self._session_check = session_check
@@ -287,6 +289,7 @@ class ChatTurn:
         except Exception as exc:
             _log.warning("assistant.tools_failed", error=type(exc).__name__)
             all_infos = {}
+        self._all_infos = all_infos
         if self.input.resume is not None:
             await self._resume(all_infos)
             if self.state.ending:
@@ -728,6 +731,9 @@ class ChatTurn:
 
     # ---- tools -----------------------------------------------------------------
 
+    def _research_only(self) -> bool:
+        return bool(self._gate.research_only or self.input.research_only)
+
     def _offered(self, infos: dict[str, ToolInfo]) -> dict[str, ToolInfo]:
         if self._offered_fn is not None:
             return self._offered_fn(infos, self.state)
@@ -839,6 +845,10 @@ class ChatTurn:
             return False
         if info is None:
             msg = NOT_OFFERED.format(name=name)
+            hidden = self._all_infos.get(name)
+            if hidden is not None and not hidden.read_only and self._research_only():
+                # research hides writes; name the real reason (CHAT-SAFE-33)
+                msg, badge = RESEARCH_ONLY, "changes"
             self._answer(
                 call, {"ok": False, "error": msg}, status="not_run", reason=msg, badge=badge
             )
@@ -859,7 +869,7 @@ class ChatTurn:
                 call, {"ok": False, "error": msg}, status="not_run", reason=msg, badge=badge
             )
             return False
-        if writes and (self._gate.research_only or self.input.research_only):
+        if writes and self._research_only():
             self._answer(
                 call,
                 {"ok": False, "error": RESEARCH_ONLY},

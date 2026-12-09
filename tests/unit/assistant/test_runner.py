@@ -87,7 +87,8 @@ def test_stop_cancels_within_a_second_and_keeps_the_partial(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.3)
+            # both chunks are in before Stop (a loaded runner needs more than 0.3 s)
+            await anyio.sleep(0.8)
             started = time.monotonic()
             assert await h.runtime.stop(tid)
             return tid, time.monotonic() - started

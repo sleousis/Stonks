@@ -97,7 +97,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/model/warm` | Warm Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) \| null |
 | GET | `/api/assistant/prefs` | Get Prefs | sign-in |  | [PrefsView](#prefsview) |
 | PUT | `/api/assistant/prefs` | Update Prefs | `data.read` | [PrefsUpdate](#prefsupdate) | [PrefsView](#prefsview) |
-| GET | `/api/assistant/prompt-history` | Prompt History | `data.read` |  | list[[PromptHistoryItem](#prompthistoryitem)] |
+| GET | `/api/assistant/prompt-history` | Prompt History | `data.read` |  | [Page_PromptHistoryItem_](#page_prompthistoryitem_) |
 | GET | `/api/assistant/research` | List Research | sign-in |  | [Page_ResearchSessionView_](#page_researchsessionview_) |
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
 | GET | `/api/assistant/research/{session_id}` | Get Research | sign-in |  | [ResearchSessionDetailView](#researchsessiondetailview) |
@@ -119,7 +119,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/turns/{turn_id}/refresh` | Refresh Figures | `data.read` |  | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/resume` | Resume Turn | `data.read` | [AssistantResumeRequest](#assistantresumerequest) | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/retry` | Retry Turn | `data.read` | [RetryRequest](#retryrequest) | [TurnAccepted](#turnaccepted) |
-| POST | `/api/assistant/turns/{turn_id}/stop` | Stop Turn | `data.read` |  |  |
+| POST | `/api/assistant/turns/{turn_id}/stop` | Stop Turn | `data.read` |  | [TurnStopView](#turnstopview) |
 | GET | `/api/assistant/turns/{turn_id}/trace` | Turn Trace | sign-in |  | [TurnTraceView](#turntraceview) |
 | POST | `/api/assistant/warm` | Warm Model | `data.read` |  |  |
 
@@ -5735,6 +5735,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_PromptHistoryItem_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PromptHistoryItem](#prompthistoryitem)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_PushDeviceView_
 
 | Field | Type | Required | Description |
@@ -9626,6 +9635,15 @@ A tuner a lab request can name in ``tuner``, with the JSON Schema of what ``tune
 | `id` | string | yes |  |
 | `kind` | string | yes |  |
 | `status` | string | yes |  |
+
+### TurnStopView
+
+A stop was taken. The run's RUN_FINISHED (ending ``stopped``) ends it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `stopping` | boolean | yes | True when the turn was running and is now stopping; False when it had already ended. |
+| `turnId` | string | yes |  |
 
 ### TurnTraceView
 

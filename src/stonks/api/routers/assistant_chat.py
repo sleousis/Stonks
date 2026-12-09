@@ -61,6 +61,7 @@ from stonks.app.assistant_views import (
     ToolCatalogView,
     ToolResultView,
     TurnAccepted,
+    TurnStopView,
     TurnTraceView,
 )
 from stonks.app.pagination import Page
@@ -287,22 +288,22 @@ async def search_messages(
 
 @router.get(
     "/prompt-history",
-    response_model=list[PromptHistoryItem],
+    response_model=Page[PromptHistoryItem],
     operation_id="listAssistantPromptHistory",
     dependencies=READ,
 )
 async def prompt_history(
     services: ServicesDep,
     principal: PrincipalDep,
+    page: PageDep,
     q: Annotated[str, Query(max_length=200)] = "",
     scope: Annotated[Literal["chat", "all"], Query()] = "all",
     conversation_id: Annotated[str | None, Query(alias="conversationId", max_length=64)] = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 100,
-) -> list[PromptHistoryItem]:
+) -> Page[PromptHistoryItem]:
     """Your own sent prompts, newest first, a repeat of the one before
     merged. ``scope=chat`` keeps one chat's (``conversationId``)."""
     return services.assistant_chat.prompt_history(
-        principal, q=q, scope=scope, conversation_id=conversation_id, limit=limit
+        principal, page, q=q, scope=scope, conversation_id=conversation_id
     )
 
 
@@ -490,17 +491,16 @@ async def get_tool_result(
 @router.post(
     "/turns/{turn_id}/stop",
     status_code=202,
-    response_class=Response,
+    response_model=TurnStopView,
     operation_id="stopAssistantTurn",
     dependencies=READ,
 )
-async def stop_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+async def stop_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnStopView:
     """Stop a running turn. Answers at once, after ``stonks.stop_ack`` is
     on the stream; the run's RUN_FINISHED (ending ``stopped``) ends it. The
     model request closes within a second, a running write finishes, and the
     partial answer is kept. Idempotent."""
-    await services.assistant_chat.stop(principal, turn_id)
-    return Response(status_code=202)
+    return await services.assistant_chat.stop(principal, turn_id)
 
 
 @router.post(

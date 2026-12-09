@@ -13580,6 +13580,28 @@ export type PagePriceAlertView = {
 };
 
 /**
+ * Page[PromptHistoryItem]
+ */
+export type PagePromptHistoryItem = {
+    /**
+     * Items
+     */
+    items: Array<PromptHistoryItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[PushDeviceView]
  */
 export type PagePushDeviceView = {
@@ -24255,6 +24277,24 @@ export type TurnRefView = {
 };
 
 /**
+ * TurnStopView
+ *
+ * A stop was taken. The run's RUN_FINISHED (ending ``stopped``) ends it.
+ */
+export type TurnStopView = {
+    /**
+     * Stopping
+     *
+     * True when the turn was running and is now stopping; False when it had already ended.
+     */
+    stopping: boolean;
+    /**
+     * Turnid
+     */
+    turnId: string;
+};
+
+/**
  * TurnTraceView
  *
  * Trace metadata of one turn: never message text or tool payloads.
@@ -28652,8 +28692,14 @@ export type ListAssistantPromptHistoryData = {
         conversationId?: string | null;
         /**
          * Limit
+         *
+         * page size
          */
-        limit?: number;
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
     };
     url: '/api/assistant/prompt-history';
 };
@@ -28685,11 +28731,9 @@ export type ListAssistantPromptHistoryError = ListAssistantPromptHistoryErrors[k
 
 export type ListAssistantPromptHistoryResponses = {
     /**
-     * Response Listassistantprompthistory
-     *
      * Successful Response
      */
-    200: Array<PromptHistoryItem>;
+    200: PagePromptHistoryItem;
 };
 
 export type ListAssistantPromptHistoryResponse = ListAssistantPromptHistoryResponses[keyof ListAssistantPromptHistoryResponses];
@@ -29687,8 +29731,10 @@ export type StopAssistantTurnResponses = {
     /**
      * Successful Response
      */
-    202: unknown;
+    202: TurnStopView;
 };
+
+export type StopAssistantTurnResponse = StopAssistantTurnResponses[keyof StopAssistantTurnResponses];
 
 export type GetAssistantTurnTraceData = {
     body?: never;

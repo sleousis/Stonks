@@ -29,6 +29,14 @@ def _index(names, wanted, start=0):
     return names.index(wanted, start)
 
 
+async def _until(check):
+    """Wait for ``check()`` instead of a fixed sleep: a loaded CI runner is
+    slower than a laptop, so a fixed sleep races the turn."""
+    with anyio.fail_after(10):
+        while not check():  # noqa: ASYNC110 - polls stored state, there is no event
+            await anyio.sleep(0.02)
+
+
 def _bars_then_text():
     """Think, call get_bars, think again, then answer (acceptance 3.7.1)."""
     call = ToolCall("c1", "get_bars", {"ticker": "AAPL.US", "interval": "1d"})
@@ -193,13 +201,13 @@ def test_stop_during_a_write_says_it_finishes_first(tmp_path):
     model = StreamModel(
         calls=[[ModelTurn(text="", tool_calls=(call,), finish_reason="tool_calls")]]
     )
-    h = harness(tmp_path, model, bridge=FakeBridge(write_delay=0.6))
+    h = harness(tmp_path, model, bridge=FakeBridge(write_delay=1.0))
     cid = h.conversation(categories=["alerts"])
 
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.25)
+            await _until(lambda: h.bridge.calls)  # the write has started
             await h.runtime.stop(tid, wait=False)
             await h.runtime.wait(tid)
 
@@ -219,11 +227,17 @@ def test_running_snapshot_and_replay_rebuild_a_turn(tmp_path):
     cid = h.conversation()
     seen = {}
 
+    def both_chunks_stored():
+        h.events.flush(cid)
+        rows = h.events.replay(cid, 0) or []
+        return "".join(w["delta"] for w in rows if w["type"] == "TEXT_MESSAGE_CONTENT") == (
+            "Partial answer"
+        )
+
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.3)
-            h.events.flush(cid)
+            await _until(both_chunks_stored)
             seen["snap"] = h.store.running_snapshot(cid)
             seen["tid"] = tid
             await h.runtime.stop(tid)
@@ -301,8 +315,11 @@ def test_research_mode_refuses_writes_and_suggestions(tmp_path):
     metas = _custom(h.wire(cid), "stonks.tool_meta")
     assert metas[-1]["status"] == "not_run"
     assert h.bridge.calls == []
+    # research hides every write from the model; a call to one anyway is
+    # refused with the research reason, not as an unknown tool
     tool_row = next(m for m in h.store.all_messages(cid) if m.role == "tool")
-    assert RESEARCH_ONLY in tool_row.content
+    assert json.loads(tool_row.content)["error"] == RESEARCH_ONLY
+    assert metas[-1]["reason"] == RESEARCH_ONLY
 
 
 def test_modes_allowed_keep_viewers_and_halted_desks_at_research():

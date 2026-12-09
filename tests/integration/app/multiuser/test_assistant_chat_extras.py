@@ -9,6 +9,7 @@ import time
 import pytest
 from PIL import Image
 
+from stonks.assistant import catalog
 from stonks.assistant.fake import FakeChatModel, Script, call
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
 from tests.unit.assistant.chat_support import FakeBridge
@@ -84,9 +85,8 @@ def test_a_skill_narrows_the_tools_and_reaches_the_prompt_as_the_persons_words(
     _wait(app, tid)
     messages, tools, _ = model.requests[0]
     assert '<skill trust="user" name="cash-check"' in messages[0].content
-    offered = {
-        t for t in tools if not t.startswith(("list_tool", "enable_tool", "find_tools", "ask_user"))
-    }
+    # the meta tools (categories, find, ask, plan) are always offered
+    offered = set(tools) - set(catalog.META_TOOLS)
     assert offered == {"get_portfolio"}
 
 

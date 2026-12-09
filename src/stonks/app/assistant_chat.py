@@ -68,11 +68,12 @@ from stonks.app.assistant_views import (
     TraceStepView,
     TurnAccepted,
     TurnRefView,
+    TurnStopView,
     TurnTraceView,
     WriteRefView,
 )
 from stonks.app.context import AppContext
-from stonks.app.pagination import Page
+from stonks.app.pagination import Page, PageWindow, page_of
 from stonks.assistant import catalog, guard, suggested
 from stonks.assistant.agui import heartbeat_frame, sse_frame, to_agui
 from stonks.assistant.chat_loop import ChatTurn, SessionRevoked, TurnInput, TurnState
@@ -106,6 +107,8 @@ CONTEXT_FLOOR = 32768
 CATALOG_VERSION = "2026-12-06.1"
 #: Longest wait for a side answer (/btw), the model slot included.
 BTW_SECONDS = 60.0
+#: The newest sent prompts the history endpoint pages through.
+PROMPT_HISTORY_CAP = 1000
 STARTERS: tuple[tuple[str, str, str], ...] = (
     ("portfolio", "How is my portfolio doing this month?", "portfolio"),
     ("halts", "Is trading stopped anywhere right now?", "portfolio"),
@@ -802,13 +805,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     def prompt_history(
         self,
         principal: Principal,
+        window: PageWindow,
         *,
         q: str = "",
         scope: str = "all",
         conversation_id: str | None = None,
-        limit: int = 100,
-    ) -> list[PromptHistoryItem]:
-        """Your own sent prompts, newest first, repeats in a row merged."""
+    ) -> Page[PromptHistoryItem]:
+        """Your own sent prompts, newest first, repeats in a row merged. The
+        newest ``PROMPT_HISTORY_CAP`` are paged (the composer keeps 200)."""
         require(principal, Permission.READ)
         cid = None
         if scope == "chat":
@@ -816,9 +820,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 raise ChatError("Name the chat to search.", code="invalid", status=422)
             cid = self._owned(principal, conversation_id, live=False).id
         rows = self.store.prompt_history(
-            principal.user_id, query=q, conversation_id=cid, limit=limit
+            principal.user_id, query=q, conversation_id=cid, limit=PROMPT_HISTORY_CAP
         )
-        return [
+        items = [
             PromptHistoryItem(
                 text=r["text"],
                 conversation_id=r["conversation_id"],
@@ -827,6 +831,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             )
             for r in rows
         ]
+        return page_of(items, window)
 
     async def btw(self, principal: Principal, conversation_id: str, text: str) -> BtwView:
         """A side question answered from the chat's context: no tools,
@@ -1554,17 +1559,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             raise ChatError("No such turn.", code="not_found", status=404)
         return turn
 
-    async def stop(self, principal: Principal, turn_id: str) -> None:
+    async def stop(self, principal: Principal, turn_id: str) -> TurnStopView:
         """Stop a turn (idempotent): a stopped or finished turn answers too.
         It returns once the stop is acknowledged (``stonks.stop_ack``); the
         run's RUN_FINISHED ends it."""
         turn = self._owned_turn(principal, turn_id)
         if turn.status != "running":
-            return
+            return TurnStopView(turn_id=turn_id, stopping=False)
         stopped = await self.runtime.stop(turn_id, wait=False)
         if not stopped and self.store.turn(turn_id) is not None:
             # a row left running without a task (it cannot run): close it
             self.store.finish_turn(turn_id, status="stopped", outcome="stopped")
+        return TurnStopView(turn_id=turn_id, stopping=True)
 
     def follow_up(
         self, principal: Principal, turn_id: str, kind: str, client_message_id: str | None

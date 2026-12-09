@@ -539,6 +539,16 @@ class TurnAccepted(Camel):
     queue_item: QueueItemView | None = None
 
 
+class TurnStopView(Camel):
+    """A stop was taken. The run's RUN_FINISHED (ending ``stopped``) ends it."""
+
+    turn_id: str
+    stopping: bool = Field(
+        description="True when the turn was running and is now stopping; "
+        "False when it had already ended."
+    )
+
+
 class DraftRefView(Camel):
     draft_id: str
     ticker: str

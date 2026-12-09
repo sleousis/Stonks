@@ -25040,6 +25040,37 @@
         "title": "Page[PriceAlertView]",
         "type": "object"
       },
+      "Page_PromptHistoryItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromptHistoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PromptHistoryItem]",
+        "type": "object"
+      },
       "Page_PushDeviceView_": {
         "properties": {
           "items": {
@@ -44669,6 +44700,26 @@
         "title": "TurnRefView",
         "type": "object"
       },
+      "TurnStopView": {
+        "description": "A stop was taken. The run's RUN_FINISHED (ending ``stopped``) ends it.",
+        "properties": {
+          "stopping": {
+            "description": "True when the turn was running and is now stopping; False when it had already ended.",
+            "title": "Stopping",
+            "type": "boolean"
+          },
+          "turnId": {
+            "title": "Turnid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turnId",
+          "stopping"
+        ],
+        "title": "TurnStopView",
+        "type": "object"
+      },
       "TurnTraceView": {
         "description": "Trace metadata of one turn: never message text or tool payloads.",
         "properties": {
@@ -53268,14 +53319,32 @@
             }
           },
           {
+            "description": "page size",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 100,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -53285,11 +53354,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PromptHistoryItem"
-                  },
-                  "title": "Response Listassistantprompthistory",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Page_PromptHistoryItem_"
                 }
               }
             },
@@ -55268,6 +55333,13 @@
         ],
         "responses": {
           "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnStopView"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "401": {

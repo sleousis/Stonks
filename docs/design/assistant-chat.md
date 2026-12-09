@@ -93,20 +93,24 @@ RUN_FINISHED, so the page never misses the end.
 
 ### Stop, send now and modes
 
-- Stop answers 202 at once. The ack and the stopping status are on the
-  stream first. A write runs to its end.
+- Stop answers 202 at once with `{turnId, stopping}`. `stopping` is false
+  when the turn had already ended. The ack and the stopping status are on
+  the stream first. A write runs to its end.
 - `deliver: steer` adds the message, and every queued one, to the running
   turn before its next model call. A turn that is writing its final answer
   with no tool pending stops, and a new turn starts with them.
 - A chat's mode is `ask`, `auto` or `research`. Research refuses writes on
-  the server. A viewer, or a frozen or halted desk, stays at research.
+  the server. Write tools are hidden from the model. If it calls one
+  anyway, the refusal names research, not an unknown tool. A viewer, or a
+  frozen or halted desk, stays at research.
   `askBeforeChange` is still read and written.
 - "Don't ask again" (`remember: tool`) lets one tool run without a card for
   the rest of the chat. It never covers orders, the kill switch or deletes.
 
 ### Other endpoints
 
-- `GET /assistant/prompt-history`: your sent prompts, newest first.
+- `GET /assistant/prompt-history`: your sent prompts, newest first, as a
+  page (`limit`, `offset`) over the newest 1000.
 - `POST /conversations/{id}/summarize` takes `fromMessageId`,
   `uptoMessageId` and a `note`.
 - `POST /conversations/{id}/btw`: a side question with no tools and

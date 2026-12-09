@@ -188,14 +188,15 @@ def test_stop_is_202_at_once_and_idempotent(app, client, people, model):
     tid = _send(client, alice["headers"], cid, "go", "c-00000001").json()["turn"]["id"]
     time.sleep(0.2)
     started = time.monotonic()
-    assert (
-        client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"]).status_code == 202
-    )
+    first = client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"])
+    assert first.status_code == 202
+    assert first.json() == {"turnId": tid, "stopping": True}
     assert time.monotonic() - started < 2
     _wait(app, tid)
-    assert (
-        client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"]).status_code == 202
-    )
+    again = client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"])
+    assert again.status_code == 202
+    # a finished turn answers too, with nothing left to stop
+    assert again.json() == {"turnId": tid, "stopping": False}
     names = _names(_wire(app, cid))
     assert names.index("stonks.stop_ack") < names.index("RUN_FINISHED")
     turn = app.state.services.assistant_chat.store.turn(tid)
@@ -567,17 +568,25 @@ def test_prompt_history_is_yours_newest_first_and_merged(app, client, people, mo
     for i, text in enumerate(["same", "same", "other"]):
         tid = _send(client, alice["headers"], cid, text, f"c-0000000{i}").json()["turn"]["id"]
         _wait(app, tid)
-    rows = client.get("/api/assistant/prompt-history", headers=alice["headers"]).json()
+    page = client.get("/api/assistant/prompt-history", headers=alice["headers"]).json()
+    rows = page["items"]
     assert [r["text"] for r in rows] == ["other", "same"]
+    assert page["total"] == 2
     assert rows[0]["conversationId"] == cid and rows[0]["sentAt"]
+    second = client.get(
+        "/api/assistant/prompt-history",
+        params={"limit": 1, "offset": 1},
+        headers=alice["headers"],
+    ).json()
+    assert [r["text"] for r in second["items"]] == ["same"] and second["total"] == 2
     only = client.get(
         "/api/assistant/prompt-history",
         params={"scope": "chat", "conversationId": cid, "q": "oth"},
         headers=alice["headers"],
     ).json()
-    assert [r["text"] for r in only] == ["other"]
+    assert [r["text"] for r in only["items"]] == ["other"]
     bob = people["bob"]["headers"]
-    assert client.get("/api/assistant/prompt-history", headers=bob).json() == []
+    assert client.get("/api/assistant/prompt-history", headers=bob).json()["items"] == []
     resp = client.get(
         "/api/assistant/prompt-history",
         params={"scope": "chat", "conversationId": cid},
