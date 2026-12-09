@@ -17,6 +17,7 @@ import {
   riskFigures,
   tradeFigures,
 } from './result-figures';
+import { noTradesText } from './no-trades';
 
 /** Drawdown from the running peak, as a fraction (0 at a new high, negative below). */
 export function drawdownSeries(values: readonly number[]): number[] {
@@ -66,6 +67,18 @@ export function chartTime(timestamp: string, interval: string): string {
         <app-stat-tile [label]="'Trades' | t" [value]="num(trades(), 0)" />
       }
     </div>
+
+    @if (noTrades(); as why) {
+      <section
+        class="callout no-trades"
+        data-tone="warn"
+        role="status"
+        aria-labelledby="bt-none-title"
+      >
+        <h3 id="bt-none-title" class="callout-title">{{ 'Why nothing traded' | t }}</h3>
+        <p>{{ why }}</p>
+      </section>
+    }
 
     @if (r.equity.length > 1) {
       <app-time-series-chart
@@ -159,6 +172,9 @@ export function chartTime(timestamp: string, interval: string): string {
     .legend {
       margin-top: calc(-1 * var(--space-2));
     }
+    .no-trades p {
+      font-size: var(--text-sm);
+    }
   `,
 })
 export class BacktestResultView {
@@ -169,6 +185,12 @@ export class BacktestResultView {
     const r = this.result();
     if (typeof r.trade_count === 'number') return r.trade_count;
     return r.trade_stats ? r.trade_stats.n_trades : null;
+  });
+
+  /** Why nothing traded, when nothing did (REQ-LAB-RUN-20). */
+  protected readonly noTrades = computed(() => {
+    const why = this.result().no_trades;
+    return why ? noTradesText(why) : null;
   });
 
   private readonly values = computed(() => this.result().equity.map((p) => p.value));

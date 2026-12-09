@@ -46,6 +46,7 @@ from stonks.core.interval import Interval
 from stonks.core.types import AssetClass, Order
 
 if TYPE_CHECKING:
+    from stonks.backtest.no_trades import NoTradeReason
     from stonks.backtest.simulated_broker import FinancingEvent
     from stonks.portfolio.lots import LotReport
 
@@ -185,6 +186,9 @@ class BacktestReport:
     #: What lot rounding did and the minimum capital (roadmap 23.1); the
     #: engine always fills it.
     lots: LotReport | None = None
+    #: Why a run that filled no order traded nothing
+    #: (``stonks.backtest.no_trades``). ``None`` once anything filled.
+    no_trades: NoTradeReason | None = None
 
     @property
     def profit_factor(self) -> float:

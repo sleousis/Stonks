@@ -2231,6 +2231,16 @@
             ],
             "title": "Max Drawdown"
           },
+          "no_trades": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoTradesView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "profit_factor": {
             "anyOf": [
               {
@@ -22189,6 +22199,51 @@
           "sentiment"
         ],
         "title": "NewsView",
+        "type": "object"
+      },
+      "NoTradesView": {
+        "description": "Why a backtest traded nothing (``stonks.backtest.no_trades``).",
+        "properties": {
+          "code": {
+            "enum": [
+              "not_fitted",
+              "outside_universe",
+              "no_bars",
+              "short_history",
+              "missing_data",
+              "no_earnings",
+              "earnings_unranked",
+              "no_signals",
+              "no_orders",
+              "no_fills"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "NoTradesView",
         "type": "object"
       },
       "NoteRequest": {

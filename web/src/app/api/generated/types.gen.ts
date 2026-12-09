@@ -1293,6 +1293,7 @@ export type BacktestResult = {
      * Max Drawdown
      */
     max_drawdown: number | null;
+    no_trades?: NoTradesView | null;
     /**
      * Profit Factor
      */
@@ -11866,6 +11867,28 @@ export type NewsView = {
      * Tickers
      */
     tickers: Array<string>;
+};
+
+/**
+ * NoTradesView
+ *
+ * Why a backtest traded nothing (``stonks.backtest.no_trades``).
+ */
+export type NoTradesView = {
+    /**
+     * Code
+     */
+    code: 'not_fitted' | 'outside_universe' | 'no_bars' | 'short_history' | 'missing_data' | 'no_earnings' | 'earnings_unranked' | 'no_signals' | 'no_orders' | 'no_fills';
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Params
+     */
+    params?: {
+        [key: string]: string | number;
+    };
 };
 
 /**

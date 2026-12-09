@@ -151,6 +151,9 @@ class IntradayStrategy(BaseStrategy):
 
     # ---- Strategy Protocol -----------------------------------------------------
 
+    def traded_tickers(self) -> tuple[str, ...]:
+        return (str(self.params["ticker"]),)
+
     def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
         if ticker != self.params["ticker"]:
             return None
