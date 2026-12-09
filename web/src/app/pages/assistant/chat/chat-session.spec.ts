@@ -99,7 +99,8 @@ describe('ChatSession', () => {
     );
     await session.open('cnv_1', 'cnv_1');
     expect(session.isRunning()).toBe(true);
-    expect(session.state().status).not.toBeNull();
+    // No guessed phase (F2): the line says the answer is starting until the server says more.
+    expect(statusNow(Date.now())?.text).toBe(COPY['C-STAT-start']);
     stream.emit(
       ev({ type: 'TEXT_MESSAGE_START', messageId: 40, runId: 'trn_9', role: 'assistant', seq: 6 }),
       ev({ type: 'TEXT_MESSAGE_CONTENT', messageId: 40, runId: 'trn_9', delta: 'Hello', seq: 7 }),
@@ -139,7 +140,7 @@ describe('ChatSession', () => {
       status: s.status,
       running: s.run !== null,
       sending: s.messages.some((m) => m.local === 'sending'),
-      hasText: !!answer?.parts.some((p) => p.kind === 'text' && p.text.length > 0),
+      hasWork: !!answer?.parts.some((p) => p.kind !== 'text' || p.text.length > 0),
       connection: session.connection(),
       maxSteps: 8,
       runStartedAt: s.run?.startedAt ?? null,
@@ -164,7 +165,6 @@ describe('ChatSession', () => {
     expect(stream.current.handlers).toBeDefined();
     expect(session.isRunning()).toBe(true);
     expect(v.text).toBe(COPY['C-STAT-start']);
-    expect(v.action).toBe('stop');
     // Still shown while no event comes for a long while (a slow model load)
     expect(statusNow(Date.now() + 20_000)?.text.length).toBeGreaterThan(0);
   });

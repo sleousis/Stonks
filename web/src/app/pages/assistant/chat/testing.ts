@@ -273,6 +273,10 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     stopping: signal(false),
     stopError: signal<string | null>(null),
     reopenEdit: signal<{ messageId: number; text: string } | null>(null),
+    quiet: signal(false),
+    lastDeltaAt: signal(0),
+    plan: computed(() => state().plan),
+    usage: computed(() => state().usage),
     now: () => T0,
     send: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
@@ -424,4 +428,106 @@ export function fakeModels(over: { models?: ModelChoice[] } = {}) {
     dismissAway: vi.fn(),
   };
   return port;
+}
+
+// The live layer's fields are cast: assistant-events.ts may not list them yet.
+const live = (e: Record<string, unknown>) => ev(e as never);
+
+/** The 3.7 order: think, tool, think again, then text. */
+export function interleavedScript(): AssistantStreamEvent[] {
+  const runId = 'trn_1';
+  return [
+    ev({
+      type: 'RUN_STARTED',
+      threadId: 'cnv_1',
+      runId,
+      input: { userMessageId: 1, kind: 'message' },
+    }),
+    live({ type: 'STEP_STARTED', stepName: 'model:1', runId }),
+    live({ type: 'REASONING_START', messageId: 2, runId, segment: 0 }),
+    live({ type: 'REASONING_MESSAGE_START', messageId: 2, runId, segment: 0 }),
+    live({
+      type: 'CUSTOM',
+      name: 'stonks.status',
+      runId,
+      value: { phase: 'thinking', startedAt: T0 },
+    }),
+    ev({ type: 'REASONING_MESSAGE_CONTENT', messageId: 2, runId, delta: 'Need prices.' }),
+    live({ type: 'REASONING_MESSAGE_END', messageId: 2, runId, segment: 0, durationMs: 1200 }),
+    live({ type: 'REASONING_END', messageId: 2, runId, segment: 0, durationMs: 1200 }),
+    ev({
+      type: 'TOOL_CALL_START',
+      toolCallId: 'c1',
+      toolCallName: 'get_prices',
+      parentMessageId: 2,
+      runId,
+    }),
+    live({
+      type: 'CUSTOM',
+      name: 'stonks.tool_meta',
+      runId,
+      value: {
+        toolCallId: 'c1',
+        tool: 'get_prices',
+        label: 'Prices',
+        badge: 'reads',
+        status: 'running',
+        startedAt: T0 + 50,
+        argsSummary: 'AAPL.US, MSFT.US · 1y daily',
+      },
+    }),
+    live({
+      type: 'CUSTOM',
+      name: 'stonks.tool_progress',
+      runId,
+      value: { toolCallId: 'c1', message: 'Reading bars', pct: 40 },
+    }),
+    live({
+      type: 'CUSTOM',
+      name: 'stonks.tool_meta',
+      runId,
+      value: {
+        toolCallId: 'c1',
+        tool: 'get_prices',
+        label: 'Prices',
+        badge: 'reads',
+        status: 'done',
+        durationMs: 640,
+        resultSummary: '504 rows',
+      },
+    }),
+    live({ type: 'STEP_STARTED', stepName: 'model:2', runId }),
+    live({ type: 'REASONING_START', messageId: 3, runId, segment: 1 }),
+    ev({ type: 'REASONING_MESSAGE_CONTENT', messageId: 3, runId, delta: 'MSFT leads.' }),
+    live({ type: 'REASONING_END', messageId: 3, runId, segment: 1, durationMs: 800 }),
+    live({
+      type: 'CUSTOM',
+      name: 'stonks.status',
+      runId,
+      value: { phase: 'writing', startedAt: T0 },
+    }),
+    ev({ type: 'TEXT_MESSAGE_START', messageId: 3, role: 'assistant', runId }),
+    ev({ type: 'TEXT_MESSAGE_CONTENT', messageId: 3, delta: 'MSFT did better.', runId }),
+    ev({ type: 'TEXT_MESSAGE_END', messageId: 3, runId }),
+    live({
+      type: 'CUSTOM',
+      name: 'stonks.usage',
+      runId,
+      value: {
+        runId,
+        completionTokens: 2100,
+        tokensPerSecond: 38,
+        elapsedMs: 60_000,
+        estimated: false,
+      },
+    }),
+    live({
+      type: 'RUN_FINISHED',
+      threadId: 'cnv_1',
+      runId,
+      outcome: 'success',
+      result: { ending: 'answered', assistantMessageId: 3 },
+      usage: { completionTokens: 2100, tokensPerSecond: 38, elapsedMs: 63_000, modelCalls: 2 },
+    }),
+  ];
 }
