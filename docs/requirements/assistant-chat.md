@@ -577,7 +577,7 @@ Note on CHAT-OBS-6 and CHAT-PRIV-2: admins cannot read chats. A frozen case reac
 | CHAT-PHONE-16 | At 768 px and wider, the chat list and transcript show side by side, and the context side sheet (CHAT-CONV-13) opens beside the page instead of covering it. | should | critic (tablet) |
 | CHAT-PHONE-17 | Offline, the installed PWA shows cached chats read-only with an "Offline" banner, and sending follows CHAT-CONV-24. | should | critic (offline state) |
 | CHAT-PHONE-18 | On a phone the chat title shares its row only with the list button and New chat, and the header chips sit under it, so the title stays readable. | should | Chat polish 2026-12-09; built: `web/src/app/pages/assistant/assistant.page.scss`, `tests/e2e/test_chat_phone.py` |
-| CHAT-PHONE-19 | Under 480 px the composer bar shows no model button; the footer's More opens the model list, and focus goes back to More when it closes. | should | Chat polish 2026-12-09; built: `web/src/app/pages/assistant/chat/composer-footer.ts`, `web/src/app/pages/assistant/chat/model-picker.ts`, `tests/e2e/test_chat_keys.py` |
+| CHAT-PHONE-19 | Under 480 px the composer bar shows the model's whole name, also while an answer runs; Expand moves into the footer's More to make room, and More also opens the model list. | should | Chat polish 2026-12-09; built: `web/src/app/pages/assistant/chat/composer-footer.ts`, `web/src/app/pages/assistant/chat/composer.ts`, `web/src/app/pages/assistant/chat/model-picker.ts`, `tests/e2e/test_chat_keys.py` |
 
 Note on CHAT-PHONE-6 and CHAT-CONV-2: "Enter sends" is kept for hardware keyboards. On touch keyboards Enter makes a newline, as in the ChatGPT and Claude phone apps, because a mis-tap would otherwise send half a question.
 

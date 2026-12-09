@@ -212,15 +212,33 @@ def test_shortcut_sheet_reads_at_every_width(browse, stack, viewport):
         assert r["right"] <= r["edge"] + 1, "a row runs past the sheet"
 
 
-def test_phone_model_lives_in_more(browse, stack, viewport):
-    """Spec 5.6: under 480 px the bar keeps no squeezed model name; More opens the model list."""
+def test_phone_bar_shows_the_whole_model_name(browse, stack, viewport):
+    """CHAT-PHONE-19: at 390 px the bar shows the model's whole name; Expand
+    moves into the footer's More to make room, and still works."""
     if viewport != "phone":
         pytest.skip("phone layout")
     visit = browse(chat_person(stack, viewport, "keys-phone-model"))
     page = visit.page
     page.set_viewport_size(PHONE)
     page = chat_view(visit)
-    expect(page.locator("app-composer .bar app-model-picker .trigger")).to_be_hidden()
+    trigger = page.locator("app-composer app-model-picker .trigger")
+    expect(trigger).to_be_visible()
+    expect(trigger).to_contain_text("Gemma 4 12B")
+    cut = trigger.evaluate(
+        "t => [...t.querySelectorAll('*')].concat([t]).some(e => e.scrollWidth > e.clientWidth + 1)"
+    )
+    assert not cut, "the model name is cut short"
+    # It still fits while an answer runs and Send turns into Stop.
+    send(page, "Tell me a long story [[scenario:long]]")
+    expect(page.locator("app-composer .send[data-mode='stop']")).to_be_visible()
+    assert not trigger.evaluate(
+        "t => [...t.querySelectorAll('*')].concat([t]).some(e => e.scrollWidth > e.clientWidth + 1)"
+    ), "the model name is cut short while an answer runs"
+    page.keyboard.press("Escape")
+    expect(page.locator("app-composer .tool.expand")).to_be_hidden()
+    page.locator("app-composer-footer button.more").click()
+    page.locator("app-composer-footer").get_by_role("button", name="Expand").click()
+    expect(page.locator("app-composer .box.expanded")).to_have_count(1)
     page.locator("app-composer-footer button.more").click()
     page.locator("app-composer-footer").get_by_role("button", name="Model").click()
     expect(page.locator("app-model-picker .panel")).to_be_visible()

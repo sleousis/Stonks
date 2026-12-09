@@ -243,10 +243,10 @@ Summarize from or up to a message calls `POST /summarize` with the range.
 
 ### Small screens and scrolling
 
-- Under 480 px the composer bar keeps the attach button, Thinking, expand
-  and Send. The model button leaves the bar, because a name cut to one
-  letter tells nobody which model answers. The footer's More opens the
-  model list, and focus goes back to More when it closes (CHAT-PHONE-19).
+- Under 480 px the composer bar keeps the attach button, the model,
+  Thinking and Send, and shows the model's whole name, also while an
+  answer runs. To make room, Expand moves into the footer's More and the
+  bar's gaps tighten. More also opens the model list (CHAT-PHONE-19).
 - On a phone the chat title shares its row only with the list button and
   New chat. The header chips sit on the row under it (CHAT-PHONE-18).
 - The shortcut sheet has fixed columns. A long key list wraps in its own

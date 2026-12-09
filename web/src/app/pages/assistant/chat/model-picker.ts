@@ -209,11 +209,9 @@ export function pickerRows(
         min-height: var(--touch-min);
       }
     }
-    /* Under 480 px the footer's More opens the list: a name cut to one
-       letter tells nobody which model answers (spec 5.6). */
     @media (max-width: 480px) {
       .trigger {
-        display: none;
+        padding: 0 var(--space-1) 0 var(--space-2);
       }
     }
     .scrim {
