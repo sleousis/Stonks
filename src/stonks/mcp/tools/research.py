@@ -40,9 +40,11 @@ def register(t: ToolContext) -> None:
         """Start an AI research session: the assistant's model proposes lab
         trials for the goal and runs them under the session's budgets. Every
         proposal is recorded with its hypothesis first, every trial is counted
-        in the trial ledger, and validation windows start after the model's
-        training cutoff. It never registers or promotes a strategy. Returns
-        the job; use wait_for_job, then get_research_session."""
+        in the trial ledger, validation windows start after the model's
+        training cutoff, and every window ends before the lab's lockbox,
+        which a session never opens. It never registers or promotes a
+        strategy. Returns the job; use wait_for_job, then
+        get_research_session."""
         if not universe and not universe_id:
             raise ToolError("give universe (tickers) or universe_id")
         body = drop_none(

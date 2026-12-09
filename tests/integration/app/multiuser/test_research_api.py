@@ -141,3 +141,49 @@ def test_a_session_runs_ledgered_trials_and_registers_nothing(client, people, mo
     assert (
         client.get("/api/assistant/research", headers=people["bob"]["headers"]).json()["total"] == 0
     )
+
+
+# ---- the lockbox (REQ-LAB-DATA-12) -------------------------------------------------------
+
+
+@pytest.mark.lockbox
+def test_a_cutoff_inside_the_lockbox_starts_no_session(client, people, model):
+    """The cutoff (2025-12-31) is inside the last 12 months, so no
+    validation window fits before the lockbox: refused in words."""
+    resp = _start(client, people["alice"]["headers"])
+    assert resp.status_code == 503 and resp.json()["code"] == "not_configured"
+    assert "lockbox" in resp.json()["detail"]
+    assert (
+        client.get("/api/assistant/research", headers=people["alice"]["headers"]).json()["total"]
+        == 0
+    )
+
+
+@pytest.mark.lockbox
+def test_a_research_window_into_the_lockbox_is_rejected_and_never_opens_it(
+    client, people, model, settings, app
+):
+    services = app.state.services
+    services.context.settings.assistant.research.model_cutoff = date(2023, 6, 30)
+    lockbox = services.lab.lockbox.start()
+    assert lockbox is not None
+    alice = people["alice"]
+    model.turns = [
+        Script(calls=(call(PROPOSE, _proposal(start="2023-01-01", end=lockbox.isoformat())),)),
+        Script(calls=(call(FINISH, {"summary": "Nothing ran."}),)),
+    ]
+    resp = _start(client, alice["headers"])
+    assert resp.status_code == 202, resp.text
+    job = _wait(client, alice["headers"], resp.json()["id"])
+    assert job["status"] == "succeeded", job["error"]
+    detail = client.get(
+        f"/api/assistant/research/{job['result']['id']}", headers=alice["headers"]
+    ).json()
+    (proposal,) = detail["proposals"]
+    assert proposal["status"] == "rejected" and proposal["lab_run_id"] is None
+    assert f"inside the lockbox that starts {lockbox}" in proposal["reason"]
+    assert detail["trials_used"] == 0
+    system = model.requests[0][0][0].content
+    assert f"The lockbox starts {lockbox}" in system
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT COUNT(*) AS n FROM lab_lockbox_openings")[0]["n"] == 0

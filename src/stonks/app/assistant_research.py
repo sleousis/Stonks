@@ -8,8 +8,11 @@ runs each one through :class:`ServiceLabExecutor`, the same lab path as
 
 Budgets a request gives can only lower the ``[assistant.research]`` ones.
 The loop needs the model's training cutoff: without it the service answers
-``not_configured``. A frozen assistant starts no session, and a freeze
-during one stops it before its next run.
+``not_configured``, and so does a cutoff too close to the lab's lockbox
+to leave a validation window. A research trial never reads the lockbox
+(REQ-LAB-DATA-12): the loop rejects such a window, and the executor checks
+the lab's lockbox again before it runs one. A frozen assistant starts no
+session, and a freeze during one stops it before its next run.
 """
 
 from __future__ import annotations
@@ -25,7 +28,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.app.catalog import CatalogService
 from stonks.app.context import AppContext
-from stonks.app.errors import ConfigurationError, ConflictError, FieldError, NotFoundError
+from stonks.app.errors import (
+    ConfigurationError,
+    ConflictError,
+    FieldError,
+    NotFoundError,
+    ValidationError,
+)
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import LabRunRequest, LabService
 from stonks.app.pagination import Page
@@ -34,9 +43,11 @@ from stonks.assistant import guard
 from stonks.assistant.research import (
     LabExecutor,
     LabOutcome,
+    ProposalRefused,
     ResearchLoop,
     StrategyChoice,
     TrialProposal,
+    no_window_reason,
 )
 from stonks.assistant.research_store import (
     ResearchProposal,
@@ -281,6 +292,7 @@ class ServiceLabExecutor(LabExecutor):
         checkpoint: Callable[[], None],
     ) -> LabOutcome:
         request = self.request(proposal, session)
+        self._check_lockbox(request, session)
         cls = self._strategies.strategy_class(request.strategy)
         checkpoint()
         n = next(self._trial_numbers)
@@ -307,6 +319,19 @@ class ServiceLabExecutor(LabExecutor):
                 for r in view.survival_reports
             ],
         )
+
+    def _check_lockbox(self, request: LabRunRequest, session: ResearchSession) -> None:
+        """REQ-LAB-DATA-12, the backstop behind the loop's own check: the
+        lab's lockbox refuses a window that reaches into it. A research
+        session has no reason to give, so it never opens the lockbox."""
+        try:
+            opening = self._lab.lockbox.check(
+                end=request.end, reason=None, owner_id=session.owner_id
+            )
+        except ValidationError as exc:
+            raise ProposalRefused(f"Rejected: {exc}") from None
+        if opening is not None:  # pragma: no cover - no reason means no opening
+            raise ProposalRefused("Rejected: a research trial never opens the lockbox")
 
     def count_unscored(self, family: str) -> int:
         with self._ctx.state() as state:
@@ -366,6 +391,9 @@ class ResearchService:
         research = cfg.research
         if research.model_cutoff is None:
             raise ConfigurationError(NO_CUTOFF)
+        no_window = no_window_reason(research.model_cutoff, self._lab.lockbox.start())
+        if no_window is not None:
+            raise ConfigurationError(f"the research loop is off for this model: {no_window}")
         with self._ctx.state() as state:
             gate = guard.gate_for(state, principal.user_id, cfg.envelope, now=self._clock())
         if gate.frozen_until is not None:
@@ -442,6 +470,7 @@ class ResearchService:
             workers=self._ctx.settings.lab.parallel.resolved_workers(),
             frozen=frozen,
             cancelled=lambda: ctx.cancel_requested,
+            lockbox=self._lab.lockbox.start,
         )
         try:
             final = anyio.run(loop.run, session_id)

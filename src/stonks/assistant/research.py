@@ -17,6 +17,13 @@ The model proposes, deterministic code decides:
   judge the validation window or the run's own trials
   (:data:`~stonks.assistant.settings.CUTOFF_SAFE_TESTS`). Without a cutoff
   the loop does not start: it fails closed.
+- **The lockbox (REQ-LAB-DATA-12).** The last ``[lab.lockbox] months``
+  before today are the final holdout, which lab runs never read. A
+  proposal must end before the lockbox starts, and the executor checks
+  again with the lab's own lockbox before it runs anything. A session never
+  opens the lockbox. When the cutoff and the lockbox leave less than
+  :data:`MIN_VALIDATION_DAYS` between them, the session stops before it asks
+  the model anything.
 - **Budgets in code.** Trials per proposal and per session, proposals per
   session, and compute per session (the lab's wall time times its worker
   count, checked between trials). A run stopped mid-way counts its whole
@@ -37,7 +44,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -52,7 +59,7 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.assistant.research")
 
 #: Recorded on every session, so a result can be traced to its prompt.
-RESEARCH_PROMPT_VERSION = "2026-09-27.r1"
+RESEARCH_PROMPT_VERSION = "2026-12-09.r2"
 
 PROPOSE = "propose_trial"
 FINISH = "finish_research"
@@ -91,6 +98,36 @@ class ResearchStopped(RuntimeError):
 
 class BudgetExceeded(ResearchStopped):
     """A session budget ran out during a lab trial."""
+
+
+class ProposalRefused(RuntimeError):
+    """The executor refused a proposal before any lab run started (the
+    lab's lockbox backstop). The loop records it as rejected with this
+    message, and it spends no trials."""
+
+
+#: The fewest days between the model's training cutoff and the lockbox
+#: for a research session to start: the room a validation window needs.
+MIN_VALIDATION_DAYS = 60
+
+
+def no_window_reason(cutoff: date, lockbox_start: date | None) -> str | None:
+    """Why no validation window fits between the model's training cutoff
+    and the lockbox, or ``None`` when one does (or the lockbox is off).
+    A validation window must start after ``cutoff`` and end before
+    ``lockbox_start``."""
+    if lockbox_start is None:
+        return None
+    room = (lockbox_start - cutoff).days - 1
+    if room >= MIN_VALIDATION_DAYS:
+        return None
+    return (
+        f"no validation window fits: it must start after the model's training cutoff "
+        f"{cutoff} and end before the lockbox that starts {lockbox_start}, which leaves "
+        f"{max(0, room)} days, under the {MIN_VALIDATION_DAYS} a research trial needs. "
+        "Choose a model with an earlier training cutoff, or ask an admin to shorten "
+        "[lab.lockbox] months"
+    )
 
 
 class TrialProposal(BaseModel):
@@ -215,7 +252,7 @@ Rules the system enforces (a proposal that breaks one is rejected and never runs
 - Your training data ends around {cutoff}. You may remember prices from before then, so
   only data after it is out-of-sample evidence. The validation window must start after
   {cutoff}. For example start {example_start}, end {example_end}, train_ratio {example_ratio}.
-- The window may not end after today, {today}.
+- The window may not end after today, {today}.{lockbox_rule}
 - Budgets for this session: {trials_left} tuning trials, {proposals_left} proposals, at most
   {per_proposal} trials in one proposal. Compute is limited too.
 - You cannot register or promote a strategy. A person does that through the normal
@@ -293,7 +330,10 @@ class ResearchLoop:
         today: Callable[[], date] = date.today,
         frozen: Callable[[], str | None] = lambda: None,
         cancelled: Callable[[], bool] = lambda: False,
+        lockbox: Callable[[], date | None] = lambda: None,
     ) -> None:
+        """``lockbox`` returns the first day of the lab's lockbox, or
+        ``None`` when it is off (REQ-LAB-DATA-12)."""
         if config.research.model_cutoff is None:
             raise ResearchConfigError(
                 "the research loop is off: set [assistant.research] model_cutoff to the "
@@ -310,6 +350,7 @@ class ResearchLoop:
         self._today = today
         self._frozen = frozen
         self._cancelled = cancelled
+        self._lockbox = lockbox
 
     # ---- the loop --------------------------------------------------------------
 
@@ -317,6 +358,12 @@ class ResearchLoop:
         """Run the session to its end; the final session row."""
         self._store.mark_running(session_id)
         session = self._store.session(session_id)
+        # The lockbox moves with the calendar, so check again now: a session
+        # that cannot fit a validation window spends nothing.
+        no_window = no_window_reason(self._cutoff, self._lockbox())
+        if no_window is not None:
+            _log.info("research.no_window", session_id=session_id)
+            return self._store.finish_session(session_id, "stopped", stop_reason=no_window)
         choices = self._choices()
         tools = [_propose_spec(choices), _FINISH_SPEC]
         messages = [
@@ -475,6 +522,13 @@ class ResearchLoop:
         today = self._today()
         if proposal.end > today:
             return f"Rejected: the window ends {proposal.end}, in the future (today is {today})"
+        lockbox = self._lockbox()
+        if lockbox is not None and proposal.end >= lockbox:
+            return (
+                f"Rejected: the window ends {proposal.end}, inside the lockbox that starts "
+                f"{lockbox}: end it on {lockbox - timedelta(days=1)} or earlier. Lab runs never "
+                "read the lockbox."
+            )
         try:
             val_start = validation_start(proposal.start, proposal.end, proposal.train_ratio)
         except ValueError as exc:
@@ -507,6 +561,16 @@ class ResearchLoop:
             outcome = self._executor.run(proposal, session=session, checkpoint=checkpoint)
         except ResearchStopped as exc:
             return self._lost(session, row, proposal, meter, "stopped", str(exc))
+        except ProposalRefused as exc:  # nothing ran: no trials, no compute
+            reason = str(exc)
+            self._store.finish_proposal(row.id, "rejected", reason=reason)
+            _log.info("research.refused", session_id=session.id, reason=reason)
+            return {
+                "ok": False,
+                "proposal_id": row.id,
+                "rejected": reason,
+                "budget_left": self._left(session.id),
+            }
         except Exception as exc:  # the lab failed: record it, the model may try again
             _log.warning("research.run_failed", proposal_id=row.id, error=str(exc))
             return self._lost(session, row, proposal, meter, "failed", str(exc))
@@ -577,13 +641,23 @@ class ResearchLoop:
 
     def _prompt(self, session: ResearchSession) -> str:
         today = self._today()
-        example_start = date(self._cutoff.year - 2, self._cutoff.month, 1)
+        lockbox = self._lockbox()
+        last_end = today
+        lockbox_rule = ""
+        if lockbox is not None:
+            last_end = min(today, lockbox - timedelta(days=1))
+            lockbox_rule = (
+                f"\n- The lockbox starts {lockbox}: it is the final holdout, which lab runs "
+                f"never read. The window must end on {last_end} or earlier."
+            )
+        example_start = _example_start(self._cutoff, last_end)
         return RESEARCH_PROMPT.format(
             cutoff=self._cutoff.isoformat(),
             example_start=example_start.isoformat(),
-            example_end=today.isoformat(),
+            example_end=last_end.isoformat(),
             example_ratio=0.5,
             today=today.isoformat(),
+            lockbox_rule=lockbox_rule,
             trials_left=session.trials_left,
             proposals_left=session.max_proposals,
             per_proposal=self._research.max_budget_per_proposal,
@@ -600,3 +674,13 @@ class ResearchLoop:
             f"Universe (fixed for this session): {universe}\n"
             f"Strategies you may tune:\n{listed}"
         )
+
+
+def _example_start(cutoff: date, end: date) -> date:
+    """The start of the prompt's example window: two years before the
+    cutoff, or later when that would put a half-and-half split's validation
+    window on or before the cutoff."""
+    start = date(cutoff.year - 2, cutoff.month, 1)
+    if end > cutoff and validation_start(start, end, 0.5) <= cutoff:
+        start = cutoff - (end - cutoff) + timedelta(days=30)
+    return start

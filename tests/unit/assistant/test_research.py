@@ -16,13 +16,16 @@ import pytest
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.research import (
     FINISH,
+    MIN_VALIDATION_DAYS,
     PROPOSE,
     BudgetExceeded,
     LabExecutor,
     LabOutcome,
+    ProposalRefused,
     ResearchConfigError,
     ResearchLoop,
     StrategyChoice,
+    no_window_reason,
     validation_start,
 )
 from stonks.assistant.research_store import ResearchStore
@@ -115,7 +118,9 @@ class Clock:
         return self.now
 
 
-def _run(store, turns, *, config=None, executor=None, clock=None, workers=1, frozen=None):
+def _run(
+    store, turns, *, config=None, executor=None, clock=None, workers=1, frozen=None, lockbox=None
+):
     cfg = config or _config()
     session = store.create_session(
         OWNER,
@@ -136,6 +141,7 @@ def _run(store, turns, *, config=None, executor=None, clock=None, workers=1, fro
         clock=clock or Clock(),
         today=lambda: TODAY,
         frozen=frozen or (lambda: None),
+        lockbox=(lambda: lockbox),
     )
     final = anyio.run(loop.run, session.id)
     return final, ex, model
@@ -397,3 +403,110 @@ def test_the_lab_failing_is_recorded_and_the_loop_goes_on(store):
     assert p.status == "failed" and "no bars" in (p.reason or "")
     assert ex.unscored_calls == [final.id]
     assert final.status == "done" and final.trials_used == 10  # the whole budget, to be safe
+
+
+# ---- the lockbox (REQ-LAB-DATA-12) -------------------------------------------------------
+
+LOCKBOX = date(2025, 9, 1)
+
+
+def _clear_of_the_lockbox(**over) -> dict:
+    return _proposal(start="2024-01-01", end="2025-08-31", **over)
+
+
+@pytest.mark.parametrize("end", ["2025-09-01", "2026-06-30"])
+def test_a_window_ending_in_the_lockbox_is_rejected_and_never_runs(store, end):
+    final, ex, _ = _run(
+        store,
+        [Script(calls=(call(PROPOSE, _proposal(end=end)),)), Script(text="ok")],
+        lockbox=LOCKBOX,
+    )
+    assert ex.ran == []
+    (p,) = store.proposals(final.id)
+    assert p.status == "rejected"
+    assert p.reason == (
+        f"Rejected: the window ends {end}, inside the lockbox that starts 2025-09-01: "
+        "end it on 2025-08-31 or earlier. Lab runs never read the lockbox."
+    )
+    assert final.trials_used == 0
+
+
+def test_a_window_ending_the_day_before_the_lockbox_runs(store):
+    final, ex, _ = _run(
+        store,
+        [Script(calls=(call(PROPOSE, _clear_of_the_lockbox()),)), Script(text="ok")],
+        lockbox=LOCKBOX,
+    )
+    assert len(ex.ran) == 1
+    assert store.proposals(final.id)[0].status == "done"
+
+
+def test_the_prompt_names_the_lockbox_and_the_last_allowed_end(store):
+    _, _, model = _run(store, [Script(text="nothing to try")], lockbox=LOCKBOX)
+    prompt = model.requests[0][0][0].content
+    assert "lockbox" in prompt and "2025-09-01" in prompt
+    assert "end on 2025-08-31 or earlier" in prompt
+    assert "end 2025-08-31" in prompt  # the example ends before the lockbox
+    assert f"end {TODAY.isoformat()}" not in prompt
+
+
+def test_the_prompt_example_is_a_valid_proposal(store):
+    """The example window in the prompt passes every date rule."""
+    for lockbox in (None, LOCKBOX):
+        _, _, model = _run(store, [Script(text="nothing")], lockbox=lockbox)
+        prompt = model.requests[0][0][0].content
+        start = date.fromisoformat(prompt.split("For example start ")[1][:10])
+        end = date.fromisoformat(prompt.split(", end ")[1][:10])
+        assert end <= TODAY and (lockbox is None or end < lockbox)
+        assert validation_start(start, end, 0.5) > CUTOFF
+
+
+def test_with_the_lockbox_off_nothing_changes(store):
+    _, ex, model = _run(
+        store, [Script(calls=(call(PROPOSE, _proposal()),)), Script(text="ok")], lockbox=None
+    )
+    assert len(ex.ran) == 1
+    prompt = model.requests[0][0][0].content
+    assert "lockbox" not in prompt
+
+
+def test_a_lab_refusal_is_recorded_as_a_rejected_proposal(store):
+    """The backstop: the lab refuses a window the loop let through. The
+    proposal is rejected with the lab's reason, runs nothing and spends no
+    trials."""
+
+    def refuse(checkpoint):
+        raise ProposalRefused("Rejected: the window reaches into the lockbox")
+
+    ex = FakeExecutor(store, on_run=refuse)
+    final, ex, model = _run(
+        store, [Script(calls=(call(PROPOSE, _proposal()),)), Script(text="ok")], executor=ex
+    )
+    (p,) = store.proposals(final.id)
+    assert p.status == "rejected"
+    assert p.reason == "Rejected: the window reaches into the lockbox"
+    assert p.trials == 0 and p.lab_run_id is None
+    assert ex.unscored_calls == []
+    assert final.trials_used == 0 and final.status == "done"
+    tool = next(m for m in model.requests[1][0] if m.role == "tool")
+    assert "reaches into the lockbox" in tool.content
+
+
+def test_no_window_reason():
+    assert no_window_reason(CUTOFF, None) is None
+    assert no_window_reason(CUTOFF, LOCKBOX) is None
+    near = date.fromordinal(CUTOFF.toordinal() + MIN_VALIDATION_DAYS)
+    assert no_window_reason(CUTOFF, near) is not None
+    assert no_window_reason(CUTOFF, date.fromordinal(near.toordinal() + 1)) is None
+    reason = no_window_reason(CUTOFF, date(2024, 5, 1))
+    assert reason is not None
+    assert "2024-06-30" in reason and "2024-05-01" in reason
+
+
+@pytest.mark.parametrize("lockbox", [date(2024, 5, 1), date(2024, 7, 15)])
+def test_no_room_between_cutoff_and_lockbox_stops_before_the_model(store, lockbox):
+    final, ex, model = _run(store, [Script(calls=(call(PROPOSE, _proposal()),))], lockbox=lockbox)
+    assert model.requests == []  # no model call, no trial
+    assert ex.ran == [] and store.proposals(final.id) == []
+    assert final.status == "stopped"
+    assert final.stop_reason == no_window_reason(CUTOFF, lockbox)

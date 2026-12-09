@@ -9754,7 +9754,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Start an AI research session: the assistant's model proposes lab\ntrials for the goal and runs them under the session's budgets. Every\nproposal is recorded with its hypothesis first, every trial is counted\nin the trial ledger, and validation windows start after the model's\ntraining cutoff. It never registers or promotes a strategy. Returns\nthe job; use wait_for_job, then get_research_session.",
+      "description": "Start an AI research session: the assistant's model proposes lab\ntrials for the goal and runs them under the session's budgets. Every\nproposal is recorded with its hypothesis first, every trial is counted\nin the trial ledger, validation windows start after the model's\ntraining cutoff, and every window ends before the lab's lockbox,\nwhich a session never opens. It never registers or promotes a\nstrategy. Returns the job; use wait_for_job, then\nget_research_session.",
       "input_schema": {
         "properties": {
           "goal": {
