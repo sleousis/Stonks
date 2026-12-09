@@ -75,6 +75,8 @@ WriteCheck = Callable[[str, str], str | None]
 WRITE_CHECK_FAILED = "Not run: the safety check failed, so nothing was changed."
 
 CANCELLED = {"ok": False, "error": "cancelled"}
+#: How every refusal sentence starts; the tool row's reason leaves it out.
+NOT_RUN = "Not run: "
 NOT_OFFERED = "Not run: the tool {name!r} is not available in this chat."
 BAD_JSON = "Not run: the tool arguments were not valid JSON."
 SKIPPED = "Not run: an earlier action in this step waits for the person."
@@ -1219,7 +1221,9 @@ class ChatTurn:
             "durationMs": duration_ms,
         }
         if reason:
-            meta["reason"] = reason
+            # The console says "Not run: {reason}" itself (C-TOOL-6); the model
+            # still reads the whole sentence in the tool row above.
+            meta["reason"] = reason.removeprefix(NOT_RUN) if status == "not_run" else reason
         args_text = catalog.args_summary(call.name, call.arguments)
         if args_text:
             meta["argsSummary"] = args_text

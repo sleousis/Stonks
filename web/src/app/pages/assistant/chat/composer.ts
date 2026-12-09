@@ -688,7 +688,8 @@ export class Composer {
       return { ask: why, auto: why };
     }
     const role = (this.me?.me?.() as { role?: string } | null | undefined)?.role;
-    if (role === 'viewer') return { auto: COPY['C-ENV-4'] };
+    // A viewer stays at Research only, as the server allows (guard.modes_allowed).
+    if (role === 'viewer') return { ask: COPY['C-ENV-4'], auto: COPY['C-ENV-4'] };
     return {};
   });
   /** The mode shown: a locked mode shows as Research only, which the server enforces. */
@@ -797,6 +798,11 @@ export class Composer {
   });
 
   constructor() {
+    // A chat not made yet is created in the mode its pill shows (CHAT-SAFE-6).
+    effect(() => {
+      const m = this.shownMode();
+      untracked(() => this.session.newChatMode(m));
+    });
     // Load the draft for each chat key (CHAT-CONV-4).
     effect(() => {
       const key = this.draftKey();

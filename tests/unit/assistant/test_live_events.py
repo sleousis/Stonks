@@ -309,7 +309,28 @@ def test_research_mode_refuses_writes_and_suggestions(tmp_path):
     # refused with the research reason, not as an unknown tool
     tool_row = next(m for m in h.store.all_messages(cid) if m.role == "tool")
     assert json.loads(tool_row.content)["error"] == RESEARCH_ONLY
-    assert metas[-1]["reason"] == RESEARCH_ONLY
+    # the row's reason leaves out "Not run: ": the console adds the status word
+    assert metas[-1]["reason"] == RESEARCH_ONLY.removeprefix("Not run: ")
+
+
+def test_a_not_offered_tool_reason_does_not_repeat_not_run(tmp_path):
+    """ACHAT-E2E-11 found "Not run: Not run: the tool ..." on a tool row: the
+    server reason carried the status word the console's C-TOOL-6 adds again."""
+    call = ToolCall("w1", "create_price_alert", {"ticker": "AAPL.US"})
+    model = StreamModel(
+        calls=[
+            [ModelTurn(text="", tool_calls=(call,), finish_reason="tool_calls")],
+            ["Done.", ModelTurn(text="Done.")],
+        ]
+    )
+    h = harness(tmp_path, model)
+    cid = h.conversation()
+    _run_once(h, cid)
+    metas = _custom(h.wire(cid), "stonks.tool_meta")
+    assert metas[-1]["status"] == "not_run"
+    assert metas[-1]["reason"] == "the tool 'create_price_alert' is not available in this chat."
+    tool_row = next(m for m in h.store.all_messages(cid) if m.role == "tool")
+    assert json.loads(tool_row.content)["error"].startswith("Not run: ")
 
 
 def test_modes_allowed_keep_viewers_and_halted_desks_at_research():

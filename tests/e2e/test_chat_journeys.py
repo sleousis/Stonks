@@ -224,6 +224,10 @@ def test_drafted_order_needs_approval(browse, stack, viewport):
     assert resp.ok, resp.text()
     page = open_chat(visit)
     send(page, "Draft a buy of one Alpha Arcs [[scenario:suggest_order]]")
+    # A new chat starts in Ask before changes (spec 5.5): the draft asks first.
+    ask = page.locator("app-confirm-card section[role='group']")
+    expect(ask).to_be_visible(timeout=20_000)
+    ask.get_by_role("button").first.click()
     wait_idle(page)
     card = page.locator("app-suggested-order-card").first
     expect(card).to_be_visible()

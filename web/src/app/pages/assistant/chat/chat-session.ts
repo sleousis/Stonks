@@ -732,7 +732,17 @@ export class ChatSession {
     if (this.conversationId) return this.conversationId;
     const thinking = this._state().conversation.thinking ?? false;
     const model = this._state().conversation.model ?? null;
-    const created = await withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
+    // The chat starts in the mode its pill shows (spec 5.5: Ask before
+    // changes). A mode the server does not open to this person (a viewer, a
+    // halt) is refused with 409; the chat is then made with the server's own.
+    const mode = this.createMode ?? this.mode();
+    const body = model ? { thinking, model, mode } : { thinking, mode };
+    const created = await withTimeout(this.api.create(body)).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 409) {
+        return withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
+      }
+      throw e;
+    });
     this.conversationId = created.id;
     this._state.update((s) => ({
       ...s,
@@ -1269,6 +1279,14 @@ export class ChatSession {
    * not know `mode` yet gets the older Ask before changes switch for Ask and
    * Changes without asking.
    */
+  /** The mode the composer shows for a chat not made yet (a locked mode shows as research). */
+  private createMode: ChatMode | null = null;
+
+  /** Sets the mode a new chat is created in: the one its pill shows (CHAT-SAFE-6). */
+  newChatMode(mode: ChatMode): void {
+    this.createMode = mode;
+  }
+
   async setMode(mode: ChatMode): Promise<boolean> {
     const before = this.mode();
     if (before === mode) return true;

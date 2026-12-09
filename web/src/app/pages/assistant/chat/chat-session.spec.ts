@@ -375,6 +375,22 @@ describe('ChatSession', () => {
     expect(api['send'].mock.calls[0][0]).toBe('cnv_new');
   });
 
+  it('spec 5.5: a new chat is created in the mode its pill shows (Ask before changes)', async () => {
+    // ACHAT-E2E-11 found a new chat created with no mode: the pill read Ask
+    // before changes while the server ran changes without asking.
+    await session.open(null, 'new');
+    expect(session.mode()).toBe('ask');
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).toMatchObject({ mode: 'ask' });
+  });
+
+  it('CHAT-SAFE-6: a new chat takes the mode the composer shows (a viewer: research)', async () => {
+    await session.open(null, 'new');
+    session.newChatMode('research');
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).toMatchObject({ mode: 'research' });
+  });
+
   it('CHAT-QUEUE-1: a send while a turn runs joins the queue at once', async () => {
     await session.open('cnv_1', 'cnv_1');
     stream.emit(

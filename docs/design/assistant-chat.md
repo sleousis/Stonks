@@ -174,8 +174,10 @@ Rules that hold for every key:
 `ask` (Ask before changes), `auto` (Changes without asking) and
 `research` (Research only). The pill under the box and Shift+Tab cycle
 them in that order and skip steps your role or a halt locks. A viewer
-cannot pick `auto`. A halted or paused desk stays at `research`. The
-server enforces `research`. A server that does not know `mode` yet gets
+stays at `research`, as the server allows. A halted or paused desk stays
+at `research`. The server enforces `research`. A new chat is created in
+the mode its pill shows (`ask` for a trader), so the pill and the server
+agree from the first send. A server that does not know `mode` yet gets
 the older `askBeforeChange` switch for `ask` and `auto`.
 
 ### Slash commands, mentions and history
@@ -200,6 +202,25 @@ has it. Esc Esc keeps the last 10 cleared drafts for the session.
 Rewind (`shell/rewind-sheet.ts`) lists your sent messages. Restore
 conversation opens an edit in place, so the old branch stays reachable.
 Summarize from or up to a message calls `POST /summarize` with the range.
+
+## End-to-end scenarios
+
+`docs/design/assistant-chat-e2e.md` is the catalog of the Playwright
+scenarios ACHAT-E2E-01 to 58. Each one is Given, When, Then, with the
+keys, the visible text or role, and the script the fake model plays. The
+tests live in `tests/e2e/test_achat_*.py` and run on desktop-chromium and
+phone-chromium in the e2e shards.
+
+- **Scripts.** `fake_assistant.write_script(root, name, steps)` stores a
+  script under the stack's `e2e-scripts` and returns `[[script:NAME]]` for
+  the message. Each step is one model call: `think`, `tools` (with `delay`
+  and `fail`), `text`, `paragraphs`, `reply: auto`, `first_byte`, `cold`,
+  `error` (or `low_memory`) with `error_times`, `stall` and `pause`.
+- **Clean ends.** Every scenario stops the turns it left running, so the
+  next one finds the model free.
+- **Not built yet.** A behaviour the console does not have yet is an
+  expected failure with its reason: Esc on a confirm card (13), "Don't ask
+  again" (15), the unread mark (43) and tool labels in Greek (58).
 
 ## Message meta
 

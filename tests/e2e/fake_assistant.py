@@ -10,15 +10,25 @@ It answers the last message:
 - anything else gets a greeting.
 
 Text streams word by word, like a real endpoint.
+
+A ``[[script:NAME]]`` marker plays ``e2e-scripts/NAME.json`` from the
+server's working folder (the stack root), written by the test that sends
+it (:func:`write_script`). A script lists one entry per model call of the
+turn: reasoning pieces, tool calls with delays and failures, a slow or cold
+first byte, a stall, a low-memory refusal or a plain model error, and the
+text. See :class:`ScriptStep` for the keys.
 """
 
 from __future__ import annotations
 
 import asyncio
 import itertools
+import json
 import re
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Sequence
+from pathlib import Path
 from typing import Any
 
 from stonks.assistant.model import (
@@ -101,6 +111,9 @@ COLD_SECONDS = 3.0
 SILENT_SECONDS = 40.0
 #: Monotonic time until which live frames are held back (``silent_stream``).
 SILENT_UNTIL = [0.0]
+#: The chats that asked for ``silent_stream``: only their frames are held
+#: back, so a scenario that starts next on the same server is not silenced.
+SILENT_CHATS: set[str] = set()
 #: The step texts of the ``plan`` scenario.
 PLAN_STEPS = ("Read the portfolio", "Check the cash", "Write the summary")
 _SCENARIO = re.compile(r"\[\[scenario:([a-z_0-9]+)\]\]")
@@ -112,6 +125,70 @@ GREETING = "Hello. Ask me about your portfolio."
 READ_ANSWER = "I read your portfolio: it holds only cash for now."
 DECLINED_ANSWER = "Understood. I left trading as it is."
 REFUSED_ANSWER = "I could not do that here, so nothing changed."
+
+
+# ---- scripted turns ([[script:NAME]]) -------------------------------------------
+
+#: Scripts live here, relative to the server's working folder (the stack root).
+SCRIPTS_DIR = "e2e-scripts"
+_SCRIPT_MARK = re.compile(r"\[\[script:([a-z0-9_-]+)\]\]")
+#: How often each script step has been played, so ``error_times`` fails only
+#: the first tries (Retry then succeeds).
+_PLAYED: dict[tuple[str, int], int] = {}
+#: Tool behaviour a script asked for, by tool name, oldest first. The bridge
+#: takes the first one when the tool runs (:class:`ProgressBridge`).
+_TOOL_PLANS: dict[str, deque[tuple[float, dict[str, Any]]]] = {}
+#: A tool plan older than this is dropped (a turn that never ran the tool).
+_PLAN_TTL = 120.0
+
+
+def write_script(root: Path, name: str, steps: list[dict[str, Any]]) -> str:
+    """Write ``steps`` as script ``name`` under the stack ``root`` and return
+    the marker a message carries to play it.
+
+    Each step is one model call, in order (a step ends with tool calls or with
+    the answer). Keys, all optional:
+
+    - ``first_byte``: seconds before the first chunk; ``cold``: the model
+      reports it is not loaded meanwhile (status ``loading_model``).
+    - ``think``: reasoning pieces, a list of strings, streamed ``pause`` apart.
+    - ``tools``: ``[{name, args, delay, fail, early}]``. ``early`` names the
+      call before the done line; ``delay`` holds the tool that many seconds;
+      ``fail`` makes it fail with that reason instead of running it.
+    - ``text``: the answer text, or ``paragraphs``: that many paragraphs of
+      :func:`long_text`; ``reply: "auto"`` answers the last tool result as
+      the keyword model does (declined, refused or read).
+    - ``stall``: ``{after, seconds}``: go quiet after that many words.
+    - ``error``: a model error message, or ``"low_memory"`` for the slot's
+      low-memory refusal; ``error_times`` limits it to the first tries.
+    - ``pause``: seconds between streamed pieces (default 0.04).
+    """
+    folder = Path(root) / SCRIPTS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.json").write_text(json.dumps({"steps": steps}), encoding="utf-8")
+    return f"[[script:{name}]]"
+
+
+def _load_script(name: str) -> list[dict[str, Any]] | None:
+    path = Path.cwd() / SCRIPTS_DIR / f"{name}.json"
+    if not path.is_file():
+        return None
+    return list(json.loads(path.read_text(encoding="utf-8"))["steps"])
+
+
+def _plan_tool(name: str, plan: dict[str, Any]) -> None:
+    _TOOL_PLANS.setdefault(name, deque()).append((time.monotonic(), plan))
+
+
+def take_tool_plan(name: str) -> dict[str, Any] | None:
+    """The oldest live plan a script left for tool ``name``, if any."""
+    queue = _TOOL_PLANS.get(name)
+    now = time.monotonic()
+    while queue:
+        at, plan = queue.popleft()
+        if now - at <= _PLAN_TTL:
+            return plan
+    return None
 
 
 class KeywordChatModel(ChatModel):
@@ -141,6 +218,73 @@ class KeywordChatModel(ChatModel):
                 name = found.group(1) if found else None
                 return (name if name in PLAYED else None), steps
         return None, steps
+
+    @staticmethod
+    def _script_name(messages: Sequence[ChatMessage]) -> tuple[str | None, int]:
+        """The script named by the last user message, and the model calls
+        already made in this turn (assistant messages after it)."""
+        calls = 0
+        for m in reversed(messages):
+            if m.role == "assistant":
+                calls += 1
+            if m.role == "user":
+                found = _SCRIPT_MARK.search(m.content)
+                return (found.group(1) if found else None), calls
+        return None, calls
+
+    async def _play(
+        self, name: str, index: int, messages: Sequence[ChatMessage]
+    ) -> AsyncIterator[ModelChunk]:
+        steps = _load_script(name)
+        if not steps:
+            yield GREETING
+            yield ModelTurn(text=GREETING, finish_reason="stop")
+            return
+        step = steps[min(index, len(steps) - 1)]
+        played = _PLAYED.get((name, index), 0)
+        _PLAYED[(name, index)] = played + 1
+        pause = float(step.get("pause", CHUNK_PAUSE))
+        first = float(step.get("first_byte", 0.0))
+        if first > 0:
+            self._cold = bool(step.get("cold", False))
+            try:
+                await asyncio.sleep(first)
+            finally:
+                self._cold = False
+        error = step.get("error")
+        if error and played < int(step.get("error_times", 10**6)):
+            if error == "low_memory":
+                from stonks.assistant.errors import ModelUnavailable
+
+                raise ModelUnavailable("low_memory", "The server is low on memory")
+            raise ModelError(str(error))
+        for piece in step.get("think", []):
+            await asyncio.sleep(pause)
+            yield ReasoningDelta(str(piece))
+        calls: list[ToolCall] = []
+        for spec in step.get("tools", []):
+            call = self._call(str(spec["name"]), dict(spec.get("args", {})))
+            calls.append(call)
+            plan = {k: spec[k] for k in ("delay", "fail") if k in spec}
+            if plan:
+                _plan_tool(call.name, plan)
+            if spec.get("early"):
+                yield ToolCallDelta(call.id, call.name)
+                await asyncio.sleep(pause)
+        if step.get("reply") == "auto":
+            text = self._reply(messages).text
+        elif "paragraphs" in step:
+            text = long_text(int(step["paragraphs"]) * 22)
+        else:
+            text = str(step.get("text", ""))
+        stall = step.get("stall") or {}
+        stall_after = int(stall.get("after", -1))
+        for i, piece in enumerate(_pieces(text) if text else []):
+            if i == stall_after:
+                await asyncio.sleep(float(stall.get("seconds", 0)))
+            await asyncio.sleep(pause)
+            yield piece
+        yield ModelTurn(text=text, tool_calls=tuple(calls), finish_reason="stop")
 
     def _plan(self, active: int) -> ToolCall:
         items = [
@@ -250,6 +394,11 @@ class KeywordChatModel(ChatModel):
             yield TITLE
             yield ModelTurn(text=TITLE, finish_reason="stop")
             return
+        script, index = self._script_name(messages)
+        if script is not None:
+            async for chunk in self._play(script, index, messages):
+                yield chunk
+            return
         name, step = self._scenario(messages)
         if name == "down":
             raise ModelError("connection refused")
@@ -288,7 +437,9 @@ class KeywordChatModel(ChatModel):
 
 class ProgressBridge(ToolBridge):
     """The real tools, except a wait on :data:`PROGRESS_JOB`: it reports
-    progress every second for 4 s, then answers that the job succeeded."""
+    progress every second for 4 s, then answers that the job succeeded. A
+    tool a script planned (:func:`take_tool_plan`) waits its ``delay`` first
+    and fails with its ``fail`` reason instead of running."""
 
     def __init__(self, inner: ToolBridge) -> None:
         self._inner = inner
@@ -299,6 +450,12 @@ class ProgressBridge(ToolBridge):
     async def call(
         self, name: str, arguments: dict[str, Any], progress: Progress | None = None
     ) -> ToolOutcome:
+        plan = take_tool_plan(name)
+        if plan is not None:
+            if plan.get("delay"):
+                await asyncio.sleep(float(plan["delay"]))
+            if plan.get("fail"):
+                return ToolOutcome(ok=False, error=str(plan["fail"]))
         if name != "wait_for_job" or arguments.get("job_id") != PROGRESS_JOB:
             return await self._inner.call(name, arguments, progress)
         for pct in (0, 25, 50, 75, 100):
@@ -313,8 +470,12 @@ class ProgressBridge(ToolBridge):
         await self._inner.aclose()
 
 
-def silent() -> bool:
-    return time.monotonic() < SILENT_UNTIL[0]
+def silent(conversation_id: str | None = None) -> bool:
+    """Live frames are held back: for ``conversation_id``, or (with None, for
+    heartbeats, which name no chat) while any chat is silent."""
+    if time.monotonic() >= SILENT_UNTIL[0]:
+        return False
+    return conversation_id is None or conversation_id in SILENT_CHATS
 
 
 def install(assistant: Any) -> None:
@@ -331,7 +492,11 @@ def install(assistant: Any) -> None:
     heartbeat = chat.heartbeat_frame
 
     def quiet_publish(self: EventLog, conversation_id: str, body: dict[str, Any]) -> None:
-        if not silent():
+        if body.get("name") == "stonks.user_message" and "[[scenario:silent_stream]]" in str(
+            body.get("value", "")
+        ):
+            SILENT_CHATS.add(conversation_id)
+        if not silent(conversation_id):
             publish(self, conversation_id, body)
 
     def quiet_heartbeat(server_time_ms: int) -> str:
