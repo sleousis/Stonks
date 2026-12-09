@@ -276,11 +276,14 @@ def load_macro_observations(
     observation_stamp: str,
 ) -> list[tuple[date, date, float]]:
     """(observation_date, available_date, value) oldest first, NULLs dropped."""
+    # The lag is the strategy's own declared parameter (recorded with the
+    # run), so a lag below the series default is a stated choice.
     df = lake.get_macro_series(
         country_iso,
         indicator,
         publication_lag_days=publication_lag_days,
         stamped_at=observation_stamp,
+        allow_shorter_lag=True,
     )
     return [
         (obs, avail, float(v))

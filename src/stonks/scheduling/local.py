@@ -67,6 +67,7 @@ from stonks.scheduling.jobs import (
     no_gateways,
     options_snapshot_body,
     price_source,
+    retention_outcome,
     retrain_body,
     retrain_outcome,
     universes_outcome,
@@ -465,6 +466,20 @@ def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     from stonks.signup.cleanup import run_cleanup
 
     return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
+@register_action("retention")
+def retention_action(ctx: RunContext) -> JobOutcome:
+    """The retention table (docs/retention.md) in this process, on the
+    lake and state it opens."""
+    from stonks.retention.job import run_retention_job
+    from stonks.store.lake import DuckDBLake
+
+    if not ctx.settings.retention.enabled:
+        return JobOutcome("skipped", {"reason": "[retention] enabled = false"})
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        report = run_retention_job(ctx.settings, lake=lake, clock=lambda: ctx.now)
+    return retention_outcome(report.as_dict())
 
 
 @register_action("api_housekeeping")

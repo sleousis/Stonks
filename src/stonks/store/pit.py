@@ -20,8 +20,9 @@ a daily decision). Then:
   land after the close: usable from the decision bar's start day, daily
   or intraday) and, per period, the version Stonks had seen by the
   decision (a restatement seen later stays hidden, DuckDB 018), macro prints by their period end plus the publication
-  lag the caller passes (0 by default: a daily close such as the VIX is
-  known when its day ends, but a monthly print needs the caller's lag),
+  lag: the series' default (``store/macro_lags.py``: monthly 15 days,
+  quarterly 30, annual 90, a daily close such as the VIX none) or a
+  longer one the caller passes (REQ-DATA-PIT-6),
   share counts :data:`SHARE_COUNT_LAG_DAYS` after the period date they
   carry, dividends, splits, bond yields and TVL by their day;
 - **filings** (roadmap 23.13) by their acceptance time ``known_at``: a
@@ -364,30 +365,35 @@ class PointInTimeLake:
         indicator: str,
         *,
         as_of: Any = None,
-        publication_lag_days: int = 0,
+        publication_lag_days: int | None = None,
         stamped_at: str = "period_start",
+        allow_shorter_lag: bool = False,
     ) -> pd.DataFrame:
         """Prints published by the decision day, each in the version known
-        at the decision (P12, DuckDB 025): a revision counts once seen."""
+        at the decision (P12, DuckDB 025): a revision counts once seen.
+        With no lag each series takes its default (REQ-DATA-PIT-6)."""
+        lag_key = (publication_lag_days, allow_shorter_lag)
         if callable(getattr(self._lake, "get_macro_series_versions", None)):
             versions = self._cached(
-                ("macro_versions", country_iso, indicator, publication_lag_days, stamped_at),
+                ("macro_versions", country_iso, indicator, lag_key, stamped_at),
                 lambda: self._lake.get_macro_series_versions(
                     country_iso,
                     indicator,
                     publication_lag_days=publication_lag_days,
                     stamped_at=stamped_at,
+                    allow_shorter_lag=allow_shorter_lag,
                 ),
             )
             published = _on_or_before(versions["available_date"], self._clamp_day(as_of))
             return known_versions(versions, self._reach, published, key=MACRO_KEY)
         full = self._cached(
-            ("macro", country_iso, indicator, publication_lag_days, stamped_at),
+            ("macro", country_iso, indicator, lag_key, stamped_at),
             lambda: self._lake.get_macro_series(
                 country_iso,
                 indicator,
                 publication_lag_days=publication_lag_days,
                 stamped_at=stamped_at,
+                allow_shorter_lag=allow_shorter_lag,
             ),
         )
         return _rows(full, _on_or_before(full["available_date"], self._clamp_day(as_of)))

@@ -123,9 +123,11 @@ Delistings (P14)
 ----------------
 A holding whose name stops trading settles for cash on the first bar after
 its last bar, once the name is on or past ``instruments.delisted_date`` or
-past the end of its membership with no later bar. It settles at
-``last_close x (1 + BacktestConfig.delisting_return)`` (``[backtest.delisting]
-return``), its queued orders are dropped, and the event is listed in
+past the end of its membership with no later bar. It settles by its stored
+``instruments.delisting_reason`` (REQ-DATA-ADJ-4): a merger at its deal
+price, a bankruptcy at a heavy loss, any other at ``last_close x (1 +
+BacktestConfig.delisting_return)`` (``BacktestConfig.delisting``,
+``[backtest.delisting]``). Its queued orders are dropped, and the event is listed in
 ``BacktestReport.delistings`` so the trade ledger closes the lot. A name
 with no such evidence keeps its last mark, as before. See
 ``stonks.backtest.delisting``.
@@ -190,7 +192,13 @@ from stonks.backtest.corporate_actions import (
     adjust_orders_for_split,
     apply_to_portfolio,
 )
-from stonks.backtest.delisting import DelistingReason, DelistingRecord
+from stonks.backtest.delisting import (
+    DELISTING_CAUSES,
+    DelistingCause,
+    DelistingReason,
+    DelistingRecord,
+    DelistingSettings,
+)
 from stonks.backtest.fills import (
     MarketStats,
     MarketStatsSpec,
@@ -290,6 +298,11 @@ class BacktestConfig:
     #: ``[backtest.delisting] return``: a delisted holding settles at its last
     #: close times ``1 + delisting_return`` (P14, see the module doc).
     delisting_return: float = 0.0
+    #: ``[backtest.delisting]``: settle a delisted holding by its stored
+    #: reason (REQ-DATA-ADJ-4). ``None``: every reason settles at
+    #: ``delisting_return``, except a merger with a deal price and a
+    #: bankruptcy, which take the defaults of :class:`DelistingSettings`.
+    delisting: DelistingSettings | None = None
     #: The names a strategy's ``lake.bar_tickers`` lists (a cross-sectional
     #: strategy's universe when its ``universe`` param is empty). ``None``:
     #: every name in the lake. The lab passes its run's data tickers, the
@@ -358,6 +371,8 @@ class Backtester:
         # P14: each ticker's ``instruments.delisted_date`` and the tickers
         # already settled as delisted in this run
         self._delisted_on: dict[str, date] = {}
+        #: Why each delisted name delisted, and its deal price (REQ-DATA-ADJ-4).
+        self._delisting_cause: dict[str, tuple[DelistingCause | None, float | None]] = {}
         self._delisted: set[str] = set()
         #: Holdings settled because their name delisted, in order.
         self.delistings: list[DelistingRecord] = []
@@ -572,6 +587,7 @@ class Backtester:
         out: dict[datetime, dict[str, _Bar]] = {}
         asset_classes: dict[str, AssetClass] = {}
         self._delisted_on = {}
+        self._delisting_cause = {}
         bad_closes = 0
         row: Any
         for row in df.itertuples(index=False):
@@ -580,6 +596,13 @@ class Backtester:
                 continue
             if row.delisted_date is not None and not pd.isna(row.delisted_date):
                 self._delisted_on[row.ticker] = _as_date(row.delisted_date)
+            cause = getattr(row, "delisting_reason", None)
+            if isinstance(cause, str) and cause in DELISTING_CAUSES:
+                deal = getattr(row, "delisting_price", None)
+                self._delisting_cause[row.ticker] = (
+                    cast("DelistingCause", cause),
+                    None if deal is None or pd.isna(deal) else float(deal),
+                )
             if pd.isna(row.close) or row.close <= 0:
                 # a bad close would turn the equity curve to NaN: skip the
                 # bar, so the ticker's last valid mark carries forward
@@ -688,7 +711,11 @@ class Backtester:
             if reason is None:
                 continue
             close = last_close.pop(ticker)
-            price = close * (1.0 + self._config.delisting_return)
+            cause, deal = self._delisting_cause.get(ticker, (None, None))
+            policy = self._config.delisting or DelistingSettings.model_validate(
+                {"return": self._config.delisting_return}
+            )
+            price, applied = policy.settle_price(close, cause, deal)
             dropped = tuple(o.client_id for o in pending if o.ticker == ticker)
             pending = [o for o in pending if o.ticker != ticker]
             del portfolio.positions[ticker]
@@ -708,10 +735,11 @@ class Backtester:
                     ticker=ticker,
                     quantity=quantity,
                     last_close=close,
-                    delisting_return=self._config.delisting_return,
+                    delisting_return=applied,
                     price=price,
                     cash_delta=quantity * price,
                     reason=reason,
+                    cause=cause,
                     dropped_orders=dropped,
                 )
             )
@@ -1217,7 +1245,7 @@ class Backtester:
 
 _BAR_COLUMNS = """b.timestamp, b.ticker, b.open, b.high, b.low, b.close, b.adj_close,
                    b.volume, COALESCE(i.asset_class, 'equity') AS asset_class,
-                   i.delisted_date"""
+                   i.delisted_date, i.delisting_reason, i.delisting_price"""
 
 
 def _float(value) -> float | None:

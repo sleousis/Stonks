@@ -73,6 +73,7 @@ def test_default_jobs_build():
         "assistant_purge",
         "controls_review",
         "account_cleanup",
+        "retention",
         "lab_stalls",
         "platform_alerts",
         "strategy_reviews",

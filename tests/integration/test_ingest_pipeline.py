@@ -237,22 +237,47 @@ def test_run_fundamentals_is_idempotent(lake):
     assert lake.count_rows("balance_sheet") == 1
 
 
-def test_run_fundamentals_closes_run_row_when_unhandled_exception_escapes(lake):
-    """An unhandled exception (programmer bug, KeyboardInterrupt) must
-    still close the ``ingest_runs`` row so operators don't have to
-    triage orphaned ``running`` rows by hand."""
+class _RecordingNotifier:
+    def __init__(self) -> None:
+        self.sent: list = []
+
+    def notify(self, notification) -> None:
+        self.sent.append(notification)
+
+
+def test_an_unexpected_error_fails_only_its_ticker_and_alerts_the_admins(lake):
+    """REQ-DATA-ING-7 (Owner DATA8): a code bug on one ticker fails that
+    ticker, the run carries on and ends partial, and the admins get an
+    alert naming the error."""
+    bundle = FinancialStatementsBundle(income=(_income("MSFT.US", revenue=1.0),))
 
     class _ExplodingSource(FakeDataSource):
         def fetch_fundamentals(self, ticker: str) -> FinancialStatementsBundle:
-            raise RuntimeError("synthetic programmer bug")
+            if ticker == "AAPL.US":
+                raise RuntimeError("synthetic programmer bug")
+            return bundle
 
-    pipe = IngestPipeline(source=_ExplodingSource(), lake=lake)
-    with pytest.raises(RuntimeError, match="synthetic programmer bug"):
-        pipe.run_fundamentals(["AAPL.US"])
+    notifier = _RecordingNotifier()
+    pipe = IngestPipeline(source=_ExplodingSource(), lake=lake, notifier=notifier)
+    result = pipe.run_fundamentals(["AAPL.US", "MSFT.US"])
+    assert (result.status, result.tickers_ok, result.tickers_failed) == ("partial", 1, 1)
+    assert result.unexpected == ("AAPL.US",)
     runs = lake.sql("SELECT status, finished_at, error FROM ingest_runs ORDER BY id DESC LIMIT 1")
-    assert runs.iloc[0]["status"] == "error"
+    assert runs.iloc[0]["status"] == "partial"
     assert runs.iloc[0]["finished_at"] is not None
     assert "synthetic programmer bug" in runs.iloc[0]["error"]
+    assert lake.count_rows("income_statement") == 1
+    [alert] = notifier.sent
+    assert alert.level == "error"
+    assert "AAPL.US" in alert.message and "synthetic programmer bug" in alert.message
+
+
+def test_a_vendor_error_raises_no_admin_alert(lake):
+    notifier = _RecordingNotifier()
+    exc = DataSourceError("404 not found")
+    pipe = IngestPipeline(source=_AlwaysRaisingSource(exc), lake=lake, notifier=notifier)
+    assert pipe.run_fundamentals(["AAPL.US"]).unexpected == ()
+    assert notifier.sent == []
 
 
 class _AlwaysRaisingSource(FakeDataSource):
@@ -299,19 +324,29 @@ _RUN_KINDS = ["prices", "fundamentals", "metadata", "intraday", "macro"]
 
 
 @pytest.mark.parametrize("kind", _RUN_KINDS)
-@pytest.mark.parametrize(
-    "exc",
-    [KeyError("malformed row"), KeyboardInterrupt()],
-    ids=["keyerror", "ctrl-c"],
-)
-def test_every_run_type_closes_run_row_on_unhandled_exception(lake, kind, exc):
-    pipe = IngestPipeline(source=_AlwaysRaisingSource(exc), lake=lake)
-    with pytest.raises(type(exc)):
+def test_every_run_type_closes_run_row_on_ctrl_c(lake, kind):
+    pipe = IngestPipeline(source=_AlwaysRaisingSource(KeyboardInterrupt()), lake=lake)
+    with pytest.raises(KeyboardInterrupt):
         _invoke(pipe, kind)
     runs = lake.sql("SELECT status, finished_at, error FROM ingest_runs ORDER BY id DESC LIMIT 1")
     assert runs.iloc[0]["status"] == "error"
     assert runs.iloc[0]["finished_at"] is not None
-    assert type(exc).__name__ in runs.iloc[0]["error"]
+    assert "KeyboardInterrupt" in runs.iloc[0]["error"]
+
+
+@pytest.mark.parametrize("kind", _RUN_KINDS)
+def test_every_run_type_records_an_unexpected_error_and_alerts(lake, kind):
+    notifier = _RecordingNotifier()
+    pipe = IngestPipeline(
+        source=_AlwaysRaisingSource(KeyError("malformed row")), lake=lake, notifier=notifier
+    )
+    result = _invoke(pipe, kind)
+    assert result.status == "error" and result.unexpected
+    runs = lake.sql("SELECT status, finished_at, error FROM ingest_runs ORDER BY id DESC LIMIT 1")
+    assert runs.iloc[0]["status"] == "error"
+    assert runs.iloc[0]["finished_at"] is not None
+    assert "KeyError" in runs.iloc[0]["error"]
+    assert len(notifier.sent) == 1
 
 
 @pytest.mark.parametrize("kind", _RUN_KINDS)

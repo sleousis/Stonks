@@ -3087,6 +3087,13 @@ from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
 
+# ---- retention and quarantined bars (docs/retention.md) ----------------------
+
+from stonks.cli_data_rules import data_app, retention_app  # noqa: E402
+
+app.add_typer(retention_app, name="retention")
+app.add_typer(data_app, name="data")
+
 
 def main() -> None:
     """The ``stonks`` entry point. A lake held by the running app is one

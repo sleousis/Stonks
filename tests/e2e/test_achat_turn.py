@@ -163,7 +163,8 @@ def test_e2e_18_esc_stops(browse, stack, viewport):
     text = answers(page).last.inner_text()
     assert "Paragraph 1" in text
     assert "Paragraph 50" not in text, "Stop did not stop the stream"
-    assert "Stopping" in said(page) or "Answer stopped" in said(page), said(page)
+    heard = said(page)
+    assert any("Stopping" in s or "Answer stopped" in s for s in heard), heard
     if not touch(page):
         expect(box(page)).to_be_focused()
 

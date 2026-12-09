@@ -127,12 +127,15 @@ def test_the_heartbeat_is_written_at_most_once_a_minute(parquet_lake, monkeypatc
     assert touched == []  # three quick units: the opening heartbeat is enough
 
 
-def test_an_aborted_run_keeps_its_traceback_for_admins(parquet_lake):
+def test_an_unexpected_error_keeps_its_traceback_for_admins(parquet_lake):
+    """REQ-DATA-ING-7: a programmer bug fails only its unit (the run is not
+    aborted), and the admins still get the traceback on the run row."""
     src = _Source({"A.US": [_bar("A.US", date(2026, 4, 1))]}, boom="A.US")
 
-    with pytest.raises(RuntimeError):
-        IngestPipeline(source=src, lake=parquet_lake).run_prices(["A.US"])
+    result = IngestPipeline(source=src, lake=parquet_lake).run_prices(["A.US"])
 
+    assert result.unexpected == ("A.US",)
+    assert "a programmer bug" in result.unexpected_errors["A.US"]
     row = _last_run(parquet_lake)
     assert row["status"] == "error"
     assert "Traceback" in row["error_detail"]

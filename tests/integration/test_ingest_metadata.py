@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-import pytest
-
 from stonks.ingest.metadata_bundle import MetadataBundle
 from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.schemas import (
@@ -346,10 +344,10 @@ def test_run_metadata_bundle_is_atomic_on_mid_bundle_failure(lake, monkeypatch):
 
     monkeypatch.setattr(lake, "upsert_news_sentiment", _boom)
 
-    # The pipeline narrows soft-fail to known vendor-class exceptions; a
-    # bare RuntimeError is treated as a programmer bug and propagates.
-    with pytest.raises(RuntimeError, match="simulated mid-bundle failure"):
-        pipe.run_metadata(["AAPL.US"])
+    # A bare RuntimeError is an unexpected error: the ticker fails and the
+    # run records it (REQ-DATA-ING-7).
+    result = pipe.run_metadata(["AAPL.US"])
+    assert result.unexpected == ("AAPL.US",)
 
     # Every metadata table — including those written before the failure
     # point — must be empty: the transaction rolled the bundle back.
@@ -365,23 +363,21 @@ def test_run_metadata_bundle_is_atomic_on_mid_bundle_failure(lake, monkeypatch):
         assert lake.count_rows(table) == 0, f"{table} should be empty after rollback"
 
 
-def test_run_metadata_propagates_programmer_bugs_instead_of_soft_failing(lake):
-    """I1: a TypeError / KeyError / NameError out of a parser is a real
-    bug, not "this ticker had no data." The pipeline now narrows its
-    per-ticker ``except`` to vendor-class exceptions, so programmer bugs
-    surface to the caller (where tests can catch them) rather than being
-    silently filed as a failed ticker.
-    """
+def test_run_metadata_reports_programmer_bugs_instead_of_soft_failing(lake):
+    """I1 and REQ-DATA-ING-7: a TypeError out of a parser is a real bug,
+    not "this ticker had no data." It fails the ticker, but the result
+    names it as unexpected and the stored error says what it was."""
 
     class _BuggySource(_FakeMetadataSource):
         def fetch_metadata(self, ticker):
-            # Simulate a parser bug — exactly the failure mode I1 targets.
             raise TypeError("parser crashed on a vendor field shape")
 
     src = _BuggySource({})
     pipe = IngestPipeline(source=src, lake=lake)
-    with pytest.raises(TypeError, match="parser crashed"):
-        pipe.run_metadata(["AAPL.US"])
+    result = pipe.run_metadata(["AAPL.US"])
+    assert result.unexpected == ("AAPL.US",)
+    runs = lake.sql("SELECT error FROM ingest_runs ORDER BY id DESC LIMIT 1")
+    assert "parser crashed" in runs.iloc[0]["error"]
 
 
 # ---- multi-asset bundles ---------------------------------------------------

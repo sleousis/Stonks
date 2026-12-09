@@ -56,6 +56,24 @@ cli = ["stonks ingest backfill start", "stonks ingest backfill pause", "stonks i
 mcp = "backfill_status"
 
 [[capability]]
+id = "data.quarantine"
+domain = "data"
+title = "List the bars the ingest checks quarantined and release one with a reason (admins)"
+routes = ["GET /api/data/quarantine", "POST /api/data/quarantine/{bar_id}/release"]
+console = { limited = "admin data repair, done from the CLI or the API (docs/retention.md)" }
+cli = ["stonks data quarantine list", "stonks data quarantine release"]
+mcp = { limited = "admin data repair, never from the assistant" }
+
+[[capability]]
+id = "ops.retention"
+domain = "data"
+title = "Read the retention table and apply it now (the daily retention job)"
+routes = ["GET /api/ops/retention", "POST /api/ops/retention"]
+console = { limited = "operator job, run by the retention scheduler job" }
+cli = ["stonks retention show", "stonks retention run"]
+mcp = { limited = "operator job, run by the retention scheduler job" }
+
+[[capability]]
 id = "ingest.runs"
 domain = "data"
 title = "Ingest run history"
