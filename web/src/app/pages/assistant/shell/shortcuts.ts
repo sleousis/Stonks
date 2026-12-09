@@ -144,6 +144,11 @@ export function SHORTCUT_SHEET(mac: boolean): readonly ShortcutRow[] {
     },
     { keys: t('Esc Esc'), action: t('Clear the message box, or open Rewind when it is empty') },
     {
+      keys: 'Ctrl+C',
+      action: t('Clear the message box when nothing is selected. Up brings it back.'),
+      note: mac ? undefined : t('With text selected, Ctrl+C copies as usual.'),
+    },
+    {
       keys: mac ? t('Up and Down, Ctrl+P and Ctrl+N') : t('Up and Down'),
       action: t('Take queued messages back, then walk what you asked before'),
     },

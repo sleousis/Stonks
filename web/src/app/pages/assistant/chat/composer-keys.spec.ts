@@ -57,6 +57,31 @@ describe('composerKeyAction', () => {
     expect(composerKeyAction(ctx({ charBeforeCaret: '\\' }))).toBe('newline_backslash');
   });
 
+  it('CHAT-KEY-16: Ctrl+C clears the draft only when nothing is selected, so copy still works', () => {
+    expect(composerKeyAction(ctx(chord('c', { ctrlKey: true, selectionEmpty: true })))).toBe(
+      'clear_draft',
+    );
+    expect(composerKeyAction(ctx(chord('c', { ctrlKey: true, selectionEmpty: true }, true)))).toBe(
+      'clear_draft',
+    );
+    // A selection is copied by the browser as usual.
+    expect(composerKeyAction(ctx(chord('c', { ctrlKey: true, selectionEmpty: false })))).toBe(
+      'none',
+    );
+    // An empty box has nothing to clear, and Cmd+C on a Mac is always copy.
+    expect(
+      composerKeyAction(
+        ctx(chord('c', { ctrlKey: true, selectionEmpty: true, composerEmpty: true })),
+      ),
+    ).toBe('none');
+    expect(composerKeyAction(ctx(chord('c', { metaKey: true, selectionEmpty: true }, true)))).toBe(
+      'none',
+    );
+    expect(
+      composerKeyAction(ctx(chord('c', { ctrlKey: true, shiftKey: true, selectionEmpty: true }))),
+    ).toBe('none');
+  });
+
   it('CHAT-KEY-4: nothing acts while an IME composition is active', () => {
     expect(composerKeyAction(ctx({ composing: true }))).toBe('none');
     expect(composerKeyAction(ctx({ key: 'Escape', composing: true, running: true }))).toBe('none');

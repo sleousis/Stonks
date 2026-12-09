@@ -571,6 +571,7 @@ Note on CHAT-PHONE-6: owner to confirm.
 | CHAT-KEY-8 | Tab in an empty composer accepts the first follow-up chip without sending. | could | W1-37 |
 | CHAT-KEY-9 | F6 moves focus between the conversation list, the transcript and the composer. | should | VR (WCAG 2.1.1) |
 | CHAT-KEY-10 | In the transcript, Alt+Up and Alt+Down move focus between messages, and Enter on a focused message opens its action menu. | should | VR, critic (keyboard reading of long chats) |
+| CHAT-KEY-16 | Ctrl+C in the composer with nothing selected clears the draft and announces it, Up brings it back, and with text selected Ctrl+C copies as usual. | should | Composer keys lane 2026-12-09 (Claude Code parity); built: `web/src/app/pages/assistant/chat/composer-keys.ts` |
 
 Escape and Up arrow behaviour live in CHAT-QUEUE-3, CHAT-QUEUE-5, CHAT-QUEUE-7 and CHAT-QUEUE-16.
 

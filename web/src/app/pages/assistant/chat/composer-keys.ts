@@ -48,6 +48,8 @@ export interface KeyContext {
   caretOnFirstLine?: boolean;
   caretOnLastLine?: boolean;
   caretAtEnd?: boolean;
+  /** No text is selected in the box, so Ctrl+C has nothing to copy. */
+  selectionEmpty?: boolean;
   /** The character just before the caret ("\" + Enter is a newline). */
   charBeforeCaret?: string;
   /** Up has walked into prompt history, so Down walks back. */
@@ -189,6 +191,11 @@ export function composerKeyAction(c: KeyContext): KeyAction {
   }
   if (c.ctrlKey && !c.altKey && !c.metaKey && !c.shiftKey && keyLetter(c) === 'j') {
     return 'insert_newline';
+  }
+  // Ctrl+C clears the draft as in Claude Code, but only with nothing selected,
+  // so copying a selection works as always. Up brings the cleared draft back.
+  if (c.ctrlKey && !c.altKey && !c.metaKey && !c.shiftKey && keyLetter(c) === 'c') {
+    return c.selectionEmpty && !c.composerEmpty ? 'clear_draft' : 'none';
   }
   if (chatChord(c, 'r')) return 'history_search';
   if (chatChord(c, 's')) return 'stash';

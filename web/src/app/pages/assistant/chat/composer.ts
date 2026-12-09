@@ -456,6 +456,12 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
     .spacer {
       flex: 1;
     }
+    @media (pointer: coarse) {
+      /* The model name shortens, but its button never drops under a 44 px target. */
+      app-model-picker {
+        min-width: var(--touch-min);
+      }
+    }
     .tool {
       min-height: 32px;
       padding: 0 var(--space-3);
@@ -1009,6 +1015,7 @@ export class Composer {
       caretOnFirstLine: place.first,
       caretOnLastLine: place.last,
       caretAtEnd: place.atEnd,
+      selectionEmpty: (box?.selectionStart ?? 0) === (box?.selectionEnd ?? 0),
       charBeforeCaret: place.before,
       browsingHistory: this.walker?.browsing ?? false,
       ghost: false,

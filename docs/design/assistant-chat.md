@@ -72,6 +72,7 @@ Page keys (thinking, show all steps, plan, model, mode) are in
 | Ctrl+Enter | Ctrl+Enter | Cmd+Enter | Send now: joins the running answer (`deliver: steer`) |
 | Esc | Esc | Esc | Close a list or sheet, cancel an edit, then stop. Queued messages stay. |
 | Esc Esc | Esc Esc within 500 ms | same | Clear the box (Up brings it back), or open Rewind when empty |
+| Ctrl+C | Ctrl+C with nothing selected | Ctrl+C | Clear the box (Up brings it back). With text selected it copies. |
 | Up, Down | Up, Down | Up, Down, Ctrl+P, Ctrl+N | Take queued messages back, then walk what you sent |
 | Ctrl+R | Alt+R | Ctrl+R | Search what you asked |
 | Ctrl+S | Alt+S | Ctrl+S | Stash the box, or bring it back |

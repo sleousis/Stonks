@@ -8148,6 +8148,8 @@
   "Close a list or sheet, cancel an edit, then stop the answer. Queued messages stay.": "Κλείνει λίστα ή φύλλο, ακυρώνει επεξεργασία, μετά σταματά την απάντηση. Τα μηνύματα στην ουρά μένουν.",
   "Esc Esc": "Esc Esc",
   "Clear the message box, or open Rewind when it is empty": "Καθαρίζει το πλαίσιο μηνύματος, ή ανοίγει την Επιστροφή όταν είναι άδειο",
+  "Clear the message box when nothing is selected. Up brings it back.": "Καθαρίζει το πλαίσιο μηνύματος όταν δεν έχει επιλεγεί τίποτα. Το Πάνω το επαναφέρει.",
+  "With text selected, Ctrl+C copies as usual.": "Με επιλεγμένο κείμενο, το Ctrl+C κάνει αντιγραφή όπως πάντα.",
   "Up and Down, Ctrl+P and Ctrl+N": "Πάνω και Κάτω, Ctrl+P και Ctrl+N",
   "Up and Down": "Πάνω και Κάτω",
   "Take queued messages back, then walk what you asked before": "Παίρνει πίσω τα μηνύματα της ουράς, μετά περνά από όσα ρωτήσατε πριν",

@@ -99,6 +99,24 @@ def test_up_walks_history_and_esc_esc_clears_then_up_restores(browse, stack, vie
     expect(box).to_have_value("half a thought")
 
 
+def test_ctrl_c_clears_the_draft_and_up_brings_it_back(browse, stack, viewport):
+    """CHAT-KEY-16: Ctrl+C with nothing selected clears the box and says so;
+    Up brings the cleared draft back. With text selected it stays a copy."""
+    desktop_only(viewport)
+    page = open_keys(browse(chat_person(stack, viewport, "keys-ctrl-c")))
+    box = composer(page)
+    box.fill("a draft to keep")
+    box.press("End")
+    box.press("Control+c")
+    expect(box).to_have_value("")
+    expect(page.locator("stk-announcer [role='status']")).to_contain_text("Draft cleared")
+    box.press("ArrowUp")
+    expect(box).to_have_value("a draft to keep")
+    box.press("Control+a")
+    box.press("Control+c")
+    expect(box).to_have_value("a draft to keep")
+
+
 def test_history_search_puts_a_match_in_the_box(browse, stack, viewport):
     """Spec 5.7: Alt+R opens history search; typing filters, Enter takes it."""
     desktop_only(viewport)
@@ -127,6 +145,10 @@ def test_shift_tab_cycles_the_mode(browse, stack, viewport):
     composer(page).press("Shift+Tab")
     expect(pill).to_contain_text("Changes without asking")
     expect(composer(page)).to_be_focused()
+    # The change is said once through the page's polite announcer (spec 5.9).
+    expect(page.locator("stk-announcer [role='status']")).to_contain_text(
+        "Mode: Changes without asking"
+    )
 
 
 def test_phone_footer_reaches_every_key_action(browse, stack, viewport):
