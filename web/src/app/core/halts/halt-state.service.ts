@@ -13,6 +13,7 @@ import {
 import { HaltsService } from '../../api/halts.service';
 import type { HaltView } from '../../api/models';
 import { SessionService } from '../auth/session.service';
+import { ConsoleEventsService } from '../live/console-events.service';
 import { PortfolioContextService } from '../portfolio/portfolio-context.service';
 import {
   type HaltScope,
@@ -24,16 +25,22 @@ import {
 
 export { haltScopeText } from './halt-view';
 
-/** How often the app re-reads active halts for the banner. */
+/**
+ * How often the app re-reads active halts while the console event stream is
+ * down (REQ-UX-SHELL-13: a halt shows within 30 s even then). While the
+ * stream is up a halt arrives as an event within seconds and the poll rests.
+ */
 export const HALT_POLL_MS = new InjectionToken<number>('HALT_POLL_MS', {
   providedIn: 'root',
-  factory: () => 60_000,
+  factory: () => 30_000,
 });
 
 /**
  * Active halts, shared by the halts page, the session strip and the Stop
- * trading sheet. Polls quietly (no error toasts) and refreshes right after
- * any halt action.
+ * trading sheet. Re-reads when the console event stream says halts moved
+ * (another tab, Telegram, the CLI, a breaker), polls quietly (no error
+ * toasts) while that stream is down, and refreshes right after any halt
+ * action.
  */
 @Injectable({ providedIn: 'root' })
 export class HaltStateService {
@@ -42,6 +49,7 @@ export class HaltStateService {
   private readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly injector = inject(Injector);
+  private readonly events = inject(ConsoleEventsService);
 
   private readonly halts = signal<readonly HaltView[]>([]);
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -87,10 +95,13 @@ export class HaltStateService {
   readonly summary = computed(() => haltSummary(this.covering(), this.scopeText()));
 
   /**
-   * Start polling until `destroyRef` goes (the shell's lifetime). Reads
+   * Follow halts until `destroyRef` goes (the shell's lifetime): on every
+   * console event for halts, and by polling while the stream is down. Reads
    * start once someone may read (signed in, or open reads), never before.
    */
   watch(destroyRef: DestroyRef): void {
+    destroyRef.onDestroy(this.events.on('halts', () => void this.refresh()));
+    this.events.start(destroyRef);
     const ref = effect(
       () => {
         if (this.session.canRead()) untracked(() => void this.refresh());
@@ -100,7 +111,7 @@ export class HaltStateService {
     destroyRef.onDestroy(() => ref.destroy());
     if (this.timer || this.pollMs <= 0) return;
     this.timer = setInterval(() => {
-      if (this.reading === 0) void this.refresh();
+      if (this.reading === 0 && !this.events.connected()) void this.refresh();
     }, this.pollMs);
     destroyRef.onDestroy(() => {
       if (this.timer) clearInterval(this.timer);

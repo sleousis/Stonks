@@ -9,6 +9,7 @@ import { nextRequest, page, tick } from '../../../testing/http';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { book } from '../../../testing/portfolio-fixtures';
 import { SessionService } from '../auth/session.service';
+import { type ConsoleTopic, ConsoleEventsService } from '../live/console-events.service';
 import { PortfolioContextService } from '../portfolio/portfolio-context.service';
 import { HALT_POLL_MS, HaltStateService } from './halt-state.service';
 
@@ -23,10 +24,28 @@ const KILL = {
 } as HaltView;
 const BREAKER = { ...KILL, id: 2, kind: 'drawdown', halt: 'buys' } as HaltView;
 
+/** The console event stream, driven by the test. */
+function fakeEvents() {
+  const listeners = new Map<ConsoleTopic, Set<() => void>>();
+  return {
+    connected: signal(false),
+    start: vi.fn(),
+    on(topic: ConsoleTopic, fn: () => void) {
+      if (!listeners.has(topic)) listeners.set(topic, new Set());
+      listeners.get(topic)!.add(fn);
+      return () => listeners.get(topic)!.delete(fn);
+    },
+    emit(topic: ConsoleTopic) {
+      listeners.get(topic)?.forEach((fn) => fn());
+    },
+  };
+}
+
 describe('HaltStateService', () => {
   let http: HttpTestingController;
   let state: HaltStateService;
   let destroy: () => void;
+  let events: ReturnType<typeof fakeEvents>;
   const canRead = signal(true);
   const me = signal<MeView | null>(TRADER);
   const options = signal([book({ id: 'pf_default', name: 'Main book', is_default: true })]);
@@ -39,10 +58,12 @@ describe('HaltStateService', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     canRead.set(true);
+    events = fakeEvents();
     TestBed.configureTestingModule({
       providers: [
         ...provideApi(),
         provideHttpClientTesting(),
+        { provide: ConsoleEventsService, useValue: events },
         { provide: HALT_POLL_MS, useValue: 5 },
         { provide: SessionService, useValue: { canRead, me } },
         { provide: PortfolioContextService, useValue: { options, current } },
@@ -138,6 +159,39 @@ describe('HaltStateService', () => {
     expect(state.othersText()).toBeNull();
     options.set([options()[0]]);
     current.set(options()[0]);
+  });
+
+  it('reads again at once when the event stream says halts moved (REQ-UX-SHELL-15)', async () => {
+    expect(events.start).toHaveBeenCalledTimes(1);
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    events.emit('tickets');
+    await tick(5);
+    expect(http.match(halts)).toEqual([]);
+    events.emit('halts');
+    (await nextRequest(http, '/api/halts')).flush(page([KILL]));
+    await tick();
+    expect(state.killOn()).toBe(true);
+  });
+
+  it('rests the poll while the event stream is up, and polls while it is down (REQ-UX-SHELL-13)', async () => {
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    events.connected.set(true);
+    poll();
+    poll();
+    await tick(5);
+    expect(http.match(halts)).toEqual([]);
+    events.connected.set(false);
+    poll();
+    (await nextRequest(http, '/api/halts')).flush(page([KILL]));
+    await tick();
+    expect(state.kills().length).toBe(1);
+  });
+
+  it('falls back to a 30 s poll by default', () => {
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(HALT_POLL_MS)).toBe(30_000);
   });
 
   it('names the portfolio in the summary, never its id (UX-17)', async () => {

@@ -6932,6 +6932,10 @@ export type HaltView = {
      */
     cleared_by: string | null;
     /**
+     * Cleared Source
+     */
+    cleared_source?: 'console' | 'telegram' | 'cli' | 'api' | 'assistant' | 'system' | null;
+    /**
      * Expires On
      */
     expires_on: string | null;
@@ -6963,6 +6967,10 @@ export type HaltView = {
      * Scope
      */
     scope: 'global' | 'user' | 'portfolio';
+    /**
+     * Source
+     */
+    source?: 'console' | 'telegram' | 'cli' | 'api' | 'assistant' | 'system' | null;
     /**
      * Tripped At
      */
@@ -12699,6 +12707,12 @@ export type OrderDraftView = {
      * Expires At
      */
     expires_at: string;
+    /**
+     * Held By Halt
+     *
+     * Stop trading holds this pending draft (the halt id): it cannot be approved and does not expire until trading resumes.
+     */
+    held_by_halt?: number | null;
     /**
      * Id
      */
@@ -34360,6 +34374,45 @@ export type SyncConnectionResponses = {
 };
 
 export type SyncConnectionResponse = SyncConnectionResponses[keyof SyncConnectionResponses];
+
+export type StreamConsoleEventsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/console/events';
+};
+
+export type StreamConsoleEventsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StreamConsoleEventsError = StreamConsoleEventsErrors[keyof StreamConsoleEventsErrors];
+
+export type StreamConsoleEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type GetControlsReviewData = {
     body?: never;

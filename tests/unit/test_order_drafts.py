@@ -1,23 +1,26 @@
 """Order drafts (roadmap 20.4 safety): the server checks and prices every
-draft, the envelope caps it, a retry key never makes two, and the kill
-switch cancels pending ones."""
+draft, the envelope caps it, a retry key never makes two, and Stop
+trading holds pending ones until it is resumed (REQ-UX-SAFE-4)."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+import dataclasses
+from datetime import datetime, timedelta
 
 import pytest
 
+from stonks.production.halts import clear_halt, trip_halt
 from stonks.production.order_drafts import (
     DraftNotFound,
     DraftRefused,
     DraftRequest,
     Envelope,
-    cancel_drafts,
     claim_draft,
     create_draft,
     get_draft,
+    holding_halts,
     list_drafts,
+    release_held_drafts,
 )
 from tests.unit import test_manual_orders as _shared
 
@@ -117,12 +120,63 @@ def test_drafts_are_private(state, lake, owner, portfolio_id):
     assert list_drafts(state, "usr_someone_else", now=NOW) == []
 
 
-def test_cancel_drafts_by_person_portfolio_or_everyone(state, lake, owner, portfolio_id):
-    for key in ("a", "b"):
-        create_draft(state, lake, _req(owner, portfolio_id, retry_key=key), Envelope(), now=NOW)
-    assert cancel_drafts(state, reason="kill", portfolio_ids=["pf_other"]) == 0
-    assert cancel_drafts(state, reason="kill") == 0  # no target: nothing
-    assert cancel_drafts(state, reason="kill", user_id=owner) == 2
-    assert {d.status for d in list_drafts(state, owner, now=NOW)} == {"cancelled"}
-    create_draft(state, lake, _req(owner, portfolio_id, retry_key="c"), Envelope(), now=NOW)
-    assert cancel_drafts(state, reason="global kill", everyone=True) == 1
+def _kill(state, owner, portfolio_id, scope, when):
+    return trip_halt(
+        state,
+        "kill",
+        reason="stop",
+        actor=f"user:{owner}",
+        scope=scope,
+        user_id=owner if scope == "user" else None,
+        portfolio_id=portfolio_id if scope == "portfolio" else None,
+        halt="all",
+        on=when.date(),
+    )[0]
+
+
+@pytest.mark.parametrize("scope", ["global", "user", "portfolio"])
+def test_stop_trading_holds_pending_drafts_it_covers(state, lake, owner, portfolio_id, scope):
+    draft, _ = create_draft(state, lake, _req(owner, portfolio_id), Envelope(), now=NOW)
+    halt = _kill(state, owner, portfolio_id, scope, NOW)
+    assert holding_halts(state, [portfolio_id], now=NOW) == {portfolio_id: halt.id}
+    with pytest.raises(DraftRefused, match="held by Stop trading"):
+        claim_draft(state, owner, draft.id, "placed", actor="user:x", now=NOW)
+    # still pending, and it does not expire while held
+    later = NOW + timedelta(hours=30)
+    assert [d.status for d in list_drafts(state, owner, now=later)] == ["pending"]
+    # rejecting a held draft is fine
+    other, _ = create_draft(
+        state, lake, _req(owner, portfolio_id, retry_key="k2"), Envelope(), now=NOW
+    )
+    claim_draft(state, owner, other.id, "rejected", actor="user:x", now=NOW)
+
+
+def test_a_kill_on_another_portfolio_holds_nothing(state, lake, owner, portfolio_id):
+    create_draft(state, lake, _req(owner, portfolio_id), Envelope(), now=NOW)
+    trip_halt(state, "kill", reason="x", actor="user:y", scope="portfolio", portfolio_id="pf_x")
+    trip_halt(
+        state,
+        "drawdown",
+        reason="x",
+        actor="service:risk",
+        scope="portfolio",
+        portfolio_id=portfolio_id,
+    )
+    assert holding_halts(state, [portfolio_id], now=NOW) == {}
+
+
+def test_resume_gives_held_drafts_back_their_time(state, lake, owner, portfolio_id):
+    env = Envelope(ttl=timedelta(hours=2))
+    draft, _ = create_draft(state, lake, _req(owner, portfolio_id), env, now=NOW)
+    stopped = NOW + timedelta(minutes=30)
+    halt = _kill(state, owner, portfolio_id, "user", stopped)
+    resumed = NOW + timedelta(hours=5)
+    cleared = clear_halt(state, halt.id, actor=f"user:{owner}", reason="ok")
+    # halt rows are append-only: say when it stopped on the copy instead
+    cleared = dataclasses.replace(cleared, tripped_at=stopped.isoformat(timespec="seconds"))
+    assert release_held_drafts(state, cleared, now=resumed) == 1
+    back = list_drafts(state, owner, now=resumed)[0]
+    assert back.status == "pending"
+    # 90 minutes were left when trading stopped: they count again from resume
+    assert datetime.fromisoformat(back.expires_at) == resumed + timedelta(minutes=90)
+    claim_draft(state, owner, draft.id, "placed", actor="user:x", now=resumed)

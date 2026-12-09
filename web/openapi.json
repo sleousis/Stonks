@@ -12779,6 +12779,25 @@
             ],
             "title": "Cleared By"
           },
+          "cleared_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "console",
+                  "telegram",
+                  "cli",
+                  "api",
+                  "assistant",
+                  "system"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared Source"
+          },
           "expires_on": {
             "anyOf": [
               {
@@ -12846,6 +12865,25 @@
             ],
             "title": "Scope",
             "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "console",
+                  "telegram",
+                  "cli",
+                  "api",
+                  "assistant",
+                  "system"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           },
           "tripped_at": {
             "title": "Tripped At",
@@ -23686,6 +23724,18 @@
             "format": "date-time",
             "title": "Expires At",
             "type": "string"
+          },
+          "held_by_halt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stop trading holds this pending draft (the halt id): it cannot be approved and does not expire until trading resumes.",
+            "title": "Held By Halt"
           },
           "id": {
             "title": "Id",
@@ -64897,6 +64947,102 @@
           "connections"
         ],
         "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/console/events": {
+      "get": {
+        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 15 s while nothing moves. ``end`` (reason\n``timeout``) after ``api.console_stream_seconds`` (a minute): open a new\nstream and compare its ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls every 30 s instead.",
+        "operationId": "streamConsoleEvents",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/JobEvent"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stream Console Events",
+        "tags": [
+          "console"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/controls-review": {

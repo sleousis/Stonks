@@ -1,6 +1,6 @@
 """Order drafts through the REST API (roadmap 20.4 safety): a proposal is
 priced by the server, approved only with a fresh second factor, placed
-through every check, private, and cancelled by the kill switch. The
+through every check, private, and held by Stop trading until resume. The
 assistant may draft only inside its envelope."""
 
 from __future__ import annotations
@@ -110,16 +110,33 @@ def test_drafts_are_private_and_checked(client, people, settings):
     assert vic.status_code == 403
 
 
-def test_the_kill_switch_cancels_pending_drafts(client, people, settings):
+def test_stop_trading_holds_pending_drafts_and_resume_gives_them_back(
+    app, client, people, settings
+):
+    """REQ-UX-SAFE-4: a draft waiting for approval survives Stop trading."""
     alice = people["alice"]
     pid = _book(settings, alice["id"])
-    client.post("/api/orders/drafts", json=_body(pid), headers=alice["headers"])
+    draft = client.post("/api/orders/drafts", json=_body(pid), headers=alice["headers"]).json()
     kill = client.post(
         "/api/halts/kill", json={"scope": "user", "reason": "stop"}, headers=alice["headers"]
     )
     assert kill.status_code in (200, 201)
+    halt = kill.json()
+    assert halt["source"] == "api"
     listed = client.get("/api/orders/drafts", headers=alice["headers"]).json()["items"]
-    assert [d["status"] for d in listed] == ["cancelled"]
+    assert [(d["status"], d["held_by_halt"]) for d in listed] == [("pending", halt["id"])]
+    allow_step_up(app)
+    held = client.post(f"/api/orders/drafts/{draft['id']}/approve", headers=alice["headers"])
+    assert held.status_code == 409 and "held by Stop trading" in held.json()["detail"]
+    resumed = client.post(
+        f"/api/halts/{halt['id']}/resume", json={"reason": "ok"}, headers=alice["headers"]
+    )
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["cleared_source"] == "console"
+    listed = client.get("/api/orders/drafts", headers=alice["headers"]).json()["items"]
+    assert [(d["status"], d["held_by_halt"]) for d in listed] == [("pending", None)]
+    ok = client.post(f"/api/orders/drafts/{draft['id']}/approve", headers=alice["headers"])
+    assert ok.status_code == 200, ok.text
 
 
 def _assistant(alice) -> Principal:

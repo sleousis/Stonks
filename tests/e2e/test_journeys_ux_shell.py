@@ -20,14 +20,14 @@ from datetime import UTC, datetime, timedelta
 
 import pyotp
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Request, expect
 
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.core.types import Order
 from stonks.production.tickets import SubmitWindow, write_tickets
 from stonks.store.state import SqliteState
-from tests.e2e.conftest import Visit
+from tests.e2e.conftest import CONSOLE_EVENTS, Visit
 from tests.e2e.stack import Person, Stack
 from tests.e2e.test_journeys import enrol
 
@@ -244,7 +244,49 @@ def test_a_halt_on_another_portfolio_stays_neutral(browse, stack, lift_halts_aft
     v.check_page("halt-other-portfolio")
 
 
-def test_the_stop_sheet_names_the_waiting_orders_it_cancels(browse, stack, lift_halts_after):
+def test_a_halt_raised_elsewhere_reaches_every_open_tab_over_one_stream(
+    browse, stack, lift_halts_after
+):
+    """REQ-UX-SHELL-13/15: a Stop trading from another channel shows in open
+    tabs within seconds, without a reload, and the tabs share one stream."""
+    v = browse(stack.admin)
+    v.context.unroute(CONSOLE_EVENTS)
+    made = v.api("POST", "/api/portfolios", data={"name": "Pushed book ux", "initial_cash": 10_000})
+    assert made.status == 201, made.text()
+    # Count the streams of the documents opened from here on. The signed-in
+    # page may retry its stream just before the navigation below unloads it,
+    # and that request never ends in an event, so it is left out by time.
+    counting: list[bool] = []
+    streams: list[Request] = []
+    v.page.on("framenavigated", lambda f: counting.append(True) if f.parent_frame is None else None)
+    v.context.on(
+        "request",
+        lambda r: streams.append(r) if counting and "/api/console/events" in r.url else None,
+    )
+    page = _phone(v)
+    second = v.context.new_page()
+    second.set_viewport_size(PHONE)
+    second.goto(stack.base_url + "/")
+    for p in (page, second):
+        expect(p.locator("app-session-strip .strip")).to_have_attribute("data-tone", "calm")
+    page.wait_for_timeout(1500)  # both tabs started; one holds the stream
+    stopped = v.api(
+        "POST",
+        "/api/halts/kill",
+        data={"scope": "portfolio", "portfolio_id": made.json()["id"], "reason": "e2e pushed"},
+    )
+    assert stopped.status == 201, stopped.text()
+    # Well inside the 30 s poll: the stream carried it.
+    for p in (page, second):
+        chip = p.locator("app-session-strip .strip").get_by_role(
+            "link", name="1 other portfolio stopped"
+        )
+        expect(chip).to_be_visible(timeout=5_000)
+    assert len(streams) == 1, [r.url for r in streams]
+    second.close()
+
+
+def test_the_stop_sheet_names_the_waiting_orders_it_holds(browse, stack, lift_halts_after):
     person = _trader(stack, "waiting")
     pid = _portfolio(stack, person, "Waiting book")
     v = browse(person)
@@ -275,7 +317,7 @@ def test_the_stop_sheet_names_the_waiting_orders_it_cancels(browse, stack, lift_
     page.locator("app-session-strip").get_by_role("button", name="Stop trading").click()
     sheet = page.get_by_role("dialog", name="Stop trading")
     expect(sheet).to_contain_text(
-        "2 orders waiting for your approval are cancelled and do not come back on resume."
+        "2 orders waiting for your approval are held and come back when you resume."
     )
     expect(sheet.locator("app-mode-stamp")).to_contain_text("PAPER")
     _shot(page, "shell-kill-sheet-waiting-phone")
