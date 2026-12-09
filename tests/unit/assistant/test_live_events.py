@@ -10,8 +10,6 @@ import json
 import threading
 import time
 
-import anyio
-
 from stonks.assistant import catalog, guard
 from stonks.assistant.chat_loop import RESEARCH_ONLY
 from stonks.assistant.events import ChatEvent
@@ -27,6 +25,13 @@ def _custom(wire, name):
 
 def _index(names, wanted, start=0):
     return names.index(wanted, start)
+
+
+def _text(h, cid):
+    """The answer text stored on the stream so far."""
+    h.events.flush(cid)
+    rows = h.events.replay(cid, 0) or []
+    return "".join(w["delta"] for w in rows if w["type"] == "TEXT_MESSAGE_CONTENT")
 
 
 def _bars_then_text():
@@ -170,7 +175,7 @@ def test_stop_answers_at_once_with_an_ack_before_the_end(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.2)
+            await until(lambda: _text(h, cid) == "Thinking about it ")
             started = time.monotonic()
             assert await h.runtime.stop(tid, wait=False)
             took = time.monotonic() - started
@@ -219,17 +224,10 @@ def test_running_snapshot_and_replay_rebuild_a_turn(tmp_path):
     cid = h.conversation()
     seen = {}
 
-    def both_chunks_stored():
-        h.events.flush(cid)
-        rows = h.events.replay(cid, 0) or []
-        return "".join(w["delta"] for w in rows if w["type"] == "TEXT_MESSAGE_CONTENT") == (
-            "Partial answer"
-        )
-
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await until(both_chunks_stored)
+            await until(lambda: _text(h, cid) == "Partial answer")  # both chunks are stored
             seen["snap"] = h.store.running_snapshot(cid)
             seen["tid"] = tid
             await h.runtime.stop(tid)
@@ -365,7 +363,7 @@ def test_steer_joins_the_running_turn_before_its_next_model_call(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid, "first")
-            await anyio.sleep(0.2)  # the tool runs now
+            await until(lambda: h.bridge.calls)  # the tool runs now
             h.store.enqueue(cid, OWNER, "c-steer-001", "and also this", [], [], None)
             assert h.runtime.steer(tid) == "step"
             await h.runtime.wait(tid)
@@ -392,7 +390,7 @@ def test_steer_while_writing_the_answer_stops_and_starts_a_new_turn(tmp_path):
     async def go():
         async with h.runtime.serve():
             tid, _ = h.start(cid)
-            await anyio.sleep(0.2)
+            await until(lambda: _text(h, cid) == "Writing the answer ")  # the answer streams
             h.store.enqueue(cid, OWNER, "c-steer-002", "change of plan", [], [], None)
             assert h.runtime.steer(tid) == "restart"
             await h.runtime.wait(tid)
