@@ -9,6 +9,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
+import { lockboxView } from '../../../testing/lab-fixtures';
 import { RSI_TEMPLATE_SPEC, SCHEMA, makeDraft } from '../../../testing/studio-fixtures';
 import { DraftPage } from './draft.page';
 
@@ -53,6 +54,7 @@ describe('DraftPage', () => {
     // The test and ship tabs load reference data in the background.
     controller.match('/api/lab/cost-models').forEach((r) => r.flush([]));
     controller.match('/api/lab/survival-presets').forEach((r) => r.flush([]));
+    controller.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
     controller
       .match((r) => r.url.startsWith('/api/market/instruments'))
       .forEach((r) => r.flush({ items: [], total: 0, limit: 500, offset: 0 }));

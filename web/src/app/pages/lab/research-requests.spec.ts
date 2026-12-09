@@ -8,7 +8,7 @@ import {
   sweepErrors,
 } from './research-requests';
 
-const TODAY = new Date(2026, 8, 26);
+const TODAY = new Date(Date.UTC(2026, 8, 26));
 const WHY = { hypothesis: '  Trends persist for weeks here ', premortem: 'Chop' };
 
 describe('sweep requests', () => {

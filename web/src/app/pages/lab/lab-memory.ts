@@ -1,5 +1,6 @@
 import { t } from '../../core/i18n/translate';
 import type { SuiteChoice, SuitePreset, WindowForm } from './lab-requests';
+import { fallbackLockboxStart, labWindow } from './lockbox';
 
 /**
  * What the Lab remembers in this browser (ux-ease flow 4): the person's
@@ -53,14 +54,20 @@ export function memoryWindow(start: string, end: string, today = new Date()): Me
   return { start, end };
 }
 
-/** The window to run on: the kept one, else the last 12 months. */
+/**
+ * The window to run on: the kept dates, else a kept length (or two years)
+ * that ends the day before the lockbox (REQ-LAB-DATA-12), which lab runs
+ * never read. With the lockbox off it ends today. `lockboxStart` is the server's (null when it is off); the
+ * 12-month default stands in until it is known.
+ */
 export function windowFromMemory(
   m: Partial<MemoryWindow> & LabMemory,
   today = new Date(),
+  lockboxStart: string | null = fallbackLockboxStart(today),
 ): Pick<WindowForm, 'start' | 'end'> {
   if (m.start && m.end) return { start: m.start, end: m.end };
-  const months = m.months ?? 12;
-  return { start: monthsBack(today, months), end: isoDay(utcDay(today)) };
+  // With the lockbox off, the last 12 months up to today, as before it.
+  return labWindow(lockboxStart, today, m.months ?? (lockboxStart ? 24 : 12));
 }
 
 /** "the last 12 months", "the last month" or "2024-01-02 to 2025-01-02". */

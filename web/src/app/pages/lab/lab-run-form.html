@@ -74,6 +74,15 @@
       (patch)="patch($event)"
       (unresolved)="unresolved.set($event)"
     />
+    @if (lockbox.reaches(form().end)) {
+      <app-lockbox-note
+        idPrefix="lr"
+        [end]="form().end"
+        [reason]="lockboxReason()"
+        (fix)="patch({ end: $event })"
+        (reasonChange)="lockboxReason.set($event)"
+      />
+    }
   </fieldset>
 
   <fieldset class="group" [attr.aria-describedby]="errors()['tests'] ? 'lr-tests-error' : null">

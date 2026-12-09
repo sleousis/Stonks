@@ -163,7 +163,8 @@ Lab, phone
 |   Momentum with stop                       |
 | Test on   [ Tickers I type          v ]    |
 | Tickers   [ AAA.US, BBB.US             ]   |
-| Quick tests on the last 12 months, daily.  |
+| Quick tests on 2023-12-08 to 2025-12-08,   |
+| daily.                                     |
 | [ Test it ]                                |
 | > Advanced: tests, window, hypothesis,     |
 |   search settings                          |
@@ -171,7 +172,8 @@ Lab, phone
 ```
 
 - Visible: the strategy search box (inline, no "Change" button), the universe or tickers choice, the tickers field, one sentence stating the defaults, and Test it.
-- Defaults: the Quick suite, the last 12 months, daily bars; on a later visit, the person's last strategy, universe or tickers, suite and window, stored in this browser.
+- Defaults: the Quick suite, the two years that end the day before the lockbox (REQ-LAB-DATA-12), daily bars; on a later visit, the person's last strategy, universe or tickers, suite and window, stored in this browser. With the lockbox off, the last 12 months.
+- A window that reaches into the lockbox is said under the defaults, with an "End on" button that names the day before it, before anything is sent. See [the lockbox in the lab forms](../ui.md#the-lockbox-in-the-lab-forms).
 - Advanced holds every other field of today's form, unchanged. Its open or closed state is remembered in this browser, so a person who runs custom suites opens it once.
 - Every test name in a suite shows its hint as text: a tap on the chip opens the hint in place, the same pattern as the help tips. No `title`-only hints remain.
 - Custom test fields use plain labels (see Copy rules).

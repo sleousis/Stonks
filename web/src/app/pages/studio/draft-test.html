@@ -54,6 +54,25 @@
           (change)="initialCash.set(numberValue($any($event.target).value, 10000))"
         />
       </div>
+      @if (lockboxShown()) {
+        <app-lockbox-note
+          class="span-all"
+          idPrefix="t"
+          [end]="lockboxCapped() ? end() : labEnd()"
+          [capped]="lockboxCapped()"
+          [reason]="lockboxReason()"
+          (fix)="end.set($event)"
+          (reasonChange)="lockboxReason.set($event)"
+        />
+      }
+      @if (labWindowError(); as e) {
+        <div class="span-all lab-window-error">
+          <p class="error">{{ e }}</p>
+          <button type="button" class="btn" (click)="useLabWindow()">
+            {{ 'Use two years before the lockbox' | t }}
+          </button>
+        </div>
+      }
     </div>
     <!-- Costs, candle size and how often it decides: sensible defaults, tucked away (NB-07). -->
     <details class="more">

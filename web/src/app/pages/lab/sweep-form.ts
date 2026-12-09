@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
 } from '@angular/core';
@@ -16,7 +17,15 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
-import { SUITES, parseTickers, strategyTitle, withUnresolved } from './lab-requests';
+import {
+  SUITES,
+  defaultLabWindow,
+  parseTickers,
+  strategyTitle,
+  withUnresolved,
+} from './lab-requests';
+import { LockboxNote } from './lockbox-note';
+import { LabLockboxState } from './lockbox-state.service';
 import { COMMON_INTERVALS } from './window-fields';
 import {
   type SweepForm,
@@ -29,7 +38,7 @@ import {
 @Component({
   selector: 'app-sweep-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip, PermissionNote, RouterLink, TickerInput, TranslatePipe],
+  imports: [HelpTip, PermissionNote, RouterLink, TickerInput, LockboxNote, TranslatePipe],
   templateUrl: './sweep-form.html',
   styleUrls: ['./lab-form.scss', './research-form.scss'],
 })
@@ -41,19 +50,32 @@ export class SweepFormView {
   readonly submitted = output<SweepRequest>();
 
   private readonly session = inject(SessionService);
+  protected readonly lockbox = inject(LabLockboxState);
   /** Each strategy by its plain title ("Buy and hold"), never its code id. */
   protected readonly title = strategyTitle;
   protected readonly canRun = computed(() => this.session.can('lab.run'));
 
   protected readonly suites = SUITES.filter((s) => s.id !== 'custom');
-  protected readonly form = signal<SweepForm>(defaultSweepForm());
+  /** The window ends the day before the server's lockbox (REQ-LAB-DATA-12). */
+  protected readonly form = linkedSignal<string | null, SweepForm>({
+    source: () => this.lockbox.defaultStart(),
+    // Once the server's lockbox is known only the window moves; the rest stays as typed.
+    computation: (start, prev) =>
+      prev
+        ? { ...prev.value, ...defaultLabWindow(undefined, start) }
+        : defaultSweepForm(undefined, start),
+  });
   protected readonly tried = signal(false);
+  /** An admin's reason to open the lockbox. */
+  protected readonly lockboxReason = signal('');
 
   /** Typed codes the ticker field could not match; they hold the submit. */
   protected readonly unresolved = signal<string[]>([]);
   protected readonly tickerList = computed(() => parseTickers(this.form().tickers));
   private readonly allErrors = computed(() => {
     const e = sweepErrors(this.form());
+    if (this.lockbox.blocks(this.form().end, this.lockboxReason()))
+      e['lockbox'] = t('End the window before the lockbox.');
     return this.form().basket === 'tickers' ? withUnresolved(e, this.unresolved()) : e;
   });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
@@ -102,7 +124,11 @@ export class SweepFormView {
   protected submit(): void {
     if (!this.canRun()) return;
     this.tried.set(true);
-    if (Object.keys(this.allErrors()).length) return;
-    this.submitted.emit(buildSweepRequest(this.form()));
+    const errors = Object.keys(this.allErrors());
+    if (errors.includes('lockbox')) document.getElementById('sw-lockbox-fix')?.focus();
+    if (errors.length) return;
+    const body = buildSweepRequest(this.form());
+    const reason = this.lockbox.reason(body.end, this.lockboxReason());
+    this.submitted.emit(reason ? { ...body, open_lockbox_reason: reason } : body);
   }
 }

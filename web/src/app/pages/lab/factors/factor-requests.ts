@@ -8,6 +8,7 @@ import type {
   WatchlistView,
 } from '../../../api/models';
 import { type FormErrors, defaultWindow, parseTickers } from '../lab-requests';
+import { fallbackLockboxStart, labWindow } from '../lockbox';
 import { parseHorizons } from '../research-requests';
 
 /**
@@ -161,10 +162,17 @@ export interface FactorRunForm {
   hypothesis: string;
 }
 
-/** A library factor's own hypothesis starts the form; a formula starts blank (P1). */
-export function defaultFactorRunForm(factor: FactorView | null, today?: Date): FactorRunForm {
-  const { end } = defaultWindow(today);
-  const start = yearsBefore(end, 5);
+/**
+ * A library factor's own hypothesis starts the form; a formula starts blank
+ * (P1). The window is five years that end the day before the lockbox
+ * (REQ-LAB-DATA-12), which lab runs never read.
+ */
+export function defaultFactorRunForm(
+  factor: FactorView | null,
+  today = new Date(),
+  lockboxStart: string | null = fallbackLockboxStart(today),
+): FactorRunForm {
+  const { start, end } = labWindow(lockboxStart, today, 60);
   return {
     basket: defaultBasket(),
     start,

@@ -10,7 +10,7 @@ import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { tickerChips } from '../../../testing/ticker-field';
 import { tick } from '../../../testing/http';
 import { QUIT_RULE, STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
-import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
+import { CATALOG, MOMENTUM, lockboxView } from '../../../testing/lab-fixtures';
 import type { StrategyDetail } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
@@ -69,6 +69,7 @@ describe('LabPage with ?strategy=', () => {
     if (path === '/api/catalog/intervals')
       return req.flush([{ code: '1d', is_intraday: false, seconds: 86400 }]);
     if (path === '/api/lab/cost-models') return req.flush([]);
+    if (path === '/api/lab/lockbox') return req.flush(lockboxView());
     if (path === '/api/jobs') return req.flush({ items: [], total: 0, limit: 20, offset: 0 });
     if (path === '/api/lab/survival-tests') return req.flush([]);
     if (path === '/api/lab/survival-presets') return req.flush([]);

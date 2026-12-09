@@ -115,6 +115,15 @@
         </select>
       </div>
     </div>
+    @if (lockbox.reaches(form().end)) {
+      <app-lockbox-note
+        idPrefix="sw"
+        [end]="form().end"
+        [reason]="lockboxReason()"
+        (fix)="patch({ end: $event })"
+        (reasonChange)="lockboxReason.set($event)"
+      />
+    }
   </fieldset>
 
   <fieldset class="group">

@@ -26,16 +26,24 @@ describe('lab memory (ux-ease flow 4)', () => {
       start: '2024-01-02',
       end: '2025-01-02',
     });
+    // A kept length ends the day before the lockbox (REQ-LAB-DATA-12).
     expect(windowFromMemory({ months: 3 }, TODAY)).toEqual({
-      start: '2026-09-06',
-      end: '2026-12-06',
+      start: '2025-09-05',
+      end: '2025-12-05',
     });
     expect(windowFromMemory({ start: '2024-01-02', end: '2025-01-02' }, TODAY)).toEqual({
       start: '2024-01-02',
       end: '2025-01-02',
     });
-    // Nothing kept: the last 12 months.
-    expect(windowFromMemory({}, TODAY)).toEqual({ start: '2025-12-06', end: '2026-12-06' });
+    // Nothing kept: two years that end the day before the lockbox, the last 12 months.
+    expect(windowFromMemory({}, TODAY)).toEqual({ start: '2023-12-05', end: '2025-12-05' });
+    // The server's lockbox start wins over the 12-month guess.
+    expect(windowFromMemory({}, TODAY, '2024-12-06')).toEqual({
+      start: '2022-12-05',
+      end: '2024-12-05',
+    });
+    // The lockbox is off: the last 12 months, as before it.
+    expect(windowFromMemory({}, TODAY, null)).toEqual({ start: '2025-12-06', end: '2026-12-06' });
   });
 
   it('says the window in words', () => {

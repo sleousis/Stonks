@@ -6,6 +6,7 @@ import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import { setTickers, setUnresolved, submitButton } from '../../../testing/ticker-field';
 import type { SweepRequest, UniverseView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { dayBefore, fallbackLockboxStart } from './lockbox';
 import { SweepFormView } from './sweep-form';
 
 const allowed = signal(true);
@@ -72,6 +73,39 @@ describe('SweepFormView', () => {
     });
     expect(emitted[0].strategies).toBeUndefined();
     expect(el.textContent).toContain(`all ${CATALOG.length}`);
+  });
+
+  it('holds a window that reaches into the lockbox and ends it before with one click (REQ-LAB-DATA-12)', () => {
+    const lockboxStart = fallbackLockboxStart()!;
+    expect((el.querySelector('#sw-end') as HTMLInputElement).value < lockboxStart).toBe(true);
+    expect(el.querySelector('#sw-lockbox')).toBeNull();
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
+    type('#sw-end', lockboxStart);
+    expect(el.querySelector('#sw-lockbox')!.textContent).toContain('reaches into the lockbox');
+    // Others never see the admin's reason field.
+    expect(el.querySelector('#sw-lockbox-reason')).toBeNull();
+    submit();
+    expect(emitted).toEqual([]);
+    el.querySelector<HTMLButtonElement>('#sw-lockbox-fix')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#sw-lockbox')).toBeNull();
+    submit();
+    expect(emitted[0].end).toBe(dayBefore(lockboxStart));
+    expect(emitted[0].open_lockbox_reason).toBeUndefined();
+  });
+
+  it("sends an admin's reason to open the lockbox", () => {
+    vi.spyOn(TestBed.inject(SessionService), 'isAdmin').mockReturnValue(true);
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
+    type('#sw-end', fallbackLockboxStart()!);
+    type('#sw-lockbox-reason', 'Final check of the winners');
+    submit();
+    expect(emitted[0]).toMatchObject({
+      end: fallbackLockboxStart(),
+      open_lockbox_reason: 'Final check of the winners',
+    });
   });
 
   it('holds the sweep while a typed ticker matches no instrument', () => {

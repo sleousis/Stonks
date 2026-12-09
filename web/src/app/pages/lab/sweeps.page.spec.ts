@@ -9,7 +9,7 @@ import { provideRouter } from '@angular/router';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { setTickers, submitButton } from '../../../testing/ticker-field';
 import { nextRequest, page, tick } from '../../../testing/http';
-import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
+import { CATALOG, MOMENTUM, lockboxView } from '../../../testing/lab-fixtures';
 import type { Job, MeView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -78,6 +78,8 @@ describe('SweepsPage', () => {
         return req.flush(CATALOG);
       case '/api/catalog/intervals':
         return req.flush([{ code: '1d', is_intraday: false, seconds: 86400 }]);
+      case '/api/lab/lockbox':
+        return req.flush(lockboxView());
       case '/api/universes':
         return req.flush(page([{ id: 'sp500', kind: 'index', name: 'S&P 500' }]));
       case '/api/jobs/sw-1':

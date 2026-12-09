@@ -193,7 +193,7 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _config_text(data_dir: Path, dist: Path, scheduler: str = "") -> str:
+def _config_text(data_dir: Path, dist: Path, scheduler: str = "", lockbox_months: int = 0) -> str:
     def p(path: Path) -> str:
         return path.as_posix()
 
@@ -222,9 +222,9 @@ benchmark = "{BENCHMARK}"
 max_workers = 1
 
 # The journeys run the lab on the last weeks of synthetic bars, which the
-# lockbox (REQ-LAB-DATA-12) would keep back. Its own tests turn it on.
+# lockbox (REQ-LAB-DATA-12) would keep back. Its own journeys turn it on.
 [lab.lockbox]
-months = 0
+months = {lockbox_months}
 
 [brokers]
 kind = "simulated"
@@ -371,18 +371,20 @@ def build_stack(
     seed_strategies: bool = True,
     env: dict[str, str | None] | None = None,
     scheduler: str = "",
+    lockbox_months: int = 0,
 ) -> Stack:
     """The seeded install. ``seed_strategies=False`` leaves the catalog
     empty (no approved strategy, so the default book follows nothing);
     ``env`` adds to the server's environment or, with ``None``, drops a
-    name; ``scheduler`` is extra ``[scheduler]`` lines."""
+    name; ``scheduler`` is extra ``[scheduler]`` lines; ``lockbox_months``
+    turns the lockbox on (off by default, REQ-LAB-DATA-12)."""
     root = Path(root).resolve()
     data_dir = root / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     (root / "config").mkdir(exist_ok=True)
     config_path = root / "config" / "default.toml"
     config_path.write_text(
-        _config_text(data_dir, Path(dist).resolve(), scheduler), encoding="utf-8"
+        _config_text(data_dir, Path(dist).resolve(), scheduler, lockbox_months), encoding="utf-8"
     )
 
     market_end = market_end or last_business_day(datetime.now(UTC).date())

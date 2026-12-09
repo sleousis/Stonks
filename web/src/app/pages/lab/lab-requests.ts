@@ -16,6 +16,7 @@ import {
   buildTestOptions,
   testOptionErrors,
 } from './test-options';
+import { fallbackLockboxStart, labWindow } from './lockbox';
 
 /**
  * Form state for the lab page and the pure functions that turn it into API
@@ -210,20 +211,16 @@ export function suitesFromPresets(
 export const MIN_HYPOTHESIS_CHARS = 20;
 
 /**
- * The lockbox (REQ-LAB-DATA-12): the last 12 months before today, which lab
- * runs and sweeps never read. The server's `[lab.lockbox] months` decides;
- * this only starts the forms on a window that ends before it.
+ * A lab run's or sweep's starting window: two years ending the day before
+ * the lockbox (REQ-LAB-DATA-12), which lab runs and sweeps never read. Pass
+ * the server's lockbox start (`GET /api/lab/lockbox`, null when it is off);
+ * until it answers, the server's default of 12 months stands in.
  */
-export const LOCKBOX_MONTHS = 12;
-
-/** A lab run's or sweep's starting window: two years ending the day before the lockbox. */
-export function defaultLabWindow(today = new Date()): Pick<WindowForm, 'start' | 'end'> {
-  const end = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
-  end.setUTCMonth(end.getUTCMonth() - LOCKBOX_MONTHS);
-  end.setUTCDate(end.getUTCDate() - 1);
-  const start = new Date(end);
-  start.setUTCFullYear(end.getUTCFullYear() - 2);
-  return { start: isoDay(start), end: isoDay(end) };
+export function defaultLabWindow(
+  today = new Date(),
+  lockboxStart: string | null = fallbackLockboxStart(today),
+): Pick<WindowForm, 'start' | 'end'> {
+  return labWindow(lockboxStart, today);
 }
 
 export function defaultWindow(today = new Date()): Pick<WindowForm, 'start' | 'end'> {
@@ -250,11 +247,11 @@ export function defaultBacktestForm(today?: Date): BacktestForm {
   };
 }
 
-export function defaultLabRunForm(today?: Date): LabRunForm {
+export function defaultLabRunForm(today?: Date, lockboxStart?: string | null): LabRunForm {
   return {
     classPath: '',
     tickers: '',
-    ...defaultLabWindow(today),
+    ...defaultLabWindow(today, lockboxStart),
     interval: '1d',
     tuner: 'random',
     sampler: 'tpe',

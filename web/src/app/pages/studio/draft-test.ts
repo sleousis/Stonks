@@ -35,6 +35,9 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { CostField } from '../lab/cost-field';
+import { labWindow } from '../lab/lockbox';
+import { LockboxNote } from '../lab/lockbox-note';
+import { LabLockboxState } from '../lab/lockbox-state.service';
 import {
   type CostForm,
   PICKABLE_TESTS,
@@ -92,6 +95,7 @@ export function noTrades(r: BacktestResult): boolean {
     HelpTip,
     JobFailure,
     TickerInput,
+    LockboxNote,
     TranslatePipe,
   ],
   templateUrl: './draft-test.html',
@@ -105,6 +109,7 @@ export class DraftTest {
   private readonly toasts = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SessionService);
+  protected readonly lockbox = inject(LabLockboxState);
 
   /** Backtests and lab runs need `lab.run`. */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
@@ -131,8 +136,20 @@ export class DraftTest {
   protected readonly usesStarterTickers = computed(
     () => !(this.specTickers() ?? []).length && this.tickersText() === STARTER_TICKERS.join(', '),
   );
-  protected readonly start = signal(defaultWindow().start);
+  /**
+   * One window for both. A backtest reads up to today. A lab run never
+   * reads the lockbox (REQ-LAB-DATA-12), so it ends the day before it
+   * (`labEnd`) unless an admin opens it with a reason. The window starts two
+   * years before the lockbox, so the lab run has those two years to tune on
+   * (with the lockbox off, a year before today).
+   */
+  protected readonly start = linkedSignal(() => {
+    const lockbox = this.lockbox.defaultStart();
+    return lockbox ? labWindow(lockbox).start : defaultWindow().start;
+  });
   protected readonly end = signal(defaultWindow().end);
+  /** An admin's reason to open the lockbox for the lab run. */
+  protected readonly lockboxReason = signal('');
   protected readonly interval = linkedSignal(() => this.specInterval());
   protected readonly initialCash = signal(10_000);
   protected readonly rebalanceEvery = signal(1);
@@ -183,6 +200,27 @@ export class DraftTest {
       ? null
       : t('The start date must be before the end date.'),
   );
+  /** The lab run's last day: the window's end, else the day before the lockbox. */
+  protected readonly labEnd = computed(() => {
+    const end = this.end();
+    const safe = this.lockbox.safeEnd();
+    const opened = this.lockbox.isAdmin() && !!this.lockboxReason().trim();
+    return !opened && safe && end > safe ? safe : end;
+  });
+  /** The lab run ends before the window starts: the whole window sits in the lockbox. */
+  protected readonly labWindowError = computed(() =>
+    !this.windowError() && this.start() >= this.labEnd()
+      ? t('Lab runs end on {date}, the day before the lockbox. Start the window before it.', {
+          date: this.labEnd(),
+        })
+      : null,
+  );
+  /** Said in the setup when the lab run does not read the window as typed. */
+  protected readonly lockboxShown = computed(
+    () => this.lockbox.reaches(this.end()) || this.lockbox.reaches(this.labEnd()),
+  );
+  /** A refused or opened lab end is said as such; otherwise the note says the run is cut short. */
+  protected readonly lockboxCapped = computed(() => !this.lockbox.reaches(this.labEnd()));
   protected readonly costErrors = computed(() =>
     this.submitted() ? costErrors(this.costForm()) : {},
   );
@@ -195,6 +233,13 @@ export class DraftTest {
   protected readonly costNote = computed(() =>
     this.costForm().cost === 'flat' ? t('Lab runs use the default costs.') : '',
   );
+
+  /** Two years that end the day before the lockbox, for a window that sits inside it. */
+  protected useLabWindow(): void {
+    const w = labWindow(this.lockbox.start());
+    this.start.set(w.start);
+    this.end.set(w.end);
+  }
 
   protected patchCost(p: Partial<CostForm>): void {
     this.costForm.update((f) => ({ ...f, ...p }));
@@ -296,13 +341,21 @@ export class DraftTest {
   async runLab(): Promise<void> {
     this.submitted.set(true);
     if (!this.formValid() || this.labBusy() || !this.runTests().length || !this.canLab()) return;
+    const end = this.labEnd();
+    if (this.labWindowError() || this.lockbox.blocks(end, this.lockboxReason())) {
+      document.getElementById('t-lockbox-fix')?.focus();
+      return;
+    }
     this.labBusy.set(true);
     try {
       if (!(await this.ensureSaved()())) return;
       const suite = this.suite();
       const cost = this.costForm().cost;
+      const reason = this.lockbox.reason(end, this.lockboxReason());
       const body: DraftLabRunRequest = {
         ...this.window(),
+        end,
+        ...(reason ? { open_lockbox_reason: reason } : {}),
         objective: this.objective(),
         ...(suite === 'custom'
           ? { survival_tests: this.runTests().map((t) => t.id) }
@@ -311,7 +364,8 @@ export class DraftTest {
       };
       this.labResult.set(null);
       this.labRun()?.stop();
-      const job = await this.studio.startLabRun(this.draft().id, body);
+      const id = this.draft().id;
+      const job = await this.lockbox.send(end, () => this.studio.startLabRun(id, body, true));
       const handle = this.jobs.track(job.id, this.destroyRef);
       this.labRun.set(handle);
       const last = await handle.finished;
@@ -326,7 +380,7 @@ export class DraftTest {
         this.toasts.success(t('Lab run finished.'));
       }
     } catch {
-      // The error interceptor already showed the API's message.
+      // Shown already: a lockbox refusal by the window, anything else as a toast.
     } finally {
       this.labBusy.set(false);
     }

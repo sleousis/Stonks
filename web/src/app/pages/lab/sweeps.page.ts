@@ -26,6 +26,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { JobFollower } from './job-follower';
 import { strategyTitle } from './lab-requests';
 import { LabNav } from './lab-nav';
+import { LabLockboxState } from './lockbox-state.service';
 import { SweepFormView } from './sweep-form';
 
 /**
@@ -151,6 +152,7 @@ export class SweepsPage {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly session = inject(SessionService);
+  private readonly lockbox = inject(LabLockboxState);
 
   protected readonly canRun = computed(() => this.session.can('lab.run'));
   protected readonly classes = resource({ loader: () => this.system.strategyClasses() });
@@ -213,9 +215,9 @@ export class SweepsPage {
     this.starting.set(true);
     let jobId: string;
     try {
-      jobId = (await this.lab.startSweep(request)).id;
+      jobId = (await this.lockbox.send(request.end, () => this.lab.startSweep(request, true))).id;
     } catch {
-      return; // toasted by the error interceptor
+      return; // shown already: a lockbox refusal by the window, anything else as a toast
     } finally {
       this.starting.set(false);
     }

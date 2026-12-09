@@ -10,7 +10,13 @@ import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { setTickers, submitButton, tickerChips } from '../../../testing/ticker-field';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
-import { BACKTEST_RESULT, CATALOG, LAB_RUN_VIEW, MOMENTUM } from '../../../testing/lab-fixtures';
+import {
+  BACKTEST_RESULT,
+  CATALOG,
+  LAB_RUN_VIEW,
+  MOMENTUM,
+  lockboxView,
+} from '../../../testing/lab-fixtures';
 import type { Job, LabRunView, MeView, Page, UniverseView } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { provideApi } from '../../api/provide-api';
@@ -20,6 +26,9 @@ import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import type { LabRunTrialsView } from '../../api/lab.service';
 import type { JobProgressDoc } from '../../core/jobs/progress';
 import { LabPage, canCancel, jobStrategy, kindLabel } from './lab.page';
+import { defaultLabWindow } from './lab-requests';
+import { dayBefore, fallbackLockboxStart } from './lockbox';
+import { ToastService } from '../../core/notify/toast.service';
 import {
   LAB_OBJECTIVES,
   LAB_TUNERS,
@@ -78,6 +87,9 @@ describe('LabPage', () => {
   let trialReads: number;
 
   let created = false;
+  /** What `GET /api/lab/lockbox` says, and whether `POST /api/lab/runs` refuses it. */
+  let lockboxStart: string;
+  let refuseLockbox: boolean;
 
   async function create(me: MeView = TRADER, query: Record<string, string> = {}): Promise<void> {
     created = true;
@@ -97,6 +109,8 @@ describe('LabPage', () => {
     localStorage.removeItem('stonks.lab.last');
     created = false;
     posted = [];
+    lockboxStart = fallbackLockboxStart()!;
+    refuseLockbox = false;
     confirmed = [];
     confirmOptions = [];
     labRunView = LAB_RUN_VIEW;
@@ -141,6 +155,15 @@ describe('LabPage', () => {
       posted.push({ url: path, body: req.request.body });
       if (path === '/api/lab/backtests')
         return req.flush(job({ id: 'new-bt', status: 'queued', progress: 0 }));
+      if (path === '/api/lab/runs' && refuseLockbox)
+        return req.flush(
+          {
+            title: 'Unprocessable',
+            status: 422,
+            detail: `the window reaches into the lockbox, the last 12 months from ${lockboxStart}, which lab runs and sweeps never read: end it before ${lockboxStart}, or ask an admin to open the lockbox with a reason`,
+          },
+          { status: 422, statusText: 'Unprocessable Entity' },
+        );
       if (path === '/api/lab/runs')
         return req.flush(job({ id: 'new-lr', kind: 'lab_run', status: 'queued', progress: 0 }));
       if (path.endsWith('/cancel')) return req.flush(job({ id: 'lr-1', status: 'cancelled' }));
@@ -154,6 +177,8 @@ describe('LabPage', () => {
           { code: '1d', is_intraday: false, seconds: 86400 },
           { code: '1h', is_intraday: true, seconds: 3600 },
         ]);
+      case '/api/lab/lockbox':
+        return req.flush(lockboxView(lockboxStart));
       case '/api/lab/cost-models':
         return req.flush([
           { name: 'zero', description: 'No fees.', settings: {} },
@@ -266,9 +291,12 @@ describe('LabPage', () => {
     // Strategy search first, inline, then the basket, the defaults and Test it.
     expect(simple.querySelector('app-strategy-picker input.search')).not.toBeNull();
     expect(simple.querySelector('.steps')).toBeNull();
+    // Two years that end the day before the lockbox (REQ-LAB-DATA-12).
+    const w = defaultLabWindow();
     expect(simple.querySelector('.defaults')!.textContent!.trim()).toBe(
-      'Quick tests on the last 12 months, daily.',
+      `Quick tests on ${w.start} to ${w.end}, daily.`,
     );
+    expect(simple.querySelector('#st-lockbox')).toBeNull();
     expect(simple.textContent).toContain('Usually under a minute.');
     expect(simple.textContent).toContain('Nothing trades and nothing goes on trial.');
     // No dates, quant settings or test jargon outside Advanced.
@@ -310,6 +338,9 @@ describe('LabPage', () => {
     const body = posted[0].body as Record<string, unknown>;
     expect(body['register_if_passes']).toBeUndefined();
     expect(body['register_strategy']).toBeUndefined();
+    // REQ-LAB-DATA-12: the default window ends the day before the lockbox.
+    expect(body['end']).toBe(dayBefore(fallbackLockboxStart()!));
+    expect(body['start']).toBe(defaultLabWindow().start);
     // The page's polite live region says "Test started"; the live progress
     // block keeps its own region for step changes. Neither reads the percentage.
     const live = el.querySelectorAll('.result-panel .panel-body > [aria-live]');
@@ -326,7 +357,7 @@ describe('LabPage', () => {
       classPath: MOMENTUM.class_path,
       tickers: 'SPY.US',
       suite: 'quick',
-      months: 12,
+      ...defaultLabWindow(),
     });
 
     jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
@@ -340,6 +371,68 @@ describe('LabPage', () => {
     expect(live[0].textContent).not.toContain('%');
   });
 
+  it('says a kept window reaches into the lockbox before sending, with a one-click fix (REQ-LAB-DATA-12)', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    localStorage.setItem(
+      'stonks.lab.last',
+      JSON.stringify({
+        classPath: MOMENTUM.class_path,
+        tickers: 'AAA.US',
+        start: '2024-01-02',
+        end: today,
+      }),
+    );
+    await settle();
+    const simple = el.querySelector('#lab-simple')!;
+    expect(simple.querySelector('#st-lockbox')!.textContent).toContain(
+      `This window reaches into the lockbox: the last 12 months from ${lockboxStart}.`,
+    );
+    // Only admins see the reason field.
+    expect(simple.querySelector('#st-lockbox-reason')).toBeNull();
+    submitButton(simple).click();
+    await settle(2);
+    expect(posted).toEqual([]);
+    const fix = simple.querySelector<HTMLButtonElement>('#st-lockbox-fix')!;
+    expect(fix.textContent?.trim()).toBe(`End on ${dayBefore(lockboxStart)}`);
+    fix.click();
+    fixture.detectChanges();
+    expect(simple.querySelector('#st-lockbox')).toBeNull();
+    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
+    submitButton(simple).click();
+    await settle(12);
+    expect(posted[0].body).toMatchObject({ start: '2024-01-02', end: dayBefore(lockboxStart) });
+  });
+
+  it('shows a lockbox refusal by the window, not as a toast, and the fix gets the run accepted', async () => {
+    localStorage.setItem(
+      'stonks.lab.last',
+      JSON.stringify({ classPath: MOMENTUM.class_path, tickers: 'AAA.US' }),
+    );
+    await settle();
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    const simple = el.querySelector('#lab-simple')!;
+    const sent = defaultLabWindow().end;
+    // The server's lockbox moved since the page loaded: it now starts a month earlier.
+    refuseLockbox = true;
+    const earlier = new Date(`${lockboxStart}T00:00:00Z`);
+    earlier.setUTCMonth(earlier.getUTCMonth() - 1);
+    lockboxStart = earlier.toISOString().slice(0, 10);
+    submitButton(simple).click();
+    await settle(4);
+    expect(posted[0].body).toMatchObject({ end: sent });
+    expect(error).not.toHaveBeenCalled();
+    expect(simple.querySelector('#st-lockbox')!.textContent).toContain('reaches into the lockbox');
+    const fix = simple.querySelector<HTMLButtonElement>('#st-lockbox-fix')!;
+    expect(fix.textContent?.trim()).toBe(`End on ${dayBefore(lockboxStart)}`);
+    fix.click();
+    refuseLockbox = false;
+    fixture.detectChanges();
+    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
+    submitButton(simple).click();
+    await settle(12);
+    expect(posted[1].body).toMatchObject({ end: dayBefore(lockboxStart) });
+  });
+
   it('starts from the inputs remembered in this browser', async () => {
     localStorage.setItem(
       'stonks.lab.last',
@@ -351,8 +444,9 @@ describe('LabPage', () => {
       'Momentum',
     );
     expect(tickerChips(el, 'st-tickers')).toEqual(['AAA.US']);
+    const w = defaultLabWindow();
     expect(simple.querySelector('.defaults')!.textContent!.trim()).toBe(
-      'Full tests on the last 12 months, daily.',
+      `Full tests on ${w.start} to ${w.end}, daily.`,
     );
     expect(simple.textContent).toContain('Usually a few minutes.');
   });
