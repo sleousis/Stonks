@@ -136,6 +136,9 @@ class DualMomentum(BaseStrategy):
     def data_tickers(self) -> tuple[str, ...]:
         return tuple(str(self.params[name]) for name in _TICKER_PARAMS)
 
+    def traded_tickers(self) -> tuple[str, ...]:
+        return self.data_tickers()
+
     # ---- signals -----------------------------------------------------------------
 
     def pick(self, as_of: Any, lake: Any) -> str | None:

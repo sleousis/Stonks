@@ -1321,6 +1321,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `lots` | [LotView](#lotview) \| null | no |  |
 | `max_dd_duration_bars` | integer | no |  |
 | `max_drawdown` | number \| null | yes |  |
+| `no_trades` | [NoTradesView](#notradesview) \| null | no |  |
 | `profit_factor` | number \| null | yes |  |
 | `sharpe` | number \| null | yes |  |
 | `skew` | number \| null | no |  |
@@ -5096,6 +5097,16 @@ The admin's model block (CHAT-MODEL-33).
 | `items` | list[[NewsItem](#newsitem)] | yes |  |
 | `sentiment` | list[[SentimentDay](#sentimentday)] | yes |  |
 | `tickers` | list[string] | yes |  |
+
+### NoTradesView
+
+Why a backtest traded nothing (``stonks.backtest.no_trades``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "not_fitted" \| "outside_universe" \| "no_bars" \| "short_history" \| "missing_data" \| "no_earnings" \| "earnings_unranked" \| "no_signals" \| "no_orders" \| "no_fills" | yes |  |
+| `message` | string | yes |  |
+| `params` | dict[str, string \| integer] | no |  |
 
 ### NoteRequest
 

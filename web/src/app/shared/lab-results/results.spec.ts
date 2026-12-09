@@ -167,6 +167,28 @@ describe('BacktestResultView with Phase 9 figures', () => {
     expect(figures(el.querySelector('[aria-labelledby="bt-risk-title"]'))['Sortino']).toBe(
       '–Not available',
     );
+    expect(el.querySelector('.no-trades')).toBeNull();
+  });
+
+  it('says why a backtest traded nothing (REQ-LAB-RUN-20)', () => {
+    TestBed.configureTestingModule({ providers: [provideFakeChart()] });
+    const fixture = TestBed.createComponent(BacktestResultView);
+    fixture.componentRef.setInput('result', {
+      ...BACKTEST_RESULT,
+      trade_count: 0,
+      no_trades: {
+        code: 'outside_universe',
+        params: { strategy: 'dual_momentum', tickers: 'SPY.US, AGG.US' },
+        message: 'unused: the console words the code itself',
+      },
+    });
+    fixture.detectChanges();
+    const why = (fixture.nativeElement as HTMLElement).querySelector('.no-trades');
+    expect(why?.getAttribute('role')).toBe('status');
+    expect(why?.textContent).toContain('Why nothing traded');
+    expect(why?.textContent).toContain(
+      "dual_momentum trades only SPY.US, AGG.US, and none of them is in this backtest's universe.",
+    );
   });
 });
 

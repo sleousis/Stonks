@@ -14,7 +14,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
@@ -34,6 +34,7 @@ from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import BenchmarkResult, benchmark_curve, with_benchmark
 from stonks.backtest.costs import CostModel, CostModelSettings
 from stonks.backtest.engine import BacktestConfig, Backtester
+from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
 from stonks.backtest.report import BacktestReport
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.trades import with_trades
@@ -423,6 +424,17 @@ class LotView(BaseModel):
     min_capital_profile: str = "whole_shares"
 
 
+class NoTradesView(BaseModel):
+    """Why a backtest traded nothing (``stonks.backtest.no_trades``)."""
+
+    #: What kind of cause it is. The console words each code itself.
+    code: NoTradeCode
+    #: The values the sentence names (strategy, tickers, counts, dates).
+    params: dict[str, str | int] = Field(default_factory=dict)
+    #: The cause in one plain English sentence.
+    message: str
+
+
 class BacktestResult(BaseModel):
     strategy_id: str
     interval: str
@@ -460,6 +472,9 @@ class BacktestResult(BaseModel):
     benchmark_equity: list[EquityPoint] = Field(default_factory=list)
     #: Lot rounding and the minimum capital (roadmap 23.1).
     lots: LotView | None = None
+    #: Why nothing filled, when nothing did (REQ-LAB-RUN-20). ``None`` once
+    #: any order filled.
+    no_trades: NoTradesView | None = None
 
 
 class LabRunOptions(BaseModel):
@@ -1167,8 +1182,22 @@ def backtest_report(
         # 2026-12-08 incident: one API backtest loaded every series.
         listed_tickers=_listed_tickers(strategy, universe, benchmark) if universe else None,
     )
-    report = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config).run()
+    backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
+    report = backtester.run()
     report = with_trades(report, broker.fills, reference_price=broker.reference_price)
+    if not broker.fills:
+        # REQ-LAB-RUN-20: a run that traded nothing says why
+        reason = explain_no_trades(
+            strategy,
+            lake=lake,
+            universe=universe,
+            interval=interval,
+            start=_as_day(request.start),
+            end=_as_day(request.end),
+            activity=backtester.activity,
+        )
+        _log.info("backtest.no_trades", strategy=report.strategy_id, code=reason.code)
+        report = replace(report, no_trades=reason)
     curve = benchmark_curve(
         lake,
         benchmark,
@@ -1178,6 +1207,23 @@ def backtest_report(
         initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
     )
     return with_benchmark(report, curve), interval
+
+
+def _as_day(value: date | datetime) -> date:
+    return value.date() if isinstance(value, datetime) else value
+
+
+def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
+    """REQ-LAB-RUN-21: refuse, before a job starts, a backtest that can
+    never trade: a model never fitted, or a strategy whose fixed names are
+    all outside the universe over the window (``ValidationError``)."""
+    universe = list(request.universe)
+    universe_id = getattr(request, "universe_id", None)
+    if not universe and universe_id:
+        universe = lake.members_between(universe_id, request.start, request.end)
+    reason = refusal(strategy, universe)
+    if reason is not None:
+        raise ValidationError(reason.message)
 
 
 def backtest_result(report: BacktestReport, interval: Interval, request: Any) -> BacktestResult:
@@ -1244,6 +1290,11 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
         skew=finite(report.skew),
         kurtosis=finite(report.kurtosis),
         lots=LotView.model_validate(report.lots.to_dict()) if report.lots is not None else None,
+        no_trades=(
+            NoTradesView.model_validate(report.no_trades.view())
+            if report.no_trades is not None
+            else None
+        ),
         fitness=finite(report.fitness),
         benchmark=BenchmarkStatsView.of(bench) if bench is not None else None,
         benchmark_equity=(
@@ -1329,8 +1380,10 @@ class LabService:
     def submit_backtest(self, request: BacktestRequest, *, owner_id: str | None = None) -> Job:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
-        self._strategies.resolve(request.strategy)  # validate before queueing
+        strategy = self._strategies.resolve(request.strategy)  # validate before queueing
         self.check_request_limits(request)
+        with self._ctx.lake() as lake:
+            refuse_untradeable(strategy, request, lake)
         return self._runner.submit(BACKTEST_JOB, request.model_dump(mode="json"), owner_id=owner_id)
 
     def run_backtest(
@@ -1486,7 +1539,11 @@ class LabService:
     # ---- job handlers ------------------------------------------------------
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> BacktestResult:
-        return self.run_backtest(BacktestRequest.model_validate(params), job=ctx)
+        result = self.run_backtest(BacktestRequest.model_validate(params), job=ctx)
+        if result.no_trades is not None:
+            # the job's own line says why, as the result does (REQ-LAB-RUN-20)
+            ctx.progress(1.0, result.no_trades.message)
+        return result
 
     def _handle_lab_run(self, params: dict[str, Any], ctx: JobContext) -> LabRunView:
         request = LabRunRequest.model_validate(params)

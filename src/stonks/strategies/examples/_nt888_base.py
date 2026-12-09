@@ -84,6 +84,9 @@ class SingleTickerLongFlat(BaseStrategy):
     def interval(self) -> Interval:
         return Interval.parse(self.params["interval"])
 
+    def traded_tickers(self) -> tuple[str, ...]:
+        return (str(self.params["ticker"]),)
+
     # ---- Strategy Protocol --------------------------------------------------
 
     def _state(self, ticker: str, as_of: Any, lake: Any) -> dict[str, float] | None:
