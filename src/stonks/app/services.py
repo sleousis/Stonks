@@ -496,9 +496,9 @@ class Services:
         return services
 
     def start(self) -> None:
-        """Migrate both stores, fail jobs a previous process left behind and,
-        when ``api.allow_code_strategies`` is on, let registered code
-        strategies be imported by class path (see ``app.user_strategies``)."""
+        """Migrate both stores, fail jobs a previous process left behind and
+        let registered code strategies be imported by class path while
+        ``api.allow_code_strategies`` is on (see ``app.user_strategies``)."""
         self.context.start()
         self._crash_watch().started()
         # Held, parked and queued jobs are kept and resume after the app
@@ -511,9 +511,15 @@ class Services:
         with self.context.state() as state:  # ticks run here, as jobs (TO-06)
             recover_interrupted_ticks(state)
         self._recover_interrupted_ingest()
-        settings = self.context.settings
-        if settings.api.allow_code_strategies and self._user_finder is None:
-            self._user_finder = install_for(settings)
+        if self._user_finder is None:
+            # Always installed: it resolves code strategies only while the
+            # switch is on, read per import, so the console switch needs no
+            # restart (REQ-STRAT-CODE-2).
+            context = self.context
+            self._user_finder = install_for(
+                context.settings,
+                enabled=lambda: context.settings.api.allow_code_strategies,
+            )
         # The model slot reads what the model server holds in the background
         # and marks switches a previous process left open (CHAT-MODEL-22).
         self.assistant.start()

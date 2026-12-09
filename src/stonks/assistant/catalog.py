@@ -212,8 +212,8 @@ RESEARCH_WRITES: frozenset[str] = frozenset(
 
 def runs_without_asking(name: str, arguments: Mapping[str, Any]) -> bool:
     """Whether the write ``name`` with ``arguments`` runs at once. A code
-    draft never does: its Python runs inside the API server, so a person
-    reads and confirms it first."""
+    draft never does: it is Python the model wrote, so a person reads and
+    confirms it first, even though it only ever runs in the sandbox."""
     if name not in RESEARCH_WRITES:
         return False
     code = arguments.get("kind") == "code" or arguments.get("source_code") is not None

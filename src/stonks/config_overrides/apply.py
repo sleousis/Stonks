@@ -59,7 +59,11 @@ def apply_override(settings: Any, key: str, value: Any) -> Any:
         raise NotEditable(key)
     section, *path = key.split(".")
     current = getattr(settings, section)
-    data = current.model_dump()
+    # Secrets never go through validation again: a section may refuse them
+    # in its input (``api.token`` comes from the environment only), and no
+    # secret is editable. They are put back as they were.
+    secrets = _secret_fields(current)
+    data = current.model_dump(exclude=set(secrets))
     node: Any = data
     for part in path[:-1]:
         node = _navigate(node, part)
@@ -67,7 +71,18 @@ def apply_override(settings: Any, key: str, value: Any) -> Any:
         raise NotEditable(key)
     node[path[-1]] = value
     rebuilt = type(current).model_validate(data)
+    if secrets:
+        rebuilt = rebuilt.model_copy(update=secrets)
     return settings.model_copy(update={section: rebuilt})
+
+
+def _secret_fields(section: BaseModel) -> dict[str, Any]:
+    """The section's top-level secret fields and their current values."""
+    return {
+        name: getattr(section, name)
+        for name, field in type(section).model_fields.items()
+        if "SecretStr" in str(field.annotation)
+    }
 
 
 def apply_overrides(settings: Any, overrides: Mapping[str, Any]) -> tuple[Any, dict[str, str]]:
