@@ -180,6 +180,7 @@ The drafted order ticket (existing) is CHAT-GENUI-1.
 | CHAT-TOOL-27 | A finished tool shows a neutral check, never the gain colour. | should | Live events spec 2026-12-08 (Claude Code parity); built: `web/src/app/pages/assistant/chat/tools/tool-row.ts`, `web/src/app/pages/assistant/chat/tools/tool-row.spec.ts` |
 | CHAT-TOOL-28 | Exactly one Stop control is on the page during a run: the composer's. | must | Live events spec 2026-12-08 (Claude Code parity); built: `web/src/app/pages/assistant/chat/status-line.ts`, `web/src/app/pages/assistant/chat/tools/tool-row.ts`, `web/src/app/pages/assistant/chat/chat-view.spec.ts` |
 | CHAT-TOOL-29 | For a task of three or more steps the model keeps a plan with `update_plan`; it goes out as `stonks.plan` (the whole list each time, one step active), is kept on the message, and never shows as a tool row. | should | Live events spec 2026-12-08 (Claude Code parity); built: `src/stonks/assistant/catalog.py`, `src/stonks/assistant/chat_loop.py`, `src/stonks/app/assistant_chat_build.py`, `tests/unit/assistant/test_live_events.py` |
+| CHAT-TOOL-30 | A failed tool row gives the reason in words: the internal tool name and the HTTP status code are left out ("Not found: you have no portfolio yet"). | should | Chat polish 2026-12-09; built: `src/stonks/assistant/tools.py`, `tests/unit/assistant/test_tool_errors.py` |
 
 ## 6. Generative UI and trading cards (GENUI)
 
