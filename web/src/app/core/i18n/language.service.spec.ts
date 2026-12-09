@@ -6,6 +6,7 @@ import type { MeView } from '../../api/models';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { SessionService } from '../auth/session.service';
 import { activeLanguage } from './language';
+import { t } from './translate';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from './language.service';
 
 describe('LanguageService', () => {
@@ -46,6 +47,16 @@ describe('LanguageService', () => {
     const service = TestBed.inject(LanguageService);
     expect(service.language()).toBe('el');
     expect(document.documentElement.lang).toBe('el');
+  });
+
+  it('applies the account language and loads its text before a page is built', async () => {
+    // ACHAT-E2E-57 on CI: a new device built the chat in English while the
+    // account said Greek, because the page came before the Greek text.
+    me.set({ ...TRADER, language: 'el' } as MeView);
+    const service = TestBed.inject(LanguageService);
+    await service.followAccount();
+    expect(activeLanguage()).toBe('el');
+    expect(t('Message the assistant')).toBe('Μήνυμα στον βοηθό');
   });
 
   it('keeps a new choice and sets the page language', () => {

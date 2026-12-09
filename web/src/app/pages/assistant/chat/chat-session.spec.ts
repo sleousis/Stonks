@@ -418,6 +418,43 @@ describe('ChatSession', () => {
     expect(api['send'].mock.calls[1][1]).toMatchObject({ text: 'Charlie' });
   });
 
+  it('CHAT-QUEUE-2: an edit saved before the server has the row reaches the server', async () => {
+    // ACHAT-E2E-30 on CI: Save came while the row was still local, so the
+    // edit stayed in the page and the server ran the old text.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    let answer!: (v: unknown) => void;
+    api['send'].mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const sent = session.send({ text: 'first', attachmentIds: [], contextRefs: [] }, 'cm-q');
+    await new Promise((r) => setTimeout(r, 0));
+    await session.editQueueItem('local:cm-q', 'first, better');
+    expect(api['updateQueueItem']).not.toHaveBeenCalled();
+    answer({
+      message: { id: 9, createdAt: '' },
+      queueItem: {
+        id: 'q1',
+        clientMessageId: 'cm-q',
+        text: 'first',
+        attachmentIds: [],
+        contextRefs: [],
+        state: 'queued',
+        createdAt: T0,
+      },
+    });
+    await sent;
+    await vi.waitFor(() =>
+      expect(api['updateQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1', 'first, better'),
+    );
+    expect(session.queue().items.map((q) => q.text)).toEqual(['first, better']);
+  });
+
   it('CHAT-QUEUE-1: a send while a turn runs joins the queue at once', async () => {
     await session.open('cnv_1', 'cnv_1');
     stream.emit(

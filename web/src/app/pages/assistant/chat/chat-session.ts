@@ -1020,6 +1020,8 @@ export class ChatSession {
       if (result.queueItem) {
         // Another turn of yours runs (here or in another chat): it waits in the queue.
         const back = this.returning.has(clientMessageId);
+        const edited = this.pendingEdits.get(clientMessageId);
+        this.pendingEdits.delete(clientMessageId);
         this._state.update((s) => {
           const without = removeLocal(s, clientMessageId);
           const items = without.queue.items.filter((q) => q.clientMessageId !== clientMessageId);
@@ -1031,6 +1033,10 @@ export class ChatSession {
             },
           };
         });
+        const item = result.queueItem as QueueItem;
+        if (edited !== undefined && !back && edited !== item.text) {
+          void this.editQueueItem(item.id, edited);
+        }
       } else {
         // The turn shows at once, before its first stream event (CHAT-STREAM-4).
         this._state.update((s) =>
@@ -1217,8 +1223,15 @@ export class ChatSession {
     return true;
   }
 
+  /** Edits saved while a row was still local, by client id: sent once the server has it. */
+  private readonly pendingEdits = new Map<string, string>();
+
   async editQueueItem(itemId: string, text: string): Promise<void> {
     const id = this.conversationId;
+    if (itemId.startsWith('local:')) {
+      // The server does not have the row yet: the edit goes once it does.
+      this.pendingEdits.set(itemId.slice('local:'.length), text);
+    }
     this._state.update((s) => ({
       ...s,
       queue: {
