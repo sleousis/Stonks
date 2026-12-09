@@ -284,7 +284,7 @@ def check_memory_size(value: str) -> str:
 class JobsConfig(BaseModel):
     """``[jobs]``: the memory guard of the in-app job runner
     (app/memory_guard.py, the 2026-12-08 incident). When the app's private
-    memory passes the limit, the guard stops every running research job
+    memory outside DuckDB's cache passes the limit, the guard stops every running research job
     (backtests, lab runs, sweeps) with a plain error, so a runaway job
     cannot take the app and the machine down."""
 

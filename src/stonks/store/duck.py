@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import os
 import threading
+import weakref
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -163,7 +164,76 @@ def connect_memory() -> duckdb.DuckDBPyConnection:
     except BaseException:
         con.close()
         raise
+    track(con)
     return con
+
+
+# What DuckDB holds. DuckDB keeps the blocks it reads in its buffer pool
+# after a query ends, up to its own ``memory_limit``, and that cache counts
+# in the process's private bytes. The job memory guard leaves it out
+# (app/memory_guard.py): DuckDB is capped by its limit, the Python heap is
+# not. Connections are held weakly, so tracking never keeps a lake open.
+_tracked_lock = threading.Lock()
+_tracked: dict[str, list[weakref.ref[duckdb.DuckDBPyConnection]]] = {}
+_HELD_SQL = "SELECT coalesce(sum(memory_usage_bytes), 0) FROM duckdb_memory()"
+
+
+def track(con: duckdb.DuckDBPyConnection, key: str | None = None) -> None:
+    """Remember ``con`` so :func:`duckdb_held_bytes` reads its database.
+    ``key`` names the database (a lake file's path): connections with one
+    key share one database in this process, so it counts once. ``None`` is
+    a private in-memory database."""
+    name = key or f"memory:{id(con)}"
+    with _tracked_lock:
+        _prune()
+        _tracked.setdefault(name, []).append(weakref.ref(con))
+
+
+def _prune() -> None:
+    """Drop dropped connections (under ``_tracked_lock``). No weakref
+    callback: one could run inside the lock during garbage collection."""
+    for name in list(_tracked):
+        live = [ref for ref in _tracked[name] if ref() is not None]
+        if live:
+            _tracked[name] = live
+        else:
+            del _tracked[name]
+
+
+def untrack(key: str) -> None:
+    """Forget every connection tracked under ``key``."""
+    with _tracked_lock:
+        _tracked.pop(key, None)
+
+
+def duckdb_held_bytes() -> int:
+    """Bytes DuckDB reports it holds in memory (``duckdb_memory()``), summed
+    over the open databases of this process, each counted once. A database
+    that cannot be read (closed, failing) counts zero, so the reading only
+    errs low. Safe from any thread: it reads through a new cursor, which
+    does not wait for a query running on the connection."""
+    with _tracked_lock:
+        _prune()
+        groups = [list(refs) for refs in _tracked.values()]
+    total = 0
+    for refs in groups:
+        for ref in refs:
+            con = ref()
+            if con is None:
+                continue
+            try:
+                cur = con.cursor()
+            except Exception:
+                continue  # closed: try another connection to this database
+            try:
+                rows = cur.execute(_HELD_SQL).fetchall()
+            except Exception:
+                continue
+            finally:
+                cur.close()
+            total += int(rows[0][0]) if rows else 0
+            break
+    return total
 
 
 def finish_pending(con: duckdb.DuckDBPyConnection) -> None:

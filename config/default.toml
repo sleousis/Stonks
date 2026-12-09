@@ -14,8 +14,10 @@ duckdb_threads = 0
 [lake.bars]
 backend = "duckdb"
 
-# The job memory guard: when the app's private memory passes the limit, every
-# running backtest, lab run and sweep stops with a plain error. 0 GB uses
+# The job memory guard: when the app's private memory, minus what DuckDB
+# reports it holds (its cache, capped by duckdb_memory_limit), passes the
+# limit, every running backtest, lab run and sweep stops with a plain
+# error. 0 GB uses
 # memory_fraction of RAM; both 0 turn the guard off.
 [jobs]
 memory_limit_gb = 0.0
