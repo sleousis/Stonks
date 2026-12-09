@@ -15,7 +15,10 @@ only proposes:
   stays approvable;
 - the same retry key returns the draft already made, so a retried write
   never makes two;
-- the kill switch cancels pending drafts (:func:`cancel_drafts`).
+- Stop trading (the kill switch) holds the pending drafts it covers: they
+  cannot be approved and do not expire while it is on, and on resume they
+  get back the time they had left (:func:`holding_halts`,
+  :func:`release_held_drafts`, REQ-UX-SAFE-4).
 
 Any failed check raises :class:`DraftRefused`: nothing is created.
 """
@@ -23,15 +26,18 @@ Any failed check raises :class:`DraftRefused`: nothing is created.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.logging import get_logger
 from stonks.production.prices import load_prices
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.production.halts import Halt
 
 _log = get_logger("stonks.production.order_drafts")
 
@@ -238,12 +244,44 @@ def list_drafts(
     return [Draft.from_row(r) for r in rows]
 
 
+def holding_halts(
+    state: SqliteState, portfolio_ids: Iterable[str], *, now: datetime | None = None
+) -> dict[str, int]:
+    """The Stop trading (kill switch) halt holding each portfolio's drafts:
+    ``{portfolio_id: halt_id}`` for those a kill covers now (globally, its
+    owner's, or its own). Other halts hold nothing here."""
+    from stonks.production.halts import active_halts
+
+    day = (now or datetime.now(UTC)).date()
+    held: dict[str, int] = {}
+    for pid in dict.fromkeys(portfolio_ids):
+        rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [pid])
+        owner = rows[0]["owner_id"] if rows else None
+        kills = [
+            h for h in active_halts(state, day, portfolio_id=pid, user_id=owner) if h.kind == "kill"
+        ]
+        if kills:
+            held[pid] = kills[0].id
+    return held
+
+
 def expire_drafts(state: SqliteState, *, now: datetime | None = None) -> int:
+    """Mark pending drafts past their expiry, except those Stop trading holds."""
     now = now or datetime.now(UTC)
+    rows = state.sql(
+        "SELECT id, portfolio_id FROM order_drafts WHERE status = 'pending' AND expires_at <= ?",
+        [_iso(now)],
+    )
+    if not rows:
+        return 0
+    held = holding_halts(state, (r["portfolio_id"] for r in rows), now=now)
+    ids = [r["id"] for r in rows if r["portfolio_id"] not in held]
+    if not ids:
+        return 0
     cur = state.execute(
         "UPDATE order_drafts SET status = 'expired', decided_at = ?, decision_note = 'expired'"
-        " WHERE status = 'pending' AND expires_at <= ?",
-        [_iso(now), _iso(now)],
+        f" WHERE status = 'pending' AND id IN ({','.join('?' for _ in ids)})",
+        [_iso(now), *ids],
     )
     return int(cur.rowcount or 0)
 
@@ -262,6 +300,13 @@ def claim_draft(
     now = now or datetime.now(UTC)
     expire_drafts(state, now=now)
     draft = get_draft(state, owner_id, draft_id)
+    if status == "placed" and draft.status == "pending":
+        halt_id = holding_halts(state, [draft.portfolio_id], now=now).get(draft.portfolio_id)
+        if halt_id is not None:
+            raise DraftRefused(
+                f"draft {draft_id} is held by Stop trading (halt {halt_id}): "
+                "resume trading to approve it"
+            )
     cur = state.execute(
         "UPDATE order_drafts SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?"
         " WHERE id = ? AND owner_id = ? AND status = 'pending'",
@@ -276,36 +321,40 @@ def mark_placed(state: SqliteState, draft_id: str, client_id: str) -> None:
     state.execute("UPDATE order_drafts SET client_id = ? WHERE id = ?", [client_id, draft_id])
 
 
-def cancel_drafts(
-    state: SqliteState,
-    *,
-    reason: str,
-    user_id: str | None = None,
-    portfolio_ids: Sequence[str] = (),
-    everyone: bool = False,
-    now: datetime | None = None,
-) -> int:
-    """Cancel pending drafts (the kill switch): every draft (``everyone``),
-    a person's, or those of some portfolios. Returns how many."""
+def release_held_drafts(state: SqliteState, halt: Halt, *, now: datetime | None = None) -> int:
+    """After Stop trading ``halt`` was resumed: give each pending draft it
+    covered the time it had left when trading stopped (counted from the later
+    of its creation and the stop), unless another kill still holds it.
+    Returns how many drafts got time back. Never shortens an expiry."""
     now = now or datetime.now(UTC)
-    clauses: list[str] = []
-    params: list[Any] = []
-    if not everyone:
-        if user_id is not None:
-            clauses.append("owner_id = ?")
-            params.append(user_id)
-        if portfolio_ids:
-            clauses.append(f"portfolio_id IN ({','.join('?' for _ in portfolio_ids)})")
-            params.extend(portfolio_ids)
-        if not clauses:
-            return 0
-    where = " OR ".join(clauses) if clauses else "1 = 1"
-    cur = state.execute(
-        "UPDATE order_drafts SET status = 'cancelled', decided_at = ?, decided_by = 'system',"
-        f" decision_note = ? WHERE status = 'pending' AND ({where})",
-        [_iso(now), reason, *params],
+    if halt.scope == "global":
+        where, params = "1 = 1", []
+    elif halt.scope == "user":
+        where, params = "p.owner_id = ?", [halt.user_id]
+    else:
+        where, params = "d.portfolio_id = ?", [halt.portfolio_id]
+    rows = state.sql(
+        "SELECT d.id, d.portfolio_id, d.created_at, d.expires_at FROM order_drafts d"
+        f" JOIN portfolios p ON p.id = d.portfolio_id WHERE d.status = 'pending' AND {where}",
+        params,
     )
-    count = int(cur.rowcount or 0)
-    if count:
-        _log.warning("order_drafts.cancelled", count=count, reason=reason)
-    return count
+    still = holding_halts(state, (r["portfolio_id"] for r in rows), now=now)
+    stopped = datetime.fromisoformat(halt.tripped_at)
+    moved = 0
+    for row in rows:
+        if row["portfolio_id"] in still:
+            continue
+        expires = datetime.fromisoformat(row["expires_at"])
+        held_from = max(stopped, datetime.fromisoformat(row["created_at"]))
+        left = expires - held_from
+        new = now + left
+        if left.total_seconds() <= 0 or new <= expires:
+            continue
+        state.execute(
+            "UPDATE order_drafts SET expires_at = ? WHERE id = ? AND status = 'pending'",
+            [_iso(new), row["id"]],
+        )
+        moved += 1
+    if moved:
+        _log.info("order_drafts.released", halt_id=halt.id, count=moved)
+    return moved

@@ -9,7 +9,7 @@ Stonks is used by the owner and invited traders, often on a phone in the minutes
 - **Halts.** One halted side portfolio turns every page red, and a halt on a phone takes about 630 of 844 px before the page title [core/halts/halt-view.ts `haltSummary`; vigil-evaluation, Major].
 - **Words.** Error toasts are titled "Conflict", "Forbidden" and "Invalid request" and join raw field names ("tickers field required"); the lab form shows "Shuffles", "Max p-value" and "Default (PSR)"; suite chips explain each test only in a hover `title` [core/http/api-error.ts; pages/lab/lab-run-form.html].
 
-Stopping trading also cancels orders waiting for approval without saying so, and Resume does not bring them back [vigil-evaluation, Critical]. Holding them needs a server change; in this change the Stop trading sheet names them.
+Stopping trading used to cancel orders waiting for approval without saying so, and Resume did not bring them back [vigil-evaluation, Critical]. This change named them in the Stop trading sheet. The later server change (REQ-UX-SAFE-4) holds them instead: they cannot be approved and do not expire while trading is stopped, and resume gives them back the time they had left.
 
 Out of scope for this change: API, schema and migration changes; new pages; moving Lab and Journal; the Watch button; the Data status block; invite links. Each is a later step in the change list.
 
@@ -138,7 +138,7 @@ Stop trading sheet
 | held, and orders working at your broker    |
 | are cancelled.                             |
 | 3 orders waiting for your approval are     |
-| cancelled and do not come back on resume.  |
+| held and come back when you resume.        |
 | Stop for  (o) Trader paper book            |
 |           ( ) All your portfolios          |
 | Reason [ Stopped by me.                 ]  |
@@ -147,7 +147,7 @@ Stop trading sheet
 ```
 
 - The waiting-orders line shows only when the chosen scope holds waiting orders, and its count follows the scope choice.
-- For the every-portfolio scope (admins), the line shows whenever any order waits, and reads "Orders waiting for approval on every portfolio are cancelled and do not come back on resume." when the sheet cannot count other people's waiting orders.
+- For the every-portfolio scope (admins), the line shows whenever any order waits, and reads "Orders waiting for approval on every portfolio are held and come back when you resume." when the sheet cannot count other people's waiting orders.
 - Live portfolios keep the typed phrase on resume.
 
 ### 4. Test an idea
@@ -264,7 +264,7 @@ In priority order. Each change ships with a failing unit or e2e test first; e2e 
 | 10 | Nav renames: Dashboard, Watchlists, People, Settings | `shell/nav-items.ts`, `docs/design/vocabulary.md`, `core/help/glossary.ts` |
 | 11 | Add person: role lines, Trader preselected, Close secondary | `pages/admin-users/*` |
 
-Later steps, outside this change: hold waiting orders on Stop and return them on resume (server); invite by sign-in link (server); Watch button and palette action; Data status block; local time on every screen; Lab under Strategies and Journal under Orders; split Help into topic pages.
+Later steps, outside this change: hold waiting orders on Stop and return them on resume (server, since done: REQ-UX-SAFE-4); invite by sign-in link (server); Watch button and palette action; Data status block; local time on every screen; Lab under Strategies and Journal under Orders; split Help into topic pages.
 
 ## Decision log
 
@@ -286,7 +286,13 @@ Later steps, outside this change: hold waiting orders on Stop and return them on
 - **Rejected:** Five top-level sections with Admin, as drawn in the journeys.
 - **Rests on:** wren-journeys, Site Map; shell/nav-items.ts.
 
-### 2026-12-06 Name the cancelled waiting orders instead of holding them
+### 2026-12-06 Hold waiting orders on Stop trading, and give them back on resume
+- **Decided by:** the owner (UX6: in v1).
+- **Why:** A stop is a pause. Cancelling what a person still had to decide turned a pause into a loss.
+- **How:** Nothing is cancelled. A held suggested order cannot be approved and does not expire. Resume gives it the time it had left. Strategy tickets stay as they are, and the submit job never sends one while trading is stopped.
+- **Rests on:** REQ-UX-SAFE-4; production/order_drafts.py.
+
+### 2026-12-06 Name the cancelled waiting orders instead of holding them (superseded the same day)
 - **Decided by:** Wren, within the no-API constraint.
 - **Why:** Holding them is a change to halt behavior on the server; naming them stops the silent loss now.
 - **Rejected:** Leaving the sheet as it is until the server change.

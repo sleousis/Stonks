@@ -141,11 +141,11 @@ describe('KillSheet', () => {
         drafts: [draft('d1', 'pf_main'), draft('d2', 'pf_main'), draft('d3', 'pf_side')],
       });
       expect(line()).toBe(
-        '2 orders waiting for your approval are cancelled and do not come back on resume.',
+        '2 orders waiting for your approval are held and come back when you resume.',
       );
       await pick('user');
       expect(line()).toBe(
-        '3 orders waiting for your approval are cancelled and do not come back on resume.',
+        '3 orders waiting for your approval are held and come back when you resume.',
       );
     });
 
@@ -154,7 +154,7 @@ describe('KillSheet', () => {
       expect(line()).toBeNull();
       await pick('user');
       expect(line()).toBe(
-        '1 order waiting for your approval is cancelled and does not come back on resume.',
+        '1 order waiting for your approval is held and comes back when you resume.',
       );
     });
 
@@ -162,7 +162,7 @@ describe('KillSheet', () => {
       const { pick, line } = await open({ admin: true });
       await pick('global');
       expect(line()).toBe(
-        'Orders waiting for approval on every portfolio are cancelled and do not come back on resume.',
+        'Orders waiting for approval on every portfolio are held and come back when you resume.',
       );
     });
 

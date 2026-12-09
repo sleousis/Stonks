@@ -215,7 +215,9 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
               />
               <span class="muted">
                 {{ ago(d.created_at) }}.
-                @if (d.status === 'pending') {
+                @if (d.status === 'pending' && d.held_by_halt) {
+                  {{ 'Held while trading is stopped. It comes back when you resume.' | t }}
+                } @else if (d.status === 'pending') {
                   {{ 'Expires {when}.' | t: { when: when(d.expires_at) } }}
                 } @else if (d.decision_note) {
                   {{ d.decision_note }}
@@ -253,7 +255,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() === d.id || !canApprove()"
+                  [disabled]="busy() === d.id || !canApprove() || !!d.held_by_halt"
                   (click)="approve(d)"
                 >
                   {{ 'Approve' | t

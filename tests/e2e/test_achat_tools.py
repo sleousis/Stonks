@@ -251,7 +251,8 @@ def test_e2e_16_plan_card(browse, stack, viewport):
     page = open_chat(browse(person(stack, viewport, "t16")))
     send(page, "Plan it [[scenario:plan]]")
     card = page.locator("app-plan-card section.card")
-    expect(card).to_contain_text(re.compile(r"Plan · [01] of 3"), timeout=20_000)
+    # A slow runner can first see the card at any step: only its last state is fixed.
+    expect(card).to_contain_text(re.compile(r"Plan · [0-2] of 3"), timeout=20_000)
     wait_idle(page, timeout=40_000)
     # The script's last plan leaves "Write the summary" active, so the card stays.
     expect(card).to_contain_text("Plan · 2 of 3")

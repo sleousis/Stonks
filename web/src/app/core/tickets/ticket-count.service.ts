@@ -3,19 +3,25 @@ import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from
 
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { TicketsService } from '../../api/tickets.service';
+import { ConsoleEventsService } from '../live/console-events.service';
 
-/** How often the Approvals badge re-reads the waiting count while the tab is visible. 0 turns polling off. */
+/**
+ * How often the Approvals badge re-reads the waiting count while the tab is
+ * visible and the console event stream is down. 0 turns polling off.
+ */
 export const TICKET_POLL_MS = new InjectionToken<number>('TICKET_POLL_MS', {
   providedIn: 'root',
-  factory: () => 60_000,
+  factory: () => 30_000,
 });
 
 /**
  * How many orders wait for the signed-in person's approval, for the badge
  * on the Approvals nav item (roadmap 22.10, F9): strategy tickets plus
  * suggested orders, the two kinds the one Approvals inbox holds. Reads both
- * quietly (no error toasts) while the tab is visible, pauses while it is
- * hidden, and takes the counts the approvals page already knows.
+ * again when the console event stream says tickets or suggested orders
+ * moved (an approval in another tab or on the command line), polls quietly
+ * (no error toasts) while that stream is down and the tab is visible, and
+ * takes the counts the approvals page already knows.
  */
 @Injectable({ providedIn: 'root' })
 export class TicketCountService {
@@ -23,6 +29,8 @@ export class TicketCountService {
   private readonly drafts = inject(OrderDraftsService);
   private readonly doc = inject(DOCUMENT);
   private readonly pollMs = inject(TICKET_POLL_MS);
+  private readonly events = inject(ConsoleEventsService);
+  private unlisten: (() => void)[] = [];
 
   private readonly tickets = signal(0);
   private readonly suggested = signal(0);
@@ -40,12 +48,19 @@ export class TicketCountService {
     this.watchers += 1;
     if (this.watchers === 1) {
       this.doc.addEventListener('visibilitychange', this.onVisibility);
+      this.unlisten = [
+        this.events.on('tickets', () => void this.refresh()),
+        this.events.on('drafts', () => void this.refresh()),
+      ];
       this.sync(true);
     }
+    this.events.start(destroyRef);
     destroyRef.onDestroy(() => {
       this.watchers -= 1;
       if (this.watchers > 0) return;
       this.doc.removeEventListener('visibilitychange', this.onVisibility);
+      this.unlisten.forEach((off) => off());
+      this.unlisten = [];
       this.stopTimer();
     });
   }
@@ -81,7 +96,9 @@ export class TicketCountService {
     }
     if (readNow) void this.refresh();
     if (this.timer || this.pollMs <= 0) return;
-    this.timer = setInterval(() => void this.refresh(), this.pollMs);
+    this.timer = setInterval(() => {
+      if (!this.events.connected()) void this.refresh();
+    }, this.pollMs);
   }
 
   private stopTimer(): void {

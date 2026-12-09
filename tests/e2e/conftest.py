@@ -347,6 +347,10 @@ def record_axe(page: Page, name: str, viewport: str) -> list[dict[str, Any]]:
     return violations
 
 
+#: The console event stream (REQ-UX-SHELL-15), answered 204 unless a journey lifts it.
+CONSOLE_EVENTS = "**/api/console/events"
+
+
 @pytest.fixture
 def browse(
     request: pytest.FixtureRequest, browser: Browser, stack: Stack, viewport: str
@@ -363,6 +367,10 @@ def browse(
             service_workers="block",
         )
         context.tracing.start(screenshots=True, snapshots=True, sources=False)
+        # The console event stream stays open, so "networkidle" never comes.
+        # Journeys run on the 30 s poll; a journey that tests the stream
+        # lifts this with ``context.unroute(CONSOLE_EVENTS)``.
+        context.route(CONSOLE_EVENTS, lambda route: route.fulfill(status=204))
         guard = Guard()
         guard.attach(context)
         visit = Visit(stack, context, context.new_page(), guard, viewport)

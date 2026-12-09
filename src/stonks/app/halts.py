@@ -15,7 +15,9 @@ gate enforces it. Engaging stop-all over an open buys-only switch escalates
 it (never the other way round). Engaging also cancels the orders a
 portfolio still has working at an external broker (all of them, or only
 buys with ``buys_only``) through the broker interface (``execution.cancel``); a
-failed cancel is logged and never undoes the halt. Engaging, resuming and clearing each write an ``audit_log``
+failed cancel is logged and never undoes the halt. Pending order drafts
+are held, not cancelled, and resume gives them back the time they had left
+(REQ-UX-SAFE-4). Engaging, resuming and clearing each write an ``audit_log``
 row; resuming and clearing also write the ``risk_reset`` row in
 ``status_changes``. Resuming the kill switch needs a reason, and runs the
 resume checks of roadmap 23.15 first (``production.resume_checks``): a
@@ -38,6 +40,7 @@ Other users' portfolios and halts read as missing (404), never forbidden.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
@@ -147,6 +150,20 @@ class ClearHaltRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
+#: Where a halt was turned on or off, for "Stopped in Telegram" (REQ-UX-XAREA-3).
+HaltSource = Literal["console", "telegram", "cli", "api", "assistant", "system"]
+
+_VIA_SOURCE: dict[str, HaltSource] = {
+    "session": "console",
+    "telegram": "telegram",
+    "token": "api",
+    "legacy": "api",
+    "cli": "cli",
+    "assistant": "assistant",
+    "scheduler": "system",
+}
+
+
 class HaltView(BaseModel):
     id: int
     kind: HaltKind
@@ -169,9 +186,23 @@ class HaltView(BaseModel):
     #: needs the typed words and a fresh second factor, a clear needs a fresh
     #: second factor. False once the halt no longer applies.
     real_money: bool = False
+    #: Where it was turned on: the console, Telegram, the command line, an
+    #: API token, the assistant, or Stonks itself (a breaker, a health check).
+    #: Null when no record says.
+    source: HaltSource | None = None
+    #: Where it was resumed or cleared, once it was.
+    cleared_source: HaltSource | None = None
 
     @classmethod
-    def of(cls, h: Halt, today: date, *, real_money: bool = False) -> HaltView:
+    def of(
+        cls,
+        h: Halt,
+        today: date,
+        *,
+        real_money: bool = False,
+        source: HaltSource | None = None,
+        cleared_source: HaltSource | None = None,
+    ) -> HaltView:
         return cls(
             id=h.id,
             kind=h.kind,
@@ -188,6 +219,8 @@ class HaltView(BaseModel):
             clear_reason=h.clear_reason,
             active=h.active_on(today),
             real_money=real_money,
+            source=source,
+            cleared_source=cleared_source,
         )
 
 
@@ -245,6 +278,45 @@ Who = Scope | Principal
 
 def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
+
+
+def _source(who: Who) -> HaltSource:
+    """Where a halt action came from: a principal's channel, or for a bare
+    scope the command line (people) or Stonks itself (services)."""
+    if isinstance(who, Principal):
+        return _VIA_SOURCE.get(who.via, "system")
+    return "system" if who.is_service else "cli"
+
+
+def _sources(state: SqliteState, halt: Halt) -> tuple[HaltSource | None, HaltSource | None]:
+    """``(turned on, turned off)`` sources from the halt's audit rows. A
+    halt a service opened without one (a breaker, a health check) is
+    ``system``."""
+    rows = state.sql(
+        "SELECT action, details_json FROM audit_log WHERE target_kind = 'risk_halt'"
+        " AND target_id = ? ORDER BY id",
+        [str(halt.id)],
+    )
+    on: HaltSource | None = None
+    off: HaltSource | None = None
+    for row in rows:
+        try:
+            via = json.loads(row["details_json"] or "{}").get("via")
+        except ValueError:
+            via = None
+        if via not in _VIA_SOURCE.values():
+            continue
+        if row["action"] in ("kill_switch.engage", "kill_switch.escalate"):
+            on = via
+        else:
+            off = via
+    if on is None and halt.tripped_by.startswith("service:"):
+        on = "system"
+    if off is None and (halt.cleared_by or "").startswith("service:"):
+        off = "system"
+    if off is None and halt.cleared_by == "system":
+        off = "system"
+    return on, off
 
 
 def _is_admin(scope: Scope) -> bool:
@@ -365,6 +437,7 @@ class HaltService:
                         "user_id": user_id,
                         "buys_only": request.buys_only,
                         "reason": request.reason,
+                        "via": _source(who),
                     }
                     if escalated_from is not None:
                         details["escalated_from"] = escalated_from
@@ -388,7 +461,8 @@ class HaltService:
                 actor=scope.actor,
             )
             self._cancel_working(state, scope, halt, ip)
-            _cancel_drafts(state, halt)
+            # Pending order drafts are held, not cancelled: they cannot be
+            # approved and do not expire while this halt is on (REQ-UX-SAFE-4).
             return self._view(state, halt, _today())
 
     def resume_kill(
@@ -435,9 +509,11 @@ class HaltService:
                 "override_checks": bool(failed and request.override_checks),
                 "real_money": live,
             }
-            return self._clear(
+            view = self._clear(
                 state, who, halt, request.reason, "kill_switch.resume", ip, extra=extra
             )
+            _release_drafts(state, get_halt(state, halt.id))
+            return view
 
     def resume_checks(self, who: Who, halt_id: int) -> ResumeChecksView:
         """The checks a resume of this kill switch runs, read now. Nothing
@@ -676,6 +752,7 @@ class HaltService:
                         "kind": halt.kind,
                         "scope": halt.scope,
                         "reason": reason,
+                        "via": _source(who),
                         **(extra or {}),
                     },
                     ip=ip,
@@ -690,7 +767,8 @@ class HaltService:
 
     def _view(self, state: SqliteState, halt: Halt, today: date) -> HaltView:
         live = halt.active_on(today) and self._real_money(state, halt)
-        return HaltView.of(halt, today, real_money=live)
+        on, off = _sources(state, halt)
+        return HaltView.of(halt, today, real_money=live, source=on, cleared_source=off)
 
     def _owned(self, state: SqliteState, scope: Scope, portfolio_id: str) -> str:
         try:
@@ -759,18 +837,12 @@ def _covered_portfolios(state: SqliteState, halt: Halt) -> list[str]:
     return [r["id"] for r in rows]
 
 
-def _cancel_drafts(state: SqliteState, halt: Halt) -> None:
-    """The kill switch cancels the pending order drafts it covers (the
-    assistant's proposals, roadmap 20.4). Never raises."""
-    from stonks.production.order_drafts import cancel_drafts
+def _release_drafts(state: SqliteState, halt: Halt) -> None:
+    """Resume gives the order drafts Stop trading held the time they had
+    left (REQ-UX-SAFE-4). Never raises: the resume stands."""
+    from stonks.production.order_drafts import release_held_drafts
 
-    reason = f"cancelled by Stop trading (halt {halt.id})"
     try:
-        if halt.scope == "global":
-            cancel_drafts(state, reason=reason, everyone=True)
-        elif halt.scope == "user":
-            cancel_drafts(state, reason=reason, user_id=halt.user_id)
-        elif halt.portfolio_id is not None:
-            cancel_drafts(state, reason=reason, portfolio_ids=[halt.portfolio_id])
-    except Exception as exc:  # the halt stands whatever happens here
-        _log.error("kill_switch.cancel_drafts_failed", halt_id=halt.id, error=str(exc))
+        release_held_drafts(state, halt)
+    except Exception as exc:
+        _log.error("kill_switch.release_drafts_failed", halt_id=halt.id, error=str(exc))

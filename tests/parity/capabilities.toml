@@ -502,6 +502,15 @@ console = "createStreamToken"
 cli = { limited = "n/a: the CLI prints progress itself" }
 mcp = { limited = "server-sent events do not fit MCP, wait_for_job polls" }
 
+[[capability]]
+id = "console.events"
+domain = "jobs"
+title = "Halts, resumes and approvals reach open consoles live"
+routes = ["GET /api/console/events"]
+console = "streamConsoleEvents"
+cli = { limited = "n/a: the CLI reads state when it runs" }
+mcp = { limited = "server-sent events do not fit MCP, the halt and ticket tools read state" }
+
 # ---- strategies and governance ------------------------------------------------------
 
 [[capability]]

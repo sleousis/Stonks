@@ -12,6 +12,8 @@
   every check (:class:`~stonks.app.manual_orders.ManualOrdersService`). A
   refused order leaves the draft rejected with the reason.
 - Rejecting one needs ``portfolio.trade``.
+- Stop trading holds pending drafts (``held_by_halt``): approval is refused
+  until trading resumes (REQ-UX-SAFE-4).
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ from stonks.production.order_drafts import (
     claim_draft,
     create_draft,
     get_draft,
+    holding_halts,
     list_drafts,
     mark_placed,
 )
@@ -107,6 +110,11 @@ class OrderDraftView(BaseModel):
     decided_at: datetime | None
     decided_by: str | None
     decision_note: str | None
+    held_by_halt: int | None = Field(
+        default=None,
+        description="Stop trading holds this pending draft (the halt id): it cannot be "
+        "approved and does not expire until trading resumes.",
+    )
     estimated_costs: OrderCostEstimate | None = Field(
         default=None,
         description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
@@ -124,7 +132,9 @@ class OrderDraftApproval(BaseModel):
     order: ManualOrderResult
 
 
-def draft_view(d: Draft, costs: OrderCostEstimator | None = None) -> OrderDraftView:
+def draft_view(
+    d: Draft, costs: OrderCostEstimator | None = None, held_by: int | None = None
+) -> OrderDraftView:
     return OrderDraftView(
         id=d.id,
         portfolio_id=d.portfolio_id,
@@ -145,6 +155,7 @@ def draft_view(d: Draft, costs: OrderCostEstimator | None = None) -> OrderDraftV
         decided_at=datetime.fromisoformat(d.decided_at) if d.decided_at else None,
         decided_by=d.decided_by,
         decision_note=d.decision_note,
+        held_by_halt=held_by if d.status == "pending" else None,
         estimated_costs=costs.estimate(
             side=d.side,  # type: ignore[arg-type]
             quantity=d.quantity,
@@ -333,12 +344,12 @@ class OrderDraftService:
 
     def list(self, principal: Principal, *, status: str | None = None) -> list[OrderDraftView]:
         require(principal, Permission.READ)
+        now = self._clock()
         with self._ctx.state() as state:
+            drafts = list_drafts(state, principal.user_id, status=status, now=now)
+            held = holding_halts(state, (d.portfolio_id for d in drafts), now=now)
             costs = self._costs()
-            views = [
-                draft_view(d, costs)
-                for d in list_drafts(state, principal.user_id, status=status, now=self._clock())
-            ]
+            views = [draft_view(d, costs, held.get(d.portfolio_id)) for d in drafts]
             return _with_chat(state, views)
 
     def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:

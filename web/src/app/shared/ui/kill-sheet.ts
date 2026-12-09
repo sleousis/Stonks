@@ -257,21 +257,22 @@ export class KillSheet {
 
   /**
    * The person's suggested orders that wait for approval, read each time the
-   * sheet opens: Stop trading cancels the ones it covers, and resume does not
-   * bring them back. Strategy tickets are not cancelled, so they do not count.
+   * sheet opens: Stop trading holds the ones it covers and resume brings them
+   * back with the time they had left (REQ-UX-SAFE-4). Strategy tickets stay
+   * as they are and are never sent while trading is stopped.
    */
   private readonly waiting = resource({
     params: () => (this.open() ? {} : undefined),
     loader: () => this.drafts.list('pending'),
   });
 
-  /** "2 orders waiting for your approval are cancelled ...", or null when the scope holds none. */
+  /** "2 orders waiting for your approval are held ...", or null when the scope holds none. */
   protected readonly waitingLine = computed(() => {
     const scope = this.scope();
     // Other people's orders cannot be counted from here: state the cost without a number.
     if (scope === 'global') {
       return t(
-        'Orders waiting for approval on every portfolio are cancelled and do not come back on resume.',
+        'Orders waiting for approval on every portfolio are held and come back when you resume.',
       );
     }
     const list = this.waiting.hasValue() ? this.waiting.value() : [];
@@ -281,8 +282,8 @@ export class KillSheet {
     ).length;
     if (!n) return null;
     return n === 1
-      ? t('1 order waiting for your approval is cancelled and does not come back on resume.')
-      : t('{n} orders waiting for your approval are cancelled and do not come back on resume.', {
+      ? t('1 order waiting for your approval is held and comes back when you resume.')
+      : t('{n} orders waiting for your approval are held and come back when you resume.', {
           n,
         });
   });
