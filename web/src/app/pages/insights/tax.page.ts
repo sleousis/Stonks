@@ -14,7 +14,7 @@ import type { TaxSettingsView } from '../../api/models';
 import { TaxService } from '../../api/tax.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDateTime } from '../../core/format/format';
+import { formatDateTime, formatMoney } from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -35,11 +35,18 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type Jurisdiction = TaxSettingsView['jurisdiction'];
 type LotMethod = TaxSettingsView['lot_method'];
+type Domicile = NonNullable<TaxSettingsView['domicile']>;
 
 export const JURISDICTIONS: readonly SegmentOption<Jurisdiction>[] = [
   { value: 'us', label: msg('United States') },
   { value: 'eu', label: msg('European Union') },
   { value: 'uk', label: msg('United Kingdom') },
+  { value: 'cy', label: msg('Cyprus') },
+];
+
+export const DOMICILES: readonly SegmentOption<Domicile>[] = [
+  { value: 'non_domiciled', label: msg('Non-domiciled') },
+  { value: 'domiciled', label: msg('Domiciled') },
 ];
 
 export const LOT_METHODS: readonly SegmentOption<LotMethod>[] = [
@@ -176,6 +183,32 @@ const CURRENCY = /^[A-Z]{3}$/;
                     />
                   }
                 </div>
+                @if (where() === 'cy') {
+                  <div class="field">
+                    <span class="label" aria-hidden="true">{{ 'Cyprus domicile' | t }}</span>
+                    <app-segmented
+                      [label]="'Cyprus domicile' | t"
+                      [options]="domiciles"
+                      [(value)]="domicile"
+                    />
+                    <span class="hint">
+                      {{
+                        'Domiciled owners pay the Special Defence Contribution on dividends. Non-domiciled owners pay none.'
+                          | t
+                      }}
+                    </span>
+                  </div>
+                  @if (settings.value().jurisdiction === 'cy') {
+                    <div class="callout" role="note">
+                      @if (settings.value().exemption; as rule) {
+                        <p>{{ rule }}</p>
+                      }
+                      @if (settings.value().adviser_note; as note) {
+                        <p>{{ note }}</p>
+                      }
+                    </div>
+                  }
+                }
                 <div class="field">
                   <span class="label-row">
                     <span class="label" aria-hidden="true">{{ 'Lots a sale closes' | t }}</span>
@@ -282,6 +315,30 @@ const CURRENCY = /^[A-Z]{3}$/;
                 {{ downloading() === 'dividends' ? ('Preparing file' | t) : ('Dividends CSV' | t) }}
               </button>
             </div>
+            @if (dividends.hasValue() && dividends.value().jurisdiction === 'cy') {
+              @let d = dividends.value();
+              <dl class="dividends" [attr.aria-label]="'Dividends in {year}' | t: { year: d.year }">
+                <div>
+                  <dt>{{ 'Dividends {year}' | t: { year: d.year } }}</dt>
+                  <dd class="num">{{ money(d.gross, d.base_currency) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'Withheld' | t }}</dt>
+                  <dd class="num">{{ money(d.withholding, d.base_currency) }}</dd>
+                </div>
+                <div>
+                  <dt>
+                    {{ 'Defence contribution ({rate})' | t: { rate: pct(d.contribution_rate) } }}
+                  </dt>
+                  <dd class="num">{{ money(d.contribution, d.base_currency) }}</dd>
+                </div>
+              </dl>
+              @if (d.domicile === 'non_domiciled') {
+                <p class="hint">
+                  {{ 'Non-domiciled: no Special Defence Contribution on dividends.' | t }}
+                </p>
+              }
+            }
             <p class="hint">
               {{
                 'Gains list each lot sold in the year with its cost, proceeds and holding period. Dividends list gross, withholding and net. Amounts also come in the base currency.'
@@ -380,6 +437,19 @@ const CURRENCY = /^[A-Z]{3}$/;
       margin: 0;
       color: var(--ink-2);
     }
+    .dividends {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+      gap: var(--space-2);
+      margin: 0;
+    }
+    .dividends dt {
+      font-size: var(--text-xs);
+      color: var(--muted);
+    }
+    .dividends dd {
+      margin: 0;
+    }
   `,
 })
 export class TaxPage {
@@ -418,6 +488,9 @@ export class TaxPage {
   protected readonly where = linkedSignal<Jurisdiction>(() => this.loaded()?.jurisdiction ?? 'us');
   protected readonly method = linkedSignal<LotMethod>(() => this.loaded()?.lot_method ?? 'fifo');
   protected readonly washSales = linkedSignal(() => this.loaded()?.wash_sales ?? true);
+  protected readonly domicile = linkedSignal<Domicile>(
+    () => this.loaded()?.domicile ?? 'non_domiciled',
+  );
   /** Real money: base currency and jurisdiction cannot change (the server refuses). */
   protected readonly locked = computed(() => this.loaded()?.locked ?? false);
   protected readonly whereLabel = computed(() =>
@@ -432,14 +505,26 @@ export class TaxPage {
       this.base().trim() !== s.base_currency ||
       this.where() !== s.jurisdiction ||
       this.method() !== s.lot_method ||
-      this.washSales() !== s.wash_sales
+      this.washSales() !== s.wash_sales ||
+      this.domicile() !== (s.domicile ?? 'non_domiciled')
     );
   });
 
   protected readonly jurisdictions = JURISDICTIONS;
   protected readonly methods = LOT_METHODS;
+  protected readonly domiciles = DOMICILES;
   protected readonly years = taxYears();
   protected readonly year = signal(this.years[0]);
+  /** The year's dividends with the Cyprus defence contribution, read again on every change. */
+  protected readonly dividends = resource({
+    params: () =>
+      this.book() === 'ready' && this.loaded()
+        ? { portfolio: this.portfolioId(), year: this.year(), at: this.loaded()?.updated_at }
+        : undefined,
+    loader: ({ params }) => this.tax.dividendYear(params.year),
+  });
+  protected readonly money = (n: number, currency: string) => formatMoney(n, { currency });
+  protected readonly pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
   protected readonly downloading = signal<'gains' | 'dividends' | 'lots' | null>(null);
   /** Today as YYYY-MM-DD in local time: the open-lot report's default and latest day. */
   protected readonly today = localDay(new Date());
@@ -479,6 +564,7 @@ export class TaxPage {
         jurisdiction: this.where(),
         lot_method: this.method(),
         wash_sales: this.washSales(),
+        domicile: this.domicile(),
       });
       this.toasts.success(t('Saved the tax settings.'));
       this.settings.reload();

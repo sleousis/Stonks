@@ -197,3 +197,123 @@ def test_calendar_books_realised_pnl_on_the_exit_day(app, people):
         assert [w["key"] for w in body["weeks"]] == ["2026-W10"]
         assert [m["key"] for m in body["months"]] == ["2026-03"]
         assert body["total"] == pytest.approx(100.0)
+
+
+# ---- daily notes (REQ-BOOKS-JRN-17) -------------------------------------------------
+
+
+def test_a_daily_note_shows_on_its_calendar_day(app, people):
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        put = c.put(
+            "/api/journal/days/2026-03-05",
+            json={"plan": "Wait for the open range.", "review": "Took profit too early."},
+            headers=people["alice"],
+        )
+        assert put.status_code == 200, put.text
+        assert put.json()["day"] == "2026-03-05"
+        again = c.put(
+            "/api/journal/days/2026-03-05",
+            json={"plan": "Wait for the open range.", "review": "Held to target."},
+            headers=people["alice"],
+        )
+        assert again.json()["review"] == "Held to target."
+        cal = c.get("/api/journal/calendar", headers=people["alice"]).json()
+        assert [(n["day"], n["review"]) for n in cal["day_notes"]] == [
+            ("2026-03-05", "Held to target.")
+        ]
+        listed = c.get(
+            "/api/journal/days", params={"since": "2026-03-01"}, headers=people["alice"]
+        ).json()
+        assert [n["day"] for n in listed] == ["2026-03-05"]
+        # another person's book never shows it, viewers cannot write
+        bob = c.get("/api/journal/days", headers=people["bob"]).json()
+        assert bob == []
+        other = c.get(
+            "/api/journal/days", params={"portfolio_id": people["pf_a"]}, headers=people["bob"]
+        )
+        assert other.status_code == 404
+        denied = c.put("/api/journal/days/2026-03-06", json={"plan": "x"}, headers=people["vera"])
+        assert denied.status_code == 403
+        cleared = c.put(
+            "/api/journal/days/2026-03-05", json={"plan": None, "review": " "},
+            headers=people["alice"],
+        )  # fmt: skip
+        assert cleared.status_code == 200
+        assert c.get("/api/journal/days", headers=people["alice"]).json() == []
+
+
+# ---- screenshots (REQ-BOOKS-JRN-19) -------------------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def _b64(data: bytes) -> str:
+    import base64
+
+    return base64.b64encode(data).decode()
+
+
+def test_up_to_three_screenshots_per_review_private_to_the_owner(app, people):
+    trade = people["trade_a"]
+    url = f"/api/journal/trades/{trade}/images"
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        ids = []
+        for _ in range(3):
+            r = c.post(url, json={"data": _b64(PNG)}, headers=people["alice"])
+            assert r.status_code == 201, r.text
+            assert r.json()["content_type"] == "image/png"
+            ids.append(r.json()["id"])
+        fourth = c.post(url, json={"data": _b64(PNG)}, headers=people["alice"])
+        assert fourth.status_code == 409
+        listed = c.get(url, headers=people["alice"]).json()
+        assert [i["id"] for i in listed] == ids
+        raw = c.get(f"/api/journal/images/{ids[0]}", headers=people["alice"])
+        assert raw.status_code == 200 and raw.content == PNG
+        assert raw.headers["content-type"] == "image/png"
+        assert raw.headers["x-content-type-options"] == "nosniff"
+        detail = c.get(f"/api/journal/trades/{trade}", headers=people["alice"]).json()
+        assert [i["id"] for i in detail["images"]] == ids
+        # private: another person gets a 404 for the image and the list
+        assert c.get(f"/api/journal/images/{ids[0]}", headers=people["bob"]).status_code == 404
+        assert c.delete(f"/api/journal/images/{ids[0]}", headers=people["bob"]).status_code == 404
+        gone = c.delete(f"/api/journal/images/{ids[0]}", headers=people["alice"])
+        assert gone.status_code == 204
+        assert len(c.get(url, headers=people["alice"]).json()) == 2
+
+
+def test_screenshots_must_be_real_images_of_at_most_5_mb(app, people):
+    url = f"/api/journal/trades/{people['trade_a']}/images"
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        svg = c.post(
+            url, json={"data": _b64(b"<svg xmlns='http://www.w3.org/2000/svg'/>")},
+            headers=people["alice"],
+        )  # fmt: skip
+        assert svg.status_code == 422
+        big = PNG + b"\x00" * (5 * 1024 * 1024)
+        too_big = c.post(url, json={"data": _b64(big)}, headers=people["alice"])
+        assert too_big.status_code == 422
+        other = c.post(
+            f"/api/journal/trades/{people['trade_b']}/images",
+            json={"data": _b64(PNG)},
+            headers=people["alice"],
+        )
+        assert other.status_code == 404
+        viewer = c.post(url, json={"data": _b64(PNG)}, headers=people["vera"])
+        assert viewer.status_code == 403
+
+
+def test_trades_carry_their_return_series(app, people, settings):
+    """REQ-BOOKS-INT-1: trades entered before the move to real money read
+    paper, and the list filters by series."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO live_stage_changes (portfolio_id, from_stage, to_stage, direction,"
+            " actor, reason, gate_report_json, created_at) VALUES (?, 'broker_paper',"
+            " 'live_small', 'promote', 'user:t', 'go', '{}', '2026-03-04T22:00:00+00:00')",
+            [people["pf_a"]],
+        )
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        items = c.get("/api/journal/trades", headers=people["alice"]).json()["items"]
+        assert [t["series"] for t in items] == ["paper"]
+        live = c.get("/api/journal/trades", params={"series": "live"}, headers=people["alice"])
+        assert live.json()["total"] == 0

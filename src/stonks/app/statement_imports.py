@@ -48,6 +48,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.connections.activity_match import CSV_PROVIDER, activity_key, synced_keys
 from stonks.connections.base import Activity
 from stonks.connections.statement_csv import (
     ColumnMapping,
@@ -71,7 +72,6 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.app.statement_imports")
 
 #: The provider name of the per-person connection that holds CSV imports.
-CSV_PROVIDER = "csv"
 #: Largest CSV accepted, in characters.
 MAX_CONTENT = 5_000_000
 #: Rows a preview shows (the counts cover the whole file).
@@ -267,7 +267,10 @@ class StatementImportService:
                 known = self._known_holdings(state, scope.user_id)
             else:
                 known = self._known(state, scope.user_id)
-            preview = _preview(read_headers(body.content), reading, known, self._clock().date())
+            synced = synced_keys(state, scope.user_id) if reading.kind != "holdings" else set()
+            preview = _preview(
+                read_headers(body.content), reading, known, self._clock().date(), synced
+            )
             if preview.duplicate:
                 ids = _row_ids(reading, self._clock().date()) & known
                 preview.duplicates_in = self._duplicate_source(
@@ -321,10 +324,11 @@ class StatementImportService:
         now: datetime,
     ) -> int:
         known = self._known(state, target.user_id)
+        synced = synced_keys(state, target.user_id)
         new = [r.activity for r in reading.rows if r.activity is not None]
         fresh: list[Activity] = []
         for a in new:
-            if a.provider_activity_id not in known:
+            if a.provider_activity_id not in known and activity_key(a) not in synced:
                 known.add(a.provider_activity_id)
                 fresh.append(a)
         if not fresh:
@@ -702,8 +706,14 @@ def _row_ids(reading: _Reading, today: date) -> set[str]:
 
 
 def _preview(
-    headers: list[str], reading: _Reading, known: set[str], today: date
+    headers: list[str],
+    reading: _Reading,
+    known: set[str],
+    today: date,
+    synced: set[str] | frozenset[str] = frozenset(),
 ) -> StatementPreview:
+    """``known``: ids already imported; ``synced``: match keys a broker
+    sync already brought (those rows are duplicates too)."""
     parsed = reading.parsed
     preset = reading.preset
     common = {
@@ -727,7 +737,7 @@ def _preview(
         a = r.activity
         if a is None:
             status: RowStatus = "skipped"
-        elif a.provider_activity_id in known:
+        elif a.provider_activity_id in known or activity_key(a) in synced:
             status = "duplicate"
         else:
             status = "new"

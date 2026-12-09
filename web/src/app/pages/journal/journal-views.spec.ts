@@ -110,6 +110,13 @@ describe('JournalTrades sorting', () => {
   });
 });
 
+/** The day note under the calendar loads today's note: none yet. */
+function flushDayNote(controller: HttpTestingController): void {
+  controller
+    .match((r) => r.url.split('?')[0].endsWith('/api/journal/days'))
+    .forEach((r) => r.flush([]));
+}
+
 describe('JournalCalendar', () => {
   it('draws the month with day and week totals', async () => {
     const { controller, fixture, el } = setup(JournalCalendar);
@@ -125,6 +132,9 @@ describe('JournalCalendar', () => {
     expect(el.querySelector('caption')?.textContent).toContain('March 2026');
     expect(el.textContent).toContain('1 trade closed');
     expect(el.textContent).not.toContain('1 trades');
+    // The day note sits under the calendar (REQ-BOOKS-JRN-17).
+    expect(el.querySelector('app-journal-day-note form')).not.toBeNull();
+    flushDayNote(controller);
     controller.verify();
   });
 
@@ -143,6 +153,7 @@ describe('JournalCalendar', () => {
     expect(tiles).toContain('+$30.00');
     expect(tiles).toContain('-$20.00');
     expect(tiles).not.toContain('2026-03-05');
+    flushDayNote(controller);
     controller.verify();
   });
 
@@ -154,6 +165,7 @@ describe('JournalCalendar', () => {
     await settle(fixture);
     expect(el.textContent).toContain('No closed trades yet');
     expect(el.querySelector('table')).toBeNull();
+    flushDayNote(controller);
     controller.verify();
   });
 });

@@ -6,7 +6,7 @@ import {
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { TaxSettingsView, TaxYearView } from '../../api/models';
+import type { DividendYearView, TaxSettingsView, TaxYearView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -39,17 +39,34 @@ const YEAR: TaxYearView = {
   rates: { short_term: 0.32, long_term: 0.15 },
 };
 
+const DIVIDENDS: DividendYearView = {
+  portfolio_id: 'pf_1',
+  year: 2026,
+  base_currency: 'EUR',
+  jurisdiction: 'us',
+  domicile: 'non_domiciled',
+  gross: 1000,
+  withholding: 150,
+  net: 850,
+  contribution_rate: 0.05,
+  contribution: 0,
+  unconverted: 0,
+  dividends: [],
+};
+
 describe('TaxPage', () => {
   let fixture: ComponentFixture<TaxPage>;
   let http: HttpTestingController;
   let el: HTMLElement;
   let allowed: boolean;
   let settings: TaxSettingsView;
+  let dividends: DividendYearView;
   let current: { kind: string; trading: string; live_stage?: string } | null;
 
   beforeEach(() => {
     allowed = true;
     settings = SETTINGS;
+    dividends = DIVIDENDS;
     current = null;
     TestBed.configureTestingModule({
       providers: [
@@ -83,6 +100,7 @@ describe('TaxPage', () => {
     if (path === '/api/tax/settings') return req.flush(settings);
     if (path === '/api/orders/fills') return req.flush(page([]));
     if (path === '/api/tax/year') return req.flush(YEAR);
+    if (path === '/api/tax/dividends') return req.flush(dividends);
     throw new Error(`unexpected ${path}`);
   }
 
@@ -132,6 +150,7 @@ describe('TaxPage', () => {
       jurisdiction: 'us',
       lot_method: 'specific',
       wash_sales: true,
+      domicile: 'non_domiciled',
     });
     settings = { ...SETTINGS, lot_method: 'specific' };
     req.flush(settings);
@@ -199,6 +218,8 @@ describe('TaxPage', () => {
       year.value = String(taxYears()[1]);
       year.dispatchEvent(new Event('change'));
       fixture.detectChanges();
+      // The picked year's dividend figures load first.
+      await flushAll();
       [...el.querySelectorAll('button')]
         .find((b) => b.textContent?.includes('Realized gains CSV'))!
         .click();
@@ -273,6 +294,31 @@ describe('TaxPage', () => {
     expect(card.textContent).toContain('Short term 32%, long term 15%');
     // Sales close their oldest shares first: no Specific lots panel to repeat it.
     expect(el.textContent).not.toContain('Save "Specific lots" above');
+  });
+
+  it('shows the Defence contribution on dividends under Cyprus (REQ-BOOKS-TAX-26)', async () => {
+    settings = { ...SETTINGS, base_currency: 'EUR', jurisdiction: 'cy' };
+    dividends = { ...DIVIDENDS, jurisdiction: 'cy', domicile: 'domiciled', contribution: 50 };
+    await render();
+    const figures = el.querySelector('dl.dividends')!;
+    expect(figures.textContent).toContain('Dividends 2026');
+    expect(figures.textContent).toContain('Defence contribution (5');
+    expect(figures.textContent).toContain('€50.00');
+    expect(el.textContent).not.toContain('Non-domiciled: no Special Defence Contribution');
+  });
+
+  it('says a non-domiciled owner pays no Defence contribution', async () => {
+    settings = { ...SETTINGS, base_currency: 'EUR', jurisdiction: 'cy' };
+    dividends = { ...DIVIDENDS, jurisdiction: 'cy' };
+    await render();
+    expect(el.textContent).toContain(
+      'Non-domiciled: no Special Defence Contribution on dividends.',
+    );
+  });
+
+  it('shows no dividend figures outside Cyprus', async () => {
+    await render();
+    expect(el.querySelector('dl.dividends')).toBeNull();
   });
 
   it('says the tax is what it would be on a paper portfolio', async () => {
