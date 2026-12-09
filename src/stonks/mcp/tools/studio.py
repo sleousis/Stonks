@@ -1,9 +1,10 @@
 """Strategy Studio tools: rule templates and schema, drafts, validation,
 draft backtests / lab runs (jobs), and guarded register / enable / disable.
 
-Code drafts (``kind='code'``) run Python inside the API server; the API
-refuses them with 403 unless ``[api] allow_code_strategies`` is on, and MCP
-cannot change that setting.
+Code drafts (``kind='code'``) are Python that runs only in the locked-down
+sandbox (no network, no secrets, no data files). The API refuses them with
+403 unless ``[api] allow_code_strategies`` is on (an admin console setting),
+and MCP cannot change that setting.
 """
 
 # No ``from __future__ import annotations`` (see common.py).
@@ -68,15 +69,16 @@ ROUTE_READS: tuple[RouteRead, ...] = (
     RouteRead(
         "get_studio_capabilities",
         "/api/studio/capabilities",
-        "What the Studio allows on this server: whether code drafts are allowed (an operator "
-        "setting MCP cannot change) and the draft kinds you can create.",
+        "What the Studio allows on this server: whether Python code drafts are allowed "
+        "(code_strategies, an admin setting MCP cannot change) and the draft kinds you can "
+        "create.",
     ),
 )
 
 #: Prefix for the API's 403 on code drafts.
 HINTS = {
-    403: "Code strategies are disabled on the Stonks API server (an operator must set "
-    "[api] allow_code_strategies = true; MCP cannot change it)"
+    403: "Code strategies are off on this Stonks server (an admin turns on Python "
+    "strategies in the console settings; MCP cannot change it)"
 }
 
 DraftName = Annotated[str, Field(min_length=1, max_length=100, description="draft name")]
@@ -86,7 +88,13 @@ Spec = Annotated[
 ]
 SourceCode = Annotated[
     str | None,
-    Field(description="Python source of a code draft (API must allow code strategies)"),
+    Field(
+        description="Python source of a code draft: one subclass of "
+        "stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of "
+        "stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and "
+        "decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs "
+        "only in the sandbox (no network, secrets or files). Needs code_strategies on"
+    ),
 ]
 
 
@@ -121,8 +129,9 @@ def register(t: ToolContext) -> None:
         source_code: SourceCode = None,
     ) -> dict[str, Any]:
         """Create a Studio draft (saved, not registered, never traded). Rule
-        drafts take a spec; code drafts take source_code and are refused (403)
-        unless the API allows code strategies."""
+        drafts take a spec; code drafts (kind code) take source_code, run only
+        in the sandbox and are refused (403) unless get_studio_capabilities
+        says code_strategies is true. Test a draft with validate_draft."""
         body = drop_none({"name": name, "kind": kind, "spec": spec, "source_code": source_code})
         return await t.post("/api/studio/drafts", body, hints=HINTS)
 
@@ -151,7 +160,7 @@ def register(t: ToolContext) -> None:
         bars: Annotated[int | None, Field(ge=1, le=250, description="bars to evaluate")] = None,
     ) -> dict[str, Any]:
         """Validate a draft and smoke-run it (on lake tickers or synthetic data).
-        Saves nothing, but a code draft's Python runs inside the API server."""
+        Saves nothing. A code draft's Python runs in the sandbox on sample data."""
         body = drop_none({"tickers": tickers, "as_of": iso(as_of), "bars": bars})
         return await t.post(draft_path(draft_id, "validate"), body, hints=HINTS)
 

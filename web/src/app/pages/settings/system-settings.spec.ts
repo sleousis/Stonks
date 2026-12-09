@@ -624,4 +624,25 @@ describe('SystemSettings', () => {
     expect(el.textContent).toContain('Real-money options on');
     expect(el.textContent).toContain('is logged');
   });
+
+  it('shows the Python strategies switch in a Strategy Studio group', async () => {
+    const CODE = item({
+      key: 'api.allow_code_strategies',
+      group: 'studio' as SystemSettingView['group'],
+      label: 'Python strategies on',
+      value: false,
+      default: false,
+    });
+    TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(SystemSettings);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/settings/system')).flush({ items: [CODE] });
+    await settle();
+    const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
+    expect(titles).toEqual(['Strategy Studio']);
+    expect(el.textContent).toContain('Python strategies on');
+    expect(el.textContent).toContain('sandbox');
+  });
 });

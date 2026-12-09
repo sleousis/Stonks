@@ -2,7 +2,8 @@
 and lab-run jobs, registration and enable / disable.
 
 Code-draft operations answer 403 while ``api.allow_code_strategies`` is
-off, and are for admins only (code runs with the server's rights). Rule
+off (in TOML or as the admin's console override), and need
+``strategy.code`` (traders and admins; the code runs in the sandbox). Rule
 drafts need ``lab.run``. The draft's owner may register it On trial
 (``strategy.trial``): that is paper only and changes nothing for anyone
 else. Enabling and disabling change what trades, so they need

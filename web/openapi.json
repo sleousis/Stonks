@@ -41332,7 +41332,8 @@
               "schedule",
               "accounts",
               "assistant",
-              "intraday"
+              "intraday",
+              "studio"
             ],
             "title": "Group",
             "type": "string"
