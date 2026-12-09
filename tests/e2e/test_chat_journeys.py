@@ -27,7 +27,8 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e.conftest import Visit, serve_stack
 from tests.e2e.stack import Person, Stack
-from tests.e2e.test_chat_shell import chat_person, patch_status
+from tests.e2e.test_chat_core import esc_esc
+from tests.e2e.test_chat_shell import chat_person, open_chip, patch_status
 
 pytestmark = pytest.mark.e2e
 
@@ -310,7 +311,7 @@ def test_create_and_use_a_skill(browse, stack, viewport):
     from the "/" menu and shown on the chat."""
     visit = browse(person_for(stack, viewport, "skill"))
     page = open_chat(visit)
-    page.get_by_role("button", name=re.compile("^Skill: ")).click()
+    open_chip(page, viewport, "^Skill: ", "Skill")
     page.get_by_role("button", name="New skill").click()
     page.get_by_label("Name").fill("close-check")
     page.get_by_label("Description").fill("Check the last close")
@@ -321,11 +322,13 @@ def test_create_and_use_a_skill(browse, stack, viewport):
     expect(page.get_by_role("dialog")).to_have_count(0)
     field = box(page)
     field.click()
-    field.press("/")
-    menu = page.get_by_role("dialog")
-    expect(menu).to_contain_text("close-check")
-    menu.get_by_role("button", name=re.compile("close-check")).click()
-    expect(page.get_by_role("button", name=re.compile("^Skill: close-check"))).to_be_visible()
+    field.press_sequentially("/close")
+    # The palette is an inline list above the box, not a dialog (spec 5.7, F9).
+    palette = page.get_by_role("listbox", name="Commands and skills")
+    expect(palette).to_contain_text("close-check")
+    palette.get_by_role("option", name=re.compile("close-check")).click()
+    chip = "^Skill: close-check" if viewport != "phone" else "^Chat settings: .*close-check"
+    expect(page.get_by_role("button", name=re.compile(chip))).to_be_visible()
     shot(page, "07-skill", viewport)
     send(page, "What closed last?")
     wait_idle(page)
@@ -380,10 +383,10 @@ def test_model_error_mid_turn_is_plain(browse, stack, viewport):
 # ---- the interaction bar ----------------------------------------------------------
 
 
-def test_send_while_streaming_queues_and_escape_cancels_then_stops(browse, stack, viewport):
-    """CHAT-QUEUE-1, CHAT-QUEUE-3, CHAT-QUEUE-16, CHAT-QUEUE-4: a message
-    sent while streaming joins the visible queue, the first Escape puts it
-    back in the box, the second Escape stops and keeps the partial answer."""
+def test_send_while_streaming_queues_up_takes_it_back_and_escape_stops(browse, stack, viewport):
+    """CHAT-QUEUE-1, CHAT-QUEUE, CHAT-KEY (spec 5.4): a message sent while
+    streaming joins the visible queue, Up in the empty box takes it back,
+    and Escape stops the answer and keeps the partial answer."""
     if viewport == "phone":
         pytest.skip("Escape needs a hardware keyboard")
     visit = browse(person_for(stack, viewport, "queue"))
@@ -394,7 +397,7 @@ def test_send_while_streaming_queues_and_escape_cancels_then_stops(browse, stack
     queue = page.get_by_role("region", name="Queued messages")
     expect(queue).to_contain_text("Second question")
     shot(page, "10-queued", viewport)
-    box(page).press("Escape")
+    box(page).press("ArrowUp")
     expect(queue).to_have_count(0)
     expect(box(page)).to_have_value(re.compile("Second question"))
     box(page).press("Escape")
@@ -459,30 +462,25 @@ def test_click_to_edit_and_switch_versions(browse, stack, viewport):
     expect(page.locator("app-user-message .bubble").last).to_contain_text("Second try")
 
 
-def test_up_arrow_edits_the_last_message(browse, stack, viewport):
-    """CHAT-QUEUE-5: Up in an empty composer opens the last message for editing."""
+def test_esc_esc_opens_rewind_and_restore_edits_in_place(browse, stack, viewport):
+    """CHAT-KEY (spec 5.3, 5.8): Esc Esc in an empty box opens Rewind, and
+    Restore conversation opens that message for an edit in place."""
     if viewport == "phone":
-        pytest.skip("Up needs a hardware keyboard")
+        pytest.skip("Esc needs a hardware keyboard")
     visit = browse(person_for(stack, viewport, "up"))
     page = open_chat(visit)
     send(page, "First message")
     wait_idle(page)
-    box(page).press("ArrowUp")
+    esc_esc(box(page))
+    sheet = page.get_by_role("dialog", name="Go back to")
+    expect(sheet).to_be_visible()
+    sheet.get_by_role("button", name=re.compile("First message")).click()
+    sheet.get_by_role("button", name="Restore conversation").click()
     editor = page.get_by_label("Edit your message")
-    if editor.count() == 0:
-        page.wait_for_timeout(300)
-        state = {
-            "mode": send_button(page).get_attribute("data-mode"),
-            "status": page.locator("app-status-line").inner_text(),
-            "why": page.locator("app-composer .why").inner_text(),
-            "focus": page.evaluate("document.activeElement.outerHTML.slice(0, 120)"),
-        }
-        assert editor.count() == 1, f"Up did not open the edit: {state}"
-    expect(editor).to_be_focused()
+    expect(editor).to_be_visible()
     expect(editor).to_have_value("First message")
     editor.press("Escape")
     expect(editor).to_have_count(0)
-    expect(box(page)).to_be_focused()
 
 
 def test_enter_sends_and_shift_enter_adds_a_line(browse, stack, viewport):

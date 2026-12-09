@@ -91,6 +91,54 @@ const EN = {
   'C-ERR-9': msg('Sign in again. Your message is kept.'),
 
   'C-A11Y-19': msg('Copied'),
+
+  // Keys, palette, history, rewind (spec 8, composer lane).
+  'C-KEY-1': msg('? for shortcuts'),
+  'C-KEY-2': msg('Draft cleared. Press Up to bring it back.'),
+  'C-KEY-3': msg('Stashed'),
+  'C-KEY-6': msg('Draft restored'),
+  'C-KEY-7': msg('Sent now. It joins the current answer.'),
+  'C-KEY-send-now': msg('Send now'),
+  'C-KEY-unstash': msg('Bring back'),
+  'C-MODE-1': msg('Ask before changes'),
+  'C-MODE-2': msg('Changes without asking'),
+  'C-MODE-3': msg('Research only'),
+  'C-MODE-label': msg('What the assistant may do'),
+  'C-CMD-group-commands': msg('Commands'),
+  'C-CMD-group-skills': msg('Skills'),
+  'C-CMD-label': msg('Commands and skills'),
+  'C-MENTION-label': msg('Items to add'),
+  'C-MENTION-groups': [
+    msg('Instruments'),
+    msg('Portfolios'),
+    msg('Strategies'),
+    msg('Lab runs'),
+    msg('Universes'),
+    msg('Screens'),
+    msg('Watchlists'),
+    msg('Factors'),
+    msg('Chats'),
+  ] as const,
+  'C-MENTION-none': msg('Nothing matches.'),
+  'C-MENTION-loading': msg('Looking'),
+  'C-HIST-1': msg('Search what you asked'),
+  'C-HIST-2': [msg('This chat'), msg('All chats')] as const,
+  'C-HIST-3': msg('Nothing you asked matches.'),
+  'C-REWIND-1': msg('Go back to'),
+  'C-REWIND-2': msg('Restore conversation'),
+  'C-REWIND-3': msg('Summarize from here'),
+  'C-REWIND-4': msg('Summarize up to here'),
+  'C-REWIND-6': msg('Never mind'),
+  'C-REWIND-7': msg('Add a note for the summary'),
+  'C-REWIND-none': msg('Nothing to go back to yet.'),
+  'C-BTW-1': msg('Side question, not saved'),
+  'C-BTW-2': msg('Waiting for the model to finish the current answer'),
+  'C-BTW-ask': msg('Ask'),
+  'C-FOOT-more': msg('More'),
+  'C-FOOT-verbose': msg('Show all steps'),
+  'C-FOOT-history': msg('History'),
+  'C-FOOT-shortcuts': msg('Shortcuts'),
+  'C-EXPAND-1': [msg('Expand'), msg('Collapse')] as const,
 } as const;
 
 /**
@@ -136,6 +184,19 @@ export function fileSize(bytes: number): string {
 }
 
 export const copy = {
+  mode: (mode: string) => t('Mode: {mode}', { mode }), // C-MODE-4
+  cmdNone: (q: string) => t('No commands match "{q}"', { q }), // C-CMD-0
+  cmdUnknown: (name: string) => t('Unknown command: {name}. Type / to see commands.', { name }), // C-CMD-unknown
+  cmdCount: (n: number) => (n === 1 ? t('1 command') : t('{n} commands', { n })), // spec 5.9
+  mentionMore: (group: string) => t('Show more in {group}', { group }), // C-MENTION-more
+  mentionCount: (n: number) => (n === 1 ? t('1 item') : t('{n} items', { n })),
+  histCount: (n: number) => (n === 1 ? t('1 match') : t('{n} matches', { n })),
+  invisible: (n: number) =>
+    n === 1 ? t('Removed 1 invisible character.') : t('Removed {n} invisible characters.', { n }), // C-KEY-4
+  image: (n: number) => t('Image {n}', { n }), // C-KEY-5
+  rewindChanges: (list: string) => t('Changes made after this message stay: {list}', { list }), // C-REWIND-5
+  limit: (used: number, max: number) => t('{used} of {max} today', { used, max }), // C-FOOT-limit
+
   envPaused: (until: string, reason: string) =>
     reason
       ? t('Paused until {until}: {reason}', { until, reason })

@@ -78,6 +78,19 @@
   letter-spacing: var(--tracking-section);
 }
 
+.chips-phone {
+  display: none;
+}
+
+.rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.rename .input {
+  width: 100%;
+}
+
 .list-btn {
   display: none;
   width: var(--touch-min);
@@ -187,6 +200,23 @@
     min-height: var(--touch-min);
   }
 
+  // F17: one row on a phone, the title and the chips' summary together.
+  .chips-phone {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+  }
+
+  .chips-full {
+    display: none;
+  }
+
+  .chat-head {
+    gap: 0;
+    padding-bottom: var(--space-2);
+  }
+
   .chat-col {
     height: max(320px, calc(100dvh - 140px - var(--kb-inset)));
     padding-bottom: var(--kb-inset);
@@ -200,5 +230,18 @@
 
   :host[data-keyboard] .banner {
     display: none;
+  }
+}
+
+// F17: on wide screens the chat column centres in the room beside the list.
+@media (min-width: 1440px) {
+  .layout {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+
+  .chat-col {
+    width: 100%;
+    max-width: 760px;
+    justify-self: center;
   }
 }

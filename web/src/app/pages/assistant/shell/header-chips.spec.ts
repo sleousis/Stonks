@@ -73,6 +73,23 @@ describe('HeaderChips', () => {
     expect(el.textContent).toContain('Main PAPER');
   });
 
+  it('CHAT-SAFE-6: the phone row keeps what the assistant may do in sight, then More', () => {
+    const { el, fixture } = render({
+      status: status(),
+      chat: chat('a', '2026-12-06T08:00:00Z'),
+      phoneRow: true,
+    });
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('button')];
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      expect.stringMatching(/^What the assistant can do: /),
+      'Chat settings: No skill',
+    ]);
+    const seen: string[] = [];
+    fixture.componentInstance.opened.subscribe((s) => seen.push(s));
+    for (const b of buttons) b.click();
+    expect(seen).toEqual(['envelope', 'more']);
+  });
+
   it('CHAT-A11Y-2: every chip has a name', () => {
     const { el } = render({ status: status(), chat: chat('a', '2026-12-06T08:00:00Z') });
     for (const b of el.querySelectorAll('button'))
