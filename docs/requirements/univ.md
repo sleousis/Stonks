@@ -58,6 +58,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap at b1e2d520. Read only pass: cod
 | REQ-UNIV-IDX-8 | A span whose key holds a later company's bars is flagged as a reused ticker, except where the series starts at the lake's horizon or at the first fetch. | must | existing: `src/universes/member_series.py:59-137`, `tests/unit/test_member_series.py` | P14 |
 | REQ-UNIV-IDX-9 | An admin can add, view and remove symbol change rows from the console, each with who added it and why, in the audit log. | should | partial: rows land only through `DuckDBLake.upsert_symbol_changes` in code (docs/universes.md:69), no route, page or audit | P41, docs/universes.md |
 | REQ-UNIV-IDX-10 | A new index source is one module with an `IndexSource` subclass that keeps all vendor parsing inside it. | must | existing: `src/universes/index_sources/base.py:22`, `src/universes/registry.py:70-85` | CLAUDE.md (vendor-agnostic) |
+| REQ-UNIV-IDX-11 | A free survivorship-free S&P 500 history is importable as its own index id, `sp500_pit`, from the MIT-licensed fja05680/sp500 dataset, and the `sp500` history stays untouched. | should | existing: `src/universes/index_sources/fja05680_sp500.py`, `tests/unit/test_fja05680_sp500_source.py` | P14, docs/universes.md |
 
 ## 3. Screener (SCR)
 
