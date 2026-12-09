@@ -77,6 +77,53 @@ const EN = {
         ? t('Starting the model, usually about {n} s', { n: Math.round(estimateSeconds) })
         : t('Starting the model'),
   'C-STAT-warming': msg('Starting the model, almost ready'),
+  'C-STAT-13': msg('Waiting for the model'),
+  'C-STAT-14': msg('Stopping'),
+  'C-STAT-15': msg('Finishing a change before it stops'),
+  'C-STAT-16': (label: string, n: number, max: number) =>
+    t('{label} · step {n} of {max}', { label, n, max }),
+  'C-STAT-2-model': (model: string) => t('Loading {model} into memory', { model }),
+
+  // Live layer (status line, thinking, plan, ending summary)
+  'C-LIVE-1': msg('Esc to stop'),
+  'C-LIVE-2': (d: string, steps: number | null, tokens: string | null, rate: number | null) =>
+    [
+      t('Answered in {d}', { d }),
+      steps ? plural(steps, msg('{n} step'), msg('{n} steps')) : null,
+      tokens ? t('{n} tokens', { n: tokens }) : null,
+      rate ? t('{rate} tok/s', { rate: Math.round(rate) }) : null,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  'C-LIVE-3': msg('Checking the server'),
+  'C-LIVE-4': msg('Stopped · What should it do instead?'),
+  'C-LIVE-5': (n: number) => t('Model offline · retrying in {n} s · Esc to cancel', { n }),
+  'C-LIVE-6': (d: string, n: number, c: number) =>
+    t('While you were away: answered in {d}, {steps}, {changes}.', {
+      d,
+      steps: plural(n, msg('{n} step'), msg('{n} steps')),
+      changes: plural(c, msg('{n} change'), msg('{n} changes')),
+    }),
+  'C-LIVE-7': msg('(Answer ready)'),
+  'C-LIVE-8': msg('(Needs your answer)'),
+  'C-LIVE-tokens': (n: string, estimated: boolean) =>
+    estimated ? t('~{n} tokens', { n }) : t('{n} tokens', { n }),
+  'C-THINK-1': (d: string) => t('Thinking · {d}', { d }),
+  'C-THINK-2': (d: string) => t('Thought for {d}', { d }),
+  'C-THINK-3': (d: string) => t('Thinking stopped after {d}', { d }),
+  'C-TOOL-23': msg('Running'),
+  'C-TOOL-24-show': msg('Show details'),
+  'C-TOOL-24-hide': msg('Hide details'),
+  'C-TOOL-25': (label: string, n: number) => t('{label} {n} times', { label, n }),
+  'C-PLAN-1': (done: number, total: number) => t('Plan · {done} of {total}', { done, total }),
+  'C-PLAN-2': (n: number) => t('+{n} more', { n }),
+  'C-PLAN-3': msg('skipped'),
+  'C-PLAN-pending': msg('To do'),
+  'C-PLAN-active': msg('Doing now'),
+  'C-PLAN-done': msg('Done'),
+  'C-A11Y-thinking': msg('Thinking'),
+  'C-A11Y-plan': (n: number, total: number, text: string) =>
+    t('Plan step {n} of {total}: {text}', { n, total, text }),
 
   // Endings and errors
   'C-END-1': msg('Cut off at the length limit.'),

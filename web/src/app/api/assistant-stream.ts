@@ -4,11 +4,21 @@ import { AuthTokenService } from '../core/auth/auth-token.service';
 import type { AssistantStreamEvent } from './assistant-events';
 import { ASSISTANT_FETCH } from './assistant.service';
 
-export type StreamFailure = 'unauthorized' | 'not_found' | 'too_many' | 'network' | 'server';
+/**
+ * Why one stream connection ended. `closed` is a clean end of the body (the
+ * server closed it), `network` a failed read; neither stops the turn.
+ */
+export type StreamFailure =
+  'unauthorized' | 'not_found' | 'too_many' | 'network' | 'server' | 'closed';
 
 export interface StreamHandlers {
   /** Every parsed event, in arrival order (seq from the event or its SSE id). */
   event(e: AssistantStreamEvent): void;
+  /**
+   * Any bytes arrived: an event, a heartbeat or an SSE comment. The session's
+   * watchdog reads this as "the stream is alive" (spec 4.6, P49).
+   */
+  frame?(at: number): void;
   /** The response arrived and is streaming. */
   open?(): void;
   /** The stream ended or failed. Never called after `close()`. */
@@ -126,7 +136,12 @@ export class FetchAssistantStream implements AssistantStreamPort {
         let buffer = '';
         for (;;) {
           const { done, value } = await reader.read();
-          if (done || closed) break;
+          if (closed) break;
+          if (done) {
+            end('closed');
+            return;
+          }
+          handlers.frame?.(Date.now());
           buffer += decoder.decode(value, { stream: true });
           const parsed = parseSse(buffer);
           buffer = parsed.rest;
