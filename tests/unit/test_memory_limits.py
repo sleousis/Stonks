@@ -60,38 +60,100 @@ def _bytes(shown: str) -> float:
     return float(number) * {"KiB": 2**10, "MiB": 2**20, "GiB": 2**30, "TiB": 2**40}[unit]
 
 
-def test_without_a_setting_duckdb_keeps_the_larger_of_its_default_and_half_of_ram():
-    """The 103 GB incident was Python heap, not DuckDB: without [lake]
-    duckdb_memory_limit no connection is squeezed below DuckDB's own
-    default (80 percent of RAM) or half of RAM, whichever is larger."""
+def test_without_a_setting_duckdb_takes_the_smaller_of_the_cap_and_a_share_of_ram():
+    """Owner decision 2026-12-09: the app, Ollama's model and Windows share
+    one PC, so DuckDB no longer keeps its own 80 percent of RAM. Without
+    [lake] duckdb_memory_limit every connection gets the smaller of
+    DEFAULT_MEMORY_CAP and DEFAULT_MEMORY_FRACTION of RAM."""
     duck.configure_limits()
     assert duck.memory_limit() is None
     total = memory.total_ram_bytes()
     assert total is not None
+    want = min(duck.DEFAULT_MEMORY_CAP_BYTES, int(total * duck.DEFAULT_MEMORY_FRACTION))
+    con = duck.connect_memory()
+    try:
+        # DuckDB shows sizes rounded (6.4 GiB), so compare as it shows them
+        assert _setting(con, "memory_limit") == _as_duckdb_shows(f"{want // 2**20}MiB")
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize(
+    ("total_gib", "want_gib"),
+    [
+        (31.13, 12.0),  # the owner's PC: 40 percent is 12.45 GiB, the cap wins
+        (64.0, 12.0),
+        (16.0, 6.4),  # a smaller PC: the share wins
+        (8.0, 3.2),
+    ],
+)
+def test_the_default_limit_on_a_given_machine(total_gib, want_gib):
+    got = duck.default_memory_limit_bytes(int(total_gib * 2**30))
+    assert got is not None
+    assert abs(got - want_gib * 2**30) < 2**20
+
+
+def test_the_default_limit_with_unknown_ram_is_the_cap():
+    assert duck.default_memory_limit_bytes(None) == duck.DEFAULT_MEMORY_CAP_BYTES
+
+
+def test_the_default_lowers_duckdbs_own_default(tmp_path):
+    """DuckDB alone takes 80 percent of RAM. The default cap is lower on
+    every machine, on the lake file too."""
+    duck.configure_limits()
     plain = duckdb.connect()
     try:
         duckdb_default = _bytes(_setting(plain, "memory_limit"))
     finally:
         plain.close()
+    with DuckDBLake(tmp_path / "lake.duckdb") as lake:
+        got = _bytes(_setting(lake.con, "memory_limit"))
+    assert got < duckdb_default
+    assert got <= _bytes(_as_duckdb_shows(f"{duck.DEFAULT_MEMORY_CAP_BYTES // 2**20}MiB"))
+
+
+def test_a_configured_limit_above_the_default_is_kept():
+    """[lake] duckdb_memory_limit overrides the default both ways."""
+    duck.configure_limits(memory_limit="20GiB")
     con = duck.connect_memory()
     try:
-        got = _bytes(_setting(con, "memory_limit"))
+        assert _setting(con, "memory_limit") == _as_duckdb_shows("20GiB")
     finally:
         con.close()
-    assert got >= 0.99 * max(duckdb_default, total * duck.DEFAULT_MEMORY_FRACTION)
 
 
-def test_half_of_ram_is_set_when_duckdbs_own_default_is_lower():
+def test_the_default_never_raises_a_lower_value_when_ram_is_unknown(monkeypatch):
+    monkeypatch.setattr(duck, "total_ram_bytes", lambda: None)
     duck.configure_limits()
     con = duckdb.connect()
     try:
-        con.execute("SET memory_limit = '64MiB'")  # stands for a lower DuckDB default
+        con.execute("SET memory_limit = '64MiB'")  # stands for a small machine
         duck.apply_limits(con)
-        total = memory.total_ram_bytes()
-        assert total is not None
-        assert _bytes(_setting(con, "memory_limit")) >= 0.99 * total * duck.DEFAULT_MEMORY_FRACTION
+        assert _setting(con, "memory_limit") == _as_duckdb_shows("64MiB")
     finally:
         con.close()
+
+
+def test_every_connection_can_spill_to_disk(tmp_path):
+    """Under the cap a big query slows down instead of failing: the lake and
+    the scratch databases keep a spill folder."""
+    duck.configure_limits()
+    with DuckDBLake(tmp_path / "lake.duckdb") as lake:
+        assert _setting(lake.con, "temp_directory")
+    con = duck.connect_memory()
+    try:
+        assert _setting(con, "temp_directory")
+    finally:
+        con.close()
+
+
+def test_a_query_larger_than_the_limit_spills_instead_of_failing(tmp_path):
+    duck.configure_limits(memory_limit="64MiB", threads=2)
+    sql = (
+        "SELECT count(*) FROM (SELECT i, md5(i::VARCHAR) AS s FROM range(3000000) t(i) ORDER BY s)"
+    )
+    with DuckDBLake(tmp_path / "lake.duckdb") as lake:
+        assert lake.con.execute(sql).fetchall() == [(3000000,)]
 
 
 def test_the_cli_backfill_owns_its_process_limit_and_a_later_lake_keeps_it(tmp_path):
