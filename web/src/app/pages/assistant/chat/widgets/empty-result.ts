@@ -6,6 +6,19 @@ import { isAppPath } from '../../../../shared/markdown/sanitize';
 import { COPY } from '../copy';
 import { asEmpty } from './widget-data';
 import { WIDGET_STYLES } from './widget-styles';
+import { msg, t } from '../../../../core/i18n/translate';
+
+/** The next steps the server's empty shaper sends (widgets/empty.py), marked for Greek. */
+export const EMPTY_NEXT_STEPS: readonly string[] = [
+  msg('Fetch prices for it in Data.'),
+  msg('Positions appear after the first fill.'),
+  msg('Orders appear when a strategy or you place one.'),
+  msg('Fills appear after an order executes.'),
+  msg('Create one in the Studio.'),
+  msg('Create one in Portfolio.'),
+  msg('Try a wider range or another name.'),
+  msg('Nothing here yet.'),
+];
 
 /**
  * An empty tool result as an empty state with the reason and the next step,
@@ -22,9 +35,9 @@ import { WIDGET_STYLES } from './widget-styles';
         @if (d.nextStep) {
           <p class="next">
             @if (d.link && internal(d.link)) {
-              <a [routerLink]="d.link">{{ d.nextStep }}</a>
+              <a [routerLink]="d.link">{{ next() }}</a>
             } @else {
-              {{ d.nextStep }}
+              {{ next() }}
             }
           </p>
         }
@@ -60,6 +73,11 @@ export class EmptyResult {
   protected readonly what = computed(() => {
     const d = this.data();
     return d ? COPY['C-TOOL-11'](d.thing, d.subject) : '';
+  });
+  /** The server's English next step, in the reader's language when it is known. */
+  protected readonly next = computed(() => {
+    const step = this.data()?.nextStep ?? '';
+    return EMPTY_NEXT_STEPS.includes(step) ? t(step) : step;
   });
   protected internal(link: string): boolean {
     return isAppPath(link);

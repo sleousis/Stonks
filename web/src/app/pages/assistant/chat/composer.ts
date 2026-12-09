@@ -232,7 +232,7 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
           <span class="spacer"></span>
           <button
             type="button"
-            class="tool icon"
+            class="tool icon expand"
             [attr.aria-pressed]="expanded()"
             [attr.aria-label]="expanded() ? expandWords[1] : expandWords[0]"
             (click)="toggleExpand()"
@@ -310,6 +310,9 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
       (history)="openHistory()"
       (shortcuts)="bus.run({ id: 'shortcuts', arg: '' })"
       (verboseToggle)="viewPrefs.toggleVerbose()"
+      (model)="bus.run({ id: 'model', arg: '' })"
+      [expanded]="expanded()"
+      (expand)="toggleExpand()"
     />
     <p class="why" [id]="id + '-why'" [class.hidden]="!whyShown()">{{ whyText() }}</p>
     <p class="visually-hidden" [id]="id + '-keys'">{{ keysText }}</p>
@@ -528,6 +531,21 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
     @media (max-width: 480px) {
       .after-note {
         display: block;
+      }
+      /* Expand moves into the footer's More, and the bar's padding tightens,
+         so the model's whole name fits (CHAT-PHONE-19). */
+      .tool.expand,
+      .spacer {
+        display: none;
+      }
+      .bar {
+        gap: var(--space-1);
+      }
+      .bar .send {
+        margin-inline-start: auto;
+      }
+      .tool:not(.icon) {
+        padding: 0 var(--space-2);
       }
     }
     .think-note {

@@ -119,16 +119,21 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       @if (summaryLine(); as line) {
         <p class="summary">{{ line }}</p>
       }
-      @if (figuresNote(); as g) {
-        <p class="grnd">{{ g }}</p>
-      }
-      @if (m.grounding || m.info) {
-        <app-answer-info
-          [grounding]="m.grounding"
-          [facts]="m.info"
-          [timeZone]="timeZone()"
-          [now]="coarseNow()"
-        />
+      @if (figuresNote() || showInfo()) {
+        <!-- One line: the figures note, then the "About this answer" button. -->
+        <div class="meta">
+          @if (figuresNote(); as g) {
+            <p class="grnd">{{ g }}</p>
+          }
+          @if (showInfo()) {
+            <app-answer-info
+              [grounding]="m.grounding"
+              [facts]="m.info"
+              [timeZone]="timeZone()"
+              [now]="coarseNow()"
+            />
+          }
+        </div>
       }
       @if (m.outcome; as o) {
         <app-changes-list
@@ -197,8 +202,15 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         animation: none;
         background: var(--muted);
       }
-      app-message-answer .grnd {
+      app-message-answer .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
         margin: var(--space-2) 0 0;
+      }
+      app-message-answer .grnd {
+        margin: 0;
         color: var(--muted);
         font-size: var(--text-xs);
       }
@@ -268,6 +280,12 @@ export class MessageAnswer {
   protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));
   protected readonly markdown = computed(() => answerText(this.message()));
   protected readonly hasText = computed(() => this.markdown().trim().length > 0);
+  /** A failed turn with no text has nothing to explain: no "About this answer" button. */
+  protected readonly showInfo = computed(() => {
+    const m = this.message();
+    if (m.error && !this.hasText()) return false;
+    return !!(m.grounding || m.info);
+  });
   protected readonly figuresNote = computed(() => {
     const m = this.message();
     if (!this.hasText() || m.error || m.ending === 'stopped') return null;

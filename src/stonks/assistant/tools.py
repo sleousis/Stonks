@@ -18,6 +18,7 @@ same permission and ownership as in the web app, and step-up routes answer
 from __future__ import annotations
 
 import json
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass, replace
@@ -117,6 +118,10 @@ class _AsPrincipal:
         await self._app(scope, receive, send)
 
 
+#: " (404)" after an API error title: the person needs the words, not the code.
+_STATUS_CODE = re.compile(r" \([1-5]\d\d\)(?=:|$)")
+
+
 def friendly_error(text: str) -> str:
     """A tool error the person can act on. Step-up and permission refusals
     point to the web app, and the MCP-specific token hints go away."""
@@ -124,7 +129,15 @@ def friendly_error(text: str) -> str:
         return STEP_UP_MESSAGE
     if "(403)" in text:
         return FORBIDDEN_MESSAGE
-    return text.removeprefix("Error executing tool ").strip()
+    text = text.strip()
+    if text.startswith("Error executing tool "):
+        # "Error executing tool get_portfolio: Not found (404): ..." names the
+        # tool and the HTTP code; the row already names the tool in words.
+        text = text.removeprefix("Error executing tool ")
+        name, sep, rest = text.partition(": ")
+        if sep and name.isidentifier():
+            text = rest
+    return _STATUS_CODE.sub("", text).strip()
 
 
 def _decode(result: Any) -> Any:

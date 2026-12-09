@@ -57,7 +57,8 @@ describe('tool row', () => {
     expect(el.textContent).not.toContain(COPY['C-TOOL-1']);
     expect(el.querySelector('.dur')?.textContent).toBe('1.2 s');
     expect(el.querySelector('.result .rtext')?.textContent).toBe('252 rows');
-    expect(el.querySelector('.result .rdur')?.textContent).toBe('1.2 s');
+    // The head already shows the duration; the result line does not repeat it.
+    expect(el.querySelector('.result .rdur')).toBeNull();
     expect(el.querySelector('.head')?.getAttribute('data-status')).toBe('done');
     expect(fallbackLabel('get_prices')).toBe('Get prices');
     expect(toolStatus(row())).toBe('running');
