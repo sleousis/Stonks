@@ -76,6 +76,12 @@ class _Running:
     scope: anyio.CancelScope
     stop_requested: bool = False
     done: anyio.Event = field(default_factory=anyio.Event)
+    #: The turn's worker, once built (Stop reads whether a write runs).
+    turn: ChatTurn | None = None
+    #: "Send now" arrived: queued messages join at the next step boundary.
+    steer_requested: bool = False
+    #: Stopped so a steered message starts a new turn: the queue is not held.
+    restart: bool = False
 
 
 #: A model slot hold for one model call: ``gate(owner_id, emit, conversation_id)``.
@@ -182,16 +188,110 @@ class AssistantRuntime:
 
         self._tg.start_soon(guarded)
 
-    async def stop(self, turn_id: str) -> bool:
-        """Stop a running turn (idempotent). False when it was not running."""
+    async def stop(self, turn_id: str, *, wait: bool = True) -> bool:
+        """Stop a running turn (idempotent). False when it was not running.
+
+        A ``stonks.stop_ack`` goes out first, with whether a change is still
+        running (it finishes, then the turn stops), and the status says so.
+        ``wait=False`` returns at once: the turn's RUN_FINISHED ends it."""
         running = self._running.get(turn_id)
         if running is None:
             return False
-        running.stop_requested = True
+        if not running.stop_requested:
+            running.stop_requested = True
+            self._ack_stop(running)
         running.scope.cancel()
-        with anyio.move_on_after(5):
-            await running.done.wait()
+        if wait:
+            with anyio.move_on_after(5):
+                await running.done.wait()
         return True
+
+    def _ack_stop(self, running: _Running) -> None:
+        plan = running.plan
+        writing = bool(running.turn is not None and running.turn.state.write_running)
+        emit = self.emit_for(plan.conversation_id)
+        try:
+            emit(
+                ChatEvent(
+                    "stop_ack",
+                    {"runId": plan.turn_id, "writeRunning": writing},
+                    run_id=plan.turn_id,
+                )
+            )
+            emit(
+                ChatEvent(
+                    "status",
+                    {
+                        "phase": "finishing_write" if writing else "stopping",
+                        "startedAt": int(time.time() * 1000),
+                    },
+                    run_id=plan.turn_id,
+                )
+            )
+        except Exception as exc:  # the stop itself never fails on the ack
+            _log.warning("assistant.stop_ack_failed", error=type(exc).__name__)
+
+    def steer(self, turn_id: str) -> str | None:
+        """Queued messages should join the running turn ("send now").
+
+        Returns ``"step"`` when they join at the turn's next step boundary,
+        ``"restart"`` when the turn was writing its final answer with no
+        tool pending (it stops and a new turn starts with them), or None
+        when the turn is not running."""
+        running = self._running.get(turn_id)
+        if running is None or running.stop_requested:
+            return None
+        running.steer_requested = True
+        turn = running.turn
+        state = turn.state if turn is not None else None
+        if state is not None and state.text_open and not state.open_calls:
+            running.restart = True
+            running.stop_requested = True
+            self._ack_stop(running)
+            running.scope.cancel()
+            return "restart"
+        return "step"
+
+    def _take_steered(self, running: _Running, leaf_id: int | None) -> list[int]:
+        """The queued messages of the chat as user rows of the running turn."""
+        if not running.steer_requested:
+            return []
+        running.steer_requested = False
+        plan = running.plan
+        items = self.store.take_queue(plan.conversation_id, as_state="done")
+        ids: list[int] = []
+        parent = leaf_id
+        emit = self.emit_for(plan.conversation_id)
+        for item in items:
+            mid = self.store.add_message(
+                plan.conversation_id,
+                "user",
+                item.text,
+                parent_id=parent,
+                turn_id=plan.turn_id,
+                client_message_id=item.client_message_id,
+                attachments=item.attachment_ids,
+                context_refs=item.context_refs,
+            )
+            ids.append(mid)
+            emit(
+                ChatEvent(
+                    "user_message",
+                    {
+                        "messageId": mid,
+                        "clientMessageId": item.client_message_id,
+                        "parentId": parent,
+                        "text": item.text,
+                        "attachmentIds": list(item.attachment_ids),
+                        "createdAt": int(time.time() * 1000),
+                        "steered": True,
+                    },
+                )
+            )
+            parent = mid
+        if items:
+            self.emit_queue(plan.conversation_id)
+        return ids
 
     async def wait(self, turn_id: str, wait_seconds: float = 10.0) -> None:
         running = self._running.get(turn_id)
@@ -239,6 +339,8 @@ class AssistantRuntime:
                     },
                 )
                 turn, cleanup = await self._builder(plan, emit, slot)
+                running.turn = turn
+                turn.take_steered = lambda leaf: self._take_steered(running, leaf)
                 await turn.run()
             except anyio.get_cancelled_exc_class():
                 raise
@@ -342,6 +444,11 @@ class AssistantRuntime:
         )
         self._record(ending, ttft_ms, tps, state.load_ms)
         assistant_id = state.text_message_id or state.step_message_id
+        usage = (
+            turn.run_usage()
+            if turn is not None
+            else {"elapsedMs": int((time.monotonic() - started) * 1000), "modelCalls": 0}
+        )
         if error is not None:
             run_event(
                 "error",
@@ -349,6 +456,7 @@ class AssistantRuntime:
                     "message": error.message,
                     "code": error.code,
                     "partialKept": bool(state.text.strip()),
+                    "usage": usage,
                 },
             )
         elif ending in ("awaiting_confirm", "awaiting_input"):
@@ -358,12 +466,17 @@ class AssistantRuntime:
                     "interrupts": state.interrupts,
                     "ending": ending,
                     "assistantMessageId": assistant_id,
+                    "usage": usage,
                 },
             )
         else:
-            run_event("done", {"ending": ending, "assistantMessageId": assistant_id})
+            run_event(
+                "done", {"ending": ending, "assistantMessageId": assistant_id, "usage": usage}
+            )
         self.events.seal_run(plan.conversation_id, plan.turn_id)
         hold = HOLD_FOR.get(ending) or ("error" if error else None)
+        if running.restart and ending == "stopped":
+            hold = None  # stopped for a steered message: it starts next
         if state.draft_ids and hold is None:
             hold = "suggested_order"
         waiting = bool(self.store.queued(plan.conversation_id))
@@ -398,9 +511,7 @@ class AssistantRuntime:
     def _close_partial(self, turn: ChatTurn, ending: str, failed: bool) -> None:
         s = turn.state
         if s.reasoning_open and s.step_message_id is not None:
-            s.reasoning_open = False
-            self.store.update_message(s.step_message_id, reasoning=s.reasoning)
-            turn.emit("reasoning_end", {"messageId": s.step_message_id})
+            turn.close_reasoning()
         if s.step_message_id is not None:
             status = {"stopped": "stopped", "deadline": "stopped"}.get(ending, "complete")
             if failed:

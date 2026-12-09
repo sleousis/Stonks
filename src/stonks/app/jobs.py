@@ -47,7 +47,7 @@ Concurrency model
   raises then ends the job ``cancelled``. Ticks and ingests are never
   interrupted mid-way (a half-applied tick is worse than a finished one).
 - **Memory guard** (``app/memory_guard.py``). When the process's private
-  memory passes ``[jobs]`` limit, :meth:`JobRunner.abort_research` stops
+  memory outside DuckDB's cache passes ``[jobs]`` limit, :meth:`JobRunner.abort_research` stops
   every running cancellable research job the same way; each ends
   ``failed`` with a plain sentence (:meth:`JobContext.request_abort`).
 - **Shutdown** cancels queued jobs and asks cancellable running jobs to

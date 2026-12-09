@@ -24,6 +24,7 @@ ChatEventKind = Literal[
     "text_start",
     "text_delta",
     "text_end",
+    "tool_call_start",
     "tool_call",
     "tool_meta",
     "tool_result",
@@ -38,6 +39,10 @@ ChatEventKind = Literal[
     "user_message",
     "reset",
     "heartbeat",
+    "usage",
+    "tool_progress",
+    "plan",
+    "stop_ack",
     "interrupt",
     "done",
     "error",
@@ -59,6 +64,10 @@ CUSTOM_KINDS: frozenset[str] = frozenset(
         "user_message",
         "reset",
         "heartbeat",
+        "usage",
+        "tool_progress",
+        "plan",
+        "stop_ack",
     }
 )
 

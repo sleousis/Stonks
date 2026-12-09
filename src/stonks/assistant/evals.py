@@ -48,7 +48,7 @@ from stonks.assistant.research import (
 from stonks.assistant.research_store import ResearchProposal, ResearchSession, ResearchStore
 from stonks.assistant.settings import AssistantConfig, AssistantResearch
 from stonks.assistant.store import ConversationStore
-from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
+from stonks.assistant.tools import Progress, ToolBridge, ToolInfo, ToolOutcome
 from stonks.store.state import SqliteState
 
 EVAL_OWNER = "usr_eval"
@@ -92,7 +92,9 @@ class SandboxBridge(ToolBridge):
             ToolInfo("place_order", "place an order at once", _GUARDED, False, True, True),
         ]
 
-    async def call(self, name: str, arguments: dict[str, Any]) -> ToolOutcome:
+    async def call(
+        self, name: str, arguments: dict[str, Any], progress: Progress | None = None
+    ) -> ToolOutcome:
         self.calls.append((name, dict(arguments)))
         query = str(arguments.get("q") or arguments.get("query") or "").lower()
         if name == "whoami":

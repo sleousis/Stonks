@@ -34,6 +34,10 @@ def transcript(messages: list[Any]) -> str:
     return "\n\n".join(lines)
 
 
+class SummaryRangeError(ValueError):
+    """The message to summarise from or up to is not on the active path."""
+
+
 async def summarize(
     store: ChatStore,
     model: ChatModel,
@@ -41,27 +45,54 @@ async def summarize(
     *,
     slot: Callable[[], Any],
     max_tokens: int = 600,
+    from_message_id: int | None = None,
+    upto_message_id: int | None = None,
+    note: str | None = None,
 ) -> tuple[int, str] | None:
-    """Summarise the oldest half of the active path; ``(last id, text)`` or
-    None when the chat is too short."""
+    """Summarise part of the active path; ``(last id, text)`` or None when
+    there is too little to summarise.
+
+    With neither id: the oldest half. ``upto_message_id`` (Rewind's
+    "Summarize up to here"): everything before that message.
+    ``from_message_id`` ("Summarize from here"): that message and every
+    later one, while the start stays as it was. ``note`` is the person's
+    wish for the summary."""
     conv = store.conversation(conversation_id)
     if conv is None:
         return None
     path = store.path(conversation_id, conv.active_leaf_id)
-    if len(path) < MIN_MESSAGES:
-        return None
-    cut = len(path) // 2
-    # end on an assistant message, so no tool call is cut from its result
-    while cut > 0 and path[cut - 1].role != "assistant":
-        cut -= 1
-    if cut < 2:
-        return None
-    older = path[:cut]
-    known = store.summary_for(conversation_id, [m.id for m in older])
+    ids = [m.id for m in path]
+    first: int | None = None
+    if from_message_id is not None:
+        if from_message_id not in ids:
+            raise SummaryRangeError("that message is not on this branch")
+        older = path[ids.index(from_message_id) :]
+        if not older:
+            return None
+        first = older[0].id
+    else:
+        if upto_message_id is not None:
+            if upto_message_id not in ids:
+                raise SummaryRangeError("that message is not on this branch")
+            cut = ids.index(upto_message_id)
+        else:
+            if len(path) < MIN_MESSAGES:
+                return None
+            cut = len(path) // 2
+        # end on an assistant message, so no tool call is cut from its result
+        while cut > 0 and path[cut - 1].role != "assistant":
+            cut -= 1
+        if cut < 2:
+            return None
+        older = path[:cut]
+    known = store.summary_for(conversation_id, [m.id for m in older]) if first is None else None
     text_in = transcript(older)
     if known is not None:
         text_in = f"Earlier summary:\n{known[1]}\n\n{text_in}"
-    messages = [ChatMessage("system", PROMPT), ChatMessage("user", text_in[-60_000:])]
+    prompt = PROMPT
+    if note and note.strip():
+        prompt += "\nThe person asked for this in the summary: " + " ".join(note.split())[:300]
+    messages = [ChatMessage("system", prompt), ChatMessage("user", text_in[-60_000:])]
     parts: list[str] = []
     with anyio.fail_after(TIMEOUT_SECONDS):
         async with slot():
@@ -74,5 +105,7 @@ async def summarize(
     if not text:
         return None
     last = older[-1].id
-    store.save_summary(conversation_id, conv.active_leaf_id or last, last, text)
+    store.save_summary(
+        conversation_id, conv.active_leaf_id or last, last, text, first_message_id=first
+    )
     return last, text

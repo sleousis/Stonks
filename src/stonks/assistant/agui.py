@@ -28,6 +28,12 @@ def _with_run(event: ChatEvent, body: Wire) -> Wire:
     return body
 
 
+def _pick(data: Wire, *keys: str) -> Wire:
+    """The optional fields of ``data`` that are set (new fields stay off the
+    wire when unknown, so older clients see the same events)."""
+    return {k: data[k] for k in keys if data.get(k) is not None}
+
+
 def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
     """The AG-UI events for one chat event, in order."""
     d = event.data
@@ -51,9 +57,10 @@ def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
         out = [{"type": kind.upper(), "stepName": d["stepName"]}]
     elif kind == "reasoning_start":
         mid = d["messageId"]
+        extra = _pick(d, "segment")
         out = [
-            {"type": "REASONING_START", "messageId": mid},
-            {"type": "REASONING_MESSAGE_START", "messageId": mid},
+            {"type": "REASONING_START", "messageId": mid, **extra},
+            {"type": "REASONING_MESSAGE_START", "messageId": mid, **extra},
         ]
     elif kind == "reasoning_delta":
         out = [
@@ -61,9 +68,10 @@ def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
         ]
     elif kind == "reasoning_end":
         mid = d["messageId"]
+        extra = _pick(d, "segment", "durationMs", "tokens")
         out = [
-            {"type": "REASONING_MESSAGE_END", "messageId": mid},
-            {"type": "REASONING_END", "messageId": mid},
+            {"type": "REASONING_MESSAGE_END", "messageId": mid, **extra},
+            {"type": "REASONING_END", "messageId": mid, **extra},
         ]
     elif kind == "text_start":
         out = [{"type": "TEXT_MESSAGE_START", "messageId": d["messageId"], "role": "assistant"}]
@@ -71,15 +79,32 @@ def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
         out = [{"type": "TEXT_MESSAGE_CONTENT", "messageId": d["messageId"], "delta": d["delta"]}]
     elif kind == "text_end":
         out = [{"type": "TEXT_MESSAGE_END", "messageId": d["messageId"]}]
-    elif kind == "tool_call":
-        call_id = d["toolCallId"]
+    elif kind == "tool_call_start":
+        # sent as soon as the model's stream names the call (before its done line)
         out = [
             {
                 "type": "TOOL_CALL_START",
-                "toolCallId": call_id,
+                "toolCallId": d["toolCallId"],
                 "toolCallName": d["toolCallName"],
                 "parentMessageId": d["parentMessageId"],
-            },
+            }
+        ]
+    elif kind == "tool_call":
+        call_id = d["toolCallId"]
+        start: list[Wire] = (
+            []
+            if d.get("startSent")
+            else [
+                {
+                    "type": "TOOL_CALL_START",
+                    "toolCallId": call_id,
+                    "toolCallName": d["toolCallName"],
+                    "parentMessageId": d["parentMessageId"],
+                }
+            ]
+        )
+        out = [
+            *start,
             {
                 "type": "TOOL_CALL_ARGS",
                 "toolCallId": call_id,
@@ -110,6 +135,7 @@ def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
                     "ending": d.get("ending", "awaiting_confirm"),
                     "assistantMessageId": d.get("assistantMessageId"),
                 },
+                **_pick(d, "usage"),
             }
         ]
     elif kind == "done":
@@ -123,6 +149,7 @@ def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
                     "ending": d.get("ending", "answered"),
                     "assistantMessageId": d.get("assistantMessageId"),
                 },
+                **_pick(d, "usage"),
             }
         ]
     elif kind == "error":
@@ -134,6 +161,7 @@ def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
         }
         if d.get("retryAfterMs") is not None:
             body["retryAfterMs"] = int(d["retryAfterMs"])
+        body.update(_pick(d, "usage"))
         out = [body]
     else:  # pragma: no cover - the Literal covers every kind
         raise ValueError(f"unknown chat event kind {kind!r}")

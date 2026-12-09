@@ -1,0 +1,59 @@
+{
+  "name": "plan",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "plan",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "runId": "trn_00112233aabbccdd",
+        "items": [
+          {
+            "id": "1",
+            "text": "Read the portfolio",
+            "status": "done"
+          },
+          {
+            "id": "2",
+            "text": "Check the cash",
+            "status": "active"
+          },
+          {
+            "id": "3",
+            "text": "Write the summary",
+            "status": "pending"
+          }
+        ]
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.plan",
+      "value": {
+        "runId": "trn_00112233aabbccdd",
+        "items": [
+          {
+            "id": "1",
+            "text": "Read the portfolio",
+            "status": "done"
+          },
+          {
+            "id": "2",
+            "text": "Check the cash",
+            "status": "active"
+          },
+          {
+            "id": "3",
+            "text": "Write the summary",
+            "status": "pending"
+          }
+        ]
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

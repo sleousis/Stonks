@@ -41,9 +41,6 @@ def wait_idle(page: Page, timeout: int = 30_000) -> None:
 
 
 def open_keys(visit: Visit) -> Page:
-    # Prompt history comes from the backend lane's route; until it is served the
-    # console keeps its own ring and the 404 is expected.
-    visit.guard.expect_refusal(404, r"/api/assistant/prompt-history", "route not served yet")
     page = chat_view(visit)
     composer(page).click()
     return page

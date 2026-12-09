@@ -62,6 +62,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PUT | `/api/assistant/conversations/{conversation_id}/active-version` | Set Active Version | `data.read` | [ActiveVersionSet](#activeversionset) | [ConversationDetailView](#conversationdetailview) |
 | POST | `/api/assistant/conversations/{conversation_id}/answer-now` | Answer Now | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/branch-impact` | Branch Impact | sign-in |  | [BranchImpactView](#branchimpactview) |
+| POST | `/api/assistant/conversations/{conversation_id}/btw` | Side Question | `data.read` | [BtwRequest](#btwrequest) | [BtwView](#btwview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/choice` | Set Choice | `data.read` | [ConversationChoice](#conversationchoice) | [ConversationChoiceView](#conversationchoiceview) |
 | GET | `/api/assistant/conversations/{conversation_id}/events` | Stream Events | sign-in |  | SSE of object |
 | GET | `/api/assistant/conversations/{conversation_id}/export` | Export Conversation | sign-in |  | object |
@@ -77,7 +78,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
-| POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` |  |  |
+| POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
 | DELETE | `/api/assistant/freeze` | Clear Freeze | `killswitch.resume` |  |  |
@@ -96,6 +97,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/model/warm` | Warm Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) \| null |
 | GET | `/api/assistant/prefs` | Get Prefs | sign-in |  | [PrefsView](#prefsview) |
 | PUT | `/api/assistant/prefs` | Update Prefs | `data.read` | [PrefsUpdate](#prefsupdate) | [PrefsView](#prefsview) |
+| GET | `/api/assistant/prompt-history` | Prompt History | `data.read` |  | [Page_PromptHistoryItem_](#page_prompthistoryitem_) |
 | GET | `/api/assistant/research` | List Research | sign-in |  | [Page_ResearchSessionView_](#page_researchsessionview_) |
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
 | GET | `/api/assistant/research/{session_id}` | Get Research | sign-in |  | [ResearchSessionDetailView](#researchsessiondetailview) |
@@ -117,7 +119,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/turns/{turn_id}/refresh` | Refresh Figures | `data.read` |  | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/resume` | Resume Turn | `data.read` | [AssistantResumeRequest](#assistantresumerequest) | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/retry` | Retry Turn | `data.read` | [RetryRequest](#retryrequest) | [TurnAccepted](#turnaccepted) |
-| POST | `/api/assistant/turns/{turn_id}/stop` | Stop Turn | `data.read` |  |  |
+| POST | `/api/assistant/turns/{turn_id}/stop` | Stop Turn | `data.read` |  | [TurnStopView](#turnstopview) |
 | GET | `/api/assistant/turns/{turn_id}/trace` | Turn Trace | sign-in |  | [TurnTraceView](#turntraceview) |
 | POST | `/api/assistant/warm` | Warm Model | `data.read` |  |  |
 
@@ -1109,6 +1111,7 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | `answer` | object \| null | no |  |
 | `decision` | "confirm" \| "cancel" \| "accept" \| "decline" | yes |  |
 | `interruptId` | string | yes |  |
+| `remember` | "tool" \| null | no | With confirm: run this tool without asking for the rest of the chat. Never for a suggested order, the kill switch or a delete. |
 
 ### AssistantStatusView
 
@@ -1577,6 +1580,21 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `paper` | boolean | yes |  |
 | `real_money_books` | integer | no |  |
 
+### BtwRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | string | yes |  |
+
+### BtwView
+
+A side answer from the chat's context, with no tools, never saved.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | string \| null | no |  |
+| `waiting` | boolean | no | Another answer holds the model: ask again in a moment. |
+
 ### CalendarBucketView
 
 | Field | Type | Required | Description |
@@ -2008,6 +2026,7 @@ A chat's kept model and thinking choice.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `mode` | "ask" \| "auto" \| "research" \| null | no | The chat's mode; null keeps Ask before changes off (auto). |
 | `model` | string \| null | no | A model id from the catalog for this chat; null: the default. |
 | `portfolioId` | string \| null | no |  |
 | `researchOnly` | boolean | no | Offer no write tool at all in this conversation. |
@@ -2028,6 +2047,7 @@ A chat's kept model and thinking choice.
 | `id` | string | yes |  |
 | `lastSeq` | integer | no |  |
 | `messages` | list[[MessageView](#messageview)] | yes | One page of the active path, oldest first. |
+| `mode` | "ask" \| "auto" \| "research" | no | What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask. |
 | `model` | string \| null | no |  |
 | `pendingInterrupt` | [InterruptView](#interruptview) \| null | no |  |
 | `pendingOrders` | integer | no |  |
@@ -2060,6 +2080,7 @@ A chat's kept model and thinking choice.
 | `clearModel` | boolean | no | Back to the default model. |
 | `clearPortfolio` | boolean | no |  |
 | `clearSkill` | boolean | no |  |
+| `mode` | "ask" \| "auto" \| "research" \| null | no | ask, auto or research. Role, freeze and halt limits still win: a viewer or a frozen or halted desk stays at research. |
 | `model` | string \| null | no | Pick a model from the catalog for this chat (CHAT-MODEL-9). |
 | `pinned` | boolean \| null | no |  |
 | `portfolioId` | string \| null | no |  |
@@ -2078,6 +2099,7 @@ A chat's kept model and thinking choice.
 | `deleted` | boolean | no |  |
 | `id` | string | yes |  |
 | `lastSeq` | integer | no |  |
+| `mode` | "ask" \| "auto" \| "research" | no | What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask. |
 | `model` | string \| null | no |  |
 | `pendingOrders` | integer | no |  |
 | `pinned` | boolean | no |  |
@@ -2840,6 +2862,7 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `capCurrency` | string | no |  |
+| `chatModes` | list["ask" \| "auto" \| "research"] | no |  |
 | `frozenUntil` | date-time \| null | no |  |
 | `liveSuggestions` | boolean | no |  |
 | `mode` | "research_only" \| "can_suggest" \| "frozen" | yes |  |
@@ -4833,7 +4856,7 @@ One thing the @ picker can insert (CHAT-CONV-11).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `id` | string | yes |  |
-| `kind` | "ticker" \| "portfolio" \| "strategy" \| "watchlist" \| "universe" \| "lab_run" \| "screen" | yes |  |
+| `kind` | "ticker" \| "portfolio" \| "strategy" \| "watchlist" \| "universe" \| "lab_run" \| "screen" \| "factor" \| "chat" | yes |  |
 | `label` | string | yes |  |
 
 ### MessageCreate
@@ -4851,6 +4874,7 @@ One thing the @ picker can insert (CHAT-CONV-11).
 | `attachmentIds` | list[string] | no |  |
 | `clientMessageId` | string | yes |  |
 | `contextRefs` | list[[ContextRef](#contextref)] | no |  |
+| `deliver` | "queue" \| "steer" | no | While a turn runs: queue waits for it to end; steer joins it at the next step, with every queued message. |
 | `editOf` | integer \| null | no |  |
 | `parentId` | integer \| null | no | Edit: the edited message's parent. None: the active leaf. |
 | `text` | string | no |  |
@@ -5707,6 +5731,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[PriceAlertView](#pricealertview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_PromptHistoryItem_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PromptHistoryItem](#prompthistoryitem)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -6970,6 +7003,17 @@ What a reviewer reads before promoting; it doesn't change the verdict. ``None`` 
 | `pbo` | number \| null | no |  |
 | `premortem` | string \| null | no |  |
 
+### PromptHistoryItem
+
+One prompt you sent, for Up and the history search.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string | yes |  |
+| `sentAt` | date-time | yes |  |
+| `text` | string | yes |  |
+| `title` | string | yes |  |
+
 ### ProtectiveStopSettings
 
 | Field | Type | Required | Description |
@@ -7720,7 +7764,10 @@ Type: "viewer" \| "trader" \| "admin"
 |-------|------|----------|-------------|
 | `id` | string | yes |  |
 | `kind` | string | yes |  |
+| `startSeq` | integer \| null | no | The seq of the run's RUN_STARTED: replay from startSeq - 1 rebuilds it. |
 | `startedAt` | date-time | yes |  |
+| `status` | object \| null | no | The run's last stonks.status value (the true phase). |
+| `usage` | object \| null | no | The run's last stonks.usage value. |
 
 ### SavedScreenCreate
 
@@ -8778,6 +8825,16 @@ What this server lets the Studio do.
 | `updated_at` | date-time | yes |  |
 | `weight` | number | yes |  |
 
+### SummarizeRequest
+
+Rewind's summaries; no body summarises the oldest half.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fromMessageId` | integer \| null | no | Summarise this message and every later one. |
+| `note` | string \| null | no | What to keep. |
+| `uptoMessageId` | integer \| null | no | Summarise everything before this message. |
+
 ### SurvivalPresetInfo
 
 | Field | Type | Required | Description |
@@ -9578,6 +9635,15 @@ A tuner a lab request can name in ``tuner``, with the JSON Schema of what ``tune
 | `id` | string | yes |  |
 | `kind` | string | yes |  |
 | `status` | string | yes |  |
+
+### TurnStopView
+
+A stop was taken. The run's RUN_FINISHED (ending ``stopped``) ends it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `stopping` | boolean | yes | True when the turn was running and is now stopping; False when it had already ended. |
+| `turnId` | string | yes |  |
 
 ### TurnTraceView
 
