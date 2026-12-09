@@ -123,7 +123,7 @@ The drafted order ticket (existing) is CHAT-GENUI-1.
 | ID | Requirement | Priority | Source |
 |---|---|---|---|
 | CHAT-STREAM-1 | Streamed text is written to the DOM at most once per animation frame, and cumulative layout shift during a streamed 5 KB answer stays at or below 0.02 in the e2e trace. | must | existing, RS U1, critic |
-| CHAT-STREAM-2 | The transcript follows new text only while the reader is within about 60 px of the bottom. | must | existing, RS U1 |
+| CHAT-STREAM-2 | The transcript follows new text only while the reader is within about 60 px of the bottom. Only a scroll up by the reader stops the follow, so text or a tool row that grows before the page's own scroll lands never leaves the reader behind. | must | existing, RS U1; polish 2026-12-09: `web/src/app/pages/assistant/chat/follow-scroll.ts` |
 | CHAT-STREAM-3 | A "Jump to latest" pill appears while the reader is scrolled up during a turn and scrolls to the end when tapped. | must | existing |
 | CHAT-STREAM-4 | From send until the final event, the status line is never empty for more than 500 ms. | must | existing, critic |
 | CHAT-STREAM-5 | Under prefers-reduced-motion, text appears without animation and the caret does not blink. | must | existing, RS L9 |
@@ -575,6 +575,8 @@ Note on CHAT-OBS-6 and CHAT-PRIV-2: admins cannot read chats. A frozen case reac
 | CHAT-PHONE-15 | Rotating the phone, a split-screen resize or opening the keyboard keeps the composer text, the reading position and any open sheet. | must | critic, VR |
 | CHAT-PHONE-16 | At 768 px and wider, the chat list and transcript show side by side, and the context side sheet (CHAT-CONV-13) opens beside the page instead of covering it. | should | critic (tablet) |
 | CHAT-PHONE-17 | Offline, the installed PWA shows cached chats read-only with an "Offline" banner, and sending follows CHAT-CONV-24. | should | critic (offline state) |
+| CHAT-PHONE-18 | On a phone the chat title shares its row only with the list button and New chat, and the header chips sit under it, so the title stays readable. | should | Chat polish 2026-12-09; built: `web/src/app/pages/assistant/assistant.page.scss`, `tests/e2e/test_chat_phone.py` |
+| CHAT-PHONE-19 | Under 480 px the composer bar shows no model button; the footer's More opens the model list, and focus goes back to More when it closes. | should | Chat polish 2026-12-09; built: `web/src/app/pages/assistant/chat/composer-footer.ts`, `web/src/app/pages/assistant/chat/model-picker.ts`, `tests/e2e/test_chat_keys.py` |
 
 Note on CHAT-PHONE-6 and CHAT-CONV-2: "Enter sends" is kept for hardware keyboards. On touch keyboards Enter makes a newline, as in the ChatGPT and Claude phone apps, because a mis-tap would otherwise send half a question.
 
@@ -602,6 +604,7 @@ Note on CHAT-PHONE-6: owner to confirm.
 | CHAT-KEY-14 | Shift+Tab cycles the chat mode only while the composer is empty, and a setting turns it off. | should | Live events spec 2026-12-08 (Claude Code parity); built: `web/src/app/pages/assistant/chat/composer-keys.ts`, `web/src/app/pages/assistant/chat/composer-footer.ts`, `tests/e2e/test_chat_keys.py` |
 | CHAT-KEY-15 | `GET /assistant/prompt-history` returns the person's own sent prompts, newest first, a repeat of the one before merged, in one chat or all, as a page, for Up and the history search. | should | Live events spec 2026-12-08 (Claude Code parity); built: `src/stonks/assistant/chat_store.py`, `src/stonks/app/assistant_chat.py`, `tests/integration/app/multiuser/test_assistant_chat_api.py` |
 | CHAT-KEY-16 | Ctrl+C in the composer with nothing selected clears the draft and announces it, Up brings it back, and with text selected Ctrl+C copies as usual. | should | Composer keys lane 2026-12-09 (Claude Code parity); built: `web/src/app/pages/assistant/chat/composer-keys.ts` |
+| CHAT-KEY-17 | The shortcut sheet stays readable at every width: long key lists wrap in their own column and "What it does" keeps room beside them. | should | Chat polish 2026-12-09; built: `web/src/app/pages/assistant/shell/shortcut-sheet.ts`, `tests/e2e/test_chat_keys.py` |
 
 Escape and Up arrow behaviour live in CHAT-QUEUE-3, CHAT-QUEUE-5, CHAT-QUEUE-7 and CHAT-QUEUE-16.
 
@@ -636,7 +639,7 @@ Note on CHAT-MKT-9 and CHAT-MKT-3: a draft waiting for its submit window still g
 | CHAT-STATE-3 | The first visit shows a one-time, dismissible card that explains drafts, approval with 2FA, PAPER versus LIVE and where data comes from. | should | critic (first-time user) |
 | CHAT-STATE-4 | Opening a chat whose last data is older than one session shows "Figures in this chat are from <date>" with "Refresh figures", which asks again with current data. | must | critic (stale state) |
 | CHAT-STATE-5 | Long histories load in pages from the newest message, with a top loader and an inline error with Retry when a page fails. | must | critic (loading and error) |
-| CHAT-STATE-6 | An empty tool result ("no bars", "no positions") shows as an empty state with the reason and the next step, never as a blank card or as "0". | must | critic (empty state) |
+| CHAT-STATE-6 | An empty tool result ("no bars", "no positions") shows as an empty state with the reason and the next step, never as a blank card or as "0". A list read without a search never advises a wider search, and the next step shows in the reader's language. | must | critic (empty state); polish 2026-12-09: `src/stonks/assistant/widgets/empty.py`, `web/src/app/pages/assistant/chat/widgets/empty-result.ts` |
 | CHAT-STATE-7 | A draft created, an alert created or a run started shows a confirmation line with a link and is announced in the status region. | should | critic (success state) |
 | CHAT-STATE-8 | A state inventory lists every chat surface (list, transcript, composer, tool card, each widget, draft card) against empty, loading, partial, error, success, stale, offline and disabled, and each cell has an e2e or component test. | must | critic |
 

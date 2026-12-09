@@ -241,6 +241,21 @@ Rewind (`shell/rewind-sheet.ts`) lists your sent messages. Restore
 conversation opens an edit in place, so the old branch stays reachable.
 Summarize from or up to a message calls `POST /summarize` with the range.
 
+### Small screens and scrolling
+
+- Under 480 px the composer bar keeps the attach button, Thinking, expand
+  and Send. The model button leaves the bar, because a name cut to one
+  letter tells nobody which model answers. The footer's More opens the
+  model list, and focus goes back to More when it closes (CHAT-PHONE-19).
+- On a phone the chat title shares its row only with the list button and
+  New chat. The header chips sit on the row under it (CHAT-PHONE-18).
+- The shortcut sheet has fixed columns. A long key list wraps in its own
+  column, so "What it does" stays readable in the side sheet and on a
+  phone (CHAT-KEY-17).
+- The transcript stops following new text only when the reader scrolls
+  up. A tool row or a widget that grows before the page's own scroll
+  lands is not the reader leaving the end (CHAT-STREAM-2).
+
 ## Message meta
 
 Assistant messages keep what a reload needs under `meta`:
