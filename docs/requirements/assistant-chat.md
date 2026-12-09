@@ -123,7 +123,7 @@ The drafted order ticket (existing) is CHAT-GENUI-1.
 | ID | Requirement | Priority | Source |
 |---|---|---|---|
 | CHAT-STREAM-1 | Streamed text is written to the DOM at most once per animation frame, and cumulative layout shift during a streamed 5 KB answer stays at or below 0.02 in the e2e trace. | must | existing, RS U1, critic |
-| CHAT-STREAM-2 | The transcript follows new text only while the reader is within about 60 px of the bottom. Only a scroll up by the reader stops the follow, so text or a tool row that grows before the page's own scroll lands never leaves the reader behind. | must | existing, RS U1; polish 2026-12-09: `web/src/app/pages/assistant/chat/follow-scroll.ts` |
+| CHAT-STREAM-2 | The transcript follows new text only while the reader is within about 60 px of the bottom. Only the reader's own scroll up (within a second of their wheel, touch, key or pointer press) stops the follow, so text that grows before the page's own scroll lands, or an answer redrawn at the end of a turn, never leaves the reader behind. | must | existing, RS U1; polish 2026-12-09: `web/src/app/pages/assistant/chat/follow-scroll.ts` |
 | CHAT-STREAM-3 | A "Jump to latest" pill appears while the reader is scrolled up during a turn and scrolls to the end when tapped. | must | existing |
 | CHAT-STREAM-4 | From send until the final event, the status line is never empty for more than 500 ms. | must | existing, critic |
 | CHAT-STREAM-5 | Under prefers-reduced-motion, text appears without animation and the caret does not blink. | must | existing, RS L9 |

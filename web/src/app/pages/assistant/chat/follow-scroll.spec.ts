@@ -58,9 +58,24 @@ describe('FollowScroll', () => {
     const b = { scrollTop: 1500, scrollHeight: 2000, clientHeight: 500, scrollTo: vi.fn() };
     const f = new FollowScroll(() => b);
     f.onScroll(true);
+    f.noteUserIntent();
     b.scrollTop = 1200;
     f.onScroll(true);
     expect(f.following()).toBe(false);
     expect(f.showJump()).toBe(true);
+  });
+
+  it('CHAT-STREAM-2: the answer redrawn at the end of a turn does not leave the reader up the page', () => {
+    // The stored answer replaces the live one; for a moment the transcript is
+    // short and the browser moves scrollTop up on its own. Nobody scrolled.
+    const b = { scrollTop: 452, scrollHeight: 919, clientHeight: 467, scrollTo: vi.fn() };
+    const f = new FollowScroll(() => b);
+    f.onScroll(false);
+    b.scrollTop = 61;
+    b.scrollHeight = 819;
+    f.onScroll(false);
+    expect(f.following()).toBe(true);
+    expect(f.showJump()).toBe(false);
+    expect(b.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 819 }));
   });
 });

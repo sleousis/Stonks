@@ -253,8 +253,14 @@ Summarize from or up to a message calls `POST /summarize` with the range.
   column, so "What it does" stays readable in the side sheet and on a
   phone (CHAT-KEY-17).
 - The transcript stops following new text only when the reader scrolls
-  up. A tool row or a widget that grows before the page's own scroll
-  lands is not the reader leaving the end (CHAT-STREAM-2).
+  up: a move up counts within a second of their wheel, touch, key or
+  pointer press on the transcript. Text that grows before the page's own
+  scroll lands, or the stored answer redrawn at the end of a turn, is not
+  the reader leaving the end (CHAT-STREAM-2).
+- The "About this answer" button sits on the figures line ("Checking
+  figures", "Figures not checked"), not on a line of its own.
+- A finished tool row shows its duration once, at the right of the row.
+  The line under it keeps the result summary ("252 rows").
 
 ## Message meta
 

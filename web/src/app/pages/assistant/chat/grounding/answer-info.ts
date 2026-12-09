@@ -102,11 +102,15 @@ export function answerInfo(
     }
   `,
   styles: `
+    /* Its parts join the answer's figures line (.meta): the button sits
+       after the note, the stale line above it and the list under it. */
     :host {
-      display: block;
+      display: contents;
     }
     .stale {
-      margin: var(--space-2) 0 0;
+      flex-basis: 100%;
+      order: -1;
+      margin: 0;
       color: var(--warn-ink, var(--ink-2));
       font-size: var(--text-sm);
     }
@@ -135,7 +139,8 @@ export function answerInfo(
       }
     }
     .pop {
-      margin: var(--space-2) 0 0;
+      flex-basis: 100%;
+      margin: 0;
       padding: var(--space-3) var(--space-4);
       border: 1px solid var(--rule);
       border-radius: var(--r-sheet);

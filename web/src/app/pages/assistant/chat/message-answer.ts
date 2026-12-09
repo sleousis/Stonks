@@ -119,16 +119,21 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       @if (summaryLine(); as line) {
         <p class="summary">{{ line }}</p>
       }
-      @if (figuresNote(); as g) {
-        <p class="grnd">{{ g }}</p>
-      }
-      @if (m.grounding || m.info) {
-        <app-answer-info
-          [grounding]="m.grounding"
-          [facts]="m.info"
-          [timeZone]="timeZone()"
-          [now]="coarseNow()"
-        />
+      @if (figuresNote() || m.grounding || m.info) {
+        <!-- One line: the figures note, then the "About this answer" button. -->
+        <div class="meta">
+          @if (figuresNote(); as g) {
+            <p class="grnd">{{ g }}</p>
+          }
+          @if (m.grounding || m.info) {
+            <app-answer-info
+              [grounding]="m.grounding"
+              [facts]="m.info"
+              [timeZone]="timeZone()"
+              [now]="coarseNow()"
+            />
+          }
+        </div>
       }
       @if (m.outcome; as o) {
         <app-changes-list
@@ -197,8 +202,15 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         animation: none;
         background: var(--muted);
       }
-      app-message-answer .grnd {
+      app-message-answer .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
         margin: var(--space-2) 0 0;
+      }
+      app-message-answer .grnd {
+        margin: 0;
         color: var(--muted);
         font-size: var(--text-xs);
       }

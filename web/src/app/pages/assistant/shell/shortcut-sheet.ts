@@ -77,6 +77,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
     kbd {
       white-space: normal;
       overflow-wrap: anywhere;
+      text-align: start;
       -webkit-box-decoration-break: clone;
       box-decoration-break: clone;
       font-size: var(--text-xs);
