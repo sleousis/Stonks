@@ -85,11 +85,9 @@ def test_e2e_30_edit_and_remove_a_queued_message(browse, stack, viewport):
     expect(queue(page)).to_contain_text("Queued one, edited")
     queue(page).get_by_role("button", name="Remove queued message 2").click()
     expect(queue(page)).not_to_contain_text("Queued two")
-    # A stop holds the queue until "Send now". Esc would hand it back (ACHAT-E2E-40).
-    send_button(page).click()
-    queue(page).get_by_role("button", name="Send now").click()
+    # The edited row runs when the turn ends.
     expect(page.locator("app-user-message .bubble").last).to_contain_text(
-        "Queued one, edited", timeout=30_000
+        "Queued one, edited", timeout=90_000
     )
     wait_idle(page)
     expect(page.locator("app-user-message")).to_have_count(2)

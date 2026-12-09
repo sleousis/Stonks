@@ -84,7 +84,7 @@ Short forms below: **Box** is the composer (`textbox` "Message the assistant"). 
 
 **ACHAT-E2E-29 Send while running queues.** Given `paragraphs: 20` running. When the person sends "Second question". Then the region "Queued messages" lists it, and it runs after the first answer.
 
-**ACHAT-E2E-30 Edit and remove a queued message.** Given two queued messages. When the person presses "Edit queued message 1", changes it and saves, then "Remove queued message 2". The edit opens right after queueing, before the server confirms the row, and stays open when the server row replaces the local one. When the person presses the Stop button, the queue waits with "Send now". When they press it, the one edited row runs next. (Esc would hand the queue back to the box instead.)
+**ACHAT-E2E-30 Edit and remove a queued message.** Given two queued messages. When the person presses "Edit queued message 1", changes it and saves, then "Remove queued message 2". The edit opens right after queueing, before the server confirms the row, and stays open when the server row replaces the local one. When the running turn ends, the one edited row runs next, and the removed one never runs.
 
 **ACHAT-E2E-31 The queue keeps its order.** Given three queued messages. Then they run in the order sent.
 

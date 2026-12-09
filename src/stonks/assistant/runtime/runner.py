@@ -449,19 +449,6 @@ class AssistantRuntime:
             if turn is not None
             else {"elapsedMs": int((time.monotonic() - started) * 1000), "modelCalls": 0}
         )
-        # The queue's hold is set and sent before the run ends: a page that
-        # reads the chat again on RUN_FINISHED then sees it (ACHAT-E2E-30).
-        hold = HOLD_FOR.get(ending) or ("error" if error else None)
-        if running.restart and ending == "stopped":
-            hold = None  # stopped for a steered message: it starts next
-        if state.draft_ids and hold is None:
-            hold = "suggested_order"
-        waiting = bool(self.store.queued(plan.conversation_id))
-        if hold is not None and (waiting or hold in ("card", "question")):
-            self.store.set_hold(plan.conversation_id, hold)
-            self.emit_queue(plan.conversation_id)
-        elif waiting:
-            self.emit_queue(plan.conversation_id)
         if error is not None:
             run_event(
                 "error",
@@ -487,6 +474,17 @@ class AssistantRuntime:
                 "done", {"ending": ending, "assistantMessageId": assistant_id, "usage": usage}
             )
         self.events.seal_run(plan.conversation_id, plan.turn_id)
+        hold = HOLD_FOR.get(ending) or ("error" if error else None)
+        if running.restart and ending == "stopped":
+            hold = None  # stopped for a steered message: it starts next
+        if state.draft_ids and hold is None:
+            hold = "suggested_order"
+        waiting = bool(self.store.queued(plan.conversation_id))
+        if hold is not None and (waiting or hold in ("card", "question")):
+            self.store.set_hold(plan.conversation_id, hold)
+            self.emit_queue(plan.conversation_id)
+        elif waiting:
+            self.emit_queue(plan.conversation_id)
 
     def _keep_error(self, plan: TurnPlan, state: TurnState, f: Failure) -> None:
         """The error stays on the turn's answer (a new empty one if none), so

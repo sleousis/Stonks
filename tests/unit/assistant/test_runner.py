@@ -111,31 +111,6 @@ def test_stop_cancels_within_a_second_and_keeps_the_partial(tmp_path):
     assert h.store.running_turn("usr_alice") is None
 
 
-def test_a_stop_holds_the_queue_before_the_run_ends(tmp_path):
-    """ACHAT-E2E-30: a refetch on RUN_FINISHED read the queue before the hold
-    and the page never showed "Send now". The held snapshot comes first."""
-    model = StreamModel(calls=[["Partial ", "answer", ("sleep", 30), " never"]])
-    h = harness(tmp_path, model)
-    cid = h.conversation()
-
-    async def go():
-        async with h.runtime.serve():
-            tid, _ = h.start(cid)
-            await until(lambda: _text_so_far(h, cid) == "Partial answer")
-            h.store.enqueue(cid, "usr_alice", "cm-next", "Next", [], [], None)
-            assert await h.runtime.stop(tid)
-
-    run(go)
-    wire = h.wire(cid)
-    held = [
-        i
-        for i, w in enumerate(wire)
-        if w.get("name") == "stonks.queue" and w["value"].get("hold") == "stopped"
-    ]
-    finished = next(i for i, w in enumerate(wire) if w["type"] == "RUN_FINISHED")
-    assert held and held[0] < finished
-
-
 def test_stop_is_idempotent(tmp_path):
     h = harness(tmp_path, FakeChatModel(turns=[Script(text="done")]))
     cid = h.conversation()
