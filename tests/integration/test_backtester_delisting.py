@@ -175,3 +175,56 @@ def test_delisting_return_setting_defaults_to_zero():
     assert BacktestSettings.model_validate({"delisting": {"return": -0.3}}).delisting.return_ == (
         pytest.approx(-0.3)
     )
+
+
+# ---- settled by the stored reason (REQ-DATA-ADJ-4, Owner DATA7) ----------------------
+
+
+def _reason(lake, reason: str | None, price: float | None = None) -> None:
+    lake.upsert_instrument_profile(
+        pd.DataFrame(
+            [
+                {
+                    "id": "B.US",
+                    "asset_class": "equity",
+                    "is_delisted": True,
+                    "delisted_date": _DATES[8].date(),
+                    "delisting_reason": reason,
+                    "delisting_price": price,
+                }
+            ]
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("reason", "deal", "price"),
+    [
+        ("merger", 15.0, 15.0),  # the deal price, not the last close
+        ("merger", None, 10.0),  # no deal price: the last close
+        ("bankruptcy", None, 5.0),  # a heavy loss: -50 % by default
+        ("other", None, 10.0),
+        (None, None, 10.0),
+    ],
+)
+def test_a_delisted_holding_settles_by_its_reason(lake, reason, deal, price):
+    _reason(lake, reason, deal)
+    broker = _broker()
+    report = Backtester([_BuyThenSell()], broker, lake, _config()).run()
+    (event,) = report.delistings
+    assert event.reason == "delisted_date"
+    assert event.cause == reason
+    assert event.price == pytest.approx(price)
+    assert event.delisting_return == pytest.approx(price / 10.0 - 1.0)
+    assert broker.fetch_portfolio().cash == pytest.approx(10_000.0 - 200 * 50.0 + 200 * price)
+
+
+def test_failure_return_comes_from_the_settings(lake):
+    from stonks.backtest.delisting import DelistingSettings
+
+    _reason(lake, "bankruptcy")
+    broker = _broker()
+    cfg = _config(delisting=DelistingSettings(failure_return=-1.0))
+    report = Backtester([_BuyThenSell()], broker, lake, cfg).run()
+    (event,) = report.delistings
+    assert event.price == pytest.approx(0.0)

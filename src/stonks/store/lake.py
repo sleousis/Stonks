@@ -27,6 +27,7 @@ from stonks.frames import rows as masked
 from stonks.logging import get_logger
 from stonks.processes import this_owner
 from stonks.store import bar_series
+from stonks.store.bar_revisions import REVISED_COLUMNS
 from stonks.store.bars import (
     BAR_COLUMNS,
     BAR_KEY,
@@ -39,6 +40,7 @@ from stonks.store.bars import (
 )
 from stonks.store.duck import apply_limits, registered, watch
 from stonks.store.ingest_runs import mark_done, mark_live
+from stonks.store.macro_lags import check_lag, default_lag_sql
 from stonks.store.migration_files import migration_files
 from stonks.store.migration_names import check_names
 from stonks.store.queries import fetch_scalar
@@ -371,9 +373,10 @@ _FUND_HOLDING_PK: tuple[str, ...] = ("fund", "holding", "as_of", "source")
 _MACRO_PK: tuple[str, ...] = ("country_iso", "indicator", "observation_date")
 
 
-def _macro_available(stamped_at: str) -> str:
+def _macro_available(stamped_at: str, lag_sql: str = "?") -> str:
     """SQL for a macro row's ``available_date``: its period end plus the
-    publication lag in days, which the caller binds to the one ``?`` (see
+    publication lag in days, ``lag_sql``: the one ``?`` the caller binds by
+    default, or the series' default lag (``store/macro_lags.py``, see
     :meth:`DuckDBLake.get_macro_series`)."""
     if stamped_at == "period_start":
         period_end = """CASE period
@@ -385,7 +388,24 @@ def _macro_available(stamped_at: str) -> str:
         period_end = "observation_date"
     else:
         raise ValueError(f"stamped_at must be 'period_start' or 'period_end', got {stamped_at!r}")
-    return f"CAST(CAST({period_end} AS DATE) + to_days(CAST(? AS INTEGER)) AS DATE)"
+    return f"CAST(CAST({period_end} AS DATE) + to_days(CAST({lag_sql} AS INTEGER)) AS DATE)"
+
+
+def _macro_lag(indicator: str, days: int | None) -> tuple[str, list[int]]:
+    """The lag SQL and its parameters: the caller's ``days`` bound to a
+    ``?``, or the series' default (REQ-DATA-PIT-6)."""
+    if days is None:
+        return default_lag_sql(indicator), []
+    return "?", [_non_negative_lag(days)]
+
+
+def _check_macro_lag(
+    indicator: str, df: pd.DataFrame, days: int | None, allow_shorter_lag: bool
+) -> None:
+    if days is None or df.empty:
+        return
+    periods = [None if pd.isna(p) else str(p) for p in df["period"]]
+    check_lag(indicator, periods, int(days), allow_shorter_lag=allow_shorter_lag)
 
 
 def _non_negative_lag(days: int) -> int:
@@ -1035,7 +1055,14 @@ class DuckDBLake:
 
     # ---- bars (interval-aware) ---------------------------------------------
 
-    def upsert_bars(self, df: pd.DataFrame, interval: Interval) -> int:
+    def upsert_bars(
+        self,
+        df: pd.DataFrame,
+        interval: Interval,
+        *,
+        run_id: int | None = None,
+        source: str | None = None,
+    ) -> int:
         """Upsert OHLCV bars at the given Interval.
 
         Expects columns ``ticker, timestamp, open, high, low, close,
@@ -1043,14 +1070,91 @@ class DuckDBLake:
         the argument (not read from the frame) so callers can't silently
         mix granularities inside one batch. Last write wins per
         ``(ticker, timestamp, interval)``, in whichever bar store the lake
-        uses.
+        uses. A stored bar whose OHLCV the batch changes keeps its old
+        values in ``bar_revisions`` with ``run_id`` and ``source``
+        (REQ-DATA-PIT-7, ``store/bar_revisions.py``).
         """
         if df.empty:
             return 0
         required = ("ticker", "timestamp", "open", "high", "low", "close", "adj_close", "volume")
         frame = columns(df, required).copy()
         frame["interval"] = interval.code
-        return self._bars.upsert(columns(frame, _BAR_COLS))
+        tag_run, tag_source = getattr(self, "_revision_tag", (None, None))
+        run_id = run_id if run_id is not None else tag_run
+        source = source if source is not None else tag_source
+        revised: list[pd.DataFrame] = []
+        track = not self.read_only and self._tracks_bar_revisions()
+        store = self._bars
+        store.revision_sink = revised.append if track else None
+        try:
+            count = store.upsert(columns(frame, _BAR_COLS))
+        finally:
+            store.revision_sink = None
+        if revised:
+            self._append_bar_revisions(pd.concat(revised, ignore_index=True), run_id, source)
+        return count
+
+    @contextmanager
+    def revision_tag(self, run_id: int | None, source: str | None) -> Iterator[None]:
+        """Stamp bar revisions written inside the block with ``run_id`` and
+        ``source`` (the ingest pipeline wraps each run in it)."""
+        before = getattr(self, "_revision_tag", (None, None))
+        self._revision_tag = (run_id, source)
+        try:
+            yield
+        finally:
+            self._revision_tag = before
+
+    def _tracks_bar_revisions(self) -> bool:
+        """True once the lake has ``bar_revisions`` (lake migration 030)."""
+        if not getattr(self, "_has_bar_revisions", False):
+            self._has_bar_revisions = "bar_revisions" in self._base_tables()
+        return self._has_bar_revisions
+
+    def _append_bar_revisions(
+        self, changed: pd.DataFrame, run_id: int | None, source: str | None
+    ) -> None:
+        out = changed.copy()
+        out["known_at"] = datetime.now(UTC).replace(tzinfo=None)
+        out["run_id"] = run_id
+        out["source"] = source
+        cols = [
+            "ticker",
+            "timestamp",
+            "interval",
+            *REVISED_COLUMNS,
+            *(f"new_{c}" for c in REVISED_COLUMNS),
+            "known_at",
+            "run_id",
+            "source",
+        ]
+        frame = out.loc[:, cols]
+        with self._registered(frame, "_rev"):
+            self.con.execute(
+                f"INSERT INTO bar_revisions ({', '.join(cols)}) SELECT {', '.join(cols)} FROM _rev"
+            )
+        get_logger("stonks.store.lake").info(
+            "bars.revised", rows=len(frame), run_id=run_id, source=source
+        )
+
+    def bar_revisions(
+        self, ticker: str, interval: Interval | None = None, *, known_by: datetime | None = None
+    ) -> pd.DataFrame:
+        """The revision log of ``ticker`` (REQ-DATA-PIT-7), oldest first:
+        the values each revision replaced, the new ones, ``known_at``, the
+        run and the source. ``known_by`` keeps revisions seen by then."""
+        where = ["ticker = ?"]
+        params: list[Any] = [ticker]
+        if interval is not None:
+            where.append("interval = ?")
+            params.append(interval.code)
+        if known_by is not None:
+            where.append("known_at <= ?")
+            params.append(known_by)
+        return self.con.execute(
+            f"SELECT * FROM bar_revisions WHERE {' AND '.join(where)} ORDER BY timestamp, known_at",
+            params,
+        ).fetchdf()
 
     def get_bars(
         self,
@@ -1414,16 +1518,21 @@ class DuckDBLake:
         indicator: str,
         *,
         as_of: Any = None,
-        publication_lag_days: int = 0,
+        publication_lag_days: int | None = None,
         stamped_at: str = "period_start",
         known_by: datetime | None = None,
+        allow_shorter_lag: bool = False,
     ) -> pd.DataFrame:
         """One macro indicator series (``observation_date, period, value,
         available_date``), oldest first.
 
         An observation can't be known before the period it describes is
         over, and is published some time after that:
-        ``available_date = period end + publication_lag_days``.
+        ``available_date = period end + publication_lag_days``. With no lag
+        each row takes its series' default (``store/macro_lags.py``,
+        REQ-DATA-PIT-6); a lag shorter than the default raises
+        :class:`~stonks.store.macro_lags.ShorterLagError` unless
+        ``allow_shorter_lag`` says so.
 
         ``stamped_at`` says which end of its period ``observation_date``
         marks. The default, ``"period_start"``, matches vendors (EODHD) that
@@ -1442,6 +1551,7 @@ class DuckDBLake:
                 indicator,
                 publication_lag_days=publication_lag_days,
                 stamped_at=stamped_at,
+                allow_shorter_lag=allow_shorter_lag,
             )
             filed = pd.Series(versions["available_date"].map(lambda d: d <= cutoff), dtype=bool)
             df = known_versions(
@@ -1451,15 +1561,18 @@ class DuckDBLake:
                 key=MACRO_KEY,
             )
             return df.reset_index(drop=True)
+        lag_sql, lag_params = _macro_lag(indicator, publication_lag_days)
         df = self.con.execute(
             f"""
-            SELECT observation_date, period, value, {_macro_available(stamped_at)} AS available_date
+            SELECT observation_date, period, value,
+                   {_macro_available(stamped_at, lag_sql)} AS available_date
               FROM macro_indicators
              WHERE country_iso = ? AND indicator = ?
              ORDER BY observation_date
             """,
-            [_non_negative_lag(publication_lag_days), country_iso, indicator],
+            [*lag_params, country_iso, indicator],
         ).fetchdf()
+        _check_macro_lag(indicator, df, publication_lag_days, allow_shorter_lag)
         return _dates_to_python(df, ("observation_date", "available_date"))
 
     def get_macro_series_versions(
@@ -1467,8 +1580,9 @@ class DuckDBLake:
         country_iso: str,
         indicator: str,
         *,
-        publication_lag_days: int = 0,
+        publication_lag_days: int | None = None,
         stamped_at: str = "period_start",
+        allow_shorter_lag: bool = False,
     ) -> pd.DataFrame:
         """Every version of one macro series (DuckDB 025), oldest
         observation first and, per observation, oldest version first:
@@ -1476,6 +1590,7 @@ class DuckDBLake:
         :meth:`get_macro_series`, plus ``known_at`` (when Stonks first saw
         the version). A row written straight to the table without a version
         reads as its first version."""
+        lag_sql, lag_params = _macro_lag(indicator, publication_lag_days)
         df = self.con.execute(
             f"""
             WITH v AS (
@@ -1493,18 +1608,13 @@ class DuckDBLake:
                                       AND x.observation_date = c.observation_date)
             )
             SELECT observation_date, period, value,
-                   {_macro_available(stamped_at)} AS available_date, known_at
+                   {_macro_available(stamped_at, lag_sql)} AS available_date, known_at
               FROM v
              ORDER BY observation_date, known_at
             """,
-            [
-                country_iso,
-                indicator,
-                country_iso,
-                indicator,
-                _non_negative_lag(publication_lag_days),
-            ],
+            [country_iso, indicator, country_iso, indicator, *lag_params],
         ).fetchdf()
+        _check_macro_lag(indicator, df, publication_lag_days, allow_shorter_lag)
         return _dates_to_python(df, ("observation_date", "available_date"))
 
     def get_shares_outstanding(self, ticker: str) -> pd.DataFrame:
@@ -1586,6 +1696,7 @@ class DuckDBLake:
             """
             SELECT ticker, COUNT(*) FROM quarantined_bars
              WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
+               AND released_at IS NULL
              GROUP BY ticker
             """,
             [
@@ -1596,6 +1707,81 @@ class DuckDBLake:
             ],
         ).fetchall()
         return {r[0]: int(r[1]) for r in rows}
+
+    def quarantined_bars(
+        self,
+        *,
+        ticker: str | None = None,
+        include_released: bool = False,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> pd.DataFrame:
+        """Quarantined bars, newest first (REQ-DATA-QUAL-12): ``id, run_id,
+        ticker, timestamp, interval``, the OHLCV, ``reasons, source,
+        quarantined_at`` and the release columns."""
+        where, params = _quarantine_filter(ticker, include_released)
+        return self.con.execute(
+            f"""
+            SELECT id, run_id, ticker, timestamp, interval, open, high, low, close,
+                   adj_close, volume, reasons, source, quarantined_at,
+                   released_at, released_by, release_reason
+              FROM quarantined_bars
+             WHERE {" AND ".join(where)}
+             ORDER BY quarantined_at DESC, id DESC
+             LIMIT ? OFFSET ?
+            """,
+            [*params, int(limit), int(offset)],
+        ).fetchdf()
+
+    def count_quarantined_bars(
+        self, *, ticker: str | None = None, include_released: bool = False
+    ) -> int:
+        """How many rows :meth:`quarantined_bars` would list with no limit."""
+        where, params = _quarantine_filter(ticker, include_released)
+        row = self.con.execute(
+            f"SELECT count(*) FROM quarantined_bars WHERE {' AND '.join(where)}", params
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def release_quarantined_bar(
+        self, bar_id: int, *, by: str, reason: str, at: datetime | None = None
+    ) -> dict[str, Any]:
+        """Write quarantined bar ``bar_id`` into the bar store and mark it
+        released by ``by`` with ``reason`` (REQ-DATA-QUAL-12). The caller
+        checks the person is an admin and writes the audit row. Raises
+        ``KeyError`` for an unknown id and ``ValueError`` when it was
+        already released. Returns the released row."""
+        rows = self.con.execute(
+            "SELECT * FROM quarantined_bars WHERE id = ?", [int(bar_id)]
+        ).fetchdf()
+        if rows.empty:
+            raise KeyError(bar_id)
+        row = rows.iloc[0].to_dict()
+        if row.get("released_at") is not None and not pd.isna(row["released_at"]):
+            raise ValueError(f"quarantined bar {bar_id} was already released")
+        stamp = at if at is not None else datetime.now(UTC).replace(tzinfo=None)
+        bar = pd.DataFrame(
+            [
+                {
+                    "ticker": row["ticker"],
+                    "timestamp": row["timestamp"],
+                    "open": row["open"],
+                    "high": row["high"],
+                    "low": row["low"],
+                    "close": row["close"],
+                    "adj_close": row["adj_close"],
+                    "volume": row["volume"],
+                }
+            ]
+        )
+        self.upsert_bars(bar, Interval.parse(str(row["interval"])), source="quarantine_release")
+        self.con.execute(
+            "UPDATE quarantined_bars SET released_at = ?, released_by = ?, release_reason = ?"
+            " WHERE id = ?",
+            [stamp, by, reason, int(bar_id)],
+        )
+        row.update(released_at=stamp, released_by=by, release_reason=reason)
+        return row
 
     def delisted_tickers(self, tickers: list[str]) -> list[str]:
         """The ``tickers`` whose instrument profile marks them delisted."""
@@ -1899,6 +2085,8 @@ class DuckDBLake:
         "ipo_date",
         "is_delisted",
         "delisted_date",
+        "delisting_reason",
+        "delisting_price",
         "is_bank",
         "fiscal_year_end",
         "security_type",
@@ -3240,3 +3428,15 @@ class DuckDBLake:
     def sql(self, query: str, params: list | None = None) -> pd.DataFrame:
         cur = self.con.execute(query, params) if params else self.con.execute(query)
         return cur.fetchdf()
+
+
+def _quarantine_filter(ticker: str | None, include_released: bool) -> tuple[list[str], list[Any]]:
+    """The ``WHERE`` terms and parameters of a quarantined bars listing."""
+    where = ["1 = 1"]
+    params: list[Any] = []
+    if ticker is not None:
+        where.append("ticker = ?")
+        params.append(ticker)
+    if not include_released:
+        where.append("released_at IS NULL")
+    return where, params

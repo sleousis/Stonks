@@ -1044,6 +1044,7 @@ def lab_dataset(
             construction=settings.backtest.construction,
             universe_id=request.universe_id,
             lots=getattr(settings.backtest, "lots", None),
+            delisting=getattr(settings.backtest, "delisting", None),
         )
     except ValueError as exc:  # e.g. [lab] embargo_bars leaves no validation window
         raise ValidationError(str(exc)) from None
@@ -1159,6 +1160,7 @@ def backtest_report(
         # (point in time, P14, BE-07).
         universe_id=universe_id,
         lots=getattr(settings.backtest, "lots", None),
+        delisting=getattr(settings.backtest, "delisting", None),
         # The strategy lists only this run's names (universe, references,
         # benchmark), as the lab does: a cross-sectional strategy with an
         # empty universe param never ranks the whole lake (P49). The

@@ -491,3 +491,16 @@ def backfill_topup_outcome(
     keys = ("stopped", "detail", "phases", "units_done", "units_failed", "units_retry", "calls")
     detail |= {k: result.get(k) for k in keys if k in result}
     return JobOutcome("failed" if result.get("units_failed") else "succeeded", detail)
+
+
+def retention_outcome(view: Mapping[str, Any]) -> JobOutcome:
+    """A retention run as a job outcome: ``failed`` when a rule failed
+    (the scheduler then alerts), the per-rule counts as the detail."""
+    rules = list(view.get("rules") or [])
+    failed = [r["rule"] for r in rules if r.get("status") == "failed"]
+    detail: dict[str, Any] = {
+        r["rule"]: r.get("counts") or {} for r in rules if r.get("status") == "done"
+    }
+    if failed:
+        detail["failed"] = failed
+    return JobOutcome("failed" if failed else "succeeded", detail)

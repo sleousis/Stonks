@@ -66,6 +66,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
+from stonks.store.bar_revisions import RevisionSink, changed_rows_sql
 from stonks.store.duck import connect_memory, registered
 from stonks.store.filelock import FileLock
 from stonks.store.queries import fetch_scalar
@@ -171,6 +172,9 @@ class BarStore(ABC):
     one of these; SQL elsewhere keeps reading the ``bars`` relation."""
 
     backend: ClassVar[BarBackend]
+    #: Hears about stored bars an upsert changed (``store/bar_revisions.py``).
+    #: The lake sets it for the length of one ``upsert_bars`` call.
+    revision_sink: RevisionSink | None = None
 
     @abstractmethod
     def upsert(self, frame: pd.DataFrame) -> int:
@@ -278,7 +282,24 @@ class DuckDBTableBarStore(BarStore):
         self._lake = lake
 
     def upsert(self, frame: pd.DataFrame) -> int:
+        if self.revision_sink is not None and not frame.empty:
+            self._revisions(frame, self.revision_sink)
         return self._lake._upsert(frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY)
+
+    def _revisions(self, frame: pd.DataFrame, sink: RevisionSink) -> None:
+        batch = frame[list(BAR_COLUMNS)].reset_index(drop=True).copy(deep=True)
+        batch["_ord"] = np.arange(len(batch), dtype=np.int64)
+        view = f"_bars_rev_{uuid.uuid4().hex}"
+        cols = ", ".join(BAR_COLUMNS)
+        new = (
+            f"(SELECT {cols} FROM {view} QUALIFY row_number() OVER "
+            "(PARTITION BY ticker, interval, timestamp ORDER BY _ord DESC) = 1)"
+        )
+        con = self._lake.con
+        with registered(con, view, batch):
+            changed = con.execute(changed_rows_sql("bars", new, keys=BAR_KEY)).fetchdf()
+        if not changed.empty:
+            sink(changed)
 
     def get(self, ticker: str, interval: Interval, start: Any, end: Any) -> pd.DataFrame:
         return self._lake.con.execute(
@@ -853,6 +874,8 @@ class ParquetBarStore(BarStore):
             f"AND year(timestamp) = {int(year)}"
         )
         source = new_rows
+        if existing and self.revision_sink is not None:
+            self._revisions(existing, new_rows, interval, ticker, self.revision_sink)
         if existing:
             old_rows = (
                 f"SELECT {_TYPED_FILE_COLS}, 0 AS _src, 0 AS _ord "
@@ -872,6 +895,22 @@ class ParquetBarStore(BarStore):
         for path in existing:
             if path.name != PART_FILE:
                 self._retry_io(path.unlink)
+
+    def _revisions(
+        self, existing: list[Path], new_rows: str, interval: str, ticker: str, sink: RevisionSink
+    ) -> None:
+        """Stored bars of one partition the batch changes (see
+        ``store/bar_revisions.py``), read while the partition is rewritten."""
+        old = f"(SELECT {_TYPED_FILE_COLS} FROM read_parquet({_list(existing)}, union_by_name = true))"
+        new = (
+            f"(SELECT * FROM ({new_rows}) QUALIFY row_number() OVER "
+            "(PARTITION BY timestamp ORDER BY _ord DESC) = 1)"
+        )
+        changed = self._con.execute(changed_rows_sql(old, new, keys=("timestamp",))).fetchdf()
+        if not changed.empty:
+            changed.insert(0, "ticker", ticker)
+            changed.insert(2, "interval", interval)
+            sink(changed)
 
     def _write_file(self, query: str, target: Path) -> None:
         """Write ``query`` to a temp file beside ``target``, then atomically

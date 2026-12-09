@@ -141,10 +141,18 @@ def pipeline_outcomes(
     result: IngestRunResult, keys: Collection[str], rows: dict[str, int]
 ) -> dict[str, Outcome]:
     """Outcomes of a pipeline run over ``keys``: the units the pipeline
-    could not store get an error naming the run."""
+    could not store get an error naming the run, and the error itself when
+    no vendor explains it (REQ-DATA-ING-7)."""
     failed = set(result.failed)
-    error = f"the ingest pipeline could not store it (ingest run {result.run_id})"
-    return {k: Outcome(error=error) if k in failed else Outcome(rows=rows.get(k, 0)) for k in keys}
+    generic = f"the ingest pipeline could not store it (ingest run {result.run_id})"
+
+    def error(key: str) -> str:
+        detail = result.unexpected_errors.get(key)
+        return generic if detail is None else f"{detail} (ingest run {result.run_id})"
+
+    return {
+        k: Outcome(error=error(k)) if k in failed else Outcome(rows=rows.get(k, 0)) for k in keys
+    }
 
 
 def instrument_rows(

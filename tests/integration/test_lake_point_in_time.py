@@ -232,7 +232,8 @@ def test_macro_series_returns_one_series_oldest_first(macro_lake):
     df = macro_lake.get_macro_series("USA", "unemployment_total_percent", stamped_at="period_end")
     assert list(df["observation_date"]) == [date(2022, 12, 31), date(2023, 12, 31)]
     assert list(df["value"]) == [3.6, 3.9]
-    assert list(df["available_date"]) == list(df["observation_date"])
+    # With no lag each annual print takes its default 90 days (REQ-DATA-PIT-6).
+    assert list(df["available_date"]) == [d + timedelta(days=90) for d in df["observation_date"]]
 
 
 def test_macro_series_as_of_respects_publication_lag(macro_lake):
@@ -304,10 +305,73 @@ def test_period_start_stamps_are_available_only_after_the_period_ends(
             ]
         )
     )
-    df = lake.get_macro_series("USA", "x", publication_lag_days=10)  # default: period_start
+    df = lake.get_macro_series(
+        "USA", "x", publication_lag_days=10, allow_shorter_lag=True
+    )  # default: period_start
     assert df["available_date"].iloc[0] == period_end + timedelta(days=10)
 
 
 def test_macro_series_rejects_unknown_stamp(macro_lake):
     with pytest.raises(ValueError, match="stamped_at"):
         macro_lake.get_macro_series("USA", "x", stamped_at="middle")
+
+
+# ---- default publication lags (REQ-DATA-PIT-6) -------------------------------------
+
+
+def _one_print(lake, period, indicator="x", observation_date=date(2024, 1, 31)):
+    lake.upsert_macro_indicators(
+        pd.DataFrame(
+            [
+                {
+                    "country_iso": "USA",
+                    "indicator": indicator,
+                    "observation_date": observation_date,
+                    "period": period,
+                    "country_name": "United States",
+                    "value": 1.0,
+                }
+            ]
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("period", "lag"), [("monthly", 15), ("quarterly", 30), ("annual", 90), (None, 0)]
+)
+def test_a_macro_series_takes_its_default_lag(lake, period, lag):
+    _one_print(lake, period)
+    df = lake.get_macro_series("USA", "x", stamped_at="period_end")
+    assert df["available_date"].iloc[0] == date(2024, 1, 31) + timedelta(days=lag)
+    seen = lake.get_macro_series("USA", "x", as_of=date(2024, 1, 31), stamped_at="period_end")
+    assert len(seen) == (1 if lag == 0 else 0)
+
+
+def test_a_named_series_has_its_own_default(lake):
+    _one_print(lake, None, indicator="vix_spot")
+    df = lake.get_macro_series("USA", "vix_spot", stamped_at="period_end")
+    assert df["available_date"].iloc[0] == date(2024, 1, 31)
+
+
+def test_a_longer_lag_is_fine_but_a_shorter_one_must_say_so(lake):
+    from stonks.store.macro_lags import ShorterLagError
+
+    _one_print(lake, "monthly")
+    longer = lake.get_macro_series("USA", "x", publication_lag_days=40, stamped_at="period_end")
+    assert longer["available_date"].iloc[0] == date(2024, 3, 11)
+    with pytest.raises(ShorterLagError, match="allow_shorter_lag"):
+        lake.get_macro_series("USA", "x", publication_lag_days=0, stamped_at="period_end")
+    shorter = lake.get_macro_series(
+        "USA", "x", publication_lag_days=0, stamped_at="period_end", allow_shorter_lag=True
+    )
+    assert shorter["available_date"].iloc[0] == date(2024, 1, 31)
+
+
+def test_the_point_in_time_view_uses_the_default_lag(lake):
+    from stonks.store.pit import PointInTimeLake
+
+    _one_print(lake, "monthly")
+    early = PointInTimeLake(lake, date(2024, 2, 10))
+    assert early.get_macro_series("USA", "x", stamped_at="period_end").empty
+    late = PointInTimeLake(lake, date(2024, 2, 16))
+    assert len(late.get_macro_series("USA", "x", stamped_at="period_end")) == 1

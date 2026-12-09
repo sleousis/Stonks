@@ -1,0 +1,38 @@
+"""``[retention]``: how long Stonks keeps each kind of record (Owner
+ACCT11, DATA10, QUAL8; docs/retention.md).
+
+Records that a tax office or a dispute may ask for have a floor: they are
+kept for at least ten years, whatever the setting says.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+#: The shortest time the audit log and trade and tax records are kept
+#: (the longest tax record rule in the EU countries served).
+RECORDS_YEARS_FLOOR = 10
+
+
+class RetentionSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Run the daily ``retention`` job. Off: nothing is pruned or warned.
+    enabled: bool = True
+    #: Years the audit log and trade and tax records are kept (at least 10).
+    records_years: int = Field(default=RECORDS_YEARS_FLOOR, ge=RECORDS_YEARS_FLOOR, le=100)
+    #: Days a log file is kept.
+    log_days: int = Field(default=90, ge=7, le=3650)
+    #: Folders whose ``*.log`` files the job prunes. Empty: the ``logs``
+    #: folder next to the state file (and the engine's control folder).
+    log_dirs: list[Path] = Field(default_factory=list)
+    #: Days quarantined bars are kept.
+    quarantine_days: int = Field(default=730, ge=30, le=36500)
+    #: Days finished ``ingest_runs`` rows are kept.
+    ingest_run_days: int = Field(default=730, ge=30, le=36500)
+    #: Months without a sign-in before an account counts as dormant.
+    dormant_months: int = Field(default=24, ge=6, le=240)
+    #: Days between the dormant warning and the erasure.
+    dormant_grace_days: int = Field(default=30, ge=7, le=365)
