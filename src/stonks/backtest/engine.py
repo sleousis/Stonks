@@ -340,6 +340,18 @@ class _Bar:
     stats: MarketStats | None = None
 
 
+@dataclass
+class Activity:
+    """What the strategies did in one run, for the no-trade reason
+    (``stonks.backtest.no_trades``): decisions taken, decisions with at
+    least one signal, signals in all, and orders placed."""
+
+    decisions: int = 0
+    signal_days: int = 0
+    signals: int = 0
+    orders: int = 0
+
+
 class Backtester:
     def __init__(
         self,
@@ -393,9 +405,12 @@ class Backtester:
         self._lot_rule = lots.rule()
         self._lot_stats = LotStats(lots)
         self._pipeline_lots: LotResult | None = None
+        #: Decisions, signals and orders of the last :meth:`run`.
+        self.activity = Activity()
 
     def run(self) -> BacktestReport:
         self._decided_at, self._roots, self._parts = {}, {}, {}
+        self.activity = Activity()
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
         self._pit = PitSession(self._lake, listed=self._config.listed_tickers)
         self.target_books = {}
@@ -890,6 +905,8 @@ class Backtester:
                 orders = self._enforce_membership(orders, members, as_of)
             lots = self._lot_rule.size(orders, portfolio.positions, prices, self._asset_classes)
             orders = lots.orders
+        self.activity.decisions += 1
+        self.activity.orders += len(orders)
         if lots is not None:
             self._lot_stats.record(
                 lots.requested,
@@ -1022,6 +1039,7 @@ class Backtester:
                 r = strategy.estimate_return(ticker, as_of, self._view)
                 if r is not None and (r > threshold or (shorts and r < -threshold)):
                     picks_by_strategy[index].append((r, ticker))
+        self._count_signals(sum(len(picks) for picks in picks_by_strategy))
 
         portfolio = self._broker.fetch_portfolio()
         # BE-13: each strategy's orders are classified against the positions
@@ -1080,6 +1098,7 @@ class Backtester:
                 ):
                     scores[ticker] = r
             signals[key] = scores
+        self._count_signals(sum(len(scores) for scores in signals.values()))
         portfolio = self._broker.fetch_portfolio()
         history = self._history_until(as_of) if self._needs_history() else {}
         market = MarketView(
@@ -1154,6 +1173,11 @@ class Backtester:
             o if stamp in o.client_id else replace(o, client_id=f"{o.client_id}@{stamp}")
             for o in result.orders
         ]
+
+    def _count_signals(self, n: int) -> None:
+        if n:
+            self.activity.signal_days += 1
+            self.activity.signals += n
 
     def _exit_owner(self, positions: Mapping[str, float]) -> str | None:
         """The strategy behind the most recent fill on a held ticker."""

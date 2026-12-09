@@ -51,6 +51,9 @@ class BuyAndHold(BaseStrategy):
             ),
         ]
 
+    def traded_tickers(self) -> tuple[str, ...]:
+        return (str(self.params["ticker"]),)
+
     def estimate_return(self, ticker: str, as_of: date, lake: Any) -> float | None:
         return 1.0 if ticker == self.params["ticker"] else None
 

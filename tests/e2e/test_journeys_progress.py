@@ -132,7 +132,7 @@ def test_jobs_page_lists_jobs_and_opens_one_in_place(browse, stack, viewport):
         "POST",
         "/api/lab/backtests",
         data={
-            "strategy": {"class_path": BUY_AND_HOLD},
+            "strategy": {"class_path": BUY_AND_HOLD, "params": {"ticker": "AAA.US"}},
             "universe": ["AAA.US"],
             "start": stack.market_end.replace(year=stack.market_end.year - 1).isoformat(),
             "end": stack.market_end.isoformat(),

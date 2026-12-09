@@ -264,6 +264,46 @@ class EarningsDrift(BaseStrategy):
             return None
         return sue
 
+    def no_signal_reason(
+        self, lake: Any, tickers: Sequence[str], start: date, end: date
+    ) -> tuple[str, dict[str, str | int]] | None:
+        """Why no report of ``tickers`` between ``start`` and ``end`` became
+        a pick, for a backtest that traded nothing
+        (:mod:`stonks.backtest.no_trades`): no report with an actual and an
+        estimate, or none that could be ranked. ``None`` when some could."""
+        reader = getattr(lake, "get_earnings_calendar", None)
+        if not callable(reader):
+            return None
+        params: dict[str, str | int] = {"start": start.isoformat(), "end": end.isoformat()}
+        universe = parse_universe(str(self.params["universe"]))
+        frame: Any = reader(universe or None)
+        if not isinstance(frame, pd.DataFrame) or frame.empty:
+            return "no_earnings", params
+        reach = pd.Timestamp(end + timedelta(days=1))
+        known = known_moments(frame)
+        table = self._score(frame.loc[(known.notna() & (known <= reach)).to_numpy()])
+        days = table["report_date"]
+        window = table.loc[
+            (
+                table["ticker"].isin(list(tickers))
+                & (days >= pd.Timestamp(start))
+                & (days <= pd.Timestamp(end))
+            ).to_numpy()
+        ]
+        if window.empty:
+            return "no_earnings", params
+        for sue, day in zip(window["sue"], window["report_date"], strict=True):
+            if np.isfinite(sue) and self._edge(table, pd.Timestamp(day)) is not None:
+                return None
+        return "earnings_unranked", {
+            **params,
+            "reports": len(window),
+            "ranked": 0,
+            "prior": MIN_PRIOR_REPORTS,
+            "peers": int(self.params["min_peers"]),
+            "peer_days": int(self.params["peer_days"]),
+        }
+
     def decide(
         self,
         my_picks: Sequence[tuple[float, str]],

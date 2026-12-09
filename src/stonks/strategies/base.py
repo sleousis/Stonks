@@ -270,6 +270,13 @@ class BaseStrategy:
         """Tickers this strategy reads but does not trade (see module doc)."""
         return ()
 
+    def traded_tickers(self) -> tuple[str, ...]:
+        """The fixed tickers this strategy trades, whatever the universe
+        holds (a single-ticker strategy's ``ticker``). Empty: it trades the
+        universe. A backtest whose universe holds none of them is refused
+        (``stonks.backtest.no_trades``)."""
+        return ()
+
     # --- persistence ---------------------------------------------------------
 
     def save(self, path: Path) -> None:

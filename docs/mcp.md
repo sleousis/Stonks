@@ -259,6 +259,12 @@ succeeded, `result` is the typed result from `/api/lab/backtests/{id}/result`,
 `/api/ingest/jobs/{id}/result` or `/api/ticks/jobs/{id}/result` (by job kind). Studio jobs have no typed route,
 so their `result` is the job's own. Otherwise `result` is `null`.
 
+A backtest that filled no order carries `no_trades` in its result (a code,
+its values and a plain sentence, the same sentence as the job's `message`).
+`run_backtest` refuses, with the reason, a model strategy that was never
+fitted and a strategy whose own tickers are all outside the universe. See
+[when a backtest trades nothing](strategies/README.md#when-a-backtest-trades-nothing).
+
 **Jobs and draft writes** (not destructive, not idempotent; research data only,
 never orders):
 

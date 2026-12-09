@@ -13,6 +13,24 @@ uv run stonks lab run quant_momentum --start 2020-01-01 --end 2025-01-01 --prese
 
 `--params '{"lookback_days": 126}'` sets parameters. `--params '{"asset_classes": ["equity"]}'` runs a strategy on asset classes outside its default set. Wrappers take the inner strategy in their params (`inner_class_path`, `inner_params`).
 
+## When a backtest trades nothing
+
+A backtest that fills no order says why, in its result (`no_trades`), its job line and the console. The causes it checks, in order:
+
+| Code | What it means | What to do |
+|------|---------------|------------|
+| `not_fitted` | A model strategy (`learning_ranker`, `pip_miner`, `rsi_pca`, `trendline_meta_label`) that was never fitted holds nothing. | Run it in the lab, which fits it on the training window, or backtest a version put on trial. A plain backtest does not fit it: it has no training window, and fitting on the tested window would be look-ahead (P9, P12). |
+| `outside_universe` | The strategy trades fixed tickers (`traded_tickers()`) and none is in the universe. | Backtest it on its own tickers. |
+| `no_bars` | No bars of the interval the strategy reads for the names it trades. | Update the data, or set the strategy's `interval` to one the lake holds. |
+| `short_history` | No name has the strategy's `required_history_bars` by the end. | Load history further back, or shorten the lookback. |
+| `missing_data` | A table the strategy reads (`data_tables`) is empty. | Fill it. |
+| `no_earnings`, `earnings_unranked` | `earnings_drift` found no usable reports in the window. | Load past reports (see [below](#earnings-drift)). |
+| `no_signals`, `no_orders`, `no_fills` | The data was there, but the strategy gave no signal, its rules placed no order, or no order filled. | Look at the strategy's settings and the window. |
+
+An API or MCP backtest whose strategy is `not_fitted` or `outside_universe` is refused before its job starts.
+
+A backtest reads the history before its window through the point-in-time view, so a strategy with a long lookback acts from the first day. Nothing trades before the start.
+
 ## Reference
 
 | Id | What it does |
@@ -53,7 +71,7 @@ The position is rebuilt from the bars on every call, so a restart holds what the
 
 ## Earnings drift
 
-`earnings_drift` reads `earnings_calendar`, so load past reports first: `uv run stonks calendars refresh --start 2018-01-01`. The daily refresh only fetches from a week back to five weeks ahead.
+`earnings_drift` reads `earnings_calendar`, so load past reports first: `uv run stonks calendars refresh --start 2018-01-01`. The daily refresh only fetches from a week back to five weeks ahead. A report is ranked only with 4 earlier reports of its company, so the calendar must start at least a year before the backtest. Without that it trades nothing and says so (`no_earnings` or `earnings_unranked`).
 
 1. The surprise is reported EPS less the estimate, divided by the spread of the company's last 8 surprises (at least 4). This is the standardized surprise.
 2. It is ranked against every report from the 90 days before, from the companies in `universe` (or the whole calendar when it is empty). The top of 10 buckets, with a positive surprise, is a pick. It needs at least 20 such reports.
@@ -83,7 +101,7 @@ Set `universe` to the run's tickers in the lab, so the tests on modified bars ra
 | `ewmac_trend` | Carver's EWMAC forecasts at several speeds, per instrument. Equity, crypto, commodity. |
 | `tsmom` | Time-series momentum: each instrument against its own past return. Equity, crypto, commodity. |
 | `ath_trend` | Buys weekly closes at all-time highs, exits on a wide ATR trailing stop. Equity and crypto. |
-| `dual_momentum` | Antonacci's Global Equities Momentum. Holds US stocks (SPY) or world stocks (EFA), whichever rose more over 12 months, while it beats cash (BIL). Holds bonds (AGG) otherwise. Month-end switch, lookback tunable. |
+| `dual_momentum` | Antonacci's Global Equities Momentum. Holds US stocks (SPY) or world stocks (EFA), whichever rose more over 12 months, while it beats cash (BIL). Holds bonds (AGG) otherwise. Month-end switch, lookback tunable. It trades only its four ETFs, so backtest it on them (`SPY.US,EFA.US,BIL.US,AGG.US`), not on a stock index. |
 | `forecast_blend` | EWMAC and TSMOM rules combined with weights fitted after costs, and rules too costly for an instrument dropped ([details](forecast-weights.md)). Equity, crypto, commodity. |
 
 ## Forecasting models ([details](../forecasting.md))
@@ -112,6 +130,8 @@ Both are long-only until `short_mode` is `short`.
 | `pairs_reversion` | Pairs trading after Gatev, Goetzmann and Rouwenhorst, and Chan. Long the cheap leg and short the rich one when a mean-reverting spread stretches past its entry z-score. Pairs are set as `A.US:B.US`. |
 
 ## neurotrader888 indicators ([details](nt888-indicators.md))
+
+These and the chart patterns below each trade one `ticker` (BTC-USD.CC or ETH-USD.CC by default) on 1h bars by default. Backtest them on that ticker, and set `interval` to `1d` when the lake holds only daily bars.
 
 | Id | What it does |
 |----|--------------|
