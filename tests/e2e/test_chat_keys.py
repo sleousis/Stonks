@@ -28,10 +28,16 @@ def desktop_only(viewport: str) -> None:
 
 
 def wait_idle(page: Page, timeout: int = 30_000) -> None:
+    """The turn ended: every message has its answer, none still streams and
+    Send is back. Counting answers first keeps the idle checks from passing
+    before the turn starts on a slow runner."""
+    expect(page.locator("app-user-message").first).to_be_visible(timeout=timeout)
+    asked = page.locator("app-user-message").count()
+    expect(page.locator("app-message-answer")).to_have_count(asked, timeout=timeout)
+    expect(page.locator("app-message-answer [aria-busy='true']")).to_have_count(0, timeout=timeout)
     expect(page.locator("app-composer button.send")).not_to_have_attribute(
         "data-mode", "stop", timeout=timeout
     )
-    expect(page.locator("app-message-answer [aria-busy='true']")).to_have_count(0, timeout=timeout)
 
 
 def open_keys(visit: Visit) -> Page:
