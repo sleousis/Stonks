@@ -96,7 +96,7 @@ def test_e2e_30_edit_and_remove_a_queued_message(browse, stack, viewport):
 
 def test_e2e_31_queue_keeps_its_order(browse, stack, viewport):
     """ACHAT-E2E-31, CHAT-QUEUE-1."""
-    long = script(stack, viewport, "c31", [paragraphs(8)])
+    long = script(stack, viewport, "c31", [paragraphs(20)])
     page = open_chat(browse(person(stack, viewport, "c31")))
     send(page, f"First {long}")
     running(page)

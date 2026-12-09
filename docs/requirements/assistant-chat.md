@@ -68,7 +68,7 @@ Note on CHAT-CONV-7 and CHAT-CONV-25: the old CHAT-CONV-7 mixed a copy test with
 
 | ID | Requirement | Priority | Source |
 |---|---|---|---|
-| CHAT-QUEUE-1 | A message sent while a turn streams joins a visible queue under the transcript and starts when the running turn ends. | must | existing |
+| CHAT-QUEUE-1 | A message sent while a turn streams joins a visible queue under the transcript and starts when the running turn ends. Messages sent in quick succession reach the server one at a time, so they run in the order typed. | must | existing, ACHAT-E2E-31; built: `web/src/app/pages/assistant/chat/chat-session.ts` |
 | CHAT-QUEUE-2 | A queued message can be edited or removed before it starts, and an edit opened before the server confirms the row stays open with its text. | must | existing, ACHAT-E2E-30; built: `web/src/app/pages/assistant/chat/queue-panel.ts` |
 | CHAT-QUEUE-3 | With a queue present, the first Escape removes the queued messages and puts their text back in the composer, and a second Escape stops the running turn. | must | existing |
 | CHAT-QUEUE-4 | Stop keeps the partial answer, labels it "Stopped" and offers Retry. | must | existing, RS U1 |

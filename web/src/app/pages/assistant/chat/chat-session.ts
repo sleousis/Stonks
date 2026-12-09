@@ -960,6 +960,9 @@ export class ChatSession {
     return done;
   }
 
+  /** The last send in flight; the next one waits for it (CHAT-QUEUE-1). */
+  private sendOrder: Promise<void> = Promise.resolve();
+
   private async postNow(clientMessageId: string, out: Outgoing, queued: boolean): Promise<void> {
     if (queued) {
       this._state.update((s) =>
@@ -988,20 +991,32 @@ export class ChatSession {
         }),
       );
     }
+    // Sends reach the server one at a time, in the order typed: two posts in
+    // flight at once could be queued out of order (CHAT-QUEUE-1). The
+    // next send may go once this post has an answer, before any retry.
+    const prior = this.sendOrder;
+    let release!: () => void;
+    this.sendOrder = new Promise<void>((r) => (release = r));
     try {
-      const id = await this.ensureConversation();
-      const result = await withTimeout(
-        this.api.send(id, {
-          clientMessageId,
-          text: out.text,
-          attachmentIds: [...out.attachmentIds],
-          contextRefs: out.contextRefs.map((r) => ({ kind: r.kind, id: r.id })),
-          parentId: out.parentId ?? null,
-          editOf: out.editOf ?? null,
-          withdrawDraftIds: [...(out.withdrawDraftIds ?? [])],
-          ...(out.deliver === 'steer' ? { deliver: 'steer' } : {}),
-        } as Parameters<AssistantChatService['send']>[1]),
-      );
+      let result: Awaited<ReturnType<AssistantChatService['send']>>;
+      try {
+        await prior;
+        const id = await this.ensureConversation();
+        result = await withTimeout(
+          this.api.send(id, {
+            clientMessageId,
+            text: out.text,
+            attachmentIds: [...out.attachmentIds],
+            contextRefs: out.contextRefs.map((r) => ({ kind: r.kind, id: r.id })),
+            parentId: out.parentId ?? null,
+            editOf: out.editOf ?? null,
+            withdrawDraftIds: [...(out.withdrawDraftIds ?? [])],
+            ...(out.deliver === 'steer' ? { deliver: 'steer' } : {}),
+          } as Parameters<AssistantChatService['send']>[1]),
+        );
+      } finally {
+        release();
+      }
       if (result.queueItem) {
         // Another turn of yours runs (here or in another chat): it waits in the queue.
         const back = this.returning.has(clientMessageId);

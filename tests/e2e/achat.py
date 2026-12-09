@@ -168,7 +168,8 @@ def touch(page: Page) -> bool:
 def send(page: Page, text: str) -> None:
     """Type and send: Enter on a hardware keyboard, the Send button on touch."""
     before = page.locator("app-user-message").count()
-    running = send_button(page).get_attribute("data-mode") == "stop"
+    # "queue" too: the box may still hold the last text for a moment.
+    running = send_button(page).get_attribute("data-mode") in ("stop", "queue")
     field = box(page)
     field.fill(text)
     if touch(page):
@@ -176,7 +177,10 @@ def send(page: Page, text: str) -> None:
     else:
         field.press("Enter")
     if not running:
-        expect(page.locator("app-user-message")).to_have_count(before + 1)
+        # It shows as a new message, or in the queue when a turn started meanwhile.
+        shown = page.locator("app-user-message").nth(before)
+        queued = page.get_by_role("region", name="Queued messages").get_by_text(text, exact=False)
+        expect(shown.or_(queued).first).to_be_visible()
 
 
 def wait_idle(page: Page, timeout: int = 30_000) -> None:
