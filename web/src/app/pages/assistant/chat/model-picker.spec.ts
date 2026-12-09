@@ -148,6 +148,23 @@ describe('ModelPicker', () => {
     expect(document.activeElement).toBe(trigger());
   });
 
+  it('spec 5.6: opened from More with the button hidden, Escape gives focus back to where it was', async () => {
+    const { f, el, model, trigger } = setup();
+    document.body.appendChild(el);
+    const more = document.createElement('button');
+    document.body.appendChild(more);
+    more.focus();
+    trigger().style.display = 'none';
+    model.requestOpen();
+    f.detectChanges();
+    await Promise.resolve();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(document.activeElement).toBe(more);
+    more.remove();
+    el.remove();
+  });
+
   it('picking the model already loaded with no switch running does nothing', async () => {
     const { f, el, session, model, trigger } = setup();
     trigger().click();

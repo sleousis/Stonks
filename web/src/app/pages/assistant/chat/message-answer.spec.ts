@@ -88,6 +88,36 @@ describe('MessageAnswer', () => {
     expect(mount(m, 4000).el.textContent).toContain(COPY['C-GRND-2']);
   });
 
+  it('CHAT-STREAM-15: the "About this answer" button sits on the figures line, not on a line of its own', () => {
+    const { el } = mount(
+      {
+        ...streaming,
+        id: 2,
+        streaming: false,
+        textEndedAt: 1000,
+        info: { model: 'gemma' },
+        parts: [{ kind: 'text', messageId: 2, text: 'Up 5%.', streaming: false }],
+      },
+      4000,
+    );
+    const meta = el.querySelector('.meta');
+    expect(meta).not.toBeNull();
+    expect(meta!.querySelector('.grnd')).not.toBeNull();
+    expect(meta!.querySelector('app-answer-info button')).not.toBeNull();
+  });
+
+  it('CHAT-STATE-6: a failed turn with no text shows no "About this answer" button', () => {
+    const { el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      error: { code: 'model_offline', message: 'Cannot reach the model.', partialKept: false },
+      info: { model: 'gemma' },
+      parts: [],
+    });
+    expect(el.querySelector('app-answer-info')).toBeNull();
+  });
+
   it('CHAT-SAFE-30: the info popover lists what shaped the answer and its speed (CHAT-OBS-3)', () => {
     const { f, el } = mount({
       ...streaming,

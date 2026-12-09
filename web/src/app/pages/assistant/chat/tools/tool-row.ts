@@ -153,9 +153,6 @@ export function finishedDuration(row: ToolRow): number | null {
       <p class="result" [attr.data-status]="status()">
         <span class="elbow" aria-hidden="true"></span>
         <span class="rtext">{{ line }}</span>
-        @if (status() === 'done' && resultDuration(); as d) {
-          <span class="rdur">{{ d }}</span>
-        }
       </p>
     }
     @if (row().meta?.change; as change) {
@@ -340,15 +337,6 @@ export function finishedDuration(row: ToolRow): number | null {
     .rtext {
       min-width: 0;
     }
-    .rdur {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .rdur::before {
-      content: '·';
-      margin-right: var(--space-2);
-    }
     .ghost {
       min-height: 32px;
       padding: 0 var(--space-3);
@@ -447,10 +435,6 @@ export class ToolRowView {
     if (this.status() === 'running' || this.status() === 'waiting')
       return formatDuration(Math.max(0, this.clock.second() - this.row().startedAt));
     return done === null ? '' : formatDuration(done);
-  });
-  protected readonly resultDuration = computed(() => {
-    const d = finishedDuration(this.row());
-    return d === null ? null : formatDuration(d);
   });
 
   /** Open or close the details; the stored result is fetched on the first open (spec 4.5). */

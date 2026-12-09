@@ -137,6 +137,7 @@ const EN = {
   'C-FOOT-more': msg('More'),
   'C-FOOT-verbose': msg('Show all steps'),
   'C-FOOT-history': msg('History'),
+  'C-FOOT-model': msg('Model'),
   'C-FOOT-shortcuts': msg('Shortcuts'),
   'C-EXPAND-1': [msg('Expand'), msg('Collapse')] as const,
 } as const;

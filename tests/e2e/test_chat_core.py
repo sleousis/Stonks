@@ -183,3 +183,25 @@ def test_no_sideways_scroll_on_phone(browse, stack, viewport):
     send(page, "Show everything [[scenario:kitchen_sink]]")
     expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible(timeout=20_000)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+
+
+@pytest.mark.e2e
+def test_follow_holds_through_a_full_turn_and_a_queued_one(browse, stack, viewport):
+    """CHAT-STREAM-2: thinking, two tools, a widget, a streamed answer and a
+    queued message that runs next: nobody scrolled, so the transcript ends at
+    the bottom with no Jump to latest pill."""
+    visit = browse(chat_person(stack, viewport, "core-follow"))
+    page = chat_view(visit)
+    send(page, "How is my book doing? [[scenario:full_turn]]")
+    page.wait_for_timeout(9_000)
+    send(page, "And what about cash?")
+    expect(page.locator("app-user-message")).to_have_count(2, timeout=30_000)
+    expect(page.locator("app-message-answer")).to_have_count(2, timeout=60_000)
+    expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible(timeout=60_000)
+    page.wait_for_timeout(1_500)
+    expect(page.locator("stk-chat-view .jump")).to_have_count(0)
+    gap = page.evaluate(
+        "() => { const s = document.querySelector('stk-chat-view .scroller');"
+        " return s.scrollHeight - s.scrollTop - s.clientHeight; }"
+    )
+    assert gap <= 60, f"left {gap} px above the end"

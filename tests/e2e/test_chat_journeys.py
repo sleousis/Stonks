@@ -529,7 +529,12 @@ def test_jump_to_latest_pill(browse, stack, viewport):
     left, overflows = page.evaluate(gap)
     assert overflows, "the transcript does not scroll inside the chat view"
     assert left <= 60, f"not following the stream: {left}px from the end"
-    page.locator("stk-chat-view .scroller").evaluate("el => el.scrollTo({ top: 0 })")
+    # The reader scrolls up: a wheel on the transcript, then the move. A
+    # scroll with no wheel, touch, key or pointer press is not the reader.
+    page.locator("stk-chat-view .scroller").evaluate(
+        "el => { el.dispatchEvent(new WheelEvent('wheel', { deltaY: -400, bubbles: true }));"
+        " el.scrollTo({ top: 0 }); }"
+    )
     pill = page.get_by_role("button", name="Jump to latest")
     expect(pill).to_be_visible(timeout=10_000)
     box_ = pill.bounding_box()

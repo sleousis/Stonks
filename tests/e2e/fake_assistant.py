@@ -81,6 +81,7 @@ SCENARIOS: dict[str, str] = {
     "cold_load": "the model reports it is not loaded and sends its first byte after 3 s",
     "interleaved_thinking": "reasoning, a tool call shown before the done line, reasoning, text",
     "silent_stream": "the answer ends, then the stream sends nothing, no heartbeat either",
+    "full_turn": "reasoning, two read tools in one step, reasoning, then a streamed answer",
 }
 
 #: The scenarios :class:`KeywordChatModel` plays today; the others fall back
@@ -100,10 +101,13 @@ PLAYED = frozenset(
         "cold_load",
         "interleaved_thinking",
         "silent_stream",
+        "full_turn",
     }
 )
 #: The job id the ``tool_progress`` scenario waits on (:class:`ProgressBridge`).
 PROGRESS_JOB = "job_e2e_progress"
+#: Seconds ``list_portfolios`` takes, so ``full_turn`` shows a running tool.
+SLOW_LIST_SECONDS = 2.0
 #: Seconds the ``cold_load`` scenario waits before its first byte.
 COLD_SECONDS = 3.0
 #: Seconds the stream stays silent after a ``silent_stream`` answer: no
@@ -319,6 +323,11 @@ class KeywordChatModel(ChatModel):
             if step == 0:
                 return ModelTurn(text="", tool_calls=(self._call("get_portfolio", {}),))
             return ModelTurn(text=READ_ANSWER + "\n\n" + long_text(60))
+        if name == "full_turn":
+            if step == 0:
+                calls = (self._call("get_portfolio", {}), self._call("list_portfolios", {}))
+                return ModelTurn(text="", tool_calls=calls)
+            return ModelTurn(text=READ_ANSWER + "\n\n" + long_text(120))
         if name == "silent_stream":
             return ModelTurn(text=long_text(40))
         if name == "cold_load":
@@ -417,6 +426,13 @@ class KeywordChatModel(ChatModel):
             for i in range(20):
                 await asyncio.sleep(CHUNK_PAUSE)
                 yield ReasoningDelta(f"Weighing point {i + 1}. ")
+        if name == "full_turn":
+            for i in range(40 if turn.tool_calls else 25):
+                await asyncio.sleep(CHUNK_PAUSE * 2)
+                yield ReasoningDelta(f"Checking step {i + 1} of the book. ")
+            for c in turn.tool_calls:
+                yield ToolCallDelta(c.id, c.name)
+                await asyncio.sleep(0.6)
         if name == "interleaved_thinking" and turn.tool_calls:
             for i in range(25):
                 await asyncio.sleep(CHUNK_PAUSE)
@@ -456,6 +472,9 @@ class ProgressBridge(ToolBridge):
                 await asyncio.sleep(float(plan["delay"]))
             if plan.get("fail"):
                 return ToolOutcome(ok=False, error=str(plan["fail"]))
+        elif name == "list_portfolios":
+            # slow enough that a running tool row can be seen (``full_turn``)
+            await asyncio.sleep(SLOW_LIST_SECONDS)
         if name != "wait_for_job" or arguments.get("job_id") != PROGRESS_JOB:
             return await self._inner.call(name, arguments, progress)
         for pct in (0, 25, 50, 75, 100):

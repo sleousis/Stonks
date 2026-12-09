@@ -472,6 +472,18 @@ export class ChatView {
     afterNextRender(() => {
       if (!globalThis.matchMedia?.('(pointer: coarse)').matches) this.composer()?.focus();
     });
+    // Only a reader's own scroll up stops the follow (CHAT-STREAM-2): mark
+    // their wheel, touch, key and pointer presses on the transcript.
+    const intent = () => this.follow.noteUserIntent();
+    const intentEvents = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+    afterNextRender(() => {
+      const el = this.scroller()?.nativeElement;
+      for (const ev of intentEvents) el?.addEventListener(ev, intent, { passive: true });
+    });
+    destroyRef.onDestroy(() => {
+      const el = this.scroller()?.nativeElement;
+      for (const ev of intentEvents) el?.removeEventListener(ev, intent);
+    });
     destroyRef.onDestroy(() => {
       clearInterval(tick);
       this.clock.setLive(false);

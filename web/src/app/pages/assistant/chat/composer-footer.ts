@@ -28,8 +28,8 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
 /**
  * The row under the message box (spec 5.6): the mode pill, then "? for
  * shortcuts" on a fine pointer. Under 480 px the pill stays and a More
- * button holds Show all steps, History and Shortcuts, so a phone reaches
- * every key action by touch.
+ * button holds the model, Show all steps, History and Shortcuts, so a phone
+ * reaches every key action by touch and the bar keeps room for Send.
  */
 @Component({
   selector: 'app-composer-footer',
@@ -81,6 +81,21 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
         </button>
         @if (moreOpen()) {
           <ul class="menu" [id]="id + '-more'">
+            <li class="expand-item">
+              <button
+                type="button"
+                class="item expand-item"
+                [attr.aria-pressed]="expanded()"
+                (click)="close(); expand.emit()"
+              >
+                {{ expanded() ? expandWords[1] : expandWords[0] }}
+              </button>
+            </li>
+            <li>
+              <button type="button" class="item" (click)="close(); model.emit()">
+                {{ modelWord }}
+              </button>
+            </li>
             <li>
               <button
                 type="button"
@@ -167,6 +182,12 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
       position: relative;
       display: none;
     }
+    /* Under 480 px the bar has no Expand button: it lives here (CHAT-PHONE-19). */
+    @media (min-width: 481px) {
+      .expand-item {
+        display: none;
+      }
+    }
     .menu {
       position: absolute;
       right: 0;
@@ -238,6 +259,11 @@ export class ComposerFooter {
   readonly history = output<void>();
   readonly shortcuts = output<void>();
   readonly verboseToggle = output<void>();
+  /** Open the model list (also on the bar and in the slash palette). */
+  readonly model = output<void>();
+  /** Whether the message box is expanded (the Expand item shows under 480 px). */
+  readonly expanded = input(false);
+  readonly expand = output<void>();
 
   protected readonly id = `foot-${Math.random().toString(36).slice(2, 8)}`;
   protected readonly label = computed(() => modeLabel(this.mode()));
@@ -246,6 +272,8 @@ export class ComposerFooter {
   protected readonly moreWord = COPY['C-FOOT-more'];
   protected readonly verboseWord = COPY['C-FOOT-verbose'];
   protected readonly historyWord = COPY['C-FOOT-history'];
+  protected readonly modelWord = COPY['C-FOOT-model'];
+  protected readonly expandWords = COPY['C-EXPAND-1'];
   protected readonly shortcutsWord = COPY['C-FOOT-shortcuts'];
   protected readonly moreOpen = signal(false);
 

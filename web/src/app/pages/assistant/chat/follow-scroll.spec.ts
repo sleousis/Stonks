@@ -39,4 +39,43 @@ describe('FollowScroll', () => {
     f.onScroll(false);
     expect(f.showJump()).toBe(false);
   });
+
+  it('CHAT-STREAM-2: content that grows before our own scroll lands does not stop the follow', () => {
+    // At the end, then a tool row and a widget add 300 px before the scroll
+    // event of our own jump arrives: the reader never moved up, so keep following.
+    const b = { scrollTop: 1500, scrollHeight: 2000, clientHeight: 500, scrollTo: vi.fn() };
+    const f = new FollowScroll(() => b);
+    f.onScroll(true);
+    b.scrollHeight = 2300;
+    f.onScroll(true);
+    expect(f.following()).toBe(true);
+    expect(f.showJump()).toBe(false);
+    f.afterGrow(true);
+    expect(b.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 2300 }));
+  });
+
+  it('CHAT-STREAM-2: a scroll up by the reader stops the follow', () => {
+    const b = { scrollTop: 1500, scrollHeight: 2000, clientHeight: 500, scrollTo: vi.fn() };
+    const f = new FollowScroll(() => b);
+    f.onScroll(true);
+    f.noteUserIntent();
+    b.scrollTop = 1200;
+    f.onScroll(true);
+    expect(f.following()).toBe(false);
+    expect(f.showJump()).toBe(true);
+  });
+
+  it('CHAT-STREAM-2: the answer redrawn at the end of a turn does not leave the reader up the page', () => {
+    // The stored answer replaces the live one; for a moment the transcript is
+    // short and the browser moves scrollTop up on its own. Nobody scrolled.
+    const b = { scrollTop: 452, scrollHeight: 919, clientHeight: 467, scrollTo: vi.fn() };
+    const f = new FollowScroll(() => b);
+    f.onScroll(false);
+    b.scrollTop = 61;
+    b.scrollHeight = 819;
+    f.onScroll(false);
+    expect(f.following()).toBe(true);
+    expect(f.showJump()).toBe(false);
+    expect(b.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 819 }));
+  });
 });

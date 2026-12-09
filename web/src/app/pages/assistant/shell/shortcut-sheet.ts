@@ -52,9 +52,15 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
     </app-panel-sheet>
   `,
   styles: `
+    /* Fixed columns: a long key list wraps in its own cell instead of
+       squeezing "What it does" to one letter a line. */
     .keys {
       width: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
+    }
+    th:first-child {
+      width: 42%;
     }
     th {
       padding: 0 0 var(--space-2);
@@ -69,7 +75,11 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
       vertical-align: top;
     }
     kbd {
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: start;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
       font-size: var(--text-xs);
     }
     .note {
