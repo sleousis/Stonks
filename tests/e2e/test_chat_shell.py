@@ -180,12 +180,22 @@ def test_message_search_opens_the_chat(browse, stack, viewport):
     expect(page.get_by_text('No messages match "zebra".')).to_be_visible()
 
 
+def open_chip(page, viewport: str, chip: str, row: str) -> None:
+    """A header chip on desktop. On a phone the header folds its chips into
+    one summary chip (spec F17), whose sheet lists the same choices."""
+    if viewport == "phone":
+        page.get_by_role("button", name=re.compile("^Chat settings: ")).click()
+        page.get_by_role("dialog", name="This chat").get_by_role("button", name=row).click()
+    else:
+        page.get_by_role("button", name=re.compile(chip)).click()
+
+
 def test_skill_editor_saves_a_version(browse, stack, viewport):
     """CHAT-SKILL-1 and CHAT-SKILL-8: a new skill from the Skill chip."""
     person = chat_person(stack, viewport, "shell-skill")
     visit = browse(person)
     page = open_assistant(visit)
-    page.get_by_role("button", name=re.compile("^Skill: ")).click()
+    open_chip(page, viewport, "^Skill: ", "Skill")
     expect(page.get_by_role("heading", name="Built-in")).to_be_visible()
     page.get_by_role("button", name="New skill").click()
     page.get_by_label("Name").fill("Bad Name")
@@ -206,7 +216,7 @@ def test_header_chips_open_their_sheets(browse, stack, viewport):
     person = chat_person(stack, viewport, "shell-chips")
     visit = browse(person)
     page = open_assistant(visit)
-    page.get_by_role("button", name=re.compile("^What the assistant can do: ")).click()
+    open_chip(page, viewport, "^What the assistant can do: ", "What the assistant can do now")
     sheet = page.get_by_role("dialog", name="What the assistant can do now")
     expect(sheet).to_be_visible()
     expect(sheet.get_by_text("Never places an order.")).to_be_visible()

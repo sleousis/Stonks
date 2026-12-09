@@ -48,6 +48,31 @@ export function envelopeText(
       >
         <span class="text">{{ summary() }}</span>
       </button>
+    } @else if (phoneRow()) {
+      <!-- A phone's one row: what the assistant may do stays in sight, the rest sits behind More. -->
+      <div class="compact-row">
+        <button
+          type="button"
+          class="chip env"
+          [attr.data-tone]="envTone()"
+          [attr.aria-label]="'What the assistant can do: {text}' | t: { text: envText() }"
+          (click)="opened.emit('envelope')"
+        >
+          <span class="text">{{ envText() }}</span>
+        </button>
+        <button
+          type="button"
+          class="chip more"
+          [attr.aria-label]="'Chat settings: {summary}' | t: { summary: restSummary() }"
+          (click)="opened.emit('more')"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="5" cy="10" r="1.5" />
+            <circle cx="10" cy="10" r="1.5" />
+            <circle cx="15" cy="10" r="1.5" />
+          </svg>
+        </button>
+      </div>
     } @else {
       <ul class="chips" [attr.aria-label]="'This chat' | t">
         <li>
@@ -150,6 +175,18 @@ export function envelopeText(
       display: block;
       min-width: 0;
     }
+    .compact-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-width: 0;
+    }
+    .compact-row .env {
+      min-width: var(--touch-min);
+    }
+    .compact-row .more {
+      flex: none;
+    }
     .chips {
       display: flex;
       flex-wrap: wrap;
@@ -241,6 +278,8 @@ export class HeaderChips {
   readonly contextPct = input<number | null>(null);
   readonly timeZone = input('Europe/Berlin');
   readonly compact = input(false);
+  /** The phone header's one row (F17): what the assistant may do, then More. */
+  readonly phoneRow = input(false);
   readonly summarizing = input(false);
   readonly opened = output<ChipSheet>();
   readonly summarize = output<void>();
@@ -292,10 +331,13 @@ export class HeaderChips {
     if (caps?.thinking) out.push(msg('Thinking'));
     return out;
   });
-  protected readonly summary = computed(() => {
+  /** The phone row's More: the envelope already shows beside it. */
+  protected readonly restSummary = computed(() => this.summaryParts().slice(1).join(' · '));
+  protected readonly summary = computed(() => this.summaryParts().join(' · '));
+  private readonly summaryParts = computed(() => {
     const parts = [this.envText(), this.skillText()];
     const name = this.chat()?.portfolioName;
     if (name) parts.push(`${name} ${this.chat()?.portfolioLive ? t('LIVE') : t('PAPER')}`);
-    return parts.join(' · ');
+    return parts;
   });
 }

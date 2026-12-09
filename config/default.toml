@@ -1,9 +1,11 @@
 [lake]
 path = "data/lake.duckdb"
 # DuckDB memory cap for the lake and every scratch DuckDB database, a size
-# like "8GB" (docs/operations.md, Memory). Empty: DuckDB's own default
-# (80 percent of RAM) or half of RAM, the larger. A bad value is ignored
-# with a warning at start.
+# like "8GB" (docs/operations.md, Memory). Empty: the smaller of 12 GiB and
+# 40 percent of RAM (12 GiB on a 31 GB PC, DuckDB alone would take 25 GiB).
+# Past the cap DuckDB spills to <lake>.tmp, so big queries slow down instead
+# of failing. Set a size to raise or lower it. A bad value is ignored with a
+# warning at start. The CLI backfill keeps its own [ingest.backfill] 1GB.
 duckdb_memory_limit = ""
 # DuckDB threads; 0 is one per core.
 duckdb_threads = 0

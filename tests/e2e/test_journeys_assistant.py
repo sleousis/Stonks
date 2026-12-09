@@ -75,7 +75,7 @@ def _trader(stack: Stack, viewport: str, tag: str) -> Person:
 
 
 def _send(v: Visit, text: str) -> None:
-    v.page.get_by_label("Message", exact=True).fill(text)
+    v.page.get_by_label("Message the assistant", exact=True).fill(text)
     v.page.get_by_role("button", name="Send", exact=True).click()
 
 
@@ -105,7 +105,8 @@ def test_a_trader_asks_the_assistant_and_approves_nothing_by_accident(browse, st
     v.check_page("assistant", live=True)
 
     # The trace names the model of each turn.
-    page.get_by_role("button", name="More chat settings").click()
+    # Desktop has a More chip; a phone's header row names it with the chat's settings.
+    page.get_by_role("button", name=re.compile("^(More chat settings|Chat settings: )")).click()
     page.get_by_role("button", name="How the assistant got there").click()
     trace = page.get_by_role("dialog", name="How the assistant got there")
     expect(trace).to_contain_text("Model e2e-keyword")

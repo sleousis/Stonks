@@ -14,9 +14,13 @@ transaction after a statement that writes.
 Memory caps. Every connection Stonks opens goes through
 :func:`apply_limits` (the lake) or :func:`connect_memory` (scratch
 in-memory databases). With ``[lake] duckdb_memory_limit`` set, that is the
-``memory_limit``. Without it, DuckDB keeps the larger of its own default
-(80 percent of RAM) and :data:`DEFAULT_MEMORY_FRACTION` of RAM: the
-2026-12-08 incident was Python heap, so DuckDB is not squeezed by default.
+``memory_limit``. Without it, the limit is the smaller of
+:data:`DEFAULT_MEMORY_CAP_BYTES` and :data:`DEFAULT_MEMORY_FRACTION` of RAM
+(:func:`default_memory_limit_bytes`): 12 GiB on a 31 GB PC, so the app,
+a local model and Windows fit (owner decision 2026-12-09). DuckDB's own
+default, 80 percent of RAM, was 25 GiB there. Each connection keeps its
+spill folder (``<lake>.tmp``, ``.tmp`` for scratch databases), so a query
+larger than the limit spills to disk and slows down instead of failing.
 ``threads`` is set only when configured. A container's environment
 (:class:`DuckLimits`) adds a spill folder and a hard cap: with both a
 configured and an environment memory limit, the smaller one wins.
@@ -43,9 +47,14 @@ import pandas as pd
 
 from stonks.memory import is_size, size_bytes, total_ram_bytes
 
-#: Without a setting, DuckDB may use at least this share of RAM (its own
-#: default, 80 percent, wins when larger).
-DEFAULT_MEMORY_FRACTION = 0.5
+#: Without a setting, DuckDB may use this share of RAM, at most
+#: :data:`DEFAULT_MEMORY_CAP_BYTES`. 40 percent leaves the rest of a small PC to
+#: the Python heap, a local model and the system.
+DEFAULT_MEMORY_FRACTION = 0.4
+#: Without a setting, DuckDB never takes more than this. On a 31 GB PC,
+#: 12 GiB plus Ollama's model (about 9 GB) and Windows leave about 6 GB
+#: for the app's own heap. Big queries spill to disk past it.
+DEFAULT_MEMORY_CAP_BYTES = 12 * 2**30
 _limits_lock = threading.Lock()
 _memory_limit: str = ""
 _threads: int = 0
@@ -88,8 +97,8 @@ class DuckLimits:
 
 
 def configure_limits(memory_limit: str = "", threads: int = 0) -> None:
-    """Set the ``memory_limit`` (a size like ``"4GB"``; empty: DuckDB's
-    default or half of RAM, the larger) and ``threads`` (0: DuckDB's
+    """Set the ``memory_limit`` (a size like ``"4GB"``; empty: the default
+    cap, see :func:`default_memory_limit_bytes`) and ``threads`` (0: DuckDB's
     default) of every later connection in this process."""
     global _memory_limit, _threads
     text = memory_limit.strip()
@@ -107,9 +116,13 @@ def memory_limit() -> str | None:
     return _memory_limit or None
 
 
-def _floor_bytes() -> int | None:
-    total = total_ram_bytes()
-    return int(total * DEFAULT_MEMORY_FRACTION) if total else None
+def default_memory_limit_bytes(total: int | None) -> int:
+    """The ``memory_limit`` without a setting on a machine with ``total``
+    bytes of RAM: the smaller of :data:`DEFAULT_MEMORY_CAP_BYTES` and
+    :data:`DEFAULT_MEMORY_FRACTION` of RAM. Unknown RAM gives the cap."""
+    if not total:
+        return DEFAULT_MEMORY_CAP_BYTES
+    return min(DEFAULT_MEMORY_CAP_BYTES, int(total * DEFAULT_MEMORY_FRACTION))
 
 
 def _smaller(a: str, b: str) -> str:
@@ -137,17 +150,21 @@ def apply_limits(con: duckdb.DuckDBPyConnection, limits: DuckLimits | None = Non
 
     With explicit ``limits`` only those are set. Without them the process
     limits apply (:func:`process_limits`), and with no memory limit at all
-    the connection keeps DuckDB's value unless half of RAM is larger."""
+    the connection takes :func:`default_memory_limit_bytes`. When RAM is
+    unknown it never raises a lower value DuckDB already has."""
     lim = process_limits() if limits is None else limits
     if lim.memory_limit is not None:
         con.execute(f"SET memory_limit = '{lim.memory_limit}'")
     elif limits is None:
-        floor = _floor_bytes()
-        # fetchall reads the result to its end (the one-result rule above)
-        rows = con.execute("SELECT current_setting('memory_limit')").fetchall()
-        current = size_bytes(str(rows[0][0])) if rows else None
-        if floor and current is not None and floor > current:
-            con.execute(f"SET memory_limit = '{floor // 2**20}MiB'")
+        total = total_ram_bytes()
+        target = default_memory_limit_bytes(total)
+        if not total:
+            # fetchall reads the result to its end (the one-result rule above)
+            rows = con.execute("SELECT current_setting('memory_limit')").fetchall()
+            current = size_bytes(str(rows[0][0])) if rows else None
+            if current is not None:
+                target = min(target, current)
+        con.execute(f"SET memory_limit = '{target // 2**20}MiB'")
     if lim.temp_directory is not None:
         quoted = lim.temp_directory.replace("'", "''")
         con.execute(f"SET temp_directory = '{quoted}'")

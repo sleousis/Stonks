@@ -30,7 +30,7 @@ For `scan`, the folder holds one file per secret, named after the variable in lo
 
 ## DuckDB limits
 
-The lake's DuckDB takes its memory cap, spill folder and threads from the environment. Unset means DuckDB's own default (80% of RAM, `<lake>.tmp` next to the lake file, every core).
+The lake's DuckDB takes its memory cap, spill folder and threads from the environment. Unset means the app's default cap (the smaller of 12 GiB and 40% of RAM), DuckDB's own spill folder (`<lake>.tmp` next to the lake file) and every core.
 
 | Variable | Example | Meaning |
 |---|---|---|

@@ -9,8 +9,14 @@ import {
   untracked,
 } from '@angular/core';
 
-import type { AssistantStreamEvent, Interrupt, QueueItem } from '../../../api/assistant-events';
+import type {
+  AssistantStreamEvent,
+  ChatMode,
+  Interrupt,
+  QueueItem,
+} from '../../../api/assistant-events';
 import { AssistantChatService } from '../../../api/assistant-chat.service';
+import { AssistantKeysService } from '../../../api/assistant-keys.service';
 import {
   ASSISTANT_STREAM,
   type StreamFailure,
@@ -37,6 +43,7 @@ import {
   stampAnswerModel,
 } from './chat-state';
 import { COPY } from './copy';
+import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
 import { t } from '../../../core/i18n/translate';
 
@@ -103,6 +110,8 @@ export interface Outgoing {
   contextRefs: readonly ContextRefChip[];
   /** Edit of a sent message: it reruns from that point as a new branch (CHAT-QUEUE-6). */
   editOf?: number | null;
+  /** `steer`: join the running answer at its next step instead of queueing (spec 3.5). */
+  deliver?: 'queue' | 'steer';
   parentId?: number | null;
   withdrawDraftIds?: readonly string[];
 }
@@ -180,6 +189,17 @@ export class ChatSession {
   private quietCheck: Promise<void> | null = null;
   /** Runs whose replay from startSeq the server could not serve (buffer expired). */
   private readonly noReplay = new Set<string>();
+  // ---- keys (composer)
+  private readonly keysApi = inject(AssistantKeysService);
+  /**
+   * What the assistant may do in this chat (spec 5.5). The server's `mode`
+   * wins; an older chat maps from Ask before changes. A new chat starts in Ask.
+   */
+  readonly mode = computed<ChatMode>(() => {
+    const c = this._state().conversation;
+    if (c.mode) return c.mode;
+    return c.askBeforeChange === false ? 'auto' : 'ask';
+  });
 
   readonly messages = computed(() => this._state().messages);
   readonly isRunning = computed(() => this._state().run !== null);
@@ -778,6 +798,17 @@ export class ChatSession {
     await this.post(clientMessageId, out);
   }
 
+  /**
+   * Send now (Ctrl+Enter while a turn runs, spec 5.3): the message, and every
+   * queued row, join the running answer at its next step (`deliver: steer`).
+   * With nothing running it is a plain send.
+   */
+  async sendNow(out: Outgoing, clientMessageId = newClientId()): Promise<void> {
+    if (!this.isRunning()) return this.send(out, clientMessageId);
+    this.announcer.announce(KEYS_COPY['C-KEY-7']);
+    await this.post(clientMessageId, { ...out, deliver: 'steer' });
+  }
+
   private hold(clientMessageId: string, out: Outgoing, kind: Pending['kind']): void {
     this._state.update((s) =>
       addLocalUser(s, {
@@ -899,6 +930,8 @@ export class ChatSession {
     }));
     this.created.set(created.id);
     this.connect();
+    // A mode picked before the first message is saved on the new chat.
+    if (this.mode() !== 'ask') void this.saveMode(created.id, this.mode(), 'ask');
     return created.id;
   }
 
@@ -956,7 +989,8 @@ export class ChatSession {
           parentId: out.parentId ?? null,
           editOf: out.editOf ?? null,
           withdrawDraftIds: [...(out.withdrawDraftIds ?? [])],
-        }),
+          ...(out.deliver === 'steer' ? { deliver: 'steer' } : {}),
+        } as Parameters<AssistantChatService['send']>[1]),
       );
       if (result.queueItem) {
         // Another turn of yours runs (here or in another chat): it waits in the queue.
@@ -985,6 +1019,17 @@ export class ChatSession {
         this.watchStall(true);
       }
     } catch (e) {
+      if (out.deliver === 'steer' && e instanceof ApiError && e.status === 422) {
+        // A server without send-now: the message waits in the queue instead.
+        this._state.update((s) => ({
+          ...s,
+          queue: {
+            ...s.queue,
+            items: s.queue.items.filter((q) => q.clientMessageId !== clientMessageId),
+          },
+        }));
+        return this.postNow(clientMessageId, { ...out, deliver: 'queue' }, queued);
+      }
       if (isUnauthorized(e)) {
         // Keep the message and send it after sign-in (CHAT-FAIL-13, CHAT-FAIL-26).
         if (await this.sessionPort.reauthenticate()) {
@@ -1404,6 +1449,85 @@ export class ChatSession {
       );
     } catch {
       // The server keeps the old pick; the next turn says why it cannot load.
+    }
+  }
+
+  /**
+   * Change what the assistant may do here (spec 5.5). Shown at once and saved
+   * on the chat; a new chat saves it when it is stored. A server that does
+   * not know `mode` yet gets the older Ask before changes switch for Ask and
+   * Changes without asking.
+   */
+  async setMode(mode: ChatMode): Promise<boolean> {
+    const before = this.mode();
+    if (before === mode) return true;
+    this.applyMode(mode);
+    const id = this.conversationId;
+    if (!id) return true;
+    return this.saveMode(id, mode, before);
+  }
+
+  private applyMode(mode: ChatMode): void {
+    this._state.update((s) => ({
+      ...s,
+      conversation: { ...s.conversation, mode, askBeforeChange: mode === 'ask' },
+    }));
+  }
+
+  private async saveMode(id: string, mode: ChatMode, before: ChatMode): Promise<boolean> {
+    try {
+      await withTimeout(this.keysApi.setMode(id, mode));
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 422 && mode !== 'research') {
+        try {
+          await withTimeout(this.keysApi.setAskBeforeChange(id, mode === 'ask'));
+          return true;
+        } catch {
+          // Falls through to the revert below.
+        }
+      }
+      this.applyMode(before);
+      this.announcer.announce(
+        e instanceof ApiError && e.status !== 422
+          ? e.message
+          : t('Could not change what the assistant may do. Try again.'),
+      );
+      return false;
+    }
+  }
+
+  /** Summarize from or up to a message (Rewind, spec 3.5). */
+  async summarizeRange(range: {
+    fromMessageId?: number;
+    uptoMessageId?: number;
+    note?: string;
+  }): Promise<boolean> {
+    const id = this.conversationId;
+    if (!id) return false;
+    const ok = await this.turnCall(() => this.keysApi.summarize(id, range));
+    if (ok) await this.refetch();
+    return ok;
+  }
+
+  /**
+   * A side question, answered from this chat with no tools and not saved
+   * (spec 3.5). `waiting` while another answer holds the model.
+   */
+  async btw(text: string): Promise<{ text: string } | { waiting: true } | { error: string }> {
+    const id = this.conversationId;
+    if (!id) return { error: t('Send a first message, then ask a side question.') };
+    try {
+      const r = await withTimeout(this.keysApi.btw(id, text), 60_000);
+      if (r.waiting) return { waiting: true };
+      return { text: r.text ?? '' };
+    } catch (e) {
+      return {
+        error:
+          e instanceof ApiError && e.status !== 404
+            ? e.message
+            : t('Side questions are not available on this server yet.'),
+      };
     }
   }
 

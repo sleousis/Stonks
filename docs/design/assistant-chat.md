@@ -170,6 +170,77 @@ true phase. A server that does not send the new fields still works: the
 console then falls back to the old single reasoning text and the phase it
 has.
 
+## Keys and the composer
+
+The message box follows Claude Code's keys where a browser allows them.
+Every key goes through one pure function, `composerKeyAction` in
+`web/src/app/pages/assistant/chat/composer-keys.ts`, so each row has a test.
+Page keys (thinking, show all steps, plan, model, mode) are in
+`shell/shortcuts.ts`. The shortcut sheet lists both from `SHORTCUT_SHEET`.
+
+| Claude Code | Windows and Linux | Mac | What it does |
+|---|---|---|---|
+| Enter | Enter | Enter | Send. While an answer runs it queues. |
+| Shift+Enter | Shift+Enter, Alt+Enter, Ctrl+J, `\` then Enter | Shift+Enter, Ctrl+J, `\` then Enter | New line |
+| Ctrl+Enter | Ctrl+Enter | Cmd+Enter | Send now: joins the running answer (`deliver: steer`) |
+| Esc | Esc | Esc | Close a list or sheet, cancel an edit, then stop. Queued messages stay. |
+| Esc Esc | Esc Esc within 500 ms | same | Clear the box (Up brings it back), or open Rewind when empty |
+| Ctrl+C | Ctrl+C with nothing selected | Ctrl+C | Clear the box (Up brings it back). With text selected it copies. |
+| Up, Down | Up, Down | Up, Down, Ctrl+P, Ctrl+N | Take queued messages back, then walk what you sent |
+| Ctrl+R | Alt+R | Ctrl+R | Search what you asked |
+| Ctrl+S | Alt+S | Ctrl+S | Stash the box, or bring it back |
+| Ctrl+G | Alt+G | Ctrl+G | Expand the box |
+| Shift+Tab | Shift+Tab (empty box), Alt+M | Shift+Tab (empty box), Ctrl+M | Change the mode |
+| Alt+T | Alt+T | Ctrl+Shift+T | Thinking on or off |
+| Ctrl+O | Alt+O | Ctrl+O | Show all steps |
+| Ctrl+T | Alt+Shift+T | Ctrl+T | Show or hide the plan |
+| Alt+P | Alt+P | Ctrl+Shift+P | Change the model |
+| `/`, `@`, `?` | same | same | Commands and skills, items, the shortcut sheet |
+
+Rules that hold for every key:
+
+- Letters are read from the physical key (`e.code`), so a layout never
+  changes a shortcut.
+- AltGr (or Ctrl+Alt, as Windows reports it) and IME composition never
+  trigger a key, so Polish, Greek and Japanese typing keep working.
+- On a Mac chat keys use Ctrl, because Option types characters. Ctrl+T,
+  Ctrl+O and Ctrl+S then replace the text box's own Mac keys.
+- Off a Mac chat keys use Alt and stop the browser default, so Firefox's
+  menu bar does not open. Ctrl+T, Ctrl+W, Ctrl+N, Ctrl+L and Cmd keys stay
+  the browser's.
+
+### Modes
+
+`ask` (Ask before changes), `auto` (Changes without asking) and
+`research` (Research only). The pill under the box and Shift+Tab cycle
+them in that order and skip steps your role or a halt locks. A viewer
+cannot pick `auto`. A halted or paused desk stays at `research`. The
+server enforces `research`. A server that does not know `mode` yet gets
+the older `askBeforeChange` switch for `ask` and `auto`.
+
+### Slash commands, mentions and history
+
+The palette (`chat/command-palette.ts`) is an inline list above the box,
+never a dialog. `chat/commands.ts` holds one entry per command and the
+`ChatCommandBus` that hands a pick to its owner: the page (sheets, the
+chat list, copy) or the composer (mode, thinking, rewind, side questions,
+history). Names match from the start or from a word start, ignoring `-`,
+`_` and `:`. A typo shows no highlight and Enter sends it as text. An
+unknown `/word` sent alone is refused in place.
+
+`@` opens the mention picker (`chat/mention-picker.ts`) over
+`GET /mentions`, grouped as Instruments, Portfolios, Strategies, Lab runs,
+Universes, Screens, Watchlists, Factors and Chats. A pick becomes a chip
+and is sent as a context reference.
+
+Prompt history (`chat/prompt-history.ts`) is a ring of 200 per person in
+the browser, merged with `GET /assistant/prompt-history` when the server
+has it. Esc Esc keeps the last 10 cleared drafts for the session.
+
+Rewind (`shell/rewind-sheet.ts`) lists your sent messages. Restore
+conversation opens an edit in place, so the old branch stays reachable.
+Summarize from or up to a message calls `POST /summarize` with the range.
+
 ## Message meta
 
 Assistant messages keep what a reload needs under `meta`:

@@ -77,11 +77,11 @@ describe('stk-chat-view', () => {
     }
   });
 
-  it('CHAT-CONV-19: opens the chat, shows the empty state slot and the check-figures line', async () => {
+  it('CHAT-CONV-19: opens the chat and shows the empty state slot; the check-figures line moved to the empty chat (F16)', async () => {
     const { el, session } = setup();
     expect(session.open).toHaveBeenCalledWith('cnv_1', 'cnv_1', null);
     expect(el.textContent).toContain('Ask anything');
-    expect(el.textContent).toContain(COPY['C-NOTICE-2']);
+    expect(el.textContent).not.toContain(COPY['C-NOTICE-2']);
     expect(el.querySelector('app-composer textarea')).toBeTruthy();
   });
 

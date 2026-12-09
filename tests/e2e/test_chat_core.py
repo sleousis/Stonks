@@ -53,6 +53,23 @@ def chat_view(visit: Visit) -> Page:
     return page
 
 
+#: Two Escape keydowns in one page call. Esc Esc must land within 500 ms, and
+#: two separate presses can take longer on a loaded CI runner.
+_ESC_ESC = """el => {
+  for (let i = 0; i < 2; i++) {
+    el.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', code: 'Escape', bubbles: true, cancelable: true,
+    }));
+  }
+}"""
+
+
+def esc_esc(field) -> None:
+    """Esc Esc as one gesture on a focused field (spec 5.3)."""
+    field.focus()
+    field.evaluate(_ESC_ESC)
+
+
 def composer(page: Page):
     return page.locator("stk-chat-view app-composer textarea")
 
@@ -88,15 +105,15 @@ def test_send_stream_and_stop(browse, stack, viewport):
 
 @pytest.mark.e2e
 def test_queue_and_escape(browse, stack, viewport):
-    """CHAT-QUEUE-1, CHAT-QUEUE-3: a message sent while streaming queues
-    visibly; the first Escape puts it back in the box, the second stops."""
+    """CHAT-QUEUE-1, CHAT-QUEUE (spec 5.4): a message sent while streaming
+    queues visibly; Up in the empty box takes it back, Escape stops."""
     visit = browse(chat_person(stack, viewport, "core-queue"))
     page = chat_view(visit)
     send(page, "First [[scenario:plain]]")
     expect(page.locator("app-composer .send[data-mode='stop']")).to_be_visible()
     send(page, "Second question")
     expect(page.get_by_role("region", name="Queued messages")).to_contain_text("Second question")
-    composer(page).press("Escape")
+    composer(page).press("ArrowUp")
     expect(page.get_by_role("region", name="Queued messages")).to_have_count(0)
     expect(composer(page)).to_have_value(re.compile("Second question"))
     page.locator("stk-chat-view app-transcript").press("Escape")
@@ -105,8 +122,9 @@ def test_queue_and_escape(browse, stack, viewport):
 
 @pytest.mark.e2e
 def test_edit_makes_a_branch(browse, stack, viewport):
-    """CHAT-QUEUE-6, CHAT-QUEUE-5: Up edits the last message, Send edit
-    reruns it as a new version with 2/2 and the arrows go back to 1/2."""
+    """CHAT-QUEUE-6, CHAT-KEY (spec 5.8): Rewind's Restore conversation edits
+    the last message, Send edit reruns it as a new version with 2/2 and the
+    arrows go back to 1/2."""
     visit = browse(chat_person(stack, viewport, "core-edit"))
     page = chat_view(visit)
     send(page, "What is in my portfolio?")
@@ -117,7 +135,10 @@ def test_edit_makes_a_branch(browse, stack, viewport):
         # No arrow keys on a touch keyboard: tap the message to edit it.
         page.get_by_role("button", name="Edit message").last.click()
     else:
-        composer(page).press("ArrowUp")
+        esc_esc(composer(page))
+        rewind = page.get_by_role("dialog", name="Go back to")
+        rewind.get_by_role("button", name=re.compile("What is in my portfolio")).click()
+        rewind.get_by_role("button", name="Restore conversation").click()
     box = page.get_by_label("Edit your message")
     box.fill("What is in my portfolio today?")
     page.get_by_role("button", name="Send edit").click()
