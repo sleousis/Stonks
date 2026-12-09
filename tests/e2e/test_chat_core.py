@@ -53,6 +53,23 @@ def chat_view(visit: Visit) -> Page:
     return page
 
 
+#: Two Escape keydowns in one page call. Esc Esc must land within 500 ms, and
+#: two separate presses can take longer on a loaded CI runner.
+_ESC_ESC = """el => {
+  for (let i = 0; i < 2; i++) {
+    el.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', code: 'Escape', bubbles: true, cancelable: true,
+    }));
+  }
+}"""
+
+
+def esc_esc(field) -> None:
+    """Esc Esc as one gesture on a focused field (spec 5.3)."""
+    field.focus()
+    field.evaluate(_ESC_ESC)
+
+
 def composer(page: Page):
     return page.locator("stk-chat-view app-composer textarea")
 
@@ -118,8 +135,7 @@ def test_edit_makes_a_branch(browse, stack, viewport):
         # No arrow keys on a touch keyboard: tap the message to edit it.
         page.get_by_role("button", name="Edit message").last.click()
     else:
-        composer(page).press("Escape")
-        composer(page).press("Escape")
+        esc_esc(composer(page))
         rewind = page.get_by_role("dialog", name="Go back to")
         rewind.get_by_role("button", name=re.compile("What is in my portfolio")).click()
         rewind.get_by_role("button", name="Restore conversation").click()

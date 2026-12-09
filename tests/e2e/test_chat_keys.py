@@ -14,7 +14,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.conftest import Visit
-from tests.e2e.test_chat_core import chat_view, composer, send
+from tests.e2e.test_chat_core import chat_view, composer, esc_esc, send
 from tests.e2e.test_chat_shell import chat_person
 
 pytestmark = pytest.mark.e2e
@@ -92,8 +92,7 @@ def test_up_walks_history_and_esc_esc_clears_then_up_restores(browse, stack, vie
     box.press("ArrowDown")
     expect(box).to_have_value("")
     box.fill("half a thought")
-    box.press("Escape")
-    box.press("Escape")
+    esc_esc(box)
     expect(box).to_have_value("")
     box.press("ArrowUp")
     expect(box).to_have_value("half a thought")

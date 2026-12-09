@@ -27,6 +27,7 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e.conftest import Visit, serve_stack
 from tests.e2e.stack import Person, Stack
+from tests.e2e.test_chat_core import esc_esc
 from tests.e2e.test_chat_shell import chat_person, open_chip, patch_status
 
 pytestmark = pytest.mark.e2e
@@ -470,8 +471,7 @@ def test_esc_esc_opens_rewind_and_restore_edits_in_place(browse, stack, viewport
     page = open_chat(visit)
     send(page, "First message")
     wait_idle(page)
-    box(page).press("Escape")
-    box(page).press("Escape")
+    esc_esc(box(page))
     sheet = page.get_by_role("dialog", name="Go back to")
     expect(sheet).to_be_visible()
     sheet.get_by_role("button", name=re.compile("First message")).click()
