@@ -71,7 +71,17 @@ class PurgeResult(Camel):
 class MentionView(Camel):
     """One thing the @ picker can insert (CHAT-CONV-11)."""
 
-    kind: Literal["ticker", "portfolio", "strategy", "watchlist", "universe", "lab_run", "screen"]
+    kind: Literal[
+        "ticker",
+        "portfolio",
+        "strategy",
+        "watchlist",
+        "universe",
+        "lab_run",
+        "screen",
+        "factor",
+        "chat",
+    ]
     id: str
     label: str
 
@@ -107,6 +117,11 @@ class ToolRefView(Camel):
 
 class EnvelopeView(Camel):
     mode: Literal["research_only", "can_suggest", "frozen"]
+    #: The chat modes the person may pick now (a viewer, a freeze or a halt
+    #: leaves research only).
+    chat_modes: list[Literal["ask", "auto", "research"]] = Field(
+        default_factory=lambda: ["ask", "auto", "research"]
+    )
     frozen_until: datetime | None = None
     reason: str | None = None
     live_suggestions: bool = False
@@ -239,6 +254,10 @@ class ContextRefView(Camel):
     gone: bool = False
 
 
+#: What the assistant may do in one chat (docs/design/assistant-chat.md, Live events).
+ChatMode = Literal["ask", "auto", "research"]
+
+
 class ConversationView(Camel):
     id: str
     title: str
@@ -252,6 +271,11 @@ class ConversationView(Camel):
     portfolio: PortfolioRefView | None = None
     thinking: bool = False
     ask_before_change: bool = False
+    mode: ChatMode = Field(
+        default="auto",
+        description="What the assistant may do here: ask before changes, change research data"
+        " without asking, or research only. askBeforeChange is true for ask.",
+    )
     tool_categories: list[str] = Field(default_factory=list[str])
     model: str | None = None
     running: bool = Field(default=False, description="A turn runs in this chat now.")
@@ -277,6 +301,9 @@ class ConversationCreate(CamelIn):
         max_length=80,
         description="A model id from the catalog for this chat; null: the default.",
     )
+    mode: ChatMode | None = Field(
+        default=None, description="The chat's mode; null keeps Ask before changes off (auto)."
+    )
 
 
 class ConversationUpdate(CamelIn):
@@ -295,6 +322,11 @@ class ConversationUpdate(CamelIn):
     )
     clear_model: bool = Field(default=False, description="Back to the default model.")
     ask_before_change: bool | None = None
+    mode: ChatMode | None = Field(
+        default=None,
+        description="ask, auto or research. Role, freeze and halt limits still win: a viewer"
+        " or a frozen or halted desk stays at research.",
+    )
     tool_categories: list[str] | None = Field(default=None, max_length=40)
 
 
@@ -392,6 +424,16 @@ class RunningTurnView(Camel):
     id: str
     started_at: datetime
     kind: str
+    start_seq: int | None = Field(
+        default=None,
+        description="The seq of the run's RUN_STARTED: replay from startSeq - 1 rebuilds it.",
+    )
+    status: dict[str, Any] | None = Field(
+        default=None, description="The run's last stonks.status value (the true phase)."
+    )
+    usage: dict[str, Any] | None = Field(
+        default=None, description="The run's last stonks.usage value."
+    )
 
 
 class ConversationDetailView(ConversationView):
@@ -404,6 +446,40 @@ class ConversationDetailView(ConversationView):
     pending_interrupt: InterruptView | None = None
     queue: QueueSnapshotView
     running_turn: RunningTurnView | None = None
+
+
+class PromptHistoryItem(Camel):
+    """One prompt you sent, for Up and the history search."""
+
+    text: str
+    conversation_id: str
+    title: str
+    sent_at: datetime
+
+
+class SummarizeRequest(CamelIn):
+    """Rewind's summaries; no body summarises the oldest half."""
+
+    from_message_id: int | None = Field(
+        default=None, description="Summarise this message and every later one."
+    )
+    upto_message_id: int | None = Field(
+        default=None, description="Summarise everything before this message."
+    )
+    note: str | None = Field(default=None, max_length=300, description="What to keep.")
+
+
+class BtwRequest(CamelIn):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class BtwView(Camel):
+    """A side answer from the chat's context, with no tools, never saved."""
+
+    text: str | None = None
+    waiting: bool = Field(
+        default=False, description="Another answer holds the model: ask again in a moment."
+    )
 
 
 class SeenSet(CamelIn):
@@ -437,6 +513,11 @@ class MessageSend(CamelIn):
     )
     edit_of: int | None = None
     withdraw_draft_ids: list[str] = Field(default_factory=list[str], max_length=20)
+    deliver: Literal["queue", "steer"] = Field(
+        default="queue",
+        description="While a turn runs: queue waits for it to end; steer joins it at the next"
+        " step, with every queued message.",
+    )
 
 
 class TurnRefView(Camel):
@@ -456,6 +537,16 @@ class SendResult(Camel):
 class TurnAccepted(Camel):
     turn: TurnRefView | None = None
     queue_item: QueueItemView | None = None
+
+
+class TurnStopView(Camel):
+    """A stop was taken. The run's RUN_FINISHED (ending ``stopped``) ends it."""
+
+    turn_id: str
+    stopping: bool = Field(
+        description="True when the turn was running and is now stopping; "
+        "False when it had already ended."
+    )
 
 
 class DraftRefView(Camel):
@@ -494,6 +585,11 @@ class AssistantResumeRequest(CamelIn):
     interrupt_id: str
     decision: Literal["confirm", "cancel", "accept", "decline"]
     answer: dict[str, Any] | None = None
+    remember: Literal["tool"] | None = Field(
+        default=None,
+        description="With confirm: run this tool without asking for the rest of the chat."
+        " Never for a suggested order, the kill switch or a delete.",
+    )
 
 
 class FeedbackSet(CamelIn):

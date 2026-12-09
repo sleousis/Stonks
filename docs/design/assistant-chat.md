@@ -43,6 +43,79 @@ subscriber that falls 1000 events behind is dropped and reconnects.
 
 Golden frames for the console tests are in `tests/fixtures/assistant/agui`.
 
+## Live events
+
+These events let the page show what the agent does as it happens. Every
+new field is optional, so an older page keeps working.
+
+| Event | When | What it carries |
+|---|---|---|
+| `stonks.status` | Phase changes | `phase`, `label`, `model` |
+| `REASONING_START`, `REASONING_END` | Each model call that reasons | `segment`, and at the end `durationMs` |
+| `TOOL_CALL_START` | The model's stream names a call | Sent once, before ARGS and END |
+| `stonks.tool_meta` | A tool starts and ends | `startedAt`, `argsSummary`, `index`, `total`, then `resultSummary` |
+| `stonks.tool_progress` | A job wait reports progress | `pct`, `message`, `jobId`, at most once a second |
+| `stonks.plan` | The model calls `update_plan` | The whole list, one step active |
+| `stonks.usage` | During a model call | Tokens, rate, `estimated`, `contextPct`, at most once a second |
+| `STEP_STARTED`, `STEP_FINISHED` | Each step of the turn | `step:<n>` |
+| `stonks.stop_ack` | Stop is pressed | `writeRunning` |
+| `RUN_FINISHED`, `RUN_ERROR` | The turn ends | `usage` for the whole turn |
+
+Phases:
+
+- `queued` while a call waits for its first byte.
+- `loading_model` when the first byte is 1.5 s late and the model server
+  says the model is not in memory.
+- `thinking` on the first reasoning delta of a call, `writing` on the
+  first text delta. The phase follows what arrives.
+- `tool` while a tool runs, with a label such as "Pulling prices for
+  AAPL.US · daily".
+- `stopping`, or `finishing_write` when a change still runs.
+
+Usage while a call streams is an estimate (characters / 4). The done line
+sends the exact count with `estimated: false`.
+
+Tool summaries come from `assistant/tool_summaries/`. Add a module named
+after the tool with `VERB`, `summarize_args` or `summarize_result`. Tools
+without one use the defaults.
+
+Reasoning segments are numbered from 0 in a turn. The message keeps
+`reasoningSegments` (text, duration and the answer part each follows).
+`reasoning_ms` stays the total.
+
+### Reattach
+
+`runningTurn` in the conversation carries `startSeq`, the last status and
+the last usage. They are read with `lastSeq` in one transaction. A page
+that opens mid turn replays from `startSeq - 1` to rebuild the partial
+thinking and text. The runner finishes the turn row before it writes
+RUN_FINISHED, so the page never misses the end.
+
+### Stop, send now and modes
+
+- Stop answers 202 at once with `{turnId, stopping}`. `stopping` is false
+  when the turn had already ended. The ack and the stopping status are on
+  the stream first. A write runs to its end.
+- `deliver: steer` adds the message, and every queued one, to the running
+  turn before its next model call. A turn that is writing its final answer
+  with no tool pending stops, and a new turn starts with them.
+- A chat's mode is `ask`, `auto` or `research`. Research refuses writes on
+  the server. Write tools are hidden from the model. If it calls one
+  anyway, the refusal names research, not an unknown tool. A viewer, or a
+  frozen or halted desk, stays at research.
+  `askBeforeChange` is still read and written.
+- "Don't ask again" (`remember: tool`) lets one tool run without a card for
+  the rest of the chat. It never covers orders, the kill switch or deletes.
+
+### Other endpoints
+
+- `GET /assistant/prompt-history`: your sent prompts, newest first, as a
+  page (`limit`, `offset`) over the newest 1000.
+- `POST /conversations/{id}/summarize` takes `fromMessageId`,
+  `uptoMessageId` and a `note`.
+- `POST /conversations/{id}/btw`: a side question with no tools and
+  nothing saved. It answers `waiting` while another answer holds the model.
+
 ## A turn
 
 1. `POST /conversations/{id}/messages` stores the message and answers 202.

@@ -17,7 +17,9 @@ from __future__ import annotations
 import asyncio
 import itertools
 import re
+import time
 from collections.abc import AsyncIterator, Sequence
+from typing import Any
 
 from stonks.assistant.model import (
     ChatMessage,
@@ -27,8 +29,10 @@ from stonks.assistant.model import (
     ModelTurn,
     ReasoningDelta,
     ToolCall,
+    ToolCallDelta,
     ToolSpec,
 )
+from stonks.assistant.tools import Progress, ToolBridge, ToolInfo, ToolOutcome
 
 #: Scripted behaviours for the agentic chat e2e tests (design section 13.2):
 #: a user message containing ``[[scenario:NAME]]`` makes the fake model follow
@@ -62,13 +66,43 @@ SCENARIOS: dict[str, str] = {
     "long": "about 12 s of markdown, for queue, stop and scroll journeys",
     "scroll": "about 40 s of markdown, so a slow runner is still mid-turn when it scrolls up",
     "down": "the model server refuses the call (a plain error, the page stays usable)",
+    "plan": "an update_plan of three steps, kept current through a read, then an answer",
+    "tool_progress": "a job wait that reports progress every second for 4 s",
+    "cold_load": "the model reports it is not loaded and sends its first byte after 3 s",
+    "interleaved_thinking": "reasoning, a tool call shown before the done line, reasoning, text",
+    "silent_stream": "the answer ends, then the stream sends nothing, no heartbeat either",
 }
 
 #: The scenarios :class:`KeywordChatModel` plays today; the others fall back
 #: to the keyword answers.
 PLAYED = frozenset(
-    {"plain", "long", "scroll", "thinking", "tool_read", "suggest_order", "down", "kitchen_sink"}
+    {
+        "plain",
+        "long",
+        "scroll",
+        "thinking",
+        "tool_read",
+        "suggest_order",
+        "down",
+        "kitchen_sink",
+        "plan",
+        "tool_progress",
+        "cold_load",
+        "interleaved_thinking",
+        "silent_stream",
+    }
 )
+#: The job id the ``tool_progress`` scenario waits on (:class:`ProgressBridge`).
+PROGRESS_JOB = "job_e2e_progress"
+#: Seconds the ``cold_load`` scenario waits before its first byte.
+COLD_SECONDS = 3.0
+#: Seconds the stream stays silent after a ``silent_stream`` answer: no
+#: live event and no heartbeat (the stored events stay for a refetch).
+SILENT_SECONDS = 40.0
+#: Monotonic time until which live frames are held back (``silent_stream``).
+SILENT_UNTIL = [0.0]
+#: The step texts of the ``plan`` scenario.
+PLAN_STEPS = ("Read the portfolio", "Check the cash", "Write the summary")
 _SCENARIO = re.compile(r"\[\[scenario:([a-z_0-9]+)\]\]")
 #: Seconds between streamed pieces.
 CHUNK_PAUSE = 0.04
@@ -85,6 +119,11 @@ class KeywordChatModel(ChatModel):
 
     def __init__(self) -> None:
         self._ids = itertools.count(1)
+        self._cold = False
+
+    async def loaded(self) -> bool | None:
+        """Not loaded while the ``cold_load`` scenario waits for its first byte."""
+        return not self._cold
 
     def _call(self, name: str, arguments: dict[str, object]) -> ToolCall:
         return ToolCall(id=f"call_{name}_{next(self._ids)}", name=name, arguments=dict(arguments))
@@ -103,7 +142,43 @@ class KeywordChatModel(ChatModel):
                 return (name if name in PLAYED else None), steps
         return None, steps
 
+    def _plan(self, active: int) -> ToolCall:
+        items = [
+            {
+                "id": str(i + 1),
+                "text": text,
+                "status": "done" if i < active else ("active" if i == active else "pending"),
+            }
+            for i, text in enumerate(PLAN_STEPS)
+        ]
+        return self._call("update_plan", {"items": items})
+
     def _script(self, name: str, step: int) -> ModelTurn:
+        if name == "plan":
+            # tool rows so far: 0, then 1 (the plan), then 3 (a read and the plan)
+            if step == 0:
+                return ModelTurn(text="", tool_calls=(self._plan(0),))
+            if step == 1:
+                return ModelTurn(
+                    text="", tool_calls=(self._call("get_portfolio", {}), self._plan(1))
+                )
+            if step == 3:
+                return ModelTurn(text="", tool_calls=(self._plan(2),))
+            return ModelTurn(text=READ_ANSWER + "\n\n" + long_text(30))
+        if name == "tool_progress":
+            if step == 0:
+                return ModelTurn(
+                    text="", tool_calls=(self._call("wait_for_job", {"job_id": PROGRESS_JOB}),)
+                )
+            return ModelTurn(text="The job finished.")
+        if name == "interleaved_thinking":
+            if step == 0:
+                return ModelTurn(text="", tool_calls=(self._call("get_portfolio", {}),))
+            return ModelTurn(text=READ_ANSWER + "\n\n" + long_text(60))
+        if name == "silent_stream":
+            return ModelTurn(text=long_text(40))
+        if name == "cold_load":
+            return ModelTurn(text=GREETING)
         if name == "tool_read":
             if step == 0:
                 return ModelTurn(text="Let me look.", tool_calls=(self._call("get_portfolio", {}),))
@@ -185,15 +260,85 @@ class KeywordChatModel(ChatModel):
             yield ModelTurn(text=turn.text, tool_calls=turn.tool_calls, finish_reason="stop")
             return
         turn = self._script(name, step)
-        if name == "thinking":
+        if name == "cold_load":
+            self._cold = True
+            await asyncio.sleep(COLD_SECONDS)
+            self._cold = False
+        if name == "thinking" or (name == "interleaved_thinking" and not turn.tool_calls):
             for i in range(20):
                 await asyncio.sleep(CHUNK_PAUSE)
                 yield ReasoningDelta(f"Weighing point {i + 1}. ")
+        if name == "interleaved_thinking" and turn.tool_calls:
+            for i in range(25):
+                await asyncio.sleep(CHUNK_PAUSE)
+                yield ReasoningDelta(f"First I need the book, line {i + 1}. ")
+            for c in turn.tool_calls:
+                # the call shows before the done line, as native Ollama sends it
+                yield ToolCallDelta(c.id, c.name)
+                await asyncio.sleep(0.5)
         pieces = _pieces(turn.text)
         for piece in pieces:
             await asyncio.sleep(CHUNK_PAUSE if len(pieces) > 12 else 0.1)
             yield piece
+        if name == "silent_stream":
+            await asyncio.sleep(0.2)  # the last text reaches the page first
+            SILENT_UNTIL[0] = time.monotonic() + SILENT_SECONDS
         yield ModelTurn(text=turn.text, tool_calls=turn.tool_calls, finish_reason="stop")
+
+
+class ProgressBridge(ToolBridge):
+    """The real tools, except a wait on :data:`PROGRESS_JOB`: it reports
+    progress every second for 4 s, then answers that the job succeeded."""
+
+    def __init__(self, inner: ToolBridge) -> None:
+        self._inner = inner
+
+    async def tools(self) -> list[ToolInfo]:
+        return await self._inner.tools()
+
+    async def call(
+        self, name: str, arguments: dict[str, Any], progress: Progress | None = None
+    ) -> ToolOutcome:
+        if name != "wait_for_job" or arguments.get("job_id") != PROGRESS_JOB:
+            return await self._inner.call(name, arguments, progress)
+        for pct in (0, 25, 50, 75, 100):
+            if progress is not None:
+                progress({"jobId": PROGRESS_JOB, "pct": pct, "message": f"Trial {pct // 25} of 4"})
+            if pct < 100:
+                await asyncio.sleep(1.0)
+        job = {"id": PROGRESS_JOB, "status": "succeeded", "progress": 1.0}
+        return ToolOutcome(ok=True, content={"timed_out": False, "job": job, "result": None})
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+def silent() -> bool:
+    return time.monotonic() < SILENT_UNTIL[0]
+
+
+def install(assistant: Any) -> None:
+    """Put the fake model and the progress bridge in the app module, and
+    let ``silent_stream`` hold back live frames and heartbeats."""
+    import stonks.app.assistant_chat as chat
+    from stonks.assistant.runtime.eventlog import EventLog
+
+    original = assistant.default_bridge
+    assistant.default_model = lambda _config: KeywordChatModel()
+    assistant.default_bridge = lambda app, principal: ProgressBridge(original(app, principal))
+
+    publish = EventLog._publish  # pyright: ignore[reportPrivateUsage]
+    heartbeat = chat.heartbeat_frame
+
+    def quiet_publish(self: EventLog, conversation_id: str, body: dict[str, Any]) -> None:
+        if not silent():
+            publish(self, conversation_id, body)
+
+    def quiet_heartbeat(server_time_ms: int) -> str:
+        return "" if silent() else heartbeat(server_time_ms)
+
+    EventLog._publish = quiet_publish  # pyright: ignore[reportPrivateUsage]
+    chat.heartbeat_frame = quiet_heartbeat
 
 
 def _pieces(text: str) -> list[str]:

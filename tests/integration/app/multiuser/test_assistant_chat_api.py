@@ -181,20 +181,24 @@ def test_chat_queue_2_releasing_a_hold_without_saving_starts_the_row(app, client
     assert [m["content"] for m in detail["messages"]] == ["one", "first", "two", "second"]
 
 
-def test_stop_is_204_and_idempotent(app, client, people, model):
+def test_stop_is_202_at_once_and_idempotent(app, client, people, model):
     alice = people["alice"]
     model.turns = [Script(text="never finishes", delay=30)]
     cid = _chat(client, alice["headers"])
     tid = _send(client, alice["headers"], cid, "go", "c-00000001").json()["turn"]["id"]
     time.sleep(0.2)
     started = time.monotonic()
-    assert (
-        client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"]).status_code == 204
-    )
+    first = client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"])
+    assert first.status_code == 202
+    assert first.json() == {"turnId": tid, "stopping": True}
     assert time.monotonic() - started < 2
-    assert (
-        client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"]).status_code == 204
-    )
+    _wait(app, tid)
+    again = client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"])
+    assert again.status_code == 202
+    # a finished turn answers too, with nothing left to stop
+    assert again.json() == {"turnId": tid, "stopping": False}
+    names = _names(_wire(app, cid))
+    assert names.index("stonks.stop_ack") < names.index("RUN_FINISHED")
     turn = app.state.services.assistant_chat.store.turn(tid)
     assert turn.status == "stopped"
     # another person cannot see or stop it
@@ -489,3 +493,145 @@ def test_an_admin_lock_runs_every_chat_on_the_default(app, client, people, model
     turn = _send(client, alice, cid, "one", "c-00000001").json()["turn"]["id"]
     _wait(app, turn)
     assert served == ["gemma4:12b-it-q4_K_M"]
+
+
+# ---- live events: modes, send now, history, summaries, side questions ---------------------
+
+
+def test_mode_is_patched_and_derives_ask_before_change(app, client, people, model):
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    assert client.get(f"{API}/{cid}", headers=alice).json()["mode"] == "auto"
+    resp = client.patch(f"{API}/{cid}", json={"mode": "ask"}, headers=alice)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["mode"] == "ask" and resp.json()["askBeforeChange"] is True
+    # an older console's switch still works, and maps to a mode
+    resp = client.patch(f"{API}/{cid}", json={"askBeforeChange": False}, headers=alice)
+    assert resp.json()["mode"] == "auto" and resp.json()["askBeforeChange"] is False
+    resp = client.patch(f"{API}/{cid}", json={"mode": "research"}, headers=alice)
+    assert resp.json()["mode"] == "research"
+    change = [w["value"] for w in _wire(app, cid) if w.get("name") == "stonks.conversation"][-1]
+    assert change == {"mode": "research", "askBeforeChange": False}
+
+
+def test_a_viewer_cannot_leave_research(client, people, model):
+    vic = people["vic"]["headers"]
+    cid = _chat(client, vic)
+    resp = client.patch(f"{API}/{cid}", json={"mode": "auto"}, headers=vic)
+    assert resp.status_code == 409 and resp.json()["code"] == "mode_locked"
+    assert client.patch(f"{API}/{cid}", json={"mode": "research"}, headers=vic).status_code == 200
+    status = client.get("/api/assistant/status", headers=vic).json()
+    assert status["envelope"]["chatModes"] == ["research"]
+
+
+def test_running_turn_carries_its_start_seq_and_phase(app, client, people, model):
+    alice = people["alice"]["headers"]
+    model.turns = [Script(text="slow answer", delay=30)]
+    cid = _chat(client, alice)
+    tid = _send(client, alice, cid, "go", "c-00000001").json()["turn"]["id"]
+    time.sleep(0.3)
+    detail = client.get(f"{API}/{cid}", headers=alice).json()
+    running = detail["runningTurn"]
+    assert running["id"] == tid and running["startSeq"] >= 1
+    assert running["status"]["phase"] == "queued"
+    assert detail["lastSeq"] >= running["startSeq"]
+    client.post(f"/api/assistant/turns/{tid}/stop", headers=alice)
+    _wait(app, tid)
+
+
+def test_send_now_joins_the_running_turn(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [
+        Script(calls=(call("get_portfolio", id="c1"),)),
+        Script(text="Both answered."),
+    ]
+    app.state.services.assistant.bridge_factory = lambda app, principal: FakeBridge(delay=0.6)
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "first", "c-00000001").json()["turn"]["id"]
+    time.sleep(0.3)
+    resp = _send(client, alice["headers"], cid, "also this", "c-00000002", deliver="steer")
+    assert resp.status_code == 202 and resp.json()["queueItem"] is not None
+    _wait(app, tid)
+    _idle(app, alice["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    users = [m["content"] for m in detail["messages"] if m["role"] == "user"]
+    assert users == ["first", "also this"]
+    assert detail["queue"]["items"] == []
+    turns = app.state.services.assistant_chat.store.turns_of(cid)
+    assert len(turns) == 1, "the steered message joined the same turn"
+
+
+def test_prompt_history_is_yours_newest_first_and_merged(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="a"), Script(text="b"), Script(text="c")]
+    cid = _chat(client, alice["headers"])
+    for i, text in enumerate(["same", "same", "other"]):
+        tid = _send(client, alice["headers"], cid, text, f"c-0000000{i}").json()["turn"]["id"]
+        _wait(app, tid)
+    page = client.get("/api/assistant/prompt-history", headers=alice["headers"]).json()
+    rows = page["items"]
+    assert [r["text"] for r in rows] == ["other", "same"]
+    assert page["total"] == 2
+    assert rows[0]["conversationId"] == cid and rows[0]["sentAt"]
+    second = client.get(
+        "/api/assistant/prompt-history",
+        params={"limit": 1, "offset": 1},
+        headers=alice["headers"],
+    ).json()
+    assert [r["text"] for r in second["items"]] == ["same"] and second["total"] == 2
+    only = client.get(
+        "/api/assistant/prompt-history",
+        params={"scope": "chat", "conversationId": cid, "q": "oth"},
+        headers=alice["headers"],
+    ).json()
+    assert [r["text"] for r in only["items"]] == ["other"]
+    bob = people["bob"]["headers"]
+    assert client.get("/api/assistant/prompt-history", headers=bob).json()["items"] == []
+    resp = client.get(
+        "/api/assistant/prompt-history",
+        params={"scope": "chat", "conversationId": cid},
+        headers=bob,
+    )
+    assert resp.status_code == 404
+
+
+def test_summarize_takes_a_message_range(app, client, people, model):
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    resp = client.post(
+        f"{API}/{cid}/summarize", json={"fromMessageId": 1, "uptoMessageId": 2}, headers=alice
+    )
+    assert resp.status_code == 422
+    resp = client.post(f"{API}/{cid}/summarize", json={"uptoMessageId": 999999}, headers=alice)
+    assert resp.status_code == 404
+
+
+def test_side_question_waits_while_another_answer_runs(app, client, people, model):
+    alice = people["alice"]["headers"]
+    model.turns = [Script(text="slow", delay=30)]
+    cid = _chat(client, alice)
+    tid = _send(client, alice, cid, "go", "c-00000001").json()["turn"]["id"]
+    time.sleep(0.2)
+    resp = client.post(f"{API}/{cid}/btw", json={"text": "what was that?"}, headers=alice)
+    assert resp.status_code == 202 and resp.json()["waiting"] is True
+    client.post(f"/api/assistant/turns/{tid}/stop", headers=alice)
+    _wait(app, tid)
+    model.turns = [Script(text="A side answer.")]
+    before = len(app.state.services.assistant_chat.store.all_messages(cid))
+    resp = client.post(f"{API}/{cid}/btw", json={"text": "what was that?"}, headers=alice)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"text": "A side answer.", "waiting": False}
+    assert len(app.state.services.assistant_chat.store.all_messages(cid)) == before
+
+
+def test_mentions_find_factors_and_chats(app, client, people, model):
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice, title="Momentum notes")
+    page = client.get(
+        "/api/assistant/mentions", params={"q": "Momentum", "kinds": ["chat"]}, headers=alice
+    ).json()
+    assert [(i["kind"], i["id"]) for i in page["items"]] == [("chat", cid)]
+    page = client.get(
+        "/api/assistant/mentions", params={"q": "ROC", "kinds": ["factor"]}, headers=alice
+    ).json()
+    assert page["items"] and all(i["kind"] == "factor" for i in page["items"])
