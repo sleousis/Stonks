@@ -293,7 +293,10 @@ class EarningsDrift(BaseStrategy):
         if window.empty:
             return "no_earnings", params
         for sue, day in zip(window["sue"], window["report_date"], strict=True):
-            if np.isfinite(sue) and self._edge(table, pd.Timestamp(day)) is not None:
+            stamp = pd.Timestamp(day)
+            if not np.isfinite(sue) or not isinstance(stamp, pd.Timestamp):
+                continue
+            if self._edge(table, stamp) is not None:
                 return None
         return "earnings_unranked", {
             **params,

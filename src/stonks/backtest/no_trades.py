@@ -149,7 +149,8 @@ def traded_tickers(strategy: Any) -> tuple[str, ...]:
         if not callable(fn):
             continue
         try:
-            tickers = tuple(dict.fromkeys(str(t) for t in fn() if t))
+            listed: Any = fn()
+            tickers = tuple(dict.fromkeys(str(t) for t in listed if t))
         except TypeError:  # called on a class: the hook needs bound params
             continue
         if tickers:
@@ -233,7 +234,7 @@ def _data_reason(
             return NoTradeReason("missing_data", {"strategy": name, "table": str(table)})
     hook = getattr(strategy, "no_signal_reason", None)
     if callable(hook):
-        found = hook(lake, traded, start, end)
+        found: Any = hook(lake, traded, start, end)
         if found is not None:
             code, params = found
             if code in get_args(NoTradeCode):
