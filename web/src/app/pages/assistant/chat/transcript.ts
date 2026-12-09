@@ -23,6 +23,7 @@ import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
 import type { FeedbackChoice, MessageAction } from './message-actions';
 import { MessageAnswer } from './message-answer';
+import { StatusLine } from './status-line';
 import { UserMessage } from './user-message';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
@@ -48,7 +49,7 @@ export function stepMessage(current: number, count: number, key: string): number
 @Component({
   selector: 'app-transcript',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, MessageAnswer, UserMessage],
+  imports: [TranslatePipe, MessageAnswer, StatusLine, UserMessage],
   host: { '(keydown)': 'onKey($event)' },
   template: `
     <div
@@ -103,7 +104,8 @@ export function stepMessage(current: number, count: number, key: string): number
               [tools]="state().tools"
               [orders]="state().orders"
               [running]="running()"
-              [now]="now()"
+              [live]="m.key === liveKey()"
+              [watched]="m.runId !== null && m.runId === watchedRunId()"
               [timeZone]="timeZone()"
               [isAdmin]="status.isAdmin()"
               [maxSteps]="status.maxSteps()"
@@ -111,7 +113,6 @@ export function stepMessage(current: number, count: number, key: string): number
               [versions]="versionFor(m)"
               (switchVersion)="switchVersion($event)"
               (versionBlocked)="announceBlocked()"
-              (stop)="stopElsewhere()"
               (endingAct)="ending(m, $event)"
               (act)="action(m, $event)"
               (feedback)="feedback(m, $event)"
@@ -121,6 +122,10 @@ export function stepMessage(current: number, count: number, key: string): number
             />
           }
         </article>
+      }
+      @if (orphanLine()) {
+        <!-- Sending, or a run whose answer has not started: the line still shows (CHAT-STREAM-4). -->
+        <app-status-line />
       }
     </div>
   `,
@@ -194,7 +199,6 @@ export class Transcript {
   /** Text an edit reopens with after it could not be sent (CHAT-CONV-19). */
   protected readonly reopenText = signal<string | null>(null);
 
-  readonly now = input(0);
   readonly timeZone = input('Europe/Berlin');
   /** The user message open for editing. */
   readonly editingId = model<number | null>(null);
@@ -209,6 +213,20 @@ export class Transcript {
   protected readonly versions = this.session.versions;
   protected readonly running = this.session.isRunning;
   protected readonly fetchFull = (id: string) => this.session.toolResult(id);
+  /** The running answer's key: the live line sits at its tail (spec 4.2). */
+  protected readonly liveKey = computed(() => {
+    const s = this.state();
+    if (!s.run) return null;
+    const key = s.run.answerKey;
+    return s.messages.some((m) => m.key === key) ? key : null;
+  });
+  protected readonly watchedRunId = computed(() => this.state().watchedRunId);
+  /** Sending, or running with no answer yet: the line shows at the end of the log. */
+  protected readonly orphanLine = computed(() => {
+    const s = this.state();
+    if (s.run) return this.liveKey() === null;
+    return s.messages.some((m) => m.local === 'sending');
+  });
   private readonly lastUser = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
   );
@@ -349,10 +367,6 @@ export class Transcript {
     if (m.clientMessageId) this.session.cancelHeld(m.clientMessageId);
   }
 
-  protected stopElsewhere(): void {
-    void this.session.stop('elsewhere');
-  }
-
   protected async ending(m: ChatMessage, a: Exclude<EndingAction, null>): Promise<void> {
     switch (a) {
       case 'retry':
@@ -399,7 +413,7 @@ export class Transcript {
 
   protected showStep(toolCallId: string): void {
     const el = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-tool-call="${CSS.escape(toolCallId)}"] button`,
+      `button[data-tool-call="${CSS.escape(toolCallId)}"]`,
     );
     el?.scrollIntoView({ block: 'center' });
     el?.focus();
