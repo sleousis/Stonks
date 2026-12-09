@@ -1248,8 +1248,8 @@ An existing install that keeps its own config file keeps its own values. To loos
 
 Admins change the common operational settings in Settings, System, without editing TOML or restarting. The API is `GET /api/settings/system`, `PUT /api/settings/system/{key}` and `POST /api/settings/system/{key}/reset`; the shell has `stonks settings list|set|reset`.
 
-- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), and per scheduler job its on switch and time.
-- **Never:** secrets, store paths, the API, sign-in and broker settings. They stay in the environment and TOML.
+- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), Python strategies on (Studio, the one API setting here, see docs/security.md#code-strategies), and per scheduler job its on switch and time.
+- **Never:** secrets, store paths, the other API settings, sign-in and broker settings. They stay in the environment and TOML.
 - **How it is stored:** each change is one row in `settings_overrides` (state DB) laid over the TOML values, plus an `audit_log` row with the old value, the new value and the reason. Reset drops the row, so the TOML value applies again.
 - **Checks:** a value is validated like the config file (422 when it would not load). A stored value a newer release no longer accepts is skipped and shown with a `problem`.
 - **When it applies:** `next_run` settings (risk, universe, test books, alerts) apply from the next trading run or job, without a restart: the server re-reads the overrides at most every two seconds. `restart` settings (the schedule) apply when the scheduler restarts.

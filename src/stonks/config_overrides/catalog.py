@@ -15,7 +15,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Group = Literal["risk", "trading", "notifications", "schedule", "accounts", "assistant", "intraday"]
+Group = Literal[
+    "risk", "trading", "notifications", "schedule", "accounts", "assistant", "intraday", "studio"
+]
 Applies = Literal["next_run", "restart"]
 
 
@@ -457,6 +459,21 @@ _INTRADAY: tuple[EditableSetting, ...] = (
 )
 
 
+#: The code strategies switch (REQ-STRAT-CODE-2): admin only with a fresh
+#: second factor, audited with a reason. The Studio and the class path hook
+#: of registered code strategies read it on every use, so no restart.
+_STUDIO: tuple[EditableSetting, ...] = (
+    EditableSetting(
+        "api.allow_code_strategies",
+        "studio",
+        "Python strategies on",
+        "Lets traders and the assistant write strategies in Python. The code runs in a "
+        "locked-down sandbox without the server's keys, the network or the data. "
+        "A code strategy already loaded stays loaded until the next restart.",
+    ),
+)
+
+
 def editable_settings(settings: Any) -> list[EditableSetting]:
     """Every key an admin may override, the schedule's jobs included."""
     return [
@@ -464,6 +481,7 @@ def editable_settings(settings: Any) -> list[EditableSetting]:
         *_ACCOUNTS,
         *_ASSISTANT_SETTINGS,
         *_INTRADAY,
+        *_STUDIO,
         *_job_settings(settings),
     ]
 

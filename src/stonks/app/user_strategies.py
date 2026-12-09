@@ -9,8 +9,9 @@ A registered code strategy's class path lives under the
 ``stonks_user_strategies`` namespace, backed by those files; the directory
 is deliberately *not* on ``sys.path``. :class:`UserStrategyFinder` is a
 ``sys.meta_path`` finder that resolves exactly that namespace, and only
-while ``[api] allow_code_strategies`` is on (``Services.start`` installs it,
-``Services.shutdown`` removes it):
+while ``[api] allow_code_strategies`` is on (``Services.start`` installs it
+with a check that reads the setting, console override included, on every
+import, and ``Services.shutdown`` removes it):
 
 - ``stonks_user_strategies`` itself is an empty package;
 - ``stonks_user_strategies.<stem>`` is ``<user_strategies_dir>/<stem>.py``,
@@ -31,7 +32,7 @@ import importlib.machinery
 import re
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
@@ -121,15 +122,32 @@ class _SandboxedLoader(importlib.abc.Loader):
 
 class UserStrategyFinder(importlib.abc.MetaPathFinder):
     def __init__(
-        self, directory: Path, sandbox: CodeSandbox, *, fit_timeout: float = 600.0
+        self,
+        directory: Path,
+        sandbox: CodeSandbox,
+        *,
+        fit_timeout: float = 600.0,
+        enabled: Callable[[], bool] | None = None,
     ) -> None:
         self._dir = Path(directory).resolve()
         self._sandbox = sandbox
         self._fit_timeout = fit_timeout
+        self._enabled = enabled
+
+    def _open(self) -> bool:
+        if self._enabled is None:
+            return True
+        try:
+            return bool(self._enabled())
+        except Exception:  # an unreadable switch keeps code closed
+            _log.warning("user_strategy.switch_unreadable", exc_info=True)
+            return False
 
     def find_spec(
         self, fullname: str, path: Sequence[str] | None, target: Any = None
     ) -> importlib.machinery.ModuleSpec | None:
+        if fullname.partition(".")[0] != USER_NAMESPACE or not self._open():
+            return None
         if fullname == USER_NAMESPACE:
             spec = importlib.machinery.ModuleSpec(fullname, _EmptyPackageLoader(), is_package=True)
             spec.submodule_search_locations = []
@@ -146,19 +164,27 @@ class UserStrategyFinder(importlib.abc.MetaPathFinder):
 
 
 def install(
-    directory: Path, sandbox: CodeSandbox, *, fit_timeout: float = 600.0
+    directory: Path,
+    sandbox: CodeSandbox,
+    *,
+    fit_timeout: float = 600.0,
+    enabled: Callable[[], bool] | None = None,
 ) -> UserStrategyFinder:
-    finder = UserStrategyFinder(directory, sandbox, fit_timeout=fit_timeout)
+    finder = UserStrategyFinder(directory, sandbox, fit_timeout=fit_timeout, enabled=enabled)
     sys.meta_path.append(finder)
     return finder
 
 
-def install_for(settings: Settings) -> UserStrategyFinder:
-    """:func:`install` for the user strategies directory of ``settings``."""
+def install_for(
+    settings: Settings, *, enabled: Callable[[], bool] | None = None
+) -> UserStrategyFinder:
+    """:func:`install` for the user strategies directory of ``settings``.
+    ``enabled`` is asked on every import (``None``: always open)."""
     return install(
         user_strategies_dir(settings),
         code_sandbox(settings),
         fit_timeout=settings.sandbox.fit_timeout_seconds,
+        enabled=enabled,
     )
 
 
