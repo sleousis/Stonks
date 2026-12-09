@@ -37,7 +37,7 @@ from stonks.store.bars import (
     ParquetBarStore,
     checksums,
 )
-from stonks.store.duck import apply_limits, registered, track
+from stonks.store.duck import apply_limits, registered, watch
 from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.migration_files import migration_files
 from stonks.store.migration_names import check_names
@@ -500,7 +500,7 @@ class DuckDBLake:
             self.close()
             raise
         # the job memory guard leaves DuckDB's cache out (store/duck.py)
-        track(self._con, key=str(self._path.resolve()))
+        self._watch = watch(self._con, key=str(self._path.resolve()))
         self._column_type_cache: dict[str, dict[str, str]] = {}
         self._requested_bar_backend = bar_backend
         try:
@@ -517,6 +517,9 @@ class DuckDBLake:
         self.close()
 
     def close(self) -> None:
+        watcher = getattr(self, "_watch", None)
+        if watcher is not None:
+            watcher.close()  # before the connection: DuckDB refuses otherwise
         if self._con is not None:
             self._con.close()
             self._con = None

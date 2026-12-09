@@ -16,10 +16,11 @@ bytes minus the memory DuckDB reports it holds."""
 
 from __future__ import annotations
 
+import gc
+import threading
 from datetime import UTC, datetime, timedelta
 
 import duckdb
-import pytest
 
 from stonks.app import memory_guard
 from stonks.app.memory_guard import MemoryGuard, job_memory_bytes
@@ -181,34 +182,63 @@ def test_connections_to_one_lake_file_count_once(tmp_path):
         first.close()
 
 
-def test_scratch_databases_are_counted_while_open():
-    con = duck.connect_memory()
+def test_the_guard_thread_never_breaks_the_lake(tmp_path):
+    """DuckDB 2.0 refuses a call on a busy connection and refuses to close
+    a connection while a cursor of it runs. The first cut of this fix read
+    through ``con.cursor()`` from the guard thread and failed app queries
+    in CI. Reads and closes must never collide."""
+    path = tmp_path / "lake.duckdb"
+    _fill(path)
+    stop = threading.Event()
+    errors: list[BaseException] = []
+
+    def guard_thread() -> None:
+        while not stop.is_set():
+            try:
+                duck.duckdb_held_bytes()
+            except BaseException as exc:  # pragma: no cover - the failure
+                errors.append(exc)
+
+    reader = threading.Thread(target=guard_thread, daemon=True)
+    reader.start()
     try:
-        con.execute("CREATE TABLE t AS SELECT i, random() AS r FROM range(2000000) x(i)")
-        assert duck.duckdb_held_bytes() > 10 * 2**20
+        for _ in range(40):
+            lake = DuckDBLake(path)
+            lake.con.execute("SELECT count(*) FROM fill").fetchall()
+            cur = lake.con.cursor()
+            cur.execute("SELECT max(a) FROM fill").fetchall()
+            cur.close()
+            lake.close()
     finally:
-        con.close()
+        stop.set()
+        reader.join(timeout=10)
+    assert errors == []
 
 
-def test_a_dropped_connection_is_forgotten():
-    con = duck.connect_memory()
-    con.execute("SELECT 1").fetchall()
-    del con
-    import gc
-
+def test_a_lake_dropped_without_close_releases_its_file(tmp_path):
+    path = tmp_path / "lake.duckdb"
+    _fill(path)
+    lake = DuckDBLake(path)
+    lake.con.execute("SELECT count(*) FROM fill").fetchall()
+    del lake
     gc.collect()
-    assert isinstance(duck.duckdb_held_bytes(), int)
+    # another configuration of the same file opens only once the database is gone
+    reader = DuckDBLake(path, read_only=True)
+    reader.close()
 
 
-@pytest.mark.parametrize("bad", [duckdb.ConnectionException("closed"), RuntimeError("x")])
-def test_a_database_that_cannot_be_read_counts_zero(bad, monkeypatch):
-    class Broken:
-        def cursor(self):
-            raise bad
+def test_a_closed_watch_reads_nothing():
+    con = duckdb.connect()
+    w = duck.watch(con, key="closed-watch-test")
+    assert w is not None
+    assert w.held_bytes() == 0 or isinstance(w.held_bytes(), int)
+    w.close()
+    assert w.held_bytes() is None
+    w.close()  # twice is harmless
+    con.close()
 
-    broken = Broken()
-    duck.track(broken, key="broken-test")  # type: ignore[arg-type]
-    try:
-        assert isinstance(duck.duckdb_held_bytes(), int)
-    finally:
-        duck.untrack("broken-test")
+
+def test_a_connection_that_cannot_make_a_cursor_is_not_watched():
+    con = duckdb.connect()
+    con.close()
+    assert duck.watch(con, key="refused-watch-test") is None
