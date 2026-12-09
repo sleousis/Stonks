@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import os
 import threading
+import weakref
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 
 import duckdb
@@ -164,6 +165,99 @@ def connect_memory() -> duckdb.DuckDBPyConnection:
         con.close()
         raise
     return con
+
+
+# What DuckDB holds. DuckDB keeps the blocks it reads in its buffer pool
+# after a query ends, up to its own ``memory_limit``, and that cache counts
+# in the process's private bytes. The job memory guard leaves it out
+# (app/memory_guard.py): DuckDB is capped by its limit, the Python heap is
+# not.
+#
+# DuckDB 2.0 refuses a call on a connection that is busy with another call,
+# from any thread, and refuses to close a connection while one of its
+# cursors runs. So the reader never touches the lake's own connection: the
+# thread that opens the lake makes a cursor for it (:func:`watch`), the
+# reader uses only that cursor, and the lake closes the watch, under the
+# watch's lock, before it closes its connection (:meth:`Watch.close`).
+_HELD_SQL = "SELECT coalesce(sum(memory_usage_bytes), 0) FROM duckdb_memory()"
+_watches_lock = threading.Lock()
+_watches: list[Watch] = []
+
+
+class Watch:
+    """A cursor that reads one database's memory for the guard thread."""
+
+    def __init__(self, key: str, cursor: duckdb.DuckDBPyConnection) -> None:
+        self.key = key
+        self._cursor: duckdb.DuckDBPyConnection | None = cursor
+        # reentrant: a finalizer may close the watch in the reading thread
+        self._lock = threading.RLock()
+
+    @property
+    def closed(self) -> bool:
+        return self._cursor is None
+
+    def held_bytes(self) -> int | None:
+        """What the database reports it holds, or ``None`` when closed or
+        the read fails."""
+        with self._lock:
+            cur = self._cursor
+            if cur is None:
+                return None
+            try:
+                rows = cur.execute(_HELD_SQL).fetchall()
+            except Exception:
+                return None
+            return int(rows[0][0]) if rows else 0
+
+    def close(self) -> None:
+        """Close the cursor (waits for a read in flight, a few ms). Never
+        raises: a lake must always be able to close."""
+        with self._lock:
+            cur, self._cursor = self._cursor, None
+            if cur is not None:
+                with suppress(Exception):
+                    cur.close()
+
+
+def watch(con: duckdb.DuckDBPyConnection, key: str) -> Watch | None:
+    """Let :func:`duckdb_held_bytes` read ``con``'s database. Call it in
+    the thread that opened ``con``, before any other thread uses it, and
+    close the watch before ``con``. ``key`` names the database (a lake
+    file's path): watches with one key share one database in this process,
+    so it counts once. ``None`` when no cursor can be made (P49: the lake
+    opens anyway). A connection dropped without a close closes its watch,
+    so the cursor never keeps the file open."""
+    try:
+        cursor = con.cursor()
+    except Exception:
+        return None
+    w = Watch(key, cursor)
+    weakref.finalize(con, w.close)
+    with _watches_lock:
+        _watches[:] = [x for x in _watches if not x.closed]
+        _watches.append(w)
+    return w
+
+
+def duckdb_held_bytes() -> int:
+    """Bytes DuckDB reports it holds in memory (``duckdb_memory()``), summed
+    over the open lakes of this process, each database counted once. A
+    database that cannot be read counts zero, so the reading only errs
+    low. Scratch in-memory databases are not read: they are short-lived
+    and belong to the job that opened them."""
+    with _watches_lock:
+        watches = [w for w in _watches if not w.closed]
+    total = 0
+    seen: set[str] = set()
+    for w in watches:
+        if w.key in seen:
+            continue
+        held = w.held_bytes()
+        if held is not None:
+            total += held
+            seen.add(w.key)
+    return total
 
 
 def finish_pending(con: duckdb.DuckDBPyConnection) -> None:
