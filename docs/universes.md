@@ -48,6 +48,17 @@ A refresh turns a definition into rows of `universe_membership` (migration 015).
 
   Then refresh a universe with `source = "stored"`. Names that changed after 2026-08-10 are missing, so prefer `eodhd` when you can.
 
+  The `fja05680_sp500` adapter gives a free, survivorship-free S&P 500 history under its own index id, `sp500_pit`, so the `sp500` history from EODHD stays as it is. It reads the public [fja05680/sp500](https://github.com/fja05680/sp500) dataset by Farrell J. Aultman (MIT licence): one row per change day with the full member list from that day on, from 1996, kept by hand from Wikipedia and news. Delisted and renamed members keep the symbol they had then. The adapter keeps changes from 2010 on and turns the rest into the members on that day. Each import or refresh is only as current as the file's last row.
+
+  ```bash
+  curl -o components.csv "https://raw.githubusercontent.com/fja05680/sp500/master/S%26P%20500%20Historical%20Components%20%26%20Changes%20(Updated).csv"
+  uv run python -m stonks.universes.index_sources.fja05680_sp500 components.csv --since 2010-01-01 --out sp500_pit.csv
+  uv run stonks universe import-index sp500_pit sp500_pit.csv
+  uv run stonks universe create sp500_pit --kind index --spec '{"index_id": "sp500_pit", "start_date": "2010-01-01"}'
+  ```
+
+  Or name the adapter in the spec (`"source": "fja05680_sp500"`) to fetch the file on every refresh.
+
   An index refresh whose history has members but no dated changes logs `universe.index.no_changes` and adds a warning to the result. It never passes quietly.
 
 CSV for an index history:
