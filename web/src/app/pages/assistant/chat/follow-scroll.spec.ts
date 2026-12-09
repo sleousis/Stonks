@@ -39,4 +39,28 @@ describe('FollowScroll', () => {
     f.onScroll(false);
     expect(f.showJump()).toBe(false);
   });
+
+  it('CHAT-STREAM-2: content that grows before our own scroll lands does not stop the follow', () => {
+    // At the end, then a tool row and a widget add 300 px before the scroll
+    // event of our own jump arrives: the reader never moved up, so keep following.
+    const b = { scrollTop: 1500, scrollHeight: 2000, clientHeight: 500, scrollTo: vi.fn() };
+    const f = new FollowScroll(() => b);
+    f.onScroll(true);
+    b.scrollHeight = 2300;
+    f.onScroll(true);
+    expect(f.following()).toBe(true);
+    expect(f.showJump()).toBe(false);
+    f.afterGrow(true);
+    expect(b.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 2300 }));
+  });
+
+  it('CHAT-STREAM-2: a scroll up by the reader stops the follow', () => {
+    const b = { scrollTop: 1500, scrollHeight: 2000, clientHeight: 500, scrollTo: vi.fn() };
+    const f = new FollowScroll(() => b);
+    f.onScroll(true);
+    b.scrollTop = 1200;
+    f.onScroll(true);
+    expect(f.following()).toBe(false);
+    expect(f.showJump()).toBe(true);
+  });
 });

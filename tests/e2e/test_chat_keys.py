@@ -176,3 +176,51 @@ def test_phone_footer_reaches_every_key_action(browse, stack, viewport):
         "document.documentElement.scrollWidth - document.documentElement.clientWidth"
     )
     assert width <= 0
+
+
+#: Each shortcut row's two cells: the keys cell and the "What it does" cell.
+_SHEET_CELLS = """
+dlg => [...dlg.querySelectorAll('tbody tr')].map(r => {
+  const [k, w] = r.querySelectorAll('td');
+  return { keys: k.getBoundingClientRect().width, what: w.getBoundingClientRect().width,
+           right: w.getBoundingClientRect().right, edge: dlg.getBoundingClientRect().right };
+})
+"""
+
+
+def test_shortcut_sheet_reads_at_every_width(browse, stack, viewport):
+    """CHAT-KEY-6: every row's "What it does" cell has room to read, beside
+    or under its keys, and nothing runs past the sheet's edge."""
+    visit = browse(chat_person(stack, viewport, "keys-sheet-width"))
+    page = visit.page
+    if viewport == "phone":
+        page.set_viewport_size(PHONE)
+    page = chat_view(visit)
+    if viewport == "phone":
+        page.locator("app-composer-footer button.more").click()
+        page.locator("app-composer-footer").get_by_role("button", name="Shortcuts").click()
+    else:
+        composer(page).click()
+        composer(page).press("?")
+    sheet = page.get_by_role("dialog", name="Keyboard shortcuts")
+    expect(sheet).to_be_visible()
+    page.wait_for_timeout(300)  # the sheet's slide-in
+    rows = sheet.evaluate(_SHEET_CELLS)
+    assert rows
+    for r in rows:
+        assert r["what"] >= 160, f"description squeezed to {r['what']} px"
+        assert r["right"] <= r["edge"] + 1, "a row runs past the sheet"
+
+
+def test_phone_model_lives_in_more(browse, stack, viewport):
+    """Spec 5.6: under 480 px the bar keeps no squeezed model name; More opens the model list."""
+    if viewport != "phone":
+        pytest.skip("phone layout")
+    visit = browse(chat_person(stack, viewport, "keys-phone-model"))
+    page = visit.page
+    page.set_viewport_size(PHONE)
+    page = chat_view(visit)
+    expect(page.locator("app-composer .bar app-model-picker .trigger")).to_be_hidden()
+    page.locator("app-composer-footer button.more").click()
+    page.locator("app-composer-footer").get_by_role("button", name="Model").click()
+    expect(page.locator("app-model-picker .panel")).to_be_visible()

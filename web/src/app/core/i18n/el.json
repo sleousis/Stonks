@@ -8228,5 +8228,13 @@
   "skipped": "παραλείφθηκε",
   "Doing now": "Γίνεται τώρα",
   "Plan step {n} of {total}: {text}": "Βήμα πλάνου {n} από {total}: {text}",
-  "Running a tool": "Εκτελεί ένα εργαλείο"
+  "Running a tool": "Εκτελεί ένα εργαλείο",
+  "Fetch prices for it in Data.": "Φέρτε τιμές για αυτό στα Δεδομένα.",
+  "Positions appear after the first fill.": "Οι θέσεις εμφανίζονται μετά την πρώτη εκτέλεση.",
+  "Orders appear when a strategy or you place one.": "Οι εντολές εμφανίζονται όταν μια στρατηγική ή εσείς δώσετε μία.",
+  "Fills appear after an order executes.": "Οι εκτελέσεις εμφανίζονται όταν εκτελεστεί μια εντολή.",
+  "Create one in the Studio.": "Δημιουργήστε μία στο Στούντιο.",
+  "Create one in Portfolio.": "Δημιουργήστε ένα στο Χαρτοφυλάκιο.",
+  "Try a wider range or another name.": "Δοκιμάστε μεγαλύτερο εύρος ή άλλο όνομα.",
+  "Nothing here yet.": "Τίποτα εδώ ακόμη."
 }

@@ -310,6 +310,7 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
       (history)="openHistory()"
       (shortcuts)="bus.run({ id: 'shortcuts', arg: '' })"
       (verboseToggle)="viewPrefs.toggleVerbose()"
+      (model)="bus.run({ id: 'model', arg: '' })"
     />
     <p class="why" [id]="id + '-why'" [class.hidden]="!whyShown()">{{ whyText() }}</p>
     <p class="visually-hidden" [id]="id + '-keys'">{{ keysText }}</p>

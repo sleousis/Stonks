@@ -209,6 +209,13 @@ export function pickerRows(
         min-height: var(--touch-min);
       }
     }
+    /* Under 480 px the footer's More opens the list: a name cut to one
+       letter tells nobody which model answers (spec 5.6). */
+    @media (max-width: 480px) {
+      .trigger {
+        display: none;
+      }
+    }
     .scrim {
       position: fixed;
       inset: 0;
@@ -397,7 +404,11 @@ export class ModelPicker {
     else this.show();
   }
 
+  /** Where focus was when the list opened, for a close while the button is hidden. */
+  private opener: HTMLElement | null = null;
+
   private show(): void {
+    this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.open.set(true);
     queueMicrotask(() => {
       const panel = document.getElementById(this.id);
@@ -411,7 +422,11 @@ export class ModelPicker {
   close(): void {
     if (!this.open()) return;
     this.open.set(false);
-    this.trigger()?.nativeElement.focus();
+    const button = this.trigger()?.nativeElement;
+    // Under 480 px the button is hidden and More opened the list (spec 5.6).
+    const hidden = !button || getComputedStyle(button).display === 'none';
+    (hidden ? this.opener : button)?.focus();
+    this.opener = null;
   }
 
   /** Up and Down move between the models, as in any radio group. */

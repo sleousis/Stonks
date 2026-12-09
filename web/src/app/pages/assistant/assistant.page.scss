@@ -200,12 +200,23 @@
     min-height: var(--touch-min);
   }
 
-  // F17: one row on a phone, the title and the chips' summary together.
+  // F17: the title, its list button and New chat share the first row; the
+  // chips' summary sits under them. On one row the chips left the title two
+  // letters at 390 px.
+  .head-row {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .new-btn {
+    order: 2;
+  }
+
   .chips-phone {
     display: block;
-    flex: 0 1 auto;
+    order: 3;
+    flex: 1 0 100%;
     min-width: 0;
-    max-width: 45%;
   }
 
   .chips-full {
