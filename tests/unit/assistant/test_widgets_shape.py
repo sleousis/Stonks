@@ -52,6 +52,20 @@ def test_an_empty_result_says_why_and_what_next():
     }
 
 
+def test_an_empty_list_without_a_search_gives_no_search_advice():
+    """CHAT-STATE-6: "Try a wider range or another name" fits a search, not a plain list."""
+    w = widgets.shape("list_watchlists", {}, {"items": []}, tool_call_id="c")
+    assert w["kind"] == "empty"
+    assert w["data"]["nextStep"] == "Nothing here yet."
+    searched = widgets.shape("search_instruments", {"q": "zzz"}, {"items": []}, tool_call_id="c")
+    assert searched["data"]["nextStep"] == "Try a wider range or another name."
+
+
+def test_no_portfolios_points_to_portfolio():
+    w = widgets.shape("list_portfolios", {}, {"items": []}, tool_call_id="c")
+    assert w["data"]["thing"] == "portfolios" and w["data"]["link"] == "/portfolio"
+
+
 def test_odd_results_get_no_widget_and_never_raise():
     assert widgets.shape("get_portfolio", {}, {"cash": 5}, tool_call_id="c") is None
     # bars with no time column are no chart: the table fallback shows them

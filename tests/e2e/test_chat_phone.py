@@ -108,3 +108,16 @@ def test_bottom_nav_steps_aside_while_typing(browse, stack, viewport, phone_only
     expect(nav).to_be_visible()
     visit.go("/")
     expect(nav).to_be_visible()
+
+
+def test_title_keeps_room_beside_the_chips(browse, stack, viewport, phone_only):
+    """F17: on a phone the chat's title stays readable, not cut to a letter or two."""
+    person = chat_person(stack, viewport, "phone-title")
+    visit = browse(person)
+    chat_id = seed_chat(visit, "Quarterly drawdown review for the paper book")
+    visit.page.set_viewport_size({"width": 390, "height": 844})
+    page = open_assistant(visit, f"/assistant/{chat_id}")
+    title = page.locator("#chat-title")
+    expect(title).to_be_visible()
+    box = title.bounding_box()
+    assert box is not None and box["width"] >= 180, f"title squeezed to {box}"

@@ -51,8 +51,9 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => void inject(FormatService)),
     // Apply the console language (Profile) before the first page renders.
     provideAppInitializer(() => inject(LanguageService).ready()),
-    // Caches the app shell only (ngsw-config.json has no data groups: API
-    // responses are never cached). Also the Web Push endpoint for SwPush.
+    // Caches the app shell and the "assistant-chats" data group (ngsw-config.json).
+    // Streams send ngsw-bypass: a data group would hold an endless response
+    // until cache.put read all of it. Also the Web Push endpoint for SwPush.
     // Registered after load and idle, so its install never delays a page.
     // Keeps an open console on the deployed version (checks, then reloads at a safe moment).
     provideAppInitializer(() => inject(AppUpdateService).start()),

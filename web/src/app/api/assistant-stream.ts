@@ -4,11 +4,21 @@ import { AuthTokenService } from '../core/auth/auth-token.service';
 import type { AssistantStreamEvent } from './assistant-events';
 import { ASSISTANT_FETCH } from './assistant.service';
 
-export type StreamFailure = 'unauthorized' | 'not_found' | 'too_many' | 'network' | 'server';
+/**
+ * Why one stream connection ended. `closed` is a clean end of the body (the
+ * server closed it), `network` a failed read; neither stops the turn.
+ */
+export type StreamFailure =
+  'unauthorized' | 'not_found' | 'too_many' | 'network' | 'server' | 'closed';
 
 export interface StreamHandlers {
   /** Every parsed event, in arrival order (seq from the event or its SSE id). */
   event(e: AssistantStreamEvent): void;
+  /**
+   * Any bytes arrived: an event, a heartbeat or an SSE comment. The session's
+   * watchdog reads this as "the stream is alive" (spec 4.6, P49).
+   */
+  frame?(at: number): void;
   /** The response arrived and is streaming. */
   open?(): void;
   /** The stream ended or failed. Never called after `close()`. */
@@ -95,7 +105,13 @@ export class FetchAssistantStream implements AssistantStreamPort {
         handlers.ended(failure);
       }
     };
-    const headers: Record<string, string> = { Accept: 'text/event-stream' };
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream',
+      // The service worker's "assistant-chats" data group matches this URL and its
+      // freshness strategy waits for cache.put to read the whole body. A stream
+      // never ends, so the page never got the response (incident 2026-12-08 21:03).
+      'ngsw-bypass': 'true',
+    };
     // Always send the position, 0 included: with none the server sends only events after it
     // subscribed, and a new chat's first turn can run before that (its answer was lost).
     headers['Last-Event-ID'] = String(Math.max(0, Math.floor(lastSeq)));
@@ -120,7 +136,12 @@ export class FetchAssistantStream implements AssistantStreamPort {
         let buffer = '';
         for (;;) {
           const { done, value } = await reader.read();
-          if (done || closed) break;
+          if (closed) break;
+          if (done) {
+            end('closed');
+            return;
+          }
+          handlers.frame?.(Date.now());
           buffer += decoder.decode(value, { stream: true });
           const parsed = parseSse(buffer);
           buffer = parsed.rest;

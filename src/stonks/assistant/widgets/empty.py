@@ -16,7 +16,10 @@ _NEXT: dict[str, tuple[str, str, str | None]] = {
     "list_orders": ("orders", "Orders appear when a strategy or you place one.", "/orders"),
     "list_fills": ("fills", "Fills appear after an order executes.", "/orders"),
     "list_strategies": ("strategies", "Create one in the Studio.", "/studio"),
+    "list_portfolios": ("portfolios", "Create one in Portfolio.", "/portfolio"),
 }
+#: Arguments that narrow a search: only then is a wider search the next step.
+_SEARCH_ARGS = ("q", "query", "start", "end", "since", "until")
 
 
 def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shaped | None:
@@ -32,7 +35,9 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
         items = lists[0]
     if not isinstance(items, list) or items:
         return None
-    thing, step, link = _NEXT.get(tool, ("results", "Try a wider range or another name.", None))
+    searched = any(arguments.get(k) for k in _SEARCH_ARGS)
+    step_default = "Try a wider range or another name." if searched else "Nothing here yet."
+    thing, step, link = _NEXT.get(tool, ("results", step_default, None))
     subject = str(
         arguments.get("ticker") or arguments.get("portfolio_id") or arguments.get("q") or ""
     )

@@ -9,8 +9,14 @@ import {
   untracked,
 } from '@angular/core';
 
-import type { AssistantStreamEvent, Interrupt, QueueItem } from '../../../api/assistant-events';
+import type {
+  AssistantStreamEvent,
+  ChatMode,
+  Interrupt,
+  QueueItem,
+} from '../../../api/assistant-events';
 import { AssistantChatService } from '../../../api/assistant-chat.service';
+import { AssistantKeysService } from '../../../api/assistant-keys.service';
 import {
   ASSISTANT_STREAM,
   type StreamFailure,
@@ -37,6 +43,7 @@ import {
   stampAnswerModel,
 } from './chat-state';
 import { COPY } from './copy';
+import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
 import { t } from '../../../core/i18n/translate';
 
@@ -53,6 +60,22 @@ export const CALL_TIMEOUT_MS = 15_000;
 /** Offline holds last 5 minutes (CHAT-CONV-24). */
 export const OFFLINE_HOLD_MS = 5 * 60_000;
 export const PAGE_SIZE = 40;
+/**
+ * P49: while a run shows and no stream event came for this long, read the stored
+ * chat, then again with backoff, so a finished or failed reply shows even when
+ * the stream is lost (CHAT-STREAM-4, incident 2026-12-08 21:03).
+ */
+export const STALL_REFETCH_MS = [5000, 10_000, 20_000, 30_000];
+/** No frame (heartbeats included) this long while a run is set: the line says it checks the server (spec 4.6). */
+export const QUIET_MS = 20_000;
+/** No frame this long: the stream is dead, close it and reconnect (spec 4.6). */
+export const DEAD_MS = 35_000;
+/** The quiet check's read of the stored chat is bounded this tightly. */
+export const QUIET_CHECK_MS = 5000;
+/** A delta in the last this many ms makes the mark pulse and the caret blink (spec 4.3, F11). */
+export const FRESH_DELTA_MS = 2000;
+/** A clean server close reconnects after this long, with no "Reconnecting" said. */
+export const CLOSED_RETRY_MS = 500;
 
 export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -87,6 +110,8 @@ export interface Outgoing {
   contextRefs: readonly ContextRefChip[];
   /** Edit of a sent message: it reruns from that point as a new branch (CHAT-QUEUE-6). */
   editOf?: number | null;
+  /** `steer`: join the running answer at its next step instead of queueing (spec 3.5). */
+  deliver?: 'queue' | 'steer';
   parentId?: number | null;
   withdrawDraftIds?: readonly string[];
 }
@@ -152,6 +177,30 @@ export class ChatSession {
   /** An edit that could not be sent, reopened in place with its text (CHAT-CONV-19). */
   readonly reopenEdit = signal<{ messageId: number; text: string } | null>(null);
 
+  // ---- live (transcript)
+  /** No frame for QUIET_MS while a run is set: the line adds "Checking the server" (C-LIVE-3). */
+  readonly quiet = signal(false);
+  /** Device time of the last text or reasoning delta (pulse and caret, spec 4.3). */
+  readonly lastDeltaAt = signal(0);
+  /** Device time of the last frame of any kind, heartbeats included. */
+  lastFrameAt = 0;
+  private quietTimer: ReturnType<typeof setTimeout> | null = null;
+  private deadTimer: ReturnType<typeof setTimeout> | null = null;
+  private quietCheck: Promise<void> | null = null;
+  /** Runs whose replay from startSeq the server could not serve (buffer expired). */
+  private readonly noReplay = new Set<string>();
+  // ---- keys (composer)
+  private readonly keysApi = inject(AssistantKeysService);
+  /**
+   * What the assistant may do in this chat (spec 5.5). The server's `mode`
+   * wins; an older chat maps from Ask before changes. A new chat starts in Ask.
+   */
+  readonly mode = computed<ChatMode>(() => {
+    const c = this._state().conversation;
+    if (c.mode) return c.mode;
+    return c.askBeforeChange === false ? 'auto' : 'ask';
+  });
+
   readonly messages = computed(() => this._state().messages);
   readonly isRunning = computed(() => this._state().run !== null);
   /**
@@ -187,7 +236,11 @@ export class ChatSession {
   readonly queue = computed(() => this._state().queue);
   readonly interrupts = computed(() => this._state().interrupts);
   readonly versions = computed(() => this._state().versions);
-  readonly contextPct = computed(() => this._state().status?.contextPct ?? null);
+  readonly contextPct = computed(
+    () => this._state().usage?.contextPct ?? this._state().status?.contextPct ?? null,
+  );
+  readonly usage = computed(() => this._state().usage);
+  readonly plan = computed(() => this._state().plan);
   readonly activeToolCalls = computed(() =>
     Object.values(this._state().tools).filter(
       (t) => t.meta?.status === 'running' || (t.endedAt === null && t.result === null),
@@ -209,6 +262,8 @@ export class ChatSession {
   private offlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private uploadWatch: ReturnType<typeof setInterval> | null = null;
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
+  private stallTimer: ReturnType<typeof setTimeout> | null = null;
+  private stallAttempt = 0;
 
   constructor() {
     const onVisible = () => {
@@ -227,6 +282,20 @@ export class ChatSession {
       this.listeners.push(() => window.removeEventListener('online', onOnline));
     }
     inject(DestroyRef, { optional: true })?.onDestroy(() => this.dispose());
+    // The live watchdog runs exactly while a run is set (spec 4.6). A send starts
+    // the run before any frame, so a stream that never delivers still ends quiet.
+    effect(() => {
+      const running = this.isRunning();
+      untracked(() => {
+        if (!running) {
+          this.clearWatchdog();
+          if (this.quiet()) this.quiet.set(false);
+        } else if (!this.quietTimer && !this.deadTimer) {
+          this.lastFrameAt = Math.max(this.lastFrameAt, Date.now());
+          this.armWatchdog();
+        }
+      });
+    });
     // Messages held for a model switch go when it is ready, or back to the composer
     // with their attachments when it fails or is cancelled (CHAT-MODEL-8).
     effect(() => {
@@ -345,14 +414,27 @@ export class ChatSession {
     // Keep optimistic bubbles that the server has not echoed yet.
     const known = new Set(next.messages.map((m) => m.clientMessageId).filter(Boolean));
     const locals = prev.messages.filter((m) => m.local && !known.has(m.clientMessageId));
+    const turn = (detail as unknown as DetailLike).runningTurn ?? null;
+    // A running turn with its start seq replays from there, so a reload or a
+    // second tab shows the partial thinking and text (spec 4.6). Its stored
+    // rows so far are rebuilt by the replay, never shown twice.
+    const replay =
+      !!turn &&
+      typeof turn.startSeq === 'number' &&
+      turn.startSeq > 0 &&
+      !this.noReplay.has(turn.id);
+    const messages = replay
+      ? next.messages.filter((m) => !(m.role === 'assistant' && m.runId === turn!.id))
+      : next.messages;
     this._state.set({
       ...next,
-      messages: [...next.messages, ...locals],
-      lastSeq: Math.max(next.lastSeq, 0),
+      messages: [...messages, ...locals],
+      lastSeq: replay
+        ? Math.max(0, Math.min(next.lastSeq, turn!.startSeq! - 1))
+        : Math.max(next.lastSeq, 0),
     });
     this.hasMore.set(!!detail.hasMore);
     this.title.set(detail.title ?? null);
-    const turn = detail.runningTurn;
     if (turn) {
       // The chat opened after RUN_STARTED went out (a new chat gets its id on
       // first send, a reload, a second tab): the stream resumes after lastSeq,
@@ -378,10 +460,142 @@ export class ChatSession {
             userMessageId: asker.id,
             answerKey: existing?.key ?? `r:${turn.id}`,
           },
-          status: s.status ?? { phase: 'queued', startedAt },
+          watchedRunId: turn.id,
+          // The true phase, never a guessed "Waiting for the model" (F2, F14).
+          status: s.status ?? (turn.status as ChatState['status']) ?? null,
+          usage: s.usage ?? turn.usage ?? null,
         };
       });
     }
+    if (this._state().run) {
+      this.watchStall(false);
+      this.armWatchdog();
+    } else {
+      this.clearStall();
+      this.clearWatchdog();
+    }
+  }
+
+  /**
+   * The live watchdog (spec 4.6, P49). Any frame re-arms it. QUIET_MS with
+   * nothing: the line says it checks the server and the stored chat is read.
+   * DEAD_MS with nothing: the stream is closed and opened again.
+   */
+  private armWatchdog(): void {
+    this.clearWatchdog();
+    if (this.disposed || !this.conversationId || !this._state().run) return;
+    const since = this.lastFrameAt ? Date.now() - this.lastFrameAt : 0;
+    this.quietTimer = setTimeout(
+      () => {
+        this.quietTimer = null;
+        this.enterQuiet();
+      },
+      Math.max(0, QUIET_MS - since),
+    );
+    this.deadTimer = setTimeout(
+      () => {
+        this.deadTimer = null;
+        this.onDead();
+      },
+      Math.max(0, DEAD_MS - since),
+    );
+  }
+
+  private clearWatchdog(): void {
+    if (this.quietTimer) clearTimeout(this.quietTimer);
+    if (this.deadTimer) clearTimeout(this.deadTimer);
+    this.quietTimer = null;
+    this.deadTimer = null;
+    if (this.quiet() && !this._state().run) this.quiet.set(false);
+  }
+
+  /** A frame arrived: the stream is alive. */
+  private onFrame(): void {
+    this.lastFrameAt = Date.now();
+    if (this.quiet()) this.quiet.set(false);
+    if (this._state().run) this.armWatchdog();
+  }
+
+  private enterQuiet(): void {
+    if (this.disposed || !this._state().run || this.quiet()) return;
+    this.quiet.set(true);
+    this.announcer.announce(COPY['C-LIVE-3']);
+    void this.checkQuiet();
+  }
+
+  /**
+   * Read the stored chat once (bounded, one at a time). A turn that ended
+   * shows its stored answer; one still running takes the stored phase and
+   * usage and the stream reconnects, replaying what it missed.
+   */
+  private checkQuiet(): Promise<void> {
+    if (this.quietCheck) return this.quietCheck;
+    const id = this.conversationId;
+    const runId = this._state().run?.runId;
+    if (!id || !runId) return Promise.resolve();
+    this.quietCheck = (async () => {
+      try {
+        const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }), QUIET_CHECK_MS);
+        if (this.conversationId !== id || this._state().run?.runId !== runId) return;
+        const turn = (detail as unknown as DetailLike).runningTurn ?? null;
+        if (!turn || turn.id !== runId) {
+          this.applyDetail(detail);
+          return;
+        }
+        this._state.update((s) => ({
+          ...s,
+          status: (turn.status as ChatState['status']) ?? s.status,
+          usage: turn.usage ?? s.usage,
+        }));
+        this.reconnectNow(true);
+      } catch {
+        // The dead timer reconnects if nothing comes.
+      } finally {
+        this.quietCheck = null;
+      }
+    })();
+    return this.quietCheck;
+  }
+
+  private onDead(): void {
+    if (this.disposed || !this.conversationId || !this._state().run) return;
+    this.handle?.close();
+    this.handle = null;
+    this.connection.set('reconnecting');
+    this.announcer.announce(COPY['C-A11Y-13']);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.attempt = Math.max(this.attempt, 1);
+    this.connect();
+    this.lastFrameAt = Date.now();
+    this.armWatchdog();
+  }
+
+  /**
+   * P49 stall watch: (re)arm the timer that reads the stored chat when no stream
+   * event came for a while. `fresh` means something just arrived: start over.
+   */
+  private watchStall(fresh: boolean): void {
+    if (fresh) this.stallAttempt = 0;
+    if (this.stallTimer) {
+      if (!fresh) return;
+      clearTimeout(this.stallTimer);
+      this.stallTimer = null;
+    }
+    if (this.disposed || !this.conversationId || !this._state().run) return;
+    const delay = STALL_REFETCH_MS[Math.min(this.stallAttempt, STALL_REFETCH_MS.length - 1)];
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null;
+      if (this.disposed || !this._state().run) return;
+      this.stallAttempt++;
+      void this.refetchIfTurnEnded().finally(() => this.watchStall(false));
+    }, delay);
+  }
+
+  private clearStall(): void {
+    if (this.stallTimer) clearTimeout(this.stallTimer);
+    this.stallTimer = null;
+    this.stallAttempt = 0;
   }
 
   private connect(): void {
@@ -394,7 +608,11 @@ export class ChatSession {
         this.attempt = 0;
         this.connection.set('open');
       },
-      event: (e) => this.batcher.push(e),
+      frame: () => this.onFrame(),
+      event: (e) => {
+        this.onFrame();
+        this.batcher.push(e);
+      },
       ended: (failure) => this.onEnded(failure),
     });
   }
@@ -420,6 +638,16 @@ export class ChatSession {
     // reply that is already saved shows without a reload (CHAT-STREAM-4,
     // incident 2026-12-08); the reconnect below then resumes after lastSeq.
     if (this._state().run) void this.refetchIfTurnEnded();
+    if (failure === 'closed') {
+      // A clean close is not a failure: open again quietly (spec 4.6).
+      this.connection.set('connecting');
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        this.connect();
+      }, CLOSED_RETRY_MS);
+      return;
+    }
     if (this.attempt === 0) this.announcer.announce(COPY['C-A11Y-13']);
     const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)];
     this.attempt++;
@@ -430,9 +658,14 @@ export class ChatSession {
     }, delay);
   }
 
-  /** Reattach at once (visible tab, back online, signed in again). */
-  reconnectNow(): void {
-    if (!this.conversationId || this.disposed || this.connection() === 'open') return;
+  /**
+   * Reattach at once (visible tab, back online, signed in again). An open
+   * stream that has said nothing for QUIET_MS is treated as gone (spec 4.6).
+   */
+  reconnectNow(force = false): void {
+    if (!this.conversationId || this.disposed) return;
+    const fresh = !this.lastFrameAt || Date.now() - this.lastFrameAt < QUIET_MS;
+    if (!force && this.connection() === 'open' && fresh) return;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.handle?.close();
@@ -442,6 +675,10 @@ export class ChatSession {
 
   private closeStream(): void {
     this.batcher.flush();
+    this.clearStall();
+    this.clearWatchdog();
+    this.quiet.set(false);
+    this.lastFrameAt = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.handle?.close();
@@ -452,15 +689,29 @@ export class ChatSession {
 
   private apply(events: readonly AssistantStreamEvent[]): void {
     let s = this._state();
+    let delta = false;
     for (const e of events) {
       const before = s;
       s = reduce(s, e);
+      if (e.type === 'TEXT_MESSAGE_CONTENT' || e.type === 'REASONING_MESSAGE_CONTENT') delta = true;
       if (s !== before) {
         const text = announcementFor(e, before, s);
-        if (text) this.announcer.announce(text);
+        // A stop pressed here was said already; the ack says it for a stop from elsewhere.
+        const said = text === COPY['C-STAT-14'] && this.stopping();
+        if (text && !said) this.announcer.announce(text);
       }
+      // The server could not replay this run from its start: never ask again.
+      if (s.reset === 'buffer_expired' && s.run) this.noReplay.add(s.run.runId);
     }
     this._state.set(s);
+    if (delta) this.lastDeltaAt.set(Date.now());
+    // Any event, a heartbeat included, shows the stream is alive (P49).
+    if (s.run) this.watchStall(true);
+    else {
+      this.clearStall();
+      this.clearWatchdog();
+      if (this.quiet()) this.quiet.set(false);
+    }
     if (!s.run || s.run.runId !== this.stoppingRun) this.clearStopping();
     if (s.reset) void this.refetch();
     else if (s.needsRefetch && !s.run) void this.refetch();
@@ -545,6 +796,17 @@ export class ChatSession {
       return;
     }
     await this.post(clientMessageId, out);
+  }
+
+  /**
+   * Send now (Ctrl+Enter while a turn runs, spec 5.3): the message, and every
+   * queued row, join the running answer at its next step (`deliver: steer`).
+   * With nothing running it is a plain send.
+   */
+  async sendNow(out: Outgoing, clientMessageId = newClientId()): Promise<void> {
+    if (!this.isRunning()) return this.send(out, clientMessageId);
+    this.announcer.announce(KEYS_COPY['C-KEY-7']);
+    await this.post(clientMessageId, { ...out, deliver: 'steer' });
   }
 
   private hold(clientMessageId: string, out: Outgoing, kind: Pending['kind']): void {
@@ -659,7 +921,17 @@ export class ChatSession {
     if (this.conversationId) return this.conversationId;
     const thinking = this._state().conversation.thinking ?? false;
     const model = this._state().conversation.model ?? null;
-    const created = await withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
+    // The chat starts in the mode its pill shows (spec 5.5: Ask before
+    // changes). A mode the server does not open to this person (a viewer, a
+    // halt) is refused with 409; the chat is then made with the server's own.
+    const mode = this.createMode ?? this.mode();
+    const body = model ? { thinking, model, mode } : { thinking, mode };
+    const created = await withTimeout(this.api.create(body)).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 409) {
+        return withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
+      }
+      throw e;
+    });
     this.conversationId = created.id;
     this._state.update((s) => ({
       ...s,
@@ -668,6 +940,8 @@ export class ChatSession {
     }));
     this.created.set(created.id);
     this.connect();
+    // A mode picked before the first message is saved on the new chat.
+    if (this.mode() !== 'ask') void this.saveMode(created.id, this.mode(), 'ask');
     return created.id;
   }
 
@@ -685,6 +959,9 @@ export class ChatSession {
     }
     return done;
   }
+
+  /** The last send in flight; the next one waits for it (CHAT-QUEUE-1). */
+  private sendOrder: Promise<void> = Promise.resolve();
 
   private async postNow(clientMessageId: string, out: Outgoing, queued: boolean): Promise<void> {
     if (queued) {
@@ -714,22 +991,37 @@ export class ChatSession {
         }),
       );
     }
+    // Sends reach the server one at a time, in the order typed: two posts in
+    // flight at once could be queued out of order (CHAT-QUEUE-1). The
+    // next send may go once this post has an answer, before any retry.
+    const prior = this.sendOrder;
+    let release!: () => void;
+    this.sendOrder = new Promise<void>((r) => (release = r));
     try {
-      const id = await this.ensureConversation();
-      const result = await withTimeout(
-        this.api.send(id, {
-          clientMessageId,
-          text: out.text,
-          attachmentIds: [...out.attachmentIds],
-          contextRefs: out.contextRefs.map((r) => ({ kind: r.kind, id: r.id })),
-          parentId: out.parentId ?? null,
-          editOf: out.editOf ?? null,
-          withdrawDraftIds: [...(out.withdrawDraftIds ?? [])],
-        }),
-      );
+      let result: Awaited<ReturnType<AssistantChatService['send']>>;
+      try {
+        await prior;
+        const id = await this.ensureConversation();
+        result = await withTimeout(
+          this.api.send(id, {
+            clientMessageId,
+            text: out.text,
+            attachmentIds: [...out.attachmentIds],
+            contextRefs: out.contextRefs.map((r) => ({ kind: r.kind, id: r.id })),
+            parentId: out.parentId ?? null,
+            editOf: out.editOf ?? null,
+            withdrawDraftIds: [...(out.withdrawDraftIds ?? [])],
+            ...(out.deliver === 'steer' ? { deliver: 'steer' } : {}),
+          } as Parameters<AssistantChatService['send']>[1]),
+        );
+      } finally {
+        release();
+      }
       if (result.queueItem) {
         // Another turn of yours runs (here or in another chat): it waits in the queue.
         const back = this.returning.has(clientMessageId);
+        const edited = this.pendingEdits.get(clientMessageId);
+        this.pendingEdits.delete(clientMessageId);
         this._state.update((s) => {
           const without = removeLocal(s, clientMessageId);
           const items = without.queue.items.filter((q) => q.clientMessageId !== clientMessageId);
@@ -741,6 +1033,10 @@ export class ChatSession {
             },
           };
         });
+        const item = result.queueItem as QueueItem;
+        if (edited !== undefined && !back && edited !== item.text) {
+          void this.editQueueItem(item.id, edited);
+        }
       } else {
         // The turn shows at once, before its first stream event (CHAT-STREAM-4).
         this._state.update((s) =>
@@ -751,8 +1047,20 @@ export class ChatSession {
             this.now(),
           ),
         );
+        this.watchStall(true);
       }
     } catch (e) {
+      if (out.deliver === 'steer' && e instanceof ApiError && e.status === 422) {
+        // A server without send-now: the message waits in the queue instead.
+        this._state.update((s) => ({
+          ...s,
+          queue: {
+            ...s.queue,
+            items: s.queue.items.filter((q) => q.clientMessageId !== clientMessageId),
+          },
+        }));
+        return this.postNow(clientMessageId, { ...out, deliver: 'queue' }, queued);
+      }
       if (isUnauthorized(e)) {
         // Keep the message and send it after sign-in (CHAT-FAIL-13, CHAT-FAIL-26).
         if (await this.sessionPort.reauthenticate()) {
@@ -915,8 +1223,15 @@ export class ChatSession {
     return true;
   }
 
+  /** Edits saved while a row was still local, by client id: sent once the server has it. */
+  private readonly pendingEdits = new Map<string, string>();
+
   async editQueueItem(itemId: string, text: string): Promise<void> {
     const id = this.conversationId;
+    if (itemId.startsWith('local:')) {
+      // The server does not have the row yet: the edit goes once it does.
+      this.pendingEdits.set(itemId.slice('local:'.length), text);
+    }
     this._state.update((s) => ({
       ...s,
       queue: {
@@ -1172,6 +1487,93 @@ export class ChatSession {
       );
     } catch {
       // The server keeps the old pick; the next turn says why it cannot load.
+    }
+  }
+
+  /**
+   * Change what the assistant may do here (spec 5.5). Shown at once and saved
+   * on the chat; a new chat saves it when it is stored. A server that does
+   * not know `mode` yet gets the older Ask before changes switch for Ask and
+   * Changes without asking.
+   */
+  /** The mode the composer shows for a chat not made yet (a locked mode shows as research). */
+  private createMode: ChatMode | null = null;
+
+  /** Sets the mode a new chat is created in: the one its pill shows (CHAT-SAFE-6). */
+  newChatMode(mode: ChatMode): void {
+    this.createMode = mode;
+  }
+
+  async setMode(mode: ChatMode): Promise<boolean> {
+    const before = this.mode();
+    if (before === mode) return true;
+    this.applyMode(mode);
+    const id = this.conversationId;
+    if (!id) return true;
+    return this.saveMode(id, mode, before);
+  }
+
+  private applyMode(mode: ChatMode): void {
+    this._state.update((s) => ({
+      ...s,
+      conversation: { ...s.conversation, mode, askBeforeChange: mode === 'ask' },
+    }));
+  }
+
+  private async saveMode(id: string, mode: ChatMode, before: ChatMode): Promise<boolean> {
+    try {
+      await withTimeout(this.keysApi.setMode(id, mode));
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 422 && mode !== 'research') {
+        try {
+          await withTimeout(this.keysApi.setAskBeforeChange(id, mode === 'ask'));
+          return true;
+        } catch {
+          // Falls through to the revert below.
+        }
+      }
+      this.applyMode(before);
+      this.announcer.announce(
+        e instanceof ApiError && e.status !== 422
+          ? e.message
+          : t('Could not change what the assistant may do. Try again.'),
+      );
+      return false;
+    }
+  }
+
+  /** Summarize from or up to a message (Rewind, spec 3.5). */
+  async summarizeRange(range: {
+    fromMessageId?: number;
+    uptoMessageId?: number;
+    note?: string;
+  }): Promise<boolean> {
+    const id = this.conversationId;
+    if (!id) return false;
+    const ok = await this.turnCall(() => this.keysApi.summarize(id, range));
+    if (ok) await this.refetch();
+    return ok;
+  }
+
+  /**
+   * A side question, answered from this chat with no tools and not saved
+   * (spec 3.5). `waiting` while another answer holds the model.
+   */
+  async btw(text: string): Promise<{ text: string } | { waiting: true } | { error: string }> {
+    const id = this.conversationId;
+    if (!id) return { error: t('Send a first message, then ask a side question.') };
+    try {
+      const r = await withTimeout(this.keysApi.btw(id, text), 60_000);
+      if (r.waiting) return { waiting: true };
+      return { text: r.text ?? '' };
+    } catch (e) {
+      return {
+        error:
+          e instanceof ApiError && e.status !== 404
+            ? e.message
+            : t('Side questions are not available on this server yet.'),
+      };
     }
   }
 

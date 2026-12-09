@@ -423,7 +423,17 @@ class ChatExtrasMixin:
 
 
 #: What the @ picker finds (CHAT-CONV-11).
-MENTION_KINDS = ("ticker", "portfolio", "strategy", "watchlist", "universe", "lab_run", "screen")
+MENTION_KINDS = (
+    "ticker",
+    "portfolio",
+    "strategy",
+    "lab_run",
+    "universe",
+    "screen",
+    "watchlist",
+    "factor",
+    "chat",
+)
 
 
 class MentionsMixin:
@@ -492,6 +502,13 @@ class MentionsMixin:
                 [like, like, limit],
             ),
         }
+        state_queries["chat"] = (
+            "SELECT id, CASE WHEN title = '' THEN 'New chat' ELSE title END"
+            " FROM assistant_conversations WHERE owner_id = ? AND deleted_at IS NULL"
+            " AND (title LIKE ? ESCAPE '!' OR id LIKE ? ESCAPE '!')"
+            " ORDER BY updated_at DESC LIMIT ?",
+            [uid, like, like, limit],
+        )
         if kind in state_queries:
             sql, args = state_queries[kind]
             with self._ctx.state() as state:
@@ -501,6 +518,15 @@ class MentionsMixin:
 
             page = MarketDataService(self._ctx).instruments(q=text or None, limit=limit, offset=0)
             return [(i.id, f"{i.id} {i.name or ''}".strip()) for i in page.items]
+        if kind == "factor":
+            from stonks.factors.registry import factor_catalog
+
+            needle = text.lower()
+            return [
+                (f.id, f"{f.id} {f.description}".strip()[:80])
+                for f in factor_catalog().values()
+                if needle in f.id.lower() or needle in f.description.lower()
+            ][:limit]
         if kind == "universe":
             from stonks.universes.store import UniverseStore
 

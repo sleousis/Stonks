@@ -25,7 +25,11 @@ import { FollowScroll } from './follow-scroll';
 import { HistoryDivider } from './history-divider';
 import { QueuePanel } from './queue-panel';
 import { StaleLine } from './stale-line';
-import { StatusLine } from './status-line';
+import { AwayRecap } from './away-recap';
+import { FRESH_DELTA_MS } from './chat-session';
+import { LiveClock } from './live-clock';
+import { PlanCard } from './plan-card';
+import { TabSignal } from './tab-signal';
 import { SwitchStrip } from './switch-strip';
 import { ConfirmCard } from './tools/confirm-card';
 import { type QuestionAnswer, QuestionCard } from './tools/question-card';
@@ -73,15 +77,15 @@ export function recallScroll(key: string): number | null {
     HistoryDivider,
     QueuePanel,
     QuestionCard,
+    PlanCard,
     StaleLine,
-    StatusLine,
     SwitchStrip,
     Transcript,
   ],
-  providers: [ChatSession],
+  providers: [ChatSession, LiveClock],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <div #scroller class="scroller" (scroll)="onScroll()">
+    <div #scroller class="scroller" [class.caret-rest]="caretRest()" (scroll)="onScroll()">
       <div class="column">
         @if (session.loading() && !session.messages().length) {
           <p class="loading" aria-hidden="true">{{ 'Loading the chat' | t }}</p>
@@ -104,7 +108,6 @@ export function recallScroll(key: string): number | null {
         />
         <app-transcript
           #transcript
-          [now]="now()"
           [timeZone]="timeZone()"
           [(editingId)]="editingId"
           (discardOrder)="discard($event)"
@@ -137,7 +140,10 @@ export function recallScroll(key: string): number | null {
           </button>
         }
         <app-switch-strip [now]="now()" />
-        <app-status-line [state]="statusInput()" (stop)="session.stop('elsewhere')" />
+        <app-plan-card />
+        @if (recap(); as r) {
+          <p class="recap">{{ r }}</p>
+        }
         <app-queue-panel
           #queue
           [queue]="session.queue()"
@@ -153,11 +159,11 @@ export function recallScroll(key: string): number | null {
           (editLastQueued)="queueRef()?.editLast()"
           (cancelEdit)="cancelEdits()"
           (sent)="onSent()"
+          (rewindEdit)="editingId.set($event.messageId)"
         >
           <ng-container stkComposerTray><ng-content select="[stkComposerTray]" /></ng-container>
           <ng-container stkComposerTools><ng-content select="[stkComposerTools]" /></ng-container>
         </app-composer>
-        <p class="check">{{ checkLine }}</p>
       </div>
     </div>
   `,
@@ -210,6 +216,12 @@ export function recallScroll(key: string): number | null {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
+    .recap {
+      margin: 0 0 var(--space-2);
+      color: var(--muted);
+      font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
+    }
     .loading,
     .check {
       color: var(--muted);
@@ -217,10 +229,8 @@ export function recallScroll(key: string): number | null {
     }
     .loading {
       padding: var(--space-8) 0;
-      text-align: center;
-    }
-    .check {
-      margin: var(--space-1) 0 0;
+      color: var(--muted);
+      font-size: var(--text-xs);
       text-align: center;
     }
     .load-error {
@@ -280,7 +290,6 @@ export class ChatView {
   protected readonly transcriptRef = viewChild(Transcript);
   protected readonly queueRef = viewChild(QueuePanel);
 
-  protected readonly checkLine = COPY['C-NOTICE-2'];
   protected readonly editingId = signal<number | null>(null);
   protected readonly queueEditId = signal<string | null>(null);
   protected readonly deciding = signal(false);
@@ -310,23 +319,17 @@ export class ChatView {
     }
     return null;
   });
-  protected readonly statusInput = computed(() => {
-    const s = this.session.state();
-    const answer = s.run ? s.messages.find((m) => m.key === s.run!.answerKey) : null;
-    return {
-      status: s.status,
-      running: s.run !== null,
-      sending: s.messages.some((m) => m.local === 'sending'),
-      hasText: !!answer?.parts.some((p) => p.kind === 'text' && p.text.length > 0),
-      connection: this.session.connection(),
-      maxSteps: this.status.maxSteps(),
-      runStartedAt: s.run?.startedAt ?? null,
-      now: this.now(),
-      stopping: this.session.stopping(),
-      stopError: this.session.stopError(),
-      modelLoadingSince: this.status.modelLoadingSince?.() ?? null,
-    };
+  private readonly clock = inject(LiveClock);
+  /** The caret rests, solid and muted, when no delta came for 2 s (F11). */
+  protected readonly caretRest = computed(() => {
+    if (!this.session.isRunning()) return false;
+    this.clock.second();
+    return Date.now() - this.session.lastDeltaAt() >= FRESH_DELTA_MS;
   });
+  private readonly away = new AwayRecap();
+  /** "While you were away: ..." above the composer (C-LIVE-6). */
+  protected readonly recap = this.away.line;
+  private readonly tabSignal = new TabSignal();
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -437,6 +440,27 @@ export class ChatView {
     });
     const tick = setInterval(() => this.now.set(this.session.now()), 1000);
     this.now.set(this.session.now());
+    // The one live ticker reads server time and runs only while a run is set (spec 4.9).
+    this.clock.useSource(() => this.session.now());
+    effect(() => {
+      const live = this.session.isRunning();
+      untracked(() => this.clock.setLive(live));
+    });
+    // The tab title and the away recap follow the turn (spec 4.8).
+    effect(() => {
+      const s = this.session.state();
+      const running = s.run !== null;
+      const waiting = this.session.pendingInterrupt() !== null;
+      untracked(() => {
+        this.tabSignal.update(running, waiting);
+        this.away.update(s, running);
+      });
+    });
+    // A send dismisses the recap.
+    effect(() => {
+      this.session.isRunning();
+      untracked(() => this.away.dismissOnSend(this.session.messages()));
+    });
     const on = () => this.online.set(true);
     const off = () => this.online.set(false);
     if (typeof window !== 'undefined') {
@@ -448,8 +472,23 @@ export class ChatView {
     afterNextRender(() => {
       if (!globalThis.matchMedia?.('(pointer: coarse)').matches) this.composer()?.focus();
     });
+    // Only a reader's own scroll up stops the follow (CHAT-STREAM-2): mark
+    // their wheel, touch, key and pointer presses on the transcript.
+    const intent = () => this.follow.noteUserIntent();
+    const intentEvents = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+    afterNextRender(() => {
+      const el = this.scroller()?.nativeElement;
+      for (const ev of intentEvents) el?.addEventListener(ev, intent, { passive: true });
+    });
+    destroyRef.onDestroy(() => {
+      const el = this.scroller()?.nativeElement;
+      for (const ev of intentEvents) el?.removeEventListener(ev, intent);
+    });
     destroyRef.onDestroy(() => {
       clearInterval(tick);
+      this.clock.setLive(false);
+      this.tabSignal.dispose();
+      this.away.dispose();
       if (openedKey && this.scroller())
         rememberScroll(openedKey, this.scroller()!.nativeElement.scrollTop);
       if (typeof window !== 'undefined') {
@@ -550,6 +589,7 @@ export class ChatView {
    * outside the chat keeps its own Escape.
    */
   protected onKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape') this.away.dismiss();
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     const t = e.target instanceof Element ? e.target : null;
     const inChat = !!t && this.host.nativeElement.contains(t);

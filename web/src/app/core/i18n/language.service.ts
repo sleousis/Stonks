@@ -48,6 +48,18 @@ export class LanguageService {
     });
   }
 
+  /**
+   * Applies the signed-in account's language now and resolves once its text
+   * is loaded. The auth guard waits for it, so a page that reads its text
+   * once when it is built (the chat composer) is never built in English
+   * for a Greek account on a new device.
+   */
+  followAccount(): Promise<void> {
+    const me = this.session.me();
+    this.adoptAccount(me?.user_id ?? null, me?.language);
+    return this.ready();
+  }
+
   /** Resolves once the active language's text is loaded (at once for English). */
   ready(): Promise<void> {
     return activeLanguage() === 'el' ? loadGreek().catch(() => undefined) : Promise.resolve();

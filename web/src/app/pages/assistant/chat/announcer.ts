@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
 import type { AssistantStreamEvent } from '../../../api/assistant-events';
 import { ANNOUNCER } from '../contracts';
-import type { ChatState } from './chat-state';
+import type { ChatState, ThinkingPart } from './chat-state';
 import { COPY } from './copy';
+import { formatDuration } from './live-clock';
 
 /**
  * What the one status region says for an event, or null (CHAT-A11Y-5). Only
@@ -27,17 +28,61 @@ export function announcementFor(
     }
     case 'RUN_ERROR':
       return COPY['C-A11Y-8'](e.message);
+    case 'REASONING_START':
+    case 'REASONING_MESSAGE_START':
+    case 'REASONING_MESSAGE_CONTENT':
+    case 'REASONING_MESSAGE_END':
+    case 'REASONING_END':
+    case 'TEXT_MESSAGE_START':
+    case 'TEXT_MESSAGE_CONTENT':
+    case 'TOOL_CALL_START':
+      return thinkingChange(before, after);
     case 'CUSTOM':
       if (e.name === 'stonks.tool_meta') {
         const prev = before.tools[e.value.toolCallId]?.meta?.status;
         const failed = e.value.status === 'failed' || e.value.status === 'timed_out';
-        return failed && prev !== e.value.status ? COPY['C-A11Y-2'](e.value.label) : null;
+        if (failed && prev !== e.value.status) return COPY['C-A11Y-2'](e.value.label);
+        // A tool starting is said once, by its label (spec 4.10).
+        if (e.value.status === 'running' && prev === undefined) return e.value.label || null;
+        return null;
       }
+      if ((e.name as string) === 'stonks.plan') return planChange(before, after);
+      if ((e.name as string) === 'stonks.stop_ack') return COPY['C-STAT-14'];
       return null;
     default:
-      void after;
       return null;
   }
+}
+
+function thinkingParts(s: ChatState): ThinkingPart[] {
+  const key = s.run?.answerKey;
+  const answer = key ? s.messages.find((m) => m.key === key) : null;
+  return (answer?.parts.filter((p) => p.kind === 'thinking') ?? []) as ThinkingPart[];
+}
+
+/** "Thinking" for the run's first segment, "Thought for {d}" as each ends. Never the stream. */
+function thinkingChange(before: ChatState, after: ChatState): string | null {
+  const was = thinkingParts(before);
+  const now = thinkingParts(after);
+  for (let i = 0; i < now.length; i++) {
+    const p = now[i];
+    const old = was[i];
+    if (old && old.endedAt === null && p.endedAt !== null && !p.stopped) {
+      return COPY['C-THINK-2'](formatDuration(p.durationMs ?? p.endedAt - p.startedAt));
+    }
+  }
+  if (was.length === 0 && now.length > 0) return COPY['C-A11Y-thinking'];
+  return null;
+}
+
+/** "Plan step {n} of {total}: {text}" when the active step changes. */
+function planChange(before: ChatState, after: ChatState): string | null {
+  const items = after.plan?.items ?? [];
+  const i = items.findIndex((x) => x.status === 'active');
+  if (i < 0) return null;
+  const prev = before.plan?.items.find((x) => x.status === 'active');
+  if (prev && prev.id === items[i].id && before.plan?.runId === after.plan?.runId) return null;
+  return COPY['C-A11Y-plan'](i + 1, items.length, items[i].text);
 }
 
 /**

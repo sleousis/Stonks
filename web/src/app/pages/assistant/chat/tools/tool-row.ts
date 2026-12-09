@@ -1,10 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import type { ToolStatus } from '../../../../api/assistant-events';
 import { CodeBlock } from '../../../../shared/markdown/code-block';
-import type { ToolRow } from '../chat-state';
+import type { LiveToolMeta, ToolRow } from '../chat-state';
 import { COPY } from '../copy';
-import { elapsed } from '../status-line';
+import { LiveClock, formatDuration } from '../live-clock';
+import { ViewPrefs } from '../view-prefs';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { msg, t } from '../../../../core/i18n/translate';
 
@@ -58,77 +67,94 @@ export function reasonLine(row: ToolRow): string | null {
   }
 }
 
+/** The muted line under a row (spec 4.5): progress while it runs, the result when done. */
+export function resultLine(row: ToolRow, status: ToolStatus): string | null {
+  if (status === 'running') {
+    const p = row.progress;
+    if (p?.message || typeof p?.pct === 'number') {
+      const pct = typeof p.pct === 'number' ? `${Math.round(p.pct)}%` : null;
+      return [p.message, pct].filter(Boolean).join(' · ');
+    }
+    return COPY['C-TOOL-23'];
+  }
+  if (status !== 'done') return null;
+  const summary = (row.meta as LiveToolMeta | null)?.resultSummary;
+  return summary || null;
+}
+
+/** A finished row's duration, or null while it runs (the live elapsed reads the ticker). */
+export function finishedDuration(row: ToolRow): number | null {
+  if (row.meta?.durationMs !== undefined) return row.meta.durationMs;
+  return row.endedAt !== null ? Math.max(0, row.endedAt - row.startedAt) : null;
+}
+
 /**
- * One tool call as a tape row (CHAT-TOOL-1 to CHAT-TOOL-5, CHAT-PHONE-7):
- * status glyph and word, label, Reads or Changes data badge, duration and a
- * chevron, collapsed to one line until tapped. A running row has Stop, which
- * stops the turn (CHAT-TOOL-2). A change line stays visible when collapsed
- * (CHAT-TOOL-15). Raw JSON shows only in Details (CHAT-TOOL-3).
+ * One tool call as a tape row (spec 4.5, CHAT-TOOL-1 to CHAT-TOOL-5,
+ * CHAT-PHONE-7): a state glyph, the catalog label, the arguments in short,
+ * and the elapsed time or duration in mono. Rows that change data carry
+ * "Changes data". One line under it, on a drawn elbow, says the progress or
+ * the result. The whole row discloses the arguments and the result inline.
+ * Stop lives only in the composer (F10). A change line stays visible when
+ * collapsed (CHAT-TOOL-15). Raw JSON shows only in the details (CHAT-TOOL-3).
  */
 @Component({
   selector: 'app-tool-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe, CodeBlock],
+  host: { role: 'listitem' },
   template: `
-    <div class="row" [attr.data-status]="status()" [attr.data-tool-call]="row().id">
-      <button
-        type="button"
-        class="head"
-        [attr.aria-expanded]="open()"
-        [attr.aria-controls]="'tool-' + row().id"
-        (click)="open.set(!open())"
-      >
-        <span class="glyph" aria-hidden="true">
-          <svg viewBox="0 0 12 12" width="12" height="12">
-            @switch (status()) {
-              @case ('done') {
-                <path d="M2 6.5 5 9 10 3" fill="none" stroke="currentColor" stroke-width="1.6" />
-              }
-              @case ('running') {
-                <circle
-                  cx="6"
-                  cy="6"
-                  r="4"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-dasharray="3 2"
-                />
-              }
-              @case ('waiting') {
-                <circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.6" />
-              }
-              @case ('not_run') {
-                <path d="M2.5 6h7" stroke="currentColor" stroke-width="1.6" />
-              }
-              @case ('cancelled') {
-                <path d="M2.5 6h7" stroke="currentColor" stroke-width="1.6" />
-              }
-              @default {
-                <path d="M3 3l6 6M9 3 3 9" stroke="currentColor" stroke-width="1.6" />
-              }
+    <button
+      type="button"
+      class="head"
+      [attr.data-status]="status()"
+      [attr.data-tool-call]="row().id"
+      [attr.aria-expanded]="open()"
+      [attr.aria-controls]="'tool-' + row().id"
+      (click)="toggle()"
+    >
+      <span class="glyph" aria-hidden="true">
+        <svg viewBox="0 0 12 12" width="12" height="12">
+          @switch (status()) {
+            @case ('done') {
+              <path class="stroke" d="M2.5 6.4 5 8.8 9.6 3.4" />
             }
-          </svg>
-        </span>
-        <span class="word">{{ word() }}</span>
-        <span class="label">{{ label() }}</span>
-        <span class="badge" [attr.data-badge]="badge()">{{
-          badge() === 'changes' ? changesWord : readsWord
-        }}</span>
-        <span class="dur" aria-hidden="true">{{ duration() }}</span>
-        <span class="chev" aria-hidden="true">{{ open() ? '▾' : '▸' }}</span>
-      </button>
-      @if (status() === 'running' && turnRunning()) {
-        <button
-          type="button"
-          class="stop"
-          [attr.aria-label]="'Stop the answer' | t"
-          (click)="stop.emit()"
-        >
-          {{ 'Stop' | t }}
-        </button>
+            @case ('running') {
+              <circle class="dot pulse" cx="6" cy="6" r="3" />
+            }
+            @case ('waiting') {
+              <circle class="dot" cx="6" cy="6" r="3" />
+            }
+            @case ('not_run') {
+              <circle class="stroke" cx="6" cy="6" r="4" />
+              <path class="stroke" d="M3.3 8.7 8.7 3.3" />
+            }
+            @case ('cancelled') {
+              <circle class="stroke" cx="6" cy="6" r="4" />
+              <path class="stroke" d="M3.3 8.7 8.7 3.3" />
+            }
+            @default {
+              <path class="stroke" d="M3 3l6 6M9 3 3 9" />
+            }
+          }
+        </svg>
+      </span>
+      <span class="visually-hidden">{{ word() }}</span>
+      <span class="label">{{ label() }}</span>
+      @if (argsSummary(); as a) {
+        <span class="args">{{ a }}</span>
       }
-    </div>
+      @if (badge() === 'changes') {
+        <span class="badge">{{ changesWord }}</span>
+      }
+      <span class="dur" aria-hidden="true">{{ duration() }}</span>
+      <span class="visually-hidden">{{ open() ? hideWord : showWord }}</span>
+    </button>
+    @if (result(); as line) {
+      <p class="result" [attr.data-status]="status()">
+        <span class="elbow" aria-hidden="true"></span>
+        <span class="rtext">{{ line }}</span>
+      </p>
+    }
     @if (row().meta?.change; as change) {
       <p class="change">
         {{ change.summary }}
@@ -149,9 +175,9 @@ export function reasonLine(row: ToolRow): string | null {
       <div class="details" [id]="'tool-' + row().id">
         <p class="dlabel">{{ 'Arguments' | t }}</p>
         <app-code-block lang="json" [text]="args()" [closed]="true" />
-        @if (row().result !== null) {
+        @if (row().result !== null || full() !== null) {
           <p class="dlabel">{{ 'Result' | t }}</p>
-          <app-code-block lang="json" [text]="full() ?? result()" [closed]="true" />
+          <app-code-block lang="json" [text]="full() ?? result_()" [closed]="true" />
           @if (row().meta?.trimmed; as t) {
             @if (full() === null) {
               <p class="trim">
@@ -162,9 +188,9 @@ export function reasonLine(row: ToolRow): string | null {
               </p>
             }
           }
-          @if (fullError()) {
-            <p class="reason">{{ 'Cannot load the full result. Try again.' | t }}</p>
-          }
+        }
+        @if (fullError()) {
+          <p class="reason">{{ 'Cannot load the full result. Try again.' | t }}</p>
         }
       </div>
     }
@@ -173,29 +199,18 @@ export function reasonLine(row: ToolRow): string | null {
     :host {
       display: block;
       border-bottom: 1px solid var(--rule);
-      animation: print var(--dur-fast, 150ms) var(--ease-out, ease-out);
+      animation: print var(--dur-fast) var(--ease-out);
     }
     @keyframes print {
       from {
         opacity: 0;
-        background: var(--accent-soft);
       }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      :host {
-        animation: none;
-      }
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      min-width: 0;
     }
     .head {
       display: flex;
-      flex: 1;
       align-items: center;
       gap: var(--space-2);
+      width: 100%;
       min-width: 0;
       min-height: 36px;
       padding: 0 var(--space-1);
@@ -211,67 +226,117 @@ export function reasonLine(row: ToolRow): string | null {
       background: var(--hover);
     }
     .head:focus-visible,
-    .stop:focus-visible,
     .ghost:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     @media (pointer: coarse) {
       .head,
-      .stop,
       .ghost {
         min-height: var(--touch-min);
       }
     }
     .glyph {
       display: inline-grid;
+      flex: none;
       place-items: center;
-      color: var(--ink-2);
+      width: 12px;
+      color: var(--ink);
     }
-    [data-status='done'] .glyph {
-      color: var(--up);
+    .glyph svg {
+      overflow: visible;
+    }
+    .stroke {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .dot {
+      fill: currentColor;
+    }
+    [data-status='running'] .glyph {
+      color: var(--accent);
+    }
+    .pulse {
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,
+      100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.45;
+      }
+    }
+    [data-status='waiting'] .glyph {
+      color: var(--warn);
     }
     [data-status='failed'] .glyph,
     [data-status='timed_out'] .glyph {
       color: var(--down);
     }
-    .word {
-      color: var(--ink-2);
-      white-space: nowrap;
+    [data-status='cancelled'] .glyph,
+    [data-status='not_run'] .glyph {
+      color: var(--muted);
     }
     .label {
-      flex: 1;
-      min-width: 0;
+      flex: none;
+      max-width: 60%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .badge {
-      padding: 1px 6px;
-      border: 1px solid var(--rule);
-      border-radius: var(--r-pill);
-      color: var(--ink-2);
-      font-size: var(--text-2xs);
+    .args {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      color: var(--muted);
+      text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .badge[data-badge='changes'] {
-      border-color: var(--rule-control);
+    .badge {
+      flex: none;
+      padding: 1px 6px;
+      border: 1px solid var(--rule-control);
+      border-radius: var(--r-pill);
       color: var(--ink);
+      font-size: var(--text-2xs);
       font-weight: var(--weight-label);
+      white-space: nowrap;
     }
     .dur {
+      flex: none;
+      margin-left: auto;
       color: var(--muted);
       font-family: var(--font-mono);
       font-size: var(--text-2xs);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .chev {
-      width: 1em;
+    .result {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-2);
+      margin: -2px 0 var(--space-2) var(--space-1);
       color: var(--muted);
       font-size: var(--text-xs);
+      overflow-wrap: anywhere;
     }
-    .stop,
+    .elbow {
+      flex: none;
+      width: 12px;
+      height: 0.8em;
+      margin-left: 5px;
+      border-bottom: 1px solid var(--rule-control);
+      border-left: 1px solid var(--rule-control);
+      border-bottom-left-radius: 2px;
+    }
+    .rtext {
+      min-width: 0;
+    }
     .ghost {
       min-height: 32px;
       padding: 0 var(--space-3);
@@ -283,7 +348,6 @@ export function reasonLine(row: ToolRow): string | null {
       font-size: var(--text-xs);
       cursor: pointer;
     }
-    .stop:hover,
     .ghost:hover {
       background: var(--hover);
       color: var(--ink);
@@ -321,41 +385,66 @@ export function reasonLine(row: ToolRow): string | null {
       color: var(--muted);
       font-size: var(--text-xs);
     }
+    @media (max-width: 480px) {
+      .label {
+        max-width: 70%;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      :host,
+      .pulse {
+        animation: none;
+      }
+    }
   `,
 })
 export class ToolRowView {
   readonly row = input.required<ToolRow>();
-  readonly turnRunning = input(false);
-  /** Server time, ticking while the turn runs. */
-  readonly now = input(0);
-  readonly stop = output<void>();
   readonly undo = output<string>();
   /** Loads the full result when the model saw a trimmed one (CHAT-TOOL-4). */
   readonly fetchFull = input<((toolCallId: string) => Promise<string | null>) | null>(null);
 
-  protected readonly open = signal(false);
+  private readonly clock = inject(LiveClock);
+  private readonly prefs = inject(ViewPrefs);
+  protected readonly opened = signal(false);
   protected readonly full = signal<string | null>(null);
   protected readonly loadingAll = signal(false);
   protected readonly fullError = signal(false);
-  protected readonly readsWord = COPY['C-TOOL-1'];
   protected readonly changesWord = COPY['C-TOOL-2'];
   protected readonly externalWord = COPY['C-TOOL-21'];
+  protected readonly showWord = COPY['C-TOOL-24-show'];
+  protected readonly hideWord = COPY['C-TOOL-24-hide'];
 
+  protected readonly open = computed(() => this.opened() || this.prefs.verbose());
   protected readonly status = computed(() => toolStatus(this.row()));
   protected readonly word = computed(() => t(STATUS_WORD[this.status()]));
   protected readonly label = computed(
     () => this.row().meta?.label || fallbackLabel(this.row().name),
   );
+  protected readonly argsSummary = computed(
+    () => (this.row().meta as LiveToolMeta | null)?.argsSummary ?? null,
+  );
   protected readonly badge = computed(() => this.row().meta?.badge ?? 'reads');
   protected readonly reason = computed(() => reasonLine(this.row()));
   protected readonly args = computed(() => pretty(this.row().args) || '{}');
-  protected readonly result = computed(() => pretty(this.row().result));
+  protected readonly result_ = computed(() => pretty(this.row().result));
+  protected readonly result = computed(() => resultLine(this.row(), this.status()));
+  /** Only a running row reads the ticker (F18). */
   protected readonly duration = computed(() => {
-    const r = this.row();
-    if (r.meta?.durationMs !== undefined) return `${(r.meta.durationMs / 1000).toFixed(1)} s`;
-    if (this.status() === 'running') return elapsed(Math.max(0, this.now() - r.startedAt));
-    return r.endedAt !== null ? `${((r.endedAt - r.startedAt) / 1000).toFixed(1)} s` : '';
+    const done = finishedDuration(this.row());
+    if (this.status() === 'running' || this.status() === 'waiting')
+      return formatDuration(Math.max(0, this.clock.second() - this.row().startedAt));
+    return done === null ? '' : formatDuration(done);
   });
+
+  /** Open or close the details; the stored result is fetched on the first open (spec 4.5). */
+  protected toggle(): void {
+    const opening = !this.open();
+    this.opened.set(opening);
+    const r = this.row();
+    if (opening && r.result === null && this.full() === null && this.status() === 'done')
+      void this.loadAll();
+  }
 
   protected trimmedText(shown: number): string {
     return COPY['C-TOOL-12'](shown);

@@ -27,6 +27,8 @@ from stonks.app.assistant_views import (
     AssistantStatusView,
     AttachmentView,
     BranchImpactView,
+    BtwRequest,
+    BtwView,
     CaseView,
     ConversationCreate,
     ConversationDetailView,
@@ -39,6 +41,7 @@ from stonks.app.assistant_views import (
     MessageView,
     PrefsUpdate,
     PrefsView,
+    PromptHistoryItem,
     PurgeResult,
     QueueItemUpdate,
     QueueItemView,
@@ -54,9 +57,11 @@ from stonks.app.assistant_views import (
     SkillView,
     SkillWrite,
     StarterView,
+    SummarizeRequest,
     ToolCatalogView,
     ToolResultView,
     TurnAccepted,
+    TurnStopView,
     TurnTraceView,
 )
 from stonks.app.pagination import Page
@@ -281,6 +286,27 @@ async def search_messages(
     return services.assistant_chat.search(principal, q, cursor=cursor)
 
 
+@router.get(
+    "/prompt-history",
+    response_model=Page[PromptHistoryItem],
+    operation_id="listAssistantPromptHistory",
+    dependencies=READ,
+)
+async def prompt_history(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    page: PageDep,
+    q: Annotated[str, Query(max_length=200)] = "",
+    scope: Annotated[Literal["chat", "all"], Query()] = "all",
+    conversation_id: Annotated[str | None, Query(alias="conversationId", max_length=64)] = None,
+) -> Page[PromptHistoryItem]:
+    """Your own sent prompts, newest first, a repeat of the one before
+    merged. ``scope=chat`` keeps one chat's (``conversationId``)."""
+    return services.assistant_chat.prompt_history(
+        principal, page, q=q, scope=scope, conversation_id=conversation_id
+    )
+
+
 @router.get("/mentions", response_model=MentionPage, operation_id="searchAssistantMentions")
 async def search_mentions(
     services: ServicesDep,
@@ -289,9 +315,9 @@ async def search_mentions(
     kinds: Annotated[list[str] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=20)] = 5,
 ) -> MentionPage:
-    """Things you can name with @: tickers, portfolios, strategies,
-    watchlists, universes, lab runs and screens. Answers within 3 s; a slow
-    kind is listed under ``skipped``."""
+    """Things you can name with @: tickers, portfolios, strategies, lab
+    runs, universes, screens, watchlists, factors and chats. Answers within
+    3 s; a slow kind is listed under ``skipped``."""
     import anyio
     from anyio import to_thread
 
@@ -464,16 +490,17 @@ async def get_tool_result(
 
 @router.post(
     "/turns/{turn_id}/stop",
-    status_code=204,
-    response_class=Response,
+    status_code=202,
+    response_model=TurnStopView,
     operation_id="stopAssistantTurn",
     dependencies=READ,
 )
-async def stop_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
-    """Stop a running turn. The model request closes within a second, a
-    running write finishes, and the partial answer is kept. Idempotent."""
-    await services.assistant_chat.stop(principal, turn_id)
-    return Response(status_code=204)
+async def stop_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnStopView:
+    """Stop a running turn. Answers at once, after ``stonks.stop_ack`` is
+    on the stream; the run's RUN_FINISHED (ending ``stopped``) ends it. The
+    model request closes within a second, a running write finishes, and the
+    partial answer is kept. Idempotent."""
+    return await services.assistant_chat.stop(principal, turn_id)
 
 
 @router.post(
@@ -665,11 +692,44 @@ async def release_queue(
     dependencies=READ,
 )
 async def summarize(
-    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+    conversation_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: SummarizeRequest | None = None,
 ) -> Response:
-    """Summarise the oldest turns to free context. Originals stay readable."""
-    services.assistant_chat.summarize(principal, conversation_id)
+    """Summarise turns to free context: the oldest half, or with Rewind
+    everything from or up to one message. Originals stay readable."""
+    services.assistant_chat.summarize(
+        principal,
+        conversation_id,
+        from_message_id=body.from_message_id if body else None,
+        upto_message_id=body.upto_message_id if body else None,
+        note=body.note if body else None,
+    )
     return Response(status_code=204)
+
+
+@router.post(
+    "/conversations/{conversation_id}/btw",
+    response_model=BtwView,
+    operation_id="askAssistantSideQuestion",
+    dependencies=READ,
+    responses={202: {"model": BtwView, "description": "Another answer holds the model."}},
+)
+async def side_question(
+    conversation_id: str,
+    body: BtwRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+) -> BtwView:
+    """A side question answered from this chat's context, with no tools.
+    Nothing is saved. Answers within 60 s, or 202 ``{waiting: true}`` while
+    another answer holds the model."""
+    view = await services.assistant_chat.btw(principal, conversation_id, body.text)
+    if view.waiting:
+        response.status_code = 202
+    return view
 
 
 # ---- export -------------------------------------------------------------------------------

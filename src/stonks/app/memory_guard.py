@@ -4,11 +4,19 @@ On 2026-12-08 two API backtests grew ``stonks serve`` to 103 GB of private
 memory and the machine ran out of commit; nothing could stop them but a
 forced restart. Jobs run as threads of the app, so their memory cannot be
 told apart. The guard samples the whole process instead: when its private
-memory passes the limit (``[jobs] memory_limit_gb``, else
+memory outside DuckDB's cache passes the limit (``[jobs] memory_limit_gb``, else
 ``memory_fraction`` of RAM), every running cancellable research job
 (backtests, lab runs, sweeps) is stopped at its next checkpoint and ends
 ``failed`` with a plain sentence. Ticks, ingests and backups are never
-touched. The probe is :mod:`stonks.memory` (standard library only).
+touched.
+
+What it measures. The app's private bytes (:mod:`stonks.memory`) minus the
+memory DuckDB reports it holds (:func:`stonks.store.duck.duckdb_held_bytes`).
+DuckDB keeps the blocks it reads cached up to its own ``memory_limit``
+(80 percent of RAM by default), so on 2026-12-09 the lake's cache alone
+passed the guard's limit and every new job was stopped. DuckDB is capped by
+its limit, a job's Python heap is not, so the guard watches the heap. When
+DuckDB cannot be read the guard counts all private bytes, as before.
 
 Hysteresis. Freed memory does not always go back to the system at once,
 so after an abort the process can stay over the limit for a while. The
@@ -34,6 +42,7 @@ from typing import TYPE_CHECKING
 
 from stonks.logging import get_logger
 from stonks.memory import GB, process_private_bytes
+from stonks.store.duck import duckdb_held_bytes
 
 if TYPE_CHECKING:
     from stonks.app.jobs import JobRunner
@@ -47,11 +56,30 @@ RESET_FRACTION = 0.85
 GROWTH_FRACTION = 0.02
 
 
+def job_memory_bytes(
+    *,
+    private: Callable[[], int | None] = process_private_bytes,
+    duckdb: Callable[[], int | None] = duckdb_held_bytes,
+) -> int | None:
+    """The memory the guard compares with its limit: private bytes minus
+    what DuckDB holds, never below zero. ``None`` when private bytes are
+    unknown. A DuckDB reading that fails or is ``None`` counts zero."""
+    used = private()
+    if used is None:
+        return None
+    try:
+        held = duckdb() or 0
+    except Exception as exc:  # a failed reading keeps the whole process
+        _log.warning("jobs.memory_guard_duckdb_failed", error=str(exc))
+        held = 0
+    return max(0, used - int(held))
+
+
 def memory_message(used: int, limit: int) -> str:
     """The plain error a stopped job shows."""
     return (
-        f"stopped: the app's memory reached {used / GB:.1f} GB, over the "
-        f"{limit / GB:.1f} GB limit for jobs. Try a smaller universe or a shorter "
+        f"stopped: the app's memory outside the DuckDB cache reached {used / GB:.1f} GB, "
+        f"over the {limit / GB:.1f} GB limit for jobs. Try a smaller universe or a shorter "
         "window, or raise [jobs] memory_limit_gb."
     )
 
@@ -65,8 +93,8 @@ def notice_text(used: int, limit: int, stopped: list[str]) -> str:
         else (f"{count} research job{'s' if count != 1 else ''} stopped")
     )
     return (
-        f"The app's memory reached {used / GB:.1f} GB, over the {limit / GB:.1f} GB "
-        f"limit for jobs: {jobs}."
+        f"The app's memory outside the DuckDB cache reached {used / GB:.1f} GB, "
+        f"over the {limit / GB:.1f} GB limit for jobs: {jobs}."
     )
 
 
@@ -75,9 +103,9 @@ def _utcnow() -> datetime:
 
 
 class MemoryGuard:
-    """Samples the process memory every ``interval()`` seconds on a daemon
-    thread and stops research jobs over ``limit()`` bytes. ``limit`` and
-    ``interval`` are read on every sample, so a settings change applies
+    """Samples the app's memory outside DuckDB (:func:`job_memory_bytes`)
+    every ``interval()`` seconds on a daemon thread and stops research jobs
+    over ``limit()`` bytes. ``limit`` and ``interval`` are read on every sample, so a settings change applies
     without a restart. ``limit()`` or ``probe()`` returning ``None`` skips
     the sample. ``collect`` frees garbage before a stop (``gc.collect``),
     ``now`` is the wall clock job start times compare with, and ``notify``
@@ -88,7 +116,7 @@ class MemoryGuard:
         runner: JobRunner,
         *,
         limit: Callable[[], int | None],
-        probe: Callable[[], int | None] = process_private_bytes,
+        probe: Callable[[], int | None] = job_memory_bytes,
         interval: Callable[[], float] = lambda: 5.0,
         collect: Callable[[], object] = gc.collect,
         now: Callable[[], datetime] = _utcnow,

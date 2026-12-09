@@ -100,7 +100,8 @@ _BEFORE_144 = {
     "084_passkeys": 0,
     "085_health_alert_state": 0,
     "086_cyprus_tax_and_journal_days": 0,
-    "087_dormant_accounts": 0,
+    "087_assistant_chat_mode": 0,
+    "088_dormant_accounts": 0,
 }
 
 

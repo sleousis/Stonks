@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { type CanActivateFn, RedirectCommand, Router, type Routes } from '@angular/router';
 
+import { LanguageService } from '../i18n/language.service';
 import { SessionService } from './session.service';
 
 /**
@@ -25,9 +26,13 @@ export function safeNext(next: string | null | undefined): string {
 export const authGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionService);
   const router = inject(Router);
+  const language = inject(LanguageService);
   const status = await session.load();
   switch (status) {
     case 'signed-in':
+      // The account's language and its text first: pages read it when built.
+      await language.followAccount();
+      return true;
     case 'open':
     case 'unreachable':
       return true;

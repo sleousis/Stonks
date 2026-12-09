@@ -131,15 +131,31 @@ def kill_in_force(state: SqliteState, user_id: str, now: datetime) -> bool:
     )
 
 
+#: The chat modes, in the order Shift+Tab cycles them.
+MODES: tuple[str, ...] = ("ask", "auto", "research")
+RESEARCH_REASON = "Research only"
+
+
+def modes_allowed(*, role: str, gate: Gate) -> tuple[str, ...]:
+    """The chat modes a person may pick now. A viewer, or a frozen or
+    halted desk, stays at research: role and halt limits always win."""
+    if role == "viewer" or gate.research_only:
+        return ("research",)
+    return MODES
+
+
 def gate_for(
     state: SqliteState,
     user_id: str,
     envelope: AssistantEnvelope,
     *,
     research_only: bool = False,
+    mode: str | None = None,
     now: datetime | None = None,
 ) -> Gate:
-    """The gate for one turn. Fails closed: an error means research only."""
+    """The gate for one turn. Fails closed: an error means research only.
+    A chat in ``research`` mode is research only: write tools are refused
+    and no order is suggested."""
     now = now or datetime.now(UTC)
     try:
         frozen = frozen_until(state, user_id, now)
@@ -152,4 +168,6 @@ def gate_for(
         return Gate(True, False, None, "the safety check failed")
     if research_only:
         return Gate(True, False, None, "research only")
+    if mode == "research":
+        return Gate(True, False, None, RESEARCH_REASON)
     return Gate(False, envelope.order_tools, None, None)

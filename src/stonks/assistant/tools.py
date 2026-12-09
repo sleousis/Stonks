@@ -18,8 +18,9 @@ same permission and ownership as in the web app, and step-up routes answer
 from __future__ import annotations
 
 import json
+import re
 from abc import ABC, abstractmethod
-from collections.abc import MutableMapping
+from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -64,6 +65,14 @@ class ToolInfo:
         return ToolSpec(self.name, self.description, params)
 
 
+#: A tool's progress for the chat: ``{"message"?, "pct"?, "jobId"?}``.
+Progress = Callable[[dict[str, Any]], None]
+#: Seconds between job reads while a job-backed tool waits.
+JOB_POLL_SECONDS = 1.0
+#: Tools that wait on a job, and the argument naming it.
+JOB_WAITERS: dict[str, str] = {"wait_for_job": "job_id"}
+
+
 @dataclass(frozen=True)
 class ToolOutcome:
     ok: bool
@@ -78,7 +87,11 @@ class ToolBridge(ABC):
     async def tools(self) -> list[ToolInfo]: ...
 
     @abstractmethod
-    async def call(self, name: str, arguments: dict[str, Any]) -> ToolOutcome: ...
+    async def call(
+        self, name: str, arguments: dict[str, Any], progress: Progress | None = None
+    ) -> ToolOutcome:
+        """Run one tool. ``progress``, when given, hears about a long
+        tool's progress (a job's message and percent)."""
 
     async def aclose(self) -> None:  # noqa: B027 - optional hook
         """Release resources."""
@@ -105,6 +118,10 @@ class _AsPrincipal:
         await self._app(scope, receive, send)
 
 
+#: " (404)" after an API error title: the person needs the words, not the code.
+_STATUS_CODE = re.compile(r" \([1-5]\d\d\)(?=:|$)")
+
+
 def friendly_error(text: str) -> str:
     """A tool error the person can act on. Step-up and permission refusals
     point to the web app, and the MCP-specific token hints go away."""
@@ -112,7 +129,15 @@ def friendly_error(text: str) -> str:
         return STEP_UP_MESSAGE
     if "(403)" in text:
         return FORBIDDEN_MESSAGE
-    return text.removeprefix("Error executing tool ").strip()
+    text = text.strip()
+    if text.startswith("Error executing tool "):
+        # "Error executing tool get_portfolio: Not found (404): ..." names the
+        # tool and the HTTP code; the row already names the tool in words.
+        text = text.removeprefix("Error executing tool ")
+        name, sep, rest = text.partition(": ")
+        if sep and name.isidentifier():
+            text = rest
+    return _STATUS_CODE.sub("", text).strip()
 
 
 def _decode(result: Any) -> Any:
@@ -167,7 +192,54 @@ class McpToolBridge(ToolBridge):
             self._tools = out
         return self._tools
 
-    async def call(self, name: str, arguments: dict[str, Any]) -> ToolOutcome:
+    async def call(
+        self, name: str, arguments: dict[str, Any], progress: Progress | None = None
+    ) -> ToolOutcome:
+        job_arg = JOB_WAITERS.get(name)
+        job_id = arguments.get(job_arg) if job_arg else None
+        if progress is None or not job_id:
+            return await self._call(name, arguments)
+        import anyio
+
+        outcome: list[ToolOutcome] = []
+        async with anyio.create_task_group() as tg:
+
+            async def run() -> None:
+                outcome.append(await self._call(name, arguments))
+                tg.cancel_scope.cancel()
+
+            tg.start_soon(run)
+            tg.start_soon(self._watch_job, str(job_id), progress)
+        return outcome[0]
+
+    async def _watch_job(self, job_id: str, progress: Progress) -> None:
+        """Read the job every second and report each change (the chat
+        throttles what it shows)."""
+        import anyio
+
+        from stonks.mcp.tools.common import seg
+
+        last: tuple[Any, Any] | None = None
+        while True:
+            try:
+                job = await self._api.get(f"/api/jobs/{seg(job_id)}")
+            except Exception:  # a failed read only skips this report
+                job = None
+            if isinstance(job, dict):
+                raw = job.get("progress")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                pct = round(float(raw) * 100) if isinstance(raw, (int, float)) else None
+                message = job.get("message")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                if (pct, message) != last:
+                    last = (pct, message)
+                    update: dict[str, Any] = {"jobId": job_id}
+                    if pct is not None:
+                        update["pct"] = pct
+                    if message:
+                        update["message"] = str(message)  # pyright: ignore[reportUnknownArgumentType]
+                    progress(update)
+            await anyio.sleep(JOB_POLL_SECONDS)
+
+    async def _call(self, name: str, arguments: dict[str, Any]) -> ToolOutcome:
         from mcp.server.mcpserver.exceptions import ToolError
 
         try:

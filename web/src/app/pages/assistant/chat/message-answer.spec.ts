@@ -3,8 +3,12 @@ import { provideRouter } from '@angular/router';
 
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { ANNOUNCER } from '../contracts';
-import { type ChatMessage, newMessage } from './chat-state';
+import { signal } from '@angular/core';
+
+import { ChatSession } from './chat-session';
+import { type ChatMessage, type ChatState, initialState, newMessage } from './chat-state';
 import { COPY } from './copy';
+import { LiveClock } from './live-clock';
 import { MessageAnswer } from './message-answer';
 
 function mount(m: ChatMessage, now = 0) {
@@ -15,11 +19,11 @@ function mount(m: ChatMessage, now = 0) {
       { provide: ANNOUNCER, useValue: { announce: vi.fn() } },
     ],
   });
+  TestBed.inject(LiveClock).coarse.set(now);
   const f = TestBed.createComponent(MessageAnswer);
   f.componentRef.setInput('message', m);
   f.componentRef.setInput('tools', {});
   f.componentRef.setInput('orders', {});
-  f.componentRef.setInput('now', now);
   f.detectChanges();
   return { f, el: f.nativeElement as HTMLElement };
 }
@@ -67,7 +71,7 @@ describe('MessageAnswer', () => {
       parts: [{ kind: 'text', messageId: 2, text: 'Half an answer', streaming: false }],
     });
     expect(el.textContent).toContain('Half an answer');
-    expect(el.textContent).toContain(COPY['C-END-6']);
+    expect(el.textContent).toContain(COPY['C-LIVE-4']);
     expect(el.querySelector('[data-ending-action]')?.textContent?.trim()).toBe('Retry');
   });
 
@@ -82,6 +86,36 @@ describe('MessageAnswer', () => {
     expect(mount(m, 1500).el.textContent).toContain(COPY['C-GRND-1']);
     TestBed.resetTestingModule();
     expect(mount(m, 4000).el.textContent).toContain(COPY['C-GRND-2']);
+  });
+
+  it('CHAT-STREAM-15: the "About this answer" button sits on the figures line, not on a line of its own', () => {
+    const { el } = mount(
+      {
+        ...streaming,
+        id: 2,
+        streaming: false,
+        textEndedAt: 1000,
+        info: { model: 'gemma' },
+        parts: [{ kind: 'text', messageId: 2, text: 'Up 5%.', streaming: false }],
+      },
+      4000,
+    );
+    const meta = el.querySelector('.meta');
+    expect(meta).not.toBeNull();
+    expect(meta!.querySelector('.grnd')).not.toBeNull();
+    expect(meta!.querySelector('app-answer-info button')).not.toBeNull();
+  });
+
+  it('CHAT-STATE-6: a failed turn with no text shows no "About this answer" button', () => {
+    const { el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      error: { code: 'model_offline', message: 'Cannot reach the model.', partialKept: false },
+      info: { model: 'gemma' },
+      parts: [],
+    });
+    expect(el.querySelector('app-answer-info')).toBeNull();
   });
 
   it('CHAT-SAFE-30: the info popover lists what shaped the answer and its speed (CHAT-OBS-3)', () => {
@@ -133,5 +167,67 @@ describe('MessageAnswer', () => {
     f.componentRef.setInput('running', true);
     f.detectChanges();
     expect(el.querySelector('[data-step="prev"]')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('CHAT-PERF: during a run the answer does not re-render on the 1 s tick; only its live line does', () => {
+    const T = 1_765_000_000_000;
+    const st = signal<ChatState>({
+      ...initialState('cnv_1'),
+      run: { runId: 'trn_1', kind: 'message', startedAt: T, userMessageId: 1, answerKey: 'r:1' },
+      status: { phase: 'tool', startedAt: T, label: 'Pulling prices' },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideFakeChart(),
+        { provide: ANNOUNCER, useValue: { announce: vi.fn() } },
+        {
+          provide: ChatSession,
+          useValue: {
+            state: st,
+            connection: signal('open'),
+            stopping: signal(false),
+            stopError: signal(null),
+            quiet: signal(false),
+            lastDeltaAt: signal(0),
+          },
+        },
+      ],
+    });
+    const clock = TestBed.inject(LiveClock);
+    clock.second.set(T + 1000);
+    const spy = vi.spyOn(MessageAnswer.prototype as unknown as { rowsOf: () => unknown }, 'rowsOf');
+    const f = TestBed.createComponent(MessageAnswer);
+    f.componentRef.setInput('message', {
+      ...streaming,
+      runId: 'trn_1',
+      parts: [{ kind: 'tools', ids: ['c1'] }],
+    });
+    f.componentRef.setInput('tools', {
+      c1: {
+        id: 'c1',
+        name: 'get_prices',
+        args: '',
+        result: '{}',
+        meta: null,
+        startedAt: T,
+        endedAt: T + 500,
+        widgets: [],
+        orderIds: [],
+      },
+    });
+    f.componentRef.setInput('orders', {});
+    f.componentRef.setInput('live', true);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('app-status-line .fig')!.textContent).toBe('1.0 s');
+    const calls = spy.mock.calls.length;
+    for (let i = 2; i < 6; i++) {
+      clock.second.set(T + i * 1000);
+      f.detectChanges();
+    }
+    expect(spy.mock.calls.length).toBe(calls);
+    expect(el.querySelector('app-status-line .fig')!.textContent).toBe('5.0 s');
+    spy.mockRestore();
   });
 });

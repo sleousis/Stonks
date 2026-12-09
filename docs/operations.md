@@ -349,18 +349,32 @@ On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of 
 
 - **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
-- **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. DuckDB spills to disk or fails one query instead of taking the machine.
-- **A memory guard watches the app.** Every few seconds it reads the app's private memory. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
+- **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
+- **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| `[lake] duckdb_memory_limit` | `""` | DuckDB memory cap, a size like `"8GB"`. Empty keeps DuckDB's own default (80 percent of RAM) or half of RAM, the larger. A bad value such as `"8G"` is ignored with a warning at start, so the app still starts. |
+| `[lake] duckdb_memory_limit` | `""` | DuckDB memory cap, a size like `"8GB"`. Empty is the smaller of 12 GiB and 40 percent of RAM. A bad value such as `"8G"` is ignored with a warning at start, so the app still starts. |
 | `[lake] duckdb_threads` | `0` | DuckDB threads. 0 is one per core. |
 | `[jobs] memory_limit_gb` | `0` | The guard's limit in GB. 0 uses `memory_fraction`. |
-| `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
+| `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold outside DuckDB before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
 | `[jobs] memory_check_seconds` | `5` | How often the guard reads the app's memory. |
 
-The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. Freed memory does not always go back to the system at once, so the guard does not stop every new job while memory stays high:
+The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. It leaves DuckDB out. DuckDB keeps the blocks it reads cached after a query ends, up to its own `memory_limit`, and that cache counts in the app's private memory. DuckDB is capped by that limit, a job's Python heap is not. So the guard subtracts the memory DuckDB reports (`duckdb_memory()`) for each open lake file. It reads through its own cursor, so it never waits on or blocks an app query. Short scratch databases count as the job's memory. If DuckDB cannot be read, the guard counts all private memory.
+
+On 2026-12-09 the guard did count DuckDB. On a 31 GB PC with no settings, DuckDB may cache 25 GB (80 percent of RAM), but the guard stopped jobs at 15.6 GB (half of RAM). The in-app backfill filled the cache to about 19.9 GB, and every new backtest was stopped within seconds. Now the same PC keeps both numbers, and the guard trips only when the memory outside DuckDB passes 15.6 GB. A runaway job's heap, like the one on 2026-12-08, still trips it.
+
+Since 2026-12-09 the default DuckDB cap is the smaller of 12 GiB and 40 percent of RAM. The app, Ollama's model (about 9 GB with overhead) and Windows share one PC, and DuckDB's own default took 80 percent of RAM.
+
+| PC RAM | Before | Now |
+|--------|--------|-----|
+| 31 GB | 25 GiB (DuckDB's 80 percent) | 12 GiB (the cap) |
+| 16 GB | 12.8 GiB | 6.4 GiB (40 percent) |
+| 8 GB | 6.4 GiB | 3.2 GiB (40 percent) |
+
+On the 31 GB PC that leaves about 6 GB for the app's own heap after DuckDB, the model and Windows. A container's `STONKS_DUCKDB_MEMORY_LIMIT` or a set `[lake] duckdb_memory_limit` replaces the default.
+
+Freed memory does not always go back to the system at once, so the guard does not stop every new job while memory stays high:
 
 - Before it stops anything, it frees garbage and reads memory again.
 - It trips once. Then it waits until memory falls below 85 percent of the limit before a rise over the limit counts as a new trip.
@@ -1249,8 +1263,8 @@ An existing install that keeps its own config file keeps its own values. To loos
 
 Admins change the common operational settings in Settings, System, without editing TOML or restarting. The API is `GET /api/settings/system`, `PUT /api/settings/system/{key}` and `POST /api/settings/system/{key}/reset`; the shell has `stonks settings list|set|reset`.
 
-- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), and per scheduler job its on switch and time.
-- **Never:** secrets, store paths, the API, sign-in and broker settings. They stay in the environment and TOML.
+- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), Python strategies on (Studio, the one API setting here, see docs/security.md#code-strategies), and per scheduler job its on switch and time.
+- **Never:** secrets, store paths, the other API settings, sign-in and broker settings. They stay in the environment and TOML.
 - **How it is stored:** each change is one row in `settings_overrides` (state DB) laid over the TOML values, plus an `audit_log` row with the old value, the new value and the reason. Reset drops the row, so the TOML value applies again.
 - **Checks:** a value is validated like the config file (422 when it would not load). A stored value a newer release no longer accepts is skipped and shown with a `problem`.
 - **When it applies:** `next_run` settings (risk, universe, test books, alerts) apply from the next trading run or job, without a restart: the server re-reads the overrides at most every two seconds. `restart` settings (the schedule) apply when the scheduler restarts.

@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import type { Ending, ErrorCode, Outcome } from '../../../api/assistant-events';
 import { COPY } from './copy';
@@ -15,6 +26,8 @@ export interface EndingView {
   actionLabel: string | null;
   /** A real failure: loss-toned callout. Otherwise one muted line. */
   failure: boolean;
+  /** The model is offline and the server said when to try again (C-LIVE-5). */
+  retryAfterMs?: number;
 }
 
 function retryAfter(ms: number | undefined): number {
@@ -43,7 +56,10 @@ export function endingView(
     });
     switch (error.code) {
       case 'model_offline':
-        return fail(COPY['C-ERR-1'], 'retry', isAdmin ? COPY['C-ERR-1-admin'] : null);
+        return {
+          ...fail(COPY['C-ERR-1'], 'retry', isAdmin ? COPY['C-ERR-1-admin'] : null),
+          ...(error.retryAfterMs ? { retryAfterMs: error.retryAfterMs } : {}),
+        };
       case 'model_connect_timeout':
         return fail(COPY['C-ERR-2']);
       case 'model_first_byte_timeout':
@@ -86,7 +102,7 @@ export function endingView(
             'retry',
             t('Retry'),
           )
-        : muted(COPY['C-END-6'], 'retry', t('Retry'));
+        : muted(COPY['C-LIVE-4'], 'retry', t('Retry'));
     }
     case 'length':
       return muted(COPY['C-END-1'], 'continue', t('Continue'));
@@ -128,7 +144,13 @@ export function endingView(
         [attr.role]="v.failure ? 'group' : null"
         [attr.aria-label]="v.failure ? ('Answer failed' | t) : null"
       >
-        <p class="text">{{ v.text }}</p>
+        <p class="text">
+          @if (countdown() !== null) {
+            {{ retryText() }}
+          } @else {
+            {{ v.text }}
+          }
+        </p>
         @if (v.fix) {
           <p class="fix">{{ v.fix }}</p>
         }
@@ -200,9 +222,52 @@ export class EndingLine {
   readonly outcome = input<Outcome | null>(null);
   readonly maxSteps = input(8);
   readonly isAdmin = input(false);
+  /** This answer failed in front of you: an offline model is retried by itself (C-LIVE-5). */
+  readonly autoRetry = input(false);
   readonly act = output<Exclude<EndingAction, null>>();
 
   protected readonly view = computed(() =>
     endingView(this.ending(), this.error(), this.outcome(), this.maxSteps(), this.isAdmin()),
   );
+  /** Seconds left before the retry, or null when none is counting. */
+  protected readonly countdown = signal<number | null>(null);
+  protected readonly retryText = computed(() => COPY['C-LIVE-5'](this.countdown() ?? 0));
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    effect(() => {
+      const ms = this.autoRetry() ? this.view()?.retryAfterMs : undefined;
+      untracked(() => (ms ? this.startCountdown(ms) : this.cancel()));
+    });
+    inject(DestroyRef).onDestroy(() => this.cancel());
+  }
+
+  private startCountdown(ms: number): void {
+    if (this.timer) return;
+    const until = Date.now() + ms;
+    const left = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    this.countdown.set(left());
+    this.timer = setInterval(() => {
+      const n = left();
+      this.countdown.set(n);
+      if (n <= 0) {
+        this.cancel();
+        this.act.emit('retry');
+      }
+    }, 1000);
+    document.addEventListener('keydown', this.onEscape, true);
+  }
+
+  /** Esc cancels a counting retry; Retry stays (C-LIVE-5). */
+  private readonly onEscape = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' && this.timer) this.cancel();
+  };
+
+  private cancel(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (this.countdown() !== null) this.countdown.set(null);
+    if (typeof document !== 'undefined')
+      document.removeEventListener('keydown', this.onEscape, true);
+  }
 }
