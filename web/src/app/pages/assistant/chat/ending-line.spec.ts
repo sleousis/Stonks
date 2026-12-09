@@ -6,7 +6,7 @@ import { EndingLine, endingView } from './ending-line';
 describe('ending line', () => {
   it('CHAT-QUEUE-4: a stopped answer reads Stopped and offers Retry', () => {
     const v = endingView('stopped', null, null, 8, false)!;
-    expect(v.text).toBe(COPY['C-END-6']);
+    expect(v.text).toBe(COPY['C-LIVE-4']);
     expect(v.action).toBe('retry');
     expect(v.failure).toBe(false);
   });
@@ -33,5 +33,48 @@ describe('ending line', () => {
     expect(endingView('length', null, null, 8, false)!.action).toBe('continue');
     expect(endingView('max_steps', null, null, 8, false)!.action).toBe('keep_going');
     expect(endingView(null, null, null, 8, false)).toBeNull();
+  });
+
+  it('C-LIVE-5: an offline model in front of you counts down, retries, and Esc cancels', () => {
+    vi.useFakeTimers();
+    try {
+      const f = TestBed.createComponent(EndingLine);
+      f.componentRef.setInput('error', {
+        code: 'model_offline',
+        message: 'x',
+        retryAfterMs: 3000,
+      });
+      f.componentRef.setInput('autoRetry', true);
+      f.detectChanges();
+      const spy = vi.fn();
+      f.componentInstance.act.subscribe(spy);
+      const el = f.nativeElement as HTMLElement;
+      expect(el.querySelector('.text')!.textContent!.trim()).toBe(COPY['C-LIVE-5'](3));
+      vi.advanceTimersByTime(3000);
+      f.detectChanges();
+      expect(spy).toHaveBeenCalledWith('retry');
+      expect(el.querySelector('.text')!.textContent!.trim()).toBe(COPY['C-ERR-1']);
+
+      const g = TestBed.createComponent(EndingLine);
+      g.componentRef.setInput('error', { code: 'model_offline', message: 'x', retryAfterMs: 5000 });
+      g.componentRef.setInput('autoRetry', true);
+      g.detectChanges();
+      const spy2 = vi.fn();
+      g.componentInstance.act.subscribe(spy2);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      vi.advanceTimersByTime(6000);
+      g.detectChanges();
+      expect(spy2).not.toHaveBeenCalled();
+      expect(g.nativeElement.querySelector('[data-ending-action]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('C-LIVE-5: a failed answer loaded from history never retries by itself', () => {
+    const f = TestBed.createComponent(EndingLine);
+    f.componentRef.setInput('error', { code: 'model_offline', message: 'x', retryAfterMs: 3000 });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.text').textContent.trim()).toBe(COPY['C-ERR-1']);
   });
 });

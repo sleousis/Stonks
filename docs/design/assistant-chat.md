@@ -130,6 +130,46 @@ RUN_FINISHED, so the page never misses the end.
    The answer starts a resume turn.
 6. The end writes the message meta and an `outcome` event.
 
+## The live transcript
+
+The console shows what the server is doing while a turn runs. The server
+owns the phase. The console only adds one state of its own, quiet.
+
+- **Status line.** One line at the end of the running answer: the mark,
+  what really runs (the server's `stonks.status` phase, or the tool's label),
+  the time since the run started, the token count from `stonks.usage` and
+  "Esc to stop". The mark pulses only while text arrives. It is still and
+  grey when the stream stalls. Stop lives only in the composer.
+- **Thinking.** Each model call that reasons is its own part, in the order
+  it arrived. While it streams it shows its last three lines. When it ends
+  it folds to "Thought for 4.2 s", a button that opens the full text.
+- **Tools.** A row shows the label, the arguments in short, and the time.
+  One line under it says the progress or the result. The turn you watched
+  stays open. It folds when the next turn starts.
+- **Plan.** A `stonks.plan` snapshot shows as a card above the queue.
+- **Verbose.** `ViewPrefs.verbose` opens every thinking block and tool row.
+  It is kept per person in the browser.
+- **One ticker.** `LiveClock` ticks once a second only while a run is set.
+  Only the status line, running tool rows and an open thinking header read
+  it, so the rest of the transcript never redraws on the tick.
+
+```mermaid
+flowchart LR
+  A[Frame arrives] --> B[Watchdog reset]
+  B -->|20 s, no frame| C[Quiet: Checking the server]
+  C --> D{Stored chat}
+  D -->|Turn ended| E[Show the stored answer]
+  D -->|Still running| F[Take its phase, reopen the stream]
+  B -->|35 s, no frame| G[Close and reconnect]
+```
+
+Any frame counts, a heartbeat too. A clean close of the stream reconnects
+quietly. A reload during a turn reads `runningTurn.startSeq` and replays
+the turn from there, so the partial thinking and text come back with the
+true phase. A server that does not send the new fields still works: the
+console then falls back to the old single reasoning text and the phase it
+has.
+
 ## Message meta
 
 Assistant messages keep what a reload needs under `meta`:

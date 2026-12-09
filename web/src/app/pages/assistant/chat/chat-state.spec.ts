@@ -194,9 +194,12 @@ describe('chat-state reducer', () => {
       ],
       withUser(),
     );
-    const r = s.messages[1].reasoning!;
+    const r = s.messages[1].parts[0];
+    expect(r.kind).toBe('thinking');
+    if (r.kind !== 'thinking') return;
     expect(r.text).toBe('hmm');
     expect(r.endedAt! - r.startedAt).toBeGreaterThan(0);
+    expect(r.durationMs).toBe(r.endedAt! - r.startedAt);
   });
 
   it('CHAT-QUEUE-4: a stopped run keeps its partial answer and ends as stopped', () => {

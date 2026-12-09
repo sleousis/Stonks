@@ -4,7 +4,7 @@ import { ANNOUNCE_GAP_MS, ANNOUNCER, SimpleAnnouncer } from '../contracts';
 import { Announcer, announcementFor } from './announcer';
 import { initialState, reduce } from './chat-state';
 import { COPY } from './copy';
-import { answerScript, ev, resetSeq } from './testing';
+import { answerScript, ev, interleavedScript, resetSeq } from './testing';
 
 describe('announcer', () => {
   beforeEach(() => resetSeq());
@@ -20,6 +20,52 @@ describe('announcer', () => {
     }
     expect(said).toEqual([COPY['C-A11Y-1'], COPY['C-A11Y-3']]);
     expect(said.join(' ')).not.toContain('Hello');
+  });
+
+  it('CHAT-A11Y: the live moments of spec 4.10 are each said once, never the stream or counts', () => {
+    let s = initialState('cnv_1');
+    const said: string[] = [];
+    const events = interleavedScript();
+    const plan = (active: number) =>
+      ev({
+        type: 'CUSTOM',
+        name: 'stonks.plan',
+        seq: 0,
+        runId: 'trn_1',
+        value: {
+          runId: 'trn_1',
+          items: [
+            { id: 'a', text: 'Read prices', status: active === 0 ? 'active' : 'done' },
+            { id: 'b', text: 'Compare', status: active === 1 ? 'active' : 'pending' },
+          ],
+        },
+      } as never);
+    const script = [
+      events[0],
+      plan(0),
+      plan(0),
+      ...events.slice(1, 12),
+      plan(1),
+      ...events.slice(12),
+    ];
+    for (const e of script) {
+      const before = s;
+      s = reduce(s, e);
+      const text = announcementFor(e, before, s);
+      if (text) said.push(text);
+    }
+    expect(said).toEqual([
+      COPY['C-A11Y-1'],
+      COPY['C-A11Y-plan'](1, 2, 'Read prices'),
+      COPY['C-A11Y-thinking'],
+      COPY['C-THINK-2']('1.2 s'),
+      'Prices',
+      COPY['C-A11Y-plan'](2, 2, 'Compare'),
+      COPY['C-THINK-2']('0.8 s'),
+      COPY['C-A11Y-3'],
+    ]);
+    expect(said.join(' ')).not.toContain('Need prices');
+    expect(said.join(' ')).not.toContain('tokens');
   });
 
   it('CHAT-A11Y-5: a failed tool is announced once with its label', () => {

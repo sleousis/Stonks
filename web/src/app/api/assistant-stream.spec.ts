@@ -39,4 +39,38 @@ describe('FetchAssistantStream', () => {
     await Promise.resolve();
     expect(calls[0].headers['ngsw-bypass']).toBe('true');
   });
+
+  it('CHAT-STREAM: a clean server close reports closed, not a network failure', async () => {
+    const body = [
+      'id: 3',
+      'data: {"type":"STEP_STARTED","seq":3,"timestamp":1,"stepName":"x"}',
+      '',
+      '',
+    ].join('\n');
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    ) as unknown as typeof fetch;
+    const h = { event: vi.fn(), ended: vi.fn(), open: vi.fn(), frame: vi.fn() };
+    new FetchAssistantStream(fetchImpl, () => null).open('cnv_1', 0, h);
+    await vi.waitFor(() => expect(h.ended).toHaveBeenCalled());
+    expect(h.ended).toHaveBeenCalledWith('closed');
+    expect(h.event).toHaveBeenCalledTimes(1);
+    expect(h.frame).toHaveBeenCalled();
+  });
+
+  it('CHAT-STREAM: a failed read reports network', async () => {
+    const broken = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new Error('reset'));
+      },
+    });
+    const fetchImpl = vi.fn(
+      async () => new Response(broken, { status: 200 }),
+    ) as unknown as typeof fetch;
+    const h = { event: vi.fn(), ended: vi.fn(), open: vi.fn() };
+    new FetchAssistantStream(fetchImpl, () => null).open('cnv_1', 0, h);
+    await vi.waitFor(() => expect(h.ended).toHaveBeenCalled());
+    expect(h.ended).toHaveBeenCalledWith('network');
+  });
 });

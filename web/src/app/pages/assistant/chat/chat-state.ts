@@ -14,6 +14,19 @@ import type {
   ToolMeta,
   Widget,
 } from '../../../api/assistant-events';
+import type {
+  LivePhase,
+  LiveReasoningExtras,
+  LiveRunningTurn,
+  LiveStatusExtras,
+  LiveToolExtras,
+  LiveUsage,
+  Plan,
+  RunUsage,
+  StopAck,
+  StoredReasoningSegment,
+  ToolProgress,
+} from './live-events';
 
 /** One tool call of an answer, built from TOOL_CALL_* and stonks.tool_meta. */
 export interface ToolRow {
@@ -26,11 +39,41 @@ export interface ToolRow {
   endedAt: number | null;
   widgets: Widget[];
   orderIds: string[];
+  /** The latest stonks.tool_progress of a running job-backed tool. */
+  progress?: { message?: string; pct?: number } | null;
+}
+
+/** One model call's reasoning, in arrival order among the answer's parts (spec 4.4). */
+export interface ThinkingPart {
+  kind: 'thinking';
+  segment: number;
+  text: string;
+  startedAt: number;
+  endedAt: number | null;
+  durationMs: number | null;
+  /** The turn stopped while this segment streamed (C-THINK-3). */
+  stopped?: boolean;
 }
 
 export type AnswerPart =
   | { kind: 'text'; messageId: number; text: string; streaming: boolean }
-  | { kind: 'tools'; ids: string[] };
+  | { kind: 'tools'; ids: string[] }
+  | ThinkingPart;
+
+/** What the ending summary line reads (C-LIVE-2), from RUN_FINISHED usage. */
+export interface TurnSummary {
+  elapsedMs: number;
+  steps: number | null;
+  completionTokens: number | null;
+  tokensPerSecond: number | null;
+  changes: number;
+}
+
+/** The status with the live layer's phases and label (spec 2, 3.3). */
+export type LiveStatus = Omit<StatusValue, 'phase'> & { phase: LivePhase } & LiveStatusExtras;
+
+/** The tool meta with the live layer's optional extras. */
+export type LiveToolMeta = ToolMeta & LiveToolExtras;
 
 export type LocalSendState = 'sending' | 'failed' | 'held_uploads' | 'held_offline' | 'held_model';
 
@@ -74,7 +117,6 @@ export interface ChatMessage {
   runId: string | null;
   streaming: boolean;
   parts: AnswerPart[];
-  reasoning: { text: string; startedAt: number; endedAt: number | null } | null;
   ending: Ending | null;
   error: { code: ErrorCode; message: string; retryAfterMs?: number; partialKept: boolean } | null;
   textEndedAt: number | null;
@@ -85,6 +127,8 @@ export interface ChatMessage {
   info: AnswerInfo | null;
   /** Every stored row id of this answer (a turn's tool step and text rows merge into one). */
   rowIds: number[];
+  /** The ending summary of a turn watched live (C-LIVE-2). */
+  summary: TurnSummary | null;
 }
 
 export interface VersionInfo {
@@ -101,6 +145,8 @@ export interface RunState {
   startedAt: number;
   userMessageId: number;
   answerKey: string;
+  /** Loop steps seen so far (STEP_STARTED). */
+  steps?: number;
 }
 
 export interface ChatState {
@@ -113,7 +159,7 @@ export interface ChatState {
   tools: Record<string, ToolRow>;
   orders: Record<string, SuggestedOrder>;
   run: RunState | null;
-  status: StatusValue | null;
+  status: LiveStatus | null;
   queue: QueueSnapshot;
   interrupts: Interrupt[];
   versions: Record<number, VersionInfo>;
@@ -122,6 +168,14 @@ export interface ChatState {
   reset: null | 'buffer_expired' | 'deleted';
   /** True once a run finished whose kind needs a fresh detail (edit, regenerate, version switch). */
   needsRefetch: boolean;
+  /** Token count of the running model call (stonks.usage). */
+  usage: LiveUsage | null;
+  /** The plan of the running or last turn (stonks.plan). */
+  plan: Plan | null;
+  /** The run this page watched live: its tool groups stay open until the next turn (F6). */
+  watchedRunId: string | null;
+  /** The server took the stop (stonks.stop_ack). */
+  stopAck: StopAck | null;
 }
 
 export function emptyQueue(conversationId: string | null): QueueSnapshot {
@@ -145,6 +199,10 @@ export function initialState(conversationId: string | null): ChatState {
     notices: [],
     reset: null,
     needsRefetch: false,
+    usage: null,
+    plan: null,
+    watchedRunId: null,
+    stopAck: null,
   };
 }
 
@@ -163,7 +221,6 @@ export function newMessage(
     runId: null,
     streaming: false,
     parts: [],
-    reasoning: null,
     ending: null,
     error: null,
     textEndedAt: null,
@@ -173,6 +230,7 @@ export function newMessage(
     feedback: null,
     info: null,
     rowIds: [],
+    summary: null,
     ...partial,
   };
 }
@@ -254,8 +312,36 @@ function updateAnswerByMessageId(
   return { ...state, messages: replaceAt(state.messages, i, update(state.messages[i])) };
 }
 
-function addToolToAnswer(m: ChatMessage, toolId: string): ChatMessage {
-  const parts = m.parts.map((p) =>
+/** The open (still streaming) thinking part, or -1. */
+function openThinking(parts: readonly AnswerPart[]): number {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p.kind === 'thinking') return p.endedAt === null ? i : -1;
+  }
+  return -1;
+}
+
+/** End the open thinking part: text or a tool started, or the turn ended. */
+function closeThinking(parts: AnswerPart[], at: number, stopped = false): AnswerPart[] {
+  const i = openThinking(parts);
+  if (i < 0) return parts;
+  const p = parts[i] as ThinkingPart;
+  return replaceAt(parts, i, {
+    ...p,
+    endedAt: at,
+    durationMs: p.durationMs ?? Math.max(0, at - p.startedAt),
+    ...(stopped ? { stopped: true } : {}),
+  });
+}
+
+function thinkingCount(parts: readonly AnswerPart[]): number {
+  return parts.filter((p) => p.kind === 'thinking').length;
+}
+
+function addToolToAnswer(m: ChatMessage, toolId: string, at?: number): ChatMessage {
+  if (m.parts.some((p) => p.kind === 'tools' && p.ids.includes(toolId))) return m;
+  const base = at === undefined ? m.parts : closeThinking(m.parts, at);
+  const parts = base.map((p) =>
     p.kind === 'text' && p.streaming ? { ...p, streaming: false } : p,
   );
   const last = parts[parts.length - 1];
@@ -315,11 +401,11 @@ function insertAfterUser(
 
 function finishRun(state: ChatState, at: number): ChatState {
   const messages = state.messages.map((m) =>
-    m.streaming
+    m.streaming || openThinking(m.parts) >= 0
       ? {
           ...m,
           streaming: false,
-          parts: m.parts.map((p) =>
+          parts: closeThinking(m.parts, at, m.ending === 'stopped' || m.error !== null).map((p) =>
             p.kind === 'text' && p.streaming ? { ...p, streaming: false } : p,
           ),
           textEndedAt: m.textEndedAt ?? at,
@@ -328,7 +414,34 @@ function finishRun(state: ChatState, at: number): ChatState {
   );
   const needsRefetch =
     state.needsRefetch || ['edit', 'regenerate', 'retry'].includes(state.run?.kind ?? '');
-  return { ...state, messages, run: null, status: null, needsRefetch };
+  return {
+    ...state,
+    messages,
+    run: null,
+    status: null,
+    usage: null,
+    stopAck: null,
+    needsRefetch,
+  };
+}
+
+/** The ending summary of a finished turn (C-LIVE-2). */
+function summaryOf(
+  state: ChatState,
+  usage: RunUsage | undefined,
+  at: number,
+  changes: number,
+): TurnSummary | null {
+  const run = state.run;
+  if (!run) return null;
+  const tokens = usage?.completionTokens ?? state.usage?.completionTokens ?? null;
+  return {
+    elapsedMs: usage?.elapsedMs ?? Math.max(0, at - run.startedAt),
+    steps: run.steps ?? usage?.modelCalls ?? null,
+    completionTokens: tokens,
+    tokensPerSecond: usage?.tokensPerSecond ?? state.usage?.tokensPerSecond ?? null,
+    changes,
+  };
 }
 
 /**
@@ -368,6 +481,10 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
         run,
         interrupts: [],
         status: { phase: 'queued', startedAt: at },
+        usage: null,
+        plan: null,
+        stopAck: null,
+        watchedRunId: event.runId,
       };
       return ensureAnswer(withRun, event.runId, at);
     }
@@ -377,7 +494,7 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
       return updateAnswer(s2, event.runId, (m) => {
         if (m.parts.some((p) => p.kind === 'text' && p.messageId === event.messageId)) return m;
         const parts = [
-          ...m.parts,
+          ...closeThinking(m.parts, at),
           { kind: 'text' as const, messageId: event.messageId, text: '', streaming: true },
         ];
         return { ...m, id: m.id ?? event.messageId, parts, streaming: true };
@@ -387,7 +504,7 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
     case 'TEXT_MESSAGE_CONTENT': {
       const s2 = ensureAnswer(s, event.runId, at);
       return updateAnswer(s2, event.runId, (m) => {
-        let parts = m.parts;
+        let parts = closeThinking(m.parts, at);
         const i = parts.findIndex((p) => p.kind === 'text' && p.messageId === event.messageId);
         if (i < 0) {
           parts = [
@@ -413,31 +530,50 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
 
     case 'REASONING_START':
     case 'REASONING_MESSAGE_START': {
+      // One thinking part per model call that reasons, in arrival order (spec 4.4).
+      const segment = (event as unknown as LiveReasoningExtras).segment;
       const s2 = ensureAnswer(s, event.runId, at);
-      return updateAnswer(s2, event.runId, (m) =>
-        m.reasoning ? m : { ...m, reasoning: { text: '', startedAt: at, endedAt: null } },
-      );
+      return updateAnswer(s2, event.runId, (m) => {
+        const open = openThinking(m.parts);
+        if (open >= 0) {
+          const p = m.parts[open] as ThinkingPart;
+          if (segment === undefined || segment === p.segment) return m;
+        }
+        if (
+          segment !== undefined &&
+          m.parts.some((p) => p.kind === 'thinking' && p.segment === segment)
+        )
+          return m;
+        return { ...m, parts: [...closeThinking(m.parts, at), newThinking(m, segment, at)] };
+      });
     }
 
     case 'REASONING_MESSAGE_CONTENT': {
       const s2 = ensureAnswer(s, event.runId, at);
-      return updateAnswer(s2, event.runId, (m) => ({
-        ...m,
-        reasoning: {
-          text: (m.reasoning?.text ?? '') + event.delta,
-          startedAt: m.reasoning?.startedAt ?? at,
-          endedAt: null,
-        },
-      }));
+      return updateAnswer(s2, event.runId, (m) => {
+        let parts = m.parts;
+        let i = openThinking(parts);
+        if (i < 0) {
+          parts = [...parts, newThinking(m, undefined, at)];
+          i = parts.length - 1;
+        }
+        const p = parts[i] as ThinkingPart;
+        return { ...m, parts: replaceAt(parts, i, { ...p, text: p.text + event.delta }) };
+      });
     }
 
     case 'REASONING_MESSAGE_END':
-    case 'REASONING_END':
-      return updateAnswer(s, event.runId, (m) =>
-        m.reasoning && m.reasoning.endedAt === null
-          ? { ...m, reasoning: { ...m.reasoning, endedAt: at } }
-          : m,
-      );
+    case 'REASONING_END': {
+      const extras = event as unknown as LiveReasoningExtras;
+      return updateAnswer(s, event.runId, (m) => {
+        const i = openThinking(m.parts);
+        if (i < 0) return m;
+        const p = m.parts[i] as ThinkingPart;
+        if (extras.segment !== undefined && extras.segment !== p.segment) return m;
+        const durationMs = extras.durationMs ?? Math.max(0, at - p.startedAt);
+        return { ...m, parts: replaceAt(m.parts, i, { ...p, endedAt: at, durationMs }) };
+      });
+    }
 
     case 'TOOL_CALL_START': {
       const s2 = upsertTool(
@@ -446,7 +582,7 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
         (t) => ({ ...t, name: event.toolCallName, startedAt: at }),
         at,
       );
-      return updateAnswer(s2, event.runId, (m) => addToolToAnswer(m, event.toolCallId));
+      return updateAnswer(s2, event.runId, (m) => addToolToAnswer(m, event.toolCallId, at));
     }
 
     case 'TOOL_CALL_ARGS':
@@ -464,14 +600,21 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
       );
 
     case 'STEP_STARTED':
+      return s.run ? { ...s, run: { ...s.run, steps: (s.run.steps ?? 0) + 1 } } : s;
+
     case 'STEP_FINISHED':
       return s;
 
     case 'RUN_FINISHED': {
+      const usage = (event as unknown as { usage?: RunUsage }).usage;
       let s2 = updateAnswer(s, event.runId, (m) => ({
         ...m,
         id: m.id ?? event.result.assistantMessageId,
         ending: event.result.ending,
+        summary:
+          event.outcome === 'success' && event.result.ending === 'answered'
+            ? summaryOf(s, usage, at, m.outcome?.changes.length ?? 0)
+            : m.summary,
       }));
       if (event.outcome === 'interrupt' && event.interrupts?.length) {
         s2 = { ...s2, interrupts: event.interrupts };
@@ -516,14 +659,16 @@ function reduceCustom(
           ...t,
           name: t.name || meta.tool,
           meta,
+          startedAt: (meta as LiveToolMeta).startedAt ?? t.startedAt,
           endedAt:
             meta.status === 'running' || meta.status === 'waiting' ? null : (t.endedAt ?? at),
+          progress: meta.status === 'running' ? (t.progress ?? null) : null,
         }),
         at,
       );
       const owner = findAnswer(s2, event.runId);
       if (owner < 0) return s2;
-      return updateAnswer(s2, event.runId, (m) => addToolToAnswer(m, meta.toolCallId));
+      return updateAnswer(s2, event.runId, (m) => addToolToAnswer(m, meta.toolCallId, at));
     }
     case 'stonks.widget': {
       const w = event.value;
@@ -599,7 +744,54 @@ function reduceCustom(
     case 'stonks.heartbeat':
       return s;
   }
+  return reduceLive(s, event as unknown as LiveCustom, at);
+}
+
+type LiveCustom =
+  | { name: 'stonks.usage'; value: LiveUsage; runId?: string }
+  | { name: 'stonks.tool_progress'; value: ToolProgress; runId?: string }
+  | { name: 'stonks.plan'; value: Plan; runId?: string }
+  | { name: 'stonks.stop_ack'; value: StopAck; runId?: string };
+
+/** The live layer's custom events (spec 3.4). Unknown names are dropped. */
+function reduceLive(s: ChatState, event: LiveCustom, at: number): ChatState {
+  switch (event.name) {
+    case 'stonks.usage':
+      return s.run ? { ...s, usage: event.value } : s;
+    case 'stonks.tool_progress': {
+      const v = event.value;
+      if (!s.tools[v.toolCallId]) return s;
+      return upsertTool(
+        s,
+        v.toolCallId,
+        (t) => ({ ...t, progress: { message: v.message, pct: v.pct } }),
+        at,
+      );
+    }
+    case 'stonks.plan':
+      return { ...s, plan: { runId: event.value.runId, items: [...event.value.items] } };
+    case 'stonks.stop_ack': {
+      const v = event.value;
+      if (!s.run || (v.runId && v.runId !== s.run.runId)) return s;
+      return {
+        ...s,
+        stopAck: v,
+        status: { phase: v.writeRunning ? 'finishing_write' : 'stopping', startedAt: at },
+      };
+    }
+  }
   return s;
+}
+
+function newThinking(m: ChatMessage, segment: number | undefined, at: number): ThinkingPart {
+  return {
+    kind: 'thinking',
+    segment: segment ?? thinkingCount(m.parts),
+    text: '',
+    startedAt: at,
+    endedAt: null,
+    durationMs: null,
+  };
 }
 
 function addUserEcho(
@@ -783,7 +975,7 @@ export interface DetailLike {
     expiresAt: number;
     payload: Record<string, unknown>;
   } | null;
-  runningTurn?: { id: string; startedAt: string; kind: string } | null;
+  runningTurn?: LiveRunningTurn | null;
   thinking?: boolean;
   model?: string | null;
   askBeforeChange?: boolean;
@@ -792,6 +984,36 @@ export interface DetailLike {
 
 function asArray<T>(v: unknown): T[] {
   return Array.isArray(v) ? (v as T[]) : [];
+}
+
+/**
+ * Put a stored answer's thinking segments back among its parts: each after
+ * the part index it followed while streaming (-1: first). Parts that are
+ * thinking already are rebuilt from the segments.
+ */
+function withStoredSegments(
+  parts: AnswerPart[],
+  segments: StoredReasoningSegment[] | undefined,
+  at: number,
+): AnswerPart[] {
+  if (!segments?.length) return parts;
+  const work = parts.filter((p) => p.kind !== 'thinking');
+  const sorted = [...segments].sort((a, b) => a.segment - b.segment);
+  const out: AnswerPart[] = [];
+  const think = (seg: StoredReasoningSegment): ThinkingPart => ({
+    kind: 'thinking',
+    segment: seg.segment,
+    text: seg.text,
+    startedAt: at - (seg.durationMs ?? 0),
+    endedAt: at,
+    durationMs: seg.durationMs ?? null,
+  });
+  for (let i = -1; i < work.length; i++) {
+    if (i >= 0) out.push(work[i]);
+    for (const seg of sorted) if (seg.afterPartIndex === i) out.push(think(seg));
+  }
+  for (const seg of sorted) if (seg.afterPartIndex >= work.length) out.push(think(seg));
+  return out;
 }
 
 /**
@@ -804,6 +1026,7 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
   const tools: Record<string, ToolRow> = {};
   const orders: Record<string, SuggestedOrder> = {};
   const messages: ChatMessage[] = [];
+  const storedSegments = new Map<string, StoredReasoningSegment[]>();
   const results = new Map<string, string>();
   for (const m of detail.messages) {
     if (m.role === 'tool' && m.toolCallId) results.set(m.toolCallId, m.content);
@@ -883,7 +1106,23 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
             createdAt: at,
             feedback: m.feedback ?? null,
           });
-    const parts = [...target.parts];
+    let parts = [...target.parts];
+    const segments = asArray<StoredReasoningSegment>(meta['reasoningSegments']);
+    const pending = sameTurn && prev ? (storedSegments.get(prev.key) ?? []) : [];
+    if (segments.length)
+      storedSegments.set(sameTurn && prev ? prev.key : `m:${m.id}`, [...pending, ...segments]);
+    else if (m.reasoning) {
+      // An older server stored one reasoning text per row: it reads before that row's work.
+      parts.push({
+        kind: 'thinking',
+        segment: thinkingCount(parts),
+        text: m.reasoning,
+        startedAt: at - (m.reasoningMs ?? 0),
+        endedAt: at,
+        durationMs: m.reasoningMs ?? null,
+        ...(m.status === 'stopped' ? { stopped: true } : {}),
+      });
+    }
     if (toolIds.length) {
       const last = parts[parts.length - 1];
       if (last?.kind === 'tools')
@@ -891,13 +1130,17 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
       else parts.push({ kind: 'tools', ids: toolIds });
     }
     if (m.content) parts.push({ kind: 'text', messageId: m.id, text: m.content, streaming: false });
+    parts = withStoredSegments(
+      parts,
+      storedSegments.get(sameTurn && prev ? prev.key : `m:${m.id}`),
+      at,
+    );
+    const carried = m.turnId ? previous?.messages.find((x) => x.runId === m.turnId)?.summary : null;
     const updated: ChatMessage = {
       ...target,
       id: sameTurn ? m.id : target.id,
       parts,
-      reasoning: m.reasoning
-        ? { text: m.reasoning, startedAt: at - (m.reasoningMs ?? 0), endedAt: at }
-        : target.reasoning,
+      summary: target.summary ?? carried ?? null,
       ending:
         (meta['ending'] as Ending | undefined) ??
         (m.status === 'stopped' ? 'stopped' : target.ending),
@@ -940,6 +1183,8 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
         ]
       : [],
     versions,
+    plan: previous?.plan ?? null,
+    watchedRunId: previous?.watchedRunId ?? null,
     conversation: {
       ...(previous?.conversation ?? {}),
       thinking: detail.thinking,
