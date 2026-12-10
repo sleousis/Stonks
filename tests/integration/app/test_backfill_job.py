@@ -267,6 +267,118 @@ def test_a_lane_that_stays_busy_ends_the_run_with_a_plain_reason(paid, monkeypat
         svc.shutdown()
 
 
+def _topup_ready(paid, vendor: FakeVendor):
+    """A lake with daily history, the clock three weekdays on: the next run
+    has daily_topup units of two tickers each (one chunk per ticker)."""
+    from datetime import UTC, datetime
+
+    from tests.integration.test_backfill_runner import Clock
+
+    clock = Clock(datetime(2026, 10, 12, 9, 0, tzinfo=UTC))
+    clock.slept = []
+    paid.ingest.backfill.write_chunk_tickers = 1
+    svc = Services.create(AppContext(paid))
+    svc.backfill.use_source(lambda: vendor, clock=clock, sleep=clock.sleep)
+    svc.start()
+    svc.backfill.start(BackfillStartRequest(phases=PHASES))
+    assert svc.backfill.wait(WAIT)
+    clock.now = datetime(2026, 10, 15, 9, 0, tzinfo=UTC)  # Thursday
+    return svc
+
+
+def test_a_short_write_gets_in_during_a_long_bulk_day(paid, monkeypatch):
+    """2026-12-10: a bulk day held lake_write for hours and every short
+    write (universe create, index import) got 409 "lane is busy". Now the
+    backfill gives way after the chunk in hand: the short write runs
+    mid-unit, with nothing in flight, and the unit then goes on."""
+    import time
+
+    vendor = FakeVendor()
+    svc = _topup_ready(paid, vendor)
+    order: list[str] = []
+    in_chunk, go_on = threading.Event(), threading.Event()
+    upsert = DuckDBLake.upsert_prices
+
+    def slow_upsert(self, frame, *args, **kwargs):
+        if threading.current_thread().name == "stonks-backfill" and len(frame):
+            tickers = sorted(set(frame["ticker"]))
+            order.append(",".join(tickers))
+            if not in_chunk.is_set():
+                in_chunk.set()  # the backfill holds the lane, mid-unit
+                assert go_on.wait(WAIT)
+        return upsert(self, frame, *args, **kwargs)
+
+    monkeypatch.setattr(DuckDBLake, "upsert_prices", slow_upsert)
+    seen: dict[str, Any] = {}
+
+    def short_write() -> str:
+        order.append("short write")
+        with SqliteState(paid.state.path) as sqlite:
+            seen["in_flight"] = BackfillState(sqlite).in_flight("daily_topup")
+        return "written"
+
+    result: list[str] = []
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=["daily_topup"]))
+        assert in_chunk.wait(WAIT)
+        writer = threading.Thread(
+            target=lambda: result.append(
+                svc.runner.run_in_lane(LAKE_WRITE_LANE, short_write, timeout=WAIT)
+            )
+        )
+        writer.start()
+        deadline = time.monotonic() + WAIT
+        while svc.runner.lane_waiting(LAKE_WRITE_LANE) == 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        go_on.set()
+        writer.join(WAIT)
+        assert result == ["written"]
+        assert svc.backfill.wait(WAIT)
+        status = svc.backfill.status()
+    finally:
+        go_on.set()
+        svc.shutdown()
+    # the short write ran between the first and second chunk of the day
+    assert order[:3] == ["AAA.US", "short write", "BBB.US"], order
+    assert seen["in_flight"] == []
+    assert status.state == "finished", status
+    topup = next(p for p in status.phases if p.phase == "daily_topup")
+    assert topup.remaining == 0 and topup.failed == 0
+
+
+def test_short_writes_in_a_row_never_stall_the_backfill(paid):
+    """No deadlock and no livelock: short writes queued one after another
+    on the lane each get in, and the backfill still stores a chunk per
+    turn and finishes."""
+    vendor = FakeVendor()
+    svc = _topup_ready(paid, vendor)
+    stop = threading.Event()
+    count = [0]
+
+    def keep_writing() -> None:
+        while not stop.is_set():
+            svc.runner.run_in_lane(
+                LAKE_WRITE_LANE, lambda: count.__setitem__(0, count[0] + 1), timeout=WAIT
+            )
+
+    writers = [threading.Thread(target=keep_writing) for _ in range(2)]
+    try:
+        for w in writers:
+            w.start()
+        svc.backfill.start(BackfillStartRequest(phases=["daily_topup"]))
+        assert svc.backfill.wait(WAIT), "the backfill must finish beside steady short writes"
+        status = svc.backfill.status()
+    finally:
+        stop.set()
+        for w in writers:
+            w.join(WAIT)
+        svc.shutdown()
+    assert status.state == "finished", status
+    assert count[0] > 0
+    with SqliteState(paid.state.path) as sqlite:
+        assert BackfillState(sqlite).in_flight("daily_topup") == []
+
+
 # ---- pause and resume -----------------------------------------------------------------
 
 

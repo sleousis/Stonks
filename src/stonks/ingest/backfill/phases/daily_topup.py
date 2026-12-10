@@ -82,7 +82,10 @@ class DailyTopupPhase(BackfillPhase):
         order and after the unit's cursor (where a stopped write got to).
         Each chunk beats the heartbeat; a stop request ends the unit after
         the chunk in hand as a step, so a pause never waits for the hours a
-        big exchange takes."""
+        big exchange takes. A lake writer waiting for the lane ends the
+        write the same way, marked ``gave_way``, after at least one chunk:
+        the runner lets the writer in and goes on from the cursor with the
+        rows already fetched."""
         tickers = sorted(t for t in by_ticker if unit.cursor is None or t > unit.cursor)
         size = ctx.settings.write_chunk_tickers
         total = len(by_ticker)
@@ -93,6 +96,9 @@ class DailyTopupPhase(BackfillPhase):
                 # nothing of this chunk is stored: resume after the last one
                 last = tickers[start - 1] if start else (unit.cursor or "")
                 return Outcome(rows=rows, finished=False, cursor=last)
+            if start and ctx.should_give_way():
+                # one chunk per turn at least, so the backfill always moves
+                return Outcome(rows=rows, finished=False, cursor=tickers[start - 1], gave_way=True)
             chunk = tickers[start : start + size]
             replay = ReplaySource(ctx.source.source_id, {t: by_ticker[t] for t in chunk})
             result = ctx.make_pipeline(replay).run_prices(chunk, since=day, until=day)

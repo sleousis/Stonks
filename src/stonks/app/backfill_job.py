@@ -8,7 +8,10 @@ run`` on a thread of its own, and shares the lake like this:
 - every write batch goes through the ``lake_write`` lane, the queue every
   other lake writer of the app uses. The backfill holds the lane for one
   batch at a time and queues again for the next, so a job waiting on the
-  lane runs between two batches. Fetching never holds it. While it waits
+  lane runs between two batches. A long batch (a bulk day of tens of
+  thousands of tickers) also lets waiting work in between its chunks, so a
+  short write such as a universe create gets in within one chunk, not
+  after the hours the whole day takes. Fetching never holds it. While it waits
   for the lane it beats its heartbeat, says so in ``detail``, gives way to
   a pause at once, and stops after ``lane_wait_minutes`` with the reason;
 - readers (API requests, lab runs) never wait: DuckDB lets them read while
@@ -617,10 +620,24 @@ class BackfillJobService:
                     should_stop=stop.is_set,
                     write_gate=self._lane_gate,
                     heartbeat=self._beat,
+                    give_way=self._lane_wanted,
                 )
                 return runner.run()
         finally:
             _close(source)
+
+    def _lane_wanted(self) -> bool:
+        """True while other work waits for the ``lake_write`` lane, so a
+        long write (a bulk day) lets it in after the chunk in hand
+        (2026-12-10: short writes got 409 for hours). Never raises."""
+        jobs = self._jobs
+        if jobs is None:
+            return False
+        try:
+            return jobs.lane_waiting(LAKE_WRITE_LANE) > 0
+        except Exception as exc:  # the backfill goes on without giving way
+            _log.warning("backfill_job.lane_count_failed", error=str(exc))
+            return False
 
     @contextmanager
     def _lane_gate(self) -> Iterator[None]:
