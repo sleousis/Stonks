@@ -22,16 +22,46 @@ def resource_blockers(
     min_memory_gb: float,
     min_disk_gb: float,
     now: datetime | None = None,
+    app_host: str = "127.0.0.1",
+    app_port: int | None = None,
+    margin_gb: float = 0.0,
+    build_gb: float | None = None,
+    floor_gb: float = 0.0,
 ) -> list[Blocker]:
-    """A blocker per resource below its floor, with the figure it saw."""
+    """A blocker per resource below its floor, with the figures it saw.
+
+    ``min_memory_gb`` is what the new release needs once the old one has
+    exited. The old app's working set (the process serving ``app_port``)
+    comes back at that point, so it counts, less ``margin_gb``. Without
+    this a busy app, whose DuckDB cache holds most of the RAM, keeps the
+    gate shut until something else restarts it.
+
+    ``build_gb`` is set before a build, which runs beside the old app: then
+    the memory free right now must cover the build's own share plus
+    ``floor_gb``, so the machine keeps that much free while it builds.
+    """
     blockers: list[Blocker] = []
     free_mem = probe.free_memory_bytes() / GB
-    if free_mem < min_memory_gb:
+    app_mem = probe.app_memory_bytes(app_host, app_port) / GB if app_port else 0.0
+    reclaim = max(0.0, app_mem - margin_gb) if app_mem > 0 else 0.0
+    usable = free_mem + reclaim
+    if usable < min_memory_gb:
+        if app_mem > 0:
+            label = (
+                f"Waiting for free memory: {free_mem:.1f} GB free plus {app_mem:.1f} GB the"
+                f" running app frees on restart, less a {margin_gb:g} GB margin, is"
+                f" {usable:.1f} GB, needs {min_memory_gb:g} GB."
+            )
+        else:
+            label = f"Waiting for free memory: {free_mem:.1f} GB free, needs {min_memory_gb:g} GB."
+        blockers.append(Blocker(kind="memory", label=label, since=now))
+    elif build_gb is not None and free_mem < build_gb + floor_gb:
         blockers.append(
             Blocker(
                 kind="memory",
                 label=(
-                    f"Waiting for free memory: {free_mem:.1f} GB free, needs {min_memory_gb:g} GB."
+                    f"Waiting for free memory to build: {free_mem:.1f} GB free, the build needs"
+                    f" about {build_gb:g} GB and {floor_gb:g} GB must stay free."
                 ),
                 since=now,
             )

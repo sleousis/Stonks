@@ -13,6 +13,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 #: Where the deploy home lives when none is named.
 DEFAULT_HOME_ENV = "STONKS_DEPLOY_HOME"
 SETTINGS_FILE = "deploy.toml"
+#: The build's own memory. Measured on the home PC on 2026-12-10 with the
+#: deployer's build steps run one after another on a fresh tree: uv sync
+#: peaked at 0.09 GB, npm ci at 0.74 GB and npm run build at 2.45 GB (the
+#: summed working set of each step's process tree). 3 GB adds headroom for
+#: the rehearsal serve, which was not measured.
+BUILD_MEMORY_GB = 3.0
 
 
 def default_home() -> Path:
@@ -73,7 +79,14 @@ class DeploySettings(BaseModel):
     rehearsal_port: int = 8011
     task_name: str = "Stonks app"
 
+    #: What the new release needs once the old one exited. The old app's
+    #: working set counts toward it, less ``memory_margin_gb``.
     min_free_memory_gb: float = Field(default=8.0, ge=0)
+    memory_margin_gb: float = Field(default=1.0, ge=0)
+    #: The build and rehearsal run beside the old app: they need this much
+    #: free now, on top of ``memory_floor_gb`` that always stays free.
+    build_memory_gb: float = Field(default=BUILD_MEMORY_GB, ge=0)
+    memory_floor_gb: float = Field(default=2.0, ge=0)
     min_free_disk_gb: float = Field(default=10.0, ge=0)
     guard_recheck_seconds: int = Field(default=60, ge=1)
     heavy_lock: Path = Field(default_factory=default_heavy_lock)

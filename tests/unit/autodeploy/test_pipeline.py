@@ -151,6 +151,26 @@ def test_low_memory_defers(tmp_path: Path) -> None:
     assert h.builder.builds == []
 
 
+def test_busy_app_memory_does_not_block_a_deploy(tmp_path: Path) -> None:
+    """REQ-OPS-CD-12: 6.2 GB free while the app holds 8.9 GB. The app's
+    memory comes back at the swap, so the deploy goes ahead."""
+    h = make_harness(tmp_path)
+    h.probe.memory_gb, h.probe.app_gb = 6.2, 8.9
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "deployed"
+    assert h.builder.builds == [NEW]
+    assert set(h.probe.app_ports) == {h.settings.port}
+
+
+def test_too_little_memory_for_the_build_defers_before_it(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    h.probe.memory_gb, h.probe.app_gb = 3.0, 12.0
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred)
+    assert outcome.blockers[0].label.startswith("Waiting for free memory to build: 3.0 GB free")
+    assert h.builder.builds == []
+
+
 def test_missing_env_file_aborts_with_an_alert(tmp_path: Path) -> None:
     """REQ-OPS-CD-16."""
     h = make_harness(tmp_path)

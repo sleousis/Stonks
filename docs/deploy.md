@@ -1047,7 +1047,7 @@ After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sy
 
 **One update, step by step.** The deployer polls `main` every 30 s and waits 2 minutes with no newer merge, so a burst of merges is one update. It waits for the checks `test`, `ui` and `e2e` on the `main` commit itself. A docs-only change restarts nothing. Then:
 
-1. Checks free memory (8 GB) and disk (10 GB).
+1. Checks memory and disk (10 GB). The new release needs 8 GB once the old one has exited. The old app's own memory comes back then, so it counts, less a 1 GB margin. The build runs beside the old app, so the memory free right now must also cover the build (about 3 GB) plus 2 GB that always stays free. The waiting message names every figure.
 2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock and runs at low priority.
 3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
 4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now.

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -212,6 +213,71 @@ def test_resource_guards_name_the_figures() -> None:
     )
 
 
+def test_memory_the_running_app_frees_on_restart_counts_as_free() -> None:
+    """REQ-OPS-CD-12: the old app's working set comes back when it exits, so a
+    busy app (DuckDB cache) cannot hold the gate shut for ever."""
+    probe = FakeProbe(memory_gb=6.2, app_gb=8.9)
+    assert (
+        resource_blockers(
+            probe,
+            disk_path=Path("."),
+            min_memory_gb=8,
+            min_disk_gb=10,
+            app_port=8001,
+            margin_gb=1,
+        )
+        == []
+    )
+    assert probe.app_ports == [8001]
+
+
+def test_memory_gate_names_every_figure_when_it_waits() -> None:
+    probe = FakeProbe(memory_gb=3.0, app_gb=5.5)
+    blockers = resource_blockers(
+        probe, disk_path=Path("."), min_memory_gb=8, min_disk_gb=10, app_port=8001, margin_gb=1
+    )
+    assert [b.kind for b in blockers] == ["memory"]
+    assert blockers[0].label == (
+        "Waiting for free memory: 3.0 GB free plus 5.5 GB the running app frees on restart,"
+        " less a 1 GB margin, is 7.5 GB, needs 8 GB."
+    )
+
+
+def test_build_needs_its_own_share_above_a_hard_floor() -> None:
+    """The build runs beside the old app: it needs its measured share on top
+    of a floor that always stays free, whatever the app would free later."""
+    ok = FakeProbe(memory_gb=5.0, app_gb=10)
+    assert (
+        resource_blockers(
+            ok,
+            disk_path=Path("."),
+            min_memory_gb=8,
+            min_disk_gb=10,
+            app_port=8001,
+            margin_gb=1,
+            build_gb=2.5,
+            floor_gb=2,
+        )
+        == []
+    )
+    tight = FakeProbe(memory_gb=4.0, app_gb=10)
+    blockers = resource_blockers(
+        tight,
+        disk_path=Path("."),
+        min_memory_gb=8,
+        min_disk_gb=10,
+        app_port=8001,
+        margin_gb=1,
+        build_gb=2.5,
+        floor_gb=2,
+    )
+    assert [b.kind for b in blockers] == ["memory"]
+    assert blockers[0].label == (
+        "Waiting for free memory to build: 4.0 GB free, the build needs about 2.5 GB"
+        " and 2 GB must stay free."
+    )
+
+
 def test_heavy_lock_waits_then_times_out_and_removes_itself(tmp_path: Path) -> None:
     """REQ-OPS-CD-13."""
     clock = FakeClock()
@@ -254,3 +320,18 @@ def test_hand_over_only_after_the_self_check(tmp_path: Path) -> None:
     assert ok
     pointer = update.current()
     assert pointer.sha == "new" and pointer.previous is not None and pointer.previous.sha == "old"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the deployer's probe reads Windows tables")
+def test_real_probe_reads_the_working_set_of_the_port_owner() -> None:
+    import socket
+
+    from stonks.autodeploy.system import RealSystemProbe
+
+    probe = RealSystemProbe()
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        port = int(sock.getsockname()[1])
+        assert probe.app_memory_bytes("127.0.0.1", port) > 10 * 1024**2
+    assert probe.app_memory_bytes("127.0.0.1", port) == 0

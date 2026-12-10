@@ -25,7 +25,13 @@ port = 8001
 rehearsal_port = 8011
 task_name = "Stonks app"
 
+# What the new release needs once the old one exited. The old app's own
+# memory counts toward it, less memory_margin_gb. The build runs beside the
+# old app: it needs build_memory_gb free now, above memory_floor_gb.
 min_free_memory_gb = 8
+memory_margin_gb = 1
+build_memory_gb = 3
+memory_floor_gb = 2
 min_free_disk_gb = 10
 keep_releases = 5
 
