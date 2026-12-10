@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from stonks.calendars.known import report_known_at
+from stonks.calendars.known import known_moments, report_known_at
 from stonks.core.interval import Interval
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PointInTimeLake
@@ -96,3 +96,22 @@ def test_an_intraday_decision_sees_only_reports_out_by_its_close(lake):
 def test_the_view_filters_tickers_too(lake):
     view = PointInTimeLake(lake, datetime(2026, 7, 29), decision_interval=Interval.DAY_1)
     assert set(view.get_earnings_calendar(["C.US"])["ticker"]) == {"C.US"}
+
+
+def test_known_moments_match_report_known_at_row_by_row():
+    """The vectorized column agrees with the one-row rule on every timing
+    the calendar can hold, missing ones included."""
+    timings = ["before", "during", "after", None, float("nan"), pd.NA, "", "unknown"]
+    frame = pd.DataFrame(
+        {
+            "report_date": [D] * len(timings) + [None],
+            "before_after_market": timings + ["before"],
+        },
+        index=range(10, 10 + len(timings) + 1),
+    )
+    got = known_moments(frame)
+    assert list(got.index) == list(frame.index)
+    for i, timing in enumerate(timings):
+        label = None if timing is None or timing is pd.NA or timing != timing else timing
+        assert got.iloc[i] == report_known_at(D, label), timing
+    assert pd.isna(got.iloc[-1])

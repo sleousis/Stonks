@@ -21,6 +21,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 __all__ = ["known_moments", "report_known_at"]
@@ -55,6 +56,9 @@ def known_moments(frame: pd.DataFrame) -> pd.Series:
     (``report_date`` and ``before_after_market``), NaT where the day is
     missing."""
     days = pd.to_datetime(frame["report_date"], errors="coerce")
-    timing = frame["before_after_market"].astype(object)
-    offsets = pd.to_timedelta([_OFFSETS.get(str(t), _END_OF_DAY) for t in timing])
-    return pd.Series(days.to_numpy() + offsets.to_numpy(), index=frame.index)
+    # one vectorized lookup: a backtest reads the whole calendar every day
+    labels = np.asarray(frame["before_after_market"].astype(object).astype(str))
+    offsets = np.full(len(labels), np.timedelta64(_END_OF_DAY), dtype="timedelta64[ns]")
+    for label, offset in _OFFSETS.items():
+        offsets[labels == label] = np.timedelta64(offset)
+    return pd.Series(days.to_numpy() + offsets, index=frame.index)
