@@ -887,6 +887,11 @@ class _Registration:
     requeue: bool = True
 
 
+#: How long a short write waits for its lane before the caller gets a
+#: conflict. A long holder that gives way (the in-app backfill stores a
+#: bulk day in chunks) lets it in within one chunk.
+LANE_WAIT_SECONDS = 60.0
+
 #: Back-off between retries of a job-row write that hit a SQLite error
 #: (typically ``database is locked`` past the 5 s busy timeout).
 DEFAULT_RETRY_DELAYS: tuple[float, ...] = (0.1, 0.5, 2.0)
@@ -925,6 +930,9 @@ class JobRunner:
             max_workers=max_workers, thread_name_prefix="stonks-job"
         )
         self._lanes: dict[str, ThreadPoolExecutor] = {}
+        #: Work submitted to each lane and not finished yet (jobs and short
+        #: writes), so :meth:`lane_waiting` can count what waits its turn.
+        self._lane_work: dict[str, set[Future[Any]]] = {}
         self._handlers: dict[str, _Registration] = {}
         self._futures: dict[str, Future[None]] = {}
         self._contexts: dict[str, JobContext] = {}
@@ -1137,6 +1145,8 @@ class JobRunner:
         # Outside the guard: a future that already finished runs the
         # callback right here, and _forget takes the guard.
         future.add_done_callback(lambda f, jid=job.id: self._forget(jid, f))
+        if reg.lock is not None:
+            self._track_lane(reg.lock, future)
         _log.info("job.submitted", job_id=job.id, kind=kind, lane=reg.lock or "general")
         return True
 
@@ -1167,12 +1177,16 @@ class JobRunner:
         final = self._store.get(job_id)
         return final.status if final.is_terminal else "failed"
 
-    def run_in_lane[T](self, lane: str, fn: Callable[[], T], *, timeout: float = 30.0) -> T:
+    def run_in_lane[T](
+        self, lane: str, fn: Callable[[], T], *, timeout: float = LANE_WAIT_SECONDS
+    ) -> T:
         """Run a short write ``fn`` on ``lane``'s worker and wait for it, so
         it never overlaps the lane's jobs (e.g. a universe delete beside a
         refresh on ``lake_write``). ``ConflictError`` when the lane stays
         busy for ``timeout`` seconds; the write is then dropped, never run
-        later. Errors raised by ``fn`` propagate."""
+        later. Errors raised by ``fn`` propagate. While it waits it counts
+        in :meth:`lane_waiting`, so a long holder that asks (the in-app
+        backfill) lets it in between chunks."""
         if self._stopping.is_set():
             raise ConflictError("job runner is shutting down")
         with self._guard:
@@ -1182,6 +1196,7 @@ class JobRunner:
                     max_workers=1, thread_name_prefix=f"stonks-job-{lane}"
                 )
         future = executor.submit(fn)
+        self._track_lane(lane, future)
         try:
             return future.result(timeout=timeout)
         except FutureTimeout:
@@ -1190,6 +1205,24 @@ class JobRunner:
                     f"the {lane} lane is busy with a running job; try again shortly"
                 ) from None
             return future.result()  # it started just now: let it finish
+
+    def lane_waiting(self, lane: str) -> int:
+        """Work queued on ``lane`` that has not started yet: lane jobs and
+        short writes waiting their turn (the work holding the lane now is
+        not counted)."""
+        with self._guard:
+            work = list(self._lane_work.get(lane, ()))
+        return sum(1 for f in work if not f.running() and not f.done())
+
+    def _track_lane(self, lane: str, future: Future[Any]) -> None:
+        with self._guard:
+            self._lane_work.setdefault(lane, set()).add(future)
+        # a future already done runs the callback here, after the add
+        future.add_done_callback(lambda f, name=lane: self._untrack_lane(name, f))
+
+    def _untrack_lane(self, lane: str, future: Future[Any]) -> None:
+        with self._guard:
+            self._lane_work.get(lane, set()).discard(future)
 
     def _cancellable_kind(self, kind: str) -> bool:
         reg = self._handlers.get(kind)

@@ -133,10 +133,11 @@ def build_runner(
     should_stop: Callable[[], bool] | None = None,
     write_gate: Callable[[], AbstractContextManager[object]] | None = None,
     heartbeat: Callable[[str], None] | None = None,
+    give_way: Callable[[], bool] | None = None,
 ) -> tuple[BackfillRunner, CallBudget]:
     """A runner and its budget, with the budget metering ``source``.
-    ``should_stop``, ``write_gate`` and ``heartbeat`` are the host's hooks
-    (see :class:`BackfillRunner`)."""
+    ``should_stop``, ``write_gate``, ``heartbeat`` and ``give_way`` are the
+    host's hooks (see :class:`BackfillRunner`)."""
     clock = clock or (lambda: datetime.now(UTC))
     sleep = sleep or time.sleep
     budget = CallBudget(
@@ -171,6 +172,7 @@ def build_runner(
         should_stop=should_stop,
         write_gate=write_gate,
         heartbeat=heartbeat,
+        give_way=give_way,
     )
     return runner, budget
 

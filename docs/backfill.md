@@ -95,6 +95,7 @@ How it shares the lake:
 
 - It runs the same phases, budget and crash guard as `run`, on a thread of its own, and sleeps through each budget reset.
 - Each write batch queues on the `lake_write` lane, the queue every other lake writer of the app uses. It holds the lane for one batch, then queues again, so a job waiting on the lane runs between two batches. Fetching never holds the lane.
+- A bulk day lets other lake writers in between its chunks. When a short write (a universe create or edit, an index history import) or a job waits for the lane, the backfill stores the chunk in hand, keeps the last ticker as the unit's cursor, clears its in-flight mark and lets the waiting work go first. Then it queues again and stores the rest of the same fetched day from the cursor. It stores at least one chunk per turn, so it always moves on. A short write waits at most one chunk (about 15 s at 100 tickers) instead of the hours a whole day took, and gets HTTP 409 only after waiting 60 s.
 - It never sits silent. While it waits (for the lane, a fetch or a budget reset) it moves `progress.alive_at` every few seconds and `detail` says what it waits for, for example `waiting for the lake writer: another job holds the lake_write lane (40 s so far)` or `storing daily_topup EUFUND:2026-11-16: 3,000 of 72,262 tickers`. A lane wait longer than `lane_wait_minutes` stops the run with that reason; resume to try again.
 - Reads never wait for it: DuckDB lets them read while a write goes on.
 - It does not set `duckdb_memory_limit` or `duckdb_threads`: those would apply to the whole app.
@@ -210,7 +211,7 @@ Under `[ingest.backfill]`, all optional:
 | `extra_exchanges` | none | codes to list besides the exchange list |
 | `symbols_relist_days` | 7 | how often symbol lists are read again |
 | `topup_days` | 10 | how far the bulk top-up looks back |
-| `write_chunk_tickers` | 500 | tickers of a bulk day stored between two pause checks |
+| `write_chunk_tickers` | 100 | tickers of a bulk day stored between two pause checks. In the app it is also the longest a waiting lake writer waits for the backfill |
 | `lane_wait_minutes` | 60 | in the app, longest wait for the `lake_write` lane before the run stops with the reason |
 | `market_cap_delisted` | false | market cap for delisted stocks too |
 | `insider_exchanges` | none | exchanges whose stocks get insider trades. Off because EODHD answered empty lists for AAPL on 2026-10-12. `stonks ingest edgar` has US insider trades |

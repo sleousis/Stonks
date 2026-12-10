@@ -48,11 +48,19 @@ on a fetch, and while it sleeps. Phases get both hooks on the context
 chunks. The run never sits silent: no wait goes on without a beat and a
 stop check, and a fetch that does not answer a stop request within
 ``_STOP_GRACE_SECONDS`` is left behind (its unit stays as it was).
+
+``give_way`` says another writer waits for the host's lane. A long write
+(a bulk day) then stops after the chunk in hand with a ``gave_way`` step.
+The runner stores the step (cursor kept, in-flight mark cleared), leaves
+the gate so the writer gets in, and takes the gate again to write the
+same fetched rows on from the cursor. A stop asked meanwhile leaves the
+unit at its cursor for the next run.
 """
 
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
@@ -130,6 +138,7 @@ class BackfillRunner:
         should_stop: Callable[[], bool] | None = None,
         write_gate: Callable[[], AbstractContextManager[object]] | None = None,
         heartbeat: Callable[[str], None] | None = None,
+        give_way: Callable[[], bool] | None = None,
     ) -> None:
         self._ctx = ctx
         self._should_stop = should_stop or (lambda: False)
@@ -138,6 +147,8 @@ class BackfillRunner:
         # a long write stops between chunks and says how far it got
         ctx.should_stop = self._should_stop
         ctx.heartbeat = self._beat
+        # a long write lets a waiting lake writer in between chunks
+        ctx.should_give_way = give_way or (lambda: False)
         self._phases = list(phases)
         self._budget = budget
         self._until_budget = until_budget
@@ -463,10 +474,7 @@ class BackfillRunner:
             keys = [i.unit.key for i in ok]
             what = keys[0] if len(keys) == 1 else f"{len(keys)} units"
             self._beat(f"storing {phase.phase_id} {what}")
-            outcomes = self._write(phase, ok)
-            for item in ok:
-                outcome = outcomes.get(item.unit.key, Outcome())
-                self._record(phase, item, outcome)
+            self._store(phase, ok)
         self._flush_calls()
         if stop is None:
             self._pace(rate_limited)
@@ -476,6 +484,30 @@ class BackfillRunner:
             raise BudgetExhausted(
                 f"the vendor refused a request: {stop}", self._budget.resets_at
             ) from stop
+
+    def _store(self, phase: BackfillPhase, ok: list[_Fetched]) -> None:
+        """Write the fetched units and record each outcome. A unit whose
+        write gave way to another lake writer is stored as a step at its
+        cursor before the lane is let go, and written on from there on the
+        next turn of the gate, with the rows already fetched. Its calls
+        count once. A stop asked in between leaves it at the cursor (the
+        next run fetches it again)."""
+        pending = ok
+        while pending:
+            outcomes = self._write(phase, pending)
+            again: list[_Fetched] = []
+            for item in pending:
+                outcome = outcomes.get(item.unit.key, Outcome())
+                if not _gave_way(outcome):
+                    self._record(phase, item, outcome)
+                    continue
+                # the step was stored inside the gate (_guarded_write)
+                item.unit = dataclasses.replace(item.unit, cursor=outcome.cursor, attempts=0)
+                item.calls = 0
+                again.append(item)
+            if again and self._should_stop():
+                return
+            pending = again
 
     def _write(self, phase: BackfillPhase, ok: list[_Fetched]) -> dict[str, Outcome]:
         """Store the fetched units. A write that raises is tried again one
@@ -521,6 +553,12 @@ class BackfillRunner:
                 state.end_write(units)
                 raise
             state.end_write(units)
+            # a step that gives way is stored before the lane is let go, so
+            # the writer let in sees the cursor and the mark cleared
+            for item in ok:
+                outcome = outcomes.get(item.unit.key)
+                if outcome is not None and _gave_way(outcome):
+                    self._record(phase, item, outcome)
         return outcomes
 
     def _write_failed(self, phase: BackfillPhase, item: _Fetched, exc: Exception) -> Outcome:
@@ -581,6 +619,16 @@ class BackfillRunner:
             state.add_calls(item.day, item.calls)
             for used, limit, read_at in item.readings:
                 state.record_vendor_usage(item.day, used, limit, read_at)
+
+
+def _gave_way(outcome: Outcome) -> bool:
+    """A step that stopped early to let another lake writer in."""
+    return (
+        outcome.gave_way
+        and outcome.error is None
+        and not outcome.finished
+        and outcome.cursor is not None
+    )
 
 
 def _rate_limited(exc: BaseException) -> bool:

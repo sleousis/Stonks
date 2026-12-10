@@ -26,13 +26,17 @@ from stonks.store.lake import DuckDBLake
 class Outcome:
     """What writing one unit came to. ``cursor`` set and ``finished``
     false: a step of a unit that runs in steps, to resume at ``cursor``.
-    ``error``: the unit could not be stored (a retry follows)."""
+    ``error``: the unit could not be stored (a retry follows).
+    ``gave_way``: a step that stopped early to let other lake writers in;
+    the runner stores the step and writes the same fetched payload on from
+    ``cursor`` at its next turn on the lane."""
 
     rows: int = 0
     finished: bool = True
     cursor: str | None = None
     error: str | None = None
     note: str | None = None
+    gave_way: bool = False
 
 
 @dataclass
@@ -57,6 +61,10 @@ class BackfillContext:
     #: Says what the run is doing now (the runner sets it). A long ``write``
     #: calls it between chunks, so the host sees the run is alive.
     heartbeat: Callable[[str], None] = field(default=lambda detail: None, repr=False)
+    #: True while another lake writer waits for the lane (the runner sets
+    #: it). A long ``write`` asks it between chunks, after storing at least
+    #: one, and returns a step with ``gave_way`` set.
+    should_give_way: Callable[[], bool] = field(default=lambda: False, repr=False)
     _built: dict[str, DataSource] = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 

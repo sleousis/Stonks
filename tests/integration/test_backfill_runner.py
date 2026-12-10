@@ -4,7 +4,8 @@ failures retry then give up, and the status adds it up. No network."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -611,3 +612,176 @@ def test_a_stop_during_a_long_topup_write_stops_between_chunks_and_resumes(
             [ticker],
         )
         assert days == 3
+
+
+class _Lane:
+    """A stand-in for the app's ``lake_write`` lane: the gate is one turn
+    on it, and short writes queued while the backfill holds it run as soon
+    as it lets go (they were queued first)."""
+
+    def __init__(self, bstate: BackfillState) -> None:
+        self.bstate = bstate
+        self.queued: list[str] = []
+        self.turns = 0
+        #: what each short write saw when it ran: (name, units in flight, cursors)
+        self.ran: list[tuple[str, list[str], dict[str, str]]] = []
+        self.after_write: Any = None
+
+    def waiting(self) -> bool:
+        return bool(self.queued)
+
+    @contextmanager
+    def gate(self) -> Iterator[None]:
+        self.turns += 1
+        yield
+        while self.queued:
+            name = self.queued.pop(0)
+            cursors = {
+                r["unit_key"]: r["cursor"]
+                for r in self.bstate._state.sql(
+                    "SELECT unit_key, cursor FROM backfill_units "
+                    "WHERE phase = 'daily_topup' AND cursor IS NOT NULL AND cursor <> ''"
+                )
+            }
+            self.ran.append((name, self.bstate.in_flight("daily_topup"), cursors))
+            if self.after_write is not None:
+                self.after_write()
+
+
+def _topup_setup(lake, state, vendor, clock) -> None:
+    _run(lake, state, vendor, clock, phases=["symbols", "daily"], until_budget=True)
+    clock.now = datetime(2026, 10, 15, 9, 0, tzinfo=UTC)  # Thursday
+
+
+def test_a_long_topup_write_gives_way_to_a_waiting_writer_and_goes_on(lake, state, vendor, clock):
+    """A bulk day holds the lake writer for hours (EUFUND, 2026-12-10). A
+    short write queued on the lane meanwhile gets in after the chunk in
+    hand: the unit keeps its cursor, nothing is marked in flight while the
+    other writer runs, and the same fetched rows are stored on from the
+    cursor (the bulk day is not fetched again)."""
+    _topup_setup(lake, state, vendor, clock)
+    bstate = BackfillState(state, clock=clock)
+    lane = _Lane(bstate)
+    beats: list[str] = []
+
+    def beat(detail: str) -> None:
+        beats.append(detail)
+        if detail.endswith(": 1 of 2 tickers"):  # mid-unit: someone wants the lane
+            lane.queued.append(detail)
+
+    bulk_before = sum(r.startswith("/eod-bulk-last-day/") for r in vendor.requests)
+    settings = BackfillSettings(requests_per_minute=1000, write_chunk_tickers=1)
+    report, bstate, _ = _run(
+        lake,
+        state,
+        vendor,
+        clock,
+        settings=settings,
+        phases=["daily_topup"],
+        until_budget=True,
+        heartbeat=beat,
+        write_gate=lane.gate,
+        give_way=lane.waiting,
+    )
+    assert report.stopped == "finished"
+    assert bstate.summary()["daily_topup"].done == 6
+    # each of the six days (two tickers each) gave way once, mid-unit
+    assert len(lane.ran) == 6
+    for name, in_flight, cursors in lane.ran:
+        assert in_flight == []  # a crash in the other write is never the unit's
+        unit = name.split(": ")[0].removeprefix("storing ")
+        assert cursors[unit] == "AAA.US"  # where the unit got to
+    # one more turn per split unit; each bulk day fetched once
+    assert lane.turns == 6 + 6
+    bulk = sum(r.startswith("/eod-bulk-last-day/") for r in vendor.requests) - bulk_before
+    assert bulk == 6
+    assert bstate.in_flight("daily_topup") == []
+    rows = state.sql(
+        "SELECT attempts, calls, cursor FROM backfill_units WHERE phase = 'daily_topup'"
+    )
+    assert len(rows) == 6
+    assert all(r["calls"] == 100 for r in rows), [dict(r) for r in rows]
+    for ticker in ("AAA.US", "BBB.US"):
+        days = _count(
+            lake,
+            "SELECT COUNT(*) FROM bars WHERE ticker = ? AND timestamp >= '2026-10-12'",
+            [ticker],
+        )
+        assert days == 3
+
+
+def test_a_stop_while_giving_way_leaves_the_cursor_and_the_next_run_resumes(
+    lake, state, vendor, clock
+):
+    """A stop asked while the other writer runs ends the run at the split:
+    the unit stays pending at its cursor with no attempt counted, and the
+    next run stores the rest."""
+    _topup_setup(lake, state, vendor, clock)
+    bstate = BackfillState(state, clock=clock)
+    lane = _Lane(bstate)
+    stop: list[bool] = []
+    lane.after_write = lambda: stop.append(True)
+
+    def beat(detail: str) -> None:
+        if detail.endswith(": 1 of 2 tickers") and not lane.ran:
+            lane.queued.append("short write")
+
+    settings = BackfillSettings(requests_per_minute=1000, write_chunk_tickers=1)
+    report, bstate, _ = _run(
+        lake,
+        state,
+        vendor,
+        clock,
+        settings=settings,
+        phases=["daily_topup"],
+        until_budget=True,
+        heartbeat=beat,
+        write_gate=lane.gate,
+        give_way=lane.waiting,
+        should_stop=lambda: bool(stop),
+    )
+    assert report.stopped == "stopped"
+    assert len(lane.ran) == 1
+    split = state.sql(
+        "SELECT unit_key, status, attempts, cursor FROM backfill_units "
+        "WHERE phase = 'daily_topup' AND cursor = 'AAA.US'"
+    )
+    assert [(r["status"], r["attempts"]) for r in split] == [("pending", 0)]
+    assert bstate.in_flight("daily_topup") == []
+
+    report, bstate, _ = _run(
+        lake, state, vendor, clock, settings=settings, phases=["daily_topup"], until_budget=True
+    )
+    assert report.stopped == "finished"
+    assert bstate.summary()["daily_topup"].done == 6
+    for ticker in ("AAA.US", "BBB.US"):
+        days = _count(
+            lake,
+            "SELECT COUNT(*) FROM bars WHERE ticker = ? AND timestamp >= '2026-10-12'",
+            [ticker],
+        )
+        assert days == 3
+
+
+def test_a_lane_that_always_has_a_waiter_still_lets_the_backfill_finish(lake, state, vendor, clock):
+    """No livelock: with a writer always waiting, the backfill still stores
+    one chunk per turn on the lane and finishes."""
+    _topup_setup(lake, state, vendor, clock)
+    bstate = BackfillState(state, clock=clock)
+    lane = _Lane(bstate)
+    lane.after_write = lambda: None
+    settings = BackfillSettings(requests_per_minute=1000, write_chunk_tickers=1)
+    report, bstate, _ = _run(
+        lake,
+        state,
+        vendor,
+        clock,
+        settings=settings,
+        phases=["daily_topup"],
+        until_budget=True,
+        write_gate=lane.gate,
+        give_way=lambda: True,
+    )
+    assert report.stopped == "finished"
+    assert bstate.summary()["daily_topup"].done == 6
+    assert bstate.in_flight("daily_topup") == []
