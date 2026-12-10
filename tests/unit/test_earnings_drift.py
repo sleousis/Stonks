@@ -178,3 +178,132 @@ def test_a_universe_sets_the_peers_and_the_names(lakes):
     assert _at(past, WIN_DAY, "WIN.US", {"universe": peers}) is None  # not in it
     few = ",".join(f"P{i:02d}.US" for i in range(5))
     assert _at(past, WIN_DAY, "WIN.US", {"universe": f"{few},WIN.US"}) is None  # too few peers
+
+
+# ---- a long run: bounded memo, same picks (job_47ea38ab) ---------------------------
+
+
+def _busy_calendar(n_tickers: int = 60, quarters: int = 12) -> pd.DataFrame:
+    """Reports on many days: every company reports each quarter on its own
+    day, with a timing that varies, so the visible rows grow nearly daily."""
+    rng = np.random.default_rng(7)
+    timings = ["before", "after", "during", None]
+    rows = []
+    for i in range(n_tickers):
+        offset = int(rng.integers(0, 91))
+        for q in range(quarters):
+            report = _weekday(date(2022, 1, 3) + timedelta(days=91 * q + offset))
+            estimate = float(rng.normal(1.0, 0.3))
+            row = _row(f"B{i:03d}.US", q, report, estimate + float(rng.normal(0, 0.05)), None)
+            row["before_after_market"] = timings[(i + q) % 4]
+            row["eps_estimate"] = estimate
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+@pytest.fixture(scope="module")
+def busy():
+    db = DuckDBLake(Path(":memory:"))
+    db.migrate()
+    frame = _busy_calendar()
+    db.con.register("_e", frame)
+    db.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    db.con.unregister("_e")
+    yield db, frame
+    db.close()
+
+
+def _reference(frame: pd.DataFrame, stamp: datetime) -> dict[str, float]:
+    """Each company's pick on ``stamp`` worked out from scratch with plain
+    pandas, no memo: the strategy's rules as the module doc states them."""
+    days = pd.to_datetime(frame["report_date"])
+    offsets = {"before": timedelta(hours=14, minutes=30), "during": timedelta(hours=21)}
+    known = days + pd.to_timedelta(
+        [offsets.get(str(t), timedelta(days=1)) for t in frame["before_after_market"]]
+    )
+    reach = pd.Timestamp(stamp + timedelta(days=1))  # a daily decision sees its whole day
+    seen = frame.loc[(known <= reach).to_numpy()]
+    df = pd.DataFrame(
+        {
+            "ticker": seen["ticker"].astype(str),
+            "report_date": pd.to_datetime(seen["report_date"]),
+            "timing": seen["before_after_market"].astype(object),
+            "surprise": seen["eps_actual"].astype(float) - seen["eps_estimate"].astype(float),
+        }
+    ).sort_values(["ticker", "report_date"], kind="stable")
+    spread = df.groupby("ticker")["surprise"].transform(
+        lambda s: s.shift(1).rolling(8, min_periods=4).std()
+    )
+    df["sue"] = (df["surprise"] / np.maximum(spread, 0.01)).where(spread.notna())
+    picks: dict[str, float] = {}
+    for ticker, mine in df.groupby("ticker"):
+        last = mine.iloc[-1]
+        sue = float(last["sue"])
+        if not np.isfinite(sue) or sue <= 0:
+            continue
+        report = last["report_date"]
+        react = report if last["timing"] in ("before", "during") else report + timedelta(days=1)
+        start = np.busday_offset(np.datetime64(react.date(), "D"), 0, roll="forward")
+        if np.busday_count(start, np.datetime64(stamp.date(), "D")) >= 40:
+            continue
+        window = (df["report_date"] >= report - timedelta(days=90)) & (df["report_date"] < report)
+        peers = df.loc[window & df["sue"].notna(), "sue"].to_numpy(dtype=float)
+        if len(peers) >= 20 and sue >= float(np.quantile(peers, 0.9)):
+            picks[str(ticker)] = sue
+    return picks
+
+
+def _run_days() -> list[datetime]:
+    days = pd.bdate_range("2023-12-01", "2024-06-28")
+    return [datetime.combine(d.date(), datetime.min.time()) for d in days]
+
+
+def _frames_in(value: object, seen: set[int] | None = None) -> int:
+    """DataFrames held by ``value``, through dicts, sequences and objects."""
+    seen = set() if seen is None else seen
+    if id(value) in seen:
+        return 0
+    seen.add(id(value))
+    if isinstance(value, pd.DataFrame):
+        return 1
+    if isinstance(value, dict):
+        return sum(_frames_in(v, seen) for v in value.values())
+    if isinstance(value, (list, tuple, set)):
+        return sum(_frames_in(v, seen) for v in value)
+    fields = getattr(value, "__dict__", None) or {
+        n: getattr(value, n) for n in getattr(value, "__slots__", ()) if hasattr(value, n)
+    }
+    return sum(_frames_in(v, seen) for v in fields.values())
+
+
+def test_a_long_run_holds_one_scored_table_not_one_per_day(busy):
+    """A backtest keeps one memo for its whole run. It held a scored copy of
+    the calendar for every day the visible reports changed, so a two year
+    S&P 500 run grew past the app's memory limit (job_47ea38ab)."""
+    lake, _ = busy
+    session = PitSession(lake)
+    s = EarningsDrift({})
+    tickers = [f"B{i:03d}.US" for i in range(60)]
+    for stamp in _run_days():
+        view = session.at(stamp, decision_interval=Interval.DAY_1)
+        for ticker in tickers:
+            s.estimate_return(ticker, stamp, view)
+    assert _frames_in(dict(s._memo)) <= 1
+
+
+def test_a_long_run_picks_what_a_fresh_reading_of_each_day_picks(busy):
+    """The memo changes nothing: every day's picks match the rules worked out
+    from scratch on that day's reports."""
+    lake, frame = busy
+    session = PitSession(lake)
+    s = EarningsDrift({})
+    tickers = [f"B{i:03d}.US" for i in range(60)]
+    picks = 0
+    for stamp in _run_days():
+        view = session.at(stamp, decision_interval=Interval.DAY_1)
+        want = _reference(frame, stamp)
+        for ticker in tickers:
+            got = s.estimate_return(ticker, stamp, view)
+            assert got == want.get(ticker), (stamp, ticker)
+            picks += got is not None
+    assert picks > 50  # the fixture really picks

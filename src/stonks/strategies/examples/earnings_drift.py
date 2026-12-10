@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, ClassVar
 
@@ -72,6 +73,25 @@ def first_session(report_date: date, timing: str | None) -> np.datetime64:
     if timing in _REACTS_SAME_DAY:
         return _weekday_on_or_after(report_date)
     return _weekday_on_or_after(report_date + timedelta(days=1))
+
+
+@dataclass(frozen=True)
+class _Scored:
+    """The reports one decision sees, scored, and where each company's
+    latest report sits in them."""
+
+    rows: int
+    table: pd.DataFrame | None
+    latest: dict[str, int]
+
+
+def _latest_rows(table: pd.DataFrame | None) -> dict[str, int]:
+    """Position of each company's last row in ``table`` (sorted by company)."""
+    if table is None or table.empty:
+        return {}
+    tickers = table["ticker"].to_numpy()
+    last = np.flatnonzero(np.append(tickers[1:] != tickers[:-1], True))
+    return {str(tickers[i]): int(i) for i in last}
 
 
 class EarningsDrift(BaseStrategy):
@@ -176,29 +196,36 @@ class EarningsDrift(BaseStrategy):
             return {}
         return slot
 
-    def _surprises(self, lake: Any, reach: datetime) -> pd.DataFrame | None:
+    def _surprises(self, lake: Any, reach: datetime) -> _Scored | None:
         """Every report out by ``reach`` with an actual and an estimate, and
-        its SUE (NaN with too little history), oldest first."""
+        its SUE (NaN with too little history), oldest first per company.
+
+        The memo lives for the whole run (:func:`memo_scope`), so it keeps
+        only the latest scoring. It once kept one per decision, a scored copy
+        of the calendar for every day, and a long backtest ran out of memory.
+        Within a run the visible reports only grow, so an equal count is the
+        same reports."""
         reader = getattr(lake, "get_earnings_calendar", None)
         if not callable(reader):
             return None
         slot = self._slot(lake)
-        if ("reach", reach) in slot:
-            return slot[("reach", reach)]
+        last = slot.get("scored")
+        if last is not None and slot.get("reach") == reach:
+            return last
         universe = parse_universe(str(self.params["universe"]))
         frame: Any = reader(universe or None)
         if not isinstance(frame, pd.DataFrame) or frame.empty:
-            table = None
+            scored = _Scored(0, None, {})
         else:
             known = known_moments(frame)
             visible = frame.loc[(known.notna() & (known <= pd.Timestamp(reach))).to_numpy()]
-            key = ("rows", len(visible))
-            table = slot.get(key)
-            if table is None:
+            if last is not None and last.table is not None and last.rows == len(visible):
+                scored = last
+            else:
                 table = self._score(visible)
-                slot[key] = table
-        slot[("reach", reach)] = table
-        return table
+                scored = _Scored(len(visible), table, _latest_rows(table))
+        slot["scored"], slot["reach"] = scored, reach
+        return scored
 
     def _score(self, visible: pd.DataFrame) -> pd.DataFrame:
         df = pd.DataFrame(
@@ -212,8 +239,15 @@ class EarningsDrift(BaseStrategy):
         df = df.loc[np.isfinite(df["surprise"].to_numpy(dtype=float))]
         df = df.sort_values(["ticker", "report_date"], kind="stable").reset_index(drop=True)
         history = int(self.params["history"])
-        spread = df.groupby("ticker")["surprise"].transform(
-            lambda s: s.shift(1).rolling(history, min_periods=MIN_PRIOR_REPORTS).std()
+        # the spread of each company's earlier surprises, one grouped pass
+        # (a per-company lambda took seconds a day on a full calendar)
+        earlier = df.groupby("ticker", sort=False)["surprise"].shift(1)
+        spread = (
+            earlier.groupby(df["ticker"], sort=False)
+            .rolling(history, min_periods=MIN_PRIOR_REPORTS)
+            .std()
+            .reset_index(level=0, drop=True)
+            .reindex(df.index)
         )
         df["sue"] = df["surprise"] / np.maximum(spread.to_numpy(dtype=float), MIN_SPREAD)
         df.loc[spread.isna().to_numpy(), "sue"] = np.nan
@@ -238,13 +272,14 @@ class EarningsDrift(BaseStrategy):
         if universe and ticker not in universe:
             return None
         reach = self._reach(as_of, lake)
-        table = self._surprises(lake, reach)
-        if table is None:
+        scored = self._surprises(lake, reach)
+        if scored is None or scored.table is None:
             return None
-        rows = table.loc[(table["ticker"] == ticker).to_numpy()]
-        if rows.empty:
+        table = scored.table
+        at = scored.latest.get(ticker)
+        if at is None:
             return None
-        last = rows.iloc[-1]
+        last = table.iloc[at]
         sue = float(last["sue"])
         if not np.isfinite(sue) or sue <= 0:
             return None
