@@ -503,6 +503,13 @@ class DrainController:
             return True
         deadline = _parse(row["deadline_at"])
         if deadline is not None and now >= deadline:
+            # Keep what still ran with the drain, so its ended status (and the
+            # deferral the deployer records) names it, not only "expired".
+            self._set_state(
+                drain_id,
+                "expired",
+                manifest_json=json.dumps([i.model_dump(mode="json") for i in items]),
+            )
             self._lift(drain_id, "expired", "still running: " + ", ".join(i.label for i in busy))
             return False
         return True

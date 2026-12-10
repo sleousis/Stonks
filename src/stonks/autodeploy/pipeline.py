@@ -274,6 +274,20 @@ class Pipeline:
         finally:
             self.lock.release()
 
+    def _memory_terms(self, *, build: bool) -> dict[str, Any]:
+        """The memory gate's terms: the old app's memory comes back at the
+        swap, and a build needs its own share above the floor now."""
+        s = self.s
+        terms: dict[str, Any] = {
+            "app_host": s.host,
+            "app_port": s.port,
+            "margin_gb": s.memory_margin_gb,
+        }
+        if build:
+            terms["build_gb"] = s.build_memory_gb
+            terms["floor_gb"] = s.memory_floor_gb
+        return terms
+
     def worst_case_seconds(self) -> float:
         """The longest a deploy can keep the app from trading: drain, backup,
         exit, start and gate."""
@@ -356,6 +370,7 @@ class Pipeline:
             min_memory_gb=s.min_free_memory_gb,
             min_disk_gb=s.min_free_disk_gb,
             now=self.clock.now(),
+            **self._memory_terms(build=True),
         )
         if not blockers and s.backups_root().anchor != self.home.anchor:
             # The backup lands on its own drive: it needs room too (finding 19).
@@ -456,6 +471,7 @@ class Pipeline:
             min_memory_gb=s.min_free_memory_gb,
             min_disk_gb=0,
             now=self.clock.now(),
+            **self._memory_terms(build=False),
         )
         if memory:
             self.journal.finish(run.deploy_id, self.clock.now(), "deferred")

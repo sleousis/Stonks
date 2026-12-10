@@ -83,6 +83,58 @@ def test_red_head_skips_and_deploys_the_newest_green_older_commit(tmp_path: Path
     assert any(n.kind == "skipped" for n in h.app.notices)
 
 
+def test_red_head_with_no_green_fallback_deploys_once_its_rerun_passes(
+    tmp_path: Path,
+) -> None:
+    """REQ-OPS-CD-5: a skipped head's checks are read again on later polls."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.remote.value = NEW
+    h.checks.set(NEW, test="success", ui="success", e2e="failure")
+    _ticks(agent, h, 6)
+    assert h.builder.builds == [] and "skipped" in h.results()
+    h.checks.set(NEW, test="success", ui="success", e2e="pending")
+    _ticks(agent, h, 2)
+    assert h.builder.builds == []
+    h.checks.green(NEW)
+    _ticks(agent, h, 2)
+    assert h.builder.builds == [NEW] and h.current().sha == NEW
+
+
+def test_skipped_head_still_deploys_after_its_fallback_went_in(tmp_path: Path) -> None:
+    """REQ-OPS-CD-5: installing the newest green older commit must not drop
+    the red head. When its re-run passes it goes in without a new merge."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.remote.value = NEWEST
+    h.checks.green(NEW)
+    h.checks.set(NEWER, test="success", ui="success", e2e="cancelled")
+    h.checks.set(NEWEST, test="success", ui="success", e2e="failure")
+    _ticks(agent, h, 6)
+    assert h.builder.builds == [NEW] and h.current().sha == NEW
+    h.checks.green(NEWEST)
+    _ticks(agent, h, 4)
+    assert h.builder.builds == [NEW, NEWEST]
+    assert h.current().sha == NEWEST
+    # Once in, nothing more happens.
+    _ticks(agent, h, 3)
+    assert h.builder.builds == [NEW, NEWEST]
+
+
+def test_skipped_head_still_deploys_after_a_docs_only_fallback(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    h.mirror.paths[(OLD, NEW)] = ["docs/deploy.md"]
+    h.remote.value = NEWER
+    h.checks.green(NEW)
+    h.checks.set(NEWER, test="success", ui="success", e2e="failure")
+    _ticks(agent, h, 6)
+    assert h.builder.builds == [] and "no_runtime_change" in h.results()
+    h.checks.green(NEWER)
+    _ticks(agent, h, 4)
+    assert h.builder.builds == [NEWER] and h.current().sha == NEWER
+
+
 def test_docs_only_change_restarts_nothing(tmp_path: Path) -> None:
     """REQ-OPS-CD-6."""
     h = make_harness(tmp_path)

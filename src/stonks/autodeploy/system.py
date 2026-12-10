@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -175,6 +176,12 @@ class SubprocessShell:
 class SystemProbe(Protocol):
     def free_memory_bytes(self) -> int: ...
 
+    def app_memory_bytes(self, host: str, port: int) -> int:
+        """The working set of the process listening on ``port`` and its
+        children: what comes back when the app exits. ``0`` when nothing
+        listens there or it cannot be read."""
+        ...
+
     def free_disk_bytes(self, path: Path) -> int: ...
 
     def port_in_use(self, host: str, port: int) -> bool: ...
@@ -217,6 +224,19 @@ class RealSystemProbe:
         except OSError:
             pass
         return 0  # pragma: no cover
+
+    def app_memory_bytes(self, host: str, port: int) -> int:
+        # Standard library only (design section 13), so ctypes on Windows.
+        if sys.platform != "win32":  # pragma: no cover - the deployer runs on Windows
+            return 0
+        try:
+            pids = _listening_pids(port)
+            if not pids:
+                return 0
+            family = _process_tree(pids, self.process_started)
+            return sum(_working_set(pid) for pid in family)
+        except Exception:  # a probe never stops the deployer (P49)
+            return 0
 
     def free_disk_bytes(self, path: Path) -> int:
         probe = path
@@ -282,3 +302,121 @@ class Machine:
     clock: Clock = field(default_factory=SystemClock)
     shell: Shell = field(default_factory=SubprocessShell)
     probe: SystemProbe = field(default_factory=RealSystemProbe)
+
+
+# ---- Windows helpers for app_memory_bytes ------------------------------------------
+
+
+def _listening_pids(port: int) -> set[int]:  # pragma: no cover - Windows only
+    """Pids with a TCP socket listening on ``port`` (IPv4 and IPv6)."""
+    import ctypes
+    from ctypes import wintypes
+
+    iphlpapi = ctypes.windll.iphlpapi  # type: ignore[attr-defined]
+    listener_table = 3  # TCP_TABLE_OWNER_PID_LISTENER
+    pids: set[int] = set()
+    # AF_INET rows are 6 DWORDs, AF_INET6 rows are 16 + 4 + 16 + 4 + 4 + 4 + 4 + 4 bytes.
+    for family, row_size, port_at, pid_at in ((2, 24, 8, 20), (23, 56, 20, 52)):
+        size = wintypes.DWORD(0)
+        iphlpapi.GetExtendedTcpTable(None, ctypes.byref(size), False, family, listener_table, 0)
+        if not size.value:
+            continue
+        buf = ctypes.create_string_buffer(size.value + 4096)
+        size = wintypes.DWORD(len(buf))
+        if iphlpapi.GetExtendedTcpTable(buf, ctypes.byref(size), False, family, listener_table, 0):
+            continue
+        raw = buf.raw
+        count = int.from_bytes(raw[0:4], "little")
+        for i in range(count):
+            row = 4 + i * row_size
+            local = int.from_bytes(raw[row + port_at : row + port_at + 4], "little") & 0xFFFF
+            if socket.ntohs(local) == port:
+                pids.add(int.from_bytes(raw[row + pid_at : row + pid_at + 4], "little"))
+    pids.discard(0)
+    return pids
+
+
+def _process_tree(
+    roots: set[int], started: Callable[[int], float | None]
+) -> set[int]:  # pragma: no cover - Windows only
+    """``roots`` and every process they started. A child must have started
+    after its parent, so a reused parent pid adds nothing."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", ctypes.c_wchar * 260),
+        ]
+
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snap = kernel32.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return set(roots)
+    children: dict[int, list[int]] = {}
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(Entry)
+        ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            children.setdefault(int(entry.th32ParentProcessID), []).append(int(entry.th32ProcessID))
+            ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snap)
+    family = set(roots)
+    todo = list(roots)
+    while todo:
+        parent = todo.pop()
+        parent_start = started(parent)
+        for child in children.get(parent, []):
+            if child in family or child == parent:
+                continue
+            child_start = started(child)
+            if parent_start is not None and child_start is not None and child_start < parent_start:
+                continue
+            family.add(child)
+            todo.append(child)
+    return family
+
+
+def _working_set(pid: int) -> int:  # pragma: no cover - Windows only
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("PageFaultCount", wintypes.DWORD),
+            ("PeakWorkingSetSize", ctypes.c_size_t),
+            ("WorkingSetSize", ctypes.c_size_t),
+            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+            ("PagefileUsage", ctypes.c_size_t),
+            ("PeakPagefileUsage", ctypes.c_size_t),
+        ]
+
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+    if not handle:
+        return 0
+    try:
+        counters = Counters()
+        counters.cb = ctypes.sizeof(Counters)
+        if not kernel32.K32GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+            return 0
+        return int(counters.WorkingSetSize)
+    finally:
+        kernel32.CloseHandle(handle)

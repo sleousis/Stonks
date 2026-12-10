@@ -517,7 +517,9 @@ class Agent:
             paths = self._paths(running, target)
             if paths is not None and not is_runtime_change(paths):
                 self._history_once(target, "no_runtime_change", "only docs changed", now)
-                self.watch.pending = []
+                # A red head behind a docs-only fallback stays queued: its
+                # checks are read again and it goes in once they pass.
+                self.watch.pending = [s for s in self.watch.pending if s != target]
                 self.watch.deploy_now = False
                 self.phase = "idle"
                 return
@@ -572,9 +574,10 @@ class Agent:
             self.retry_build_at = None
             self.aborted_in_row = 0
             if record.kind == "deploy":
-                self.watch.pending = [
-                    s for s in self.watch.pending if s != record.sha and s != self.watch.head
-                ]
+                # Only the installed commit leaves the queue. A red head
+                # behind a fallback stays, so a passing re-run of its
+                # checks installs it without waiting for another merge.
+                self.watch.pending = [s for s in self.watch.pending if s != record.sha]
         self.phase = "failed_down" if record.result == "failed_down" else "idle"
         self.deploy_id = None
         if outcome.self_update:

@@ -197,6 +197,40 @@ def test_a_long_job_is_waited_for_then_the_restart_goes_on(settings, seeded):
     assert _crash_records(settings) == 0
 
 
+def test_a_drain_past_its_deadline_names_the_work_that_held_it(settings, seeded):
+    """REQ-OPS-CD-10: the deferral names the blocker. A drain lifted at its
+    deadline once ended with only "the drain ended expired" (2026-12-10,
+    b4b782a), because the busy items were never stored with the drain."""
+    from datetime import UTC, datetime, timedelta
+
+    from stonks.autodeploy.swap import busy_text
+
+    svc = _fresh(settings, FakeDataSource())
+    release = threading.Event()
+    started = threading.Event()
+
+    def long_job(params, ctx):
+        started.set()
+        assert release.wait(WAIT)
+        return {"done": True}
+
+    svc.runner.register("test_long", long_job, restart="wait")
+    try:
+        svc.runner.submit("test_long", {})
+        assert started.wait(WAIT)
+        svc.drain.start(_request(), actor="test")
+        assert not _drained(svc)
+        later = datetime.now(UTC) + timedelta(minutes=11)
+        svc.drain._clock = lambda: later
+        status = svc.drain.status()
+        assert status is not None and status.state == "expired"
+        text = busy_text(status)
+        assert text.startswith("still running: "), text
+    finally:
+        release.set()
+        svc.shutdown()
+
+
 def test_a_cancellable_long_job_parks_when_asked_to_checkpoint(settings, seeded):
     svc = _fresh(settings, FakeDataSource())
     started = threading.Event()
