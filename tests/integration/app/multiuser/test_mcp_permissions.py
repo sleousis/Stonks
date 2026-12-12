@@ -686,6 +686,11 @@ CASES: dict[str, Case] = {
         lambda i: {"goal": "find an edge in these names", "universe": ["UP.US"]},
     ),
     "cancel_job": _c("POST", "/api/jobs/{job_id}/cancel", lambda i: {"job_id": i["job"]}),
+    "cancel_ingest": _c(
+        "POST",
+        "/api/ingest/jobs/{job_id}/cancel",
+        lambda i: {"job_id": i["job"], "confirm": True},
+    ),
     "update_draft": _c(
         "PATCH", "/api/studio/drafts/{draft_id}", lambda i: {"draft_id": i["draft"], "name": "y"}
     ),

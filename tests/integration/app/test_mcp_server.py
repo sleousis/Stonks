@@ -294,6 +294,7 @@ GUARDED_TOOLS = {
     "reject_model_version",
     "set_execution_algo",
     "confirm_rebalance",
+    "cancel_ingest",
 }
 
 
