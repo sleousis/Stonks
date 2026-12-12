@@ -13,12 +13,16 @@ logic lives here, and heavy imports stay inside the functions so
   error (exit code 2, no traceback).
 - :func:`parse_day`, :func:`require_day` and :func:`split_csv` parse
   option values.
+- :func:`cli_actor` names the shell user in audit rows, and
+  :func:`audit_shell` writes one audit row for a shell command that
+  changed stored data by hand (P41).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import typer
@@ -106,3 +110,42 @@ def parse_day(value: str | None, flag: str) -> date | None:
 def split_csv(value: str | None) -> list[str]:
     """A comma-separated option as a list, items stripped, empty ones dropped."""
     return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
+def cli_actor() -> str:
+    """``cli:<os user>``: who a shell command is audited under."""
+    import getpass
+
+    try:
+        return f"cli:{getpass.getuser()}"
+    except Exception:  # no login name (some containers and services)
+        return "cli"
+
+
+def audit_shell(
+    state_path: str | Path,
+    action: str,
+    target_kind: str,
+    target_id: str | None,
+    details: Mapping[str, Any] | None = None,
+) -> bool:
+    """One ``audit_log`` row under :func:`cli_actor` in the state DB at
+    ``state_path`` (migrated first). The change it records is already
+    made, so a row that cannot be written is a warning, never a failed
+    command. ``True`` when the row was written."""
+    from stonks.accounts.audit import AuditLog
+    from stonks.logging import get_logger
+    from stonks.store.state import SqliteState
+
+    try:
+        Path(state_path).parent.mkdir(parents=True, exist_ok=True)
+        with SqliteState(state_path) as state:
+            state.migrate()
+            AuditLog(state).record(cli_actor(), action, target_kind, target_id, details=details)
+    except Exception as exc:
+        get_logger("stonks.cli").error(
+            "cli.audit_failed", action=action, error_type=type(exc).__name__, error=str(exc)
+        )
+        typer.echo(f"warning: the audit row for {action} was not written ({exc})", err=True)
+        return False
+    return True

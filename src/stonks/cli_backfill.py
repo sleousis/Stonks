@@ -20,7 +20,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from stonks.cli_common import split_csv
+from stonks.cli_common import audit_shell, split_csv
 
 app = typer.Typer(help="Resumable full backfill from EODHD", no_args_is_help=True)
 console = Console()
@@ -337,12 +337,21 @@ def _print_status(view: dict[str, Any]) -> None:
 
 
 @app.command("retry")
-def retry(phases: str | None = _PHASES) -> None:
-    """Give failed units a fresh set of attempts on the next run."""
+def retry(
+    phases: str | None = _PHASES,
+    reason: str | None = typer.Option(None, "--reason", help="why (kept in the audit log)"),
+) -> None:
+    """Give failed units a fresh set of attempts on the next run. Audited
+    as ``backfill.retried`` with the shell user (REQ-DATA-GOV-3)."""
     settings = _settings()
     sqlite, state = _state(settings)
+    chosen = split_csv(phases)
     try:
-        count = state.retry_failed(split_csv(phases) or None)
+        count = state.retry_failed(chosen or None)
     finally:
         sqlite.close()
+    details: dict[str, Any] = {"phases": chosen or "all", "units": count}
+    if reason and reason.strip():
+        details["reason"] = reason.strip()
+    audit_shell(settings.state.path, "backfill.retried", "backfill", None, details)
     console.print(f"{count} failed units will be tried again")

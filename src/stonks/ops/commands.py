@@ -63,13 +63,9 @@ def _resolve(target: LocalFilesystemTarget, backup: str) -> Path:
 
 
 def _cli_actor() -> str:
-    """``cli:<os user>``: who a backup command is audited under."""
-    import getpass
+    from stonks.cli_common import cli_actor
 
-    try:
-        return f"cli:{getpass.getuser()}"
-    except Exception:  # no login name (some containers and services)
-        return "cli"
+    return cli_actor()
 
 
 def _audit(

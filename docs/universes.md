@@ -61,6 +61,10 @@ A refresh turns a definition into rows of `universe_membership` (migration 015).
 
   An index refresh whose history has members but no dated changes logs `universe.index.no_changes` and adds a warning to the result. It never passes quietly.
 
+Imported files are data only: they are parsed, never run. A list CSV may be up to 5 MB and an index history up to 20 MB. A bad row fails with an error that names its line, for example `line 5: 'soon' is not a YYYY-MM-DD date`.
+
+Every refresh and every index import writes one audit row (`universe.refreshed`, `universe.index_imported`). It names who did it and lists the members added and removed (up to 200 names each, with the full counts).
+
 CSV for an index history:
 
 ```text
@@ -77,7 +81,9 @@ An index history names each member by the symbol it had then. The lake keeps bar
 - **Case.** EODHD's index history writes delisted names in upper case (`CSRA_OLD.US`). The backfill stores `CSRA_old.US`. The member takes the stored spelling.
 - **Renames.** A renamed company's history sits under its new symbol. Two sources list the changes, and the resolver reads both:
   - the curated seed in `universes/symbol_changes.py`, written by hand (`RE.US` to `EG.US`, `FB.US` to `META.US`, `HCN.US` to `WELL.US`, `UA-C.US` to `UA.US`, ...);
-  - the lake table `symbol_changes` (migration 028), for vendor rows and rows an operator adds (`DuckDBLake.upsert_symbol_changes`). A row runs from `valid_from` (empty: always) to `valid_to`.
+  - the lake table `symbol_changes` (migration 028), for vendor rows and rows an admin adds. A row runs from `valid_from` (empty: always) to `valid_to`.
+
+  Admins keep the stored rows under **Universes, Symbol changes** in the console (`/api/symbol-changes`). Adding or removing a row takes a reason and writes an audit row (`symbol_change.added`, `symbol_change.removed`) with the admin's name. The list shows who added each row and why. The curated seed is shown read only: change it in code.
 
   The part of a member window inside a change reads the new key. A chain follows the new key's later changes only (`HCP` to `PEAK` to `DOC`), never one on the same day, which concerns another company (Under Armour's class A left `UA` the day class C took it). Add a row when a refresh warns about a renamed member.
 - **Reused symbols.** When a symbol is reused, the vendor moves the old company's history to `<symbol>_old`. Of the stored series of a symbol, the one whose bars cover the member window wins.

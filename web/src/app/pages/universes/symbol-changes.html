@@ -1,0 +1,131 @@
+<div class="section-body">
+  <p class="muted intro">
+    {{
+      'An index history names a member by the ticker it had then. A row here says where that company now keeps its price history. Every change is kept in the audit log.'
+        | t
+    }}
+  </p>
+
+  <form class="form-grid form-grid-2" novalidate (submit)="$event.preventDefault(); add()">
+    <div class="field">
+      <label for="sc-old">{{ 'Old ticker' | t }}</label>
+      <input
+        id="sc-old"
+        class="input"
+        spellcheck="false"
+        autocapitalize="off"
+        [attr.aria-invalid]="submitted() && !!errors().old"
+        [value]="oldSymbol()"
+        (input)="oldSymbol.set($any($event.target).value)"
+      />
+      @if (submitted() && errors().old; as e) {
+        <p class="error">{{ e }}</p>
+      }
+    </div>
+    <div class="field">
+      <label for="sc-new">{{ 'New ticker' | t }}</label>
+      <input
+        id="sc-new"
+        class="input"
+        spellcheck="false"
+        autocapitalize="off"
+        [attr.aria-invalid]="submitted() && !!errors().new"
+        [value]="newSymbol()"
+        (input)="newSymbol.set($any($event.target).value)"
+      />
+      @if (submitted() && errors().new; as e) {
+        <p class="error">{{ e }}</p>
+      }
+    </div>
+    <div class="field">
+      <label for="sc-to">{{ 'Day of the change' | t }}</label>
+      <input
+        id="sc-to"
+        class="input"
+        type="date"
+        [attr.aria-invalid]="submitted() && !!errors().to"
+        [value]="validTo()"
+        (input)="validTo.set($any($event.target).value)"
+      />
+      @if (submitted() && errors().to; as e) {
+        <p class="error">{{ e }}</p>
+      }
+    </div>
+    <div class="field">
+      <label for="sc-from">{{ 'First day under the old ticker (optional)' | t }}</label>
+      <input
+        id="sc-from"
+        class="input"
+        type="date"
+        [attr.aria-invalid]="submitted() && !!errors().from"
+        [value]="validFrom()"
+        (input)="validFrom.set($any($event.target).value)"
+      />
+      @if (submitted() && errors().from; as e) {
+        <p class="error">{{ e }}</p>
+      }
+    </div>
+    <div class="field span-all">
+      <label for="sc-reason">{{ 'Why' | t }}</label>
+      <input
+        id="sc-reason"
+        class="input"
+        [attr.aria-invalid]="submitted() && !!errors().reason"
+        [value]="reason()"
+        (input)="reason.set($any($event.target).value)"
+      />
+      @if (submitted() && errors().reason; as e) {
+        <p class="error">{{ e }}</p>
+      }
+    </div>
+    <div class="form-actions span-all">
+      <button type="submit" class="btn" [disabled]="saving()" [attr.aria-busy]="saving()">
+        {{ saving() ? ('Adding…' | t) : ('Add symbol change' | t) }}
+      </button>
+    </div>
+  </form>
+
+  @if (rows.error(); as err) {
+    <app-error-state [error]="err" (retry)="rows.reload()" />
+  } @else if (rows.isLoading() && !rows.hasValue()) {
+    <app-loading-state [label]="'Loading symbol changes' | t" [rows]="3" />
+  } @else {
+    <h3 class="list-title">{{ 'Added here or by a vendor' | t }}</h3>
+    @if (stored().length) {
+      <ul class="changes">
+        @for (row of stored(); track key(row)) {
+          <li class="change">
+            <span class="pair mono">{{ row.old_symbol }} → {{ row.new_symbol }}</span>
+            <span class="when">{{ 'Until {day}' | t: { day: row.valid_to } }}</span>
+            <span class="muted who">
+              {{ row.added_by ? row.added_by : row.source }}
+              @if (row.note) {
+                · {{ row.note }}
+              }
+            </span>
+            <button type="button" class="btn btn-ghost" (click)="remove(row)">
+              {{ 'Remove' | t }}
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <app-empty-state
+        compact
+        [title]="'No stored symbol changes' | t"
+        [message]="'Add one when a refresh warns about a renamed member.' | t"
+      />
+    }
+    <details class="bundled">
+      <summary>{{ 'Shipped with Stonks ({n}, read only)' | t: { n: bundled().length } }}</summary>
+      <ul class="changes">
+        @for (row of bundled(); track key(row)) {
+          <li class="change">
+            <span class="pair mono">{{ row.old_symbol }} → {{ row.new_symbol }}</span>
+            <span class="when">{{ 'Until {day}' | t: { day: row.valid_to } }}</span>
+          </li>
+        }
+      </ul>
+    </details>
+  }
+</div>

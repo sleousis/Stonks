@@ -26,6 +26,7 @@ from datetime import date
 from typing import Literal
 
 from stonks.universes.base import IndexChange, IndexHistory
+from stonks.universes.imports import MAX_INDEX_HISTORY_CHARS, check_size
 
 ImportFormat = Literal["csv", "json"]
 
@@ -36,7 +37,8 @@ def parse_index_history(
     content: str, fmt: ImportFormat, *, index_id: str, source: str = "import"
 ) -> IndexHistory:
     """An :class:`IndexHistory` from ``content`` (``ValueError`` when it
-    is malformed)."""
+    is malformed or over :data:`MAX_INDEX_HISTORY_CHARS`, REQ-DATA-SEC-5)."""
+    check_size(content, MAX_INDEX_HISTORY_CHARS, "the index history")
     if fmt == "csv":
         as_of, members, changes = _parse_csv(content)
     elif fmt == "json":
@@ -79,8 +81,15 @@ def _parse_csv(content: str) -> tuple[date | None, list[str], list[IndexChange]]
     as_of: date | None = None
     members: list[str] = []
     changes: list[IndexChange] = []
-    for n, row in enumerate(reader, start=2):
-        where = f"line {n}"
+    rows = iter(reader)
+    while True:
+        try:
+            row = next(rows)
+        except StopIteration:
+            break
+        except csv.Error as exc:
+            raise ValueError(f"line {reader.line_num}: {exc}") from None
+        where = f"line {reader.line_num}"
         day = _date(row.get("date"), where)
         ticker = (row.get("ticker") or "").strip()
         action = (row.get("action") or "").strip().lower()

@@ -57,6 +57,12 @@ Two rules live elsewhere:
    tax records stay under the pseudonymous id. A live portfolio or open
    orders block the erasure; the job reports it as `blocked`.
 
+Any erasure keeps shared data. Bars, ingest runs and the rest of the lake
+are global, so an erasure never touches them. Universes the person made
+pass to an admin (the one who deleted the account, else the longest-serving
+active admin) and keep their sharing switch, because lab runs, screens and
+the daily tick may name them. The `account.deleted` audit row lists them.
+
 ## Settings
 
 ```toml

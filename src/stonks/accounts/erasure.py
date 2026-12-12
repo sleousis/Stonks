@@ -22,7 +22,14 @@ disabled, ``deleted_at`` set) is the pseudonymous id the kept rows point
 at. Every portfolio's orders and fills (simulated ones are archived and
 renamed ``Deleted portfolio <id>``) for the tax and journal history; the
 feed (``alerts``); ``audit_log`` and ``consents`` (append only); registered
-strategies in the shared catalog.
+strategies in the shared catalog; jobs (they name only the pseudonymous id).
+
+What passes on (REQ-DATA-GOV-6, REQ-UNIV-OPEN-6): the universes the person
+made. Lab runs, screens and the daily tick may name them, so they are
+never deleted. Each passes to an admin (the admin who deleted the account,
+else the longest-serving active admin) and keeps its sharing switch. The
+audit row lists them. Market data and ingest runs are global and are never
+touched here.
 """
 
 from __future__ import annotations
@@ -200,6 +207,7 @@ class AccountErasure:
             self._drafts(user_id)
             self._connections(user_id)
             self._portfolios(user_id)
+            heir, universes = self._universes(user_id, actor)
             self._state.execute(
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
                 " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
@@ -212,7 +220,12 @@ class AccountErasure:
                 "account.deleted",
                 "user",
                 user_id,
-                details={"by": by, "kept": list(KEPT)},
+                details={
+                    "by": by,
+                    "kept": list(KEPT),
+                    "universes": universes,
+                    "universes_to": heir,
+                },
                 ip=ip,
             )
         for path in files:
@@ -302,6 +315,43 @@ class AccountErasure:
         except Exception:
             self._state.execute("ROLLBACK TO erase_secret")
         self._state.execute("RELEASE erase_secret")
+
+    def _heir(self, user_id: str, actor: str) -> str | None:
+        """The admin who takes over the person's universes: the deleting
+        admin, else the longest-serving active admin."""
+        admins = self._state.sql(
+            "SELECT id FROM users WHERE role = 'admin' AND status = 'active'"
+            " AND kind = 'human' AND deleted_at IS NULL AND id <> ?"
+            " ORDER BY created_at, id",
+            [user_id],
+        )
+        ids = [r["id"] for r in admins]
+        by = actor.removeprefix("user:")
+        if by in ids:
+            return by
+        return ids[0] if ids else None
+
+    def _universes(self, user_id: str, actor: str) -> tuple[str | None, list[str]]:
+        """Hand the person's universes to an admin. With no admin left (a
+        replayed deletion) they stay under the pseudonymous id, still
+        private: never ownerless, which would open them to everyone."""
+        if not self._has("universe_access"):
+            return None, []
+        ids = [
+            r["universe_id"]
+            for r in self._state.sql(
+                "SELECT universe_id FROM universe_access WHERE owner_id = ? ORDER BY universe_id",
+                [user_id],
+            )
+        ]
+        heir = self._heir(user_id, actor) if ids else None
+        if heir is None:
+            return None, ids
+        self._state.execute(
+            "UPDATE universe_access SET owner_id = ?, updated_at = ? WHERE owner_id = ?",
+            [heir, _iso(self._clock()), user_id],
+        )
+        return heir, ids
 
     def _portfolios(self, user_id: str) -> None:
         """Keep every portfolio's orders and fills under the pseudonymous

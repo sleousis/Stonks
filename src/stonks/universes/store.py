@@ -17,6 +17,7 @@ from stonks.universes.base import (
     MembershipSpan,
     UniverseDefinition,
 )
+from stonks.universes.membership_audit import MemberDiff
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -211,11 +212,13 @@ class UniverseStore:
 
     # ---- index histories -------------------------------------------------------
 
-    def save_index_history(self, history: IndexHistory) -> None:
+    def save_index_history(self, history: IndexHistory) -> MemberDiff:
         """Store a snapshot (replacing that day's snapshot) and upsert the
-        changes. Changes already stored stay."""
+        changes. Changes already stored stay. Returns how the latest
+        snapshot's constituents changed (REQ-DATA-UNI-10)."""
         con = self._lake.con
         with self._lake.transaction():
+            before = self.index_history(history.index_id)
             if history.as_of is not None:
                 con.execute(
                     "DELETE FROM index_constituent_snapshots WHERE index_id = ? AND as_of = ?",
@@ -240,6 +243,10 @@ class UniverseStore:
                         history.source,
                     ],
                 )
+            after = self.index_history(history.index_id)
+        return MemberDiff.between(
+            before.constituents if before else (), after.constituents if after else ()
+        )
 
     def index_history(self, index_id: str) -> IndexHistory | None:
         """The latest snapshot plus every change of ``index_id``; ``None``

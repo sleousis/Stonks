@@ -140,6 +140,32 @@ def test_import_index_history(runner, env):
     r = _run(runner, "universe", "import-index", "myindex", str(csv))
     assert r.exit_code == 0, r.output
     assert "1 constituents" in r.output and "1 changes" in r.output
+    [row] = _audit(env, "universe.index_imported")
+    assert row["actor"].startswith("cli") and row["target_id"] == "myindex"
+    assert row["details"]["added"] == ["AAPL.US"]
+
+
+def _audit(env, action: str) -> list[dict]:
+    from stonks.store.state import SqliteState
+
+    with SqliteState(env / "data" / "state.sqlite") as state:
+        rows = state.sql(
+            "SELECT actor, target_id, details_json FROM audit_log WHERE action = ? ORDER BY id",
+            [action],
+        )
+    return [{**r, "details": json.loads(r["details_json"])} for r in rows]
+
+
+def test_a_shell_refresh_is_audited_with_the_members_added_and_removed(runner, env):
+    """REQ-DATA-UNI-10 from the admin shell."""
+    assert _run(runner, "universe", "create", "mine", "--tickers", "UP.US,FLAT.US").exit_code == 0
+    assert _run(runner, "universe", "refresh", "mine", "--as-of", "2026-01-02").exit_code == 0
+    assert _run(runner, "universe", "update", "mine", "--tickers", "UP.US").exit_code == 0
+    assert _run(runner, "universe", "refresh", "mine", "--as-of", "2026-01-02").exit_code == 0
+    first, second = _audit(env, "universe.refreshed")
+    assert first["actor"].startswith("cli") and first["target_id"] == "mine"
+    assert first["details"]["added"] == ["FLAT.US", "UP.US"]
+    assert second["details"]["removed"] == ["FLAT.US"] and second["details"]["added"] == []
 
 
 def test_lab_run_over_a_universe_id(runner, env):

@@ -31,6 +31,16 @@ from stonks.auth.principal import Principal
 #: Shortest reason a trading-universe change takes.
 MIN_REASON = 3
 
+#: Who a change nobody asked for by name is audited under (a scheduled
+#: refresh, an older job without an actor).
+SYSTEM_ACTOR = "system"
+
+
+def actor_of(principal: Principal | None) -> str:
+    """The audit actor: ``user:<id>`` for a person (what the audit log page
+    filters on), else :data:`SYSTEM_ACTOR`."""
+    return principal.actor if principal is not None else SYSTEM_ACTOR
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -144,7 +154,7 @@ class UniverseAccess:
                     [int(shared), now, universe_id],
                 )
             AuditLog(state).record(
-                principal.user_id,
+                actor_of(principal),
                 "universe.shared" if shared else "universe.unshared",
                 "universe",
                 universe_id,
@@ -161,7 +171,6 @@ class UniverseAccess:
         reason: str | None = None,
     ) -> None:
         """One append-only row per change (REQ-UNIV-SET-18)."""
-        actor = principal.user_id if principal is not None else "system"
         details: dict[str, Any] = {}
         if old is not None:
             details["old"] = old
@@ -169,5 +178,17 @@ class UniverseAccess:
             details["new"] = new
         if reason:
             details["reason"] = reason
+        self.record(principal, action, universe_id, details)
+
+    def record(
+        self,
+        principal: Principal | None,
+        action: str,
+        universe_id: str,
+        details: Mapping[str, Any],
+    ) -> None:
+        """One audit row on ``universe_id`` with ready-made ``details``."""
         with self._ctx.state() as state:
-            AuditLog(state).record(actor, action, "universe", universe_id, details=details)
+            AuditLog(state).record(
+                actor_of(principal), action, "universe", universe_id, details=details
+            )

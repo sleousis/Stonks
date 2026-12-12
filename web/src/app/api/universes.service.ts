@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { allItems, unwrap } from './api-call';
 import {
+  addSymbolChange,
   createUniverse,
   deleteUniverse,
   ensureUniverseData,
@@ -12,14 +13,18 @@ import {
   getUniverseRefreshResult,
   importIndexHistory,
   listUniverseExchanges,
+  listSymbolChanges,
   listUniverses,
   refreshUniverse,
+  removeSymbolChange,
   shareUniverse,
   updateUniverse,
 } from './generated/sdk.gen';
 import type {
   EnsureDataRequest,
   IndexHistoryImport,
+  SymbolChangeCreate,
+  SymbolChangeDelete,
   UniverseCreate,
   UniverseUpdate,
 } from './models';
@@ -79,6 +84,19 @@ export class UniversesService {
 
   importIndexHistory(body: IndexHistoryImport) {
     return unwrap(importIndexHistory({ body }));
+  }
+
+  /** Symbol change rows (admins): stored ones first, then the bundled seed. */
+  symbolChanges() {
+    return allItems((query) => unwrap(listSymbolChanges({ query })));
+  }
+
+  addSymbolChange(body: SymbolChangeCreate) {
+    return unwrap(addSymbolChange({ body }));
+  }
+
+  removeSymbolChange(body: SymbolChangeDelete) {
+    return unwrap(removeSymbolChange({ body }));
   }
 
   /** Starts a background job; follow it, then read `refreshResult`. */
