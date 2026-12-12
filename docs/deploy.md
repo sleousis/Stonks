@@ -1100,6 +1100,30 @@ powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -
 
 **If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told.
 
+**The deployer updates itself.** After a deploy that changes `src/stonks/autodeploy/` since the commit the deployer runs, the deployer self-checks the new release's copy, points `deployer.json` at it and exits with code 3. The supervisor starts the new copy at once. Between deploys the deployer also catches up with the running release once, so a hand-over missed earlier is made up. `stonks-deploy status` shows:
+
+```text
+deployer 6e8ff20, started 2026-12-12 10:44 UTC, last updated itself 2026-12-12 10:44 UTC
+self-update done for 6e8ff20 at 2026-12-12 10:44 UTC
+```
+
+A skipped or failed self-update shows its reason on the second line. While the deployer runs older code than the app and its own code changed in between, status, `state.json` and the Deploys page show a warning. If a self-update fails, the line says why. If the supervisor put the previous copy back, see `logs\supervisor.log`.
+
+**Moving a stuck deployer by hand.** Deployers built before 2026-12-12 cannot hand over by themselves: their self-check call was refused, so every hand-over failed without a word. Move them once. Wait until `stonks-deploy status` shows phase `idle` or `quiet`, then:
+
+```powershell
+git -C C:\Git\Stonks pull
+powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1
+Stop-ScheduledTask -TaskName 'Stonks deployer'
+$old = (Get-Content -Raw "$env:LOCALAPPDATA\StonksDeploy\deployer.pid" | ConvertFrom-Json).pid
+Get-Process -Id $old -ErrorAction SilentlyContinue | Stop-Process   # only if the old deployer outlived its task
+Start-ScheduledTask -TaskName 'Stonks deployer'
+```
+
+`stonks-deploy status` then shows the new build on its `deployer` line.
+
+`install.ps1` builds main into `deployer\<sha>` and points `deployer.json` at it. It never touches the app. Restarting the deployer task only restarts the deployer; the app keeps serving, and a deploy cut short resumes from its journal.
+
 ## Automatic deploys on the home PC
 
 When a pull request merges into `main`, the PC installs the new version by itself once its checks on `main` pass. Nothing running is lost: every restart first lets running work reach a safe point, parks it, and resumes it after. The design is [design/auto-deploy.md](design/auto-deploy.md). Installing the deployer is in [Local PC without Docker](#local-pc-without-docker).

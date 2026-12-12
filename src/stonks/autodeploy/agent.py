@@ -138,7 +138,7 @@ def build_parts(
     history = History(home)
     journal = Journal(home)
     lock = DeployLock(home, probe, timedelta(hours=settings.deploy_lock_stale_hours))
-    selfupdate = SelfUpdate(home, shell)
+    selfupdate = SelfUpdate(home, shell, now=clock.now)
     pipeline = Pipeline(
         home=home,
         settings=settings,
@@ -224,6 +224,10 @@ class Agent:
         self.down_since: datetime | None = None
         self.last_roster: datetime | None = None
         self.exit_code: int | None = None
+        #: The deployer build this process runs and when it started (CD-63).
+        self.build = parts.selfupdate.running()
+        self.started_at = self.clock.now()
+        self._lag: tuple[tuple[str | None, str | None, str | None], str | None] | None = None
         parts.pipeline._on_phase = self._on_phase
 
     # ---- state.json -------------------------------------------------------------------
@@ -244,7 +248,6 @@ class Agent:
             if current
             else None
         )
-        mine = self.p.selfupdate.current()
         state = DeployState(
             phase=self.phase,
             deploy_id=self.deploy_id,
@@ -257,9 +260,50 @@ class Agent:
             installer_update_waiting=self.p.selfupdate.installer_waiting(),
             github_problem=self.github_problem,
             updated_at=self.clock.now(),
-            deployer=DeployerInfo(sha=mine.sha if mine else None, pid=os.getpid()),
+            deployer=self._deployer_info(current.sha if current else None),
         )
         write_json(self.p.home / STATE_FILE, state)
+
+    def _deployer_info(self, app_sha: str | None) -> DeployerInfo:
+        """Which deployer build runs, its last self-update and a warning
+        while it lags the app's deployer code (REQ-OPS-CD-35, CD-63)."""
+        update = self.p.selfupdate
+        mine = self.build.sha if self.build else None
+        pointer = update.current()
+        status = update.status()
+        last = status.last
+        key = (mine, app_sha, last.at.isoformat() if last else None)
+        if self._lag is None or self._lag[0] != key:
+            try:
+                warning = update.lag_warning(mine, app_sha, self.p.mirror)
+            except Exception as exc:  # a broken mirror never stops the state file
+                warning = f"Could not compare the deployer with the app: {exc}"
+            self._lag = (key, warning)
+        return DeployerInfo(
+            sha=mine,
+            pid=os.getpid(),
+            started_at=self.started_at,
+            pointer_sha=pointer.sha if pointer and pointer.sha != mine else None,
+            last_update=last,
+            last_updated_at=status.last_updated_at,
+            warning=self._lag[1],
+        )
+
+    def _catch_up(self) -> None:
+        """Between deploys, move onto the running release's deployer when a
+        hand-over was missed (REQ-OPS-CD-63)."""
+        current = self.p.swapper.pointers.current()
+        mine = self.build.sha if self.build else None
+        try:
+            moved = self.p.selfupdate.catch_up(current, self.p.mirror, mine)
+        except Exception as exc:
+            if current is not None:
+                self.p.selfupdate.record_outcome(
+                    mine, current.sha, "failed", f"{type(exc).__name__}: {exc}"
+                )
+            return
+        if moved:
+            self.exit_code = SELF_UPDATE_EXIT_CODE
 
     def _save_watch(self) -> None:
         write_json(self.p.home / WATCH_FILE, self.watch)
@@ -297,6 +341,10 @@ class Agent:
             self.handle(command)
             if self.exit_code is not None:
                 return
+        self._catch_up()
+        if self.exit_code is not None:
+            self.write_state()
+            return
         self._housekeeping(now)
         try:
             self._poll(now)

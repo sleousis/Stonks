@@ -7643,6 +7643,28 @@
       },
       "DeployerInfo": {
         "properties": {
+          "last_update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelfUpdateRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Updated At"
+          },
           "pid": {
             "anyOf": [
               {
@@ -7654,6 +7676,17 @@
             ],
             "title": "Pid"
           },
+          "pointer_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointer Sha"
+          },
           "sha": {
             "anyOf": [
               {
@@ -7664,6 +7697,29 @@
               }
             ],
             "title": "Sha"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
           }
         },
         "title": "DeployerInfo",
@@ -36868,6 +36924,59 @@
           "seq"
         ],
         "title": "SeenSet",
+        "type": "object"
+      },
+      "SelfUpdateRecord": {
+        "description": "One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or\nwhen the deployer catches up with the running release.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "from_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Sha"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "result": {
+            "enum": [
+              "updated",
+              "not_needed",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "to_sha": {
+            "title": "To Sha",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "to_sha",
+          "result"
+        ],
+        "title": "SelfUpdateRecord",
         "type": "object"
       },
       "SendResult": {

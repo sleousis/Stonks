@@ -2383,8 +2383,13 @@ A command in ``control/inbox`` (``pending``) or ``control/done``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `last_update` | [SelfUpdateRecord](#selfupdaterecord) \| null | no |  |
+| `last_updated_at` | date-time \| null | no |  |
 | `pid` | integer \| null | no |  |
+| `pointer_sha` | string \| null | no |  |
 | `sha` | string \| null | no |  |
+| `started_at` | date-time \| null | no |  |
+| `warning` | string \| null | no |  |
 
 ### DeploysView
 
@@ -8142,6 +8147,18 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `seq` | integer | yes |  |
+
+### SelfUpdateRecord
+
+One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the deployer catches up with the running release.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time | yes |  |
+| `from_sha` | string \| null | no |  |
+| `reason` | string \| null | no |  |
+| `result` | "updated" \| "not_needed" \| "skipped" \| "failed" | yes |  |
+| `to_sha` | string | yes |  |
 
 ### SendResult
 
