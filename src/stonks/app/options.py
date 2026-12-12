@@ -12,6 +12,7 @@ job writes nothing but its own row.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 from datetime import date
 from typing import Any, Literal, Self
 
@@ -21,13 +22,17 @@ from stonks.app.catalog import ParameterInfo
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.portfolio import PortfolioService
 from stonks.app.serialize import FiniteFloat, to_jsonable
 from stonks.app.strategies import SurvivalReportView
+from stonks.core.options import OptionContract
 from stonks.core.progress import current, plan, step
 from stonks.options.analytics import analyze
 from stonks.options.chain import ChainSnapshot, OptionQuote
-from stonks.options.payoff import MAX_DTE, payoff_structures, structure_payoff
+from stonks.options.covered_calls import covered_call_yield
+from stonks.options.payoff import MAX_DTE, PayoffLeg, payoff_structures, structure_payoff
 from stonks.options.pricing import default_model_for
+from stonks.options.risk import OptionRiskView, stress_grid
 from stonks.options.store import OptionStore, UnderlyingSummary
 from stonks.options.strategies import option_strategy_catalog
 from stonks.options.strategy import OptionStrategy
@@ -55,6 +60,10 @@ class OptionUnderlyingView(BaseModel):
     sources: list[str]
     #: Generated chains only: fine for trying the tools, never evidence.
     synthetic: bool
+    #: Stored quote rows and their size before compression, in bytes
+    #: (an estimate, REQ-ADV-OPTDATA-16).
+    rows: int = 0
+    bytes: int = 0
 
 
 class OptionQuoteView(BaseModel):
@@ -157,6 +166,23 @@ class PayoffPointView(BaseModel):
     profit: float
 
 
+class StressRowView(BaseModel):
+    #: The underlying's move, e.g. -0.1 for minus 10 percent.
+    spot_move: float
+    #: Profit now against the structure's value today, one per vol shift.
+    profits: list[float]
+
+
+class StressGridView(BaseModel):
+    """The structure repriced today under spot moves and vol shifts
+    (REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points."""
+
+    vol_shifts: list[float]
+    rows: list[StressRowView]
+    #: The worst profit on the grid.
+    worst: float
+
+
 class OptionPayoffView(BaseModel):
     underlying: str
     as_of: date
@@ -172,6 +198,46 @@ class OptionPayoffView(BaseModel):
     max_gain: FiniteFloat = None
     breakevens: list[float]
     synthetic: bool
+    #: ``null`` when a leg has no spot to stress.
+    stress: StressGridView | None = None
+
+
+class CoveredCallRowView(BaseModel):
+    """One held underlying and the call it could be written against."""
+
+    underlying: str
+    shares: float
+    #: ``ok``, ``too_few_shares`` (under one contract, the yield still
+    #: shows), ``no_call`` (no liquid call near the targets) or
+    #: ``no_chain`` (no stored chain for the underlying).
+    status: Literal["ok", "too_few_shares", "no_call", "no_chain"]
+    as_of: date | None = None
+    spot: float | None = None
+    contracts: int = 0
+    contract_id: str | None = None
+    strike: float | None = None
+    expiry: date | None = None
+    days: int | None = None
+    delta: FiniteFloat = None
+    #: The call's bid per share, what a sale would get.
+    premium: FiniteFloat = None
+    #: Premium over the spot, and that times 365 over the days.
+    premium_yield: FiniteFloat = None
+    annualized_yield: FiniteFloat = None
+    #: Premium of every contract the shares cover.
+    income: float = 0.0
+
+
+class CoveredCallsView(BaseModel):
+    """Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8).
+    Research only: nothing is sold."""
+
+    portfolio_id: str
+    delta: float
+    dte: int
+    rows: list[CoveredCallRowView]
+    #: Premium of every covered contract, in each underlying's currency.
+    income: float
 
 
 class OptionsBacktestRequest(BaseModel):
@@ -238,6 +304,8 @@ def _underlying_view(s: UnderlyingSummary) -> OptionUnderlyingView:
         contracts=s.contracts,
         sources=list(s.sources),
         synthetic=set(s.sources) == {SYNTHETIC_SOURCE},
+        rows=s.rows,
+        bytes=s.bytes,
     )
 
 
@@ -256,6 +324,46 @@ def _quote_view(quote: OptionQuote, spot: float | None) -> OptionQuoteView:
         gamma=g.gamma if g else None,
         theta=g.theta_per_day if g else None,
         vega=g.vega_per_point if g else None,
+    )
+
+
+def _stress_view(legs: Sequence[PayoffLeg], snap: ChainSnapshot) -> StressGridView | None:
+    """The structure's stress grid, its option legs at their own implied vol."""
+    if snap.spot is None:
+        return None
+    positions: dict[str, float] = {}
+    contracts: dict[str, OptionContract] = {}
+    ivs: dict[str, float] = {}
+    quotes = {q.contract_id: q for q in snap}
+    for leg in legs:
+        if leg.contract is None:
+            positions[leg.shares or snap.underlying] = (
+                positions.get(leg.shares or snap.underlying, 0.0) + leg.quantity
+            )
+            continue
+        cid = leg.contract.contract_id
+        positions[cid] = positions.get(cid, 0.0) + leg.quantity
+        contracts[cid] = leg.contract
+        quote = quotes.get(cid)
+        iv = analyze(quote, snap.spot).iv if quote is not None else None
+        if iv is not None:
+            ivs[cid] = iv
+    view = OptionRiskView(
+        as_of=snap.as_of,
+        contracts=contracts,
+        ivs=ivs,
+        spots={snap.underlying: snap.spot},
+    )
+    grid = stress_grid(positions, view)
+    if grid is None:
+        return None
+    return StressGridView(
+        vol_shifts=list(grid.vol_shifts),
+        rows=[
+            StressRowView(spot_move=m, profits=list(r))
+            for m, r in zip(grid.spot_moves, grid.rows, strict=True)
+        ],
+        worst=grid.worst,
     )
 
 
@@ -302,9 +410,15 @@ def _strategy_view(cls: type[OptionStrategy]) -> OptionStrategyView:
 
 
 class OptionsService:
-    def __init__(self, context: AppContext, runner: JobRunner | None = None) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        runner: JobRunner | None = None,
+        portfolio: PortfolioService | None = None,
+    ) -> None:
         self._ctx = context
         self._runner = runner
+        self._portfolio = portfolio
         if runner is not None:
             runner.register(OPTIONS_BACKTEST_JOB, self._handle_backtest, restart="wait")
 
@@ -417,6 +531,43 @@ class OptionsService:
             max_gain=p.max_gain,
             breakevens=list(p.breakevens),
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
+            stress=_stress_view(built.legs, snap),
+        )
+
+    def covered_calls(
+        self, portfolio_id: str, *, delta: float = 0.30, dte: int = 30
+    ) -> CoveredCallsView:
+        """For each long stock holding of the portfolio, the call nearest
+        ``delta`` and ``dte`` on its latest stored chain and the premium
+        yield of writing it (REQ-ADV-OPTVIEW-8)."""
+        if self._portfolio is None:  # pragma: no cover - wired in services
+            raise ValidationError("covered calls need the portfolio service")
+        book = self._portfolio.current(portfolio_id)
+        held = [p for p in book.positions if p.quantity > 0 and p.multiplier == 1.0]
+        rows: list[CoveredCallRowView] = []
+        with self._ctx.lake() as lake:
+            store = OptionStore(lake)
+            for position in sorted(held, key=lambda p: p.ticker):
+                day = store.latest_day(position.ticker)
+                if day is None:
+                    rows.append(
+                        CoveredCallRowView(
+                            underlying=position.ticker,
+                            shares=position.quantity,
+                            status="no_chain",
+                        )
+                    )
+                    continue
+                found = covered_call_yield(
+                    store.chain(position.ticker, day), position.quantity, delta=delta, dte=dte
+                )
+                rows.append(CoveredCallRowView.model_validate(found, from_attributes=True))
+        return CoveredCallsView(
+            portfolio_id=portfolio_id,
+            delta=delta,
+            dte=dte,
+            rows=rows,
+            income=sum(r.income for r in rows),
         )
 
     # ---- backtests -----------------------------------------------------------------

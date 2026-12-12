@@ -11,6 +11,7 @@ import {
 import { ChartsService } from '../../api/charts.service';
 import { formatDate } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { GuideLink } from '../../shared/ui/guide-link';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-view';
 
@@ -22,13 +23,14 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
 @Component({
   selector: 'app-forecast-fan',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingState, ErrorState, TranslatePipe],
+  imports: [LoadingState, ErrorState, TranslatePipe, GuideLink],
   template: `
     <section class="page-section" aria-labelledby="fan-title">
       <header class="section-head">
         <h2 id="fan-title">
           {{ 'Forecast fan' | t }} <span class="tag">{{ 'Research only' | t }}</span>
         </h2>
+        <app-guide-link guide="forecasting" />
       </header>
       <div class="controls">
         <label>

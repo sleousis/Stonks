@@ -2069,6 +2069,15 @@ cli = { limited = "a picture, shown in the console" }
 mcp = ["list_option_structures", "get_option_payoff"]
 
 [[capability]]
+id = "options.covered_calls"
+domain = "options"
+title = "Covered call yield on a portfolio's holdings"
+routes = ["GET /api/options/covered-calls"]
+console = "getCoveredCallYields"
+cli = "stonks options covered-calls"
+mcp = "get_covered_call_yields"
+
+[[capability]]
 id = "options.backtest"
 domain = "options"
 title = "Backtest an options strategy on stored chains and validate it"
