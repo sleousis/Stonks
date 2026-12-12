@@ -40,7 +40,7 @@ from stonks.lab.survival.walk_forward import WalkForwardConfig
 from stonks.lab.verify_settings import LabVerifySettings
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
-from stonks.ops.config import BackupConfig, CrashWatchConfig
+from stonks.ops.config import BackupConfig, CrashWatchConfig, WakeConfig
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.platform_alerts.settings import PlatformAlertsSettings
 from stonks.platform_view.settings import PlatformSettings
@@ -325,6 +325,14 @@ class RegistryConfig(BaseModel):
 
 class LoggingConfig(BaseModel):
     level: str = "INFO"
+    #: ``stonks serve`` writes its log here, rotated by size
+    #: (REQ-OPS-OBS-7). None: stdout and stderr, as Docker wants.
+    #: ``STONKS_LOG_FILE`` sets it, as the local PC launchers do.
+    file: Path | None = None
+    #: A file rotates past this many MB.
+    max_mb: int = Field(default=50, ge=1, le=1024)
+    #: Files kept, the live one included.
+    files: int = Field(default=10, ge=1, le=100)
 
 
 class RiskPolicy(BaseModel):
@@ -391,6 +399,16 @@ class HealthConfig(BaseModel):
     # less free than either limit. Never trips the operational halt.
     min_free_disk_pct: float = Field(default=15.0, ge=0, le=100)
     min_free_disk_gb: float = Field(default=20.0, ge=0)
+    # REQ-OPS-HLT-14: the report fails when the scheduler's heartbeat is
+    # older than this. Never trips the operational halt.
+    scheduler_heartbeat_minutes: int = Field(default=5, ge=1)
+    # REQ-OPS-DEP-20: a scheduled run that started this much after its time
+    # (in the last ``late_fire_lookback_hours``) is a warning: the machine
+    # probably slept.
+    late_fire_minutes: int = Field(default=30, ge=1)
+    late_fire_lookback_hours: int = Field(default=24, ge=1)
+    # REQ-QUAL-OBS-6: this many failed sign-ins in 24 hours is a warning.
+    failed_signin_warn_per_day: int = Field(default=50, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -859,6 +877,8 @@ class Settings(BaseSettings):
     backup: BackupConfig = BackupConfig()
     # ``[crash_watch]``: alert the admins when the app keeps crashing (REQ-OPS-DEP-26).
     crash_watch: CrashWatchConfig = Field(default_factory=CrashWatchConfig)
+    # ``[wake]``: keep the machine awake in market hours (REQ-OPS-DEP-20).
+    wake: WakeConfig = Field(default_factory=WakeConfig)
     scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
     # ``[assistant]``: the in-app AI assistant (roadmap 20.4). The key is env only.
     assistant: AssistantConfig = Field(default_factory=AssistantConfig)
@@ -1095,6 +1115,10 @@ def _overlay_env(data: dict) -> None:
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:
         data.setdefault("logging", {})["level"] = log_level
+    log_file = os.environ.get("STONKS_LOG_FILE")
+    if log_file is not None and log_file.strip():
+        # REQ-OPS-OBS-7: the local PC launchers point serve at app.log.
+        data.setdefault("logging", {})["file"] = log_file.strip()
 
     data_dir = os.environ.get("STONKS_DATA_DIR")
     if data_dir:

@@ -188,3 +188,28 @@ def test_health_opens_the_operational_halt_and_lists_it(runner, workdir):
     finally:
         state.close()
     assert (row["kind"], row["scope"]) == ("operational", "global")
+
+
+def test_health_shows_deploy_warnings(runner, workdir):
+    """REQ-OPS-CD-39: `stonks health` warns like the Health page does when an
+    update failed and left the app stopped. A warning keeps exit code 0."""
+    import json
+
+    home = workdir / "deploy-home"
+    home.mkdir()
+    (home / "state.json").write_text(
+        json.dumps(
+            {
+                "phase": "failed_down",
+                "blockers": [],
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    )
+    config = workdir / "config" / "default.toml"
+    config.write_text(config.read_text() + f'\n\n[deploy]\nhome = "{home.as_posix()}"\n')
+    result = runner.invoke(app, ["health"])
+    assert result.exit_code == 0, result.output
+    flat = " ".join(result.output.split())
+    assert "deploys" in flat and "warn" in flat
+    assert "failed update" in flat

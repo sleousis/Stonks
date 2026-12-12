@@ -669,6 +669,16 @@ deliver_in_serve = "auto"
 # Set the URL via STONKS_NOTIFY_WEBHOOK_URL in .env; it usually embeds a token.
 timeout_seconds = 5.0
 
+[wake]
+# While stonks serve runs the scheduler, it keeps the machine awake from an
+# hour before the open to two hours after the close of every exchange the
+# scheduled jobs use, plus `calendars` (REQ-OPS-DEP-20). Windows only. It
+# does nothing elsewhere. The health report warns when a run started late.
+enabled = true
+calendars = []
+minutes_before_open = 60
+minutes_after_close = 120
+
 [crash_watch]
 # Alert every admin when stonks serve crashed this many times within the
 # window (REQ-OPS-DEP-26). The Windows service restarts it after every crash

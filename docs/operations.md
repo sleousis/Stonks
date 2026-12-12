@@ -232,7 +232,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 
 ## Health and metrics
 
-`stonks health` exits 0 when healthy and 1 otherwise. Thresholds are under `[production.health]`:
+`stonks health` exits 0 when healthy and 1 otherwise. A warning shows as `warn` and keeps exit code 0. Thresholds are under `[production.health]`:
 
 | Check (console name) | Fails when | Setting (default) |
 |-------|------------|---------|
@@ -245,6 +245,11 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy, fails the health job, sends an alert or opens a halt. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
 | `disk_space` (Disk space) | The disk that holds the lake has less than N percent or less than N GB free, on every install, Windows included. It never opens the operational halt. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). | `min_free_disk_pct` (15), `min_free_disk_gb` (20) |
+| `scheduler_heartbeat` | A scheduler has run here and its heartbeat is older than N minutes, or it stopped. A scheduled run in progress counts as alive, because the heartbeat is written between jobs. No check with `[scheduler] enabled = false`. It never opens the operational halt (REQ-OPS-HLT-14). | `scheduler_heartbeat_minutes` (5) |
+| `missed_fires` | A warning: a scheduled run in the last N hours started more than M minutes after its time. The usual cause is a PC that slept or an app that was down (REQ-OPS-DEP-20). | `late_fire_lookback_hours` (24), `late_fire_minutes` (30) |
+| `access_rates` | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
+| `vendor_budget` | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
+| `deploys` | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 

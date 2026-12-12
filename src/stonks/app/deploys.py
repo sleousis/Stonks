@@ -33,7 +33,7 @@ from functools import lru_cache
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
@@ -41,6 +41,10 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+
+if TYPE_CHECKING:
+    from stonks.production.health import HealthCheck
+
 from stonks.autodeploy.contract import (
     CURRENT_POINTER,
     DEVCHECKOUT_SHA,
@@ -696,6 +700,23 @@ class DeployService:
             dora=dora(home.records(), now=now),
             commands=home.commands(),
         )
+
+    def health_check(self) -> HealthCheck | None:
+        """The ``deploys`` check (REQ-OPS-CD-39) for ``stonks health`` and
+        the Health page: a warning while :meth:`health_warnings` finds a
+        problem. None while automatic deploys are off. A deploy home that
+        can't be read is a warning too, never a crash."""
+        from stonks.production.health import HealthCheck
+
+        try:
+            problems = self.health_warnings()
+        except Exception as exc:  # a broken deploy home never breaks health
+            problems = [f"the deploy folder could not be read ({type(exc).__name__})"]
+        if problems is None:
+            return None
+        if not problems:
+            return HealthCheck(name="deploys", ok=True, detail="ok")
+        return HealthCheck(name="deploys", ok=False, detail="; ".join(problems), warning=True)
 
     def health_warnings(self) -> list[str] | None:
         """Sentences for ``stonks health`` and the Health page (REQ-OPS-CD-39):

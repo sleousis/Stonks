@@ -24,7 +24,10 @@ $holdFile = Join-Path $control 'hold'
 $stopFile = Join-Path $control 'stop'
 New-Item -ItemType Directory -Force -Path $control | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-# Logs are cut at this size; one older copy is kept (review finding 23).
+# The app writes app.log itself and rotates it by size, 10 files of 50 MB
+# (STONKS_LOG_FILE, REQ-OPS-OBS-7). What it prints outside its log (a crash
+# trace, db init) goes to app.log.console, cut at this size at each start
+# with one older copy kept (review finding 23).
 $maxLogBytes = 50MB
 
 function Write-Text([string]$Path, [string]$Text) {
@@ -102,13 +105,15 @@ while ($true) {
     }
     $sha = [string]$current.sha
     $log = [string]$appEnv.log
-    Limit-Log $log
+    $consoleLog = "$log.console"
+    Limit-Log $consoleLog
     $allowed = @()
     if ($appEnv.env_keys) { $allowed = @($appEnv.env_keys) }
     if (Test-Path $appEnv.env_file) { Import-EnvFile $appEnv.env_file $allowed }
     foreach ($p in $appEnv.env.PSObject.Properties) {
         [Environment]::SetEnvironmentVariable($p.Name, [string]$p.Value, 'Process')
     }
+    $env:STONKS_LOG_FILE = $log
     $env:STONKS_RELEASE_SHA = $sha
     $env:STONKS_RELEASE_DIR = [string]$current.path
     $env:STONKS_DEPLOY_HOME = $DeployHome
@@ -124,12 +129,12 @@ while ($true) {
 
     Write-Launcher 'db_init' $sha $count $null
     Write-AppLog $log "start $sha (db init)"
-    & $exe db init 2>&1 | Out-File -FilePath $log -Append -Encoding utf8
+    & $exe db init 2>&1 | Out-File -FilePath $consoleLog -Append -Encoding utf8
     $code = $LASTEXITCODE
     if ($code -eq 0) {
         Write-Launcher 'serving' $sha $count $null
         Write-AppLog $log "serve $sha on $($appEnv.host):$($appEnv.port)"
-        & $exe serve --host $appEnv.host --port $appEnv.port 2>&1 | Out-File -FilePath $log -Append -Encoding utf8
+        & $exe serve --host $appEnv.host --port $appEnv.port 2>&1 | Out-File -FilePath $consoleLog -Append -Encoding utf8
         $code = $LASTEXITCODE
     }
     Write-AppLog $log "exit $code"

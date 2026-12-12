@@ -52,6 +52,7 @@ from stonks.app.services import Services
 from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
 from stonks.logging import get_logger
+from stonks.ops.wake import start_wake_keeper
 
 _log = get_logger("stonks.api")
 
@@ -73,6 +74,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         svc.start()
+        wake = None
         if rehearsal_mode():
             # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
             # scheduler, bot, delivery, backfill or job resumes, so nothing
@@ -82,6 +84,10 @@ def create_app(
             # Hosts the scheduler loop when [scheduler].backend resolves to
             # in_process; a no-op otherwise.
             svc.schedule.start_hosted()
+            if svc.schedule.handle is not None:
+                # The process that runs the jobs keeps a local PC awake in
+                # market hours (REQ-OPS-DEP-20). A no-op off Windows.
+                wake = start_wake_keeper(svc.context.settings)
             # The Telegram bot polls when [telegram].enabled and the token is set.
             svc.telegram.start_hosted()
             # The full backfill when [ingest.backfill] run_in_app (and
@@ -101,6 +107,8 @@ def create_app(
             # Stop the loop first (it waits for a running job), so no new
             # job is submitted to a runner that is shutting down.
             svc.schedule.stop_hosted()
+            if wake is not None:
+                wake.stop()
             svc.telegram.stop_hosted()
             # Queued jobs stay queued (held) and start after the next start;
             # running lab runs park at their next trial. wait=False only

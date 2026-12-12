@@ -93,3 +93,23 @@ class CrashWatchConfig(BaseModel):
     #: Crashes within ``window_minutes`` that send the alert.
     threshold: int = Field(default=3, ge=1)
     window_minutes: int = Field(default=60, gt=0)
+
+
+class WakeConfig(BaseModel):
+    """``[wake]``: the wake lock ``stonks serve`` holds while a market it
+    trades is open (REQ-OPS-DEP-20), so a local PC never sleeps through a
+    trading run. Only the process that hosts the scheduler holds it, and
+    only on Windows. Elsewhere it does nothing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    #: Exchange calendars (``XNYS``, ``XLON``) on top of those the
+    #: scheduled jobs name. Empty: the jobs' calendars only.
+    calendars: list[str] = Field(default_factory=list)
+    #: Awake from this long before the first open.
+    minutes_before_open: int = Field(default=60, ge=0, le=24 * 60)
+    #: Awake until this long after the close, for the after-close jobs.
+    minutes_after_close: int = Field(default=120, ge=0, le=24 * 60)
+    #: How often the keeper checks the clock.
+    poll_seconds: float = Field(default=60.0, gt=0, le=3600)

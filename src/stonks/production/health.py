@@ -21,6 +21,9 @@ Checks:
 - ``disk_space``: the disk holding the lake has at least
   ``min_free_disk_pct`` percent and ``min_free_disk_gb`` GB free
   (REQ-OPS-HLT-9). It never opens the operational halt.
+- ``scheduler_heartbeat``, ``missed_fires``, ``access_rates`` and (with
+  settings) ``vendor_budget``: how the install runs, see
+  :mod:`stonks.production.ops_checks`. None opens the operational halt.
 
 A check that itself crashes (missing table, locked file) is reported as
 failed rather than raised: a health command that dies is not a healthy one.
@@ -102,6 +105,7 @@ def check_health(
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))
     checks.extend(_guard("price_check", lambda: _price_check(state)))
     checks.extend(_guard("disk_space", lambda: _disk_space(lake, config)))
+    checks.extend(_ops_checks(state, config, now, settings))
     if settings is not None:
         checks.extend(_guard("local_backup", lambda: [local_backup_check(settings, now, state)]))
     if settings is not None and settings.backup.offsite.enabled:
@@ -113,6 +117,30 @@ def check_health(
         failed=[c.name for c in report.failures],
     )
     return report
+
+
+def _ops_checks(
+    state: SqliteState, config: HealthConfig, now: datetime, settings: Any | None
+) -> list[HealthCheck]:
+    """The scheduler heartbeat, late fires, sign-in rates and the vendor
+    budget (:mod:`stonks.production.ops_checks`)."""
+    from stonks.production import ops_checks as ops
+
+    checks: list[HealthCheck] = []
+    scheduler = getattr(settings, "scheduler", None)
+    if scheduler is None or scheduler.enabled:
+        checks.extend(
+            _guard(
+                "scheduler_heartbeat", lambda: [ops.scheduler_heartbeat_check(state, config, now)]
+            )
+        )
+    checks.extend(_guard("missed_fires", lambda: [ops.missed_fires_check(state, config, now)]))
+    checks.extend(_guard("access_rates", lambda: [ops.access_rates_check(state, config, now)]))
+    if settings is not None:
+        checks.extend(
+            _guard("vendor_budget", lambda: [ops.vendor_budget_check(state, settings, now)])
+        )
+    return checks
 
 
 def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool = False) -> None:

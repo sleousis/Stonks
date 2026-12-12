@@ -7162,9 +7162,21 @@ export type HealthCheckView = {
  */
 export type HealthConfig = {
     /**
+     * Failed Signin Warn Per Day
+     */
+    failed_signin_warn_per_day?: number;
+    /**
      * Ingest Failure Lookback Hours
      */
     ingest_failure_lookback_hours?: number;
+    /**
+     * Late Fire Lookback Hours
+     */
+    late_fire_lookback_hours?: number;
+    /**
+     * Late Fire Minutes
+     */
+    late_fire_minutes?: number;
     /**
      * Max Bar Age Days
      */
@@ -7177,6 +7189,10 @@ export type HealthConfig = {
      * Min Free Disk Pct
      */
     min_free_disk_pct?: number;
+    /**
+     * Scheduler Heartbeat Minutes
+     */
+    scheduler_heartbeat_minutes?: number;
     /**
      * Slow Query Window Minutes
      */

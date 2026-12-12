@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
+import threading
 import uuid
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
-from typing import Any
+from pathlib import Path
+from typing import IO, Any
 
 import structlog
 
@@ -19,12 +22,107 @@ _CONFIGURED = False
 _QUIET_HTTP_LOGGERS = ("httpx", "httpx2", "httpcore", "urllib3")
 
 
-def configure_logging(level: str = "INFO") -> None:
-    global _CONFIGURED
+#: The stdlib handler that writes to the log file, so a second
+#: :func:`configure_logging` replaces it instead of adding another.
+_FILE_HANDLER: logging.Handler | None = None
+
+
+class RotatingLogFile:
+    """A log file that rotates by size (REQ-OPS-OBS-7): past ``max_bytes``
+    the file moves to ``.1``, ``.1`` to ``.2`` and so on, keeping ``files``
+    files in all. One lock serializes writers, so lines from many threads
+    stay whole. A rename the OS refuses (Windows, while another program
+    holds the file open) is tried again at the next line. Logging goes on."""
+
+    def __init__(self, path: str | Path, *, max_bytes: int, files: int) -> None:
+        self.path = Path(path)
+        self.max_bytes = max(1, int(max_bytes))
+        self.files = max(1, int(files))
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._stream: IO[str] | None = None
+        self._size = self.path.stat().st_size if self.path.exists() else 0
+
+    def write(self, text: str) -> int:
+        with self._lock:
+            if self._size and self._size + len(text) > self.max_bytes:
+                self._rotate()
+            stream = self._open()
+            stream.write(text)
+            stream.flush()
+            self._size += len(text.encode("utf-8", "replace"))
+        return len(text)
+
+    def flush(self) -> None:
+        with self._lock:
+            if self._stream is not None:
+                self._stream.flush()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._stream is not None:
+                self._stream.close()
+                self._stream = None
+
+    def _open(self) -> IO[str]:
+        if self._stream is None:
+            self._stream = self.path.open("a", encoding="utf-8", errors="replace")
+        return self._stream
+
+    def _rotate(self) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
+        try:
+            if self.files == 1:
+                self.path.open("w").close()
+            else:
+                for i in range(self.files - 1, 0, -1):
+                    older = self.path.with_name(f"{self.path.name}.{i}")
+                    if i == self.files - 1 and older.exists():
+                        older.unlink()
+                    elif older.exists():
+                        os.replace(older, self.path.with_name(f"{self.path.name}.{i + 1}"))
+                os.replace(self.path, self.path.with_name(f"{self.path.name}.1"))
+        except OSError:
+            return  # in use: keep appending, try again at the next line
+        self._size = 0
+
+
+def configure_logging(
+    level: str = "INFO",
+    *,
+    file: str | Path | None = None,
+    max_mb: int = 50,
+    files: int = 10,
+) -> None:
+    """JSON lines through structlog. With ``file``, every line (structlog
+    and the stdlib loggers, uvicorn's too) goes to that file, rotated at
+    ``max_mb`` MB with ``files`` files kept (``[logging]``, REQ-OPS-OBS-7).
+    Without it, structlog writes to stdout and the stdlib to stderr."""
+    global _CONFIGURED, _FILE_HANDLER
     numeric = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(level=numeric, stream=sys.stderr, format="%(message)s")
     for name in _QUIET_HTTP_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
+
+    root = logging.getLogger()
+    if _FILE_HANDLER is not None:
+        root.removeHandler(_FILE_HANDLER)
+        _FILE_HANDLER.close()
+        _FILE_HANDLER = None
+    sink: RotatingLogFile | None = None
+    if file is not None:
+        sink = RotatingLogFile(file, max_bytes=int(max_mb) * 1024 * 1024, files=files)
+        handler = _SinkHandler(sink)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        root.addHandler(handler)
+        root.setLevel(numeric)
+        for other in list(root.handlers):
+            # Lines go to the file only, not twice through the console.
+            if other is not handler and getattr(other, "stream", None) is sys.stderr:
+                root.removeHandler(other)
+        _FILE_HANDLER = handler
 
     structlog.configure(
         processors=[
@@ -37,9 +135,22 @@ def configure_logging(level: str = "INFO") -> None:
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(numeric),
+        logger_factory=structlog.PrintLoggerFactory(file=sink),  # type: ignore[arg-type]
         cache_logger_on_first_use=True,
     )
     _CONFIGURED = True
+
+
+class _SinkHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """A stdlib handler on a :class:`RotatingLogFile`. Closing it closes the file."""
+
+    def __init__(self, sink: RotatingLogFile) -> None:
+        super().__init__(stream=sink)  # type: ignore[arg-type]
+        self.sink = sink
+
+    def close(self) -> None:
+        super().close()
+        self.sink.close()
 
 
 #: Loggers whose lines may carry chat content: it is redacted (CHAT-PRIV).

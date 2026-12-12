@@ -342,7 +342,7 @@ flowchart LR
 
 3. **Host limits.** `check-host.sh` alerts when disk passes 80 %, memory 90 %, or the 15-minute load 90 % of the cores, and when a container is down or the API unhealthy. Change the limits with `ALERT_*_PCT` in `.env`. Repeated alerts are sent at most once an hour.
 
-4. **Logs.** Docker keeps 5 x 10 MB of JSON logs per container. Read them with `docker compose logs -f api scheduler`. Stonks logs are structlog JSON, so `| jq` works.
+4. **Logs.** Docker keeps 10 x 50 MB of JSON logs per container (REQ-OPS-OBS-7). Read them with `docker compose logs -f api scheduler`. Stonks logs are structlog JSON, so `| jq` works.
 
 ## 9. Size and cost
 
@@ -823,12 +823,15 @@ $env:STONKS_EODHD_PLAN = 'all_in_one'
 $env:STONKS_BACKFILL_IN_APP = 'true'
 $env:STONKS_BACKFILL_AUTO_START = 'true'
 $env:STONKS_SCHEDULER_BACKEND = 'in_process'   # run the scheduled jobs inside the app
+$env:STONKS_LOG_FILE = 'C:\Git\Stonks\data\eodhd\app.log'   # the app writes and rotates it
 uv run stonks db init
-uv run stonks serve --host 127.0.0.1 --port 8001 *>> C:\Git\Stonks\data\eodhd\app.log
+uv run stonks serve --host 127.0.0.1 --port 8001 *>> C:\Git\Stonks\data\eodhd\app.log.console
 ```
 
 - `STONKS_DATA_DIR` moves the lake, the state database and the artifacts together.
 - `STONKS_SCHEDULER_BACKEND = 'in_process'` makes `stonks serve` run the scheduler (trading run, health, backup and the other daily jobs). Without it nothing runs the jobs: the default `auto` expects a separate scheduler process, and the app logs `scheduler.none` at start.
+- `STONKS_LOG_FILE` makes the app write its own log and rotate it by size: 10 files of 50 MB at most (`[logging] max_mb` and `files`, REQ-OPS-OBS-7). Only what the app prints outside its log, such as a crash trace, lands in `app.log.console`.
+- While the app runs the scheduler it keeps the PC awake from an hour before the open to two hours after the close of every exchange the scheduled jobs use (`[wake]`, REQ-OPS-DEP-20). It never stops the screen from turning off. The health report's `missed_fires` check warns when a scheduled run still started more than 30 minutes late.
 - Port 8001 leaves 8000 free for a development server.
 - The app is the lake's only writer. The backfill runs on its own thread and writes through the app's `lake_write` lane, so the console and the lab work while it runs. See [backfill.md](backfill.md#running-it-inside-the-app). Never run `stonks ingest backfill run` against the same folder while the app runs.
 - `127.0.0.1` keeps it on this PC. For a phone, use Tailscale (`tailscale serve`), never a router port. See [6. Phone access with Tailscale](#6-phone-access-with-tailscale).
@@ -865,7 +868,7 @@ The scheduled task needs you signed in, and it gives up after 3 failed restarts.
 - Every crash restarts it, after 10 s, 30 s, then 60 s each time, with no limit. The count resets after an hour without a crash.
 - When the app crashes 3 times within an hour, every admin gets "Stonks keeps crashing" on their own channels (`[crash_watch]` in the config).
 - A stop goes through the app's drain: running work reaches a safe point first. Nothing is cut off, so a stop can take minutes.
-- The wrapper's logs roll at 10 MB (8 kept) in the service folder's `logs\`. The app log rolls at 50 MB (5 kept) at each start.
+- The wrapper's logs roll at 10 MB (8 kept) in the service folder's `logs\`. The app rotates its log at 50 MB and keeps 10 files. The service also rolls it at each start with the same names.
 
 ```mermaid
 flowchart LR
