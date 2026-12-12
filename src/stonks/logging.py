@@ -53,8 +53,6 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
         "iban",
         "review",
         "review_text",
-        "note",
-        "notes",
         "csv",
         "csv_text",
     }

@@ -46,7 +46,8 @@ def _scrub(**fields) -> dict:
         "recovery_codes",
         "totp",
         "review_text",
-        "notes",
+        "flow_notes",
+        "review_note",
         "csv",
     ],
 )
@@ -64,6 +65,7 @@ def test_ids_counts_and_tickers_pass_through():
         "rows": 4,
         "import_id": "imp_1",
         "tokens_used": 12,
+        "note": "a system note such as survivorship bias",
     }
     assert _scrub(**fields) == {"event": "x", **fields}
 

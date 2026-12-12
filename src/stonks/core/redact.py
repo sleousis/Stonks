@@ -1,7 +1,8 @@
 """Scrub free text before it is logged or shown: API tokens, bearer headers,
 credential query parameters, Telegram bot tokens, emails, broker account
-numbers and IBANs. Shared by the app's log pipeline (``stonks.logging``) and
-the platform monitor. Standard library only."""
+numbers and IBANs, for the app's log pipeline (``stonks.logging``). Standard
+library only. The platform monitor ships on its own and keeps its own copy of
+the credential patterns (``stonks.platform_monitor.redact``)."""
 
 from __future__ import annotations
 

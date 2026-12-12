@@ -311,7 +311,7 @@ Job errors, API errors and log lines are scrubbed of every configured secret: ea
 
 Log lines carry ids and counts only. Every line, from Stonks or from a library such as uvicorn, passes one scrub in `src/stonks/logging.py`:
 
-- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `notes`, `csv` and names ending in `_token`, `_password`, `_email`) become `***`.
+- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `review_text`, `csv` and names ending in `_token`, `_password`, `_email`, `_note`, `_notes`) become `***`.
 - Broker accounts under `account` or `account_id` are masked to their letters and last two characters (`U***67`).
 - In any text: emails, bearer headers, `stk_` tokens, `api_token=` style parameters, Telegram bot tokens, IBANs and Interactive Brokers account numbers are replaced.
 - The websocket and HTTP client libraries log at WARNING and above, so the URLs they open (with a vendor key) never reach a line.
