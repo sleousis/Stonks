@@ -15,6 +15,7 @@ import {
   listJournalLabels,
   listJournalTradeImages,
   listJournalTrades,
+  listOrphanedJournalReviews,
   listPlaybooks,
   reviewJournalTrade,
   saveJournalDayNote,
@@ -102,6 +103,13 @@ export class JournalService {
 
   labels() {
     return unwrap(listJournalLabels({ query: this.ctx.query() }));
+  }
+
+  /** Reviews whose trade is gone (an import undo), newest first (REQ-BOOKS-JRN-24). */
+  orphanedReviews() {
+    return unwrap(listOrphanedJournalReviews({ query: { ...this.ctx.query(), limit: 500 } })).then(
+      (page) => page.items,
+    );
   }
 
   playbooks(includeArchived = false) {

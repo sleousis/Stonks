@@ -9,7 +9,7 @@ that one order, and the limit itself never changes (RTS 6 Art. 15(6)).
 
 An override expires (one hour by default) and is used at most once. The
 grant and the use each write an ``audit_log`` row, and the row in
-``order_overrides`` is never deleted (migration 090). Who may grant one is
+``order_overrides`` is never deleted (migration 091). Who may grant one is
 the caller's job: the API needs ``risk.override``, an admin in a signed-in
 browser with a fresh second factor.
 """
