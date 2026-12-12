@@ -437,7 +437,8 @@ export function orderLines(
               class="btn confirm"
               [class.btn-live]="live()"
               [class.btn-primary]="!live()"
-              [disabled]="busy() || !canTrade()"
+              [disabled]="busy() || placing() || !canTrade()"
+              [attr.aria-busy]="placing() || null"
             >
               {{ 'Review order' | t }}
             </button>
@@ -763,6 +764,8 @@ export class ManualTicketPage implements OnInit {
   private readonly triedPlan = signal(false);
 
   protected readonly busy = signal(false);
+  /** Review order is under way, from the first tap to the answer. */
+  protected readonly placing = signal(false);
   protected readonly tried = signal(false);
   protected readonly preview = signal<ManualOrderResult | null>(null);
   protected readonly refusal = signal<OrderRefusal | null>(null);
@@ -961,7 +964,18 @@ export class ManualTicketPage implements OnInit {
    * fresh code first for real money), then place it.
    */
   async place(): Promise<void> {
-    if (!this.request()) return;
+    // Off from the first tap until the answer: a double tap sends one order
+    // (REQ-UX-MONEY-12).
+    if (!this.request() || this.placing()) return;
+    this.placing.set(true);
+    try {
+      await this.review();
+    } finally {
+      this.placing.set(false);
+    }
+  }
+
+  private async review(): Promise<void> {
     let live = this.live();
     if (live) {
       const ok = await this.stepUp.ensure(

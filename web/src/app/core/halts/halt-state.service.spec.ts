@@ -110,6 +110,53 @@ describe('HaltStateService', () => {
     expect(state.kills().length).toBe(1);
   });
 
+  it('says the halt state is unknown when a read fails, never clear (REQ-PORT-UX-12)', async () => {
+    expect(state.status()).toBe('loading');
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    expect(state.status()).toBe('known');
+    const readAt = state.readAt();
+    expect(readAt).not.toBeNull();
+    poll();
+    (await nextRequest(http, '/api/halts')).flush(
+      { title: 'x', status: 500 },
+      { status: 500, statusText: 'err' },
+    );
+    await tick();
+    expect(state.status()).toBe('unknown');
+    // The last good read keeps its time, so the rail can say how old it is.
+    expect(state.readAt()).toBe(readAt);
+    poll();
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    expect(state.status()).toBe('known');
+  });
+
+  it('turns unknown at once when the browser goes offline, and reads again when back (REQ-UX-RESIL-2)', async () => {
+    (await nextRequest(http, '/api/halts')).flush(page([KILL]));
+    await tick();
+    globalThis.dispatchEvent(new Event('offline'));
+    expect(state.status()).toBe('unknown');
+    // The last known halt stays on screen.
+    expect(state.killOn()).toBe(true);
+    globalThis.dispatchEvent(new Event('online'));
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    expect(state.status()).toBe('known');
+    expect(state.killOn()).toBe(false);
+  });
+
+  it('keeps the receipt of a stop only while that halt is active (REQ-UX-SAFE-11)', async () => {
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    state.add(KILL, 'Trading stopped for Main book.');
+    expect(state.receipt()).toBe('Trading stopped for Main book.');
+    events.emit('halts');
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    expect(state.receipt()).toBeNull();
+  });
+
   it('skips a poll while a read is still in flight', async () => {
     const first = await nextRequest(http, '/api/halts');
     poll();

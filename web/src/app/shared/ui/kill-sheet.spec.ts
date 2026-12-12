@@ -11,7 +11,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { book } from '../../../testing/portfolio-fixtures';
 import { toApiError } from '../../core/http/api-error';
-import { BROKER_RUNBOOK_URL, KillSheet } from './kill-sheet';
+import { BROKER_RUNBOOK_URL, KILL_ANSWER_MS, KillSheet } from './kill-sheet';
 
 describe('KillSheet', () => {
   function render(books = [book({ id: 'pf_1', name: 'Main', is_default: true })]) {
@@ -23,7 +23,10 @@ describe('KillSheet', () => {
           provide: PortfolioContextService,
           useValue: { options, current: computed(() => options()[0] ?? null) },
         },
-        { provide: SessionService, useValue: { can: () => false, me: () => null } },
+        {
+          provide: SessionService,
+          useValue: { can: () => false, me: () => null, canRead: () => false },
+        },
       ],
     });
     const fixture = TestBed.createComponent(KillSheet);
@@ -94,8 +97,14 @@ describe('KillSheet', () => {
           book({ id: 'pf_side', name: 'Side' }),
         ],
       );
-      const kill = vi.fn().mockResolvedValue({ id: 5, kind: 'kill', active: true });
+      const kill = vi.fn().mockResolvedValue({
+        id: 5,
+        kind: 'kill',
+        active: true,
+        cancels_pending: ['o1', 'o2'],
+      });
       const success = vi.fn();
+      const add = vi.fn();
       TestBed.configureTestingModule({
         providers: [
           { provide: HaltsService, useValue: { kill } },
@@ -106,7 +115,7 @@ describe('KillSheet', () => {
           {
             provide: HaltStateService,
             useValue: {
-              add: vi.fn(),
+              add,
               refresh: vi.fn().mockResolvedValue(undefined),
               scopeText: () => () => 'Portfolio Main',
             },
@@ -135,7 +144,7 @@ describe('KillSheet', () => {
         fixture.detectChanges();
       };
       const line = () => el.querySelector('.waiting-line')?.textContent?.trim() ?? null;
-      return { fixture, el, pick, line, kill, success };
+      return { fixture, el, pick, line, kill, success, add };
     }
 
     it('names the waiting orders on the picked portfolio, and the count follows the scope', async () => {
@@ -175,6 +184,41 @@ describe('KillSheet', () => {
       expect(kill).toHaveBeenCalled();
       expect(success).not.toHaveBeenCalled();
     });
+
+    it('hands the rail a plain receipt of what stopped (REQ-UX-SAFE-11)', async () => {
+      const { fixture, el, add } = await open({
+        drafts: [draft('d1', 'pf_main'), draft('d2', 'pf_main'), draft('d3', 'pf_side')],
+      });
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(add).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 5 }),
+        'Trading stopped for Main. 2 orders waiting for approval are held. 2 working orders are cancelled at your broker.',
+      );
+    });
+
+    it('sends once when the button is pressed twice (REQ-UX-MONEY-12)', async () => {
+      const { fixture, el, kill } = await open({});
+      const form = el.querySelector<HTMLFormElement>('.kill-form')!;
+      form.dispatchEvent(new Event('submit'));
+      form.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(kill).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables Stop trading from the first tap until the answer (REQ-UX-MONEY-12)', async () => {
+      const { fixture, el, kill } = await open({});
+      let answer!: (v: unknown) => void;
+      kill.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+      const button = el.querySelector<HTMLButtonElement>('.btn-danger')!;
+      expect(button.disabled).toBe(true);
+      expect(button.getAttribute('aria-busy')).toBe('true');
+      answer({ id: 5, kind: 'kill', active: true });
+      await fixture.whenStable();
+    });
   });
 
   describe('when the press cannot reach Stonks (REQ-PORT-UX-13)', () => {
@@ -201,6 +245,66 @@ describe('KillSheet', () => {
       expect(fixture.componentInstance.open()).toBe(true);
       // The button is back, so the person can press again once connected.
       expect(el.querySelector<HTMLButtonElement>('.btn-danger')!.disabled).toBe(false);
+    });
+
+    it('says trading was NOT stopped when Stonks refuses, and offers Try again (REQ-UX-SAFE-10)', async () => {
+      const fixture = render();
+      const kill = TestBed.inject(HaltsService).kill as ReturnType<typeof vi.fn>;
+      kill.mockRejectedValue(
+        toApiError(
+          new HttpErrorResponse({
+            status: 500,
+            error: { title: 'Server error', status: 500, detail: 'boom' },
+          }),
+        ),
+      );
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const alert = el.querySelector('.not-stopped[role="alert"]')!;
+      expect(alert.textContent).toContain('Trading was NOT stopped.');
+      expect(fixture.componentInstance.open()).toBe(true);
+      const button = el.querySelector<HTMLButtonElement>('.btn-danger')!;
+      expect(button.textContent!.trim()).toBe('Try again');
+      expect(button.disabled).toBe(false);
+    });
+
+    it('says trading was NOT stopped when no answer comes in time (REQ-UX-SAFE-10)', async () => {
+      TestBed.configureTestingModule({ providers: [{ provide: KILL_ANSWER_MS, useValue: 20 }] });
+      const fixture = render();
+      const kill = TestBed.inject(HaltsService).kill as ReturnType<typeof vi.fn>;
+      kill.mockReturnValue(new Promise(() => undefined));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      await new Promise((r) => setTimeout(r, 40));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const alert = el.querySelector('.not-stopped[role="alert"]')!;
+      expect(alert.textContent).toContain('Trading was NOT stopped');
+      expect(alert.textContent).toContain('did not answer');
+      expect(el.querySelector<HTMLButtonElement>('.btn-danger')!.disabled).toBe(false);
+      expect(fixture.componentInstance.open()).toBe(true);
+    });
+
+    it('says up front that stopping needs a connection, and names Telegram (REQ-UX-RESIL-2)', async () => {
+      const online = vi.spyOn(globalThis.navigator, 'onLine', 'get').mockReturnValue(false);
+      try {
+        const fixture = render();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        const el = fixture.nativeElement as HTMLElement;
+        const note = el.querySelector('.offline[role="alert"]')!;
+        expect(note.textContent).toContain('You are offline. Stop trading needs a connection.');
+        expect(note.textContent).toContain('/kill');
+        expect(note.textContent).toContain('Telegram');
+      } finally {
+        online.mockRestore();
+      }
     });
 
     it('shows nothing extra for a refusal Stonks answered', async () => {

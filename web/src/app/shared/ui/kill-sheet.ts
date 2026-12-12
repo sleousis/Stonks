@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  InjectionToken,
   computed,
   inject,
   linkedSignal,
@@ -10,7 +12,7 @@ import {
 } from '@angular/core';
 
 import { HaltsService } from '../../api/halts.service';
-import type { KillSwitchRequest } from '../../api/models';
+import type { HaltView, KillSwitchRequest } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
@@ -29,6 +31,18 @@ type KillScope = KillSwitchRequest['scope'];
  */
 export const BROKER_RUNBOOK_URL =
   'https://github.com/sleousis/Stonks/blob/main/docs/runbooks/broker-outage.md#when-stonks-itself-is-down';
+
+/**
+ * How long Stop trading waits for Stonks to answer before it says trading
+ * was NOT stopped and offers Try again (REQ-UX-SAFE-10, never stall).
+ */
+export const KILL_ANSWER_MS = new InjectionToken<number>('KILL_ANSWER_MS', {
+  providedIn: 'root',
+  factory: () => 15_000,
+});
+
+/** No answer within {@link KILL_ANSWER_MS}. */
+class NoAnswer extends Error {}
 
 /** Filled in so a trader in a hurry can stop with one more tap. The audit log records who. */
 export const DEFAULT_KILL_REASON = msg('Stopped by me.');
@@ -64,6 +78,21 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
                 | t
             }}
           </p>
+          @if (offline()) {
+            <!-- Offline: say so before the press, and name the other ways to stop (REQ-UX-RESIL-2). -->
+            <div class="callout offline" data-tone="warn" role="alert">
+              <p>{{ 'You are offline. Stop trading needs a connection.' | t }}</p>
+              <p>
+                {{
+                  'To stop now, send /kill to the Stonks bot in Telegram, or stop at your broker.'
+                    | t
+                }}
+                <a [href]="runbookUrl" target="_blank" rel="noopener">{{
+                  'How to stop at your broker' | t
+                }}</a>
+              </p>
+            </div>
+          }
           @if (waitingLine(); as w) {
             <!-- The cost of stopping, stated before the person confirms (ux-ease, flow 3). -->
             <p class="waiting-line">{{ w }}</p>
@@ -156,18 +185,29 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
             }
           </div>
 
-          @if (unreachable(); as u) {
-            <!-- The press did not reach Stonks: say so, and where to stop instead (REQ-PORT-UX-13). -->
-            <div class="callout unreachable" data-tone="error" role="alert">
-              <p>{{ u }}</p>
+          @if (failure(); as f) {
+            <!-- The stop failed: one line says trading was NOT stopped, never a success
+                 the server did not give (REQ-UX-SAFE-10). A press that never reached
+                 Stonks also says where to stop instead (REQ-PORT-UX-13). -->
+            <div
+              class="callout not-stopped"
+              [class.unreachable]="f.network"
+              data-tone="error"
+              role="alert"
+            >
               <p>
-                {{
-                  'Trading may not have stopped. If it must stop now, stop it at your broker.' | t
-                }}
-                <a [href]="runbookUrl" target="_blank" rel="noopener">{{
-                  'How to stop at your broker' | t
-                }}</a>
+                <strong>{{ f.headline }}</strong> {{ f.why }}
               </p>
+              @if (f.network) {
+                <p>
+                  {{
+                    'Trading may not have stopped. If it must stop now, stop it at your broker.' | t
+                  }}
+                  <a [href]="runbookUrl" target="_blank" rel="noopener">{{
+                    'How to stop at your broker' | t
+                  }}</a>
+                </p>
+              }
             </div>
           }
 
@@ -179,7 +219,9 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
               [disabled]="busy()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? ('Stopping…' | t) : ('Stop trading' | t) }}
+              {{
+                busy() ? ('Stopping…' | t) : failure() ? ('Try again' | t) : ('Stop trading' | t)
+              }}
             </button>
           </div>
         </form>
@@ -226,11 +268,13 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
     .kill-head app-mode-stamp {
       flex: none;
     }
-    .unreachable {
+    .not-stopped,
+    .offline {
       display: grid;
       gap: var(--space-1);
     }
-    .unreachable p {
+    .not-stopped p,
+    .offline p {
       margin: 0;
     }
     .waiting-line {
@@ -249,6 +293,7 @@ export class KillSheet {
   private readonly portfolios = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
   private readonly drafts = inject(OrderDraftsService);
+  private readonly answerMs = inject(KILL_ANSWER_MS);
 
   protected readonly canGlobal = computed(() => this.session.can('killswitch.global'));
   /**
@@ -284,11 +329,19 @@ export class KillSheet {
     computation: () => t(DEFAULT_KILL_REASON),
   });
   protected readonly busy = signal(false);
-  /** The last press never reached Stonks: what happened, in its words. Cleared on open. */
-  protected readonly unreachable = linkedSignal<boolean, string | null>({
+  /**
+   * The last press failed: the line that says trading was NOT stopped, why,
+   * and whether it never reached Stonks. Cleared on open.
+   */
+  protected readonly failure = linkedSignal<
+    boolean,
+    { headline: string; why: string; network: boolean } | null
+  >({
     source: this.open,
     computation: () => null,
   });
+  /** The browser says it has no connection (REQ-UX-RESIL-2). */
+  protected readonly offline = signal(globalThis.navigator?.onLine === false);
   protected readonly runbookUrl = BROKER_RUNBOOK_URL;
 
   /**
@@ -311,11 +364,7 @@ export class KillSheet {
         'Orders waiting for approval on every portfolio are held and come back when you resume.',
       );
     }
-    const list = this.waiting.hasValue() ? this.waiting.value() : [];
-    const id = this.picked()?.id ?? null;
-    const n = list.filter(
-      (d) => d.status === 'pending' && (scope === 'user' || d.portfolio_id === id),
-    ).length;
+    const n = this.heldCount(scope);
     if (!n) return null;
     return n === 1
       ? t('1 order waiting for your approval is held and comes back when you resume.')
@@ -335,6 +384,72 @@ export class KillSheet {
       : this.portfolios.options().some((p) => p.trading === 'live'),
   );
 
+  constructor() {
+    const update = () => this.offline.set(globalThis.navigator?.onLine === false);
+    globalThis.addEventListener?.('online', update);
+    globalThis.addEventListener?.('offline', update);
+    inject(DestroyRef).onDestroy(() => {
+      globalThis.removeEventListener?.('online', update);
+      globalThis.removeEventListener?.('offline', update);
+    });
+  }
+
+  /** How many of the person's waiting orders the scope holds (null for every portfolio). */
+  private heldCount(scope: KillScope): number | null {
+    if (scope === 'global') return null;
+    const list = this.waiting.hasValue() ? this.waiting.value() : [];
+    const id = this.picked()?.id ?? null;
+    return list.filter((d) => d.status === 'pending' && (scope === 'user' || d.portfolio_id === id))
+      .length;
+  }
+
+  /**
+   * What the stop did, in plain words, for the rail (REQ-UX-SAFE-11):
+   * "Trading stopped for Main. 2 orders waiting for approval are held. 1
+   * working order is cancelled at your broker."
+   */
+  private receipt(scope: KillScope, buysOnly: boolean, halt: HaltView): string {
+    const who =
+      scope === 'portfolio'
+        ? (this.picked()?.name ?? t('this portfolio'))
+        : scope === 'user'
+          ? t('all your portfolios')
+          : t('every portfolio');
+    const parts = [
+      buysOnly
+        ? t('New buys stopped for {who}.', { who })
+        : t('Trading stopped for {who}.', { who }),
+    ];
+    const held = this.heldCount(scope);
+    if (held === 1) parts.push(t('1 order waiting for approval is held.'));
+    else if (held) parts.push(t('{n} orders waiting for approval are held.', { n: held }));
+    const cancels = halt.cancels_pending?.length ?? 0;
+    if (cancels === 1) parts.push(t('1 working order is cancelled at your broker.'));
+    else if (cancels) {
+      parts.push(t('{n} working orders are cancelled at your broker.', { n: cancels }));
+    }
+    return parts.join(' ');
+  }
+
+  /** The kill call, or {@link NoAnswer} once the wait runs out. A late answer still lands. */
+  private killWithin(body: KillSwitchRequest, receipt: (h: HaltView) => string): Promise<HaltView> {
+    const call = this.api.kill(body);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new NoAnswer()), this.answerMs);
+    });
+    return Promise.race([call, wait]).finally(() => {
+      clearTimeout(timer);
+      // An answer after the wait ran out: the rail shows it at once.
+      void call.then(
+        (halt) => {
+          if (!this.open() || this.failure()) this.state.add(halt, receipt(halt));
+        },
+        () => undefined,
+      );
+    });
+  }
+
   protected close(): void {
     if (!this.busy()) this.open.set(false);
   }
@@ -349,20 +464,39 @@ export class KillSheet {
       portfolio_id: scope === 'portfolio' ? (this.picked()?.id ?? null) : null,
     };
     this.busy.set(true);
-    this.unreachable.set(null);
+    this.failure.set(null);
+    const receipt = (halt: HaltView) => this.receipt(scope, body.buys_only ?? false, halt);
     try {
-      const halt = await this.api.kill(body);
-      // The rail turns red at once; no toast competes with it (ux-ease, flow 1).
-      this.state.add(halt);
+      const halt = await this.killWithin(body, receipt);
+      // The rail turns red at once and names what stopped; no toast competes
+      // with it (ux-ease, flow 1; REQ-UX-SAFE-11).
+      this.state.add(halt, receipt(halt));
       this.busy.set(false);
       this.open.set(false);
       void this.state.refresh();
     } catch (err) {
-      // The error interceptor already showed the API's message. A press that
-      // never reached Stonks also says so here, with the way to stop at the
-      // broker, because the person may need trading stopped now.
-      const apiError = toApiError(err);
-      if (apiError.isNetwork) this.unreachable.set(apiError.message);
+      // The error interceptor already toasted the API's message. The sheet
+      // stays open and says in one line that trading was NOT stopped. A press
+      // that never reached Stonks also points to the broker, because the
+      // person may need trading stopped now.
+      if (err instanceof NoAnswer) {
+        this.failure.set({
+          headline: t('Trading was NOT stopped.'),
+          why: t('Stonks did not answer in time. Try again, or stop at your broker.'),
+          network: true,
+        });
+        // If the stop did land, the next read turns the rail red.
+        void this.state.refresh();
+      } else {
+        const apiError = toApiError(err);
+        this.failure.set({
+          headline: apiError.isNetwork
+            ? t('Trading was NOT confirmed stopped.')
+            : t('Trading was NOT stopped.'),
+          why: apiError.message,
+          network: apiError.isNetwork,
+        });
+      }
       this.busy.set(false);
     }
   }
