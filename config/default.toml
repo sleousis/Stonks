@@ -802,6 +802,9 @@ passkeys_enabled = true           # passkeys and phone biometrics as the second 
 # passkey_rp_id = "stonks.example.ts.net"   # unset: the host name the browser used
 passkey_rp_name = "Stonks"
 passkey_origins = []              # empty: the request's own origin on that site
+# The shared STONKS_API_TOKEN works up to this version and stops after it
+# (owner decision ACCT3). Use a personal API token (stk_...) instead.
+legacy_token_last_version = "1.0.0"
 
 [accounts]
 # Admin totals convert every book to this currency and show paper and

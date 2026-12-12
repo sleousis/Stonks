@@ -92,6 +92,16 @@ def create_app(
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
         set_drain_port(app_drain_port(svc))
         _log.info("api.started", host=cfg.host, port=cfg.port)
+        if cfg.token is not None:
+            # REQ-ACCT-TOK-10: the shared token is accepted only with this
+            # warning, and stops after its last version.
+            _log.warning(
+                "auth.legacy_token_configured",
+                accepted=svc.auth.legacy_token_accepted(),
+                last_version=settings.auth.legacy_token_last_version,
+                detail="STONKS_API_TOKEN is deprecated. Switch every client to a "
+                "personal API token (stk_...)",
+            )
         try:
             # The agentic chat's turns run here, not in the requests (D2).
             async with svc.assistant_chat.serve():

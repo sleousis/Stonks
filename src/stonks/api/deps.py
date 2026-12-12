@@ -133,7 +133,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
         return cached
     auth = get_auth(request)
     if creds is not None:
-        principal = auth.principal_for_bearer(creds.credentials)
+        principal = auth.principal_for_bearer(creds.credentials, ip=client_ip(request))
     elif request.cookies.get(SESSION_COOKIE):
         principal = auth.principal_for_session(
             request.cookies.get(SESSION_COOKIE),

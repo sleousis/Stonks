@@ -151,7 +151,7 @@ The console event stream (`GET /api/console/events`) needs no URL token: the con
 
 ## The old shared token
 
-`STONKS_API_TOKEN` is deprecated. It still works until the next release, then it stops working. It acts as the bootstrap admin (`usr_owner`), logs a warning, and every answer to it carries `Deprecation: true` and an `X-Stonks-Warning` header. It cannot do step-up actions.
+`STONKS_API_TOKEN` is deprecated. It works up to version 1.0.0 and the next release refuses it (owner decision ACCT3). The cut-off is `[auth] legacy_token_last_version`: a newer Stonks answers the token with 401 and a sentence that names a personal token. While it still works, the app logs a warning at start and at first use, and every answer to it carries `Deprecation: true` and an `X-Stonks-Warning` header. It acts as the bootstrap admin (`usr_owner`) and cannot do step-up actions.
 
 Switch each client to a personal token before you upgrade:
 
@@ -186,7 +186,11 @@ Sign-in has three counters, each five failures in 15 minutes:
 - wrong second-factor codes per account,
 - all failures per client IP.
 
+Failed bearer tokens (a wrong, revoked or expired `stk_...` token, or a wrong shared token) count toward the per-IP counter too. So once an address has five failures of any kind, its sign-ins and its tokens both get `429` until the window ends. A right token is never counted.
+
 When one is full, tries get `429` with a `Retry-After` header. A right password resets the password counter only. The code counter resets only on a right code, so a stolen password does not buy more code guesses. A TOTP code is never accepted twice.
+
+If the account database is held by another writer for longer than its busy timeout (10 seconds), sign-in and token checks answer `503 busy` with `Retry-After` instead of waiting longer or failing with a database error.
 
 Each try is counted before the slow check runs, in one locked write. So a burst of parallel tries gets no more guesses than the limit. The TOTP step is claimed with one conditional update, so of two parallel checks of the same code only one wins.
 
@@ -232,7 +236,21 @@ The API docs at `/docs` and `/redoc` get a looser policy, since they load Swagge
 | Session id, CSRF token, API token, recovery codes | SHA-256 |
 | Passkey | only its public key and signature counter (the private key never leaves the device) |
 
-Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can sign in with a password. The shared token keeps working.
+Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can sign in with a password.
+
+## Rotating the master key
+
+`STONKS_SECRET_KEYS` is a list of `<id>:<key>` pairs. The first key seals, every key opens. Rotate in three steps:
+
+1. Make a key with `uv run python -m stonks.security keygen`, put it first in `STONKS_SECRET_KEYS` (keep the old one after it) and restart the app.
+2. Run `uv run stonks security rewrap`. It seals every stored secret again under the new key: second factors, broker credentials, calendar links and queued account emails. `--dry-run` only counts. It prints the keys still in use and writes one `security.secrets_rewrapped` audit row.
+3. When it says only the new key is in use, remove the old key and restart.
+
+A secret no key opens is counted as "cannot open" and left alone. Which columns hold sealed secrets is a registry (`src/stonks/security/sealed_columns/`), one module per column.
+
+## Lost master key
+
+Without the key no second factor opens, so nobody can finish signing in. Put a new key in `STONKS_SECRET_KEYS`, then run `uv run stonks users reset-2fa --all`. It asks you to type `RESET EVERY SECOND FACTOR`, then clears every person's second factor, recovery codes and passkeys and signs everyone out. Each person sets up a new authenticator at the next sign-in. Broker keys and calendar links sealed with the lost key must be connected again.
 
 ## Admins
 
@@ -253,6 +271,8 @@ uv run stonks users list
 ```
 
 A shell reset, like an admin reset, signs the person out everywhere and revokes their API tokens.
+
+Shell commands act as the operator: audit rows say `service:cli` and the rights are the bootstrap admin's. Put `--as <email>` before the command to act as a named admin instead, so the audit rows name that person (`user:<id>`), for example `uv run stonks --as ann@example.com users set-role --email bob@example.com --role viewer`. The person must be an active admin. `--as` never gives a fresh second factor, so step-up actions stay in the web app.
 
 The password is prompted without echo, or read from `STONKS_AUTH_PASSWORD` in scripts. It is never a command option. The second factor is set up at the first sign-in. `python -m stonks.auth bootstrap-admin|reset-password` does the same.
 
@@ -311,7 +331,7 @@ Job errors, API errors and log lines are scrubbed of every configured secret: ea
 
 ## Audit
 
-Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
+Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation, revocation and expiry (one `auth.token.expire` row the first time an expired token is refused), master key re-wraps, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
 
 Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted).
 

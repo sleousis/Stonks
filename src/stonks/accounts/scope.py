@@ -28,12 +28,18 @@ class Scope:
     user_id: str
     role: Role
     kind: UserKind = "human"
+    #: The admin a shell command acts for (``stonks --as <email>``,
+    #: REQ-ACCT-ROLE-11). Service scopes only: the rights stay the shell's,
+    #: and audit rows name the person (:attr:`actor`).
+    acts_for: str | None = None
 
     def __post_init__(self) -> None:
         # A service scope reaches every book; it must never be mistaken for
         # (or built from) a person's id.
         if (self.kind == "service") != self.user_id.startswith(_SERVICE_PREFIX):
             raise ValueError(f"inconsistent scope: kind={self.kind!r}, user_id={self.user_id!r}")
+        if self.acts_for is not None and self.kind != "service":
+            raise ValueError("only a service scope acts for an admin")
         object.__setattr__(self, "role", Role(self.role))
 
     @classmethod
@@ -41,11 +47,14 @@ class Scope:
         return cls(user_id=user.id, role=user.role, kind=user.kind)
 
     @classmethod
-    def service(cls, name: str) -> Scope:
-        """An in-process service principal (``scheduler``, ``system``)."""
+    def service(cls, name: str, *, acts_for: str | None = None) -> Scope:
+        """An in-process service principal (``scheduler``, ``system``).
+        ``acts_for``: the admin whose shell command this is."""
         if not name or not name.isidentifier():
             raise ValueError(f"bad service name {name!r}")
-        return cls(user_id=f"{_SERVICE_PREFIX}{name}", role=Role.ADMIN, kind="service")
+        return cls(
+            user_id=f"{_SERVICE_PREFIX}{name}", role=Role.ADMIN, kind="service", acts_for=acts_for
+        )
 
     @property
     def is_service(self) -> bool:
@@ -53,7 +62,10 @@ class Scope:
 
     @property
     def actor(self) -> str:
-        """Written to every audit row: ``user:<id>`` or ``service:<name>``."""
+        """Written to every audit row: ``user:<id>`` or ``service:<name>``.
+        A shell command run with ``--as`` names the admin (``user:<id>``)."""
+        if self.acts_for is not None:
+            return f"user:{self.acts_for}"
         if self.is_service:
             return f"service:{self.user_id.removeprefix(_SERVICE_PREFIX)}"
         return f"user:{self.user_id}"

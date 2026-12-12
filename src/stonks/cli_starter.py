@@ -20,9 +20,7 @@ def _service(settings: Any) -> Any:
 
 
 def install_and_print(settings: Any) -> None:
-    from stonks.accounts import Scope
-
-    done = _service(settings).install(Scope.service("cli"))
+    done = _service(settings).install(cli_common.shell_scope())
     for sid in done.registered:
         typer.echo(f"on trial: {sid}")
     if done.skipped:

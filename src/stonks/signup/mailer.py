@@ -36,7 +36,7 @@ _log = get_logger("stonks.signup.mailer")
 EmailPurpose = Literal["verify", "already_registered", "approved", "reset"]
 Clock = Callable[[], datetime]
 
-_AAD = "account_emails.body"
+BODY_AAD = "account_emails.body"
 MAX_ATTEMPTS = 8
 _BACKOFF_BASE = 30.0
 _BACKOFF_MAX = 3600.0
@@ -166,7 +166,7 @@ class QueuedMailer(TransactionalMailer):
                 email.purpose,
                 to,
                 email.subject,
-                box.seal(email.body.encode("utf-8"), aad=_AAD).token,
+                box.seal(email.body.encode("utf-8"), aad=BODY_AAD).token,
                 now,
                 now,
             ],
@@ -230,7 +230,7 @@ def deliver_account_emails(
             continue
         done += 1
         try:
-            body = box.open(row["body_sealed"] or "", aad=_AAD).decode("utf-8")
+            body = box.open(row["body_sealed"] or "", aad=BODY_AAD).decode("utf-8")
         except SecretBoxError:
             _finish(state, row["id"], "dead", at, "the body cannot be opened")
             continue

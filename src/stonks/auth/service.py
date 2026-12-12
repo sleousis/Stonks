@@ -27,6 +27,7 @@ from __future__ import annotations
 import hmac
 import json
 import re
+import sqlite3
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
@@ -61,6 +62,7 @@ from stonks.auth.errors import (
     MfaRequired,
     NotAuthenticated,
     PermissionDenied,
+    StateBusy,
     StepUpRequired,
     TooManyAttempts,
 )
@@ -116,8 +118,30 @@ def _parse(ts: str | None) -> datetime | None:
     return datetime.fromisoformat(ts) if ts else None
 
 
-def _totp_aad(user_id: str) -> str:
+def totp_aad(user_id: str) -> str:
+    """Binds a sealed second-factor secret to its person (the re-wrap in
+    :mod:`stonks.security.rewrap` uses it too)."""
     return f"users.totp_secret:{user_id}"
+
+
+def _installed_version() -> str:
+    from stonks import __version__
+
+    return __version__
+
+
+def _release(version: str) -> tuple[int, ...]:
+    """``"1.2.3"`` as ``(1, 2, 3)``. A suffix such as ``rc1`` is ignored."""
+    parts: list[int] = []
+    for piece in version.split("."):
+        digits = re.match(r"\d+", piece)
+        parts.append(int(digits.group()) if digits else 0)
+    return tuple(parts)
+
+
+def _is_lock_error(exc: sqlite3.OperationalError) -> bool:
+    text = str(exc).lower()
+    return "locked" in text or "busy" in text
 
 
 # ---- results ---------------------------------------------------------------
@@ -262,8 +286,12 @@ class AuthService:
         consent_versions: Callable[[], Mapping[str, int]] | None = None,
         notifier: SecurityNotifier | None = None,
         passkeys: PasskeyFactor | None = None,
+        version: Callable[[], str] | None = None,
     ) -> None:
         self._state_factory = state_factory
+        #: The running Stonks version: the shared token stops after
+        #: ``legacy_token_last_version`` (REQ-ACCT-TOK-10).
+        self._version = version or _installed_version
         self.settings = settings or AuthSettings()
         self._hasher = hasher or PasswordHasher()
         self._policy = policy
@@ -284,8 +312,17 @@ class AuthService:
 
     @contextmanager
     def _state(self) -> Iterator[SqliteState]:
-        with self._state_factory() as state:
-            yield state
+        """A state connection. A write lock held past the busy timeout is
+        :class:`StateBusy` (503 with ``Retry-After``), so a sign-in never
+        hangs and never fails with a raw database error (REQ-ACCT-OPS-5)."""
+        try:
+            with self._state_factory() as state:
+                yield state
+        except sqlite3.OperationalError as exc:
+            if not _is_lock_error(exc):
+                raise
+            _log.warning("auth.state_busy", error=str(exc)[:120])
+            raise StateBusy() from None
 
     def _now(self) -> datetime:
         return self._clock().astimezone(UTC)
@@ -346,19 +383,31 @@ class AuthService:
             ),
         ]
         if ip:
-            checks.append(
-                (
-                    "SELECT created_at FROM login_attempts WHERE ip = ? AND success = 0"
-                    " AND created_at > ? ORDER BY id",
-                    [ip, since],
-                )
-            )
+            checks.append(self._ip_check(ip, since))
         for query, params in checks:
-            rows = state.sql(query, params)
-            if len(rows) >= self.settings.max_failures:
-                oldest = _parse(rows[-self.settings.max_failures]["created_at"]) or now
-                reset = oldest + timedelta(minutes=self.settings.failure_window_minutes)
-                raise TooManyAttempts(int((reset - now).total_seconds()) + 1)
+            self._enforce(state.sql(query, params), now)
+
+    @staticmethod
+    def _ip_check(ip: str, since: str) -> tuple[str, list[Any]]:
+        """Failed sign-ins, second-factor codes and bearer tokens from one
+        address in the window: one counter for all of them."""
+        return (
+            "SELECT created_at FROM login_attempts WHERE ip = ? AND success = 0"
+            " AND created_at > ? ORDER BY id",
+            [ip, since],
+        )
+
+    def _check_ip_limit(self, state: SqliteState, ip: str) -> None:
+        now = self._now()
+        since = _iso(now - timedelta(minutes=self.settings.failure_window_minutes))
+        query, params = self._ip_check(ip, since)
+        self._enforce(state.sql(query, params), now)
+
+    def _enforce(self, rows: list[Any], now: datetime) -> None:
+        if len(rows) >= self.settings.max_failures:
+            oldest = _parse(rows[-self.settings.max_failures]["created_at"]) or now
+            reset = oldest + timedelta(minutes=self.settings.failure_window_minutes)
+            raise TooManyAttempts(int((reset - now).total_seconds()) + 1)
 
     def _reserve(
         self, state: SqliteState, email: str, ip: str | None, stage: Literal["password", "mfa"]
@@ -518,10 +567,26 @@ class AuthService:
 
     # ---- bearer tokens ---------------------------------------------------------
 
-    def principal_for_bearer(self, token: str) -> Principal:
-        if looks_like_api_token(token):
-            return self._principal_for_api_token(token)
-        return self._principal_for_legacy(token)
+    def principal_for_bearer(self, token: str, *, ip: str | None = None) -> Principal:
+        """The principal of a bearer token. Failed tokens count toward the
+        same per-IP limit as failed sign-ins (REQ-API-AUTH-19): past it,
+        every credential from that address is 429 until the window ends."""
+        if ip:
+            with self._state() as state:
+                self._check_ip_limit(state, ip)
+        try:
+            if looks_like_api_token(token):
+                return self._principal_for_api_token(token)
+            return self._principal_for_legacy(token)
+        except NotAuthenticated:
+            if ip:
+                with self._state() as state:
+                    state.execute(
+                        "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
+                        " VALUES (NULL, ?, 'token', 0, ?)",
+                        [ip, _iso(self._now())],
+                    )
+            raise
 
     def _principal_for_api_token(self, token: str) -> Principal:
         token_id = parse_api_token(token)
@@ -537,6 +602,7 @@ class AuthService:
             row = rows[0]
             expires = _parse(row["expires_at"])
             if expires is not None and now >= expires:
+                self._audit_expiry(state, row)
                 raise NotAuthenticated("token expired")
             user = UserRepository(state).get(row["user_id"])
             if user.status != "active" or user.deleted:
@@ -562,10 +628,38 @@ class AuthService:
             consent_due=self.consent_due(user.id),
         )
 
+    @staticmethod
+    def _audit_expiry(state: SqliteState, row: Mapping[str, Any]) -> None:
+        """One ``auth.token.expire`` row, the first time an expired token
+        is refused (REQ-API-AUTH-19)."""
+        seen = state.sql(
+            "SELECT 1 FROM audit_log WHERE action = 'auth.token.expire' AND target_id = ?",
+            [row["id"]],
+        )
+        if not seen:
+            AuditLog(state).record(
+                f"user:{row['user_id']}",
+                "auth.token.expire",
+                "api_token",
+                row["id"],
+                details={"name": row["name"], "expired_at": row["expires_at"]},
+            )
+
+    def legacy_token_accepted(self) -> bool:
+        """True while this version still accepts the shared
+        ``STONKS_API_TOKEN`` (owner decision ACCT3, REQ-ACCT-TOK-10)."""
+        last = self.settings.legacy_token_last_version
+        return _release(self._version()) <= _release(last)
+
     def _principal_for_legacy(self, token: str) -> Principal:
         configured = self._legacy_token()
         if not configured:
             raise AuthNotConfigured("API token not configured; set STONKS_API_TOKEN")
+        if not self.legacy_token_accepted():
+            raise NotAuthenticated(
+                "the shared STONKS_API_TOKEN stopped working after version "
+                f"{self.settings.legacy_token_last_version}. Use a personal API token (stk_...)"
+            )
         if not hmac.compare_digest(token.encode("utf-8"), configured.encode("utf-8")):
             raise NotAuthenticated()
         if not self._legacy_warned:
@@ -759,7 +853,7 @@ class AuthService:
             if self._auth_row(state, info.user.id)["mfa_enrolled_at"] is not None:
                 raise ConflictError("a second factor is already set up")
             secret = self._totp.new_secret()
-            sealed = box.seal(secret.encode(), aad=_totp_aad(info.user.id))
+            sealed = box.seal(secret.encode(), aad=totp_aad(info.user.id))
             state.execute(
                 "UPDATE users SET totp_secret_enc = ?, totp_last_step = NULL WHERE id = ?",
                 [sealed.token, info.user.id],
@@ -953,7 +1047,7 @@ class AuthService:
         if not sealed:
             raise ConflictError("no second factor is set up yet; enrol first")
         try:
-            return box.open(sealed, aad=_totp_aad(user_id)).decode()
+            return box.open(sealed, aad=totp_aad(user_id)).decode()
         except SecretBoxError:
             raise AuthNotConfigured(
                 "the second-factor secret cannot be opened; check STONKS_SECRET_KEYS"
@@ -1755,6 +1849,24 @@ class AuthService:
         user_id = self._id_by_email(email)
         self._reset_mfa(actor, user_id)
         return user_id
+
+    def reset_all_mfa_from_shell(self, *, actor: str = "service:cli") -> list[str]:
+        """Clear every person's second factor (REQ-ACCT-OPS-7): the way back
+        when the master key is lost and no sealed secret opens. Everyone is
+        signed out and enrols again at the next sign-in. Returns the ids
+        reset; people with no factor are left alone."""
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT id FROM users WHERE kind = 'human' AND (totp_secret_enc IS NOT NULL"
+                " OR mfa_enrolled_at IS NOT NULL"
+                " OR id IN (SELECT user_id FROM passkeys)"
+                " OR id IN (SELECT user_id FROM recovery_codes)) ORDER BY id"
+            )
+        done = [str(r["id"]) for r in rows]
+        for user_id in done:
+            self._reset_mfa(actor, user_id)
+        _log.warning("auth.mfa.reset_all", count=len(done), actor=actor)
+        return done
 
     def _id_by_email(self, email: str) -> str:
         with self._state() as state:
