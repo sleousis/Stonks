@@ -1427,7 +1427,11 @@ flowchart LR
   (`responseType: 'blob'`) over the session, then saves it through a
   temporary link. Orders and fills (Orders page), the journal (Trade costs),
   P&L and snapshots (Insights) and lab trials (Lab history, and one run).
-  A failure toasts the API's reason.
+  A failure toasts the API's reason. A file holds the newest 100,000 rows
+  at most. When the cap cuts one, the server's file name ends
+  `-cut-<first day>-to-<last day>` and the button toasts File cut short
+  with the rows kept and the days they span (`X-Export-Cut`,
+  `X-Export-Range`).
 
 ## Trader screens added in Phase 20
 

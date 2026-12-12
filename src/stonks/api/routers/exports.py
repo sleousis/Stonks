@@ -12,7 +12,7 @@ from fastapi import APIRouter, Query, Response
 from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.exports import ExportKind, ExportService, filename
+from stonks.app.exports import CsvExport, ExportKind, ExportService, filename
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -34,14 +34,20 @@ def _service(services: ServicesDep) -> ExportService:
     return ExportService(services.context, services.portfolio)
 
 
-def _csv(body: str, kind: ExportKind, scope: str) -> Response:
+def _csv(export: CsvExport, kind: ExportKind, scope: str) -> Response:
+    """The file as an attachment. A file the row cap cut says so in its
+    name and in ``X-Export-Cut`` (the rows it kept, the newest) and ``X-Export-Range`` (first
+    and last day held, ``YYYY-MM-DD/YYYY-MM-DD``) for the console to show."""
+    headers = {
+        "Content-Disposition": f'attachment; filename="{filename(kind, scope, cut=export.cut)}"',
+        "Cache-Control": "no-store",
+    }
+    if export.cut is not None:
+        first, last = export.cut
+        headers["X-Export-Cut"] = str(export.rows)
+        headers["X-Export-Range"] = f"{first.isoformat()}/{last.isoformat()}"
     return Response(
-        content=body.encode("utf-8"),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename(kind, scope)}"',
-            "Cache-Control": "no-store",
-        },
+        content=export.body.encode("utf-8"), media_type="text/csv; charset=utf-8", headers=headers
     )
 
 
@@ -124,5 +130,5 @@ def export_lab_trials(
 ) -> Response:
     """Every tuning trial of the recorded lab runs: parameters, score and
     status, newest run first."""
-    body = _service(services).lab_trials(principal, run_id)
-    return _csv(body, "lab-trials", run_id or "all")
+    export = _service(services).lab_trials(principal, run_id)
+    return _csv(export, "lab-trials", run_id or "all")

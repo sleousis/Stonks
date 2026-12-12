@@ -4420,6 +4420,12 @@ export type DividendYearView = {
      */
     note?: string | null;
     /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -23227,6 +23233,12 @@ export type TaxPreviewView = {
      */
     lots: Array<PreviewLotView>;
     /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -23338,6 +23350,12 @@ export type TaxSettingsView = {
      */
     base_currency: string;
     /**
+     * Coverage
+     *
+     * What the estimate covers and leaves out in this jurisdiction.
+     */
+    coverage?: string;
+    /**
      * Domicile
      *
      * cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.
@@ -23368,9 +23386,21 @@ export type TaxSettingsView = {
      */
     lot_method: 'fifo' | 'specific';
     /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Supported
+     *
+     * The jurisdictions Stonks estimates for. Any other is not supported.
+     */
+    supported?: string;
     /**
      * Updated At
      */
@@ -23426,6 +23456,12 @@ export type TaxYearView = {
      * Long Term Gain
      */
     long_term_gain: number;
+    /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
     /**
      * Portfolio Id
      */

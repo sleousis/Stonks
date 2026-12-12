@@ -64,30 +64,36 @@ def workdir(tmp_path, monkeypatch):
     return tmp_path
 
 
+def _table(text: str) -> str:
+    """The CSV under the ``#`` note rows a tax file opens with."""
+    return "".join(line for line in io.StringIO(text) if not line.startswith(("#", '"#')))
+
+
 def test_tax_gains_to_stdout_and_file(runner, workdir):
     result = runner.invoke(app, ["tax", "gains", "--year", "2025"])
     assert result.exit_code == 0, result.output
-    rows = list(csv.DictReader(io.StringIO(result.output)))
+    assert result.output.startswith("# Stonks tax estimate")
+    rows = list(csv.DictReader(io.StringIO(_table(result.output))))
     assert rows[0]["gain"] == "150.00" and rows[0]["ticker"] == "UP.US"
     out = workdir / "g.csv"
     again = runner.invoke(app, ["tax", "gains", "--year", "2025", "--out", str(out)])
     assert again.exit_code == 0, again.output
     assert "150.00" in out.read_text()
     divs = runner.invoke(app, ["tax", "dividends", "--year", "2025"])
-    assert divs.exit_code == 0 and divs.output.startswith("ticker,ex_date")
+    assert divs.exit_code == 0 and _table(divs.output).startswith("ticker,ex_date")
 
 
 def test_tax_lots_on_a_day(runner, workdir):
     held = runner.invoke(app, ["tax", "lots", "--as-of", "2025-03-01"])
     assert held.exit_code == 0, held.output
-    rows = list(csv.DictReader(io.StringIO(held.output)))
+    rows = list(csv.DictReader(io.StringIO(_table(held.output))))
     assert [(r["ticker"], r["quantity"], r["cost_basis"]) for r in rows] == [
         ("UP.US", "5", "500.00")
     ]
     assert rows[0]["days_held"] == "58"
     sold = runner.invoke(app, ["tax", "lots", "--as-of", "2025-07-01"])
-    assert sold.exit_code == 0 and sold.output.startswith("ticker,lot_kind")
-    assert len(sold.output.strip().splitlines()) == 1
+    assert sold.exit_code == 0 and _table(sold.output).startswith("ticker,lot_kind")
+    assert len(_table(sold.output).strip().splitlines()) == 1
     bad = runner.invoke(app, ["tax", "lots", "--as-of", "yesterday"])
     assert bad.exit_code != 0
 

@@ -6,7 +6,15 @@ Base amounts: the cost at the purchase day's FX rate, the proceeds at the
 sale day's rate (for a short the sale opens the lot and the purchase
 covers it), dividends at the ex-date's rate, and an open lot's
 market value at the report day's rate. An amount whose
-currency has no stored rate is left empty (never guessed)."""
+currency has no stored rate, or an open lot with no price, is left empty
+(never guessed) and the row's ``gap`` cell says what is missing
+(REQ-BOOKS-TAX-23).
+
+Every file opens with note rows whose one cell starts with ``#``: that it
+is an estimate and not a filing, the rules it used, the jurisdictions
+Stonks supports, and how many rows have a missing amount
+(REQ-BOOKS-TAX-12, REQ-QUAL-COMP-8, REQ-QUAL-I18N-7). Text cells are
+escaped against spreadsheet formulas (REQ-BOOKS-TAX-25)."""
 
 from __future__ import annotations
 
@@ -15,11 +23,20 @@ import io
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from stonks.core.csv_cells import escape_formula
 from stonks.fx import FxRates
-from stonks.tax.lots import Disposal, OpenLot
+from stonks.tax.lots import Disposal, OpenLot, TaxSettings
+from stonks.tax.regimes import regime, registered_regimes
+
+#: The first note of every tax file and the ``notice`` of every tax view.
+ESTIMATE_NOTICE = (
+    "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing "
+    "and not tax advice."
+)
+
+TaxFileKind = Literal["gains", "dividends", "open_lots"]
 
 GAINS_COLUMNS = (
     "ticker",
@@ -40,6 +57,7 @@ GAINS_COLUMNS = (
     "gain_base",
     "open_fill_id",
     "close_fill_id",
+    "gap",
 )
 
 DIVIDEND_COLUMNS = (
@@ -55,6 +73,7 @@ DIVIDEND_COLUMNS = (
     "gross_base",
     "withholding_base",
     "net_base",
+    "gap",
 )
 
 
@@ -78,6 +97,7 @@ OPEN_LOT_COLUMNS = (
     "market_value_base",
     "unrealized_gain_base",
     "open_fill_id",
+    "gap",
 )
 
 
@@ -125,6 +145,13 @@ def gains_rows(
             if proceeds_base is None or cost_base is None or wash_base is None
             else proceeds_base - cost_base + wash_base
         )
+        gap = _fx_gap(
+            ccy,
+            base,
+            (cost_base, d.purchase_day),
+            (proceeds_base, d.sale_day),
+            (wash_base, d.disposed),
+        )
         rows.append(
             {
                 "ticker": d.ticker,
@@ -145,6 +172,7 @@ def gains_rows(
                 "gain_base": _money(gain_base),
                 "open_fill_id": d.open_fill_id,
                 "close_fill_id": d.close_fill_id,
+                "gap": gap,
             }
         )
     return rows
@@ -175,6 +203,10 @@ def open_lot_rows(
         if cost_base is not None and value_base is not None:
             gain_base = value_base - cost_base if lot.kind == "long" else cost_base - value_base
         starts = lot.long_term_on()
+        if price is None:
+            gap = f"no price on or before {as_of.isoformat()}"
+        else:
+            gap = _fx_gap(ccy, base, (cost_base, lot.acquired), (value_base, as_of))
         rows.append(
             {
                 "ticker": lot.ticker,
@@ -196,6 +228,7 @@ def open_lot_rows(
                 "market_value_base": _money(value_base),
                 "unrealized_gain_base": _money(gain_base),
                 "open_fill_id": lot.open_fill_id,
+                "gap": gap,
             }
         )
     return rows
@@ -214,6 +247,8 @@ def dividend_rows(
         def conv(amount: float, ccy: str = ccy, day: date = e.ex_date) -> float | None:
             return fx.convert(amount, ccy, base, day)
 
+        net_base = conv(e.net)
+
         rows.append(
             {
                 "ticker": e.ticker,
@@ -227,16 +262,95 @@ def dividend_rows(
                 "base_currency": base,
                 "gross_base": _money(conv(e.gross)),
                 "withholding_base": _money(conv(e.withholding)),
-                "net_base": _money(conv(e.net)),
+                "net_base": _money(net_base),
+                "gap": _fx_gap(ccy, base, (net_base, e.ex_date)),
             }
         )
     return rows
 
 
-def to_csv(columns: Sequence[str], rows: Iterable[dict[str, Any]]) -> str:
-    """A CSV document with a header row (``\\n`` line ends). Text a
-    spreadsheet would run as a formula is escaped (REQ-API-LIST-10)."""
+def _fx_gap(ccy: str, base: str, *converted: tuple[float | None, date]) -> str:
+    """What a row misses: the first day whose base amount has no FX rate."""
+    for amount, day in converted:
+        if amount is None:
+            return f"no FX rate from {ccy} to {base} on {day.isoformat()}"
+    return ""
+
+
+def supported_notice() -> str:
+    """The jurisdictions Stonks estimates for, and a plain word that the
+    rest are not supported (REQ-QUAL-I18N-7)."""
+    names = ", ".join(f"{r.name} ({r.jurisdiction})" for r in registered_regimes())
+    return f"Supported jurisdictions: {names}. Any other jurisdiction is not supported."
+
+
+_KIND_RULE: dict[TaxFileKind, str] = {
+    "gains": (
+        "Each lot sold, short term when held one year or less, long term after that. "
+        "Costs at the FX rate of the purchase day and proceeds at the rate of the sale day."
+    ),
+    "dividends": (
+        "Each dividend by ex-date. Gross is per share times shares held, net is the cash "
+        "credited and withholding is gross less net, at the FX rate of the ex-date."
+    ),
+    "open_lots": (
+        "Each lot still open, valued at the latest close on or before the day and the FX "
+        "rate of that day. Costs at the FX rate of the purchase day."
+    ),
+}
+
+
+def file_notes(
+    kind: TaxFileKind,
+    settings: TaxSettings,
+    base: str,
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    period: str,
+) -> list[str]:
+    """The note rows on top of a tax file: estimate, rules, supported
+    jurisdictions and the count of rows with a missing amount."""
+    rules = regime(settings.jurisdiction)
+    lots = (
+        "specific lots you picked" if settings.lot_method == "specific" else "oldest first (FIFO)"
+    )
+    parts = [
+        f"Rules: {rules.name} ({rules.jurisdiction}), {period}, base currency {base}.",
+        f"Lots: {lots}.",
+    ]
+    if settings.jurisdiction == "us":
+        parts.append(f"US wash sales {'on' if settings.wash_sales else 'off'}.")
+    parts.append(_KIND_RULE[kind])
+    parts.append(rules.coverage)
+    if rules.exemption and kind != "dividends":
+        parts.append(rules.exemption)
+    if rules.dividend_contribution and kind == "dividends":
+        parts.append(rules.dividend_contribution)
+    if rules.adviser_note:
+        parts.append(rules.adviser_note)
+    missing = sum(1 for r in rows if r.get("gap"))
+    count = f"{missing} row has" if missing == 1 else f"{missing} rows have"
+    return [
+        f"# {ESTIMATE_NOTICE}",
+        "# " + " ".join(parts),
+        f"# {supported_notice()}",
+        f"# {count} a missing amount (no price or no FX rate on a needed day). "
+        "Those cells are empty and the gap column says why. Amounts are never guessed.",
+    ]
+
+
+def to_csv(
+    columns: Sequence[str], rows: Iterable[dict[str, Any]], notes: Sequence[str] = ()
+) -> str:
+    """A CSV document (``\\n`` line ends): the ``notes`` rows, one cell each,
+    then a header row and the rows. Text a spreadsheet would run as a
+    formula is escaped (REQ-API-LIST-10). A note starts with ``#``, which no
+    spreadsheet runs."""
     buf = io.StringIO()
+    for note in notes:
+        if not note.startswith("#"):
+            raise ValueError("a tax file note starts with '#'")
+        csv.writer(buf, lineterminator="\n").writerow([note])
     writer = csv.DictWriter(buf, fieldnames=list(columns), lineterminator="\n")
     writer.writeheader()
     for row in rows:

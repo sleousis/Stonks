@@ -43,3 +43,16 @@ def test_tax_files_escape_formula_cells_and_keep_negative_amounts():
     assert parsed["ticker"] == "'=cmd|' /C calc'!A0"
     assert parsed["gain"] == "-12.50"
     assert parsed["lot_kind"] == "'@x"
+
+
+def test_sweep_files_escape_formula_cells(tmp_path):
+    """REQ-QUAL-SEC-18: the lab sweep's CSV escapes text cells too."""
+    from stonks.app.sweep import SweepRow, write_csv
+
+    path = tmp_path / "sweep.csv"
+    write_csv(
+        [SweepRow(strategy="=HYPERLINK(1)", ticker="@x", verdict="error", error="-boom")], path
+    )
+    (parsed,) = list(csv.DictReader(io.StringIO(path.read_text(encoding="utf-8"))))
+    assert parsed["strategy"] == "'=HYPERLINK(1)"
+    assert parsed["ticker"] == "'@x" and parsed["error"] == "'-boom"

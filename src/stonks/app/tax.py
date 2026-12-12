@@ -36,12 +36,14 @@ from stonks.tax import (
     TaxSettings,
     TaxSplit,
     dividend_rows,
+    file_notes,
     gains_rows,
     open_lot_rows,
     open_lots,
     realized_disposals,
     to_csv,
 )
+from stonks.tax.export import ESTIMATE_NOTICE, supported_notice
 from stonks.tax.preview import preview_trade, year_tax
 from stonks.tax.regimes import Domicile, dividend_contribution, regime
 
@@ -81,6 +83,17 @@ class TaxSettingsView(BaseModel):
     )
     adviser_note: str | None = Field(
         default=None, description="What an adviser should confirm that the estimate cannot."
+    )
+    coverage: str = Field(
+        default="", description="What the estimate covers and leaves out in this jurisdiction."
+    )
+    supported: str = Field(
+        default_factory=supported_notice,
+        description="The jurisdictions Stonks estimates for. Any other is not supported.",
+    )
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
     )
 
 
@@ -160,6 +173,10 @@ class TaxPreviewView(BaseModel):
     wash_sale_warning: str | None = None
     rates: TaxRatesView
     exempt: bool = Field(default=False, description="The jurisdiction exempts these gains.")
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
+    )
 
 
 class TaxYearView(BaseModel):
@@ -182,6 +199,10 @@ class TaxYearView(BaseModel):
     )
     exemption: str | None = Field(default=None, description="The rule behind the exemption.")
     adviser_note: str | None = None
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
+    )
 
 
 class DividendLineView(BaseModel):
@@ -216,6 +237,10 @@ class DividendYearView(BaseModel):
     dividends: list[DividendLineView]
     unconverted: int = Field(description="Dividends left out for want of an FX rate.")
     note: str | None = Field(default=None, description="The contribution rule, when one applies.")
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
+    )
 
 
 def _now() -> str:
@@ -487,7 +512,9 @@ class TaxService:
         inputs = self._lot_inputs(portfolio_id)
         disposals = realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
         fx = self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base)
-        return to_csv(GAINS_COLUMNS, gains_rows(disposals, year, inputs.base, fx))
+        rows = gains_rows(disposals, year, inputs.base, fx)
+        notes = file_notes("gains", inputs.settings, inputs.base, rows, period=f"tax year {year}")
+        return to_csv(GAINS_COLUMNS, rows, notes)
 
     def open_lots_csv(self, portfolio_id: str, as_of: date | None = None) -> str:
         """The lots still open at the end of ``as_of`` (default today, UTC):
@@ -501,7 +528,11 @@ class TaxService:
         prices = self._closes(sorted({lot.ticker for lot in lots}), day)
         currencies = {lot.currency for lot in lots if lot.currency}
         fx = self._fx(currencies, inputs.base)
-        return to_csv(OPEN_LOT_COLUMNS, open_lot_rows(lots, day, inputs.base, fx, prices))
+        rows = open_lot_rows(lots, day, inputs.base, fx, prices)
+        notes = file_notes(
+            "open_lots", inputs.settings, inputs.base, rows, period=f"lots open on {day}"
+        )
+        return to_csv(OPEN_LOT_COLUMNS, rows, notes)
 
     def open_lots(self, portfolio_id: str, as_of: date) -> list[OpenLot]:
         """The lots still open at the end of ``as_of`` (the planner's tax
@@ -604,7 +635,17 @@ class TaxService:
         _check_year(year)
         view, events = self._dividend_events(portfolio_id, year)
         fx = self._fx({e.currency for e in events if e.currency}, view.base_currency)
-        return to_csv(DIVIDEND_COLUMNS, dividend_rows(events, year, view.base_currency, fx))
+        rows = dividend_rows(events, year, view.base_currency, fx)
+        settings = TaxSettings(
+            jurisdiction=view.jurisdiction,
+            lot_method=view.lot_method,
+            wash_sales=view.wash_sales,
+            domicile=view.domicile,
+        )
+        notes = file_notes(
+            "dividends", settings, view.base_currency, rows, period=f"tax year {year}"
+        )
+        return to_csv(DIVIDEND_COLUMNS, rows, notes)
 
     def dividend_year(self, portfolio_id: str, year: int | None = None) -> DividendYearView:
         """The year's dividends in the base currency with the contribution
@@ -883,6 +924,7 @@ def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
             lot_method="fifo",
             wash_sales=True,
             locked=locked,
+            coverage=regime("us").coverage,
         )
     r = row[0]
     rules = regime(r["jurisdiction"])
@@ -897,6 +939,7 @@ def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
         locked=locked,
         exemption=rules.exemption,
         adviser_note=rules.adviser_note,
+        coverage=rules.coverage,
     )
 
 

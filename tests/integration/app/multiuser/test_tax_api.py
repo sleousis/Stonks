@@ -15,7 +15,16 @@ from stonks.store.state import SqliteState
 
 
 def _rows(text: str) -> list[dict[str, str]]:
-    return list(csv.DictReader(io.StringIO(text)))
+    """The table under the ``#`` note rows of a tax file."""
+    return list(csv.DictReader(line for line in io.StringIO(text) if not _is_note(line)))
+
+
+def _notes(text: str) -> list[str]:
+    return [row[0] for row in csv.reader(io.StringIO(text)) if row and row[0].startswith("#")]
+
+
+def _is_note(line: str) -> bool:
+    return line.startswith(("#", '"#'))
 
 
 @pytest.fixture
@@ -62,7 +71,10 @@ def test_settings_default_update_and_audit(client, people, book, settings):
     q = {"portfolio_id": book["pid"]}
     got = client.get("/api/tax/settings", params=q, headers=alice)
     assert got.status_code == 200, got.text
-    assert got.json() | {"updated_at": None} == {
+    texts = {"coverage", "supported", "notice"}  # checked in test_tax_views_carry_...
+    view = {k: v for k, v in got.json().items() if k not in texts}
+    assert set(got.json()) >= texts
+    assert view | {"updated_at": None} == {
         "portfolio_id": book["pid"],
         "base_currency": "USD",
         "jurisdiction": "us",
@@ -476,3 +488,53 @@ def test_dividend_year_shows_sdc_for_a_domiciled_owner_only(client, people, book
         "/api/tax/dividends", params={**q, "year": 2025}, headers=people["bob"]["headers"]
     )
     assert bob.status_code == 404
+
+
+TAX_FILES = (
+    ("/api/tax/exports/gains", {"year": 2025}),
+    ("/api/tax/exports/dividends", {"year": 2025}),
+    ("/api/tax/exports/lots", {"as_of": "2025-09-30"}),
+)
+
+
+def test_tax_files_say_estimate_name_rules_and_count_missing(client, people, book):
+    """REQ-BOOKS-TAX-12, -23, REQ-QUAL-COMP-8, REQ-QUAL-I18N-7: every tax
+    file opens with notes, and the open lots with no price are counted."""
+    alice = people["alice"]["headers"]
+    q = {"portfolio_id": book["pid"]}
+    for path, extra in TAX_FILES:
+        text = client.get(path, params=q | extra, headers=alice).text
+        notes = _notes(text)
+        assert "not a tax filing and not tax advice" in notes[0], path
+        assert any("Rules: United States (us)" in n and "oldest first" in n for n in notes)
+        assert any("Any other jurisdiction is not supported" in n for n in notes)
+        assert any("a missing amount" in n for n in notes)
+    lots = client.get("/api/tax/exports/lots", params=q | {"as_of": "2025-09-30"}, headers=alice)
+    rows = _rows(lots.text)
+    assert all(r["gap"] == "no price on or before 2025-09-30" for r in rows)
+    assert any(f"{len(rows)} rows have a missing amount" in n for n in _notes(lots.text))
+
+
+def test_tax_files_and_views_are_no_store_and_owner_only(client, people, book):
+    """REQ-BOOKS-SEC-3: no cache keeps a tax file, and another person's
+    portfolio is a 404."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    q = {"portfolio_id": book["pid"]}
+    for path, extra in TAX_FILES:
+        mine = client.get(path, params=q | extra, headers=alice)
+        assert mine.status_code == 200, path
+        assert "no-store" in mine.headers["cache-control"], path
+        assert client.get(path, params=q | extra, headers=bob).status_code == 404, path
+
+
+def test_tax_views_carry_the_estimate_notice(client, people, book):
+    """REQ-BOOKS-TAX-12: the API and MCP tax results say estimate, not advice."""
+    alice = people["alice"]["headers"]
+    q = {"portfolio_id": book["pid"]}
+    year = client.get("/api/tax/year", params=q | {"year": 2025}, headers=alice).json()
+    dividends = client.get("/api/tax/dividends", params=q | {"year": 2025}, headers=alice)
+    settings = client.get("/api/tax/settings", params=q, headers=alice).json()
+    for view in (year, dividends.json(), settings):
+        assert "not tax advice" in view["notice"]
+    assert "State and local tax are not included" in settings["coverage"]
+    assert "not supported" in settings["supported"]

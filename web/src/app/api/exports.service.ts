@@ -1,3 +1,4 @@
+import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
@@ -24,6 +25,8 @@ const AS_BLOB = { responseType: 'blob' } as object;
 export interface CsvFile {
   blob: Blob;
   filename: string;
+  /** Set when the row cap cut the file: the rows kept (the newest) and the days they span. */
+  cut?: { rows: number; first: string; last: string };
 }
 
 /**
@@ -37,46 +40,62 @@ export class ExportsService {
 
   async download(kind: ExportKind, options: { runId?: string; since?: string } = {}) {
     const portfolio = this.ctx.query();
-    let data: unknown;
+    let got: Unwrapped;
     switch (kind) {
       case 'orders':
-        data = await unwrapBlob(exportOrders({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportOrders({ query: portfolio, ...AS_BLOB }));
         break;
       case 'fills':
-        data = await unwrapBlob(exportFills({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportFills({ query: portfolio, ...AS_BLOB }));
         break;
       case 'journal':
-        data = await unwrapBlob(exportJournal({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportJournal({ query: portfolio, ...AS_BLOB }));
         break;
       case 'snapshots':
-        data = await unwrapBlob(exportSnapshots({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportSnapshots({ query: portfolio, ...AS_BLOB }));
         break;
       case 'pnl':
-        data = await unwrapBlob(
+        got = await unwrapBlob(
           exportPnl({ query: { ...portfolio, since: options.since ?? null }, ...AS_BLOB }),
         );
         break;
       case 'lab-trials':
-        data = await unwrapBlob(
+        got = await unwrapBlob(
           exportLabTrials({ query: { run_id: options.runId ?? null }, ...AS_BLOB }),
         );
         break;
     }
     const scope =
       kind === 'lab-trials' ? (options.runId ?? 'all') : (portfolio.portfolio_id ?? 'mine');
-    return { blob: asBlob(data), filename: csvName(kind, scope) } satisfies CsvFile;
+    const file: CsvFile = {
+      blob: asBlob(got.data),
+      filename: attachmentName(got.headers) ?? csvName(kind, scope),
+    };
+    const cut = cutOf(got.headers);
+    if (cut) file.cut = cut;
+    return file;
   }
+}
+
+interface Unwrapped {
+  data: unknown;
+  headers: HttpHeaders | null;
 }
 
 /**
  * Like `unwrap`, but a failed blob request carries its problem details as a
- * Blob: read it back as JSON so the error says what went wrong.
+ * Blob: read it back as JSON so the error says what went wrong. A good one
+ * keeps the response headers (file name, cut).
  */
 async function unwrapBlob(
   request: Promise<{ data?: unknown; error?: unknown; response?: unknown }>,
-): Promise<unknown> {
+): Promise<Unwrapped> {
   const result = await request;
-  if (result.error === undefined) return result.data;
+  if (result.error === undefined) {
+    const response = result.response;
+    const headers = response instanceof HttpResponse ? response.headers : null;
+    return { data: result.data, headers };
+  }
   let body = result.error;
   if (body instanceof Blob) {
     const text = await body.text();
@@ -87,6 +106,20 @@ async function unwrapBlob(
     }
   }
   throw toApiError(body, result.response);
+}
+
+/** The server's file name from `Content-Disposition`, when it sent one. */
+function attachmentName(headers: HttpHeaders | null): string | null {
+  const match = /filename="([^"]+)"/.exec(headers?.get('Content-Disposition') ?? '');
+  return match ? match[1] : null;
+}
+
+/** REQ-BOOKS-X-14: the server marks a file the row cap cut. */
+function cutOf(headers: HttpHeaders | null): CsvFile['cut'] | null {
+  const rows = Number(headers?.get('X-Export-Cut') ?? NaN);
+  const [first, last] = (headers?.get('X-Export-Range') ?? '').split('/');
+  if (!Number.isFinite(rows) || !first || !last) return null;
+  return { rows, first, last };
 }
 
 function asBlob(data: unknown): Blob {

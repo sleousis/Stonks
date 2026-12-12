@@ -8222,6 +8222,12 @@
             "description": "The contribution rule, when one applies.",
             "title": "Note"
           },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -42865,6 +42871,12 @@
             "title": "Lots",
             "type": "array"
           },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -43065,6 +43077,12 @@
             "title": "Base Currency",
             "type": "string"
           },
+          "coverage": {
+            "default": "",
+            "description": "What the estimate covers and leaves out in this jurisdiction.",
+            "title": "Coverage",
+            "type": "string"
+          },
           "domicile": {
             "default": "non_domiciled",
             "description": "cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.",
@@ -43113,8 +43131,19 @@
             "title": "Lot Method",
             "type": "string"
           },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
+            "type": "string"
+          },
+          "supported": {
+            "description": "The jurisdictions Stonks estimates for. Any other is not supported.",
+            "title": "Supported",
             "type": "string"
           },
           "updated_at": {
@@ -43202,6 +43231,12 @@
           "long_term_gain": {
             "title": "Long Term Gain",
             "type": "number"
+          },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
