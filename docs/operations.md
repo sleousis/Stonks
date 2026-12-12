@@ -222,6 +222,10 @@ Each fire is one `scheduled_runs` row keyed by job and run key (session date, lo
 
 **Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
 
+**Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. Python cannot stop the action itself, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
+
+**Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_prices`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled price ingest also goes first on the `lake_write` job lane: it starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
+
 A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. A same-day rerun of the tick is safe.
 
 ### Dead-man checks
@@ -347,12 +351,14 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 
 ## Memory
 
-On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Four things now stop that.
+On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Six things now stop that.
 
 - **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
 - **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
 - **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
+- **Research jobs have a time limit.** A backtest, lab run or sweep that runs past `[jobs] research_timeout_minutes` (24 hours) is stopped the same way and ends `failed`. The log line is `jobs.time_limit`.
+- **Lab pools share one cap.** Every lab pool in the app takes its worker processes from one budget, the `[lab.parallel] max_workers` cap. Two lab jobs running side by side never start more processes than the cap. A pool that would get fewer than two runs in-process instead. The log line is `parallel.budget_limited`.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
@@ -361,6 +367,7 @@ On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of 
 | `[jobs] memory_limit_gb` | `0` | The guard's limit in GB. 0 uses `memory_fraction`. |
 | `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold outside DuckDB before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
 | `[jobs] memory_check_seconds` | `5` | How often the guard reads the app's memory. |
+| `[jobs] research_timeout_minutes` | `1440` | The longest a backtest, lab run or sweep may run. Past it the job ends `failed` with a sentence that names the limit. 0 turns the limit off. Ticks, ingests and backups are never stopped. |
 
 The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. It leaves DuckDB out. DuckDB keeps the blocks it reads cached after a query ends, up to its own `memory_limit`, and that cache counts in the app's private memory. DuckDB is capped by that limit, a job's Python heap is not. So the guard subtracts the memory DuckDB reports (`duckdb_memory()`) for each open lake file. It reads through its own cursor, so it never waits on or blocks an app query. Short scratch databases count as the job's memory. If DuckDB cannot be read, the guard counts all private memory.
 

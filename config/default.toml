@@ -25,6 +25,7 @@ backend = "duckdb"
 memory_limit_gb = 0.0
 memory_fraction = 0.5
 memory_check_seconds = 5.0
+research_timeout_minutes = 1440.0
 
 [state]
 path = "data/state.sqlite"

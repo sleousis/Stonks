@@ -17,10 +17,21 @@ One process runs every enabled :class:`JobSpec` on its trigger:
 - **Coalescing.** While running, a job with several fires due at one
   wake-up (the machine slept, a long job held the loop) runs once, for the
   latest fire. Missed-run storms can't happen.
-- **Sequential execution.** Jobs run one at a time in fire order on the
-  scheduler thread (the lake has a single writer; the tick must follow the
-  ingest). A job is never interrupted: shutdown waits for the running job,
-  then stops before starting the next one.
+- **Lanes.** Jobs run one at a time in fire order on their lane (the lake
+  has a single writer; the tick must follow the ingest). Trading jobs
+  (``[scheduler].trading_actions``: ``ingest_prices``, ``tick``,
+  ``live_submit``) run on the ``trading`` lane, its own thread, so a long
+  backup, backfill top-up or lab job on the ``general`` lane never delays
+  them (REQ-OPS-SCHED-20). The ``local`` backend writes the lake from this
+  process with nothing else to serialize the writes, so there the lanes
+  take turns on one thread (``JobExecutor.concurrent_lanes``). Shutdown
+  waits for the running jobs, then stops before starting the next ones.
+- **Time limits.** Every run has one: the job's ``timeout`` or
+  ``[scheduler].job_timeout_minutes``, the shorter. The action runs on a
+  helper thread; past the limit the run is recorded failed with
+  ``timed_out``, alerts, and the lane moves on (REQ-OPS-SCHED-19). Python
+  cannot kill a thread, so the action keeps going in the background, and
+  the job's next fire is skipped while it still runs.
 - **Retries.** A job with ``retries`` (the idempotent data jobs) runs again
   after a failure, waiting ``retry_backoff_seconds`` between tries, while
   another try can still finish before its deadline. One run row, one
@@ -36,6 +47,7 @@ share the loop's store.
 
 from __future__ import annotations
 
+import contextvars
 import os
 import socket
 import threading
@@ -48,7 +60,7 @@ from typing import Any, Protocol
 
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
-from stonks.scheduling.config import SchedulerConfig
+from stonks.scheduling.config import GENERAL_LANE, SchedulerConfig
 from stonks.scheduling.deadman import DeadlineWatchdog, NullPinger, Pinger
 from stonks.scheduling.jobs import (
     JobExecutor,
@@ -188,10 +200,15 @@ class Scheduler:
         #: Set while the app drains for a restart: no new run starts, and
         #: the fires stay due so the next start catches them up (CD-44).
         self._held = threading.Event()
-        #: The job a run is executing now (the drain waits for it).
-        self.running: str | None = None
+        #: The job each lane is executing now (the drain waits for them).
+        self._running: dict[str, str] = {}
         self._sleep = sleep or self._stop.wait
-        self.pending = 0  # due runs not yet started (queue depth)
+        #: Due runs not yet started, per lane (queue depth).
+        self._pending: dict[str, int] = {}
+        #: Actions that ran past their limit and still run, by job name.
+        self._overrun: dict[str, threading.Thread] = {}
+        #: Guards the catch-up list and the cursors the lanes share.
+        self._plan_lock = threading.Lock()
         if executor is None:
             from stonks.scheduling.local import LocalExecutor
 
@@ -224,6 +241,23 @@ class Scheduler:
 
     def request_stop(self) -> None:
         self._stop.set()
+
+    @property
+    def running(self) -> str | None:
+        """The jobs running now, comma separated, or None."""
+        names = [n for n in self._running.values() if n]
+        return ", ".join(sorted(names)) if names else None
+
+    @property
+    def pending(self) -> int:
+        """Due runs not yet started, over every lane."""
+        return sum(self._pending.values())
+
+    @property
+    def lanes(self) -> list[str]:
+        """The lanes the jobs use, ``general`` first."""
+        names = {spec.lane for spec in self.specs} | {GENERAL_LANE}
+        return sorted(names, key=lambda n: (n != GENERAL_LANE, n))
 
     @property
     def stopping(self) -> bool:
@@ -293,9 +327,11 @@ class Scheduler:
             for s in self.specs
         ]
 
-    def seconds_until_next_wake(self, now: datetime) -> float:
+    def seconds_until_next_wake(self, now: datetime, lane: str | None = None) -> float:
         wake = self.config.poll_seconds
         for spec in self.specs:
+            if lane is not None and spec.lane != lane:
+                continue
             nxt = spec.trigger.next_fire(now)
             if nxt is not None:
                 wake = min(wake, (nxt.scheduled_for - now).total_seconds())
@@ -303,8 +339,9 @@ class Scheduler:
 
     # ---- running -----------------------------------------------------------
 
-    def run_pending(self) -> list[RunResult]:
-        """Run everything due now, in fire order; stops early on shutdown.
+    def run_pending(self, lane: str | None = None) -> list[RunResult]:
+        """Run everything due now on ``lane`` (every lane when None), in
+        fire order; stops early on shutdown.
 
         A job's cursor only moves past ``now`` once its due run has been
         attempted, so a store error part-way through a batch leaves the
@@ -316,10 +353,13 @@ class Scheduler:
             # due now runs after the drain is lifted or after the start.
             return []
         now = self.clock.now()
-        batch = self.due(now)
+        with self._plan_lock:
+            batch = [d for d in self.due(now) if lane is None or d.spec.lane == lane]
+        mine = {s.name for s in self.specs if lane is None or s.lane == lane}
         waiting = {d.spec.name for d in batch}
         results = []
-        self.pending = len(batch)
+        key = lane or "*"
+        self._pending[key] = len(batch)
         try:
             for due in batch:
                 if self._held.is_set():
@@ -329,16 +369,18 @@ class Scheduler:
                     _log.info("scheduler.stop_before_run", job=due.spec.name, run_key=due.fire.key)
                     break
                 results.append(self.run_one(due.spec, due.fire, catch_up=due.catch_up))
-                self.pending -= 1
+                self._pending[key] -= 1
                 if due.catch_up:
-                    self._startup.remove(due)
+                    with self._plan_lock:
+                        self._startup.remove(due)
                 if not any(d.spec.name == due.spec.name for d in batch[batch.index(due) + 1 :]):
                     waiting.discard(due.spec.name)
         finally:
-            self.pending = 0
-            for name in self._cursors:
-                if name not in waiting:
-                    self._cursors[name] = now
+            self._pending.pop(key, None)
+            with self._plan_lock:
+                for name in self._cursors:
+                    if name in mine and name not in waiting:
+                        self._cursors[name] = now
         return results
 
     def run_one(self, spec: JobSpec, fire: Fire, *, catch_up: bool = False) -> RunResult:
@@ -353,13 +395,13 @@ class Scheduler:
         log.info("scheduler.run_started", scheduled_for=fire.scheduled_for.isoformat())
         if spec.ping_url:
             self.pinger.ping(spec.ping_url, "start", run_id=run_id)
-        self.running = spec.name
+        self._running[spec.lane] = spec.name
         try:
             outcome, attempts, gave_up = self._execute_with_retries(
                 spec, fire, run_id, started, log
             )
         finally:
-            self.running = None
+            self._running.pop(spec.lane, None)
         error = outcome.detail.get("error") if outcome.status == "failed" else None
         self.store.finish(
             run_id, outcome.status, now=self.clock.now(), detail=outcome.detail, error=error
@@ -401,7 +443,12 @@ class Scheduler:
         begun = now
         outcome = self._execute(spec, fire, run_id, begun, log)
         gave_up: str | None = None
-        while outcome.status == "failed" and not outcome.alerted and attempts <= spec.retries:
+        while (
+            outcome.status == "failed"
+            and not outcome.alerted
+            and not outcome.detail.get("timed_out")
+            and attempts <= spec.retries
+        ):
             wait = self._backoff(attempts)
             took = self.clock.now() - begun
             if spec.deadline is not None:
@@ -446,6 +493,49 @@ class Scheduler:
             notifier=self.notifier,
             executor=self.executor,
         )
+        previous = self._overrun.get(spec.name)
+        if previous is not None and previous.is_alive():
+            log.warning("scheduler.previous_run_still_running")
+            return JobOutcome("skipped", {"reason": "previous_run_still_running"})
+        self._overrun.pop(spec.name, None)
+        limit = self.timeout_seconds(spec)
+        box: dict[str, JobOutcome] = {}
+
+        def target() -> None:
+            box["outcome"] = self._call(ctx, log)
+
+        thread = threading.Thread(
+            target=contextvars.copy_context().run,
+            args=(target,),
+            name=f"stonks-scheduled-{spec.name}",
+            daemon=True,
+        )
+        thread.start()
+        thread.join(limit)
+        if thread.is_alive():
+            self._overrun[spec.name] = thread
+            minutes = limit / 60.0
+            log.error("scheduler.run_timed_out", timeout_minutes=round(minutes, 3))
+            return JobOutcome(
+                "failed",
+                {
+                    "error": f"The job timed out after {minutes:g} minutes and was stopped.",
+                    "timed_out": True,
+                    "timeout_minutes": round(minutes, 3),
+                },
+            )
+        return box.get("outcome") or JobOutcome(
+            "failed", {"error": "the job ended without a result"}
+        )
+
+    def timeout_seconds(self, spec: JobSpec) -> float:
+        """The run's time limit: the job's own, capped by the global one."""
+        limit = self.config.job_timeout_minutes * 60.0
+        if spec.timeout is not None:
+            limit = min(limit, spec.timeout.total_seconds())
+        return limit
+
+    def _call(self, ctx: RunContext, log: Any) -> JobOutcome:
         try:
             return self.executor.execute(ctx)
         except JobParkedForRestart as exc:
@@ -481,23 +571,53 @@ class Scheduler:
         if not self._started:
             self.start()
         dog_thread = self._start_background(watchdog)
+        if not self.executor.concurrent_lanes:
+            try:
+                self._lane_loop(None, wait)
+            finally:
+                self._stop.set()
+                dog_thread.join(timeout=5)
+                self.stop()
+            return
+        lanes = [
+            threading.Thread(
+                target=self._lane_loop,
+                args=(lane, self._stop.wait),
+                name=f"stonks-scheduler-{lane}",
+                daemon=True,
+            )
+            for lane in self.lanes
+            if lane != GENERAL_LANE
+        ]
+        for thread in lanes:
+            thread.start()
         try:
-            while not self.stopping:
-                try:
-                    self.run_pending()
-                    self.store.heartbeat(self.instance_id, now=self.clock.now())
-                except Exception as exc:  # e.g. a locked DB: retry next wake-up
-                    _log.error(
-                        "scheduler.iteration_failed", error=str(exc), error_type=type(exc).__name__
-                    )
-                now = self.clock.now()
-                if self.stopping:
-                    break
-                wait(self.seconds_until_next_wake(now))
+            self._lane_loop(GENERAL_LANE, wait)
         finally:
             self._stop.set()
+            for thread in lanes:
+                thread.join()
             dog_thread.join(timeout=5)
             self.stop()
+
+    def _lane_loop(self, lane: str | None, wait: Callable[[float], object]) -> None:
+        """Run ``lane``'s due jobs (every lane's when None) until the stop,
+        waking at its next fire."""
+        while not self.stopping:
+            try:
+                self.run_pending(lane)
+                self.store.heartbeat(self.instance_id, now=self.clock.now())
+            except Exception as exc:  # e.g. a locked DB: retry next wake-up
+                _log.error(
+                    "scheduler.iteration_failed",
+                    lane=lane,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                )
+            now = self.clock.now()
+            if self.stopping:
+                break
+            wait(self.seconds_until_next_wake(now, lane))
 
     def _start_background(self, watchdog: DeadlineWatchdog | None) -> threading.Thread:
         """Heartbeat (so liveness holds while a long job runs) and the

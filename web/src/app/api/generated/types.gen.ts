@@ -8447,6 +8447,10 @@ export type Job = {
     progress: number;
     progress_tree?: JobProgressOutput | null;
     /**
+     * Queue Position
+     */
+    queue_position?: number | null;
+    /**
      * Result
      */
     result?: unknown;

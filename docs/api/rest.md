@@ -3944,6 +3944,7 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `parked` | boolean | no |  |
 | `progress` | number | yes |  |
 | `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
+| `queue_position` | integer \| null | no |  |
 | `result` | any | no |  |
 | `server_time` | date-time \| null | no |  |
 | `stalled_since` | date-time \| null | no |  |

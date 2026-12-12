@@ -297,6 +297,10 @@ class JobsConfig(BaseModel):
     memory_fraction: float = Field(default=0.5, ge=0.0, le=1.0)
     # How often the guard samples the app's memory.
     memory_check_seconds: float = Field(default=5.0, gt=0.0)
+    # The longest a research job (backtest, lab run, sweep) may run, in
+    # minutes. Past it the job is stopped and ends ``failed`` with a plain
+    # sentence (REQ-QUAL-RES-7). 0 turns the limit off.
+    research_timeout_minutes: float = Field(default=1440.0, ge=0.0)
 
     def memory_limit_bytes(self) -> int | None:
         """The limit in bytes, or ``None`` when the guard is off or the

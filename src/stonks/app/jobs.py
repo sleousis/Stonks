@@ -13,7 +13,13 @@ Concurrency model
   its own single-worker executor, so jobs sharing a lock run one at a time
   *without* occupying a general worker while they wait, and a tick never
   waits behind ingests or long lab runs. Total threads are
-  ``max_workers + number of lock names``.
+  ``max_workers + number of lock names``. A lock lane is a
+  :class:`~stonks.app.job_lanes.PriorityLane`: work submitted with
+  ``priority=True`` (the scheduled price ingest) starts before older
+  waiting work on the same lane (REQ-OPS-SCHED-20).
+- **Queue position.** A queued job this process runs reads its place in
+  its lane's queue (``Job.queue_position``, 1 is next), trading work first
+  then oldest first (REQ-API-JOBS-7).
 - **DuckDB**: a ``DuckDBPyConnection`` must not be shared across threads,
   but several connections to the same database file in one process are
   fine — DuckDB keeps one database instance per path per process and each
@@ -84,6 +90,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.job_lanes import PRIORITY_NORMAL, PRIORITY_TRADING, PriorityLane
 from stonks.app.pagination import Page
 from stonks.app.serialize import to_jsonable
 from stonks.core.cancel import cancellation
@@ -243,6 +250,10 @@ class Job(BaseModel):
     #: Stopped at a safe point for a restart; it continues by itself from
     #: where it stopped. The job is ``queued``.
     parked: bool = False
+    #: A queued job's place in its lane's queue (1 starts next), trading
+    #: work first, then oldest first. ``null`` once it runs, for held or
+    #: parked jobs and for jobs a lab worker runs (REQ-API-JOBS-7).
+    queue_position: int | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -278,6 +289,9 @@ class JobStore:
         #: reads as stalled (``Job.stalled_since``); the app reads it from
         #: its settings on every read.
         self.stall_after_seconds: Callable[[], float] = lambda: DEFAULT_STALL_SECONDS
+        #: A queued job's place in its lane's queue, or ``None``; the job
+        #: runner that owns this store sets it (``Job.queue_position``).
+        self.queue_position: Callable[[str], int | None] | None = None
 
     def _state(self) -> SqliteState:
         return SqliteState(self._path)
@@ -537,9 +551,12 @@ class JobStore:
         except Exception as exc:  # settings unreadable: no stall marks, never a failed read
             _log.warning("job.stall_limit_unreadable", error=str(exc))
             stall_after = None
-        return _row_to_job(
+        job = _row_to_job(
             row, tree=tree, cancellable_kind=self.cancellable_kind, stall_after=stall_after
         )
+        if job.status == "queued" and self.queue_position is not None:
+            job.queue_position = self.queue_position(job.id)
+        return job
 
     def executor_of(self, job_id: str) -> str:
         """Who runs the job: ``"local"`` (this process) or ``"worker"``."""
@@ -793,6 +810,8 @@ class ProgressWriter:
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._store = store
+        #: Called after every pass (the runner's time limit check).
+        self.on_tick: Callable[[], None] | None = None
         self.interval = float(interval)
         self.beat_seconds = float(beat_seconds)
         self._error_log_seconds = float(error_log_seconds)
@@ -832,6 +851,12 @@ class ProgressWriter:
     def _loop(self) -> None:
         while not self._stop.wait(self.interval):
             self.tick()
+            hook = self.on_tick
+            if hook is not None:
+                try:
+                    hook()
+                except Exception as exc:  # a check must never stop progress writes
+                    _log.warning("job.progress_hook_failed", error=str(exc))
 
     def tick(self) -> None:
         """One pass over the running jobs (the thread's body; tests call it)."""
@@ -920,6 +945,7 @@ class JobRunner:
         while nothing moves)."""
         self._store = store
         store.cancellable_kind = self._cancellable_kind
+        store.queue_position = self.queue_position
         self._writer = ProgressWriter(
             store, interval=progress_interval, beat_seconds=heartbeat_seconds
         )
@@ -929,7 +955,11 @@ class JobRunner:
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix="stonks-job"
         )
-        self._lanes: dict[str, ThreadPoolExecutor] = {}
+        self._lanes: dict[str, PriorityLane] = {}
+        #: Jobs dispatched and not started yet: ``job id -> (lane,
+        #: priority, order)``, for :meth:`queue_position`.
+        self._queued: dict[str, tuple[str, int, int]] = {}
+        self._queue_seq = 0
         #: Work submitted to each lane and not finished yet (jobs and short
         #: writes), so :meth:`lane_waiting` can count what waits its turn.
         self._lane_work: dict[str, set[Future[Any]]] = {}
@@ -949,6 +979,12 @@ class JobRunner:
         self._holding = threading.Event()
         #: The memory guard watching this runner's jobs (:meth:`watch_memory`).
         self._memory_guard: Any = None
+        #: Seconds a research job may run (``None``: no limit), read on
+        #: every check (:meth:`set_time_limit`, REQ-QUAL-RES-7).
+        self._time_limit: Callable[[], float | None] = lambda: None
+        self._time_check_seconds = 5.0
+        self._time_checked = 0.0
+        self._writer.on_tick = self._check_time_limit
 
     @property
     def store(self) -> JobStore:
@@ -1004,9 +1040,7 @@ class JobRunner:
                 requeue=requeue,
             )
             if lock is not None and lock not in self._lanes:
-                self._lanes[lock] = ThreadPoolExecutor(
-                    max_workers=1, thread_name_prefix=f"stonks-job-{lock}"
-                )
+                self._lanes[lock] = PriorityLane(lock)
 
     @property
     def kinds(self) -> list[str]:
@@ -1110,10 +1144,13 @@ class JobRunner:
         *,
         owner_id: str | None = None,
         during_drain: bool = False,
+        priority: bool = False,
     ) -> Job:
         """Queue ``kind``. While the app drains for a restart the job is
         stored ``held`` and starts after it, unless ``during_drain`` (the
-        backup a deploy takes before the swap)."""
+        backup a deploy takes before the swap). ``priority`` (trading work:
+        the scheduled price ingest) starts before older waiting work on the
+        same lock lane (REQ-OPS-SCHED-20)."""
         if self._stopping.is_set():
             raise ConflictError("job runner is shutting down")
         reg = self._handlers.get(kind)
@@ -1127,19 +1164,30 @@ class JobRunner:
             return job
         job = self._store.create(kind, params, owner_id=owner_id)
         ctx = JobContext(job_id=job.id, _store=self._store)
-        if not self._dispatch(job, reg, ctx):
+        if not self._dispatch(job, reg, ctx, priority=priority):
             raise ConflictError("job runner is shutting down")
         return job
 
-    def _dispatch(self, job: Job, reg: _Registration, ctx: JobContext) -> bool:
+    def _dispatch(
+        self, job: Job, reg: _Registration, ctx: JobContext, *, priority: bool = False
+    ) -> bool:
         kind = job.kind
-        executor = self._executor if reg.lock is None else self._lanes[reg.lock]
+        rank = PRIORITY_TRADING if priority else PRIORITY_NORMAL
         try:
             with self._guard:
-                future = executor.submit(self._run, job.id, kind, job.params, ctx)
+                self._queue_seq += 1
+                self._queued[job.id] = (reg.lock or "general", rank, self._queue_seq)
+                if reg.lock is None:
+                    future = self._executor.submit(self._run, job.id, kind, job.params, ctx)
+                else:
+                    future = self._lanes[reg.lock].submit_at(
+                        rank, self._run, job.id, kind, job.params, ctx
+                    )
                 self._futures[job.id] = future
                 self._contexts[job.id] = ctx
         except RuntimeError:  # executor shut down between the check and here
+            with self._guard:
+                self._queued.pop(job.id, None)
             self._finish_safely(job.id, "cancelled", error="server shut down before start")
             return False
         # Outside the guard: a future that already finished runs the
@@ -1192,9 +1240,7 @@ class JobRunner:
         with self._guard:
             executor = self._lanes.get(lane)
             if executor is None:
-                executor = self._lanes[lane] = ThreadPoolExecutor(
-                    max_workers=1, thread_name_prefix=f"stonks-job-{lane}"
-                )
+                executor = self._lanes[lane] = PriorityLane(lane)
         future = executor.submit(fn)
         self._track_lane(lane, future)
         try:
@@ -1205,6 +1251,20 @@ class JobRunner:
                     f"the {lane} lane is busy with a running job; try again shortly"
                 ) from None
             return future.result()  # it started just now: let it finish
+
+    def queue_position(self, job_id: str) -> int | None:
+        """``job_id``'s place in its lane's queue (1 starts next), trading
+        work first, then in dispatch order; ``None`` when it is not waiting
+        here (REQ-API-JOBS-7)."""
+        with self._guard:
+            mine = self._queued.get(job_id)
+            if mine is None:
+                return None
+            lane, rank, seq = mine
+            ahead = sum(
+                1 for other in self._queued.values() if other[0] == lane and other[1:] < (rank, seq)
+            )
+        return ahead + 1
 
     def lane_waiting(self, lane: str) -> int:
         """Work queued on ``lane`` that has not started yet: lane jobs and
@@ -1246,7 +1306,10 @@ class JobRunner:
         job = self._store.get(job_id)
         if job.status == "queued":
             try:
-                return self._store.cancel(job_id)
+                cancelled = self._store.cancel(job_id)
+                with self._guard:
+                    self._queued.pop(job_id, None)
+                return cancelled
             except ConflictError:
                 job = self._store.get(job_id)  # claimed in the meantime
         if job.status == "running":
@@ -1398,6 +1461,7 @@ class JobRunner:
             self._futures.pop(job_id, None)
             if job_id not in self._deferred:
                 self._contexts.pop(job_id, None)
+                self._queued.pop(job_id, None)
 
     def _gate_holds(self, job_id: str, kind: str) -> bool:
         """Whether the start gate keeps ``job_id`` waiting now."""
@@ -1553,7 +1617,48 @@ class JobRunner:
             job_id, "failed", error=ctx.abort_reason, progress_json=self._frozen(ctx, "failed")
         )
 
-    def abort_research(self, reason: str, *, started_after: datetime | None = None) -> list[str]:
+    def set_time_limit(
+        self, limit: Callable[[], float | None], *, check_seconds: float = 5.0
+    ) -> None:
+        """``limit()`` is the seconds a research job may run (``None`` or 0
+        and below: no limit). Checked every ``check_seconds`` while jobs run;
+        an overdue one is stopped like the memory guard stops it
+        (:meth:`stop_overdue`)."""
+        self._time_limit = limit
+        self._time_check_seconds = check_seconds
+
+    def _check_time_limit(self) -> None:
+        now = time.monotonic()
+        if now - self._time_checked < self._time_check_seconds:
+            return
+        self._time_checked = now
+        limit = self._time_limit()
+        if limit is not None and limit > 0:
+            self.stop_overdue(limit)
+
+    def stop_overdue(self, limit_seconds: float) -> list[str]:
+        """Stop every running research job that started more than
+        ``limit_seconds`` ago: it ends ``failed`` with a plain sentence
+        that names the time limit. Ticks, ingests and backups are never
+        stopped (the scheduler bounds its own runs). Returns the ids."""
+        cutoff = datetime.now(UTC).timestamp() - limit_seconds
+        hours = limit_seconds / 3600.0
+        reason = (
+            f"The job passed its time limit of {hours:g} hours and was stopped. "
+            "Try a smaller run, or ask an admin to raise [jobs] research_timeout_minutes."
+        )
+        asked = self.abort_research(reason, started_before=datetime.fromtimestamp(cutoff, tz=UTC))
+        if asked:
+            _log.warning("jobs.time_limit", job_ids=asked, limit_seconds=limit_seconds)
+        return asked
+
+    def abort_research(
+        self,
+        reason: str,
+        *,
+        started_after: datetime | None = None,
+        started_before: datetime | None = None,
+    ) -> list[str]:
         """Stop every running research job of this process that can stop
         (cancellable, not an operator job): each ends ``failed`` with
         ``reason`` at its next checkpoint, and a lake query it is in is
@@ -1581,6 +1686,10 @@ class JobRunner:
                     started_after is not None
                     and job.started_at is not None
                     and job.started_at <= started_after
+                ):
+                    continue
+                if started_before is not None and (
+                    job.started_at is None or job.started_at > started_before
                 ):
                     continue
             ctx.request_abort(reason)
@@ -1624,6 +1733,8 @@ class JobRunner:
                 if not self._retrying("claim", job_id, lambda: self._store.claim(job_id)):
                     log.info("job.skipped", reason="not queued (cancelled)")
                     return
+                with self._guard:
+                    self._queued.pop(job_id, None)
         log.info("job.started")
         ctx.tracker.start(_kind_label(kind))
         self._writer.add(ctx)

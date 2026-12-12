@@ -130,7 +130,9 @@ def in_process_ingest_prices(ctx: RunContext) -> JobOutcome:
             tickers=universe,
             since=since,
             until=until,
-        )
+        ),
+        # trading work: first in line on the lake_write lane (SCHED-20)
+        priority=True,
     )
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 

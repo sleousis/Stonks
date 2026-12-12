@@ -367,6 +367,14 @@ class Services:
                 open_lake=context.lake,
             ),
         )
+        # REQ-QUAL-RES-7: a research job has a time limit too
+        runner.set_time_limit(lambda: 60.0 * context.settings.jobs.research_timeout_minutes)
+        # REQ-LAB-PAR-6: every lab pool of this process shares the
+        # [lab.parallel] cap, so concurrent lab jobs never start more
+        # worker processes than it and the tick and the API stay responsive
+        from stonks.lab.parallel import PROCESS_BUDGET
+
+        PROCESS_BUDGET.configure(settings.lab.parallel)
         # P49: a lab job whose progress stops for the health check's limit
         # reads as stalled on every job read (REQ-LAB-RUN-13)
         runner.store.stall_after_seconds = lambda: (

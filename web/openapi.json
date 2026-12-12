@@ -15617,6 +15617,17 @@
               }
             ]
           },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
           "result": {
             "title": "Result"
           },

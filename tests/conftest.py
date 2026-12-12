@@ -117,6 +117,11 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # (Patched on the module, not through STONKS_LAB_MAX_WORKERS, which the
     # isolation above must strip like every STONKS_ variable.)
     monkeypatch.setattr("stonks.lab.parallel.default_max_workers", lambda: 1)
+    # Each test gets its own lab process budget (REQ-LAB-PAR-6): a cap one
+    # test's app set never limits the pools of the next test.
+    from stonks.lab.parallel import ProcessBudget
+
+    monkeypatch.setattr("stonks.lab.parallel.PROCESS_BUDGET", ProcessBudget())
     # ``stonks serve`` delivers alerts on its own thread by default. API
     # tests keep the deliveries they queued unless they ask for it.
     monkeypatch.setattr("stonks.scheduling.delivery.SERVE_DELIVERY_ENABLED", False)
