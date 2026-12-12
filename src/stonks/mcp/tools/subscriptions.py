@@ -12,7 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none, items, seg
 
 #: Changes which strategies trade or signal for your portfolios.
@@ -70,15 +70,12 @@ def register(t: ToolContext) -> None:
         body = drop_none({"strategy_id": strategy_id, "mode": mode, "portfolio_id": portfolio_id})
         if not confirm:
             target = f"portfolio {portfolio_id}" if portfolio_id else "no portfolio (signals only)"
-            return {
-                "preview": True,
-                "applied": False,
-                "request": body,
-                "warnings": [f"{strategy_id} starts in {mode} mode for {target}"],
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(
+                request=body,
+                warnings=[f"{strategy_id} starts in {mode} mode for {target}"],
+            )
         sub = await t.post("/api/subscriptions", body)
-        return {"preview": False, "applied": True, "subscription": sub}
+        return applied(subscription=sub)
 
     @server.tool(annotations=SUBSCRIPTION_WRITE)
     async def update_subscription(
@@ -108,12 +105,6 @@ def register(t: ToolContext) -> None:
             )
             if current is None:
                 raise ToolError(f"subscription {subscription_id!r} not found")
-            return {
-                "preview": True,
-                "applied": False,
-                "subscription": current,
-                "request": body,
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(subscription=current, request=body)
         sub = await t.patch(f"/api/subscriptions/{sid}", body)
-        return {"preview": False, "applied": True, "subscription": sub}
+        return applied(subscription=sub)

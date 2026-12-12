@@ -397,8 +397,10 @@ helpers are in `common.py`.
 - Name it `get_*`, `list_*` or `run_*` where that fits. To rename a tool,
   add the old name to `ALIASES` and call `add_alias`.
 - Wrap every id that goes into a path in `seg(...)`.
-- A write that changes what production trades needs a `confirm` parameter and
-  a preview built in `guards.py`.
+- A write that changes what production trades needs a `confirm` parameter.
+  Without it, return `preview(...)` from `guards.py`. Once confirmed, return
+  `applied(...)`. Both put the `preview` and `applied` flags first, and
+  `preview` adds `warnings` and `next_step` last.
 - A new module goes into `MODULES` in `tools/__init__.py`.
 
 Add a test in `tests/integration/app/test_mcp_server.py` (or

@@ -8,7 +8,7 @@ from typing import Any
 
 from mcp.types import ToolAnnotations
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import READ, Confirm, ToolContext, items, seg
 
 #: Reads from the broker (read-only there) and overwrites today's synced
@@ -41,15 +41,12 @@ def register(t: ToolContext) -> None:
         cid = seg(connection_id)
         connection = await t.get(f"/api/connections/{cid}")
         if not confirm:
-            return {
-                "preview": True,
-                "applied": False,
-                "connection": connection,
-                "warnings": [
+            return preview(
+                connection=connection,
+                warnings=[
                     f"reads from {connection.get('provider')} (read-only at the provider) and "
                     "replaces today's synced snapshot of every linked portfolio"
                 ],
-                "next_step": CONFIRM_HINT,
-            }
+            )
         result = await t.post(f"/api/connections/{cid}/sync")
-        return {"preview": False, "applied": True, "result": result}
+        return applied(result=result)

@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     JOB,
     READ,
@@ -111,15 +111,12 @@ def register(t: ToolContext) -> None:
             }
         )
         if not confirm:
-            return {
-                "preview": True,
-                "applied": False,
-                "request": body,
-                "effect": "adds candidate versions; the live models keep trading",
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(
+                request=body,
+                effect="adds candidate versions; the live models keep trading",
+            )
         job = await t.post("/api/model-versions/retrain", body)
-        return {"preview": False, "applied": True, "job": job}
+        return applied(job=job)
 
     @server.tool(annotations=STATUS_CHANGE)
     async def swap_model_version(
@@ -140,15 +137,13 @@ def register(t: ToolContext) -> None:
         if confirm:
             raise step_up_refusal("Swapping in a model version")
         warnings = [] if check.get("passed") or override else ["the swap check fails"]
-        return {
-            "preview": True,
-            "applied": False,
-            "swap_check": check,
-            "reason": reason,
-            "override": override,
-            "warnings": warnings,
-            "next_step": "swap in the web app (it needs a fresh second factor)",
-        }
+        return preview(
+            swap_check=check,
+            reason=reason,
+            override=override,
+            warnings=warnings,
+            next_step="swap in the web app (it needs a fresh second factor)",
+        )
 
     @server.tool(annotations=STATUS_CHANGE)
     async def reject_model_version(
@@ -163,14 +158,8 @@ def register(t: ToolContext) -> None:
             match = next(
                 (v for v in versions.get("items", []) if v.get("version") == int(version)), None
             )
-            return {
-                "preview": True,
-                "applied": False,
-                "version": match,
-                "reason": reason,
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(version=match, reason=reason)
         rejected = await t.post(
             f"{base}/{int(version)}/reject", drop_none({"reason": reason}), hints=SWAP_HINTS
         )
-        return {"preview": False, "applied": True, "version": rejected}
+        return applied(version=rejected)
