@@ -1,5 +1,7 @@
 """The journal's own rows (SQLite 050): a person's playbooks, and per trade
 the playbook, whether the plan was followed, a review, tags and mistakes.
+Each save of a review also adds a version (SQLite 092), so earlier
+versions stay readable with who saved them and when (REQ-BOOKS-JRN-22).
 
 No ownership checks here: the service resolves the portfolio and the
 playbook owner first (:mod:`stonks.app.journal`).
@@ -7,6 +9,7 @@ playbook owner first (:mod:`stonks.app.journal`).
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import sqlite3
@@ -20,10 +23,18 @@ from stonks.store.state import SqliteState
 LabelKind = Literal["tag", "mistake"]
 MAX_LABEL = 40
 MAX_LABELS = 20
+#: Most playbooks one person keeps, archived ones included (REQ-BOOKS-LIM-1).
+MAX_PLAYBOOKS = 200
+#: Most distinct tags, and most distinct mistakes, used in one portfolio.
+MAX_DISTINCT_LABELS = 500
 
 
 class JournalStoreError(ValueError):
     """A write the journal refuses (a bad label, a duplicate name)."""
+
+
+class JournalLimitError(JournalStoreError):
+    """A write past a per-person or per-portfolio total (REQ-BOOKS-LIM-1)."""
 
 
 @dataclass(frozen=True)
@@ -137,6 +148,8 @@ def save_annotation(
     now = _now()
     plan = None if followed_plan is None else int(followed_plan)
     with state.transaction():
+        _check_distinct(state, portfolio_id, trade_id, "tag", tag_list)
+        _check_distinct(state, portfolio_id, trade_id, "mistake", mistake_list)
         state.execute(
             "INSERT INTO trade_annotations (portfolio_id, trade_id, playbook_id, followed_plan,"
             " review, updated_by, updated_at, ticker, entry_at, exit_at)"
@@ -173,6 +186,25 @@ def save_annotation(
                     " VALUES (?, ?, ?, ?)",
                     [portfolio_id, trade_id, kind, label],
                 )
+        state.execute(
+            "INSERT INTO trade_review_versions (portfolio_id, trade_id, version, playbook_id,"
+            " followed_plan, review, tags_json, mistakes_json, saved_by, saved_at)"
+            " SELECT ?, ?, COALESCE(MAX(version), 0) + 1, ?, ?, ?, ?, ?, ?, ?"
+            " FROM trade_review_versions WHERE portfolio_id = ? AND trade_id = ?",
+            [
+                portfolio_id,
+                trade_id,
+                playbook_id,
+                plan,
+                text,
+                json.dumps(sorted(tag_list)),
+                json.dumps(sorted(mistake_list)),
+                actor,
+                now,
+                portfolio_id,
+                trade_id,
+            ],
+        )
     return Annotation(
         trade_id=trade_id,
         playbook_id=playbook_id,
@@ -188,6 +220,30 @@ def save_annotation(
     )
 
 
+def _check_distinct(
+    state: SqliteState,
+    portfolio_id: str,
+    trade_id: int,
+    kind: LabelKind,
+    labels: tuple[str, ...],
+) -> None:
+    """Refuse a save that would take the portfolio past
+    :data:`MAX_DISTINCT_LABELS` distinct labels of ``kind``."""
+    if not labels:
+        return
+    rows = state.sql(
+        "SELECT DISTINCT label FROM trade_labels WHERE portfolio_id = ? AND kind = ?"
+        " AND trade_id != ?",
+        [portfolio_id, kind, trade_id],
+    )
+    used = {r["label"] for r in rows}
+    if len(used | set(labels)) > MAX_DISTINCT_LABELS and set(labels) - used:
+        raise JournalLimitError(
+            f"a portfolio has at most {MAX_DISTINCT_LABELS} distinct {kind}s:"
+            f" reuse one of yours or remove one first"
+        )
+
+
 def used_labels(state: SqliteState, portfolio_id: str) -> dict[LabelKind, list[str]]:
     """Every tag and mistake used in one portfolio, for suggestions."""
     out: dict[LabelKind, list[str]] = {"tag": [], "mistake": []}
@@ -197,6 +253,51 @@ def used_labels(state: SqliteState, portfolio_id: str) -> dict[LabelKind, list[s
     ):
         out[r["kind"]].append(r["label"])
     return out
+
+
+@dataclass(frozen=True)
+class ReviewVersion:
+    """One save of a trade's review, as it was (REQ-BOOKS-JRN-22)."""
+
+    version: int
+    playbook_id: str | None
+    followed_plan: bool | None
+    review: str | None
+    tags: tuple[str, ...]
+    mistakes: tuple[str, ...]
+    saved_by: str
+    saved_at: str
+
+
+def _labels_of(raw: str | None) -> tuple[str, ...]:
+    try:
+        value = json.loads(raw or "[]")
+    except ValueError:
+        return ()
+    return tuple(str(v) for v in value) if isinstance(value, list) else ()
+
+
+def review_history(state: SqliteState, portfolio_id: str, trade_id: int) -> list[ReviewVersion]:
+    """Every saved version of a trade's review, newest first."""
+    rows = state.sql(
+        "SELECT version, playbook_id, followed_plan, review, tags_json, mistakes_json,"
+        " saved_by, saved_at FROM trade_review_versions"
+        " WHERE portfolio_id = ? AND trade_id = ? ORDER BY version DESC",
+        [portfolio_id, trade_id],
+    )
+    return [
+        ReviewVersion(
+            version=int(r["version"]),
+            playbook_id=r["playbook_id"],
+            followed_plan=None if r["followed_plan"] is None else bool(r["followed_plan"]),
+            review=r["review"],
+            tags=_labels_of(r["tags_json"]),
+            mistakes=_labels_of(r["mistakes_json"]),
+            saved_by=r["saved_by"],
+            saved_at=r["saved_at"],
+        )
+        for r in rows
+    ]
 
 
 # ---- playbooks ---------------------------------------------------------------------
@@ -249,6 +350,12 @@ def create_playbook(
     cleaned = _clean_name(name)
     if _taken(state, owner_id, cleaned):
         raise JournalStoreError(f"you already have a playbook named {cleaned!r}")
+    count = state.sql("SELECT COUNT(*) AS n FROM journal_playbooks WHERE owner_id = ?", [owner_id])
+    if int(count[0]["n"]) >= MAX_PLAYBOOKS:
+        raise JournalLimitError(
+            f"you have {MAX_PLAYBOOKS} playbooks, the most one person keeps:"
+            " archived ones count too"
+        )
     pid = f"pbk_{secrets.token_hex(6)}"
     now = _now()
     state.execute(
