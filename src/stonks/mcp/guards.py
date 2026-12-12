@@ -10,6 +10,28 @@ LiveState = Literal["off", "on", "unknown"]
 CONFIRM_HINT = "Nothing was changed. Call again with confirm=true to apply."
 
 
+def preview(
+    *, warnings: list[str] | None = None, next_step: str = CONFIRM_HINT, **payload: Any
+) -> dict[str, Any]:
+    """The envelope a guarded write tool returns without ``confirm``.
+
+    Key order is part of the output (assistants and snapshots read the
+    JSON): the two flags, then ``payload`` in the order given, then
+    ``warnings`` (left out when ``None``), then ``next_step``.
+    """
+    out: dict[str, Any] = {"preview": True, "applied": False, **payload}
+    if warnings is not None:
+        out["warnings"] = warnings
+    out["next_step"] = next_step
+    return out
+
+
+def applied(**payload: Any) -> dict[str, Any]:
+    """The envelope a guarded write tool returns once ``confirm`` applied it:
+    the two flags, then ``payload`` in the order given."""
+    return {"preview": False, "applied": True, **payload}
+
+
 def live_trading_state(info: Any) -> LiveState:
     """Whether the server's broker would place real-money orders.
 

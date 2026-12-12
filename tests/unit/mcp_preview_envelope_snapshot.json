@@ -1,0 +1,3086 @@
+{
+ "sync_connection:preview": {
+  "preview": true,
+  "applied": false,
+  "connection": {
+   "method": "GET",
+   "path": "/api/connections/conn1",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "warnings": [
+   "reads from fakebroker (read-only at the provider) and replaces today's synced snapshot of every linked portfolio"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "sync_connection:confirm": {
+  "preview": false,
+  "applied": true,
+  "result": {
+   "method": "POST",
+   "path": "/api/connections/conn1/sync",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "set_execution_algo:preview": {
+  "preview": true,
+  "applied": false,
+  "current": {
+   "method": "GET",
+   "path": "/api/portfolios/pf1/execution-algos",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "change": {
+   "algo": "twap",
+   "params": {
+    "slices": 4
+   }
+  },
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "set_execution_algo:confirm": {
+  "preview": false,
+  "applied": true,
+  "setting": {
+   "method": "PUT",
+   "path": "/api/portfolios/pf1/execution-algos",
+   "sent": {
+    "algo": "twap",
+    "params": {
+     "slices": 4
+    }
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "confirm_rebalance:preview": {
+  "preview": true,
+  "applied": false,
+  "plan": {
+   "method": "POST",
+   "path": "/api/planner/plan",
+   "sent": {
+    "portfolio_id": "pf1",
+    "source": "strategy",
+    "strategy_id": "s1",
+    "min_trade_value": 0.0
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "confirm_rebalance:confirm": {
+  "preview": false,
+  "applied": true,
+  "result": {
+   "method": "POST",
+   "path": "/api/planner/confirm",
+   "sent": {
+    "portfolio_id": "pf1",
+    "source": "strategy",
+    "strategy_id": "s1",
+    "min_trade_value": 0.0,
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "next_step": "Approve the tickets in the web app (Approvals) with a fresh second factor."
+ },
+ "promote_strategy:preview": {
+  "preview": true,
+  "applied": false,
+  "strategy_id": "s1",
+  "class_path": "pkg.Strat",
+  "params": {
+   "a": 1
+  },
+  "current_status": "shadow",
+  "new_status": "active",
+  "survival": {
+   "passed": [
+    "t1"
+   ],
+   "failed": [
+    "t2"
+   ]
+  },
+  "warnings": [
+   "failed survival tests: t2",
+   "active strategies are ranked and traded by the next production tick"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply.",
+  "reason": "a reason long enough to pass every check",
+  "override": false
+ },
+ "promote_strategy:confirm": {
+  "error": "Error executing tool promote_strategy: Promoting a strategy needs a fresh second factor (step_up_required), which an MCP token can never give: do it in the web app while signed in. The preview (confirm=false) works here."
+ },
+ "shadow_strategy:preview": {
+  "preview": true,
+  "applied": false,
+  "strategy_id": "s1",
+  "class_path": "pkg.Strat",
+  "params": {
+   "a": 1
+  },
+  "current_status": "shadow",
+  "new_status": "shadow",
+  "survival": {
+   "passed": [
+    "t1"
+   ],
+   "failed": [
+    "t2"
+   ]
+  },
+  "warnings": [
+   "strategy is already shadow; applying is a no-op"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply.",
+  "reason": "a reason long enough to pass every check",
+  "override": false
+ },
+ "shadow_strategy:confirm": {
+  "preview": false,
+  "applied": true,
+  "previous_status": "shadow",
+  "strategy": {
+   "method": "POST",
+   "path": "/api/strategies/s1/shadow",
+   "sent": {
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "retire_strategy:preview": {
+  "preview": true,
+  "applied": false,
+  "strategy_id": "s1",
+  "class_path": "pkg.Strat",
+  "params": {
+   "a": 1
+  },
+  "current_status": "shadow",
+  "new_status": "retired",
+  "survival": {
+   "passed": [
+    "t1"
+   ],
+   "failed": [
+    "t2"
+   ]
+  },
+  "warnings": [],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply.",
+  "reason": "a reason long enough to pass every check",
+  "override": false
+ },
+ "retire_strategy:confirm": {
+  "preview": false,
+  "applied": true,
+  "previous_status": "shadow",
+  "strategy": {
+   "method": "POST",
+   "path": "/api/strategies/s1/retire",
+   "sent": {
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "run_tick_dry:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "dry_run": true,
+   "tickers": [
+    "AAPL.US"
+   ]
+  },
+  "universe": [
+   "AAPL.US"
+  ],
+  "active_strategies": [
+   "sub_1"
+  ],
+  "live_trading": "not checked (dry run)",
+  "warnings": [],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "run_tick_dry:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/ticks",
+   "sent": {
+    "dry_run": true,
+    "tickers": [
+     "AAPL.US"
+    ]
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "run_tick_real:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "dry_run": false
+  },
+  "universe": "server default ([production].universe)",
+  "active_strategies": [
+   "sub_1"
+  ],
+  "live_trading": "unknown",
+  "warnings": [
+   "refusing a non-dry-run tick: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "run_tick_real:confirm": {
+  "error": "Error executing tool run_tick: refusing a non-dry-run tick: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
+ },
+ "engage_kill_switch:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "scope": "portfolio",
+   "portfolio_id": "pf1",
+   "buys_only": false,
+   "reason": "a reason long enough to pass every check"
+  },
+  "warnings": [
+   "stops every new order and cancels working orders for portfolio pf1 until resumed",
+   "resuming needs the console or the CLI, the typed confirmation and a fresh 2FA code"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "engage_kill_switch:confirm": {
+  "preview": false,
+  "applied": true,
+  "halt": {
+   "method": "POST",
+   "path": "/api/halts/kill",
+   "sent": {
+    "scope": "portfolio",
+    "portfolio_id": "pf1",
+    "buys_only": false,
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "engage_kill_switch_buys_only:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "scope": "global",
+   "buys_only": true,
+   "reason": "a reason long enough to pass every check"
+  },
+  "warnings": [
+   "stops buys and cancels working buy orders (sells and exits still go through, and no position is closed) for every portfolio until resumed",
+   "resuming needs the console or the CLI, the typed confirmation and a fresh 2FA code"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "engage_kill_switch_buys_only:confirm": {
+  "preview": false,
+  "applied": true,
+  "halt": {
+   "method": "POST",
+   "path": "/api/halts/kill",
+   "sent": {
+    "scope": "global",
+    "buys_only": true,
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "retrain_models:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "strategy_ids": [
+    "s1"
+   ],
+   "force": true
+  },
+  "effect": "adds candidate versions; the live models keep trading",
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "retrain_models:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/model-versions/retrain",
+   "sent": {
+    "strategy_ids": [
+     "s1"
+    ],
+    "force": true
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "swap_model_version:preview": {
+  "preview": true,
+  "applied": false,
+  "swap_check": {
+   "method": "GET",
+   "path": "/api/strategies/s1/versions/2/check",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "reason": "a reason long enough to pass every check",
+  "override": false,
+  "warnings": [
+   "the swap check fails"
+  ],
+  "next_step": "swap in the web app (it needs a fresh second factor)"
+ },
+ "swap_model_version:confirm": {
+  "error": "Error executing tool swap_model_version: Swapping in a model version needs a fresh second factor (step_up_required), which an MCP token can never give: do it in the web app while signed in. The preview (confirm=false) works here."
+ },
+ "reject_model_version:preview": {
+  "preview": true,
+  "applied": false,
+  "version": {
+   "id": "sub_1",
+   "client_id": "c1",
+   "version": 2,
+   "mode": "notify"
+  },
+  "reason": "a reason long enough to pass every check",
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "reject_model_version:confirm": {
+  "preview": false,
+  "applied": true,
+  "version": {
+   "method": "POST",
+   "path": "/api/strategies/s1/versions/2/reject",
+   "sent": {
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "set_event_alerts:preview": {
+  "preview": true,
+  "applied": false,
+  "event_alerts": [
+   {
+    "topic": "earnings",
+    "enabled": true
+   }
+  ],
+  "economic_alerts": {
+   "countries": [
+    "US"
+   ],
+   "default_countries": false,
+   "min_importance": "high"
+  },
+  "would_set": {
+   "earnings": true,
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "min_importance": "high"
+   }
+  },
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "set_event_alerts:confirm": {
+  "preview": false,
+  "applied": true,
+  "event_alerts": [
+   {
+    "topic": "earnings",
+    "enabled": true
+   }
+  ],
+  "economic_alerts": {
+   "countries": [
+    "US"
+   ],
+   "default_countries": false,
+   "min_importance": "high"
+  }
+ },
+ "place_order:preview": {
+  "preview": true,
+  "applied": false,
+  "order": {
+   "method": "POST",
+   "path": "/api/orders/manual/preview",
+   "sent": {
+    "portfolio_id": "pf1",
+    "ticker": "AAPL.US",
+    "side": "buy",
+    "quantity": 3.0,
+    "order_type": "market",
+    "reason": "a reason long enough to pass every check",
+    "allow_reduce": false
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "warnings": [
+   "this book trades real money: the order must be placed in the web app with a fresh second factor",
+   "the risk rules change this order; see adjustments"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "place_order:confirm": {
+  "preview": false,
+  "applied": true,
+  "order": {
+   "method": "POST",
+   "path": "/api/orders/manual",
+   "sent": {
+    "portfolio_id": "pf1",
+    "ticker": "AAPL.US",
+    "side": "buy",
+    "quantity": 3.0,
+    "order_type": "market",
+    "reason": "a reason long enough to pass every check",
+    "allow_reduce": false
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "change_order:preview": {
+  "preview": true,
+  "applied": false,
+  "order": {
+   "id": "sub_1",
+   "client_id": "c1",
+   "version": 2,
+   "mode": "notify"
+  },
+  "request": {
+   "portfolio_id": "pf1",
+   "quantity": 2.0,
+   "reason": "a reason long enough to pass every check",
+   "allow_reduce": false
+  },
+  "warnings": [
+   "the order is cancelled and replaced by a new order"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "change_order:confirm": {
+  "preview": false,
+  "applied": true,
+  "order": {
+   "method": "POST",
+   "path": "/api/orders/c1/change",
+   "sent": {
+    "portfolio_id": "pf1",
+    "quantity": 2.0,
+    "reason": "a reason long enough to pass every check",
+    "allow_reduce": false
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "cancel_order:preview": {
+  "preview": true,
+  "applied": false,
+  "order": {
+   "id": "sub_1",
+   "client_id": "c1",
+   "version": 2,
+   "mode": "notify"
+  },
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "cancel_order:confirm": {
+  "preview": false,
+  "applied": true,
+  "result": {
+   "method": "POST",
+   "path": "/api/orders/c1/cancel",
+   "sent": {
+    "portfolio_id": "pf1",
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "delete_price_alert:preview": {
+  "preview": true,
+  "applied": false,
+  "rule": {
+   "method": "GET",
+   "path": "/api/price-alerts/pa1",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "delete_price_alert:confirm": {
+  "preview": false,
+  "applied": true,
+  "deleted": "pa1"
+ },
+ "delete_screen:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "delete_screen",
+  "target": {
+   "method": "GET",
+   "path": "/api/screener/screens/scr1",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "warnings": [
+   "the saved screen is removed for good"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "delete_screen:confirm": {
+  "preview": false,
+  "applied": true,
+  "deleted": "scr1"
+ },
+ "save_screen_as_universe_rule:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "save_screen_as_universe",
+  "target": {
+   "universe_id": "cheap_tech",
+   "screen_id": "scr1",
+   "mode": "rule",
+   "rebalance": "monthly"
+  },
+  "warnings": [
+   "stores a new universe definition and queues a refresh job"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "save_screen_as_universe_rule:confirm": {
+  "preview": false,
+  "applied": true,
+  "method": "POST",
+  "path": "/api/screener/universes",
+  "sent": {
+   "universe_id": "cheap_tech",
+   "screen_id": "scr1",
+   "mode": "rule",
+   "rebalance": "monthly"
+  },
+  "id": "s1",
+  "name": "n",
+  "kind": "exchange",
+  "status": "shadow",
+  "class_path": "pkg.Strat",
+  "params": {
+   "a": 1
+  },
+  "survival_reports": [
+   {
+    "test_id": "t1",
+    "passed": true
+   },
+   {
+    "test_id": "t2",
+    "passed": false
+   }
+  ],
+  "items": [
+   {
+    "id": "sub_1",
+    "client_id": "c1",
+    "version": 2,
+    "mode": "notify"
+   }
+  ],
+  "provider": "fakebroker",
+  "passed": false,
+  "live": true,
+  "adjustments": [
+   {
+    "rule": "max_weight"
+   }
+  ],
+  "registered_strategy_id": "s1",
+  "strategy_status": "shadow",
+  "event_alerts": [
+   {
+    "topic": "earnings",
+    "enabled": true
+   }
+  ],
+  "economic_alerts": {
+   "countries": [
+    "US"
+   ],
+   "default_countries": false,
+   "min_importance": "high",
+   "options": [
+    "US",
+    "EU"
+   ]
+  }
+ },
+ "save_screen_as_universe_snapshot:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "save_screen_as_universe",
+  "target": {
+   "universe_id": "cheap_tech",
+   "screen_id": "scr1",
+   "mode": "snapshot",
+   "rebalance": "monthly"
+  },
+  "warnings": [
+   "stores a new universe definition and queues a refresh job",
+   "a snapshot carries survivorship bias (P14)"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "save_screen_as_universe_snapshot:confirm": {
+  "preview": false,
+  "applied": true,
+  "method": "POST",
+  "path": "/api/screener/universes",
+  "sent": {
+   "universe_id": "cheap_tech",
+   "screen_id": "scr1",
+   "mode": "snapshot",
+   "rebalance": "monthly"
+  },
+  "id": "s1",
+  "name": "n",
+  "kind": "exchange",
+  "status": "shadow",
+  "class_path": "pkg.Strat",
+  "params": {
+   "a": 1
+  },
+  "survival_reports": [
+   {
+    "test_id": "t1",
+    "passed": true
+   },
+   {
+    "test_id": "t2",
+    "passed": false
+   }
+  ],
+  "items": [
+   {
+    "id": "sub_1",
+    "client_id": "c1",
+    "version": 2,
+    "mode": "notify"
+   }
+  ],
+  "provider": "fakebroker",
+  "passed": false,
+  "live": true,
+  "adjustments": [
+   {
+    "rule": "max_weight"
+   }
+  ],
+  "registered_strategy_id": "s1",
+  "strategy_status": "shadow",
+  "event_alerts": [
+   {
+    "topic": "earnings",
+    "enabled": true
+   }
+  ],
+  "economic_alerts": {
+   "countries": [
+    "US"
+   ],
+   "default_countries": false,
+   "min_importance": "high",
+   "options": [
+    "US",
+    "EU"
+   ]
+  }
+ },
+ "delete_screen_alert:preview": {
+  "preview": true,
+  "applied": false,
+  "alert": {
+   "method": "GET",
+   "path": "/api/screener/screens/scr1/alert",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "delete_screen_alert:confirm": {
+  "preview": false,
+  "applied": true,
+  "deleted": "scr1"
+ },
+ "delete_draft:preview": {
+  "preview": true,
+  "applied": false,
+  "draft": {
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow"
+  },
+  "warnings": [
+   "deletes the draft and its spec, and this cannot be undone",
+   "strategy s1 registered from it stays"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "delete_draft:confirm": {
+  "preview": false,
+  "applied": true,
+  "deleted": {
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow"
+  }
+ },
+ "register_draft:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "register",
+  "draft": {
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow"
+  },
+  "new_status": "shadow",
+  "strategy": null,
+  "warnings": [
+   "draft is already registered as s1; applying fails",
+   "this puts a strategy on trial: it runs a test book, never traded until approved"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "register_draft:confirm": {
+  "preview": false,
+  "applied": true,
+  "action": "register",
+  "previous_strategy_status": "shadow",
+  "draft": {
+   "method": "POST",
+   "path": "/api/studio/drafts/d1/register",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "enable_draft:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "enable",
+  "draft": {
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow"
+  },
+  "new_status": "active",
+  "strategy": {
+   "strategy_id": "s1",
+   "class_path": "pkg.Strat",
+   "current_status": "shadow",
+   "survival": {
+    "passed": [
+     "t1"
+    ],
+    "failed": [
+     "t2"
+    ]
+   }
+  },
+  "warnings": [
+   "failed survival tests: t2",
+   "active strategies are ranked and traded by the next production tick"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply.",
+  "reason": "a reason long enough to pass every check"
+ },
+ "enable_draft:confirm": {
+  "error": "Error executing tool enable_draft: Enabling a draft (a promotion) needs a fresh second factor (step_up_required), which an MCP token can never give: do it in the web app while signed in. The preview (confirm=false) works here."
+ },
+ "disable_draft:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "disable",
+  "draft": {
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow"
+  },
+  "new_status": "shadow",
+  "strategy": {
+   "strategy_id": "s1",
+   "class_path": "pkg.Strat",
+   "current_status": "shadow",
+   "survival": {
+    "passed": [
+     "t1"
+    ],
+    "failed": [
+     "t2"
+    ]
+   }
+  },
+  "warnings": [
+   "strategy is already shadow; applying is a no-op"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply.",
+  "reason": "a reason long enough to pass every check"
+ },
+ "disable_draft:confirm": {
+  "preview": false,
+  "applied": true,
+  "action": "disable",
+  "previous_strategy_status": "shadow",
+  "draft": {
+   "method": "POST",
+   "path": "/api/studio/drafts/d1/disable",
+   "sent": {
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "subscribe:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "strategy_id": "s1",
+   "mode": "paper",
+   "portfolio_id": "pf1"
+  },
+  "warnings": [
+   "s1 starts in paper mode for portfolio pf1"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "subscribe:confirm": {
+  "preview": false,
+  "applied": true,
+  "subscription": {
+   "method": "POST",
+   "path": "/api/subscriptions",
+   "sent": {
+    "strategy_id": "s1",
+    "mode": "paper",
+    "portfolio_id": "pf1"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "update_subscription:preview": {
+  "preview": true,
+  "applied": false,
+  "subscription": {
+   "id": "sub_1",
+   "client_id": "c1",
+   "version": 2,
+   "mode": "notify"
+  },
+  "request": {
+   "enabled": false,
+   "reason": "a reason long enough to pass every check"
+  },
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "update_subscription:confirm": {
+  "preview": false,
+  "applied": true,
+  "subscription": {
+   "method": "PATCH",
+   "path": "/api/subscriptions/sub_1",
+   "sent": {
+    "enabled": false,
+    "reason": "a reason long enough to pass every check"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "create_universe:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "create",
+  "target": {
+   "id": "u1",
+   "kind": "list",
+   "spec": {
+    "tickers": [
+     "AAPL.US"
+    ]
+   }
+  },
+  "warnings": [
+   "a plain ticker list carries survivorship bias (P14)"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "create_universe:confirm": {
+  "preview": false,
+  "applied": true,
+  "universe": {
+   "method": "POST",
+   "path": "/api/universes",
+   "sent": {
+    "id": "u1",
+    "kind": "list",
+    "spec": {
+     "tickers": [
+      "AAPL.US"
+     ]
+    }
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "update_universe:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "update",
+  "target": {
+   "current": {
+    "method": "GET",
+    "path": "/api/universes/u1",
+    "sent": null,
+    "id": "s1",
+    "name": "n",
+    "kind": "exchange",
+    "status": "shadow",
+    "class_path": "pkg.Strat",
+    "params": {
+     "a": 1
+    },
+    "survival_reports": [
+     {
+      "test_id": "t1",
+      "passed": true
+     },
+     {
+      "test_id": "t2",
+      "passed": false
+     }
+    ],
+    "items": [
+     {
+      "id": "sub_1",
+      "client_id": "c1",
+      "version": 2,
+      "mode": "notify"
+     }
+    ],
+    "provider": "fakebroker",
+    "passed": false,
+    "live": true,
+    "adjustments": [
+     {
+      "rule": "max_weight"
+     }
+    ],
+    "registered_strategy_id": "s1",
+    "strategy_status": "shadow",
+    "event_alerts": [
+     {
+      "topic": "earnings",
+      "enabled": true
+     }
+    ],
+    "economic_alerts": {
+     "countries": [
+      "US"
+     ],
+     "default_countries": false,
+     "min_importance": "high",
+     "options": [
+      "US",
+      "EU"
+     ]
+    }
+   },
+   "new": {
+    "kind": "rule",
+    "spec": {},
+    "name": "U"
+   }
+  },
+  "warnings": [
+   "replaces the definition; refresh afterwards to rebuild the members"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "update_universe:confirm": {
+  "preview": false,
+  "applied": true,
+  "universe": {
+   "method": "PUT",
+   "path": "/api/universes/u1",
+   "sent": {
+    "kind": "rule",
+    "spec": {},
+    "name": "U"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "refresh_universe:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "refresh",
+  "target": {
+   "method": "GET",
+   "path": "/api/universes/u1",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "warnings": [
+   "replaces the universe's membership rows",
+   "lists every symbol on the exchange at the data source"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "refresh_universe:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/universes/u1/refresh",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "ensure_universe_data:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "ensure_data",
+  "target": {
+   "universe": {
+    "method": "GET",
+    "path": "/api/universes/u1",
+    "sent": null,
+    "id": "s1",
+    "name": "n",
+    "kind": "exchange",
+    "status": "shadow",
+    "class_path": "pkg.Strat",
+    "params": {
+     "a": 1
+    },
+    "survival_reports": [
+     {
+      "test_id": "t1",
+      "passed": true
+     },
+     {
+      "test_id": "t2",
+      "passed": false
+     }
+    ],
+    "items": [
+     {
+      "id": "sub_1",
+      "client_id": "c1",
+      "version": 2,
+      "mode": "notify"
+     }
+    ],
+    "provider": "fakebroker",
+    "passed": false,
+    "live": true,
+    "adjustments": [
+     {
+      "rule": "max_weight"
+     }
+    ],
+    "registered_strategy_id": "s1",
+    "strategy_status": "shadow",
+    "event_alerts": [
+     {
+      "topic": "earnings",
+      "enabled": true
+     }
+    ],
+    "economic_alerts": {
+     "countries": [
+      "US"
+     ],
+     "default_countries": false,
+     "min_importance": "high",
+     "options": [
+      "US",
+      "EU"
+     ]
+    }
+   },
+   "start": "2025-01-01",
+   "end": "2025-06-30",
+   "interval": "1d"
+  },
+  "warnings": [
+   "fetches market data from the vendor; the EODHD free tier keeps one year"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "ensure_universe_data:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/universes/u1/ensure",
+   "sent": {
+    "start": "2025-01-01",
+    "end": "2025-06-30",
+    "interval": "1d"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "import_index_history:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "import_index_history",
+  "target": {
+   "index_id": "sp500",
+   "format": "csv",
+   "bytes": 42
+  },
+  "warnings": [
+   "adds to the stored history of this index"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "import_index_history:confirm": {
+  "preview": false,
+  "applied": true,
+  "result": {
+   "method": "POST",
+   "path": "/api/universes/index-history",
+   "sent": {
+    "index_id": "sp500",
+    "format": "csv",
+    "content": "date,ticker,action\n2025-01-02,AAPL.US,add\n"
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "delete_universe:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "delete",
+  "target": {
+   "method": "GET",
+   "path": "/api/universes/u1",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  },
+  "warnings": [
+   "removes the definition and every membership row",
+   "lab runs and ticks that name this universe stop resolving"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "delete_universe:confirm": {
+  "preview": false,
+  "applied": true,
+  "universe": {
+   "method": "DELETE",
+   "path": "/api/universes/u1",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "queue_lab_run_register_strategy:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "strategy": "momentum",
+   "register_strategy": true
+  },
+  "warnings": [
+   "register_strategy=true puts the tuned strategy on trial (a test book, never traded until approved), whatever the verdict"
+  ],
+  "next_step": "Nothing was queued. Call again with confirm=true to run and register, or with register_strategy=false to run only."
+ },
+ "queue_lab_run_register_strategy:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/lab",
+   "sent": {
+    "strategy": "momentum",
+    "register_strategy": true
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "queue_lab_run_register_if_passes:preview": {
+  "preview": true,
+  "applied": false,
+  "request": {
+   "strategy": "momentum",
+   "register_if_passes": true
+  },
+  "warnings": [
+   "register_if_passes=true puts the tuned strategy on trial (a test book, never traded until approved) only if every robustness test passes"
+  ],
+  "next_step": "Nothing was queued. Call again with confirm=true to run and register, or with register_if_passes=false to run only."
+ },
+ "queue_lab_run_register_if_passes:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/lab",
+   "sent": {
+    "strategy": "momentum",
+    "register_if_passes": true
+   },
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ }
+}
