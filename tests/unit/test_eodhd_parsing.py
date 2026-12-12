@@ -196,3 +196,30 @@ def test_fetch_prices_parses_happy_json_response():
     assert params["from"] == "2026-04-01"
     assert params["to"] == "2026-04-15"
     assert params["api_token"] == "k"
+
+
+def test_parse_prices_names_a_field_every_row_lost_as_schema_drift():
+    # REQ-DATA-SRC-12: a renamed or dropped field is drift, not an empty answer
+    from stonks.ingest.sources.base import SchemaDriftError
+
+    payload = [
+        {"Date": "2026-04-01", "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5},
+        {"Date": "2026-04-02", "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5},
+    ]
+    with pytest.raises(SchemaDriftError) as caught:
+        list(parse_prices_response("AAPL.US", payload))
+    assert caught.value.fields == ("date",)
+
+    no_close = [{"date": "2026-04-01", "open": 1.0, "high": 2.0, "low": 0.5}]
+    with pytest.raises(SchemaDriftError) as caught:
+        list(parse_prices_response("AAPL.US", no_close))
+    assert caught.value.fields == ("close",)
+
+
+def test_parse_prices_keeps_an_answer_where_only_some_rows_lack_a_price():
+    payload = [
+        {"date": "2026-04-01", "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5},
+        {"date": "2026-04-02", "open": 1.0, "high": 2.0, "low": 0.5},
+    ]
+    bars = list(parse_prices_response("AAPL.US", payload))
+    assert [b.close for b in bars] == [1.5, None]

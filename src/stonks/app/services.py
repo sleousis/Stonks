@@ -198,21 +198,29 @@ class JobService:
         check_owner(job.owner_id, principal, f"no job with id {job_id!r}")
         return job if sees_all(principal) else _without_detail(job)
 
-    def cancel(self, job_id: str, principal: Principal | None = None) -> Job:
-        """Cancel a queued job, or ask a running cancellable one (lab run)
-        to stop at its next checkpoint; otherwise ``ConflictError``.
+    def cancel(
+        self, job_id: str, principal: Principal | None = None, *, kind: str | None = None
+    ) -> Job:
+        """Cancel a queued job, or ask a running cancellable one (lab run,
+        ingest) to stop at its next checkpoint; otherwise ``ConflictError``.
         Operator jobs (ticks, ingests, backups) need
-        ``Permission.OPERATIONS_RUN``; ``principal=None`` is in-process."""
+        ``Permission.OPERATIONS_RUN``; ``principal=None`` is in-process.
+        With ``kind``, a job of another kind is ``NotFoundError`` (the
+        ingest's own cancel route). The kind's cancel hook then runs (the
+        ingest writes its audit row)."""
+        found = self.get(job_id, principal)
+        if kind is not None and found.kind != kind:
+            raise NotFoundError(f"no {kind} job with id {job_id!r}")
         if principal is not None:
-            kind = self.get(job_id, principal).kind
             require(
                 principal,
                 Permission.OPERATIONS_RUN
-                if self._runner.is_operation(kind)
+                if self._runner.is_operation(found.kind)
                 else Permission.LAB_RUN,
             )
         job = self._runner.cancel(job_id)
         _log.info("job.cancel", job_id=job_id, status=job.status)
+        self._runner.after_cancel(job, principal.actor if principal is not None else "service:app")
         return job
 
     def submit(self, kind: str, params: dict[str, Any], principal: Principal | None = None) -> Job:

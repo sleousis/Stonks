@@ -10,6 +10,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`add_journal_note`](#add_journal_note) | job | no |
 | [`backfill_status`](#backfill_status) | read | no |
 | [`backtest_draft`](#backtest_draft) | job | no |
+| [`cancel_ingest`](#cancel_ingest) | guarded | yes |
 | [`cancel_job`](#cancel_job) | job | no |
 | [`cancel_order`](#cancel_order) | guarded | yes |
 | [`change_order`](#change_order) | guarded | yes |
@@ -2047,10 +2048,11 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 
 ### `cancel_job`
 
-Stop one of your background jobs: a queued job never starts, and a
-running lab run stops at its next trial (it ends cancelled). Other
-running jobs cannot be interrupted (409). Ticks and ingests need an
-admin.
+Stop one of your background jobs: a queued job never starts, a
+running lab run stops at its next trial and a running ingest after
+the ticker in flight (both end cancelled). Other running jobs cannot
+be interrupted (409). Ticks and ingests need an admin; for an
+ingest, cancel_ingest previews first.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2455,6 +2457,20 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ## Guarded tools
 
 Need `confirm=true` to act. Without it they return a preview and change nothing.
+
+### `cancel_ingest`
+
+Cancel an ingest job: a queued one never runs, a running one stops
+once the ticker in flight is stored (the tickers before it stay).
+Needs an admin; the cancel is audited. Without confirm=true returns
+a preview (status, kind, ticker count) and changes nothing.
+
+Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `job_id` | string | yes |  |  |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `cancel_order`
 

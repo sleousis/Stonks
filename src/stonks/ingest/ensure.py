@@ -213,6 +213,32 @@ class EnsureReport(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+def ensure_sentence(report: EnsureReport) -> str:
+    """The report in plain words for the trader, shown before the lab run
+    uses the data (REQ-DATA-ENS-8): fetched, skipped as up to date, failed,
+    and the start the data plan clipped."""
+
+    def n(count: int, word: str) -> str:
+        return f"{count} {word}{'' if count == 1 else 's'}"
+
+    asked = report.tickers_requested
+    if report.tickers_fetched == 0 and report.tickers_failed == 0 and asked:
+        parts = [f"All {n(asked, 'ticker')} {'was' if asked == 1 else 'were'} already up to date."]
+    else:
+        parts = [f"Fetched {report.tickers_fetched} of {n(asked, 'ticker')}."]
+        if report.tickers_up_to_date:
+            up = report.tickers_up_to_date
+            parts.append(f"{up} {'was' if up == 1 else 'were'} already up to date.")
+    if report.tickers_failed:
+        parts.append(f"{report.tickers_failed} failed.")
+    if report.clipped_start is not None:
+        parts.append(
+            f"The data plan starts history on {report.clipped_start.isoformat()}, "
+            "so earlier dates were left out."
+        )
+    return " ".join(parts)
+
+
 @dataclass
 class _Plan:
     gaps: dict[str, list[DateRange]] = field(default_factory=dict)

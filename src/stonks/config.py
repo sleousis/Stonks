@@ -32,7 +32,7 @@ from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
-from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
+from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig, IngestRequestLimits
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
@@ -801,6 +801,8 @@ class IngestConfig(BaseModel):
 
     quality: DataQualityConfig = DataQualityConfig()
     fallback: FallbackConfig = FallbackConfig()
+    #: ``[ingest.requests]``: bounds on one ingest request (REQ-DATA-ING-14).
+    requests: IngestRequestLimits = IngestRequestLimits()
     #: ``[ingest.backfill]``: the resumable vendor backfill (docs/backfill.md).
     backfill: BackfillSettings = BackfillSettings()
 

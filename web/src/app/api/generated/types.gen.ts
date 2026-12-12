@@ -37498,6 +37498,52 @@ export type GetBackfillTopupResultResponses = {
 
 export type GetBackfillTopupResultResponse = GetBackfillTopupResultResponses[keyof GetBackfillTopupResultResponses];
 
+export type CancelIngestData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/ingest/jobs/{job_id}/cancel';
+};
+
+export type CancelIngestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CancelIngestError = CancelIngestErrors[keyof CancelIngestErrors];
+
+export type CancelIngestResponses = {
+    /**
+     * Successful Response
+     */
+    200: Job;
+};
+
+export type CancelIngestResponse = CancelIngestResponses[keyof CancelIngestResponses];
+
 export type GetIngestResultData = {
     body?: never;
     path: {

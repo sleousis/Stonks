@@ -236,6 +236,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/ingest/backfill/resume': 'operations.run',
   'POST /api/ingest/backfill/start': 'operations.run',
   'POST /api/ingest/backfill/topup': 'operations.run',
+  'POST /api/ingest/jobs/{job_id}/cancel': 'operations.run',
   'POST /api/ingest/runs': 'operations.run',
   'POST /api/jobs/{job_id}/cancel': 'lab.run',
   'POST /api/jobs/{job_id}/stream-token': 'data.read',

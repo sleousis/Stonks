@@ -81,6 +81,11 @@ export function ingestProblems(v: IngestFormValue): string[] {
   if (v.since && v.until && v.since > v.until) {
     problems.push(t('"Since" must be on or before "until".'));
   }
+  // The server allows one day of slack for time zones ahead of UTC.
+  const latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  if ((v.since && v.since > latest) || (v.until && v.until > latest)) {
+    problems.push(t('Dates cannot be in the future.'));
+  }
   return problems;
 }
 

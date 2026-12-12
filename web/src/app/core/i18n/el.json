@@ -8336,5 +8336,7 @@
   "To stop now, send /kill to the Stonks bot in Telegram, or stop at your broker.": "Για να σταματήσετε τώρα, στείλτε /kill στο bot του Stonks στο Telegram ή σταματήστε στον μεσίτη σας.",
   "Halt state unknown": "Άγνωστη κατάσταση παύσης",
   "Halt state unknown. Last read {time}": "Άγνωστη κατάσταση παύσης. Τελευταία ανάγνωση {time}",
-  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση."
+  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση.",
+  "It stops once the ticker it is fetching is stored. Tickers already stored stay.": "Σταματά μόλις αποθηκευτεί το σύμβολο που φέρνει τώρα. Όσα σύμβολα έχουν ήδη αποθηκευτεί μένουν.",
+  "Dates cannot be in the future.": "Οι ημερομηνίες δεν μπορούν να είναι στο μέλλον."
 }

@@ -59,6 +59,17 @@ class DataSourceError(RuntimeError):
     instead of being silently filed as "ticker had no data."""
 
 
+class SchemaDriftError(DataSourceError):
+    """The vendor's answer lacks a field our schema expects (for example a
+    price row with no ``date`` or ``close`` key), so its rows are not
+    stored. ``fields`` names what is missing; the pipeline records a
+    ``schema_drift`` warning with them (REQ-DATA-SRC-12)."""
+
+    def __init__(self, message: str, *, fields: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.fields = tuple(fields)
+
+
 class QuotaExceededError(DataSourceError):
     """The vendor refused a request because the account used its allowance
     for the day. Retrying before the vendor's reset only fails again."""
