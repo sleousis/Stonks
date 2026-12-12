@@ -17,7 +17,8 @@ The actions call the same services as the CLI:
 - ``report``: the static HTML report written to ``out``;
 - ``backup``: ``run_configured_backup`` (``[backup]`` target and retention);
 - ``offsite_backup``: the newest backup, encrypted, to ``[backup.offsite]``;
-- ``restore_drill``: the monthly restore drill from that bucket;
+- ``restore_drill``: the monthly restore drill from that bucket, else from
+  the newest local backup.
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
@@ -420,17 +421,21 @@ def offsite_backup_action(ctx: RunContext) -> JobOutcome:
 
 @register_action("restore_drill")
 def restore_drill_action(ctx: RunContext) -> JobOutcome:
-    """The monthly restore drill from the bucket into a scratch folder,
-    timed against the RTO (REQ-OPS-BAK-17). Fires weekly and skips until
-    the last drill is ``drill_every_days`` old."""
-    from stonks.ops.offsite.service import drill_due, run_restore_drill
+    """The monthly restore drill into a scratch folder, timed against the
+    RTO (REQ-OPS-BAK-17). It restores from the bucket while
+    ``[backup.offsite]`` is on, else from the newest local backup, so every
+    install runs one (REQ-OPS-BAK-12). Fires weekly and skips until the
+    last drill is ``drill_every_days`` old."""
+    from stonks.ops.offsite.service import drill_due, run_local_restore_drill, run_restore_drill
 
-    if not ctx.settings.backup.offsite.enabled:
-        return JobOutcome("skipped", {"reason": "offsite_off"})
     if not drill_due(ctx.settings, now=ctx.now):
         return JobOutcome("skipped", {"reason": "not_due"})
-    result = run_restore_drill(ctx.settings, now=ctx.now)
+    if ctx.settings.backup.offsite.enabled:
+        result = run_restore_drill(ctx.settings, now=ctx.now)
+    else:
+        result = run_local_restore_drill(ctx.settings, now=ctx.now)
     detail = {
+        "source": result.source,
         "backup_id": result.backup_id,
         "duration_seconds": result.duration_seconds,
         "within_rto": result.within_rto,

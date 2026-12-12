@@ -11,7 +11,7 @@ flowchart LR
   E --> F[reconcile live books, then start]
 ```
 
-With a live or broker paper portfolio, reconcile before the first tick after a restore: `uv run stonks live reconcile --portfolio <id>`. The broker is the source of truth for orders and fills placed after the backup was taken.
+With a live or broker paper portfolio, reconcile before the first tick after a restore: `uv run stonks reconcile run --portfolio <id>`. The broker is the source of truth for orders and fills placed after the backup was taken. The restore halts each such book (buys and sells) until a reconcile since the restore passes and an admin clears the halt with a reason (`uv run stonks halts clear <id> --reason "..."`). It also ends every session, so everyone signs in again, and replays account deletions made after the backup. See [operations.md](../operations.md#what-a-restore-does-to-the-restored-data).
 
 ## What a backup holds
 
@@ -74,16 +74,7 @@ The recovery time objective is 4 hours from a new machine to a running app (see 
 
 ## Monthly drill
 
-With off-machine backup on, the `restore_drill` job does this each month from the bucket and records the time against the RTO. Run it by hand with `uv run stonks backup offsite drill`.
-
-Without it, restore the newest local backup into a scratch folder and check it:
-
-```bash
-uv run python -m stonks.ops restore <id> --data-dir /tmp/stonks-drill
-STONKS_DATA_DIR=/tmp/stonks-drill uv run stonks db info
-```
-
-Compare row counts with production. Then delete `/tmp/stonks-drill`.
+The `restore_drill` job does this each month on every install and records the time against the RTO. With off-machine backup on it restores from the bucket. Without it, it restores the newest local backup. Either way it restores into a scratch folder, fails when the state DB is missing, empty or short of rows, and deletes the scratch folder afterwards. Run it by hand with `uv run stonks backup offsite drill` (add `--local` for the local backup).
 
 ## Off the machine
 

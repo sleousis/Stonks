@@ -34,6 +34,7 @@ from typing import Any
 from stonks.logging import get_logger
 from stonks.ops.backup import (
     BackupError,
+    BackupTarget,
     DataPaths,
     configured_target,
     expired_backups,
@@ -97,6 +98,9 @@ class DrillResult:
     problems: list[str] = field(default_factory=list)
     #: The restored data folder, kept only with ``keep=True``.
     data_dir: str | None = None
+    #: Where the drill restored from: ``offsite`` (the bucket) or ``local``
+    #: (the newest local backup, while ``[backup.offsite]`` is off).
+    source: str = "offsite"
 
     @property
     def within_rto(self) -> bool:
@@ -258,6 +262,8 @@ class OffsiteHealth:
     detail: str
     #: Age of the newest copy in the bucket, ``None`` when there is none.
     age_hours: float | None
+    #: The newest copy's id, ``None`` when there is none.
+    newest_id: str | None = None
 
 
 def offsite_health(settings: Any, *, now: datetime | None = None) -> OffsiteHealth:
@@ -276,7 +282,7 @@ def offsite_health(settings: Any, *, now: datetime | None = None) -> OffsiteHeal
         f"newest off-machine backup {status.newest_id} is {age:.1f}h old "
         f"(RPO {cfg.rpo_hours:g}h, fails after {cfg.stale_hours:g}h){error}"
     )
-    return OffsiteHealth(age <= cfg.stale_hours, detail, age)
+    return OffsiteHealth(age <= cfg.stale_hours, detail, age, status.newest_id)
 
 
 # ---- restore drill ------------------------------------------------------------------
@@ -290,11 +296,14 @@ def run_restore_drill(
     workdir: Path | None = None,
     keep: bool = False,
     now: datetime | None = None,
-    target: OffsiteTarget | None = None,
+    target: BackupTarget | None = None,
     clock: Callable[[], float] = time.monotonic,
+    source: str = "offsite",
 ) -> DrillResult:
-    """Restore a copy from the bucket into a scratch folder and check it,
-    timed against the RTO. Never touches the live data. The result is
+    """Restore a copy from the bucket (or ``target``) into a scratch folder
+    and check it, timed against the RTO. The check fails when the state DB
+    is missing, empty or short of rows. Never touches the live data, and
+    the scratch folder is deleted afterwards unless ``keep``. The result is
     appended to the drill log and the status file, also when it fails."""
     from stonks.ops.disaster import Snapshot, check_restored, expected_counts
     from stonks.ops.restore import RestoreError, restore_backup
@@ -356,6 +365,7 @@ def run_restore_drill(
         rpo_hours=cfg.rpo_hours,
         problems=problems,
         data_dir=str(scratch / "data") if keep and (scratch / "data").is_dir() else None,
+        source=source,
     )
     if not result.within_rto:
         problems.append(
@@ -364,6 +374,30 @@ def run_restore_drill(
     result.ok = not problems
     _record_drill(settings, result)
     return result
+
+
+def run_local_restore_drill(
+    settings: Any,
+    *,
+    backup_id: str | None = None,
+    workdir: Path | None = None,
+    keep: bool = False,
+    now: datetime | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> DrillResult:
+    """The restore drill from the newest local backup, for an install with
+    no bucket (REQ-OPS-BAK-12). The same checks, log and schedule as the
+    drill from the bucket."""
+    return run_restore_drill(
+        settings,
+        backup_id=backup_id,
+        workdir=workdir,
+        keep=keep,
+        now=now,
+        target=configured_target(settings),
+        clock=clock,
+        source="local",
+    )
 
 
 def _record_drill(settings: Any, result: DrillResult) -> None:

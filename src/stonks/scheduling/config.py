@@ -224,8 +224,9 @@ def default_jobs() -> list[JobConfig]:
             deadline_minutes=120,
         ),
         # REQ-OPS-BAK-13 and BAK-17: the encrypted copy off the machine after
-        # the nightly backup, and the restore drill (monthly, checked weekly).
-        # Both skip while [backup.offsite] is off.
+        # the nightly backup (skipped while [backup.offsite] is off), and the
+        # restore drill (monthly, checked weekly), from the bucket or else
+        # from the newest local backup (REQ-OPS-BAK-12).
         JobConfig(
             name="offsite_backup",
             action="offsite_backup",

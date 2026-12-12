@@ -18360,6 +18360,14 @@ export type RestoreResultView = {
      */
     data_dir: string;
     /**
+     * Deletions Replayed
+     */
+    deletions_replayed?: number;
+    /**
+     * Halted Portfolios
+     */
+    halted_portfolios?: Array<string>;
+    /**
      * Lake Migrations Applied
      */
     lake_migrations_applied: Array<number>;
@@ -18367,6 +18375,10 @@ export type RestoreResultView = {
      * Next Steps
      */
     next_steps: Array<string>;
+    /**
+     * Sessions Ended
+     */
+    sessions_ended?: number;
     /**
      * State Migrations Applied
      */

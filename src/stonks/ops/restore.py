@@ -11,6 +11,15 @@ The restore:
 4. copies each store in under a temporary name and renames it into place;
 5. runs both stores' migrations, so an older backup comes up on the
    current schema.
+6. makes the restored state safe to start on
+   (:func:`stonks.ops.after_restore.secure_restored_state`): every session
+   ends, account deletions recorded in the state it replaces are replayed,
+   and every book at a broker is halted until a reconcile passes.
+   ``deletions_from`` names that state DB for a restore into a new folder.
+   With ``force`` the state moved aside is read.
+
+A restore never rewrites a lake row: ``known_at`` and every ``_versions``
+row come back exactly as they were backed up (P12, REQ-OPS-BAK-19).
 
 Stop every Stonks process (server, scheduler, CLI) before restoring: the
 restore replaces files underneath them.
@@ -24,8 +33,10 @@ import shutil
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from stonks.logging import get_logger
+from stonks.ops.after_restore import AfterRestore, secure_restored_state
 from stonks.ops.backup import (
     ARTIFACTS,
     LAKE_BARS,
@@ -55,6 +66,8 @@ class RestoreResult:
     moved_aside: list[Path] = field(default_factory=list)
     lake_migrations_applied: list[int] = field(default_factory=list)
     state_migrations_applied: list[int] = field(default_factory=list)
+    #: Sessions ended, deletions replayed and books halted.
+    secured: AfterRestore = field(default_factory=AfterRestore)
 
 
 def restore_backup(
@@ -63,6 +76,8 @@ def restore_backup(
     *,
     force: bool = False,
     now: datetime | None = None,
+    deletions_from: Path | None = None,
+    settings: Any | None = None,
 ) -> RestoreResult:
     backup = Path(backup)
     report = verify_backup(backup)
@@ -96,6 +111,14 @@ def restore_backup(
             before = set(state.applied_migrations())
             state.migrate()
             result.state_migrations_applied = sorted(set(state.applied_migrations()) - before)
+            result.secured = secure_restored_state(
+                state,
+                backup_id=backup.name,
+                deletions_from=_deletions_source(target, moved, deletions_from),
+                settings=settings,
+                data_dir=target.lake.parent,
+                now=now,
+            )
     except Exception as exc:
         untouched = set(occupied) - {original for original, _ in moved}
         _roll_back(target, moved, untouched)
@@ -107,8 +130,24 @@ def restore_backup(
         moved_aside=[str(p) for p in result.moved_aside],
         lake_migrations=result.lake_migrations_applied,
         state_migrations=result.state_migrations_applied,
+        sessions_ended=result.secured.sessions_ended,
+        deletions_replayed=len(result.secured.deletions_replayed),
+        halted=[h.portfolio_id for h in result.secured.halted],
     )
     return result
+
+
+def _deletions_source(
+    target: DataPaths, moved: list[tuple[Path, Path]], given: Path | None
+) -> Path | None:
+    """The state DB whose deletions are replayed: the one moved aside,
+    else ``given`` unless it is the restored file itself."""
+    for original, aside in moved:
+        if original == target.state:
+            return aside
+    if given is not None and Path(given).resolve() != target.state.resolve():
+        return Path(given)
+    return None
 
 
 def occupied_paths(target: DataPaths) -> list[Path]:

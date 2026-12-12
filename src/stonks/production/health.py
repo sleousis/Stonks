@@ -14,6 +14,10 @@ Checks:
 - ``price_check`` and ``price_gap``: the newest second-source price check
   (roadmap 23.6). A systematic gap fails ``price_check`` and keeps the
   operational halt open; held tickers fail ``price_gap``.
+- ``local_backup`` (with settings): the newest verified local backup is at
+  most ``[status_board] backup_late_hours`` old and the last attempt did
+  not fail (REQ-OPS-BAK-23). ``offsite_backup`` does the same for the copy
+  off the machine while ``[backup.offsite]`` is on.
 - ``disk_space``: the disk holding the lake has at least
   ``min_free_disk_pct`` percent and ``min_free_disk_gb`` GB free
   (REQ-OPS-HLT-9). It never opens the operational halt.
@@ -56,6 +60,9 @@ class HealthCheck:
     detail: str
     #: Worth fixing, but never unhealthy: no failed job, no alert, no halt.
     warning: bool = False
+    #: What the alert compares instead of ``detail``, for a check whose
+    #: detail moves on every run (an age): the same problem alerts once.
+    alert_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -82,8 +89,8 @@ def check_health(
     *,
     settings: Any | None = None,
 ) -> HealthReport:
-    """Every check. With ``settings`` it also checks the off-machine backup
-    when ``[backup.offsite]`` is on."""
+    """Every check. With ``settings`` it also checks the local backup, and
+    the off-machine backup when ``[backup.offsite]`` is on."""
     now = now or datetime.now(UTC)
     checks: list[HealthCheck] = []
     checks.extend(_guard("freshness", lambda: _freshness(lake, universe, config, now)))
@@ -95,6 +102,8 @@ def check_health(
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))
     checks.extend(_guard("price_check", lambda: _price_check(state)))
     checks.extend(_guard("disk_space", lambda: _disk_space(lake, config)))
+    if settings is not None:
+        checks.extend(_guard("local_backup", lambda: [local_backup_check(settings, now, state)]))
     if settings is not None and settings.backup.offsite.enabled:
         checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
     report = HealthReport(checks=checks, checked_at=now)
@@ -136,7 +145,8 @@ def notify_health_change(
     """Send the health alert only when it says something new. True when a
     message went out.
 
-    - A new or changed set of failures (name and detail) alerts at once.
+    - A new or changed set of failures (name and detail, or the check's
+      ``alert_key``) alerts at once.
     - The same set reminds once per :data:`HEALTH_ALERT_REMINDER`.
     - A clear after an alert sends one "recovered" info message.
 
@@ -145,7 +155,7 @@ def notify_health_change(
     now = report.checked_at
     if now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
-    failing = sorted([c.name, c.detail] for c in report.failures)
+    failing = sorted([c.name, c.alert_key or c.detail] for c in report.failures)
     try:
         last = _last_health_alert(state) if state is not None else None
         remembered = state is not None
@@ -224,12 +234,31 @@ def _price_check(state: SqliteState) -> list[HealthCheck]:
     return price_check_health(state)
 
 
+def local_backup_check(
+    settings: Any, now: datetime, state: SqliteState | None = None
+) -> HealthCheck:
+    """``local_backup``: the age of the newest verified local backup, and
+    whether the last attempt failed (REQ-OPS-BAK-23)."""
+    from stonks.ops.backup_health import local_backup_health
+
+    result = local_backup_health(settings, now=now, state=state)
+    return HealthCheck(
+        name="local_backup", ok=result.ok, detail=result.detail, alert_key=result.alert_key
+    )
+
+
 def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
     """``offsite_backup``: the age of the newest copy in the bucket."""
     from stonks.ops.offsite.service import offsite_health
 
     result = offsite_health(settings, now=now)
-    return HealthCheck(name="offsite_backup", ok=result.ok, detail=result.detail)
+    status = "ok" if result.ok else "late"
+    return HealthCheck(
+        name="offsite_backup",
+        ok=result.ok,
+        detail=result.detail,
+        alert_key=f"{status}: {result.newest_id or 'none'}",
+    )
 
 
 def _disk_space(lake: DuckDBLake, config: HealthConfig) -> list[HealthCheck]:

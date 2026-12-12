@@ -28,7 +28,10 @@ confirmation :data:`RESUME_PHRASE` and a fresh second factor; a paper-only
 resume needs neither (owner decision PORT3, REQ-PORT-HALT-10). Other halts
 (the circuit breaker, the operational halt) are cleared with a reason by
 the portfolio owner, or an admin for global ones; on a real-money book that
-also needs a fresh second factor (PORT4, REQ-PORT-HALT-19).
+also needs a fresh second factor (PORT4, REQ-PORT-HALT-19). A halt a
+restore opened on a book at a broker (``production.restore_halts``,
+REQ-OPS-BAK-18) is seen and cleared by an admin, and only once a
+reconcile since the restore passed and no older ticket waits to be sent.
 
 A trader can also stop one strategy in their own portfolios
 (``production.strategy_stops``, PORT5): its new orders stop there and its
@@ -567,6 +570,7 @@ class HaltService:
             halt = self._load(state, scope, halt_id)
             if halt.kind == "kill":
                 raise ValidationError("Stop trading is lifted with resume")
+            self._check_restore_halt(state, who, halt)
             live = self._real_money(state, halt)
             if live and isinstance(who, Principal):
                 require(who, Permission.RISK_RESET_LIVE)
@@ -574,6 +578,27 @@ class HaltService:
                 state, who, halt, request.reason, "risk_halt.clear", ip,
                 extra={"real_money": live},
             )  # fmt: skip
+
+    def _check_restore_halt(self, state: SqliteState, who: Who, halt: Halt) -> None:
+        """A halt a restore opened (REQ-OPS-BAK-18) is cleared by an admin,
+        and only once a reconcile since the restore passed and no ticket
+        from before it still waits to be sent."""
+        from stonks.production.restore_halts import restore_halt_blockers, restored_at
+
+        if restored_at(state, halt) is None:
+            return
+        _check(
+            who,
+            Permission.RISK_GLOBAL,
+            _is_admin(_scope(who)),
+            "only an admin can clear a halt a restore opened",
+        )
+        problems = restore_halt_blockers(state, halt)
+        if problems:
+            raise ConflictError(
+                "this halt was opened by a restore and stays until the book matches the"
+                " broker. " + " ".join(problems)
+            )
 
     # ---- stop one strategy (PORT5) ----------------------------------------------------
 
@@ -784,7 +809,10 @@ class HaltService:
         try:
             owned_portfolio(state, scope, halt.portfolio_id or "")
         except NotFound:
-            return False
+            # A halt a restore opened is the admins' to clear (REQ-OPS-BAK-18).
+            from stonks.production.restore_halts import restored_at
+
+            return _is_admin(scope) and restored_at(state, halt) is not None
         return True
 
     def _load(self, state: SqliteState, scope: Scope, halt_id: int) -> Halt:
