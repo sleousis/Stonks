@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import type { ProblemDetails } from '../../api/generated/types.gen';
 import { msg, t } from '../i18n/translate';
+import { ERROR_CODES } from './error-codes.gen';
 
 export interface FieldError {
   field: string;
@@ -122,6 +123,7 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
   let message = plainMessage(
     problem?.detail || (typeof body === 'string' && body.trim()) || problem?.title || '',
     status,
+    code,
   );
 
   if (code && code in AUTH_CODE_MESSAGES) {
@@ -274,11 +276,24 @@ export function stripIds(text: string): string {
     .trim();
 }
 
-/** The server's message without ids, or what to do when it was only a status name. */
-function plainMessage(raw: string, status: number): string {
+/**
+ * The copy for a problem code from the API's one list of codes
+ * (REQ-API-ERR-6): what it means and what to do. Null for an unknown code
+ * and for a generic one, which says no more than its status.
+ */
+export function codeCopy(code: string | null | undefined): string | null {
+  const info = code ? ERROR_CODES[code] : undefined;
+  return info && !info.generic ? `${t(info.meaning)} ${t(info.action)}` : null;
+}
+
+/**
+ * The server's message without ids. When it was only a status name: the
+ * copy for its code, else what to do for its status.
+ */
+function plainMessage(raw: string, status: number, code: string | null): string {
   const text = stripIds(raw);
   const bare = text.toLowerCase().replace(/[.!]+$/, '');
-  return !text || BARE_STATUS.has(bare) ? statusHint(status) : text;
+  return !text || BARE_STATUS.has(bare) ? (codeCopy(code) ?? statusHint(status)) : text;
 }
 
 /** "start_date" and "tickers.0" read "Start date" and "Tickers". */
