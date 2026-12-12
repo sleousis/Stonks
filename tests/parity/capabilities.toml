@@ -977,6 +977,15 @@ cli = ["stonks journal review", "stonks journal labels"]
 mcp = { limited = "reviewing a trade is a person's own judgement, done in the console" }
 
 [[capability]]
+id = "journal.orphaned_reviews"
+domain = "journal"
+title = "Reviews whose trade was removed by an import undo or a fill correction"
+routes = ["GET /api/journal/orphaned-reviews"]
+console = "listOrphanedJournalReviews"
+cli = { limited = "orphaned reviews are a person's own writing, shown on the Journal page" }
+mcp = { limited = "orphaned reviews are a person's own writing, shown on the Journal page" }
+
+[[capability]]
 id = "journal.calendar"
 domain = "journal"
 title = "P&L calendar by day, week and month"

@@ -29,6 +29,16 @@ function setup<T>(component: Type<T>) {
   return { controller, fixture, el: fixture.nativeElement as HTMLElement };
 }
 
+/** The trades tab also asks for reviews whose trade is gone. */
+async function flushOrphans(controller: HttpTestingController, items: unknown[] = []) {
+  (await nextRequest(controller, '/api/journal/orphaned-reviews')).flush({
+    items,
+    total: items.length,
+    limit: 500,
+    offset: 0,
+  });
+}
+
 describe('JournalTrades', () => {
   it('lists trades with R, each linking to its review', async () => {
     const { controller, fixture, el } = setup(JournalTrades);
@@ -47,6 +57,7 @@ describe('JournalTrades', () => {
     expect(heads.some((h) => h.includes('Worst move'))).toBe(false);
     expect(heads.some((h) => h.includes('Exit efficiency'))).toBe(false);
     expect(el.textContent).not.toContain('Excursions');
+    await flushOrphans(controller);
     controller.verify();
   });
 
@@ -78,6 +89,72 @@ describe('JournalTrades', () => {
     const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent?.trim() ?? '');
     expect(heads.some((h) => h === 'R' || h.startsWith('R '))).toBe(false);
     expect(heads.some((h) => h.startsWith('Exit'))).toBe(false);
+    await flushOrphans(controller);
+    controller.verify();
+  });
+});
+
+describe('JournalTrades from outside Stonks', () => {
+  it('says where a synced or imported trade came from', async () => {
+    const { controller, fixture, el } = setup(JournalTrades);
+    (await nextRequest(controller, '/api/journal/trades')).flush({
+      items: [leg({ source: 'import', trade_id: 1_000_000_000_003, leg_id: '1000000000003.1' })],
+      total: 1,
+      limit: 25,
+      offset: 0,
+    });
+    await flushOrphans(controller);
+    await settle(fixture);
+    const row = el.querySelector('tbody tr')!.textContent ?? '';
+    expect(row).toContain('By hand, Imported from a statement');
+    controller.verify();
+  });
+
+  it('lists reviews whose trade is gone, with the ticker and dates', async () => {
+    const { controller, fixture, el } = setup(JournalTrades);
+    (await nextRequest(controller, '/api/journal/trades')).flush({
+      items: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
+    await flushOrphans(controller, [
+      {
+        trade_id: 1_000_000_000_001,
+        ticker: 'UP.US',
+        entry_at: '2026-03-02T00:00:00Z',
+        exit_at: null,
+        tags: ['breakout'],
+        mistakes: [],
+        playbook_id: null,
+        playbook_name: null,
+        followed_plan: false,
+        review: 'sold too early',
+        updated_by: 'user:usr_a',
+        updated_at: '2026-03-12T10:00:00+00:00',
+      },
+    ]);
+    await settle(fixture);
+    const section = el.querySelector('[aria-labelledby="orphans-title"]')!;
+    expect(section.textContent).toContain('Reviews of trades that are gone');
+    expect(section.textContent).toContain('UP.US');
+    expect(section.textContent).toContain('sold too early');
+    expect(section.textContent).toContain('Broke the plan, breakout');
+    expect(section.textContent).toContain('Entered');
+    controller.verify();
+  });
+
+  it('shows nothing extra when no review is orphaned', async () => {
+    const { controller, fixture, el } = setup(JournalTrades);
+    (await nextRequest(controller, '/api/journal/trades')).flush({
+      items: [leg()],
+      total: 1,
+      limit: 25,
+      offset: 0,
+    });
+    await flushOrphans(controller);
+    await settle(fixture);
+    expect(el.querySelector('[aria-labelledby="orphans-title"]')).toBeNull();
     controller.verify();
   });
 });
@@ -106,6 +183,7 @@ describe('JournalTrades sorting', () => {
     const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent?.trim() ?? '');
     expect(heads.some((h) => h.startsWith('Plan') || h.startsWith('Tags'))).toBe(false);
     expect(auditTable(el)).toEqual([]);
+    await flushOrphans(controller);
     controller.verify();
   });
 });
