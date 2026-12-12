@@ -160,6 +160,17 @@ class CommandHandler:
     def _book(self, principal: Principal, portfolio_id: str | None = None) -> str:
         return self._portfolios.resolve(principal, portfolio_id or None)
 
+    def _label(self, portfolio_id: str) -> str:
+        """``PAPER · Main (pf_...)``: the stamp, the name, then the id
+        (REQ-NOTIF-TG-8)."""
+        from stonks.production.live.stamp import book_stamp
+
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT name FROM portfolios WHERE id = ?", [portfolio_id])
+            stamp = book_stamp(state, self._ctx.settings, portfolio_id)
+        name = str(rows[0]["name"]) if rows else portfolio_id
+        return f"{stamp.label} · {name} ({portfolio_id})"
+
     def _status(self, principal: Principal, chat: str, arg: str) -> str:
         halts = [h for h in self._halts.list(principal) if h.active]
         lines = []
@@ -182,7 +193,7 @@ class CommandHandler:
             lines.append("You have no portfolio yet.")
             return "\n".join(lines)
         book = self._portfolios.current(pid)
-        lines.append(f"Portfolio {pid}: {_money(book.total_value, book.currency)}")
+        lines.append(f"{self._label(pid)}: {_money(book.total_value, book.currency)}")
         return "\n".join(lines)
 
     def _today(self, principal: Principal, chat: str, arg: str) -> str:
@@ -201,7 +212,7 @@ class CommandHandler:
                 [*fparams, today.isoformat()],
             )[0]["n"]
             pnl = load_pnl(state, portfolio_id=pid)
-        lines = [f"Today ({today.isoformat()}), portfolio {pid}:"]
+        lines = [f"Today ({today.isoformat()}), {self._label(pid)}:"]
         lines.append(f"Orders: {len(orders)}, fills: {fills}")
         lines += [
             f"- {r['side']} {r['quantity']:g} {r['ticker']} ({r['status']})"
@@ -218,9 +229,10 @@ class CommandHandler:
     def _positions(self, principal: Principal, chat: str, arg: str) -> str:
         pid = self._book(principal, arg)
         book = self._portfolios.current(pid)
+        label = self._label(pid)
         if not book.positions:
-            return f"Portfolio {pid} holds no positions. Cash {_money(book.cash, book.currency)}."
-        lines = [f"Portfolio {pid}: {_money(book.total_value, book.currency)}"]
+            return f"{label} holds no positions. Cash {_money(book.cash, book.currency)}."
+        lines = [f"{label}: {_money(book.total_value, book.currency)}"]
         for p in book.positions[:MAX_ROWS]:
             value = f" = {p.market_value:,.2f}" if p.market_value is not None else ""
             lines.append(f"- {p.ticker}: {p.quantity:g}{value}")

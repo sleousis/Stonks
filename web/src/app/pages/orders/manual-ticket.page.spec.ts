@@ -21,6 +21,7 @@ import { provideFakeTax } from '../../../testing/fake-tax';
 
 function result(over: Partial<ManualOrderResult> = {}): ManualOrderResult {
   return {
+    mode: 'paper',
     client_id: 'manual:pf_1:k1',
     portfolio_id: 'pf_1',
     ticker: 'AAA.US',

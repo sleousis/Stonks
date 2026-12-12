@@ -423,14 +423,20 @@ def _expected(settings: Settings, strategy_ids: list[str]) -> list[tuple[str, st
     return sorted(out)
 
 
+def _unstamped(title: str) -> str:
+    assert title.startswith("PAPER · "), title
+    return title.removeprefix("PAPER · ")
+
+
 def _sent(api: FakeTelegramApi, expected: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """(title, strategy) of each message sent to the owner's chat: the
-    first line is the title, which starts with the strategy's name (NB-10)."""
+    first line is the title, which starts with the PAPER stamp (a follow
+    with no book, REQ-NOTIF-ROUTE-11), then the strategy's name (NB-10)."""
     by_title = dict(expected)
     out = []
     for chat, text in api.sent:
         assert chat == str(CHAT), chat
-        title = text.splitlines()[0]
+        title = _unstamped(text.splitlines()[0])
         out.append((title, by_title.get(title, "?")))
     return sorted(out)
 
@@ -484,7 +490,7 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(
     by_title = dict(expected)
     for _, text in telegram.sent:  # each links to its strategy's page
         title, _, link = text.splitlines()[:3]
-        assert link.endswith(f"/strategies/{by_title[title]}"), text
+        assert link.endswith(f"/strategies/{by_title[_unstamped(title)]}"), text
 
     # The feed shows them too.
     feed = client.get("/api/notifications", headers=owner).json()

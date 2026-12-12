@@ -22,6 +22,7 @@ import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { levelPill } from '../../shared/ui/alerts-panel';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -69,6 +70,7 @@ export function categoryLabel(category: string | null): string {
     EmptyState,
     ErrorState,
     CategoryGlyph,
+    ModeStamp,
     TranslatePipe,
   ],
   template: `
@@ -146,6 +148,10 @@ export function categoryLabel(category: string | null): string {
               <div class="text">
                 <div class="meta">
                   <span class="category">{{ category(n.category) }}</span>
+                  <!-- The book's PAPER or LIVE stamp (REQ-NOTIF-FEED-7). -->
+                  @if (n.live !== null && n.live !== undefined) {
+                    <app-mode-stamp size="sm" [live]="n.live" />
+                  }
                   @if (!n.read_at) {
                     <span class="unread-tag">{{ 'Unread' | t }}</span>
                   }

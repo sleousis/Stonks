@@ -410,6 +410,37 @@ async def test_orders_fills_ticks(mcp, seeded):
 
 
 @pytest.mark.anyio
+async def test_every_result_about_a_book_carries_its_mode_and_live_flag(mcp, seeded):
+    """REQ-API-MCP-18: views carry mode and live themselves (REQ-API-WRITE-5);
+    every other tool that names a portfolio gains a book stamp."""
+    paper = {"mode": "paper", "live": False}
+
+    def stamp(view: dict) -> dict:
+        return {"mode": view["mode"], "live": view["live"]}
+
+    assert stamp(await call(mcp, "get_portfolio")) == paper
+    for tool in ("list_orders", "list_fills", "list_portfolio_snapshots"):
+        rows = (
+            await call(
+                mcp,
+                tool,
+                {"tick_id": seeded["tick_id"]} if tool != "list_portfolio_snapshots" else {},
+            )
+        )["items"]
+        assert rows and all(stamp(r) == paper for r in rows), tool
+    tick = await call(mcp, "get_tick", {"tick_id": seeded["tick_id"]})
+    assert all(stamp(o) == paper for o in tick["orders"])
+    for tool in ("list_portfolios", "list_trading_modes"):
+        rows = (await call(mcp, tool))["items"]
+        assert all(stamp(r) == paper for r in rows), tool
+    book = {"portfolio_id": "pf_default", **paper}
+    for tool in ("list_cash_flows", "get_live_stage", "get_strategy_agreement"):
+        assert (await call(mcp, tool, {"portfolio_id": "pf_default"}))["book"] == book, tool
+    # No portfolio named: the default book's stamp.
+    assert (await call(mcp, "get_insights", {"benchmark": "UP.US"}))["book"] == book
+
+
+@pytest.mark.anyio
 async def test_catalog_ingest_runs_and_jobs(mcp):
     catalog = await call(mcp, "get_catalog")
     assert any(c["class_path"] == BAH and c["parameters"] for c in catalog["strategies"])

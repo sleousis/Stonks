@@ -12,6 +12,8 @@ import { pageThrough } from './server-paging.testing';
 
 function fill(i: number): FillView {
   return {
+    mode: 'paper',
+    live: false,
     id: i,
     order_client_id: `2026-09-25:momentum-v3:T${i}.US:buy`,
     ticker: `T${i}.US`,

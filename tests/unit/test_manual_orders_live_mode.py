@@ -22,8 +22,8 @@ LIVE_GW = {"g": {"host": "h", "port": 4003, "mode": "live", "portfolios": ["pf_d
         ({"kind": "ibkr", "ibkr": {"allow_live": True, "gateways": LIVE_GW}}, True),
     ],
 )
-def test_default_book_is_live_when_the_broker_mode_is_live(brokers, live):
+def test_default_book_is_live_when_the_broker_mode_is_live(state, brokers, live):
     ctx = SimpleNamespace(settings=Settings(brokers=brokers))
     service = ManualOrdersService(ctx)  # type: ignore[arg-type]
     account = SimpleNamespace(id="pf_default", kind="simulated")
-    assert service._live(account) is live  # type: ignore[arg-type]
+    assert service._live(state, account) is live  # type: ignore[arg-type]

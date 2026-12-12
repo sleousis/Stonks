@@ -32,6 +32,7 @@ from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.accounts.book import tighter_of
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+from stonks.app.book_stamp import MODE_DESCRIPTION, BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -44,6 +45,7 @@ from stonks.execution.brokers.base import close_broker
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
 from stonks.production.fat_finger import LargeOrder
+from stonks.production.live.stamp import BookStamps, ModeName, book_stamp
 from stonks.production.manual import (
     CancelResult,
     LargeOrderUnconfirmed,
@@ -208,7 +210,11 @@ class ManualOrderResult(BaseModel):
     adjustments: list[RiskAdjustmentView] = Field(default_factory=list)
     duplicate: bool = Field(default=False, description="The client id was placed before.")
     halt: str | None = Field(default=None, description="A halt that limits the book.")
-    live: bool = Field(description="The book trades real money.")
+    mode: ModeName = Field(description=MODE_DESCRIPTION)
+    live: bool = Field(
+        description="The book trades real money (LIVE). A broker portfolio counts at any "
+        "stage: placing in a broker account takes the second factor."
+    )
     stop_price: float | None = Field(default=None, description="The protective stop planned.")
     target_price: float | None = None
     reward_risk: float | None = Field(
@@ -226,7 +232,7 @@ class ManualOrderResult(BaseModel):
     )
 
 
-class OrderCancelResult(BaseModel):
+class OrderCancelResult(BookStamped):
     client_id: str
     status: str
     cancelled: bool
@@ -325,7 +331,7 @@ class ManualOrdersService:
             raise ValidationError("give a new quantity or a new limit price")
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
-            live = self._live(account)
+            live = self._live(state, account)
             self._authorize(state, who, live, confirm_live)
             book = self._book(state, account)
             tick = build_tick_settings(self._ctx.settings, [])
@@ -379,8 +385,14 @@ class ManualOrdersService:
                 raise _conflict(exc) from None
             finally:
                 close_broker(broker)
+            stamp = BookStamps(state, self._ctx.settings).get(
+                account.id, _strategy_of(state, client_id)
+            )
         return OrderCancelResult(
-            client_id=result.client_id, status=result.status, cancelled=result.cancelled
+            client_id=result.client_id,
+            status=result.status,
+            cancelled=result.cancelled,
+            **stamp.fields(),
         )
 
     # ---- internals -------------------------------------------------------------------
@@ -394,7 +406,7 @@ class ManualOrdersService:
             raise ValidationError("a market order takes no limit_price")
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
-            live = self._live(account)
+            live = self._live(state, account)
             self._authorize(state, who, live and not preview, confirm_live)
             book = self._book(state, account)
             tick = build_tick_settings(self._ctx.settings, [])
@@ -465,17 +477,15 @@ class ManualOrdersService:
 
         require_real_money(state, who.user_id, self._ctx.settings.accounts.signup.versions)
 
-    def _live(self, account: AccountPortfolio) -> bool:
-        """Whether orders in ``account`` are real money (the same rule as
-        the trading-mode view): a broker portfolio, or the default one when
-        ``broker_mode`` is live (a live Alpaca account or IB Gateway)."""
-        from stonks.execution.brokers import broker_mode
-
+    def _live(self, state: SqliteState, account: AccountPortfolio) -> bool:
+        """Whether orders in ``account`` are real money: the book's LIVE
+        stamp (its live stage, or the default book on a live system broker,
+        ``production/live/stamp.py``). A broker portfolio counts as real
+        money here at any stage: placing in a broker account always takes
+        the second factor."""
         if account.kind == "broker":
             return True
-        if account.id == DEFAULT_PORTFOLIO_ID:
-            return broker_mode(self._ctx.settings) == "live"
-        return False
+        return book_stamp(state, self._ctx.settings, account.id).live
 
     def book(self, state: SqliteState, account: AccountPortfolio) -> ManualBook:
         """The book a person's orders trade in, as the tick sees it: the
@@ -507,7 +517,7 @@ class ManualOrdersService:
             allow_short=account.allow_short,
             parent_id=row["paper_of"],
             broker=self._broker(account),
-            live=self._live(account),
+            live=self._live(state, account),
             fat_finger=settings.production.fat_finger,
         )
 
@@ -536,6 +546,7 @@ class ManualOrdersService:
         order: ManualOrder,
         currency: str,
     ) -> ManualOrderResult:
+        mode = book_stamp(state, self._ctx.settings, portfolio_id).mode
         rows = state.sql(
             "SELECT ticker, side, order_type, limit_price FROM orders WHERE client_id = ?",
             [result.client_id],
@@ -557,6 +568,7 @@ class ManualOrdersService:
             adjustments=[RiskAdjustmentView(**a) for a in result.adjustments],
             duplicate=result.duplicate,
             halt=result.halt,
+            mode=mode,
             live=live,
             stop_price=result.stop_price,
             target_price=result.target_price,
@@ -570,6 +582,12 @@ class ManualOrdersService:
             ),
             large_order=_large_view(result.large_order, currency),
         )
+
+
+def _strategy_of(state: SqliteState, client_id: str) -> str | None:
+    """The strategy behind an order (``None`` for a manual one)."""
+    rows = state.sql("SELECT strategy_id FROM orders WHERE client_id = ?", [client_id])
+    return rows[0]["strategy_id"] if rows else None
 
 
 @contextmanager

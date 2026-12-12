@@ -184,7 +184,7 @@ def test_a_kill_switch_notification_says_trading_stopped(state):
     halt, _ = trip_halt(state, "kill", reason="k", actor="a", portfolio_id="pf_default", on=DAY)
     notify_trip(state, halt)
     [row] = state.sql("SELECT title FROM notification_outbox")
-    assert row["title"] == "Trading stopped"
+    assert row["title"] == "PAPER · Trading stopped"  # REQ-NOTIF-ROUTE-11
 
 
 def test_a_trip_notification_names_the_portfolio_and_opens_the_halts_page(state):

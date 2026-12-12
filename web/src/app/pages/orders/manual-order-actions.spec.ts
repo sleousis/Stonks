@@ -17,6 +17,8 @@ import { ManualOrderActions, canChange, isWorking } from './manual-order-actions
 
 function order(over: Partial<OrderView> = {}): OrderView {
   return {
+    mode: 'paper',
+    live: false,
     client_id: 'mk1',
     ticker: 'AAA.US',
     side: 'buy',

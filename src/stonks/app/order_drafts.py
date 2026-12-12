@@ -24,6 +24,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import (
@@ -39,6 +40,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
+from stonks.production.live.stamp import BookStamps
 from stonks.production.order_drafts import (
     Draft,
     DraftNotFound,
@@ -90,7 +92,7 @@ class OrderDraftDecision(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
-class OrderDraftView(BaseModel):
+class OrderDraftView(BookStamped):
     id: str
     portfolio_id: str
     source: Literal["assistant", "console", "mcp"]
@@ -133,9 +135,14 @@ class OrderDraftApproval(BaseModel):
 
 
 def draft_view(
-    d: Draft, costs: OrderCostEstimator | None = None, held_by: int | None = None
+    d: Draft,
+    costs: OrderCostEstimator | None = None,
+    held_by: int | None = None,
+    *,
+    stamps: BookStamps,
 ) -> OrderDraftView:
     return OrderDraftView(
+        **stamps.get(d.portfolio_id).fields(),
         id=d.id,
         portfolio_id=d.portfolio_id,
         source=d.source,  # type: ignore[arg-type]
@@ -340,7 +347,7 @@ class OrderDraftService:
                     )
                 except DraftRefused as exc:
                     raise ConflictError(str(exc)) from None
-        return draft_view(draft, self._costs())
+        return self._view(draft)
 
     def list(self, principal: Principal, *, status: str | None = None) -> list[OrderDraftView]:
         require(principal, Permission.READ)
@@ -349,7 +356,8 @@ class OrderDraftService:
             drafts = list_drafts(state, principal.user_id, status=status, now=now)
             held = holding_halts(state, (d.portfolio_id for d in drafts), now=now)
             costs = self._costs()
-            views = [draft_view(d, costs, held.get(d.portfolio_id)) for d in drafts]
+            stamps = BookStamps(state, self._ctx.settings)
+            views = [draft_view(d, costs, held.get(d.portfolio_id), stamps=stamps) for d in drafts]
             return _with_chat(state, views)
 
     def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:
@@ -397,7 +405,7 @@ class OrderDraftService:
                 )
             placed = get_draft(state, principal.user_id, draft.id)
         self._changed(placed.id, placed.status, placed.decision_note)
-        return OrderDraftApproval(draft=draft_view(placed, self._costs()), order=order)
+        return OrderDraftApproval(draft=self._view(placed), order=order)
 
     def reject(
         self, principal: Principal, draft_id: str, body: OrderDraftDecision
@@ -419,9 +427,13 @@ class OrderDraftService:
             except DraftRefused as exc:
                 raise ConflictError(str(exc)) from None
         self._changed(draft.id, draft.status, body.note)
-        return draft_view(draft, self._costs())
+        return self._view(draft)
 
     # ---- helpers -----------------------------------------------------------------
+
+    def _view(self, draft: Draft) -> OrderDraftView:
+        with self._ctx.state() as state:
+            return draft_view(draft, self._costs(), stamps=BookStamps(state, self._ctx.settings))
 
     def _costs(self) -> OrderCostEstimator:
         """The cost model the drafts' estimates come from."""

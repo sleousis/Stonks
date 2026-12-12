@@ -29,6 +29,7 @@ from typing import Any
 
 from mcp.server import MCPServer
 
+from stonks.mcp.book_stamp import install_book_stamp
 from stonks.mcp.client import ApiClient
 from stonks.mcp.prompts import register_prompts
 from stonks.mcp.result_cap import install_result_cap
@@ -81,6 +82,8 @@ def build_server_with_groups(
         for name, group in groups.items():
             if not allowed(name, group, toolsets):
                 server.remove_tool(name)
+    # The book first, so the cap sees the whole result (REQ-API-MCP-18).
+    install_book_stamp(server, lambda: t.get("/api/portfolios/trading-modes", {"limit": 200}))
     install_result_cap(server)
     _register_resources(t)
     register_prompts(server, {tool.name for tool in server._tool_manager.list_tools()})

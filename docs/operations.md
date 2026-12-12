@@ -596,6 +596,8 @@ Orders the risk rules clip or drop are not alerts; they are listed under `risk_a
 
 Per-user notifications go through an outbox: the router writes one in-app `alerts` row and one delivery per channel (Web Push, the user's webhook, email), with dedupe, preferences and quiet hours in the user's time zone. The delivery worker sends them with retries and dead letters. The tick's `notification_enqueue` hook queues each notify subscription's signals of the day (entries, exits, increases and decreases). A signal links to its strategy's page. `notify test` sends a test notification to one user.
 
+Every notification about a portfolio carries the portfolio's id and a PAPER or LIVE stamp. The title on push, email, the webhook and Telegram starts with `PAPER ·` or `LIVE ·`, and the inbox shows the stamp on the row. A signal is stamped for each follower by the books their follows name. A follow with no book reads PAPER. Signal alerts say whether the strategy is approved or on trial, and never use pressure words such as "now" or "hurry". The answer comes from one helper, `production/live/stamp.py`, which the API views, Telegram and MCP use too.
+
 ```bash
 uv run python -m stonks.notify vapid-keygen             # prints STONKS_VAPID_PUBLIC_KEY / _PRIVATE_KEY
 uv run python -m stonks.notify test --user you@example.com

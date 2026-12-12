@@ -161,6 +161,8 @@ export const TOTALS: InsightsTotalsView = {
 export const SNAPSHOTS: Page<SnapshotView> = {
   items: [
     {
+      mode: 'paper',
+      live: false,
       id: 7,
       tick_id: 't7',
       taken_at: '2026-09-28T12:03:00Z',

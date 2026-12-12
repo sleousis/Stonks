@@ -130,6 +130,8 @@ const PNL: PnlRowView[] = [
 ];
 
 const ORDER: OrderView = {
+  mode: 'paper',
+  live: false,
   client_id: 'c1',
   tick_id: 't1',
   strategy_id: 'momentum-v3',

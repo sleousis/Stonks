@@ -18,6 +18,8 @@ class WhyNotPanelStub {
 }
 
 const ORDER: OrderView = {
+  mode: 'paper',
+  live: false,
   client_id: '2026-09-25:momentum-v3:AAPL.US:buy',
   broker_order_id: null,
   created_at: '2026-09-25T21:00:01Z',

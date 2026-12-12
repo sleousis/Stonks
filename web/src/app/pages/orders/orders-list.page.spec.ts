@@ -14,6 +14,8 @@ import { pageThrough } from './server-paging.testing';
 
 function order(i: number): OrderView {
   return {
+    mode: 'paper',
+    live: false,
     client_id: `2026-09-25:momentum-v3:T${i}.US:buy`,
     ticker: `T${i}.US`,
     side: i % 2 ? 'sell' : 'buy',

@@ -198,6 +198,14 @@ class FeedItemView(BaseModel):
     deep_link: str | None
     created_at: datetime
     read_at: datetime | None
+    portfolio_id: str | None = Field(
+        default=None, description="The portfolio the notification is about, if any."
+    )
+    live: bool | None = Field(
+        default=None,
+        description="The PAPER or LIVE stamp of that book: true for real money, false for "
+        "paper; null when the notification is about no book (REQ-NOTIF-FEED-7).",
+    )
 
 
 class FeedView(BaseModel):
@@ -414,6 +422,8 @@ class NotificationsAppService:
                     deep_link=i.deep_link,
                     created_at=i.created_at,  # type: ignore[arg-type]
                     read_at=i.read_at,  # type: ignore[arg-type]
+                    portfolio_id=i.portfolio_id,
+                    live=i.live,
                 )
                 for i in items
             ],

@@ -27,6 +27,8 @@ def test_strategy_title_is_none_for_other_strategies() -> None:
 
 def _order(strategy_id: str | None) -> OrderView:
     return OrderView(
+        mode="paper",
+        live=False,
         client_id="c1",
         tick_id=None,
         strategy_id=strategy_id,

@@ -3,6 +3,8 @@ import { mostlyEmpty, orderDetail } from './order-detail';
 
 function order(over: Partial<OrderView> = {}): OrderView {
   return {
+    mode: 'paper',
+    live: false,
     client_id: '2026-09-25:momentum-v3:AAA.US:buy',
     ticker: 'AAA.US',
     side: 'buy',

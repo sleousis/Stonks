@@ -136,6 +136,10 @@ class FeedItem:
     deep_link: str | None
     created_at: str
     read_at: str | None
+    #: The book the row is about, and whether it trades real money (the
+    #: PAPER or LIVE stamp, REQ-NOTIF-FEED-7). Both None when about no book.
+    portfolio_id: str | None = None
+    live: bool | None = None
 
 
 def _now() -> datetime:
@@ -538,9 +542,14 @@ def list_notifications(
 
 def _feed_item(r) -> FeedItem:
     try:
-        link = json.loads(r["context_json"] or "{}").get("deep_link")
-    except (ValueError, AttributeError):
-        link = None
+        about = json.loads(r["context_json"] or "{}")
+    except ValueError:
+        about = {}
+    if not isinstance(about, dict):
+        about = {}
+    link = about.get("deep_link")
+    portfolio_id = about.get("portfolio_id")
+    live = about.get("live")
     return FeedItem(
         id=int(r["id"]),
         category=r["category"],
@@ -550,6 +559,8 @@ def _feed_item(r) -> FeedItem:
         deep_link=link if isinstance(link, str) else None,
         created_at=r["created_at"],
         read_at=r["read_at"],
+        portfolio_id=portfolio_id if isinstance(portfolio_id, str) else None,
+        live=live if isinstance(live, bool) else None,
     )
 
 

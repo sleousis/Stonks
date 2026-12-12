@@ -11547,9 +11547,33 @@
             "title": "Level",
             "type": "string"
           },
+          "live": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The PAPER or LIVE stamp of that book: true for real money, false for paper; null when the notification is about no book (REQ-NOTIF-FEED-7).",
+            "title": "Live"
+          },
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The portfolio the notification is about, if any.",
+            "title": "Portfolio Id"
           },
           "read_at": {
             "anyOf": [
@@ -11721,6 +11745,22 @@
             "title": "Id",
             "type": "integer"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "order_client_id": {
             "title": "Order Client Id",
             "type": "string"
@@ -11761,6 +11801,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "id",
           "order_client_id",
           "tick_id",
@@ -18939,6 +18981,22 @@
             "title": "As Of",
             "type": "string"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "notes": {
             "items": {
               "type": "string"
@@ -18993,6 +19051,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "portfolio_id",
           "as_of",
           "stage",
@@ -20093,9 +20153,20 @@
             "title": "Limit Price"
           },
           "live": {
-            "description": "The book trades real money.",
+            "description": "The book trades real money (LIVE). A broker portfolio counts at any stage: placing in a broker account takes the second factor.",
             "title": "Live",
             "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "order_type": {
             "enum": [
@@ -20218,6 +20289,7 @@
           "requested_quantity",
           "quantity",
           "reference_price",
+          "mode",
           "live"
         ],
         "title": "ManualOrderResult",
@@ -23613,12 +23685,30 @@
             "title": "Client Id",
             "type": "string"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
           }
         },
         "required": [
+          "mode",
+          "live",
           "client_id",
           "status",
           "cancelled"
@@ -23895,6 +23985,11 @@
             ],
             "title": "Limit Price"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
           "message_id": {
             "anyOf": [
               {
@@ -23905,6 +24000,17 @@
               }
             ],
             "title": "Message Id"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "notional": {
             "description": "quantity x reference_price, computed by the server.",
@@ -24004,6 +24110,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "id",
           "portfolio_id",
           "source",
@@ -24059,6 +24167,11 @@
             ],
             "title": "Limit Price"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
           "manual_reason": {
             "anyOf": [
               {
@@ -24069,6 +24182,17 @@
               }
             ],
             "title": "Manual Reason"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "order_type": {
             "title": "Order Type",
@@ -24093,6 +24217,17 @@
               }
             ],
             "title": "Placed By"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
           },
           "protective": {
             "default": false,
@@ -24210,6 +24345,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "client_id",
           "tick_id",
           "strategy_id",
@@ -29001,6 +29138,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
           "live_stage": {
             "default": "sim_paper",
             "enum": [
@@ -29011,6 +29153,17 @@
               "live_scale"
             ],
             "title": "Live Stage",
+            "type": "string"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
             "type": "string"
           },
           "name": {
@@ -29060,6 +29213,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "id",
           "name",
           "kind",
@@ -29261,6 +29416,22 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "positions": {
             "items": {
               "$ref": "#/components/schemas/PositionView"
@@ -29342,6 +29513,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "taken_at",
           "tick_id",
           "cash",
@@ -38540,6 +38713,22 @@
             "title": "Id",
             "type": "integer"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "positions": {
             "additionalProperties": {
               "type": "number"
@@ -38569,6 +38758,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "id",
           "tick_id",
           "taken_at",
@@ -44087,6 +44278,22 @@
             ],
             "title": "Limit Price"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "notional": {
             "anyOf": [
               {
@@ -44261,6 +44468,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "id",
           "portfolio_id",
           "portfolio_name",
@@ -45284,6 +45493,17 @@
             "title": "Detail",
             "type": "string"
           },
+          "is_default": {
+            "default": false,
+            "description": "The portfolio reads use when no portfolio_id is sent.",
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
           "live_stage": {
             "default": "sim_paper",
             "description": "Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale.",
@@ -45295,6 +45515,17 @@
               "live_scale"
             ],
             "title": "Live Stage",
+            "type": "string"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
             "type": "string"
           },
           "name": {
@@ -45316,6 +45547,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "portfolio_id",
           "name",
           "trading",

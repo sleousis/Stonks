@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel
-
+from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
 from stonks.app.strategy_names import StrategyNamed, name_views
 from stonks.production.ledger import ledger_filter
+from stonks.production.live.stamp import BookStamps
 
 
-class OrderView(StrategyNamed):
+class OrderView(StrategyNamed, BookStamped):
     client_id: str
+    #: The book the order belongs to (null on rows from before portfolios).
+    portfolio_id: str | None = None
     tick_id: str | None
     strategy_id: str | None
     ticker: str
@@ -53,7 +55,7 @@ class OrderView(StrategyNamed):
     protective: bool = False
 
 
-class FillView(BaseModel):
+class FillView(BookStamped):
     id: int
     order_client_id: str
     tick_id: str | None
@@ -107,7 +109,12 @@ class OrdersService:
                 "LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
-            items = list(name_views(state, [OrderView(**dict(r)) for r in rows]))
+            stamps = BookStamps(state, self._ctx.settings)
+            views = [
+                OrderView(**dict(r), **stamps.get(portfolio_id, r["strategy_id"]).fields())
+                for r in rows
+            ]
+            items = list(name_views(state, views))
         return Page[OrderView](items=items, total=total, limit=limit, offset=offset)
 
     def fills(
@@ -129,11 +136,16 @@ class OrdersService:
             base = f"FROM fills f LEFT JOIN orders o ON o.client_id = f.order_client_id{clause}"
             total = int(state.sql(f"SELECT COUNT(*) {base}", params)[0][0])
             rows = state.sql(
-                f"SELECT f.*, o.tick_id AS tick_id, o.side AS side {base} "
+                f"SELECT f.*, o.tick_id AS tick_id, o.side AS side,"
+                f" o.strategy_id AS strategy_id {base} "
                 "ORDER BY f.filled_at DESC, f.id DESC LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
-        items = [FillView(**dict(r)) for r in rows]
+            stamps = BookStamps(state, self._ctx.settings)
+            items = [
+                FillView(**dict(r), **stamps.get(portfolio_id, r["strategy_id"]).fields())
+                for r in rows
+            ]
         return Page[FillView](items=items, total=total, limit=limit, offset=offset)
 
 

@@ -21,6 +21,12 @@ so an event about a paper portfolio is published as ``normal`` whatever
 its producer asked. Events about no portfolio (a global halt, a test
 notification) keep their urgency.
 
+Every event about a portfolio carries its id and whether it trades real
+money (REQ-NOTIF-ROUTE-11). The outbox title, which every channel sends,
+then starts with ``PAPER`` or ``LIVE``. A signal is stamped for each
+follower by the books their follows name. The feed row keeps the plain
+title and stores the book in its context, so the console shows a stamp.
+
 Quiet hours are applied at delivery time by the worker, so a change to a
 user's quiet hours affects everything still queued. Title and body are
 redacted (configured secrets, credential query params, bearer tokens)
@@ -39,7 +45,15 @@ from urllib.parse import quote
 
 from stonks.logging import get_logger
 from stonks.notify.channels import Channel
-from stonks.notify.events import Audience, Event, Urgency
+from stonks.notify.events import (
+    BODY_MAX,
+    TITLE_MAX,
+    Audience,
+    Event,
+    Urgency,
+    clean_text,
+    urgency_words,
+)
 from stonks.notify.prefs import PreferenceStore
 from stonks.notify.settings import NotifySettings, OutboxSettings
 from stonks.notify.store import redact_text
@@ -93,6 +107,8 @@ class NotificationRouter:
         return self._state
 
     def publish(self, event: Event) -> PublishResult:
+        live: dict[str, bool] = {}  # one answer per book for this event
+        event = self._with_book(event, live)
         event = self._paper_is_never_high(event)
         now = self._clock()
         secrets = [s for s in self._secrets() if s]
@@ -103,7 +119,8 @@ class NotificationRouter:
         deliveries = 0
         with self._state.transaction():
             for user_id in self.resolve(event.audience):
-                out = self._publish_one(user_id, event, title, body, now)
+                book = self._book_for(user_id, event, live)
+                out = self._publish_one(user_id, event, title, body, now, book)
                 if out is None:
                     deduped.append(user_id)
                 else:
@@ -111,11 +128,40 @@ class NotificationRouter:
                     deliveries += out[1]
         return PublishResult(tuple(ids), tuple(deduped), deliveries)
 
+    def _is_live(self, portfolio_id: str, cache: dict[str, bool]) -> bool:
+        if portfolio_id not in cache:
+            cache[portfolio_id] = self._real_money(self._state, portfolio_id)
+        return cache[portfolio_id]
+
+    def _with_book(self, event: Event, cache: dict[str, bool]) -> Event:
+        """The event with its book's PAPER or LIVE answer (REQ-NOTIF-ROUTE-11)."""
+        if event.portfolio_id is None or event.live is not None:
+            return event
+        return replace(event, live=self._is_live(event.portfolio_id, cache))
+
+    def _book_for(self, user_id: str, event: Event, cache: dict[str, bool]) -> bool | None:
+        """Whether this user's copy is about real money: the event's book,
+        else for a signal the books of the user's follows of the strategy
+        (a follow with no book moves no money). ``None``: about no book."""
+        if event.live is not None:
+            return event.live
+        if event.category != "signal" or event.strategy_id is None:
+            return None
+        modes = event.audience.modes if event.audience.kind == "subscribers" else ()
+        sql = (
+            "SELECT DISTINCT portfolio_id FROM subscriptions WHERE user_id = ?"
+            " AND strategy_id = ? AND enabled = 1 AND portfolio_id IS NOT NULL"
+        )
+        params: list[str] = [user_id, event.strategy_id]
+        if modes:
+            sql += f" AND mode IN ({', '.join('?' for _ in modes)})"
+            params += list(modes)
+        rows = self._state.sql(sql, params)
+        return any(self._is_live(str(r["portfolio_id"]), cache) for r in rows)
+
     def _paper_is_never_high(self, event: Event) -> Event:
         """``high`` only for a real-money portfolio (REQ-NOTIF-TRADE-10)."""
-        if event.urgency != "high" or event.portfolio_id is None:
-            return event
-        if self._real_money(self._state, event.portfolio_id):
+        if event.urgency != "high" or event.portfolio_id is None or event.live:
             return event
         return replace(event, urgency="normal")
 
@@ -153,7 +199,7 @@ class NotificationRouter:
     # ---- one user ---------------------------------------------------------------
 
     def _publish_one(
-        self, user_id: str, event: Event, title: str, body: str, now: datetime
+        self, user_id: str, event: Event, title: str, body: str, now: datetime, live: bool | None
     ) -> tuple[int, int] | None:
         key = event.dedupe_key
         if key is not None:
@@ -182,7 +228,7 @@ class NotificationRouter:
                     event.category,
                     event.level,
                     event.urgency,
-                    title,
+                    stamped_title(title, live),
                     body,
                     event.deep_link,
                     event.strategy_id,
@@ -198,7 +244,10 @@ class NotificationRouter:
                 raise
             return None
         assert nid is not None
-        context = json.dumps({"deep_link": event.deep_link, "notification_id": nid}, sort_keys=True)
+        about: dict[str, object] = {"deep_link": event.deep_link, "notification_id": nid}
+        if live is not None:  # the feed's PAPER or LIVE stamp (REQ-NOTIF-FEED-7)
+            about.update(portfolio_id=event.portfolio_id, live=live)
+        context = json.dumps(about, sort_keys=True)
         alert_id = self._state.execute(
             "INSERT INTO alerts (level, title, message, context_json, created_at, user_id,"
             " category, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -237,6 +286,16 @@ class NotificationRouter:
                     continue
                 out += [(name, t) for t in channel.targets(self._state, user_id)]
         return out
+
+
+def stamped_title(title: str, live: bool | None) -> str:
+    """``PAPER · title`` or ``LIVE · title``: the stamp is the first word on
+    every channel. ``title`` itself for an event about no book."""
+    from stonks.production.live.stamp import stamp_label
+
+    if live is None:
+        return title
+    return clean_text(f"{stamp_label(live)} · {title}", TITLE_MAX + 8)
 
 
 def portfolio_is_real_money(state: SqliteState, portfolio_id: str) -> bool:
@@ -279,6 +338,13 @@ def configured_router(
 # ---- signals (called by the signal phase, step S5) -------------------------------
 
 
+#: What a signal alert says about its strategy (REQ-NOTIF-TRADE-11).
+SIGNAL_STANDING: dict[str, str] = {
+    "shadow": "On trial: an untested strategy, with no real money.",
+    "active": "From an approved strategy.",
+}
+
+
 @dataclass(frozen=True)
 class SignalNotice:
     strategy_id: str
@@ -301,14 +367,18 @@ def _signal_event(router: NotificationRouter, notice: SignalNotice) -> Event:
     from stonks.production.signals import signal_action
 
     rows = router.state.sql("SELECT status FROM strategies WHERE id = ?", [notice.strategy_id])
-    on_trial = bool(rows) and rows[0]["status"] == "shadow"
+    status = rows[0]["status"] if rows else None
     name = strategy_names(router.state, [notice.strategy_id])[notice.strategy_id]
     action = signal_action(notice.kind, notice.ticker)
-    # Written for the follower (NB-10): the strategy's name, then what to do.
-    body = notice.reason or f"{action}."
-    if on_trial:
-        body += " It is on trial, with no real money."
-    body += f" Decided on {notice.as_of}."
+    # Written for the follower (NB-10): the strategy's name, then what to do,
+    # then the strategy's standing (REQ-NOTIF-TRADE-11). A reason with
+    # pressure words is replaced by the plain action: a signal never hurries.
+    reason = notice.reason
+    if reason and urgency_words(reason):
+        reason = None
+    standing = SIGNAL_STANDING.get(status or "", "")
+    tail = f"{' ' + standing if standing else ''} Decided on {notice.as_of}."
+    body = clean_text(reason or f"{action}.", BODY_MAX - len(tail)) + tail
     return Event(
         category="signal",
         title=f"{name}: {action[:1].lower()}{action[1:]}",

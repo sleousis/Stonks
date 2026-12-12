@@ -157,7 +157,7 @@ def test_notify_subscribers_get_the_stored_events_with_their_reason(env):
     plan = load_tick_plan(state, SETTINGS)
     run_tick(state, lake, registry, SETTINGS, as_of=DAY1, plan=plan)
     [row] = state.sql("SELECT title, body FROM notification_outbox WHERE category = 'signal'")
-    assert row["title"] == "Bh flat: buy FLAT.US"
+    assert row["title"] == "PAPER · Bh flat: buy FLAT.US"
     assert "FLAT.US is the one asset this benchmark holds." in row["body"]
 
 
@@ -208,7 +208,7 @@ def test_be16_notify_subscribers_get_the_exit_notice(env):
             "SELECT title FROM notification_outbox WHERE category = 'signal' ORDER BY id"
         )
     ]
-    assert titles == ["Once: buy UP.US", "Once: sell all of UP.US"]
+    assert titles == ["PAPER · Once: buy UP.US", "PAPER · Once: sell all of UP.US"]
 
 
 # ---- next-open fills: a signal is sent on the day the book decides -----------------
@@ -233,7 +233,7 @@ def test_a_next_open_book_signals_on_the_day_it_decides(env):
     down = _events(state, DAY1)[("bh_down", "DOWN.US", "entry")]
     assert down.text.startswith("Buy DOWN.US at the next open. It would hold")
     [row] = state.sql("SELECT title FROM notification_outbox WHERE category = 'signal'")
-    assert row["title"] == "Bh flat: buy FLAT.US"
+    assert row["title"] == "PAPER · Bh flat: buy FLAT.US"
 
     # The next run fills the order at the open: nothing new to say.
     run_tick(state, lake, registry, NEXT_OPEN, as_of=DAY2, plan=load_tick_plan(state, NEXT_OPEN))
