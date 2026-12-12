@@ -75,6 +75,9 @@ class AlgoInfo(BaseModel):
     title: str
     description: str
     sliceable: bool = Field(description="Stonks can send it as child orders at other brokers.")
+    paper_simulated: bool = Field(
+        True, description="IBKR's paper account runs it. VWAP is not run there."
+    )
     params_schema: dict[str, Any]
     defaults: dict[str, Any]
     cost_assumption: dict[str, float] = Field(

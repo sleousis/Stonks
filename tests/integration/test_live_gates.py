@@ -292,6 +292,7 @@ def test_the_read_only_gate_needs_clean_reconciled_sessions(state):
     assert report.passed, [c for c in report.checks if c.passed is False]
     assert {c.name for c in report.checks} == {
         "broker_linked", "sessions", "clean_sessions", "reconciliation", "read_only_kept",
+        "uptime",  # REQ-EXEC-STAGE-6, no window checked yet: shown, not blocking
     }  # fmt: skip
 
 

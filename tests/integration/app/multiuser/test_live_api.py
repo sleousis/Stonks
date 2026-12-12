@@ -326,3 +326,48 @@ def test_a_portfolio_without_a_live_book_has_nothing_to_preview(client, settings
     assert got.status_code == 422 and "no live book" in got.json()["detail"]
     viewer = client.post(f"/api/portfolios/{pid}/live/preview", headers=people["vic"]["headers"])
     assert viewer.status_code == 403
+
+
+def test_the_path_to_real_money_lists_every_gate_in_order(client, settings, people):
+    """REQ-UX-MONEY-13, REQ-EXEC-STAGE-12: one ordered view, each item with
+    its state and the one action that clears it, your portfolios only."""
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    got = client.get(f"/api/portfolios/{pid}/live/path", headers=alice)
+    assert got.status_code == 200, got.text
+    view = got.json()
+    keys = [i["key"] for i in view["items"]]
+    assert keys[:5] == ["paper_days", "recent_replay", "go_live", "broker", "account_checks"]
+    assert keys[-1] == "stage_live_small"
+    assert view["stage"] == "sim_paper" and view["ready"] is False
+    first = view["items"][0]
+    assert first["state"] == "todo" and first["action"] and first["place"] == "strategies"
+    assert view["next_key"] == "paper_days"
+    broker = next(i for i in view["items"] if i["key"] == "broker")
+    assert broker["state"] == "done"  # a broker portfolio
+    assert (
+        client.get(f"/api/portfolios/{pid}/live/path", headers=people["bob"]["headers"]).status_code
+        == 404
+    )
+
+
+def test_broker_paper_warns_about_vwap_and_the_report_lists_paper_limits(client, settings, people):
+    """REQ-EXEC-ALGO-9, REQ-EXEC-STAGE-10."""
+    from datetime import UTC, datetime
+
+    from stonks.execution.algos.settings import set_setting
+
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    with SqliteState(settings.state.path) as state:
+        set_setting(state, pid, "vwap", actor="t", now=datetime(2026, 9, 1, tzinfo=UTC))
+    _move(settings, pid, "broker_paper")
+    stage = client.get(f"/api/portfolios/{pid}/live/stage", headers=alice).json()
+    (warning,) = stage["warnings"]
+    assert "VWAP" in warning
+    report = client.get(f"/api/portfolios/{pid}/live/gate-report", headers=alice).json()
+    assert any("top of book" in n for n in report["notes"])
+    algos = next(c for c in report["checks"] if c["name"] == "algos_in_paper")
+    assert algos["passed"] is None and "not exercised" in algos["detail"]
+    # the stage change keeps the report it passed, for its history link (REQ-EXEC-STAGE-13)
+    assert stage["history"][0]["gate_report"] == {"target": "broker_paper", "passed": True}

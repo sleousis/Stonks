@@ -1,0 +1,144 @@
+"""The path to real money of one portfolio (REQ-UX-MONEY-13,
+REQ-EXEC-STAGE-12): every gate left between paper and live, in order, each
+with its state and the one action that clears it."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+
+from stonks.core.clock import FixedClock
+from stonks.production.live.gates import GateCheck, GateFacts, gate_report
+from stonks.production.live.path import PATH_KEYS, real_money_path
+from stonks.production.live.settings import StageGateSettings
+from stonks.production.live.stages import change_stage
+
+PF = "pf_default"
+TODAY = date(2026, 9, 28)
+WHEN = FixedClock(datetime(2026, 9, 1, 12, 0, tzinfo=UTC))
+SETTINGS = StageGateSettings()
+REPLAY_OK = GateCheck("recent_replay", True, "the replay decided every session")
+
+
+def _follow(state, *, days=20, status="active", sid="s1"):
+    state.execute(
+        "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+        " VALUES (?, 'x.Y', '{}', ?, 'x', 'x')",
+        [sid, status],
+    )
+    state.execute(
+        "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
+        " paper_days_completed, created_at, updated_at) SELECT ?, owner_id, ?, id, 'paper',"
+        " 1.0, ?, 'x', 'x' FROM portfolios WHERE id = ?",
+        [f"sub_{sid}", sid, days, PF],
+    )
+
+
+def _path(state, facts=None, blockers=()):
+    facts = facts or GateFacts(extra_checks=(REPLAY_OK,))
+    report = gate_report(state, PF, facts=facts, settings=SETTINGS, clock=FixedClock(
+        datetime(2026, 9, 28, 22, 0, tzinfo=UTC)))  # fmt: skip
+    return real_money_path(
+        state,
+        PF,
+        report=report,
+        facts=facts,
+        account_blockers=list(blockers),
+        settings=SETTINGS,
+        today=TODAY,
+    )
+
+
+def _by_key(path):
+    return {i.key: i for i in path.items}
+
+
+def test_the_items_come_in_the_order_a_person_clears_them(state):
+    path = _path(state)
+    assert [i.key for i in path.items] == list(PATH_KEYS)
+    assert PATH_KEYS[:5] == ("paper_days", "recent_replay", "go_live", "broker", "account_checks")
+    assert PATH_KEYS[-1] == "stage_live_small"
+
+
+def test_a_new_portfolio_starts_with_following_on_paper(state):
+    path = _path(state)
+    items = _by_key(path)
+    assert items["paper_days"].state == "todo"
+    assert items["paper_days"].place == "strategies"
+    assert path.next_key == "paper_days"
+    assert not path.ready
+    # each later stage waits for the one before it
+    assert items["stage_broker_paper"].state == "later"
+    assert items["stage_live_small"].state == "later"
+
+
+def test_paper_days_read_n_of_the_gate(state):
+    _follow(state, days=7)
+    item = _by_key(_path(state))["paper_days"]
+    assert (item.state, item.value, item.required) == ("todo", 7, 20)
+    assert "7 of 20" in item.detail
+    assert item.action
+
+
+def test_finished_paper_days_and_an_active_strategy_are_done(state):
+    _follow(state, days=20)
+    items = _by_key(_path(state, GateFacts(broker_linked=True, extra_checks=(REPLAY_OK,))))
+    assert items["paper_days"].state == "done"
+    assert items["go_live"].state == "done"
+    assert items["recent_replay"].state == "done"
+    assert items["broker"].state == "done"
+    assert items["stage_gateway_readonly"].state == "todo"
+    assert "Every check passes" in items["stage_gateway_readonly"].detail
+
+
+def test_a_strategy_not_promoted_names_itself(state):
+    _follow(state, status="shadow", sid="mom")
+    item = _by_key(_path(state))["go_live"]
+    assert item.state == "todo" and "mom" in item.detail
+
+
+def test_account_checks_list_what_is_missing_and_the_admin_grant_waits(state):
+    items = _by_key(_path(state, blockers=["verify your email address"]))
+    assert items["account_checks"].state == "todo"
+    assert "verify your email address" in items["account_checks"].detail
+    items = _by_key(_path(state, blockers=["ask an admin to allow real money for your account"]))
+    assert items["account_checks"].state == "waiting"
+    assert _by_key(_path(state))["account_checks"].state == "done"
+
+
+def test_a_failed_replay_blocks_its_item(state):
+    bad = GateCheck("recent_replay", False, "no decision in 5 sessions")
+    item = _by_key(_path(state, GateFacts(extra_checks=(bad,))))["recent_replay"]
+    assert item.state == "todo" and "no decision" in item.detail
+
+
+def test_broker_paper_shows_its_sessions_drill_and_allocation(state):
+    for s in ("gateway_readonly", "broker_paper"):
+        change_stage(
+            state, PF, s, actor="u", reason="r", gate_report={"target": s, "passed": True},
+            clock=WHEN,
+        )  # fmt: skip
+    items = _by_key(_path(state))
+    assert items["stage_gateway_readonly"].state == "done"
+    assert items["stage_broker_paper"].state == "done"
+    assert items["broker_paper_sessions"].state == "todo"
+    assert items["broker_paper_sessions"].required == SETTINGS.min_broker_paper_sessions
+    assert items["kill_switch_drill"].state == "waiting"
+    assert items["allocation"].state == "todo"
+    assert items["stage_live_small"].state == "todo"
+    assert "Still needed" in items["stage_live_small"].detail
+
+
+def test_a_real_money_book_is_ready(state):
+    for s in ("gateway_readonly", "broker_paper", "live_small"):
+        change_stage(
+            state, PF, s, actor="u", reason="r", gate_report={"target": s, "passed": True},
+            clock=WHEN,
+        )  # fmt: skip
+    _follow(state)
+    facts = GateFacts(broker_linked=True, allocation_set=True, extra_checks=(REPLAY_OK,))
+    path = _path(state, facts)
+    items = _by_key(path)
+    assert items["stage_live_small"].state == "done"
+    assert items["broker_paper_sessions"].state == "done"
+    assert items["kill_switch_drill"].state == "done"
+    assert path.ready and path.next_key is None

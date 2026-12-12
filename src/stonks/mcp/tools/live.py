@@ -40,6 +40,15 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/gate-report")
 
     @server.tool(annotations=READ)
+    async def get_live_path(portfolio_id: LivePortfolio) -> dict[str, Any]:
+        """Every gate left between paper and live for a portfolio, in order
+        (paper days, a recent replay, the go-live check, the broker, the
+        owner's account checks, each stage gate, broker paper sessions, the
+        kill switch drill, the allocation), each with its state and the one
+        action that clears it. Checked now, read only."""
+        return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/path")
+
+    @server.tool(annotations=READ)
     async def get_live_allocation(portfolio_id: LivePortfolio) -> dict[str, Any]:
         """How much Stonks may trade in a live portfolio, set by hand by its
         owner (amount null: not set, so nothing opens)."""

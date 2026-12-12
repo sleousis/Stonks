@@ -2592,6 +2592,15 @@ cli = ["stonks live stage show", "stonks live stage report"]
 mcp = ["get_live_stage", "get_live_gate_report"]
 
 [[capability]]
+id = "live.path"
+domain = "trading"
+title = "A live portfolio's path to real money: every gate left, in order, with its state and next action"
+routes = ["GET /api/portfolios/{portfolio_id}/live/path"]
+console = ["getLivePath"]
+cli = ["stonks live stage path"]
+mcp = "get_live_path"
+
+[[capability]]
 id = "live.stage.promote"
 domain = "trading"
 title = "Promote a live portfolio one stage up (gate report, step-up, typed confirmation)"

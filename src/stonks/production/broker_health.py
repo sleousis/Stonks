@@ -50,6 +50,7 @@ from stonks.execution.brokers.ibkr.settings import (
 from stonks.logging import get_logger
 from stonks.production.auto_pause import broker_error_reason, pause_auto
 from stonks.production.health import HealthCheck
+from stonks.production.live.settings import SubmitSettings
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.broker_health")
@@ -236,11 +237,14 @@ def check_gateways(
     *,
     clock: Clock = SYSTEM_CLOCK,
     publish: Publish | None = None,
+    submit: SubmitSettings | None = None,
 ) -> list[GatewayCheck]:
     """Probe every gateway, store its status, and alert or pause as the
-    module doc says. A probe that raises counts as down."""
+    module doc says. A probe that raises counts as down. ``submit``: the
+    submit window settings; a check inside a window also counts towards the
+    gate's uptime (REQ-EXEC-STAGE-6, ``production/live/uptime.py``)."""
     now = clock.now()
-    return [_check_one(state, t, probe, settings, now, publish) for t in targets]
+    return [_check_one(state, t, probe, settings, now, publish, submit) for t in targets]
 
 
 def _check_one(
@@ -250,11 +254,16 @@ def _check_one(
     settings: IbkrHealthSettings,
     now: datetime,
     publish: Publish | None,
+    submit: SubmitSettings | None = None,
 ) -> GatewayCheck:
     try:
         result = probe.probe(target)
     except Exception as exc:
         result = ProbeResult(connected=False, detail=f"probe failed: {type(exc).__name__}: {exc}")
+    if submit is not None:
+        from stonks.production.live.uptime import record_window_check
+
+        record_window_check(state, target, result, now, submit)
     old = get_status(state, target.name)
     stamp = _iso(now)
     if result.connected:

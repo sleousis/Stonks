@@ -371,3 +371,19 @@ def test_a_working_combo_lists_as_its_leg_orders():
     ]
     items, external = order_drift(ledger, working, allow_manual=True)
     assert items == [] and external == []
+
+
+def test_live_options_trade_only_us_listed_options():
+    """REQ-ADV-OPTLIVE-14: an option on a non-US listing is refused before
+    any lookup, so live options run for US listed options only."""
+    from stonks.execution.brokers.base import UnsupportedTickerError
+    from stonks.execution.brokers.ibkr.options import OPTION_MARKETS, option_query
+    from stonks.options.live.gate import US_ONLY
+
+    assert frozenset({"US"}) == OPTION_MARKETS
+    eu = OptionContract("SAP.XETRA", date(2027, 1, 15), 150.0, "call", currency="EUR")
+    with pytest.raises(UnsupportedTickerError, match="do not trade"):
+        option_query(eu)
+    us = OptionContract("AAPL.US", date(2027, 1, 15), 150.0, "call")
+    assert option_query(us).symbol == "AAPL"
+    assert "US listed options" in US_ONLY

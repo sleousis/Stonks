@@ -31,7 +31,12 @@ from stonks.options.live.approval import (
     get_approval,
     set_approval,
 )
-from stonks.options.live.gate import option_quotes_answer, options_live_state
+from stonks.options.live.gate import (
+    US_ONLY,
+    option_quotes_answer,
+    options_live_state,
+    region_note,
+)
 from stonks.production.live.stages import get_stage, stages_enabled
 from stonks.store.state import SqliteState
 
@@ -67,6 +72,11 @@ class OptionsLiveView(BaseModel):
     auto_approve_closes: bool
     expiry_action: str
     close_sessions: int
+    #: Which listed options trade live: US listed only (REQ-ADV-OPTLIVE-14).
+    markets: str = US_ONLY
+    #: The same limit said for an account held in the EU or the UK
+    #: (``None`` for a US account or no account profile yet).
+    region_note: str | None = None
 
 
 class OptionsApprovalUpdate(BaseModel):
@@ -102,7 +112,10 @@ class OptionsLiveService:
 
     def _view(self, state: SqliteState, portfolio_id: str) -> OptionsLiveView:
         settings = self._ctx.settings.production.options
+        from stonks.accounts.rules.profiles import get_profile
+
         approval = get_approval(state, portfolio_id)
+        profile = get_profile(state, portfolio_id)
         stage = get_stage(state, portfolio_id) if stages_enabled(state) else None
         gate = options_live_state(
             settings.live,
@@ -124,6 +137,7 @@ class OptionsLiveService:
             auto_approve_closes=settings.auto_approve_closes,
             expiry_action=settings.expiry.action,
             close_sessions=settings.expiry.close_sessions,
+            region_note=region_note(profile.jurisdiction if profile else None),
         )
 
     @staticmethod

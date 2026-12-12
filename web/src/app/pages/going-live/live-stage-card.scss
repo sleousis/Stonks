@@ -196,3 +196,23 @@ p {
     overflow-wrap: anywhere;
   }
 }
+
+.kept-report {
+  margin-top: var(--space-1);
+}
+
+.paper-notes {
+  h4 {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-sm);
+  }
+
+  ul {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: var(--space-4);
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+}

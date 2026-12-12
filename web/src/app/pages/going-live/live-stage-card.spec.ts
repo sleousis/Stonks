@@ -14,7 +14,7 @@ import {
   stageWords,
 } from '../../shared/live-stages';
 import { nextRequest, tick } from '../../../testing/http';
-import { LiveStageCard, gateFigures } from './live-stage-card';
+import { LiveStageCard, gateFigures, keptChecks } from './live-stage-card';
 
 const DAY: GateDayView = {
   session_date: '2026-09-25',
@@ -99,6 +99,15 @@ describe('live stage words', () => {
     expect(checkLabel('opening_auction')).toBe('Orders went in at the opening auction');
   });
 
+  it('reads the checks a stage change kept, and nothing from a demotion', () => {
+    expect(
+      keptChecks({ checks: [{ name: 'sessions', passed: true, detail: '20 sessions' }] }),
+    ).toEqual([{ name: 'sessions', passed: true, detail: '20 sessions' }]);
+    expect(keptChecks(null)).toEqual([]);
+    expect(keptChecks({ passed: true })).toEqual([]);
+    expect(checkLabel('uptime')).toBe('Broker link up in submit windows');
+  });
+
   it('says why a session was not clean', () => {
     expect(dirtyReasons(DAY)).toEqual(['1 order(s) still open', '25% rejected']);
   });
@@ -107,6 +116,7 @@ describe('live stage words', () => {
     const figures = gateFigures(report(true));
     expect(figures.find((f) => f.label === 'Cost gap')?.value).toBe('1.3 bps');
     expect(figures.find((f) => f.label === 'Tracking error')?.value).toBe('None yet');
+    expect(figures.find((f) => f.label === 'Broker link up')?.value).toBe('None yet');
   });
 });
 
@@ -164,6 +174,39 @@ describe('LiveStageCard', () => {
     const days = [...el.querySelectorAll('.days li')].map((li) => li.textContent ?? '');
     expect(days[0]).toContain('Not clean');
     expect(days[0]).toContain('1 order(s) still open');
+  });
+
+  it('warns about an algo paper does not run and lists what paper does not model', async () => {
+    fixture = TestBed.createComponent(LiveStageCard);
+    fixture.componentRef.setInput('portfolioId', 'pf_live');
+    fixture.componentRef.setInput('portfolioName', 'Main live');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/portfolios/pf_live/live/stage')).flush({
+      ...STAGE,
+      warnings: ['VWAP is set on this portfolio but was not exercised in paper.'],
+      history: [
+        {
+          ...STAGE.history[0],
+          gate_report: {
+            passed: true,
+            checks: [{ name: 'sessions', passed: true, detail: '5 session(s) recorded' }],
+          },
+        },
+      ],
+    });
+    (await nextRequest(http, '/api/portfolios/pf_live/live/gate-report')).flush({
+      ...report(true),
+      notes: ['Fills are simulated at the top of book.'],
+    });
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="stage-warning"]')!.textContent).toContain('VWAP');
+    expect(el.querySelector('[data-testid="paper-notes"]')!.textContent).toContain('top of book');
+    // REQ-EXEC-STAGE-13: each promotion keeps the gate report it passed.
+    const kept = el.querySelector('[data-testid="kept-report-1"]')!;
+    expect(kept.textContent).toContain('Gate report it passed');
+    expect(kept.textContent).toContain('Trading days at this stage');
   });
 
   it('moves up after the ticket, the typed stage name and a fresh code', async () => {

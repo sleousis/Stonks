@@ -10,6 +10,7 @@ import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { GoingLivePage } from './going-live.page';
+import { LivePathCard } from './live-path-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { rememberPreview } from './preview-memory';
 
@@ -18,6 +19,12 @@ import { rememberPreview } from './preview-memory';
 class StubSettings {
   readonly id = input.required<string>();
   readonly changed = output<SettingsChange>();
+}
+
+/** Every gate to real money, stubbed: the live-path-card spec covers it. */
+@Component({ selector: 'app-live-path-card', template: 'gates of {{ portfolioId() }}' })
+class StubPath {
+  readonly portfolioId = input.required<string>();
 }
 
 /** Your own limits, stubbed: the my-limits spec covers the panel. */
@@ -42,8 +49,8 @@ describe('GoingLivePage', () => {
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     TestBed.overrideComponent(GoingLivePage, {
-      remove: { imports: [LiveSettings, RiskLimitsPanel] },
-      add: { imports: [StubSettings, StubLimits] },
+      remove: { imports: [LiveSettings, RiskLimitsPanel, LivePathCard] },
+      add: { imports: [StubSettings, StubLimits, StubPath] },
     });
     http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
@@ -196,6 +203,8 @@ describe('GoingLivePage', () => {
     expect(profileLink.getAttribute('href')).toBe('/going-live?portfolio=pf_b#account-profile');
     expect(el.querySelector('app-live-settings')!.textContent).toContain('settings of pf_b');
     expect(el.querySelector('#limits app-risk-limits-panel')).not.toBeNull();
+    // Every gate left, from the server, for paper and broker portfolios alike.
+    expect(el.querySelector('#gates')!.textContent).toContain('gates of pf_b');
     // The first step still yours is the primary action.
     expect(el.querySelector('li[data-step="stage"] a')!.classList).toContain('btn-primary');
     expect(el.querySelector('li[data-step="profile"] a')!.classList).not.toContain('btn-primary');

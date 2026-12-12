@@ -1,0 +1,369 @@
+"""The path to real money of one portfolio (REQ-UX-MONEY-13,
+REQ-EXEC-STAGE-12).
+
+One ordered list of every gate left between paper and live, so a person
+sees the whole way and the next step in one place:
+
+1. paper days, n of the gate's count (the auto gate's 20);
+2. a recent replay that decided (roadmap 23.15);
+3. the go-live check: every followed strategy promoted to ``active``;
+4. a broker linked to the portfolio;
+5. the owner's account checks (REQ-ACCT-REG-5) and the admin grant
+   (REQ-ACCT-REG-20);
+6. the read-only gateway stage and broker paper, one gate each;
+7. the broker paper sessions, a passing kill switch drill and the
+   allocation;
+8. the gate into ``live_small``, the first stage with real money.
+
+Each item has a state (``done``, ``todo``, ``waiting`` for someone else,
+``later`` behind an earlier stage), one sentence on where it stands, the
+one action that clears it, and ``place``: which part of the console the
+action lives on. The console maps a place to its own route.
+
+Nothing here decides a promotion: :func:`~stonks.production.live.gates.gate_report`
+still does, computed at that moment. This only reads it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Literal
+
+from stonks.production.live.gates import (
+    GateCheck,
+    GateFacts,
+    GateReport,
+    drill_check,
+    gate_days,
+)
+from stonks.production.live.settings import StageGateSettings
+from stonks.production.live.stages import STAGES, LiveStage, stage_index
+from stonks.store.state import SqliteState
+
+PathState = Literal["done", "todo", "waiting", "later"]
+#: Where the action lives in the console.
+PathPlace = Literal[
+    "follows", "strategies", "connections", "profile", "stage", "allocation", "admin"
+]
+
+#: The items, in the order a person clears them.
+PATH_KEYS: tuple[str, ...] = (
+    "paper_days",
+    "recent_replay",
+    "go_live",
+    "broker",
+    "account_checks",
+    "stage_gateway_readonly",
+    "stage_broker_paper",
+    "broker_paper_sessions",
+    "kill_switch_drill",
+    "allocation",
+    "stage_live_small",
+)
+
+#: The stage the path ends at: the first that trades real money.
+LIVE: LiveStage = "live_small"
+_ASK_ADMIN = "ask an admin"
+
+_STAGE_TITLE: dict[str, str] = {
+    "gateway_readonly": "Read-only gateway stage",
+    "broker_paper": "Broker paper stage",
+    "live_small": "Real money stage (small)",
+}
+
+
+@dataclass(frozen=True)
+class PathItem:
+    key: str
+    title: str
+    state: PathState
+    #: Where it stands, in one sentence.
+    detail: str
+    #: The one action that clears it (``None`` once done).
+    action: str | None
+    place: PathPlace | None
+    value: Any = None
+    required: Any = None
+
+
+@dataclass(frozen=True)
+class RealMoneyPath:
+    portfolio_id: str
+    stage: LiveStage
+    items: tuple[PathItem, ...]
+
+    @property
+    def next_key(self) -> str | None:
+        """The first item not done (``None``: the path is walked)."""
+        return next((i.key for i in self.items if i.state != "done"), None)
+
+    @property
+    def ready(self) -> bool:
+        return self.next_key is None
+
+
+def real_money_path(
+    state: SqliteState,
+    portfolio_id: str,
+    *,
+    report: GateReport,
+    facts: GateFacts,
+    account_blockers: Sequence[str],
+    settings: StageGateSettings,
+    today: date,
+) -> RealMoneyPath:
+    """The path for ``portfolio_id``, read from the gate report computed
+    now (``report``), what the service layer knows (``facts``) and the
+    owner's account checks (``account_blockers``, empty when clear)."""
+    current = report.from_stage
+    here = stage_index(current)
+    past_first_gate = here >= stage_index("gateway_readonly")
+    past_paper = here > stage_index("broker_paper")
+    subs = state.sql(
+        "SELECT s.strategy_id, s.paper_days_completed, st.status FROM subscriptions s"
+        " LEFT JOIN strategies st ON st.id = s.strategy_id"
+        " WHERE s.portfolio_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')",
+        [portfolio_id],
+    )
+    items = [
+        _paper_days(subs, settings.min_paper_days, past_first_gate),
+        _replay(report),
+        _go_live(subs),
+        _broker(facts.broker_linked),
+        _account(account_blockers),
+        _stage_item("gateway_readonly", here, report),
+        _stage_item("broker_paper", here, report),
+        _paper_sessions(state, portfolio_id, settings, here),
+        _drill(drill_check(state, portfolio_id, today, settings.drill_max_age_days), past_paper),
+        _allocation(facts.allocation_set),
+        _stage_item(LIVE, here, report),
+    ]
+    assert tuple(i.key for i in items) == PATH_KEYS
+    return RealMoneyPath(portfolio_id=portfolio_id, stage=current, items=tuple(items))
+
+
+# ---- the items ----------------------------------------------------------------------
+
+
+def _paper_days(subs: Sequence[Any], need: int, passed: bool) -> PathItem:
+    title = "Paper days"
+    fewest = min((int(r["paper_days_completed"]) for r in subs), default=0)
+    if not subs:
+        return PathItem(
+            "paper_days",
+            title,
+            "done" if passed else "todo",
+            "No follow in this portfolio yet.",
+            None if passed else "Follow a promoted strategy here on Paper.",
+            None if passed else "strategies",
+            value=0,
+            required=need,
+        )
+    done = passed or fewest >= need
+    return PathItem(
+        "paper_days",
+        title,
+        "done" if done else "todo",
+        f"Paper days: {min(fewest, need) if done else fewest} of {need}.",
+        None if done else "Keep the follow on Paper. Stonks counts each session.",
+        None if done else "follows",
+        value=fewest,
+        required=need,
+    )
+
+
+def _replay(report: GateReport) -> PathItem:
+    title = "Recent replay"
+    check = _check(report, "recent_replay")
+    if report.target is None:
+        return PathItem("recent_replay", title, "done", "Every gate is behind you.", None, None)
+    if check is None:
+        return PathItem(
+            "recent_replay",
+            title,
+            "waiting",
+            "No replay ran with this report.",
+            "Open the stage to check again.",
+            "stage",
+        )
+    if check.passed is False:
+        return PathItem(
+            "recent_replay",
+            title,
+            "todo",
+            f"The replay of recent sessions did not pass: {check.detail}.",
+            "Fix what the replay names, then check again.",
+            "stage",
+        )
+    return PathItem("recent_replay", title, "done", check.detail, None, None)
+
+
+def _go_live(subs: Sequence[Any]) -> PathItem:
+    title = "Go-live check"
+    if not subs:
+        return PathItem(
+            "go_live",
+            title,
+            "todo",
+            "No followed strategy to check yet.",
+            "Follow a strategy that passed its go-live check.",
+            "strategies",
+        )
+    inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
+    if inactive:
+        return PathItem(
+            "go_live",
+            title,
+            "todo",
+            f"Not promoted yet: {', '.join(inactive)}.",
+            "Run the go-live check and promote the strategy, or stop following it.",
+            "strategies",
+        )
+    return PathItem(
+        "go_live", title, "done", "Every followed strategy passed its go-live check.", None, None
+    )
+
+
+def _broker(linked: bool) -> PathItem:
+    if linked:
+        return PathItem(
+            "broker", "Broker connected", "done", "The portfolio trades at a broker.", None, None
+        )
+    return PathItem(
+        "broker",
+        "Broker connected",
+        "todo",
+        "No broker is linked to this portfolio.",
+        "Connect a broker that can trade and link its account here.",
+        "connections",
+    )
+
+
+def _account(blockers: Sequence[str]) -> PathItem:
+    title = "Your account checks"
+    if not blockers:
+        return PathItem(
+            "account_checks", title, "done", "Your account may use real money.", None, None
+        )
+    only_admin = all(b.startswith(_ASK_ADMIN) for b in blockers)
+    return PathItem(
+        "account_checks",
+        title,
+        "waiting" if only_admin else "todo",
+        f"Still missing: {', '.join(blockers)}.",
+        "An admin allows real money for your account."
+        if only_admin
+        else f"{blockers[0][:1].upper()}{blockers[0][1:]}.",
+        "admin" if only_admin else "profile",
+    )
+
+
+def _stage_item(stage: LiveStage, here: int, report: GateReport) -> PathItem:
+    key = f"stage_{stage}"
+    title = _STAGE_TITLE[stage]
+    at = STAGES.index(stage)
+    if here >= at:
+        return PathItem(key, title, "done", "This gate is passed.", None, None)
+    if report.target != stage:
+        before = _STAGE_TITLE.get(STAGES[at - 1], STAGES[at - 1])
+        return PathItem(key, title, "later", f"Comes after: {before}.", None, None)
+    if report.passed:
+        return PathItem(
+            key,
+            title,
+            "todo",
+            "Every check passes. Move up when you are ready.",
+            "Move up one stage on the stage card.",
+            "stage",
+        )
+    failed = [c.name.replace("_", " ") for c in report.checks if c.passed is False]
+    return PathItem(
+        key,
+        title,
+        "todo",
+        f"Still needed: {', '.join(failed)}.",
+        "Open the stage to see what each check needs.",
+        "stage",
+    )
+
+
+def _paper_sessions(
+    state: SqliteState, portfolio_id: str, settings: StageGateSettings, here: int
+) -> PathItem:
+    title = "Broker paper sessions"
+    need = settings.min_broker_paper_sessions
+    n = len(gate_days(state, portfolio_id, stage="broker_paper"))
+    paper = stage_index("broker_paper")
+    if here > paper:
+        return PathItem(
+            "broker_paper_sessions",
+            title,
+            "done",
+            f"Broker paper sessions: {max(n, need)} of {need}.",
+            None,
+            None,
+            value=n,
+            required=need,
+        )
+    if here < paper:
+        return PathItem(
+            "broker_paper_sessions",
+            title,
+            "later",
+            "Starts once the portfolio is in broker paper.",
+            None,
+            None,
+            value=n,
+            required=need,
+        )
+    done = n >= need
+    return PathItem(
+        "broker_paper_sessions",
+        title,
+        "done" if done else "todo",
+        f"Broker paper sessions: {n} of {need}.",
+        None if done else "Let the book trade at the broker's paper account each session.",
+        None if done else "stage",
+        value=n,
+        required=need,
+    )
+
+
+def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
+    title = "Kill switch drill"
+    if passed_gate or check.passed:
+        detail = check.detail if check.passed else "Passed at the gate into real money."
+        return PathItem(
+            "kill_switch_drill", title, "done", f"{detail[:1].upper()}{detail[1:]}.", None, None
+        )
+    return PathItem(
+        "kill_switch_drill",
+        title,
+        "waiting",
+        f"{check.detail[:1].upper()}{check.detail[1:]}.",
+        "Your admin runs the kill switch drill (stonks halts drill).",
+        "admin",
+        value=check.value,
+        required=check.required,
+    )
+
+
+def _allocation(is_set: bool) -> PathItem:
+    if is_set:
+        return PathItem(
+            "allocation", "Allocation", "done", "The amount to trade is set.", None, None
+        )
+    return PathItem(
+        "allocation",
+        "Allocation",
+        "todo",
+        "No amount is set, so nothing opens.",
+        "Set the most Stonks may hold in this account.",
+        "allocation",
+    )
+
+
+def _check(report: GateReport, name: str) -> GateCheck | None:
+    return next((c for c in report.checks if c.name == name), None)

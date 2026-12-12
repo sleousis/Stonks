@@ -494,6 +494,12 @@
             "title": "Name",
             "type": "string"
           },
+          "paper_simulated": {
+            "default": true,
+            "description": "IBKR's paper account runs it. VWAP is not run there.",
+            "title": "Paper Simulated",
+            "type": "boolean"
+          },
           "params_schema": {
             "additionalProperties": true,
             "title": "Params Schema",
@@ -12302,6 +12308,13 @@
             "title": "Metrics",
             "type": "object"
           },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
           "passed": {
             "title": "Passed",
             "type": "boolean"
@@ -19268,6 +19281,13 @@
             ],
             "title": "Stage",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -23666,6 +23686,11 @@
             "title": "Levels",
             "type": "array"
           },
+          "markets": {
+            "default": "Live options trade US listed options only, whatever the account's region.",
+            "title": "Markets",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -23688,6 +23713,17 @@
             },
             "title": "Reasons",
             "type": "array"
+          },
+          "region_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Note"
           },
           "stage": {
             "anyOf": [
@@ -27031,6 +27067,79 @@
           "twr"
         ],
         "title": "PastSeriesView",
+        "type": "object"
+      },
+      "PathItemView": {
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "enum": [
+                  "follows",
+                  "strategies",
+                  "connections",
+                  "profile",
+                  "stage",
+                  "allocation",
+                  "admin"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "required": {
+            "title": "Required"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "todo",
+              "waiting",
+              "later"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "state",
+          "detail",
+          "action",
+          "place"
+        ],
+        "title": "PathItemView",
         "type": "object"
       },
       "PauseInfo": {
@@ -32906,6 +33015,57 @@
           "reason"
         ],
         "title": "RealMoneyGrantRequest",
+        "type": "object"
+      },
+      "RealMoneyPathView": {
+        "description": "Every gate left between paper and live for one portfolio, in order.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PathItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Key"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "stage": {
+            "enum": [
+              "sim_paper",
+              "gateway_readonly",
+              "broker_paper",
+              "live_small",
+              "live_scale"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "stage",
+          "next_key",
+          "ready",
+          "items"
+        ],
+        "title": "RealMoneyPathView",
         "type": "object"
       },
       "RealMoneyView": {
@@ -84990,6 +85150,96 @@
           "live"
         ],
         "x-permission": "live.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/live/path": {
+      "get": {
+        "description": "Every gate left between paper and live for this portfolio, in\norder: paper days, a recent replay, the go-live check, the broker, your\naccount checks, each stage gate, broker paper sessions, the kill switch\ndrill and the allocation. Each item has its state and the one action\nthat clears it. Checked now, read only.",
+        "operationId": "getLivePath",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyPathView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Path",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/portfolios/{portfolio_id}/live/preview": {

@@ -1130,7 +1130,7 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 - The preview runs the live book's decision as a dry run through every rule and the broker's what-if. It never sends an order and needs trade rights only.
 
 ```
-uv run stonks live stage show|report PORTFOLIO
+uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order
 uv run stonks live stage promote PORTFOLIO --to broker_paper --reason "..."   # asks you to type the stage
 uv run stonks live stage demote PORTFOLIO --to sim_paper --reason "..."
 uv run stonks live preview PORTFOLIO

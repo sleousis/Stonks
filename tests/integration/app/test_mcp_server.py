@@ -217,6 +217,7 @@ READ_TOOLS = {
     "get_ticket",
     "get_live_stage",
     "get_live_gate_report",
+    "get_live_path",
     "get_live_allocation",
     "get_live_rules",
     "get_live_margin",
