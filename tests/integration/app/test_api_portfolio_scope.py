@@ -149,7 +149,8 @@ def test_admin_totals_carry_the_last_runs_order_and_fill_counts(app, people, set
     assert body["last_run"] == {
         "tick_id": "tick_2099-01-02_x",
         "status": "ok",
-        "finished_at": "2099-01-02T21:01:00",
+        # stored naive (UTC), written with its offset (REQ-API-CORE-13)
+        "finished_at": "2099-01-02T21:01:00+00:00",
         "orders_placed": 5,
         "fills": 4,
     }

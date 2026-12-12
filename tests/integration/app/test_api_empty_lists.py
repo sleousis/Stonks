@@ -40,12 +40,12 @@ PAGED = _paged_routes_without_ids()
 
 @pytest.fixture(scope="module")
 def fresh(tmp_path_factory):
-    from tests.integration.app.conftest import make_fake_source, make_settings
+    from tests.integration.app.conftest import API_TOKEN, make_fake_source, make_settings
 
+    mp = pytest.MonkeyPatch()
+    mp.setenv("STONKS_API_TOKEN", API_TOKEN)  # before the settings read it
     settings = make_settings(tmp_path_factory.mktemp("fresh"))
     settings.api.allowed_hosts = ["testserver"]
-    mp = pytest.MonkeyPatch()
-    mp.setenv("STONKS_API_TOKEN", "test-token-123")
     source = make_fake_source()
     app = create_app(settings, source_factory=lambda: source)
     with TestClient(app, client=LOOPBACK) as client:
