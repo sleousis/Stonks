@@ -75,3 +75,92 @@ def test_restore_needs_a_step_up_and_the_typed_confirmation(
     assert result["backup_id"] == backup_id and result["next_steps"]
     # The live data is never touched: the restore is staged beside it.
     assert Path(settings.state.path).read_bytes()[:100] == live_state[:100]
+
+
+# ---- audit (REQ-OPS-BAK-20) ---------------------------------------------------------
+
+
+def _audit(settings, action: str) -> list[dict]:
+    import json
+
+    from stonks.store.state import SqliteState
+
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT actor, target_kind, target_id, details_json FROM audit_log"
+            " WHERE action = ? ORDER BY id",
+            [action],
+        )
+    return [{**dict(r), "details": json.loads(r["details_json"])} for r in rows]
+
+
+def test_starting_a_backup_is_audited_with_its_id_and_outcome(client, settings, people, tmp_path):
+    settings.backup.dir = tmp_path / "backups"
+    ada = people["ada"]["headers"]
+    started = client.post("/api/backups", headers=ada)
+    assert started.status_code == 202, started.text
+    job = _wait(client, started.json()["id"], ada)
+    assert job["status"] == "succeeded", job["error"]
+    [row] = _audit(settings, "backup.create")
+    assert row["actor"] == f"user:{people['ada']['id']}"
+    assert row["target_kind"] == "backup"
+    assert row["target_id"] == job["result"]["backup_id"]
+    assert row["details"]["outcome"] == "succeeded"
+    assert row["details"]["job_id"] == job["id"]
+
+
+def test_a_failed_backup_is_audited_as_failed(app, settings, tmp_path, monkeypatch):
+    from stonks.ops import disk
+
+    settings.backup.dir = tmp_path / "backups"
+    monkeypatch.setattr(disk, "disk_space", lambda p: disk.DiskSpace(total=10**12, free=10))
+    services = app.state.services
+    with pytest.raises(Exception, match="not enough free space"):
+        services.backups.run(actor="user:ada")
+    [row] = _audit(settings, "backup.create")
+    assert row["actor"] == "user:ada" and row["target_id"] is None
+    assert row["details"]["outcome"] == "failed"
+    assert "not enough free space" in row["details"]["error"]
+
+
+def test_pruning_writes_one_row_per_pruned_backup(app, settings, tmp_path):
+    from stonks.ops.config import BackupRetention
+
+    settings.backup.dir = tmp_path / "backups"
+    settings.backup.retention = BackupRetention(daily=0, weekly=0, monthly=0)
+    services = app.state.services
+    first = services.backups.run(actor="service:scheduler").backup_id
+    second = services.backups.run(actor="service:scheduler")
+    assert second.pruned == [first]
+    [row] = _audit(settings, "backup.prune")
+    assert row["target_id"] == first and row["actor"] == "service:scheduler"
+    assert row["details"]["outcome"] == "succeeded"
+    assert row["details"]["kept"] == second.backup_id
+
+
+def test_verify_and_restore_are_audited(app, client, settings, people, backup_id):
+    ada = people["ada"]["headers"]
+    ada_actor = f"user:{people['ada']['id']}"
+    assert client.post(f"/api/backups/{backup_id}/verify", headers=ada).status_code == 200
+    [verified] = _audit(settings, "backup.verify")
+    assert (verified["actor"], verified["target_id"]) == (ada_actor, backup_id)
+    assert verified["details"]["outcome"] == "succeeded"
+
+    allow_step_up(app)
+    url = f"/api/backups/{backup_id}/restore"
+    started = client.post(url, json={"confirmation": f"RESTORE {backup_id}"}, headers=ada)
+    job = _wait(client, started.json()["id"], ada)
+    assert job["status"] == "succeeded", job["error"]
+    [restored] = _audit(settings, "backup.restore")
+    assert (restored["actor"], restored["target_id"]) == (ada_actor, backup_id)
+    assert restored["details"]["outcome"] == "succeeded"
+    assert restored["details"]["data_dir"]
+
+
+def test_a_failed_verify_is_audited_as_failed(client, settings, people, backup_id):
+    state_copy = Path(settings.backup.dir) / backup_id / "state" / "state.sqlite"
+    state_copy.write_bytes(state_copy.read_bytes() + b"tampered")
+    client.post(f"/api/backups/{backup_id}/verify", headers=people["ada"]["headers"])
+    [row] = _audit(settings, "backup.verify")
+    assert row["details"]["outcome"] == "failed"
+    assert row["details"]["problems"]

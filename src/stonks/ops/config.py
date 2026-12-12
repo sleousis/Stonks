@@ -76,6 +76,9 @@ class BackupConfig(BaseModel):
     # Where local backups go. None: a ``backups`` folder next to the lake.
     dir: Path | None = None
     retention: BackupRetention = Field(default_factory=BackupRetention)
+    #: A backup starts only when its disk has room for the stores plus
+    #: this much (REQ-OPS-BAK-21).
+    space_margin_pct: float = Field(default=10.0, ge=0, le=100)
     offsite: OffsiteConfig = Field(default_factory=OffsiteConfig)
 
 

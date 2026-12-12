@@ -95,3 +95,48 @@ def test_module_entry_point_help():
     assert out.returncode == 0
     for command in ("backup", "verify", "restore"):
         assert command in out.stdout
+
+
+def _audit_rows(data_dir) -> list[tuple[str, str | None, str]]:
+    import json
+
+    with SqliteState(data_dir / "state.sqlite") as state:
+        rows = state.sql(
+            "SELECT actor, action, target_id, details_json FROM audit_log"
+            " WHERE action LIKE 'backup.%' ORDER BY id"
+        )
+    return [
+        (r["action"], r["target_id"], json.loads(r["details_json"])["outcome"]) for r in rows
+    ], {r["actor"] for r in rows}
+
+
+def test_cli_backup_verify_prune_and_restore_are_audited(data_dir, tmp_path, monkeypatch):
+    """REQ-OPS-BAK-20 from the shell: each step writes a row, as cli:<user>."""
+    monkeypatch.setattr("getpass.getuser", lambda: "ops")
+    assert _run("backup").exit_code == 0
+    [backup] = [p for p in (data_dir / "backups").iterdir() if p.is_dir()]
+    assert _run("verify", backup.name).exit_code == 0
+    (backup / "state" / "state.sqlite").write_bytes(b"broken")
+    assert _run("verify", backup.name).exit_code == 1
+    assert _run("restore", backup.name).exit_code == 1  # live data dir: refused
+    rows, actors = _audit_rows(data_dir)
+    assert rows == [
+        ("backup.create", backup.name, "succeeded"),
+        ("backup.verify", backup.name, "succeeded"),
+        ("backup.verify", backup.name, "failed"),
+        ("backup.restore", backup.name, "failed"),
+    ]
+    assert actors == {"cli:ops"}
+
+
+def test_cli_prune_is_audited(data_dir, tmp_path, monkeypatch):
+    monkeypatch.setattr("getpass.getuser", lambda: "ops")
+    config = tmp_path / "keep-newest.toml"
+    config.write_text("[backup.retention]\ndaily = 0\nweekly = 0\nmonthly = 0\n")
+    assert _run("backup", "--no-prune").exit_code == 0
+    assert _run("backup", "--no-prune").exit_code == 0
+    r = _run("prune", "--config", str(config))
+    assert r.exit_code == 0, r.output
+    rows, _ = _audit_rows(data_dir)
+    pruned = [row for row in rows if row[0] == "backup.prune"]
+    assert len(pruned) == 1 and pruned[0][2] == "succeeded"
