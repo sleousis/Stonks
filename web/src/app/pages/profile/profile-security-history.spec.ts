@@ -1,4 +1,8 @@
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  type TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -30,6 +34,11 @@ const EMAIL: SecurityEventView = {
   ip: null,
 };
 
+/** A query value: the generated client puts the query in the URL itself. */
+function query(req: TestRequest, key: string): string | null {
+  return new URL(req.request.urlWithParams, 'http://x').searchParams.get(key);
+}
+
 function pageOf(items: SecurityEventView[], total = items.length, offset = 0) {
   return { items, total, limit: HISTORY_PAGE, offset };
 }
@@ -51,8 +60,8 @@ describe('ProfileSecurityHistory (REQ-ACCT-AUD-4)', () => {
     fixture = TestBed.createComponent(ProfileSecurityHistory);
     fixture.detectChanges();
     const req = await nextRequest(controller, '/api/audit/me');
-    expect(req.request.params.get('limit')).toBe(String(HISTORY_PAGE));
-    expect(req.request.params.get('offset')).toBe('0');
+    expect(query(req, 'limit')).toBe(String(HISTORY_PAGE));
+    expect(query(req, 'offset')).toBe('0');
     req.flush(pageOf(items, total));
     await tick();
     fixture.detectChanges();
@@ -79,7 +88,7 @@ describe('ProfileSecurityHistory (REQ-ACCT-AUD-4)', () => {
     button(el, 'Older').click();
     fixture.detectChanges();
     const req = await nextRequest(controller, '/api/audit/me');
-    expect(req.request.params.get('offset')).toBe(String(HISTORY_PAGE));
+    expect(query(req, 'offset')).toBe(String(HISTORY_PAGE));
     req.flush(pageOf([EMAIL], HISTORY_PAGE + 1, HISTORY_PAGE));
     await tick();
     fixture.detectChanges();

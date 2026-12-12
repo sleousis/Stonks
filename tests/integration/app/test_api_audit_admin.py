@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from stonks.accounts import Role
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope
+from stonks.auth.notices import notice_event
 from stonks.store.state import SqliteState
 from tests.integration.app.test_api_auth import (  # noqa: F401 - fixtures
     _clean_fakes,
@@ -55,8 +56,9 @@ def test_a_person_reads_their_own_security_history_only(app, settings):  # noqa:
         ids = [i["id"] for i in everything]
         assert ids == sorted(ids, reverse=True)
         # Only this person's rows: never bob's sign-ins.
-        assert all(i["actor_name"] in (None, "alice") for i in everything)
-        assert all(i["target_name"] in (None, "alice") for i in everything)
+        # Only "you" or a role word: never another person's name or id.
+        assert {i["by"] for i in everything} <= {"you", "an admin", "the system"}
+        assert all("bob" not in i["details"] for i in everything)
         # Where it came from in words, never a bare address alone.
         assert all(i["place"] for i in everything)
 
@@ -95,7 +97,10 @@ def test_a_person_changes_their_display_name(app, settings):  # noqa: F811
     assert (row["actor"], row["target_id"]) == (f"user:{uid}", uid)
 
 
-def test_an_admin_changes_an_email_with_a_notice_and_an_audit_row(app, settings):  # noqa: F811
+def test_an_admin_changes_an_email_with_a_notice_and_an_audit_row(app, settings, auth):  # noqa: F811
+    sent = []
+    # The app wires the notification router here (test_the_app_wires_security_notices).
+    auth._notifier = lambda state, notice: sent.append(notice)
     alice = add_user(settings.state.path, "alice@example.com")
     add_user(settings.state.path, "bob@example.com")
     add_user(settings.state.path, "root@example.com", role=Role.ADMIN)
@@ -117,13 +122,10 @@ def test_an_admin_changes_an_email_with_a_notice_and_an_audit_row(app, settings)
         assert done.json()["email"] == "alice.new@example.com"
     with SqliteState(settings.state.path) as state:
         [row] = state.sql("SELECT target_id FROM audit_log WHERE action = 'user.email'")
-        feed = state.sql(
-            "SELECT title FROM notification_outbox WHERE user_id = ? AND urgency = 'high'"
-            " AND title LIKE '%email%'",
-            [alice],
-        )
     assert row["target_id"] == alice
-    assert feed, "the person is told in the feed"
+    told = [n for n in sent if n.kind == "email_changed"]
+    assert [n.user_id for n in told] == [alice]
+    assert notice_event(told[0]).urgency == "high"
 
 
 def test_users_list_shows_token_use_and_dormancy(app, settings):  # noqa: F811

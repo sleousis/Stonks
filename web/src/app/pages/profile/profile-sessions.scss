@@ -72,6 +72,14 @@
   }
 }
 
+.history {
+  width: 100%;
+}
+
+.event {
+  font-weight: var(--weight-semibold);
+}
+
 // Security history: Newer and Older, 44px targets on phones.
 .history-pager {
   display: flex;

@@ -21,11 +21,11 @@
         [message]="'Sign-ins and security changes show here.' | t"
       />
     } @else {
-      <ul class="row-list devices" aria-labelledby="history-list-title">
+      <ul class="row-list history" aria-labelledby="history-list-title">
         @for (e of history.value().items; track e.id) {
           <li>
             <div class="row-main">
-              <span class="device">{{ label(e.action) }}</span>
+              <span class="event">{{ label(e.action) }}</span>
               <span class="row-meta">{{ formatDateTime(e.created_at) }}</span>
               <span class="row-meta">{{ meta(e) }}</span>
             </div>

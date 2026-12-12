@@ -5,6 +5,7 @@ import { catchError, from, switchMap, throwError } from 'rxjs';
 
 import { toApiError } from '../http/api-error';
 import { isApiRequest, quietError } from '../http/interceptors';
+import { ToastService } from '../notify/toast.service';
 import { leaveLostAdminPage } from './auth.guards';
 import { AuthTokenService } from './auth-token.service';
 import { SessionService } from './session.service';
@@ -102,11 +103,18 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       if (err.status === 403 && code === 'forbidden') {
-        const show = session.noteForbidden();
+        // A refused write is toasted by the error interceptor: once per burst.
+        const write = !SAFE_METHODS.has(req.method);
+        const shown = write && session.noteForbidden();
         void session.recheckAccess().then((changed) => {
-          if (changed) leaveLostAdminPage(injector.get(Router), session);
+          if (!changed) return;
+          // Reads are not toasted on their own, so a lost role says it here, once.
+          if (session.noteForbidden()) {
+            injector.get(ToastService).error(apiError.message, apiError.title);
+          }
+          leaveLostAdminPage(injector.get(Router), session);
         });
-        return throwError(() => (show ? err : quietError(err)));
+        return throwError(() => (write && !shown ? quietError(err) : err));
       }
 
       if (err.status === 401) {
