@@ -16,6 +16,7 @@ import {
   type SubscriptionView,
   SubscriptionsService,
 } from '../../api/subscriptions.service';
+import { ConnectionsService } from '../../api/connections.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -26,7 +27,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { MODES, modeLabel } from '../governance-labels';
 import { strategyDisplayName } from '../strategy-names';
 import { HelpTip } from '../ui/help-tip';
-import { blockerDetail, isGatedMode, lockedModesLine } from './follow-rules';
+import { blockerDetail, gateChecklist, isGatedMode, lockedModesLine } from './follow-rules';
 
 let nextId = 0;
 
@@ -279,6 +280,7 @@ export class FollowControl {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly portfolios = inject(PortfolioContextService);
+  private readonly connections = inject(ConnectionsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly id = `follow-${nextId++}`;
@@ -354,7 +356,44 @@ export class FollowControl {
     const sub = this.current();
     const book = this.portfolios.options().find((p) => p.id === sub.portfolio_id) ?? null;
     // Unknown portfolio: assume real money, so the ticket errs on the safe side.
-    return { name: book?.name ?? t('Your portfolio'), live: book ? book.trading === 'live' : true };
+    return {
+      name: book?.name ?? t('Your portfolio'),
+      live: book ? book.trading === 'live' : true,
+      kind: book?.kind ?? null,
+      connection: book?.broker_connection_id ?? null,
+    };
+  }
+
+  /**
+   * The broker the follow's orders go to, named for the ticket (ACCT-UX-5).
+   * A simulated portfolio needs no read. A broker portfolio reads its
+   * connection, and a failed read says so instead of guessing.
+   */
+  private async brokerLine(book: ReturnType<FollowControl['book']>): Promise<string> {
+    if (book.kind === 'simulated') return t('Simulated, paper money');
+    if (!book.connection) return t('Could not be read');
+    try {
+      const c = await this.connections.get(book.connection);
+      const name = c.label?.trim() || c.provider;
+      return book.live ? t('{name} live account', { name }) : t('{name} paper account', { name });
+    } catch {
+      return t('Could not be read');
+    }
+  }
+
+  /** The ticket for a gated mode: strategy, portfolio, broker, mode and the gate's checks. */
+  private async gatedTicket(mode: 'auto' | 'approve') {
+    const book = this.book();
+    return {
+      live: book.live,
+      lines: [
+        { label: t('Strategy'), value: this.name() },
+        { label: t('Portfolio'), value: book.name },
+        { label: t('Broker'), value: await this.brokerLine(book) },
+        { label: t('Follow'), value: t(modeLabel(mode)) },
+        ...gateChecklist(this.current()),
+      ],
+    };
   }
 
   /** Alerts only starts the paper-day count again from 0 (PO-01). */
@@ -397,14 +436,7 @@ export class FollowControl {
       confirmLabel: verb,
       tone: book.live ? 'danger' : 'default',
       typedConfirmation: name,
-      ticket: {
-        live: book.live,
-        lines: [
-          { label: t('Strategy'), value: name },
-          { label: t('Portfolio'), value: book.name },
-          { label: t('Follow'), value: t(modeLabel('auto')) },
-        ],
-      },
+      ticket: await this.gatedTicket('auto'),
     });
   }
 
@@ -423,14 +455,7 @@ export class FollowControl {
         t('Trades you do not approve expire before the next open.'),
       ].join(' '),
       confirmLabel: t('Approve each trade'),
-      ticket: {
-        live: book.live,
-        lines: [
-          { label: t('Strategy'), value: name },
-          { label: t('Portfolio'), value: book.name },
-          { label: t('Follow'), value: t(modeLabel('approve')) },
-        ],
-      },
+      ticket: await this.gatedTicket('approve'),
     });
   }
 

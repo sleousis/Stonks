@@ -44,6 +44,9 @@
         }
       </header>
       <div class="section-body stack">
+        @if (chain.hasValue() && chain.value().synthetic) {
+          <app-research-only />
+        }
         <div class="pickers">
           <div class="field">
             <label for="op-underlying">{{ 'Underlying' | t }}</label>

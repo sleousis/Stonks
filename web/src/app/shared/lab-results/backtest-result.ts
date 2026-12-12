@@ -18,6 +18,7 @@ import {
   tradeFigures,
 } from './result-figures';
 import { noTradesText } from './no-trades';
+import { ResearchOnly } from '../ui/research-only';
 
 /** Drawdown from the running peak, as a fraction (0 at a new high, negative below). */
 export function drawdownSeries(values: readonly number[]): number[] {
@@ -42,9 +43,11 @@ export function chartTime(timestamp: string, interval: string): string {
 @Component({
   selector: 'app-backtest-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatTile, TimeSeriesChart, FigureGrid, TranslatePipe],
+  imports: [ResearchOnly, StatTile, TimeSeriesChart, FigureGrid, TranslatePipe],
   template: `
     @let r = result();
+    <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
+    <app-research-only kind="simulated" />
     <p class="meta muted">
       <span class="num">{{ r.strategy_id }}</span> ·
       {{ '{interval} bars' | t: { interval: r.interval } }} ·

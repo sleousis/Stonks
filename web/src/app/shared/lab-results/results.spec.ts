@@ -60,6 +60,22 @@ describe('BacktestResultView', () => {
     expect(drawdown.points[2].value).toBeCloseTo(-0.05);
   });
 
+  it('labels a backtest as simulated research, never brass or a money stamp (LAB-UI-4)', async () => {
+    const engine = new FakeChartEngine();
+    TestBed.configureTestingModule({ providers: [provideFakeChart(engine)] });
+    const fixture = TestBed.createComponent(BacktestResultView);
+    fixture.componentRef.setInput('result', BACKTEST_RESULT_FULL);
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-research-only')!.textContent).toBe(
+      'Simulated research on past prices, nothing trades.',
+    );
+    expect(el.querySelector('app-mode-stamp')).toBeNull();
+    expect(engine.last!.map((series) => series.color)).not.toContain('brass');
+  });
+
   it('sums up a minute backtest with more points than a call can take', async () => {
     TestBed.configureTestingModule({ providers: [provideFakeChart()] });
     const fixture = TestBed.createComponent(BacktestResultView);
@@ -226,6 +242,12 @@ describe('LabRunResultView', () => {
       ),
     );
     expect(params).toEqual(['Lookback days 60', 'Mode slow', 'Long only true']);
+  });
+
+  it('labels a lab run as simulated research with no PAPER or LIVE stamp (LAB-UI-4)', () => {
+    const el = render();
+    expect(el.querySelector('app-research-only')!.textContent).toContain('Simulated research');
+    expect(el.querySelector('app-mode-stamp')).toBeNull();
   });
 
   it('shows preflight warnings when the run has any, and nothing when it has none', () => {

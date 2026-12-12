@@ -28,6 +28,7 @@ import { InsightsNav } from './insights-nav';
 import { type LimitRow, STATUS_TEXT, limitRows, noLimitText } from './limit-rows';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 const HISTORY_PAGE = 20;
 /** Days drawn on the chart (the route's page limit). */
@@ -70,6 +71,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
   selector: 'app-risk-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     RouterLink,
     PageHeader,

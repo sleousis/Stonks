@@ -1,4 +1,4 @@
-import type { HistoryRecord, VersionView } from '../../api/models';
+import type { BrokerInfo, HistoryRecord, VersionView } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
 
@@ -107,3 +107,38 @@ export const KIND_WORDS: Readonly<Record<string, string>> = {
   restart: msg('Restart'),
   rollback: msg('Roll back'),
 };
+
+/**
+ * What a restart does to live orders, for the Deploy now, Resume and Roll
+ * back confirmations (OPS-XC-7). Real money is named with its portfolio
+ * count. The drain waits while a trading run is running or due and while
+ * approved tickets wait in a submit window, so no live order is lost or
+ * sent twice.
+ */
+export function liveImpactLine(broker: BrokerInfo | null): string {
+  if (!broker) {
+    return t(
+      'Could not read whether a portfolio trades real money. The restart still waits for trading runs and approved tickets.',
+    );
+  }
+  const books = broker.real_money_books ?? 0;
+  const liveBroker = broker.kind !== 'simulated' && !broker.paper;
+  if (books === 0 && !liveBroker) {
+    return t('No portfolio trades real money, so no live order is affected.');
+  }
+  const who =
+    books === 1
+      ? t('Real money: 1 portfolio trades live.')
+      : books > 1
+        ? t('Real money: {n} portfolios trade live.', { n: books })
+        : t('Real money: the broker is a live account.');
+  return `${who} ${t(
+    'The restart waits while a trading run is running or due and while approved tickets wait to be sent, so no live order is lost or sent twice.',
+  )}`;
+}
+
+/** True when a restart can touch real money: a live broker or a real-money portfolio. */
+export function restartTouchesLive(broker: BrokerInfo | null): boolean {
+  if (!broker) return false;
+  return (broker.real_money_books ?? 0) > 0 || (broker.kind !== 'simulated' && !broker.paper);
+}

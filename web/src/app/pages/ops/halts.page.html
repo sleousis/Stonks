@@ -92,6 +92,9 @@
                   [label]="kindLabel[h.kind] | t"
                 />
                 <span class="halt-scope">{{ scopeText(h) }}</span>
+                @if (isLive(h)) {
+                  <app-mode-stamp size="sm" [live]="true" />
+                }
               </p>
               <dl class="halt-facts">
                 <div>

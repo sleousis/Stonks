@@ -11,6 +11,7 @@ import { humanize } from '../ui/param-form/param-spec';
 import { StatusPill } from '../ui/status-pill';
 import { numOrNa } from './result-figures';
 import { ValueText } from '../ui/value-text';
+import { ResearchOnly } from '../ui/research-only';
 
 /** A sweep row with its rank (1 is best) and survival tests passed. */
 export interface RankedSweepRow extends SweepRowView {
@@ -55,9 +56,11 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
 @Component({
   selector: 'app-sweep-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText, DataTable, TableCell, StatTile, StatusPill, TranslatePipe],
+  imports: [ResearchOnly, ValueText, DataTable, TableCell, StatTile, StatusPill, TranslatePipe],
   template: `
     @let r = result();
+    <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
+    <app-research-only kind="simulated" />
     <div class="summary">
       <app-stat-tile [label]="'Passed' | t" [value]="count(r.passed)" detailTone="gain" />
       <app-stat-tile [label]="'Failed' | t" [value]="count(r.failed)" />

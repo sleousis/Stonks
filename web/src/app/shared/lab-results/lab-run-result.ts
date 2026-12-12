@@ -24,6 +24,7 @@ import {
 } from './result-figures';
 import { robustnessWords } from './robustness';
 import { ValueText } from '../ui/value-text';
+import { ResearchOnly } from '../ui/research-only';
 
 export { formatMetric, metricLabel } from '../metrics';
 
@@ -114,6 +115,7 @@ function paramText(v: unknown): string {
   selector: 'app-lab-run-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ResearchOnly,
     NgTemplateOutlet,
     ValueText,
     FigureGrid,
@@ -127,6 +129,8 @@ function paramText(v: unknown): string {
   ],
   template: `
     @let r = result();
+    <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
+    <app-research-only kind="simulated" />
     <div
       class="plain plain-verdict callout"
       [class.failed]="!held()"

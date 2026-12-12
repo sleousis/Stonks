@@ -215,10 +215,11 @@ export function orderLines(
         class="ticket-sheet"
         [class.live]="live()"
         [attr.data-side]="sideField()"
-        aria-labelledby="ticket-form-title"
+        aria-labelledby="ticket-mode ticket-form-title"
       >
         <header class="sheet-head">
-          <app-mode-stamp [live]="live()" />
+          <!-- The region's name starts with the mode in words: "LIVE, real money Order ticket" (EXEC-MAN-18). -->
+          <app-mode-stamp id="ticket-mode" [live]="live()" />
           <h2 id="ticket-form-title">{{ 'Order ticket' | t }}</h2>
           <span class="book">{{ portfolioName() }}</span>
         </header>

@@ -96,6 +96,8 @@ describe('InsightsPage', () => {
     const text = el.textContent ?? '';
     // Portfolio > Overview (F32).
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('Portfolio overview');
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
     expect(text).toContain('$100,000.00');
     expect(text).toContain('1.12');
     expect(text).toContain('Against SPY.US');

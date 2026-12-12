@@ -280,6 +280,9 @@ describe('LabPage', () => {
     expect(rows[0].textContent).toContain('Momentum');
     expect(rows[0].textContent).toContain('Cancel');
     expect(rows[1].textContent).not.toContain('Cancel');
+    // LAB-UI-4: research, never a PAPER or LIVE stamp or the brass of real money.
+    expect(el.querySelector('app-mode-stamp')).toBeNull();
+    expect(el.querySelector('.btn-live, .live, [data-mode="live"]')).toBeNull();
   });
 
   it('opens on what a first test needs, every other field one disclosure away (ux-ease flow 4)', async () => {

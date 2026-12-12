@@ -39,6 +39,7 @@ import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { PayoffDiagram } from './payoff-diagram';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ResearchOnly } from '../../shared/ui/research-only';
 
 const SIDES: SegmentOption<ChainSide>[] = [
   { value: 'both', label: msg('Both') },
@@ -69,6 +70,7 @@ const DEFAULTS: Record<string, number> = {
   selector: 'app-options-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ResearchOnly,
     TranslatePipe,
     DataPlanNote,
     PageHeader,
