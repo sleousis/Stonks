@@ -2026,6 +2026,60 @@ export type BriefingRunView = {
 };
 
 /**
+ * BrokerCapabilitiesView
+ */
+export type BrokerCapabilitiesView = {
+    /**
+     * Capabilities
+     */
+    capabilities: Array<BrokerCapabilityView>;
+    /**
+     * Has Broker
+     */
+    has_broker: boolean;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Read Error
+     */
+    read_error: string | null;
+};
+
+/**
+ * BrokerCapabilityView
+ *
+ * One broker capability the portfolio needs (REQ-EXEC-BRK-18).
+ */
+export type BrokerCapabilityView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Name
+     */
+    name: 'account' | 'what_if' | 'quotes' | 'borrow' | 'executions';
+    /**
+     * Needed For
+     */
+    needed_for: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * When Missing
+     */
+    when_missing: string;
+};
+
+/**
  * BrokerInfo
  */
 export type BrokerInfo = {
@@ -43668,6 +43722,52 @@ export type SetLiveAllocationResponses = {
 };
 
 export type SetLiveAllocationResponse = SetLiveAllocationResponses[keyof SetLiveAllocationResponses];
+
+export type GetLiveCapabilitiesData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/capabilities';
+};
+
+export type GetLiveCapabilitiesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLiveCapabilitiesError = GetLiveCapabilitiesErrors[keyof GetLiveCapabilitiesErrors];
+
+export type GetLiveCapabilitiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: BrokerCapabilitiesView;
+};
+
+export type GetLiveCapabilitiesResponse = GetLiveCapabilitiesResponses[keyof GetLiveCapabilitiesResponses];
 
 export type GetLiveGateReportData = {
     body?: never;

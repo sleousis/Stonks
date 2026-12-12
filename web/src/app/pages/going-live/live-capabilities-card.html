@@ -1,0 +1,52 @@
+<section class="panel" aria-labelledby="capabilities-title">
+  <div class="panel-head">
+    <h2 id="capabilities-title">{{ 'What your broker offers' | t }}</h2>
+    @if (view.hasValue() && view.value().capabilities.length) {
+      <app-status-pill
+        [status]="missing() ? 'missing' : 'ok'"
+        [label]="missing() ? ('{n} not available' | t: { n: missing() }) : ('All available' | t)"
+        [tone]="missing() ? 'warn' : 'positive'"
+        form="lamp"
+      />
+    }
+  </div>
+  <div class="panel-body stack">
+    @if (view.error(); as err) {
+      <app-error-state
+        [title]="'Could not check the broker' | t"
+        [error]="err"
+        (retry)="view.reload()"
+      />
+    } @else if (!view.hasValue()) {
+      <app-loading-state [label]="'Checking the broker' | t" [rows]="2" />
+    } @else {
+      @let v = view.value();
+      @if (!v.has_broker) {
+        <p class="muted" data-testid="capabilities-no-broker">
+          {{ 'This portfolio has no broker yet. Paper trading needs none.' | t }}
+        </p>
+      } @else if (v.read_error) {
+        <p class="callout" data-tone="warn" data-testid="capabilities-read-error">
+          {{ 'Could not open the broker: {why}' | t: { why: v.read_error } }}
+        </p>
+      } @else {
+        <ul class="capabilities" [attr.aria-label]="'Broker capabilities' | t">
+          @for (c of v.capabilities; track c.name) {
+            <li [attr.data-available]="c.available" [attr.data-testid]="'capability-' + c.name">
+              <div class="name">
+                <strong>{{ c.label | t }}</strong>
+                <span class="status" [class.missing]="!c.available">
+                  {{ c.available ? ('Available' | t) : ('Not available at this broker' | t) }}
+                </span>
+              </div>
+              <p class="muted">{{ c.needed_for | t }}</p>
+              @if (!c.available) {
+                <p class="effect">{{ c.when_missing | t }}</p>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</section>

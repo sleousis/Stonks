@@ -3,7 +3,9 @@
 Live options are off by default. The view says whether an option order
 may open in the portfolio and, when not, every reason: the
 ``[production.options] live`` switch, the live stage (``live_small`` or
-higher) and the options approval level.
+higher), the options approval level, and whether option quotes came
+back the last time the broker was asked ("no option quotes" without the
+IBKR options data add-on, REQ-ADV-OPTLIVE-12).
 
 Reading needs ``data.read`` and the portfolio. Setting the approval level
 needs ``live.manage``: the owner with a fresh second factor in the web app
@@ -29,7 +31,7 @@ from stonks.options.live.approval import (
     get_approval,
     set_approval,
 )
-from stonks.options.live.gate import options_live_state
+from stonks.options.live.gate import option_quotes_answer, options_live_state
 from stonks.production.live.stages import get_stage, stages_enabled
 from stonks.store.state import SqliteState
 
@@ -102,7 +104,12 @@ class OptionsLiveService:
         settings = self._ctx.settings.production.options
         approval = get_approval(state, portfolio_id)
         stage = get_stage(state, portfolio_id) if stages_enabled(state) else None
-        gate = options_live_state(settings.live, stage, approval.level)
+        gate = options_live_state(
+            settings.live,
+            stage,
+            approval.level,
+            quotes=option_quotes_answer(state, portfolio_id),
+        )
         return OptionsLiveView(
             portfolio_id=portfolio_id,
             enabled=settings.live,

@@ -126,6 +126,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/platform/logs': 'platform.read',
   'GET /api/portfolio/totals': 'portfolio.totals',
   'GET /api/portfolios': 'data.read',
+  'GET /api/portfolios/{portfolio_id}/live/capabilities': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/gate-report': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/margin': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/options': 'data.read',

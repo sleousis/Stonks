@@ -217,3 +217,5 @@ def test_an_imported_portfolio_says_plainly_it_has_no_trading_account(client, pe
     error = got.json()["read_error"]
     assert "read only" in error and "imported" in error
     assert "provider" not in error and pid not in error
+    caps = client.get(f"/api/portfolios/{pid}/live/capabilities", headers=alice).json()
+    assert caps["capabilities"] == [] and "read only" in (caps["read_error"] or "")

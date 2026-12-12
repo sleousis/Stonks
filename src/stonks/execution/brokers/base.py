@@ -429,6 +429,7 @@ CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("executions", ExecutionSource),
     ("quotes", QuoteSource),
     ("open_orders", OpenOrderSource),
+    ("borrow", BorrowLocator),
 )
 
 

@@ -283,7 +283,7 @@ class BrokerConnection(ABC):
 
 **Rate limits.** Each provider declares app-wide and per-connection token buckets (`RateLimit(per_minute, per_connection_per_minute)`); one limiter per provider is shared by every sync thread. 429 responses back off exponentially and move the next sync.
 
-**Credentials.** `broker_credentials (connection_id, key_id, ciphertext, created_at, rotated_at)`: API keys, OAuth refresh tokens or aggregator user secrets, sealed by `security/crypto.py` (below). Deleting a connection deletes its credentials and its synced activities; snapshots of a deleted linked portfolio are kept only if the user keeps the portfolio archived.
+**Credentials.** `broker_credentials (connection_id, key_id, ciphertext, created_at, rotated_at)`: API keys, OAuth refresh tokens or aggregator user secrets, sealed by `security/crypto.py` (below). Deleting a connection deletes its credentials and its synced activities; snapshots of a deleted linked portfolio are kept only if the user keeps the portfolio archived. A connection cannot be deleted while a portfolio that trades through it has working orders, waiting tickets or a live stage above `sim_paper`. The refusal names the portfolio and the step to take first: cancel the orders, approve or reject the tickets, or demote the portfolio (REQ-EXEC-CONN-11).
 
 **Least privilege.** Prefer read-only grants: the aggregator's read-only connection type, and for Alpaca OAuth with the narrowest scopes it offers (plain Alpaca API keys can trade, so the UI says so before a user pastes them).
 

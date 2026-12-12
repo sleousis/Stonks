@@ -59,6 +59,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_leaderboard`](#get_leaderboard) | read | no |
 | [`get_ledger_run`](#get_ledger_run) | read | no |
 | [`get_live_allocation`](#get_live_allocation) | read | no |
+| [`get_live_capabilities`](#get_live_capabilities) | read | no |
 | [`get_live_gate_report`](#get_live_gate_report) | read | no |
 | [`get_live_margin`](#get_live_margin) | read | no |
 | [`get_live_risk`](#get_live_risk) | read | no |
@@ -579,6 +580,19 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 How much Stonks may trade in a live portfolio, set by hand by its
 owner (amount null: not set, so nothing opens).
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string | yes |  | a portfolio id of yours (pf_...) |
+
+### `get_live_capabilities`
+
+What a live portfolio needs from its broker (account balances,
+what-if margin, quotes, borrow, executions) and whether the broker
+has each, checked now. One it lacks reads "not available at this
+broker", with what happens to opening orders.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

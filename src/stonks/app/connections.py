@@ -19,9 +19,10 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from stonks.accounts import AccountsError, NotFound, Role, Scope
 from stonks.app.context import AppContext
-from stonks.app.errors import ConfigurationError, NotFoundError, ValidationError
+from stonks.app.errors import ConfigurationError, ConflictError, NotFoundError, ValidationError
 from stonks.app.upstream import call_upstream
 from stonks.connections.base import (
+    ConnectionInUse,
     ConnectionsError,
     ProviderAuthError,
     ProviderError,
@@ -243,6 +244,8 @@ def translate_errors() -> Iterator[None]:
         raise ValidationError(str(exc)) from None
     except ProviderError as exc:
         raise ProviderUnavailableError(str(exc)) from None
+    except ConnectionInUse as exc:
+        raise ConflictError(str(exc)) from None
     except (ConnectionsError, AccountsError) as exc:
         raise ValidationError(str(exc)) from None
     except SecretBoxError as exc:

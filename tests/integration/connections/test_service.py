@@ -12,6 +12,7 @@ import pytest
 from stonks.accounts import AuditLog, NotFound, PortfolioRepository
 from stonks.connections.base import (
     Activity,
+    ConnectionInUse,
     ConnectionsError,
     ProviderAuthError,
     ProviderDisabled,
@@ -503,3 +504,83 @@ def _auto_subscription(state, user_id: str, portfolio_id: str) -> None:
         " updated_at) VALUES ('sub_1', ?, 's1', ?, 'auto', ?, ?)",
         [user_id, portfolio_id, now, now],
     )
+
+
+# ---- disconnect guard (REQ-EXEC-CONN-11) ------------------------------------------
+
+_NOW = "2026-03-03T16:00:00+00:00"
+
+
+def _working_order(state, pid, client_id="c-work", status="pending", fine="submitted"):
+    state.execute(
+        "INSERT INTO orders (client_id, tick_id, strategy_id, ticker, side, quantity,"
+        " order_type, status, state, created_at, updated_at, portfolio_id)"
+        " VALUES (?, NULL, NULL, 'AAPL.US', 'buy', 10, 'market', ?, ?, ?, ?, ?)",
+        [client_id, status, fine, _NOW, _NOW, pid],
+    )
+
+
+def _waiting_ticket(state, pid, ticket_id="tkt_wait", status="awaiting_approval"):
+    state.execute(
+        "INSERT INTO order_tickets (id, portfolio_id, as_of, client_id, ticker, side, quantity,"
+        " order_json, status, submit_after, expires_at, created_at, updated_at)"
+        " VALUES (?, ?, '2026-03-03', ?, 'AAPL.US', 'buy', 10, '{}', ?, ?, ?, ?, ?)",
+        [ticket_id, pid, f"c-{ticket_id}", status, _NOW, _NOW, _NOW, _NOW],
+    )
+
+
+def _raise_stage(state, pid, stage="gateway_readonly"):
+    from stonks.production.live.stages import change_stage
+
+    change_stage(
+        state, pid, stage, actor="t", reason="test",
+        gate_report={"target": stage, "passed": True},
+    )  # fmt: skip
+
+
+def _name(state, pid):
+    return state.sql("SELECT name FROM portfolios WHERE id = ?", [pid])[0]["name"]
+
+
+def test_disconnect_is_refused_while_a_linked_portfolio_has_working_orders(service, alice, state):
+    rec = _connect(service, alice)
+    pf = _portfolio_for(service, alice, rec.id)
+    _working_order(state, pf)
+    with pytest.raises(ConnectionInUse) as err:
+        service.disconnect(alice, rec.id)
+    text = str(err.value)
+    assert _name(state, pf) in text
+    assert "1 working order" in text and "cancel" in text
+    # nothing was removed
+    assert [c.id for c in service.list(alice)] == [rec.id]
+    assert PortfolioRepository(state).get(alice, pf).broker_connection_id == rec.id
+
+
+def test_disconnect_is_refused_while_tickets_wait(service, alice, state):
+    rec = _connect(service, alice)
+    pf = _portfolio_for(service, alice, rec.id)
+    _waiting_ticket(state, pf)
+    _waiting_ticket(state, pf, "tkt_ok", status="approved")
+    with pytest.raises(ConnectionInUse, match=r"2 waiting tickets.*approve or reject"):
+        service.disconnect(alice, rec.id)
+
+
+def test_disconnect_is_refused_above_sim_paper_and_names_the_demotion(service, alice, state):
+    rec = _connect(service, alice)
+    pf = _portfolio_for(service, alice, rec.id)
+    _raise_stage(state, pf)
+    with pytest.raises(ConnectionInUse, match=r"gateway_readonly.*demote it to sim_paper"):
+        service.disconnect(alice, rec.id)
+
+
+def test_disconnect_goes_ahead_once_orders_are_done_and_the_book_is_demoted(service, alice, state):
+    from stonks.production.live.stages import change_stage
+
+    rec = _connect(service, alice)
+    pf = _portfolio_for(service, alice, rec.id)
+    _working_order(state, pf, status="filled", fine="filled")
+    _waiting_ticket(state, pf, status="expired")
+    _raise_stage(state, pf)
+    change_stage(state, pf, "sim_paper", actor="t", reason="unlink")
+    result = service.disconnect(alice, rec.id)
+    assert result.archived_portfolios == (pf,)

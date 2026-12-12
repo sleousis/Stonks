@@ -6,6 +6,7 @@ import {
   getAccountProfile,
   getBrokerGateways,
   getLiveAllocation,
+  getLiveCapabilities,
   getLiveGateReport,
   getLiveMargin,
   getLiveRules,
@@ -64,6 +65,14 @@ export class LiveService {
   /** Buying power and margin use, read from the broker now (roadmap 19.13). */
   margin(portfolioId: string) {
     return unwrap(getLiveMargin({ path: { portfolio_id: portfolioId } }));
+  }
+
+  /**
+   * What the portfolio needs from its broker and whether the broker has
+   * each, checked now (REQ-EXEC-BRK-18).
+   */
+  capabilities(portfolioId: string) {
+    return unwrap(getLiveCapabilities({ path: { portfolio_id: portfolioId } }));
   }
 
   gateways() {
