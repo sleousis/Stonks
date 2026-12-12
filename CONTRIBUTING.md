@@ -33,6 +33,7 @@ What a pull request runs:
 - The image build runs on a pull request only when `Dockerfile`, `.dockerignore`, `deploy/`, `pyproject.toml`, `uv.lock`, `web/package-lock.json` or `ci.yml` change; the deploy lint only when `deploy/`, `infra/` or `ci.yml` change. Main runs both on every push.
 - Python 3.12 (`.github/workflows/python-3-12.yml`) and CodeQL run on push to main, nightly and by hand, not on pull requests.
 - The Python tests run only for the modules the change can reach (see [Which tests a pull request runs](#which-tests-a-pull-request-runs)). Main runs the whole suite on every push and every night.
+- The browser journeys run only for the areas the change can reach (see [Which journeys a pull request runs](#which-journeys-a-pull-request-runs)). Main runs every journey on every push and every night.
 
 ## Test shards
 
@@ -74,6 +75,26 @@ uv run python -m tools.affected_tests --base origin/main
 ```
 
 The selection is as good as the import graph. A test that reaches code another way (a file read by a path the graph does not see, a subprocess) can be missed; main and the nightly run still run it. If that happens, make the dependency visible (import the module, or name the file path in the test) or add the path to `RUN_ALL` in `tools/affected_tests.py`.
+
+## Which journeys a pull request runs
+
+A pull request runs only the browser journeys in `tests/e2e` that its changes can reach. `tools/affected_e2e.py` picks them in the `changes` job of `.github/workflows/e2e.yml`. The rules, in order:
+
+- Docs, requirements, unit and integration tests, console unit specs (`*.spec.ts`), deploy files and other tools run no journey. The required `e2e` check passes at once.
+- Shared code runs every journey. That is the console's `core`, `shared` and `shell` folders, its app wiring, generated client and build files, the API app wiring, `app`, `auth`, `core`, `store` and the settings on the server, the e2e conftest and stack, the workflows, the CI tools and the locked dependencies.
+- A file in a known area runs that area's journeys. `AREAS` in the tool names each area by its console pages, console API services, API routers and server packages. A console change also runs a small smoke set: the shell, sign-in, the kill switch and the money keys.
+- A changed journey or e2e helper runs itself and the journeys that import it.
+- Anything no rule covers runs every journey. When the tool is unsure, it runs them all.
+
+The selection takes as few shards as keep each one no slower than in a full run, so a small change takes one shard. The Lighthouse job runs only with every journey.
+
+A new console page, API router or server package runs every journey until it joins an area. A new journey runs on main, every night and whenever it changes, and joins an area's `tests` to run on pull requests too.
+
+To see what your branch would run:
+
+```bash
+uv run python -m tools.affected_e2e --base origin/main
+```
 
 ## Commit messages
 
