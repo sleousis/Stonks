@@ -208,6 +208,13 @@ def test_offline_the_rail_says_unknown_and_stop_says_it_needs_a_connection(
     page = v.go("/")
     strip = page.locator("app-session-strip .strip")
     expect(strip).to_have_attribute("data-tone", "calm")
+    # The sheet loads once the page is idle; open and close it once so its
+    # code is in before the connection drops (no service worker in tests).
+    stop = strip.get_by_role("button", name="Stop trading")
+    expect(stop).to_be_visible()
+    stop.click()
+    page.get_by_role("dialog", name="Stop trading").get_by_role("button", name="Cancel").click()
+    page.wait_for_load_state("networkidle")
 
     v.context.set_offline(True)
     try:
@@ -217,7 +224,7 @@ def test_offline_the_rail_says_unknown_and_stop_says_it_needs_a_connection(
         expect(strip).to_have_attribute("data-tone", "unknown")
         expect(strip.locator("app-mode-stamp").first).to_contain_text("PAPER")
 
-        strip.get_by_role("button", name="Stop trading").click()
+        stop.click()
         sheet = page.get_by_role("dialog", name="Stop trading")
         expect(sheet).to_contain_text("You are offline. Stop trading needs a connection.")
         expect(sheet).to_contain_text("/kill")
