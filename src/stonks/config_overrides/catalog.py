@@ -200,6 +200,13 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         "Past this, new accounts wait for an admin and admins get one alert. Empty means no limit.",
     ),
     EditableSetting(
+        f"{_SIGNUP}.alert_per_day",
+        "accounts",
+        "Sign-up alert",
+        "Past this many new accounts in 24 hours, admins get one high alert. "
+        "Nothing waits for it. Empty means no alert.",
+    ),
+    EditableSetting(
         f"{_SIGNUP}.per_ip_per_hour",
         "accounts",
         "Sign-ups per address an hour",

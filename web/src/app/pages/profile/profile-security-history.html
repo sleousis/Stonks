@@ -1,0 +1,57 @@
+<div class="setting-row">
+  <div class="setting-text">
+    <h3 id="history-list-title">{{ 'Security history' | t }}</h3>
+    <p class="muted">
+      {{ 'Sign-ins, devices, codes, passkeys, tokens and account changes. Newest first.' | t }}
+    </p>
+  </div>
+  <div class="setting-control">
+    @if (history.error(); as err) {
+      <app-error-state
+        [title]="'Could not load your security history' | t"
+        [error]="err"
+        (retry)="history.reload()"
+      />
+    } @else if (!history.hasValue()) {
+      <app-loading-state [label]="'Loading your security history' | t" [rows]="3" />
+    } @else if (history.value().items.length === 0) {
+      <app-empty-state
+        compact
+        [title]="'Nothing yet' | t"
+        [message]="'Sign-ins and security changes show here.' | t"
+      />
+    } @else {
+      <ul class="row-list devices" aria-labelledby="history-list-title">
+        @for (e of history.value().items; track e.id) {
+          <li>
+            <div class="row-main">
+              <span class="device">{{ label(e.action) }}</span>
+              <span class="row-meta">{{ formatDateTime(e.created_at) }}</span>
+              <span class="row-meta">{{ meta(e) }}</span>
+            </div>
+          </li>
+        }
+      </ul>
+      @if (hasNewer() || hasOlder()) {
+        <div class="history-pager">
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [disabled]="!hasNewer() || history.isLoading()"
+            (click)="newer()"
+          >
+            {{ 'Newer' | t }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [disabled]="!hasOlder() || history.isLoading()"
+            (click)="older()"
+          >
+            {{ 'Older' | t }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</div>

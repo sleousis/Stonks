@@ -313,7 +313,19 @@ Job errors, API errors and log lines are scrubbed of every configured secret: ea
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
 
-Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted).
+Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted). Each new search and each export writes its own `audit.search` or `audit.export` row with the filters used. Paging through the same search does not.
+
+Everyone else reads two narrow slices:
+
+- Profile, Signed-in devices, Security history (`GET /api/audit/me`): your own sign-ins, sessions, second factor, passkey, token and account changes, newest first, 20 a page. A row someone else caused says "an admin" or "the system", never their name.
+- A portfolio's trail (`GET /api/audit/portfolios/{id}`): every recorded change to that portfolio, for its owner only. Anyone else, admins too, gets 404. Admins use the full log instead.
+
+## Accounts an admin manages
+
+- A person changes their own display name on Profile (`PATCH /api/auth/me`). The change is audited (`user.display_name`).
+- An admin changes a person's sign-in email on People with a fresh second factor (`PUT /api/auth/users/{id}/email`). The change is audited (`user.email`, without the addresses) and the person gets a high-urgency alert in their feed, and by push or Telegram when they have them.
+- People shows, per person, role, status, authenticator state, last sign-in and the newest API token use. A person with no sign-in and no token use for 90 days (`[auth] dormant_days`) is marked Dormant, so a periodic access review can disable the account.
+- When an admin changes someone's role, their next request is checked against the new role. The console asks who it is again on the first refused call, drops the pages and actions the role lost, leaves an admin page for the "No access" page, and says "You do not have access to this" once.
 
 ## Code strategies
 

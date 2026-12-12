@@ -44,6 +44,54 @@
             <dd>{{ m.via === 'session' ? ('Password and code' | t) : ('API token' | t) }}</dd>
           </div>
         </dl>
+        <!-- Your name as others see it (REQ-ACCT-ID-10): a browser-session change. -->
+        @if (viaSession()) {
+          @if (!nameOpen()) {
+            <button
+              type="button"
+              class="btn btn-ghost name-open"
+              aria-controls="name-form"
+              aria-expanded="false"
+              (click)="openName()"
+            >
+              {{ 'Change name…' | t }}
+            </button>
+          } @else {
+            <form
+              id="name-form"
+              class="form name-form"
+              [formGroup]="nameForm"
+              (ngSubmit)="saveName()"
+              novalidate
+            >
+              <div class="field">
+                <label for="display-name">{{ 'Name' | t }}</label>
+                <input
+                  id="display-name"
+                  class="input"
+                  formControlName="name"
+                  autocomplete="name"
+                  maxlength="100"
+                  [attr.aria-invalid]="nameInvalid()"
+                  [attr.aria-describedby]="nameInvalid() ? 'display-name-error' : null"
+                />
+                @if (nameInvalid()) {
+                  <span id="display-name-error" class="error">{{
+                    'Enter a name of 1 to 100 characters.' | t
+                  }}</span>
+                }
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" [disabled]="savingName()">
+                  {{ savingName() ? ('Saving…' | t) : ('Save name' | t) }}
+                </button>
+                <button type="button" class="btn btn-ghost" (click)="nameOpen.set(false)">
+                  {{ 'Cancel' | t }}
+                </button>
+              </div>
+            </form>
+          }
+        }
       } @else {
         <app-empty-state
           [title]="'Not signed in' | t"
@@ -225,6 +273,8 @@
           <h2 id="sessions-title">{{ 'Signed-in devices' | t }}</h2>
         </div>
         <app-profile-sessions />
+        <!-- Security history (REQ-ACCT-AUD-4): a browser-session read, like the devices. -->
+        <app-profile-security-history />
       </section>
     }
 

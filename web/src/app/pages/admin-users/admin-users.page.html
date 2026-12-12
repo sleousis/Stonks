@@ -201,6 +201,8 @@
             <app-status-pill status="disabled" [label]="'Disabled' | t" />
           } @else if (!u.mfa_enrolled) {
             <app-status-pill status="warn" tone="warn" [label]="'No authenticator' | t" />
+          } @else if (u.dormant) {
+            <app-status-pill status="warn" tone="warn" [label]="'Dormant' | t" />
           } @else {
             <span class="muted">{{ 'Active' | t }}</span>
           }
@@ -249,6 +251,15 @@
                   (click)="openReset(u)"
                 >
                   {{ 'Reset password' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() === u.id || u.id === myId() || !!u.deleted_at"
+                  [attr.aria-label]="'Change email for {name}' | t: { name: u.display_name }"
+                  (click)="openEmail(u)"
+                >
+                  {{ 'Change email' | t }}
                 </button>
                 <button
                   type="button"
@@ -373,6 +384,57 @@
           [attr.aria-busy]="resetBusy()"
         >
           {{ 'Reset password' | t }}
+        </button>
+      </div>
+    </form>
+  }
+</app-sheet>
+
+<app-sheet
+  [open]="!!emailing()"
+  labelledBy="email-title"
+  describedBy="email-message"
+  (dismiss)="closeEmail()"
+>
+  @if (emailing(); as u) {
+    <form
+      id="change-email-form"
+      class="sheet-form"
+      (submit)="$event.preventDefault(); changeEmail()"
+      novalidate
+    >
+      <h2 id="email-title">
+        {{ 'Change the sign-in email for {name}?' | t: { name: u.display_name } }}
+      </h2>
+      <p id="email-message" class="sheet-message">
+        {{
+          'They sign in with the new address from now on and are told in their alerts. Your authenticator code is asked for first.'
+            | t
+        }}
+      </p>
+      <div class="field">
+        <label for="new-email">{{ 'New email' | t }}</label>
+        <input
+          id="new-email"
+          class="input"
+          type="email"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          maxlength="320"
+          [value]="newEmail()"
+          (input)="newEmail.set($any($event.target).value)"
+        />
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn" (click)="closeEmail()">{{ 'Cancel' | t }}</button>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="!canChangeEmail()"
+          [attr.aria-busy]="emailBusy()"
+        >
+          {{ 'Change email' | t }}
         </button>
       </div>
     </form>

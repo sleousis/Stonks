@@ -366,6 +366,40 @@ describe('AdminUsersPage', () => {
     expect(el.querySelector('#reset-password-form')).toBeNull();
   });
 
+  it('marks a dormant person and shows their newest token use (REQ-ACCT-ID-13)', async () => {
+    const el = await render([
+      { ...ANN, dormant: true, last_token_used_at: '2026-01-02T10:00:00Z' },
+      ME,
+    ]);
+    expect(rowOf(el, 'Ann').querySelector('app-status-pill')?.textContent).toContain('Dormant');
+    const detail = actionsOf(el, 'Ann');
+    expect(detail.textContent).toContain('Newest token use');
+    expect(detail.textContent).toContain('No sign-in and no token use for 90 days');
+  });
+
+  it('changes a sign-in email in a sheet, and they are told (REQ-ACCT-ID-10)', async () => {
+    const el = await render();
+    const open = button(actionsOf(el, 'Ann'), 'Change email');
+    expect(open.getAttribute('aria-label')).toMatch(/^Change email for /);
+    open.click();
+    fixture.detectChanges();
+    const sheet = el.querySelector('#change-email-form')!;
+    expect(sheet.textContent).toContain('told in their alerts');
+    const submit = button(sheet, 'Change email');
+    type(el, '#new-email', 'not an email');
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(true);
+    type(el, '#new-email', 'ann.new@example.com');
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    const req = await nextRequest(controller, '/api/auth/users/usr_1/email', 'PUT');
+    expect(req.request.body).toEqual({ email: 'ann.new@example.com' });
+    req.flush({ ...ANN, email: 'ann.new@example.com' });
+    await reload([{ ...ANN, email: 'ann.new@example.com' }, ME]);
+    expect(el.querySelector('#change-email-form')).toBeNull();
+  });
+
   it('marks a trader without real money as Paper only (REQ-ACCT-REG-20)', async () => {
     const el = await render([{ ...ANN, real_money_granted: false }, ME]);
     expect(rowOf(el, 'Ann').textContent).toContain('Paper only');

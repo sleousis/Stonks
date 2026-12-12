@@ -2,7 +2,13 @@ import { Injectable } from '@angular/core';
 
 import { toApiError } from '../core/http/api-error';
 import { unwrap } from './api-call';
-import { exportAuditLog, getAuditFacets, listAuditLog } from './generated/sdk.gen';
+import {
+  exportAuditLog,
+  getAuditFacets,
+  listAuditLog,
+  listMySecurityHistory,
+  listPortfolioAudit,
+} from './generated/sdk.gen';
 
 /** The audit log filters (REQ-UX-AUDIT-2); empty means any. */
 export interface AuditFilters {
@@ -48,6 +54,18 @@ export class AuditService {
 
   facets() {
     return unwrap(getAuditFacets());
+  }
+
+  /** Your own security history, newest first (REQ-ACCT-AUD-4). */
+  mine(limit: number, offset: number) {
+    return unwrap(listMySecurityHistory({ query: { limit, offset } }));
+  }
+
+  /** One of your portfolios' recorded changes, newest first (REQ-ACCT-AUD-5). */
+  portfolio(portfolioId: string, limit: number, offset: number) {
+    return unwrap(
+      listPortfolioAudit({ path: { portfolio_id: portfolioId }, query: { limit, offset } }),
+    );
   }
 
   async exportCsv(filters: AuditFilters): Promise<{ blob: Blob; filename: string }> {

@@ -29,6 +29,7 @@ from stonks.accounts.consents import ConsentService
 from stonks.accounts.models import ApprovalReason
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, RateLimitedError
+from stonks.auth.notices import describe_place
 from stonks.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -92,6 +93,9 @@ class SignupRow:
 
     user: User
     mfa_enrolled: bool
+    #: Where the sign-up came from in words (``Tailscale``, ``Internet``),
+    #: from the IP on its ``signup.created`` audit row.
+    signup_place: str | None = None
 
 
 class SignupService:
@@ -285,6 +289,7 @@ class SignupService:
                 self._send_verify(state, s, user_id, address, name)
             if reason is not None:
                 self._request_approval(state, s, user_id, name, reason)
+            self._alert_surge(state, s, now)
             if s.notify_admins == "every_account" and reason is None:
                 self._notify(
                     state,
@@ -375,7 +380,37 @@ class SignupService:
                 f"signup:surge:{day}",
             )
 
-    def _notify(self, state: SqliteState, title: str, body: str, key: str) -> None:
+    def _alert_surge(self, state: SqliteState, s: SignupSettings, now: datetime) -> None:
+        """One high alert to admins the moment self-service sign-ups in the
+        last 24 hours pass ``alert_per_day`` (REQ-ACCT-REG-14). Abuse
+        monitoring only: nothing is refused or held."""
+        if s.alert_per_day is None:
+            return
+        since = _iso(now - timedelta(hours=24))
+        [row] = state.sql(
+            "SELECT COUNT(*) AS n FROM users WHERE origin = 'self' AND created_at > ?", [since]
+        )
+        if int(row["n"]) != s.alert_per_day + 1:
+            return
+        self._notify(
+            state,
+            f"More than {s.alert_per_day} sign-ups in 24 hours",
+            "That is more than usual. Open New sign-ups to check them.",
+            f"signup:alert:{now.date().isoformat()}",
+            urgency="high",
+            level="warning",
+        )
+
+    def _notify(
+        self,
+        state: SqliteState,
+        title: str,
+        body: str,
+        key: str,
+        *,
+        urgency: Literal["low", "normal", "high"] = "normal",
+        level: Literal["info", "warning"] = "info",
+    ) -> None:
         try:
             self._publish(
                 state,
@@ -384,7 +419,8 @@ class SignupService:
                     title=title,
                     body=body,
                     audience=Audience.admins(),
-                    level="info",
+                    level=level,
+                    urgency=urgency,
                     dedupe_key=key,
                     deep_link=SIGNUPS_LINK,
                 ),
@@ -567,7 +603,21 @@ class SignupService:
                 f"SELECT * FROM users WHERE {where}"
                 " ORDER BY CASE WHEN approval = 'pending' THEN 0 ELSE 1 END, created_at DESC"
             )
-            return [SignupRow(User.from_row(r), r["mfa_enrolled_at"] is not None) for r in rows]
+            ips = {
+                r["target_id"]: r["ip"]
+                for r in state.sql(
+                    "SELECT target_id, ip FROM audit_log WHERE action = 'signup.created'"
+                    " AND target_kind = 'user'"
+                )
+            }
+            return [
+                SignupRow(
+                    User.from_row(r),
+                    r["mfa_enrolled_at"] is not None,
+                    signup_place=describe_place(ips.get(r["id"])) if r["id"] in ips else None,
+                )
+                for r in rows
+            ]
 
     def pending_count(self, principal: Principal) -> int:
         require(principal, Permission.USERS_READ)

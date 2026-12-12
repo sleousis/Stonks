@@ -1,11 +1,14 @@
 """The admin audit log page (REQ-UX-AUDIT-2, P41): browse, filter and
-export ``audit_log``.
+export ``audit_log``. Your own security history (REQ-ACCT-AUD-4) and a
+portfolio's trail for its owner (REQ-ACCT-AUD-5) read the same table.
 
 Filters: the person (a user id, matched as the ``user:<id>`` actor), the
 action (exact, or a prefix ending in ``.`` such as ``auth.``), the object
 (``target_kind`` and an optional ``target_id``) and a date range (UTC
 dates, both ends included). Rows come newest first. The table is
-append-only; this service only reads it.
+append-only. This service reads it, and writes one row of its own for
+every new admin search and export (REQ-ACCT-AUD-7): who looked, with what
+filters.
 """
 
 from __future__ import annotations
@@ -15,9 +18,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from stonks.accounts.audit import AuditLog
+from stonks.accounts.models import NotFound
+from stonks.accounts.scope import owned_portfolio
 from stonks.app.context import AppContext
-from stonks.app.errors import ValidationError
+from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.exports import MAX_EXPORT_ROWS, to_csv
+from stonks.auth.notices import describe_place
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 
@@ -51,6 +58,18 @@ class AuditQuery:
     def __post_init__(self) -> None:
         if self.since and self.until and self.since > self.until:
             raise ValidationError("the start date must not be after the end date")
+
+    def recorded(self) -> dict[str, str]:
+        """The filters in force, for the audit row of the search itself."""
+        out = {
+            "user_id": self.user_id,
+            "action": self.action,
+            "target_kind": self.target_kind,
+            "target_id": self.target_id,
+            "since": self.since.isoformat() if self.since else None,
+            "until": self.until.isoformat() if self.until else None,
+        }
+        return {k: v for k, v in out.items() if v}
 
     def where(self) -> tuple[str, list[Any]]:
         clauses: list[str] = []
@@ -98,6 +117,29 @@ class AuditRow:
     details: str
 
 
+#: The actions a person's security history shows (REQ-ACCT-AUD-4): sign-ins,
+#: sessions, second factors, passkeys, tokens and password changes
+#: (``auth.``), account changes (``user.``), the sign-up and email steps
+#: (``signup.``) and Telegram links (``telegram.``).
+SECURITY_PREFIXES: tuple[str, ...] = ("auth.", "user.", "signup.", "telegram.")
+
+
+@dataclass(frozen=True)
+class SecurityEvent:
+    """One row of a person's own security history."""
+
+    id: int
+    created_at: str
+    action: str
+    #: ``you``, ``an admin``, ``the system`` or ``someone signed out``:
+    #: never another person's name or id.
+    by: str
+    #: Where it came from in words (``Tailscale``, ``Home network``).
+    place: str
+    ip: str | None
+    details: str
+
+
 @dataclass(frozen=True)
 class AuditFacets:
     """What the filters can pick from."""
@@ -122,9 +164,17 @@ class AuditLogService:
         self._ctx = context
 
     def search(
-        self, principal: Principal, query: AuditQuery, *, limit: int, offset: int
+        self,
+        principal: Principal,
+        query: AuditQuery,
+        *,
+        limit: int,
+        offset: int,
+        ip: str | None = None,
     ) -> tuple[list[AuditRow], int]:
-        """One page of matching rows, newest first, and the match count."""
+        """One page of matching rows, newest first, and the match count.
+        The first page of a search writes an ``audit.search`` row with the
+        filters (REQ-ACCT-AUD-7); paging through it does not."""
         require(principal, Permission.AUDIT_READ)
         where, params = query.where()
         with self._ctx.state() as state:
@@ -132,6 +182,60 @@ class AuditLogService:
             rows = state.sql(
                 f"{_SELECT}{where} ORDER BY a.id DESC LIMIT ? OFFSET ?",
                 [*params, limit, offset],
+            )
+            if offset == 0:
+                self._record(state, principal, "audit.search", query, ip)
+        return [_row(r) for r in rows], int(count["n"])
+
+    @staticmethod
+    def _record(
+        state: Any, principal: Principal, action: str, query: AuditQuery, ip: str | None
+    ) -> None:
+        with state.transaction():
+            AuditLog(state).record(
+                principal.actor, action, "audit_log", None, details=query.recorded(), ip=ip
+            )
+
+    def security_history(
+        self, principal: Principal, *, limit: int, offset: int
+    ) -> tuple[list[SecurityEvent], int]:
+        """The signed-in person's own security history (REQ-ACCT-AUD-4):
+        what they did and what was done to their account, newest first.
+        Other people's names and ids never show."""
+        require(principal, Permission.ACCOUNT_SELF)
+        prefixes = " OR ".join("substr(action, 1, ?) = ?" for _ in SECURITY_PREFIXES)
+        prefix_params: list[Any] = []
+        for p in SECURITY_PREFIXES:
+            prefix_params += [len(p), p]
+        where = f" WHERE (actor = ? OR (target_kind = 'user' AND target_id = ?)) AND ({prefixes})"
+        params = [principal.actor, principal.user_id, *prefix_params]
+        with self._ctx.state() as state:
+            [count] = state.sql(f"SELECT COUNT(*) AS n FROM audit_log{where}", params)
+            rows = state.sql(
+                f"SELECT * FROM audit_log{where} ORDER BY id DESC LIMIT ? OFFSET ?",
+                [*params, limit, offset],
+            )
+        return [_security_event(r, principal.actor) for r in rows], int(count["n"])
+
+    def portfolio_trail(
+        self, principal: Principal, portfolio_id: str, *, limit: int, offset: int
+    ) -> tuple[list[AuditRow], int]:
+        """Every audit row of one portfolio, newest first, for its owner
+        only (REQ-ACCT-AUD-5). Anyone else, an admin too, reads 404: the
+        admin audit log is where admins look."""
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            try:
+                owned_portfolio(state, principal.scope, portfolio_id)
+            except NotFound:
+                raise NotFoundError(f"portfolio {portfolio_id!r} not found") from None
+            if principal.scope.is_service:
+                raise NotFoundError(f"portfolio {portfolio_id!r} not found")
+            where = " WHERE a.portfolio_id = ?"
+            [count] = state.sql(f"SELECT COUNT(*) AS n FROM audit_log a{where}", [portfolio_id])
+            rows = state.sql(
+                f"{_SELECT}{where} ORDER BY a.id DESC LIMIT ? OFFSET ?",
+                [portfolio_id, limit, offset],
             )
         return [_row(r) for r in rows], int(count["n"])
 
@@ -145,12 +249,15 @@ class AuditLogService:
             target_kinds=[r["target_kind"] for r in kinds],
         )
 
-    def export_csv(self, principal: Principal, query: AuditQuery) -> str:
+    def export_csv(self, principal: Principal, query: AuditQuery, *, ip: str | None = None) -> str:
         """Every matching row as CSV (newest first, at most
         ``MAX_EXPORT_ROWS``). Cells that a spreadsheet would run as a
         formula are quoted."""
         require(principal, Permission.AUDIT_READ)
-        return to_csv(CSV_HEADER, self._export_rows(query))
+        body = to_csv(CSV_HEADER, self._export_rows(query))
+        with self._ctx.state() as state:
+            self._record(state, principal, "audit.export", query, ip)
+        return body
 
     def _export_rows(self, query: AuditQuery) -> Iterator[tuple[Any, ...]]:
         where, params = query.where()
@@ -194,6 +301,27 @@ def _row(r: Any) -> AuditRow:
         target_name=r["target_name"],
         portfolio_id=r["portfolio_id"],
         portfolio_name=r["portfolio_name"],
+        ip=r["ip"],
+        details=r["details_json"] or "{}",
+    )
+
+
+def _security_event(r: Any, actor: str) -> SecurityEvent:
+    who = r["actor"]
+    if who == actor:
+        by = "you"
+    elif who.startswith("user:"):
+        by = "an admin"
+    elif who == "anonymous" or who.startswith("anonymous:"):
+        by = "someone signed out"
+    else:
+        by = "the system"
+    return SecurityEvent(
+        id=int(r["id"]),
+        created_at=r["created_at"],
+        action=r["action"],
+        by=by,
+        place=describe_place(r["ip"]),
         ip=r["ip"],
         details=r["details_json"] or "{}",
     )

@@ -49,6 +49,14 @@
               </dd>
             </div>
             <div>
+              <dt>{{ 'Authenticator app' | t }}</dt>
+              <dd>{{ u.mfa_enrolled ? ('Set up' | t) : ('Not set up' | t) }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'Signed up from' | t }}</dt>
+              <dd>{{ u.signup_place ? (u.signup_place | t) : ('Unknown' | t) }}</dd>
+            </div>
+            <div>
               <dt>{{ 'Last sign-in' | t }}</dt>
               <dd class="num">
                 {{ u.last_login_at ? formatAgo(u.last_login_at) : ('Never' | t) }}

@@ -230,9 +230,17 @@ export class AdminUsersPage {
             figure: !!u.last_login_at,
           },
           {
+            label: msg('Newest token use'),
+            text: u.last_token_used_at ? formatAgoFull(u.last_token_used_at).full : t('Never'),
+            figure: !!u.last_token_used_at,
+          },
+          {
             label: msg('Authenticator app'),
             text: u.mfa_enrolled ? t('Set up') : t('Not set up'),
           },
+          ...(u.dormant
+            ? [{ label: msg('Dormant'), text: t('No sign-in and no token use for 90 days') }]
+            : []),
           ...(u.role === 'trader'
             ? [
                 {
@@ -467,6 +475,46 @@ export class AdminUsersPage {
     }
   }
 
+  /** The person whose sign-in email is being changed (the sheet is open, REQ-ACCT-ID-10). */
+  protected readonly emailing = signal<UserView | null>(null);
+  protected readonly newEmail = signal('');
+  protected readonly emailBusy = signal(false);
+  protected readonly canChangeEmail = computed(() => {
+    const v = this.newEmail().trim();
+    return !this.emailBusy() && v.length >= 3 && /^[^@\s]+@[^@\s]+$/.test(v);
+  });
+
+  protected openEmail(user: UserView): void {
+    this.newEmail.set(user.email ?? '');
+    this.emailing.set(user);
+  }
+
+  protected closeEmail(): void {
+    this.emailing.set(null);
+    this.newEmail.set('');
+  }
+
+  /** A fresh code first (the API asks for it), then the change; the person is told. */
+  protected async changeEmail(): Promise<void> {
+    const user = this.emailing();
+    if (!user || !this.canChangeEmail()) return;
+    this.emailBusy.set(true);
+    try {
+      await this.api.changeEmail(user.id, this.newEmail().trim());
+      this.closeEmail();
+      this.users.reload();
+      this.toasts.success(
+        t('Changed the sign-in email for {name}. They were told in their alerts.', {
+          name: user.display_name,
+        }),
+      );
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.emailBusy.set(false);
+    }
+  }
+
   /** The person whose real money is being allowed or taken back (the sheet is open). */
   protected readonly granting = signal<UserView | null>(null);
   protected readonly grantReason = signal('');
@@ -544,7 +592,9 @@ export class AdminUsersPage {
 }
 
 /** The Status column's word: what needs a look, else Active. */
-export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled'>): string {
+export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled' | 'dormant'>): string {
   if (u.status !== 'active') return t('Disabled');
-  return u.mfa_enrolled ? t('Active') : t('No authenticator');
+  if (!u.mfa_enrolled) return t('No authenticator');
+  // No sign-in and no token use for 90 days (REQ-ACCT-ID-13): worth a look.
+  return u.dormant ? t('Dormant') : t('Active');
 }

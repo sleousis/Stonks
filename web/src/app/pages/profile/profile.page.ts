@@ -27,6 +27,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { ProfileDisplay } from './profile-display';
 import { ProfilePasskeys } from './profile-passkeys';
+import { ProfileSecurityHistory } from './profile-security-history';
 import { ProfileSessions } from './profile-sessions';
 import { YourData } from './your-data';
 
@@ -123,6 +124,7 @@ const ROLE_LABELS: Record<string, string> = {
     ErrorState,
     ProfileDisplay,
     ProfileSessions,
+    ProfileSecurityHistory,
     YourData,
     TranslatePipe,
   ],
@@ -231,6 +233,41 @@ export class ProfilePage {
   protected closePassword(): void {
     this.passwordForm.reset();
     this.passwordOpen.set(false);
+  }
+
+  // Name (REQ-ACCT-ID-10) -------------------------------------------------------
+  protected readonly nameOpen = signal(false);
+  protected readonly savingName = signal(false);
+  protected readonly nameForm = this.fb.group({
+    name: ['', [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)]],
+  });
+
+  protected openName(): void {
+    this.nameForm.reset({ name: this.me()?.display_name ?? '' });
+    this.nameOpen.set(true);
+  }
+
+  protected nameInvalid(): boolean {
+    const c = this.nameForm.controls.name;
+    return c.touched && c.invalid;
+  }
+
+  protected async saveName(): Promise<void> {
+    if (this.nameForm.invalid) {
+      this.nameForm.markAllAsTouched();
+      return;
+    }
+    this.savingName.set(true);
+    try {
+      await this.authApi.updateMe(this.nameForm.getRawValue().name.trim());
+      await this.session.load(true);
+      this.nameOpen.set(false);
+      this.toasts.success(t('Name saved.'));
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.savingName.set(false);
+    }
   }
 
   // Password ------------------------------------------------------------------

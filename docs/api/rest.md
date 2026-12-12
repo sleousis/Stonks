@@ -130,6 +130,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/audit` | List Audit Log | `audit.read` |  | [Page_AuditEntryView_](#page_auditentryview_) |
 | GET | `/api/audit/export` | Audit log as CSV | `audit.read` |  | `text/csv` |
 | GET | `/api/audit/facets` | Audit Facets | `audit.read` |  | [AuditFacetsView](#auditfacetsview) |
+| GET | `/api/audit/me` | My Security History | `account.self` |  | [Page_SecurityEventView_](#page_securityeventview_) |
+| GET | `/api/audit/portfolios/{portfolio_id}` | Portfolio Audit | `data.read` |  | [Page_AuditEntryView_](#page_auditentryview_) |
 
 ## auth endpoints
 
@@ -142,6 +144,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/login` | Login | none | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | none |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
+| PATCH | `/api/auth/me` | Update Me | `account.self` | [MeUpdateRequest](#meupdaterequest) | [MeView](#meview) |
 | PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
@@ -174,6 +177,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/auth/users/{user_id}` | Update User | `users.manage` | [UserUpdateRequest](#userupdaterequest) | [UserView](#userview) |
 | DELETE | `/api/auth/users/{user_id}` | Delete User | `users.manage` |  | [UserDeletedView](#userdeletedview) |
 | POST | `/api/auth/users/{user_id}/approve` | Approve User | `users.manage` |  | [UserView](#userview) |
+| PUT | `/api/auth/users/{user_id}/email` | Change User Email | `users.manage` | [EmailChangeRequest](#emailchangerequest) | [UserView](#userview) |
 | DELETE | `/api/auth/users/{user_id}/mfa` | Reset User Mfa | `users.manage` |  |  |
 | POST | `/api/auth/users/{user_id}/password` | Reset User Password | `users.manage` | [PasswordResetRequest](#passwordresetrequest) |  |
 | GET | `/api/auth/users/{user_id}/quotas` | Get User Quotas | `users.read` |  | [QuotaOverridesView](#quotaoverridesview) |
@@ -2789,6 +2793,12 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `period` | string \| null | no |  |
 | `previous` | number \| null | no |  |
 
+### EmailChangeRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `email` | string | yes |  |
+
 ### EmailRequest
 
 | Field | Type | Required | Description |
@@ -4898,6 +4908,12 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `retune` | boolean \| "auto" | no |  |
 | `seed` | integer \| null | no |  |
 
+### MeUpdateRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `display_name` | string | yes |  |
+
 ### MeView
 
 | Field | Type | Required | Description |
@@ -5984,6 +6000,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[ScreenAlertView](#screenalertview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_SecurityEventView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SecurityEventView](#securityeventview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -8292,6 +8317,20 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | `look_through` | boolean | no |  |
 | `max_weight_per_sector` | number \| null | no |  |
 
+### SecurityEventView
+
+One row of your own security history.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes |  |
+| `by` | string | yes |  |
+| `created_at` | string | yes |  |
+| `details` | string | yes |  |
+| `id` | integer | yes |  |
+| `ip` | string \| null | yes |  |
+| `place` | string | yes |  |
+
 ### SeenSet
 
 | Field | Type | Required | Description |
@@ -10118,14 +10157,17 @@ Identity and status only. Admins never see holdings here.
 | `created_at` | string | yes |  |
 | `deleted_at` | string \| null | no |  |
 | `display_name` | string | yes |  |
+| `dormant` | boolean | no |  |
 | `email` | string \| null | yes |  |
 | `email_verified_at` | string \| null | no |  |
 | `id` | string | yes |  |
 | `last_login_at` | string \| null | yes |  |
+| `last_token_used_at` | string \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `origin` | "admin" \| "self" | no |  |
 | `real_money_granted` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
+| `signup_place` | string \| null | no |  |
 | `status` | "active" \| "disabled" | yes |  |
 
 ### ValidateRequest

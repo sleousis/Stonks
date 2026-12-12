@@ -39,6 +39,7 @@ NoticeKind = Literal[
     "token_created",
     "token_revoked",
     "sessions_revoked",
+    "email_changed",
 ]
 NOTICE_KINDS: tuple[str, ...] = get_args(NoticeKind)
 
@@ -144,6 +145,7 @@ _TITLES: dict[str, str] = {
     "token_created": "A new API token was created",
     "token_revoked": "An API token was revoked",
     "sessions_revoked": "Your other sessions were signed out",
+    "email_changed": "An admin changed your sign-in email",
 }
 
 

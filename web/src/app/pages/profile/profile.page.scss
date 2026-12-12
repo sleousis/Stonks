@@ -332,3 +332,20 @@
     cursor: pointer;
   }
 }
+
+// Change name (REQ-ACCT-ID-10): under the identity row, 44px targets on phones.
+.name-open,
+.name-form .btn {
+  min-height: 44px;
+}
+
+.name-form {
+  margin-top: var(--space-3);
+  max-width: 28rem;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
