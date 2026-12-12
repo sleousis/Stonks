@@ -134,6 +134,34 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector('.side-now app-side-tag')!.textContent).toContain('Sell');
   });
 
+  /** The words a screen reader reads for an element named by `aria-labelledby` ids. */
+  const nameOf = (el: HTMLElement, node: Element) =>
+    (node.getAttribute('aria-labelledby') ?? '')
+      .split(' ')
+      .map((id) => el.querySelector(`#${id}`)?.textContent?.trim() ?? '')
+      .join(' ');
+
+  it('names the ticket with its mode and side in words, not colour alone (EXEC-MAN-18)', async () => {
+    setup();
+    const el = await render();
+    const sheet = el.querySelector('.ticket-sheet')!;
+    expect(nameOf(el, sheet)).toBe('PAPER, simulated money Order ticket');
+    // The side is a word and a letter shape, never only green or red.
+    const tag = el.querySelector('.side-now app-side-tag')!;
+    expect(tag.querySelector('.visually-hidden')!.textContent).toBe('Buy');
+    expect(el.querySelector('.side-now')!.getAttribute('aria-live')).toBe('polite');
+    // The side picker is a radio group, so arrow keys move between Buy and Sell.
+    const radios = el.querySelectorAll('[role="radiogroup"][aria-label="Side"] [role="radio"]');
+    expect(radios.length).toBe(2);
+  });
+
+  it('names a real-money ticket LIVE, real money for screen readers (EXEC-MAN-18)', async () => {
+    setup(true);
+    const el = await render();
+    const sheet = el.querySelector('.ticket-sheet')!;
+    expect(nameOf(el, sheet)).toBe('LIVE, real money Order ticket');
+  });
+
   it('says what is missing and sends nothing', async () => {
     setup();
     const el = await render();

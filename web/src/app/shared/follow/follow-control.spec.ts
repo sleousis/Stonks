@@ -179,6 +179,55 @@ describe('FollowControl (M8)', () => {
     controller.expectNone('/api/subscriptions/sub_1');
   });
 
+  it('a gated mode is a ticket naming portfolio, broker and each check passed (ACCT-UX-5)', async () => {
+    vi.spyOn(TestBed.inject(PortfolioContextService), 'options').mockReturnValue([
+      {
+        id: 'pf_1',
+        name: 'IBKR main',
+        kind: 'broker',
+        trading: 'live',
+        live_stage: 'live_small',
+        broker_connection_id: 'conn_1',
+        status: 'active',
+      } as never,
+    ]);
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const el = render();
+    radio(el, 'approve').click();
+    (await nextRequest(controller, '/api/connections/conn_1')).flush({
+      id: 'conn_1',
+      provider: 'ibkr',
+      label: 'IBKR',
+      status: 'active',
+    });
+    await tick();
+    const ticket = confirm.mock.calls[0][0].ticket!;
+    expect(ticket.live).toBe(true);
+    expect(ticket.lines.map((l) => [l.label, l.value])).toEqual([
+      ['Strategy', 'Momentum 3fa9'],
+      ['Portfolio', 'IBKR main'],
+      ['Broker', 'IBKR live account'],
+      ['Follow', 'Approve each trade'],
+      ['Paper days', 'Passed, 20 of 20'],
+      ['Broker portfolio', 'Passed'],
+    ]);
+  });
+
+  it('a paper portfolio names the simulated broker without a read', async () => {
+    paperBook();
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    vi.spyOn(TestBed.inject(PortfolioContextService), 'options').mockReturnValue([
+      { id: 'pf_1', name: 'Main', kind: 'simulated', trading: 'paper', status: 'active' } as never,
+    ]);
+    const el = render();
+    radio(el, 'auto').click();
+    await tick();
+    const lines = confirm.mock.calls[0][0].ticket!.lines;
+    expect(lines.find((l) => l.label === 'Broker')?.value).toBe('Simulated, paper money');
+  });
+
   it('real money, or an unknown portfolio, is LIVE and red', async () => {
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
     const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);

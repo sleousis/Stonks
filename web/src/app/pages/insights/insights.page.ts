@@ -45,6 +45,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 const HISTORY_PAGE = 20;
 /** A share this large reads as all of it. */
@@ -112,6 +113,7 @@ const SHADES = [
   selector: 'app-insights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     RouterLink,
     PageHeader,

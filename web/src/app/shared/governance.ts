@@ -2,12 +2,14 @@ import type { BrokerInfo, GoLiveReport, StatusChangeRequest } from '../api/model
 import { ApiError, errorMessage } from '../core/http/api-error';
 import type { ToastService } from '../core/notify/toast.service';
 import { msg, t } from '../core/i18n/translate';
-import { LIFECYCLE } from './governance-labels';
+import { LIFECYCLE, modeLabel } from './governance-labels';
+import { isReadOnly } from './ui/portfolio-picker';
 import {
   OVERRIDE_MIN_REASON,
   type StatusChangeDialog,
   type StatusChangeOptions,
   type StatusChangeTicket,
+  type TicketBook,
 } from './ui/status-change-dialog';
 
 /** The approval check refused the approval (the API answers 409). */
@@ -32,14 +34,58 @@ export function brokerName(broker: BrokerInfo): string {
   return broker.paper ? t('{name} paper account', { name }) : t('{name} live account', { name });
 }
 
+/** A follow as the subscriptions list returns it: only what the ticket reads. */
+interface FollowRef {
+  strategy_id: string;
+  portfolio_id?: string | null;
+  mode: string;
+}
+
+/** A portfolio as the portfolio list returns it: only what the ticket reads. */
+interface BookRef {
+  id: string;
+  name: string;
+  kind?: string;
+  trading: string;
+  live_stage?: string | null;
+}
+
+/**
+ * The caller's portfolios that trade `strategyId` (alerts-only follows left
+ * out), each with its PAPER or LIVE stamp and follow mode (STRAT-GATE-12).
+ * A portfolio missing from `books` keeps a plain name and a PAPER stamp: the
+ * go-live report's real-money count still stamps the ticket LIVE.
+ */
+export function followerBooks(
+  strategyId: string,
+  follows: readonly FollowRef[],
+  books: readonly BookRef[],
+): TicketBook[] {
+  return follows
+    .filter((f) => f.strategy_id === strategyId && f.portfolio_id && f.mode !== 'notify')
+    .map((f) => {
+      const p = books.find((b) => b.id === f.portfolio_id);
+      return {
+        name: p?.name ?? t('One of your portfolios'),
+        mode: modeLabel(f.mode),
+        live: p?.trading === 'live',
+        stage: p?.live_stage ?? null,
+        readOnly: p ? isReadOnly(p) : false,
+      };
+    });
+}
+
 /**
  * The go-live ticket (UX-03): the strategy, the portfolios that follow it
  * and the broker. `portfolios` null means the list could not be read, an
- * empty list means only the default portfolio follows it once live.
+ * empty list means only the default portfolio follows it once live. Each
+ * of your portfolios is listed with its own stamp and follow mode
+ * (STRAT-GATE-12). Other people's portfolios are only counted (admins see
+ * totals, never other people's books: API-AUTH-18).
  */
 export function goLiveTicket(
   name: string,
-  portfolios: readonly string[] | null,
+  portfolios: readonly TicketBook[] | null,
   broker: BrokerInfo | null,
   realMoneyBooks = 0,
 ): StatusChangeTicket {
@@ -50,15 +96,14 @@ export function goLiveTicket(
     live: realMoneyBooks > 0 ? true : broker ? isRealMoneyBroker(broker) : null,
     lines: [
       { label: t('Strategy'), value: name },
-      {
-        label: t('Portfolios'),
-        value:
-          portfolios === null
-            ? t('Could not be read')
-            : portfolios.length
-              ? portfolios.join(', ')
-              : t('The default portfolio'),
-      },
+      ...(portfolios?.length
+        ? []
+        : [
+            {
+              label: t('Portfolios'),
+              value: portfolios === null ? t('Could not be read') : t('The default portfolio'),
+            },
+          ]),
       { label: t('Broker'), value: broker ? brokerName(broker) : t('Could not be read') },
       // Approval subscribes the default portfolio on paper (accounts/default_book.py):
       // the side effect is said before the person confirms (ux-ease flow 5).
@@ -67,6 +112,7 @@ export function goLiveTicket(
         ? [{ label: t('Real-money portfolios'), value: String(realMoneyBooks) }]
         : []),
     ],
+    books: portfolios ?? [],
   };
 }
 
@@ -112,8 +158,8 @@ export interface PromotionSteps<T> {
    * shows no ticket (older callers).
    */
   broker?: () => Promise<BrokerInfo>;
-  /** Names of the portfolios that follow the strategy, for the ticket. */
-  followers?: () => Promise<string[]>;
+  /** Your portfolios that follow the strategy, for the ticket (`followerBooks`). */
+  followers?: () => Promise<TicketBook[]>;
   /** Wording for the first dialog. */
   title: string;
   message: string;

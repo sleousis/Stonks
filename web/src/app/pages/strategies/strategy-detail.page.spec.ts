@@ -517,6 +517,23 @@ describe('StrategyDetailPage', () => {
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('LIVE');
   });
 
+  it('stamps LIVE when a follower portfolio is at a real-money stage (STRAT-UI-4)', async () => {
+    const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
+    await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
+    const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
+    expect(stamp.getAttribute('data-mode')).toBe('live');
+    expect(el.querySelector('app-page-header .title-meta')!.textContent).toContain(
+      'Followers trade real money.',
+    );
+  });
+
+  it('never stamps LIVE on a strategy still on trial, whatever its followers (STRAT-UI-4)', async () => {
+    const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
+    await load({ ...DETAIL, status: 'shadow' }, HISTORY, { golive });
+    const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
+    expect(stamp.getAttribute('data-mode')).toBe('paper');
+  });
+
   it('shows the PAPER stamp for an approved strategy on a paper broker', async () => {
     await load({ ...DETAIL, status: 'active' });
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('PAPER');

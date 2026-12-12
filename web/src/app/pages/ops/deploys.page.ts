@@ -9,7 +9,8 @@ import {
 
 import type { DeployCommand, DeploysView, HistoryRecord } from '../../api/models';
 import { type DeployAction, DeploysService } from '../../api/deploys.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
+import { SystemService } from '../../api/system.service';
+import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { formatDateTime, formatPercent } from '../../core/format/format';
@@ -24,10 +25,12 @@ import {
   BUSY_PHASES,
   COMMAND_WORDS,
   KIND_WORDS,
+  liveImpactLine,
   phaseTone,
   phaseWords,
   releaseText,
   resultTone,
+  restartTouchesLive,
   resultWords,
   secondsText,
 } from './deploy-labels';
@@ -363,6 +366,9 @@ const MIN_REASON = 3;
 export class DeploysPage {
   private readonly api = inject(DeploysService);
   private readonly confirm = inject(ConfirmService);
+  private readonly system = inject(SystemService);
+  /** Whether a restart touches real money, named in each confirmation (OPS-XC-7). */
+  private readonly broker = resource({ loader: () => this.system.broker() });
   private readonly toasts = inject(ToastService);
 
   protected readonly docs = DEPLOY_DOCS;
@@ -497,7 +503,9 @@ export class DeploysPage {
         confirmLabel: t('Deploy now'),
       },
     }[action];
-    if (!(await this.confirm.confirm(text))) return;
+    // Pause never restarts anything; Resume and Deploy now lead to a restart.
+    const options = action === 'pause' ? text : this.withLiveImpact(text);
+    if (!(await this.confirm.confirm(options))) return;
     await this.run(
       () => this.api.command(action, reason),
       t('{command} sent.', { command: t(COMMAND_WORDS[action]) }),
@@ -506,17 +514,43 @@ export class DeploysPage {
 
   protected async rollback(v: DeploysView): Promise<void> {
     const target = releaseText(v.rollback.target);
-    const ok = await this.confirm.confirm({
-      title: t('Roll back to the previous version?'),
-      message: t(
-        'Stonks restarts on {target} once running work is parked safely. You will be asked for a code.',
-        { target },
-      ),
-      confirmLabel: t('Roll back'),
-      tone: 'danger',
-    });
+    const ok = await this.confirm.confirm(
+      this.withLiveImpact({
+        title: t('Roll back to the previous version?'),
+        message: t(
+          'Stonks restarts on {target} once running work is parked safely. You will be asked for a code.',
+          { target },
+        ),
+        confirmLabel: t('Roll back'),
+        tone: 'danger',
+      }),
+    );
     if (!ok) return;
     await this.run(() => this.api.rollback(this.reason().trim()), t('Roll back sent.'));
+  }
+
+  /** Adds what the restart does to live orders, with the LIVE stamp when real money trades. */
+  private withLiveImpact(options: ConfirmOptions): ConfirmOptions {
+    const broker = this.broker.hasValue() ? this.broker.value() : null;
+    const live = restartTouchesLive(broker);
+    return {
+      ...options,
+      message: `${options.message} ${liveImpactLine(broker)}`,
+      ...(live
+        ? {
+            ticket: {
+              kind: t('Restart'),
+              live: true,
+              lines: [
+                {
+                  label: t('Real-money portfolios'),
+                  value: String(broker?.real_money_books ?? 0),
+                },
+              ],
+            },
+          }
+        : {}),
+    };
   }
 
   private async run(call: () => Promise<unknown>, done: string): Promise<void> {

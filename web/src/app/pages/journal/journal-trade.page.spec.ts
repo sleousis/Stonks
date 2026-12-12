@@ -103,6 +103,8 @@ describe('JournalTradePage', () => {
     expect(text).toContain('75.0%');
     expect(text).toContain('the trade plan on the order');
     expect(el.querySelector<HTMLInputElement>('#tags')!.value).toBe('earnings');
+    // BOOKS-X-1: the trade's portfolio stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
   });
 
   it('saves the review with parsed labels and the plan flag', async () => {

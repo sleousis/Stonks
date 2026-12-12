@@ -25,6 +25,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { HelpTip } from '../../shared/ui/help-tip';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -113,6 +114,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
   selector: 'app-halts-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ModeStamp,
     PageHeader,
     DataTable,
     StatusPill,
@@ -299,6 +301,14 @@ export class HaltsPage {
       mobile: 'figure',
     },
     { key: 'scope', label: msg('Scope'), value: this.scopeText, facet: true },
+    // OPS-XC-7: a halt on real money carries the LIVE stamp, as the server recorded it.
+    {
+      key: 'real_money',
+      label: msg('Money'),
+      format: 'mode',
+      live: (h) => h.real_money === true,
+      priority: 2,
+    },
     { key: 'reason', label: msg('Reason'), priority: 3, group: msg('Why') },
     { key: 'clear_reason', label: msg('Why it ended'), priority: 3, group: msg('Why') },
     {
@@ -328,6 +338,11 @@ export class HaltsPage {
   }
 
   /** Real money under this scope: the halt's portfolio, or any of the caller's. */
+  /** A halt on real money: the LIVE stamp in the list, brass on its sheet (OPS-XC-7). */
+  protected isLive(h: HaltView): boolean {
+    return h.real_money === true || this.liveFor(h.scope, h.portfolio_id);
+  }
+
   private liveFor(scope: KillScope, portfolioId: string | null): boolean {
     if (scope === 'portfolio') {
       return this.portfolioOptions().some((p) => p.id === portfolioId && p.trading === 'live');
@@ -350,7 +365,7 @@ export class HaltsPage {
 
   async resume(h: HaltView): Promise<void> {
     const sheet = this.resumeSheet();
-    const live = h.real_money || this.liveFor(h.scope, h.portfolio_id);
+    const live = this.isLive(h);
     const opened = sheet.open({
       live,
       lines: [
@@ -392,7 +407,7 @@ export class HaltsPage {
     // The same ticket as a resume (F8): LIVE stamp and brass when real money trades again.
     const body = await this.resumeSheet().open({
       action: 'clear',
-      live: h.real_money || this.liveFor(h.scope, h.portfolio_id),
+      live: this.isLive(h),
       lines: [
         { label: msg('Scope'), value: this.scopeText(h) },
         { label: msg('Halt'), value: t(HALT_KIND_LABEL[h.kind]) },

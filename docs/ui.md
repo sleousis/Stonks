@@ -834,6 +834,15 @@ top of Settings, System. It reads `GET /api/settings/system` through
   shows a confirmation as an order ticket: `<app-side-tag>` (solid B, outlined
   S), mono figures and `<app-mode-stamp>` (grey PAPER, brass LIVE). A real
   trading run confirms this way. Brass means real money only.
+- **Stamps on money pages.** Every books page (Journal, Insights, Risk, Cash
+  flows, Behaviour, Tax) puts `<app-book-stamp stamp />` in its page header,
+  beside the H1. It shows the shown portfolio's PAPER, BROKER PAPER, LIVE or
+  READ ONLY stamp. The approval ticket lists each of your portfolios that
+  will trade the strategy with its own stamp and follow mode.
+- **Research, never money.** Lab and backtest results, the forecast fan and
+  generated option chains carry one muted line from `<app-research-only>`
+  ("Simulated research on past prices, nothing trades."). They never carry a
+  PAPER or LIVE stamp and never use brass.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
   Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is

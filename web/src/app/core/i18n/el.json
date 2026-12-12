@@ -8336,5 +8336,22 @@
   "To stop now, send /kill to the Stonks bot in Telegram, or stop at your broker.": "Για να σταματήσετε τώρα, στείλτε /kill στο bot του Stonks στο Telegram ή σταματήστε στον μεσίτη σας.",
   "Halt state unknown": "Άγνωστη κατάσταση παύσης",
   "Halt state unknown. Last read {time}": "Άγνωστη κατάσταση παύσης. Τελευταία ανάγνωση {time}",
-  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση."
+  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση.",
+  "Could not read whether a portfolio trades real money. The restart still waits for trading runs and approved tickets.": "Δεν ήταν δυνατό να διαβαστεί αν κάποιο χαρτοφυλάκιο συναλλάσσεται με πραγματικά χρήματα. Η επανεκκίνηση περιμένει ούτως ή άλλως τους κύκλους συναλλαγών και τα εγκεκριμένα εισιτήρια.",
+  "No portfolio trades real money, so no live order is affected.": "Κανένα χαρτοφυλάκιο δεν συναλλάσσεται με πραγματικά χρήματα, άρα καμία πραγματική εντολή δεν επηρεάζεται.",
+  "Real money: 1 portfolio trades live.": "Πραγματικά χρήματα: 1 χαρτοφυλάκιο συναλλάσσεται πραγματικά.",
+  "Real money: {n} portfolios trade live.": "Πραγματικά χρήματα: {n} χαρτοφυλάκια συναλλάσσονται πραγματικά.",
+  "Real money: the broker is a live account.": "Πραγματικά χρήματα: ο χρηματιστής είναι πραγματικός λογαριασμός.",
+  "The restart waits while a trading run is running or due and while approved tickets wait to be sent, so no live order is lost or sent twice.": "Η επανεκκίνηση περιμένει όσο ένας κύκλος συναλλαγών τρέχει ή πλησιάζει και όσο εγκεκριμένα εισιτήρια περιμένουν να σταλούν, ώστε καμία πραγματική εντολή να μη χαθεί ή να σταλεί δύο φορές.",
+  "Money": "Χρήματα",
+  "Paper days": "Ημέρες εικονικών συναλλαγών",
+  "Failed, {done} of {needed}": "Απέτυχε, {done} από {needed}",
+  "Passed, {done} of {needed}": "Πέρασε, {done} από {needed}",
+  "Broker portfolio": "Χαρτοφυλάκιο χρηματιστή",
+  "Failed, none linked": "Απέτυχε, κανένα συνδεδεμένο",
+  "Other check": "Άλλος έλεγχος",
+  "Failed, {reason}": "Απέτυχε, {reason}",
+  "Research only, nothing trades.": "Μόνο έρευνα, τίποτα δεν συναλλάσσεται.",
+  "Simulated research on past prices, nothing trades.": "Προσομοιωμένη έρευνα σε παλιές τιμές, τίποτα δεν συναλλάσσεται.",
+  "Your portfolios that will trade it": "Τα χαρτοφυλάκιά σας που θα τη χρησιμοποιούν για συναλλαγές"
 }

@@ -134,6 +134,8 @@ describe('TaxPage', () => {
   it('shows the settings and saves only what changed', async () => {
     await render();
     expect(el.querySelector<HTMLInputElement>('#tax-base')!.value).toBe('USD');
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
     expect(radio('United States').getAttribute('aria-checked')).toBe('true');
     expect(el.textContent).toContain('Wash sale adjustment');
     expect(saveButton().disabled).toBe(true);

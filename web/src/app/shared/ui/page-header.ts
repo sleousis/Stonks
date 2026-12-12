@@ -18,6 +18,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
  *   </app-page-header>
  *
  *   <app-page-header title="Momentum 12-1" backPath="/strategies" backLabel="Strategies" />
+ *
+ * A money page puts its portfolio's stamp next to the H1 (BOOKS-X-1):
+ *
+ *   <app-page-header title="Journal"><app-book-stamp stamp /></app-page-header>
  */
 @Component({
   selector: 'app-page-header',
@@ -40,7 +44,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             {{ backLabel() ?? 'Back' | t }}
           </a>
         }
-        <h1 tabindex="-1">{{ title() | t }}</h1>
+        <div class="title-row">
+          <h1 tabindex="-1">{{ title() | t }}</h1>
+          <ng-content select="[stamp]" />
+        </div>
         @if (description()) {
           <p class="standfirst description">{{ description() | t }}</p>
         }
@@ -83,7 +90,15 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     .back:hover {
       color: var(--ink);
     }
+    /* The H1 and, on money pages, the portfolio's PAPER or LIVE stamp beside it. */
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+    }
     h1 {
+      min-width: 0;
       font-size: var(--text-title);
       font-weight: var(--weight-title);
       letter-spacing: var(--tracking-title);

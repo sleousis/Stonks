@@ -36,6 +36,7 @@ import { ValueText } from '../../shared/ui/value-text';
 import { JournalScreenshots } from './journal-screenshots';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 type Plan = 'followed' | 'broke' | 'unsaid';
 
@@ -59,6 +60,7 @@ const STOP_SOURCES: Record<string, string> = {
   selector: 'app-journal-trade-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     JournalScreenshots,
     TranslatePipe,
     ValueText,
@@ -80,7 +82,9 @@ const STOP_SOURCES: Record<string, string> = {
       [description]="'A trade from entry to exit, and your review.' | t"
       backPath="/journal"
       [backLabel]="'Journal' | t"
-    />
+    >
+      <app-book-stamp stamp />
+    </app-page-header>
 
     @if (missing()) {
       <app-empty-state

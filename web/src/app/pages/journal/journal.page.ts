@@ -22,6 +22,7 @@ import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 export type JournalView = 'trades' | 'calendar' | 'results' | 'playbooks' | 'costs';
 
@@ -57,6 +58,7 @@ const STANDFIRST: Record<JournalView, string> = {
   selector: 'app-journal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     PageHeader,
     PageTabs,
@@ -78,6 +80,7 @@ const STANDFIRST: Record<JournalView, string> = {
   `,
   template: `
     <app-page-header [title]="'Journal' | t" [description]="standfirst()">
+      <app-book-stamp stamp />
       @if (book() === 'ready' && shown() === 'costs') {
         <app-export-button actions kind="journal" [label]="'Costs CSV' | t" [ghost]="true" />
       }

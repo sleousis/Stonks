@@ -2,12 +2,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { DeploysView } from '../../api/models';
+import type { BrokerInfo, DeploysView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { DeploysPage } from './deploys.page';
 import {
+  liveImpactLine,
   phaseTone,
   phaseWords,
   releaseText,
@@ -99,6 +100,36 @@ describe('deploy labels', () => {
       }),
     ).toBe('Stonks 1.0.0 · abcdef1 (#112)');
     expect(versionText({ version: '1.0.0', source: 'unknown' })).toBe('Stonks 1.0.0');
+  });
+});
+
+describe('liveImpactLine (OPS-XC-7)', () => {
+  const sim: BrokerInfo = {
+    kind: 'simulated',
+    paper: true,
+    allow_live: false,
+    credentials_configured: false,
+  };
+
+  it('says no live order is affected when nothing trades real money', () => {
+    expect(liveImpactLine({ ...sim, real_money_books: 0 })).toBe(
+      'No portfolio trades real money, so no live order is affected.',
+    );
+  });
+
+  it('names the real-money portfolios and how the restart waits for them', () => {
+    const line = liveImpactLine({ ...sim, real_money_books: 2 });
+    expect(line).toContain('Real money: 2 portfolios trade live.');
+    expect(line).toContain('approved tickets');
+  });
+
+  it('names a live broker account', () => {
+    const line = liveImpactLine({ ...sim, kind: 'alpaca', paper: false });
+    expect(line).toContain('the broker is a live account');
+  });
+
+  it('never claims no real money when the broker could not be read', () => {
+    expect(liveImpactLine(null)).toContain('Could not read');
   });
 });
 
@@ -212,6 +243,29 @@ describe('DeploysPage', () => {
     await tick(5);
     fixture.detectChanges();
     expect(el.querySelector<HTMLInputElement>('#deploy-reason')!.value).toBe('');
+  });
+
+  it('names real money on Deploy now with a LIVE ticket, never on Pause (OPS-XC-7)', async () => {
+    confirm.mockResolvedValue(false);
+    (await nextRequest(http, '/api/brokers')).flush({
+      kind: 'simulated',
+      paper: true,
+      allow_live: false,
+      credentials_configured: false,
+      real_money_books: 2,
+    });
+    await load(view());
+    typeReason('ship it');
+    button('Deploy now').click();
+    await tick(5);
+    const options = confirm.mock.calls[0][0];
+    expect(options.message).toContain('Real money: 2 portfolios trade live.');
+    expect(options.ticket).toEqual(expect.objectContaining({ live: true }));
+    confirm.mockClear();
+    button('Pause updates').click();
+    await tick(5);
+    expect(confirm.mock.calls[0][0].ticket).toBeUndefined();
+    expect(confirm.mock.calls[0][0].message).not.toContain('Real money');
   });
 
   it('sends nothing when the confirm is cancelled', async () => {

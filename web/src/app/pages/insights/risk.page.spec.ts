@@ -45,6 +45,7 @@ describe('RiskPage', () => {
           useValue: {
             selectedId: selected,
             live: signal(false),
+            current: () => ({ id: 'pf_1', name: 'Main', kind: 'simulated', trading: 'paper' }),
             state: () => 'ready',
             noBook: () => false,
             query: () => (selected() ? { portfolio_id: selected() } : {}),
@@ -95,6 +96,8 @@ describe('RiskPage', () => {
   it('leaves "why did a ticker trade" to trading runs and orders (F68)', async () => {
     await flushAll();
     expect(el.querySelector('app-why-not-panel')).toBeNull();
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
   });
 
   it('shows each measure against its limit, with the status in words', async () => {

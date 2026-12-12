@@ -16,6 +16,7 @@ import {
   HELD_POSITIONS_LINE,
   type PromotionSteps,
   demoteOptions,
+  followerBooks,
   isGoLiveRefusal,
   promoteThroughGate,
 } from './governance';
@@ -197,7 +198,8 @@ describe('promoteThroughGate ticket (UX-03)', () => {
       golive: () => Promise.resolve(goLiveReport('momentum_3fa9c21b', true)),
       promote: () => Promise.resolve('done'),
       broker: () => Promise.resolve(broker),
-      followers: () => Promise.resolve(['Main book']),
+      followers: () =>
+        Promise.resolve([{ name: 'Main book', mode: 'Paper', live: false, stage: null }]),
       title: 'Go live with Momentum 3fa9?',
       message: 'It places orders from the next trading run.',
       confirmLabel: 'Go live',
@@ -230,6 +232,33 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(paper.form.textContent).not.toContain('Real money');
     expect(isHoldDialog(el)).toBe(true);
     await expect(live.result).resolves.toBeNull();
+  });
+
+  it('lists each of your portfolios with its own PAPER or LIVE stamp and follow mode (STRAT-GATE-12)', async () => {
+    const report = { ...goLiveReport('momentum_3fa9c21b', true), real_money_books: 1 };
+    const { form } = await open(alpaca(true), {
+      golive: () => Promise.resolve(report),
+      followers: () =>
+        Promise.resolve([
+          { name: 'Main book', mode: 'Paper', live: false, stage: 'sim_paper' },
+          { name: 'IBKR real', mode: 'Approve each trade', live: true, stage: 'live_small' },
+        ]),
+    });
+    const rows = [...form.querySelectorAll('.ticket-books li')];
+    expect(rows.map((r) => r.querySelector('.book-name')!.textContent)).toEqual([
+      'Main book',
+      'IBKR real',
+    ]);
+    expect(rows.map((r) => r.querySelector('.book-mode')!.textContent)).toEqual([
+      'Paper',
+      'Approve each trade',
+    ]);
+    expect(rows.map((r) => r.querySelector('.stamp')!.getAttribute('data-mode'))).toEqual([
+      'paper',
+      'live',
+    ]);
+    // Each stamp says its money in words for screen readers.
+    expect(rows[1].querySelector('.stamp')!.textContent).toContain('real money');
   });
 
   it('stamps LIVE when a follower is at a real-money stage behind a paper broker', async () => {
@@ -285,5 +314,39 @@ describe('isGoLiveRefusal', () => {
     expect(isGoLiveRefusal(refusal())).toBe(true);
     expect(isGoLiveRefusal(new ApiError(400, 'x', 'y'))).toBe(false);
     expect(isGoLiveRefusal(new Error('x'))).toBe(false);
+  });
+});
+
+describe('followerBooks (STRAT-GATE-12)', () => {
+  const books = [
+    { id: 'pf_1', name: 'Main', kind: 'simulated', trading: 'paper', live_stage: 'sim_paper' },
+    { id: 'pf_2', name: 'Real', kind: 'broker', trading: 'live', live_stage: 'live_small' },
+    { id: 'pf_3', name: 'DEGIRO', kind: 'broker', trading: 'paper', live_stage: null },
+  ];
+
+  it('stamps each follow by its portfolio and says its mode, leaving alerts out', () => {
+    const follows = [
+      { strategy_id: 's1', portfolio_id: 'pf_1', mode: 'paper' },
+      { strategy_id: 's1', portfolio_id: 'pf_2', mode: 'auto' },
+      { strategy_id: 's1', portfolio_id: 'pf_3', mode: 'approve' },
+      { strategy_id: 's1', portfolio_id: null, mode: 'notify' },
+      { strategy_id: 's2', portfolio_id: 'pf_2', mode: 'auto' },
+    ];
+    expect(followerBooks('s1', follows, books)).toEqual([
+      { name: 'Main', mode: 'Paper', live: false, stage: 'sim_paper', readOnly: false },
+      { name: 'Real', mode: 'Automatic', live: true, stage: 'live_small', readOnly: false },
+      { name: 'DEGIRO', mode: 'Approve each trade', live: false, stage: null, readOnly: true },
+    ]);
+  });
+
+  it('keeps a portfolio it cannot name as a plain line', () => {
+    const out = followerBooks(
+      's1',
+      [{ strategy_id: 's1', portfolio_id: 'pf_x', mode: 'paper' }],
+      [],
+    );
+    expect(out).toEqual([
+      { name: 'One of your portfolios', mode: 'Paper', live: false, stage: null, readOnly: false },
+    ]);
   });
 });
