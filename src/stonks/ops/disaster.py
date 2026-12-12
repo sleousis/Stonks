@@ -32,9 +32,11 @@ from pathlib import Path
 from typing import Literal
 
 from stonks.logging import get_logger
+from stonks.ops.after_restore import AfterRestore, secure_restored_state
 from stonks.ops.backup import _ID_RE, MANIFEST, DataPaths, backup_id_order, read_manifest
 from stonks.ops.restore import (
     _aside_name,
+    _deletions_source,
     _place_file,
     _place_tree,
     _roll_back,
@@ -66,6 +68,8 @@ class DisasterRestoreResult:
     snapshot: Snapshot
     expected: dict[str, int]
     moved_aside: list[Path] = field(default_factory=list)
+    #: Sessions ended, deletions replayed and books halted.
+    secured: AfterRestore = field(default_factory=AfterRestore)
 
 
 def find_snapshot(root: str | Path) -> Snapshot:
@@ -123,10 +127,12 @@ def restore_snapshot(
             restored = restore_backup(snapshot.path, target, force=True, now=now)
         except Exception as exc:
             raise DisasterRestoreError(str(exc)) from exc
-        moved = restored.moved_aside
+        moved, secured = restored.moved_aside, restored.secured
     else:
-        moved = _restore_volume(DataPaths.under(snapshot.path), target, now)
-    result = DisasterRestoreResult(snapshot=snapshot, expected=expected, moved_aside=moved)
+        moved, secured = _restore_volume(DataPaths.under(snapshot.path), target, now)
+    result = DisasterRestoreResult(
+        snapshot=snapshot, expected=expected, moved_aside=moved, secured=secured
+    )
     problems = check_restored(data_dir, expected)
     if problems:
         raise DisasterRestoreError(
@@ -190,7 +196,9 @@ def _check_complete(snapshot: Snapshot, expected: Mapping[str, int]) -> None:
         )
 
 
-def _restore_volume(source: DataPaths, target: DataPaths, now: datetime | None) -> list[Path]:
+def _restore_volume(
+    source: DataPaths, target: DataPaths, now: datetime | None
+) -> tuple[list[Path], AfterRestore]:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     occupied = occupied_paths(target)
     moved: list[tuple[Path, Path]] = []
@@ -216,11 +224,18 @@ def _restore_volume(source: DataPaths, target: DataPaths, now: datetime | None) 
             lake.migrate()
         with SqliteState(target.state) as state:
             state.migrate()
+            secured = secure_restored_state(
+                state,
+                backup_id=source.state.parent.name,
+                deletions_from=_deletions_source(target, moved, None),
+                data_dir=target.lake.parent,
+                now=now,
+            )
     except Exception as exc:
         untouched = set(occupied) - {original for original, _ in moved}
         _roll_back(target, moved, untouched)
         raise DisasterRestoreError(f"restore failed and was rolled back: {exc}") from exc
-    return [aside for _, aside in moved]
+    return [aside for _, aside in moved], secured
 
 
 def _state_file_problem(path: Path) -> str | None:

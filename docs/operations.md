@@ -140,7 +140,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `health`: checks, and opens or clears the operational halt | every 4 hours | none |
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
 | `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
-| `restore_drill`: restore the newest copy from the bucket into a scratch folder, timed against the RTO; runs when the last drill is 30 days old, skips while off-machine backup is off | Sunday 06:30 UTC | none |
+| `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
@@ -417,6 +417,21 @@ A backup job shows its steps in the console (state, lake, bar files, manifest, v
 Before a backup writes anything it checks the free space on its disk. It needs room for the state DB, the lake, their WAL files and the artifacts, plus the Parquet bars when they sit on another disk (on the same disk they are hard links), plus `[backup] space_margin_pct` (10). When the disk is too small the backup fails with a sentence that names the space it needs and the space that is free. Older backups are kept.
 
 Every backup step writes an `audit_log` row: `backup.create`, `backup.verify`, `backup.prune` and `backup.restore`, with the actor, the backup id and `outcome` (`succeeded` or `failed`). The console and API rows name the admin (`user:<id>`), the scheduler's rows `service:scheduler`, and the `stonks backup` commands `cli:<os user>`. A failed audit write is logged and never fails the backup.
+
+### What a restore does to the restored data
+
+A backup is older than the data it replaces, so a restore makes the restored state safe before anything starts on it:
+
+- **Sessions end.** Every browser session in the restored state is revoked, also one still waiting for the second factor. A session revoked after the backup cannot come back, and everyone signs in again (REQ-ACCT-OPS-8).
+- **Deletions are replayed.** Each `account.deleted` row in the state the restore replaces is applied again, so a person who deleted their account after the backup stays deleted (REQ-QUAL-PRIV-4). A restore with `--force` reads the data it moves aside. A restore into another folder (`--data-dir`, the console's staged restore) reads the live state DB.
+- **Books at a broker stop.** Every portfolio at `broker_paper` or above, and the default book when the system broker is live, gets a `broker_drift` halt that stops buys and sells (REQ-OPS-BAK-18). Only an admin can clear it, with a reason, and only after a reconcile since the restore came back `clean` or `warn` and no ticket from before the restore still waits to be sent. Run `uv run stonks reconcile run --portfolio <id>`, reject old tickets, then clear the halt.
+- **The lake is not rewritten.** `known_at` and every `_versions` row come back exactly as backed up, so point-in-time reads match (REQ-OPS-BAK-19).
+
+### Backup health
+
+`stonks health`, the Health page and the scheduled health job show `local_backup`: the age of the newest verified local backup. It fails when it is older than `[status_board] backup_late_hours` (26), or when the last backup attempt failed after it. A new install with no backup yet shows a warning until its first nightly backup. The health job sends one alert to the admins when it starts failing and a daily reminder while it lasts. It never stops trading (REQ-OPS-BAK-23). With off-machine backup on, `offsite_backup` does the same for the copy in the bucket.
+
+The `restore_drill` job runs on every install. Without a bucket it restores the newest local backup into a scratch folder, checks that the state DB is there, not empty and holds at least the rows the backup counted, then deletes the scratch folder (REQ-OPS-BAK-12). Run one by hand with `uv run stonks backup offsite drill --local`.
 
 Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at least 7 years). Orders, fills, tickets, halts, stage changes, kill switch drills and reconcile reports stay in the state DB for good: a database trigger refuses any delete, so no retention job can remove them, and every backup holds the whole state DB. Backup pruning only removes old backup folders, never rows. An account deletion keeps orders and fills under a pseudonymous id.
 

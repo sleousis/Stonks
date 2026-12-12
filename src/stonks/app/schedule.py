@@ -112,8 +112,9 @@ TRADING_ACTIONS = frozenset(
     {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
 )
 
-#: Jobs that need ``[backup.offsite]`` on.
-_OFFSITE_ACTIONS = frozenset({"offsite_backup", "restore_drill"})
+#: Jobs that need ``[backup.offsite]`` on. The restore drill is not one:
+#: without a bucket it restores the newest local backup (REQ-OPS-BAK-12).
+_OFFSITE_ACTIONS = frozenset({"offsite_backup"})
 
 #: Jobs that act only on portfolios at a broker or past the simulated stage.
 _LIVE_ACTIONS = frozenset(
