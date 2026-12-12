@@ -10,6 +10,10 @@ and, when it has one, the stream's
 - :meth:`EngineMonitor.record_order` measures event to order latency: from
   the moment the bar close was dispatched to the moment an order went out.
   The decision step and the router call it.
+- :meth:`EngineMonitor.record_decision` measures how long all books took
+  for their decision step on one bar close, against the budget
+  (``[engine] decision_budget_seconds``, 5 s, REQ-ADV-ENGINE-13). A
+  breach is logged and counted.
 - The status row (``engine_status``, see :mod:`stonks.engine.status`) is
   how the API, the metrics endpoint and the scheduler's dead-man read an
   engine that runs in another process. Publishing is throttled by wall
@@ -136,6 +140,7 @@ class EngineMonitor:
         wall: Callable[[], float] = time.monotonic,
         delayed_data: bool = False,
         books: Sequence[Mapping[str, Any]] = (),
+        decision_budget: float | None = 5.0,
     ) -> None:
         self.driver = driver
         #: The engine builds bars from delayed quotes (paper books only,
@@ -154,6 +159,11 @@ class EngineMonitor:
         self.last_dispatch_at: datetime | None = None
         self.dispatch_lag = LatencyHistogram()
         self.event_to_order = LatencyHistogram()
+        #: Wall time of the decision step of all books on one bar close.
+        self.decision_step = LatencyHistogram()
+        #: The budget for :attr:`decision_step` in seconds (``None``: none).
+        self.decision_budget = decision_budget
+        self.budget_breaches = 0
         self._dispatched: OrderedDict[int, datetime] = OrderedDict()
 
     # ---- wiring ----------------------------------------------------------------------
@@ -200,6 +210,25 @@ class EngineMonitor:
         self.event_to_order.observe(seconds)
         return seconds
 
+    def record_decision(self, seconds: float, *, close_at: datetime | None = None) -> bool:
+        """The decision step of every book took ``seconds`` of wall time on
+        one bar close. Returns whether that broke the budget; a breach is
+        logged and counted."""
+        self.decision_step.observe(seconds)
+        budget = self.decision_budget
+        if budget is None or seconds <= budget:
+            return False
+        self.budget_breaches += 1
+        _log.warning(
+            "engine.decision_budget_breached",
+            engine=self.engine_id,
+            seconds=round(seconds, 3),
+            budget_seconds=budget,
+            breaches=self.budget_breaches,
+            close=_iso(close_at),
+        )
+        return True
+
     # ---- status ----------------------------------------------------------------------
 
     def snapshot(self, *, state: str | None = None) -> dict[str, Any]:
@@ -229,6 +258,11 @@ class EngineMonitor:
             "latency": {
                 "dispatch_lag": self.dispatch_lag.as_dict(),
                 "event_to_order": self.event_to_order.as_dict(),
+                "decision_step": self.decision_step.as_dict(),
+            },
+            "decision_budget": {
+                "seconds": self.decision_budget,
+                "breaches": self.budget_breaches,
             },
         }
 

@@ -1,5 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -8,8 +8,13 @@ import { provideApi } from '../../api/provide-api';
 import { StreamService } from '../../api/stream.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { EngineControlPanel } from './engine-control-panel';
 import { LivePage } from './live.page';
 import { engine, pnlRow, status, statusWithPnl } from './live-test-fixtures';
+
+/** The admin control panel has its own spec; here it stays quiet. */
+@Component({ selector: 'app-engine-control-panel', template: '' })
+class QuietControlPanel {}
 
 describe('LivePage', () => {
   let fixture: ComponentFixture<LivePage>;
@@ -18,6 +23,10 @@ describe('LivePage', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    TestBed.overrideComponent(LivePage, {
+      remove: { imports: [EngineControlPanel] },
+      add: { imports: [QuietControlPanel] },
     });
     http = TestBed.inject(HttpTestingController);
   });

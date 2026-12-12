@@ -152,6 +152,16 @@ class EngineBooksService:
                     portfolio_id=book.portfolio_id,
                     details={"book": book.id, "reason": reason},
                 )
+                from stonks.engine.history import EngineHistory
+
+                EngineHistory(state).record(
+                    "halt",
+                    actor=scope.actor,
+                    reason=reason,
+                    book_id=book.id,
+                    portfolio_id=book.portfolio_id,
+                    details={"halt_id": halt.id, "kind": halt.kind, "halt": halt.halt},
+                )
         if created:
             try:
                 notify_trip(state, halt)

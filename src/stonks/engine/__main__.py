@@ -14,7 +14,8 @@ engine (roadmap 21.2.5).
 - ``stop``: ask the running engine to stop and wait for it.
 
 Exit codes: 0 done, 2 not configured or off, 3 another engine runs,
-4 the start failed (an order still unknown after reconciliation).
+4 the start failed (an order still unknown after reconciliation), 5 the
+crash limit stops every start (REQ-ADV-PROC-9).
 """
 
 from __future__ import annotations
@@ -92,6 +93,7 @@ def _serve(
 ) -> int:
     from stonks.core.clock import SYSTEM_CLOCK, FakeClock
     from stonks.engine.control import EngineAlreadyRunningError
+    from stonks.engine.crash_guard import EngineCrashLoopError
     from stonks.engine.process import build_engine, session_window
     from stonks.engine.replay_state import ReplayStateError
     from stonks.execution.order_state import ReconciliationPendingError
@@ -164,6 +166,9 @@ def _serve(
             except ReconciliationPendingError as exc:
                 print(f"the engine did not start: {exc}", file=sys.stderr)
                 return 4
+            except EngineCrashLoopError as exc:
+                print(f"the engine did not start: {exc}", file=sys.stderr)
+                return 5
             stats = process.run()
             out = {"run_id": process.run_id, **stats.snapshot()}
             if replay is not None:
@@ -176,6 +181,22 @@ def _serve(
 
 def _no_replay_broker(settings: Settings, portfolio_id: str) -> Any:
     raise ValueError(f"a replay trades simulated books only ({portfolio_id} is at a broker)")
+
+
+#: The actor of requests made from this command line.
+CLI_ACTOR = "service:cli"
+
+
+def _history(settings: Settings, kind: Any, reason: str) -> None:
+    """A start or stop request in the engine history (REQ-ADV-IMON-12)."""
+    from stonks.engine.history import EngineHistory
+    from stonks.store.state import SqliteState
+
+    try:
+        with SqliteState(settings.state.path) as state:
+            EngineHistory(state).record(kind, actor=CLI_ACTOR, reason=reason)
+    except Exception as exc:  # the request goes on without its row
+        print(f"could not write the engine history: {exc}", file=sys.stderr)
 
 
 def _status(settings: Settings) -> int:
@@ -206,7 +227,9 @@ def _stop(settings: Settings, timeout: float | None) -> int:
     if not control.running():
         print("no engine is running")
         return 0
-    control.request_stop("python -m stonks.engine stop")
+    reason = "python -m stonks.engine stop"
+    _history(settings, "stop_request", reason)
+    control.request_stop(reason, actor=CLI_ACTOR)
     wait = settings.engine.stop_timeout_seconds if timeout is None else timeout
     if control.wait_stopped(wait):
         print("the engine stopped")

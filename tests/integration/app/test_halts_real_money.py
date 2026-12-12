@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 
+import pydantic
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
@@ -253,3 +254,82 @@ def test_the_strategy_stop_routes(client, people, settings):
         assert client.get("/api/halts/strategy-stops", headers=AUTH).json()["total"] == 0
     finally:
         client.app.dependency_overrides.clear()
+
+
+# ---- intraday halts on a live book (REQ-ADV-IRISK-10) --------------------------------
+
+
+@pytest.fixture
+def engine_book(services, people):
+    """The live portfolio trades an intraday engine book."""
+    from stonks.engine.settings import EngineBookSettings
+
+    base = services.context.base_settings
+    base.engine.books = [
+        EngineBookSettings(id="bars", portfolio_id=people["live"], strategies=["x"])
+    ]
+    services.context.invalidate_settings()
+    return "bars"
+
+
+def _admin(settings, name: str) -> Scope:
+    with SqliteState(settings.state.path) as state:
+        return Scope.for_user(
+            UserRepository(state).create(display_name=name, role=Role.ADMIN, actor="t")
+        )
+
+
+@pytest.mark.parametrize("kind", ["intraday_loss", "runaway"])
+def test_clearing_an_intraday_halt_on_a_live_book(halts, people, settings, engine_book, kind):
+    """The portfolio's trader or an admin, a reason, a fresh second factor,
+    and an audit_log row. Another trader cannot see the halt at all."""
+    trader, other = people["trader"], people["other"]
+    with SqliteState(settings.state.path) as state:
+        halt, _ = trip_halt(
+            state, kind, reason="engine", actor="service:intraday", portfolio_id=people["live"]
+        )
+    admin = _admin(settings, "A")
+    with pytest.raises(pydantic.ValidationError):
+        ClearHaltRequest(reason="")
+    with pytest.raises(NotFoundError):
+        halts.clear(_principal(other, fresh=True), halt.id, ClearHaltRequest(reason="not mine"))
+    with pytest.raises(StepUpRequired):
+        halts.clear(_principal(trader, via="token"), halt.id, ClearHaltRequest(reason="ok"))
+    with pytest.raises(StepUpRequired):
+        halts.clear(_principal(admin), halt.id, ClearHaltRequest(reason="ok"))
+    view = halts.clear(
+        _principal(trader, fresh=True), halt.id, ClearHaltRequest(reason="loss explained")
+    )
+    assert view.active is False
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT actor, action, details_json FROM audit_log"
+            " WHERE action = 'risk_halt.clear' AND target_id = ?",
+            [str(halt.id)],
+        )
+    assert len(rows) == 1
+    assert trader.user_id in rows[0]["actor"]
+    assert "loss explained" in rows[0]["details_json"]
+
+
+def test_an_admin_clears_an_intraday_halt_on_a_live_engine_book(
+    halts, people, settings, engine_book
+):
+    with SqliteState(settings.state.path) as state:
+        halt, _ = trip_halt(
+            state, "intraday_loss", reason="engine", actor="service:intraday",
+            portfolio_id=people["live"],
+        )  # fmt: skip
+    admin = _admin(settings, "A2")
+    view = halts.clear(_principal(admin, fresh=True), halt.id, ClearHaltRequest(reason="checked"))
+    assert view.active is False
+
+
+def test_an_admin_does_not_see_halts_on_a_book_without_an_engine(halts, people, settings):
+    with SqliteState(settings.state.path) as state:
+        halt, _ = trip_halt(
+            state, "drawdown", reason="x", actor="system", portfolio_id=people["live"]
+        )
+    admin = _admin(settings, "A3")
+    with pytest.raises(NotFoundError):
+        halts.clear(_principal(admin, fresh=True), halt.id, ClearHaltRequest(reason="no"))

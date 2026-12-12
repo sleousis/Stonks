@@ -16,6 +16,7 @@ import {
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { EngineControlPanel } from './engine-control-panel';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -54,6 +55,7 @@ export const LIVE_REFRESH_MS = 15_000;
     ErrorState,
     LoadingState,
     UpdatedAgo,
+    EngineControlPanel,
   ],
   templateUrl: './live.page.html',
   styleUrl: './live.page.scss',

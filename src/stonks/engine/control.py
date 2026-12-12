@@ -11,6 +11,8 @@ operator talk to it the same way:
   know whether the engine is up.
 - ``stop``: a stop request. The process checks it on every event (sources
   send heartbeats while idle) and stops cleanly.
+- ``start``: who asked for the next start and why (JSON). The process
+  reads and removes it when it starts, for the engine history.
 - ``engine.log``: the output of a process the scheduler started.
 
 :class:`EngineLauncher` is the seam that starts a process.
@@ -21,6 +23,7 @@ Tests pass a fake launcher.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -38,7 +41,37 @@ _log = get_logger("stonks.engine.control")
 
 LOCK_NAME = "engine.lock"
 STOP_NAME = "stop"
+START_NAME = "start"
 LOG_NAME = "engine.log"
+
+
+@dataclass(frozen=True)
+class ControlRequest:
+    """Who asked for a start or a stop, and why (REQ-ADV-IMON-12)."""
+
+    actor: str
+    reason: str
+
+
+def _write_request(path: Path, actor: str, reason: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"actor": actor, "reason": reason}), encoding="utf-8")
+
+
+def _read_request(path: Path, default_actor: str) -> ControlRequest | None:
+    """The request in ``path``. Plain text (an older stop file) is a reason."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        actor = str(data.get("actor") or "").strip() or default_actor
+        return ControlRequest(actor=actor, reason=str(data.get("reason") or "").strip())
+    return ControlRequest(actor=default_actor, reason=raw.strip())
 
 
 class EngineAlreadyRunningError(RuntimeError):
@@ -58,6 +91,10 @@ class EngineControl:
     @property
     def stop_path(self) -> Path:
         return self.dir / STOP_NAME
+
+    @property
+    def start_path(self) -> Path:
+        return self.dir / START_NAME
 
     @property
     def log_path(self) -> Path:
@@ -85,6 +122,16 @@ class EngineControl:
     def clear_stop(self) -> None:
         self.stop_path.unlink(missing_ok=True)
 
+    def stop_request(self) -> ControlRequest | None:
+        """Who asked to stop, and why (``None``: no stop request)."""
+        return _read_request(self.stop_path, "unknown")
+
+    def take_start_request(self) -> ControlRequest | None:
+        """Who asked for this start, and why. Removes the request."""
+        request = _read_request(self.start_path, "unknown")
+        self.start_path.unlink(missing_ok=True)
+        return request
+
     # ---- the operator side ---------------------------------------------------------
 
     def running(self) -> bool:
@@ -99,9 +146,13 @@ class EngineControl:
         probe.release()
         return False
 
-    def request_stop(self, reason: str = "requested") -> None:
-        self.dir.mkdir(parents=True, exist_ok=True)
-        self.stop_path.write_text(reason, encoding="utf-8")
+    def request_stop(self, reason: str = "requested", *, actor: str = "unknown") -> None:
+        _write_request(self.stop_path, actor, reason)
+
+    def request_start(self, reason: str, *, actor: str) -> None:
+        """Leave who asks for the next start and why, for the process to
+        record. Write it just before launching."""
+        _write_request(self.start_path, actor, reason)
 
     def wait_stopped(
         self,

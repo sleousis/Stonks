@@ -221,7 +221,7 @@ def test_a_stop_request_ends_the_run_cleanly(lake, state, recording, tmp_path) -
     process._on_decision = _StopAfter(control, 30)
     stats = process.run()
     assert stats.bar_closes < 40
-    assert process.stop_reason == "stop requested"
+    assert process.stop_reason == "test"
     assert run_row(state, process.run_id or "")["status"] == "stopped"
     # working simulated day orders expire at the stop, nothing stays open
     open_rows = state.sql(
@@ -295,13 +295,20 @@ def test_a_decision_made_again_after_a_crash_is_never_sent_twice(lake, state, re
         "UPDATE engine_runs SET last_close_at = ? WHERE id = ?",
         [lagged.isoformat(), first.run_id],
     )
+    before = set(sent_ids(state))
     routed: list[RoutedDecision] = []
     second = replay_process(lake, state, recording, [book(PF)], decisions=routed)
     second.run()
     counts = Counter(sent_ids(state))
     assert max(counts.values()) == 1
     replayed = [a for r in routed if r.decision.at <= first.stats.last_close_at for a in r.acks]
-    assert all(a.status == "known" for a in replayed)
+    # every order the crashed run routed comes back ``known``, never sent
+    # again. The restart knows the holdings and their owners from the
+    # ledger (REQ-ADV-PROC-8), so it may also decide an exit the crashed
+    # run had not reached yet: that is a new client id, sent once.
+    again = [a for a in replayed if a.client_id in before]
+    assert again and all(a.status == "known" for a in again)
+    assert all(a.status == "sent" for a in replayed if a.client_id not in before)
 
 
 def test_a_clean_run_of_the_same_session_does_not_skip(lake, state, recording) -> None:

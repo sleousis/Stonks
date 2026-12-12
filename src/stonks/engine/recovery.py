@@ -14,7 +14,9 @@ process holds in memory is needed to resume after a crash:
   broker keeps its orders, and the router's startup reconciliation syncs
   them instead.
 - :func:`ledger_fills` reads fills in booking order, so the decision step
-  learns who owns each holding again.
+  learns who owns each holding again. The owner is ``orders.strategy_id``
+  for a registered strategy, else ``orders.strategy_owner`` (migration
+  091): a catalog strategy or a flatten order (REQ-ADV-PROC-8).
 
 Client ids are deterministic (book, strategy, bar, ticker, side), and the
 router never sends a client id already in the ledger. So a decision made
@@ -36,13 +38,17 @@ from stonks.execution.brokers.base import QTY_EPSILON
 from stonks.execution.order_state import current_state, write_state
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.logging import get_logger
-from stonks.production.ledger import ledger_filter
+from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.engine.recovery")
 
 EngineMode = Literal["live", "replay"]
 EngineRunStatus = Literal["running", "stopped", "failed", "crashed"]
+
+#: The ledger column with the owner of an order whose strategy is not in
+#: the registry (migration 091).
+OWNER_COLUMN = "strategy_owner"
 
 #: Why the orders of a dead simulated book were closed.
 LOST_REASON = "engine restart: the simulated broker's working orders ended with the process"
@@ -214,12 +220,30 @@ class LedgerFill:
     strategy_id: str | None
 
 
+def record_owner(state: SqliteState, client_id: str, owner: str | None) -> None:
+    """Keep the strategy behind an order in the ledger (REQ-ADV-PROC-8).
+    A no-op without an owner or before migration 091."""
+    if not owner or OWNER_COLUMN not in ledger_columns(state, "orders"):
+        return
+    state.execute(
+        f"UPDATE orders SET {OWNER_COLUMN} = ? WHERE client_id = ? AND {OWNER_COLUMN} IS NULL",
+        [owner, client_id],
+    )
+
+
 def ledger_fills(state: SqliteState, portfolio_id: str, *, after_id: int = 0) -> list[LedgerFill]:
-    """Fills of ``portfolio_id`` with ``fills.id > after_id``, in booking order."""
+    """Fills of ``portfolio_id`` with ``fills.id > after_id``, in booking
+    order. ``strategy_id`` is the order's owner: the registered strategy,
+    else ``orders.strategy_owner``."""
     where, params = ledger_filter(state, "orders", portfolio_id, alias="o")
+    owner = (
+        f"COALESCE(o.strategy_id, o.{OWNER_COLUMN})"
+        if OWNER_COLUMN in ledger_columns(state, "orders")
+        else "o.strategy_id"
+    )
     rows = state.sql(
         "SELECT f.id, f.order_client_id, f.ticker, o.side, f.quantity, f.price, f.fee,"
-        " o.strategy_id FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
+        f" {owner} AS strategy_id FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE f.id > ? AND {where} ORDER BY f.id",
         [after_id, *params],
     )

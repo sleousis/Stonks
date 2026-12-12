@@ -29,7 +29,8 @@ import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.logging import get_logger
@@ -337,6 +338,44 @@ def _engine_control(ctx: RunContext) -> Any:
     return EngineControl(control_dir_for(ctx.settings.engine, ctx.settings.state.path))
 
 
+#: The actor of the engine requests the scheduler makes.
+SCHEDULER_ACTOR = "service:scheduler"
+
+
+def _recent_engine_crashes(ctx: RunContext) -> int:
+    """Live engine runs that crashed inside ``[engine] crash_window_minutes``.
+    An unreadable state DB counts none: the engine checks again itself."""
+    from stonks.engine.crash_guard import recent_crashes
+    from stonks.store.state import SqliteState
+
+    window = timedelta(minutes=ctx.settings.engine.crash_window_minutes)
+    if not Path(ctx.settings.state.path).exists():
+        return 0
+    try:
+        with SqliteState(ctx.settings.state.path) as state:
+            return recent_crashes(state, datetime.now(UTC), window)
+    except Exception as exc:
+        _log.warning("engine.crash_count_failed", error=str(exc))
+        return 0
+
+
+def _engine_history(ctx: RunContext, kind: Any, reason: str) -> None:
+    """Write the scheduler's start or stop request to the engine history
+    (REQ-ADV-IMON-12). Never raises: the request goes on."""
+    from stonks.engine.history import EngineHistory
+    from stonks.store.state import SqliteState
+
+    if not Path(ctx.settings.state.path).exists():
+        return
+    try:
+        with SqliteState(ctx.settings.state.path) as state:
+            EngineHistory(state).record(
+                kind, actor=SCHEDULER_ACTOR, reason=reason, details={"job": ctx.spec.name}
+            )
+    except Exception as exc:
+        _log.warning("engine.history_failed", kind=kind, error=str(exc))
+
+
 def engine_start_job(ctx: RunContext) -> JobOutcome:
     """Start the engine process for the fire's session, before the open.
     Skips while ``[engine]`` is off or has no books, on a closed day, and
@@ -356,6 +395,13 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     control = _engine_control(ctx)
     if control.running():
         return JobOutcome("skipped", {"reason": "already_running"})
+    crashes = _recent_engine_crashes(ctx)
+    if crashes >= cfg.crash_limit:
+        # REQ-ADV-PROC-9: no automatic start after the crash limit
+        return JobOutcome("skipped", {"reason": "crash_limit", "crashes": crashes})
+    reason = f"scheduler job {ctx.spec.name} before the open of {session.isoformat()}"
+    _engine_history(ctx, "start_request", reason)
+    control.request_start(reason, actor=SCHEDULER_ACTOR)
     result = engine_launcher().launch(control, session)
     return JobOutcome("succeeded", {"pid": result.pid, "session": session.isoformat()})
 
@@ -369,7 +415,9 @@ def engine_stop_job(ctx: RunContext) -> JobOutcome:
     if not control.running():
         reason = "not_running" if ctx.settings.engine.enabled else "engine_off"
         return JobOutcome("skipped", {"reason": reason})
-    control.request_stop(f"scheduler job {ctx.spec.name}")
+    reason = f"scheduler job {ctx.spec.name} after the close"
+    _engine_history(ctx, "stop_request", reason)
+    control.request_stop(reason, actor=SCHEDULER_ACTOR)
     timeout = ctx.settings.engine.stop_timeout_seconds
     if control.wait_stopped(timeout):
         return JobOutcome("succeeded", {"stopped": True})

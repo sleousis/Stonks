@@ -90,6 +90,12 @@ class EngineView(BaseModel):
     stream: StreamHealthView | None
     dispatch_lag: LatencyView
     event_to_order: LatencyView
+    #: Wall time of every book's decision step on one bar close
+    #: (REQ-ADV-ENGINE-13).
+    decision_step: LatencyView | None = None
+    #: The budget for that step in seconds, and how often it was broken.
+    decision_budget_seconds: float | None = None
+    decision_budget_breaches: int = 0
     #: Bars come from delayed quotes (paper books only, ADV5): label the
     #: engine's results "Delayed data".
     delayed_data: bool = False
@@ -227,6 +233,9 @@ def engine_view(
         stream=_stream_view(status, now, live),
         dispatch_lag=latency_view(status.latency("dispatch_lag")),
         event_to_order=latency_view(status.latency("event_to_order")),
+        decision_step=latency_view(status.latency("decision_step")),
+        decision_budget_seconds=status.decision_budget()[0],
+        decision_budget_breaches=status.decision_budget()[1],
         delayed_data=bool(status.snapshot.get("delayed_data")),
     )
 
