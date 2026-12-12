@@ -8818,6 +8818,10 @@ export type JournalTradeDetailView = {
      */
     sleeve_name?: string | null;
     /**
+     * Source
+     */
+    source?: 'stonks' | 'broker' | 'import';
+    /**
      * Tags
      */
     tags: Array<string>;
@@ -8867,6 +8871,12 @@ export type JournalTradeView = {
      */
     entry_price: number;
     /**
+     * Excursions Missing
+     *
+     * Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25).
+     */
+    excursions_missing?: 'no_bars' | 'partial_bars' | 'other_currency' | null;
+    /**
      * Exit At
      */
     exit_at: string | null;
@@ -8914,6 +8924,12 @@ export type JournalTradeView = {
      * Mae R
      */
     mae_r: number | null;
+    /**
+     * Mark Date
+     *
+     * An open leg: the day of the close its P&L is marked at. Null when closed, or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26).
+     */
+    mark_date?: string | null;
     /**
      * Mfe Pct
      */
@@ -8982,6 +8998,12 @@ export type JournalTradeView = {
      * The sleeve strategy's plain title (a starter's), or null.
      */
     sleeve_name?: string | null;
+    /**
+     * Source
+     *
+     * Where the opening trade came from: stonks (an order placed here), broker (a broker sync) or import (a CSV statement) (REQ-BOOKS-JRN-14).
+     */
+    source?: 'stonks' | 'broker' | 'import';
     /**
      * Stop Price
      */
@@ -13096,6 +13118,70 @@ export type OrderView = {
 };
 
 /**
+ * OrphanedReviewView
+ *
+ * A review whose trade is gone: its opening fill or imported activity
+ * was removed (an import undo), or a new trade changed the pairing. Kept
+ * as it was, never shown on another trade (REQ-BOOKS-JRN-24).
+ */
+export type OrphanedReviewView = {
+    /**
+     * Entry At
+     *
+     * When the trade was entered.
+     */
+    entry_at: string | null;
+    /**
+     * Exit At
+     *
+     * The last exit when reviewed, null while open.
+     */
+    exit_at: string | null;
+    /**
+     * Followed Plan
+     */
+    followed_plan: boolean | null;
+    /**
+     * Mistakes
+     */
+    mistakes: Array<string>;
+    /**
+     * Playbook Id
+     */
+    playbook_id: string | null;
+    /**
+     * Playbook Name
+     */
+    playbook_name: string | null;
+    /**
+     * Review
+     */
+    review: string | null;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    /**
+     * Ticker
+     *
+     * The trade's ticker when last reviewed.
+     */
+    ticker: string | null;
+    /**
+     * Trade Id
+     */
+    trade_id: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+};
+
+/**
  * OvertradingView
  */
 export type OvertradingView = {
@@ -13685,6 +13771,28 @@ export type PageOrderView = {
      * Items
      */
     items: Array<OrderView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[OrphanedReviewView]
+ */
+export type PageOrphanedReviewView = {
+    /**
+     * Items
+     */
+    items: Array<OrphanedReviewView>;
     /**
      * Limit
      */
@@ -38570,6 +38678,64 @@ export type ListJournalLabelsResponses = {
 
 export type ListJournalLabelsResponse = ListJournalLabelsResponses[keyof ListJournalLabelsResponses];
 
+export type ListOrphanedJournalReviewsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/orphaned-reviews';
+};
+
+export type ListOrphanedJournalReviewsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListOrphanedJournalReviewsError = ListOrphanedJournalReviewsErrors[keyof ListOrphanedJournalReviewsErrors];
+
+export type ListOrphanedJournalReviewsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageOrphanedReviewView;
+};
+
+export type ListOrphanedJournalReviewsResponse = ListOrphanedJournalReviewsResponses[keyof ListOrphanedJournalReviewsResponses];
+
 export type ListPlaybooksData = {
     body?: never;
     path?: never;
@@ -38847,7 +39013,7 @@ export type GetJournalTradeData = {
         /**
          * Trade Id
          *
-         * the id of the fill that opened the trade
+         * the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it
          */
         trade_id: number;
     };
@@ -38902,7 +39068,7 @@ export type ListJournalTradeImagesData = {
         /**
          * Trade Id
          *
-         * the id of the fill that opened the trade
+         * the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it
          */
         trade_id: number;
     };
@@ -38959,7 +39125,7 @@ export type AddJournalTradeImageData = {
         /**
          * Trade Id
          *
-         * the id of the fill that opened the trade
+         * the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it
          */
         trade_id: number;
     };
@@ -39014,7 +39180,7 @@ export type ReviewJournalTradeData = {
         /**
          * Trade Id
          *
-         * the id of the fill that opened the trade
+         * the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it
          */
         trade_id: number;
     };
