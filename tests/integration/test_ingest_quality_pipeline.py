@@ -177,7 +177,9 @@ def test_unrecorded_split_only_warns(lake):
     ).run_prices(["AAA.US"], until=START + timedelta(days=60))
     summary = run_quality(lake, result.run_id)
     assert summary["bars_quarantined"] == 0
-    assert summary["warnings"] == {"extreme_move": 1}
+    # REQ-DATA-ADJ-5: the jump matches a 4:1 split with no record, so it is
+    # also named as a likely unrecorded split
+    assert summary["warnings"] == {"extreme_move": 1, "unrecorded_split": 1}
     assert len(_stored(lake, "AAA.US")) == 60
 
 

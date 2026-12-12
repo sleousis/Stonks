@@ -34,7 +34,7 @@ def build_eodhd(cfg: SourcesConfig, **options: Any) -> DataSource:
         raise SourceConfigError(
             "EODHD_API_KEY is not set (add it to .env or your shell environment)"
         )
-    return EodhdDataSource(
+    source = EodhdDataSource(
         api_key=api_key,
         base_url=eodhd.base_url,
         timeout_seconds=eodhd.timeout_seconds,
@@ -42,6 +42,8 @@ def build_eodhd(cfg: SourcesConfig, **options: Any) -> DataSource:
         retry_backoff_seconds=eodhd.retry_backoff_seconds,
         **options,
     )
+    source.set_answer_guard(cfg.guard)
+    return source
 
 
 def _build_yahoo(cfg: SourcesConfig) -> DataSource:
@@ -83,7 +85,9 @@ def build_source(source_id: str, cfg: SourcesConfig) -> DataSource:
     factory = _FACTORIES.get(source_id)
     if factory is None:
         raise SourceConfigError(f"unknown source {source_id!r}; choose one of {list(SOURCE_IDS)}")
-    return factory(cfg)
+    source = factory(cfg)
+    source.set_answer_guard(cfg.guard)
+    return source
 
 
 #: Needs no key: what a scheduled price update reads while the default has none.

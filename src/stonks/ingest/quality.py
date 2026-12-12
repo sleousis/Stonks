@@ -26,8 +26,18 @@ Splits never count as moves: a return is measured on raw ``close``
 corrected by the split ratio on that ex-date (from the lake's
 ``stock_splits``), or on the vendor's ``adj_close`` when both bars come
 from the same batch, whichever explains the move better. With no split
-record at all a split still only raises an ``extreme_move`` warning,
-because it does not revert.
+record at all a split still raises an ``extreme_move`` warning, because
+it does not revert.
+
+The split calendar is cross-checked against the prices (REQ-DATA-ADJ-5):
+a recorded split whose as-traded close shows no matching jump is an
+``unconfirmed_split`` warning, and a jump matching a common split ratio
+with no split record is an ``unrecorded_split`` warning. Only moves into
+the batch are judged, so a stored jump is not flagged again each run.
+
+:func:`stale_bulk_day` is the cross-sectional check of one bulk day
+(REQ-DATA-QUAL-14): when most of an exchange's tickers repeat the day
+before's close, the vendor most likely resent yesterday's file.
 
 Calendar gaps need a trading calendar. The checker takes any object with
 ``sessions(ticker, start, end) -> Iterable[date] | None`` (duck-typed, so
@@ -72,6 +82,9 @@ WarningCode = Literal[
     "flat_price_streak",
     "zero_volume_streak",
     "no_data",
+    "unconfirmed_split",
+    "unrecorded_split",
+    "stale_bulk_day",
 ]
 WARNING_CODES: tuple[str, ...] = WarningCode.__args__  # type: ignore[attr-defined]
 
@@ -226,7 +239,93 @@ class BarQualityChecker:
                 )
             )
         clean = valid.drop(index=list(spikes)).sort_values("timestamp")
+        if asset_class in cfg.split_check_asset_classes and not interval.is_intraday:
+            warnings.extend(self._split_checks(ticker, clean, history, splits))
         self._series_warnings(ticker, clean, interval, as_of, warnings)
+
+    def _split_checks(
+        self,
+        ticker: str,
+        clean: pd.DataFrame,
+        history: pd.DataFrame | None,
+        splits: pd.DataFrame | None,
+    ) -> list[SeriesWarning]:
+        """Cross-check the split calendar with the as-traded closes
+        (REQ-DATA-ADJ-5). Each move from the previous bar into a batch bar
+        is judged once: across a recorded split the split-corrected move
+        must be small, and with no split record a move must not match a
+        common split ratio."""
+        cfg = self.config
+        if clean.empty:
+            return []
+        points = [
+            (pd.Timestamp(ts), float(c), True)
+            for ts, c in zip(clean["timestamp"].tolist(), clean["close"].tolist(), strict=True)
+        ]
+        first = min(p[0] for p in points)
+        if history is not None and not history.empty:
+            before = [
+                (pd.Timestamp(ts), float(c), False)
+                for ts, c in zip(
+                    history["timestamp"].tolist(), history["close"].tolist(), strict=True
+                )
+                if pd.Timestamp(ts) < first
+            ]
+            if before:
+                points.append(max(before, key=lambda p: p[0]))
+        points.sort(key=lambda p: p[0])
+        closes = [p[1] for p in points]
+        days = [_as_date(p[0]) for p in points]
+        in_batch = [p[2] for p in points]
+        events = []
+        if splits is not None and not splits.empty:
+            events = [
+                (_as_date(d), float(r))
+                for d, r in zip(splits["ex_date"], splits["ratio"], strict=True)
+                if r and r > 0 and r != 1
+            ]
+        ratios = sorted({r for f in cfg.split_common_ratios for r in (f, 1 / f) if f > 0})
+        unconfirmed: list[str] = []
+        unrecorded: list[str] = []
+        for i in range(1, len(points)):
+            if not in_batch[i] or not (closes[i] > 0 and closes[i - 1] > 0):
+                continue
+            raw = math.log(closes[i] / closes[i - 1])
+            spanned = [(d, r) for d, r in events if days[i - 1] < d <= days[i]]
+            if spanned:
+                factor = math.log(math.prod(r for _, r in spanned))
+                if (
+                    abs(factor) >= 2 * cfg.split_match_tolerance
+                    and abs(raw + factor) > cfg.split_match_tolerance
+                ):
+                    unconfirmed.extend(d.isoformat() for d, _ in spanned)
+                continue
+            if abs(raw) < cfg.spike_min_move:
+                continue
+            for ratio in ratios:
+                if abs(raw + math.log(ratio)) <= cfg.split_jump_tolerance:
+                    unrecorded.append(f"{days[i].isoformat()} (ratio {ratio:g})")
+                    break
+        out = []
+        if unconfirmed:
+            out.append(
+                SeriesWarning(
+                    ticker,
+                    "unconfirmed_split",
+                    len(unconfirmed),
+                    "split with no matching price jump: " + ", ".join(unconfirmed[:5]),
+                )
+            )
+        if unrecorded:
+            out.append(
+                SeriesWarning(
+                    ticker,
+                    "unrecorded_split",
+                    len(unrecorded),
+                    "price jump like a split with no split record: " + ", ".join(unrecorded[:5]),
+                )
+            )
+        return out
 
     def _spikes(
         self,
@@ -346,6 +445,70 @@ class BarQualityChecker:
         return sorted(d for d in {_as_date(s) for s in expected} if d not in present)
 
 
+# ---- cross-sectional checks ----------------------------------------------------------
+
+
+def stale_bulk_day(
+    exchange: str,
+    day: date,
+    rows: pd.DataFrame,
+    previous: dict[str, float],
+    config: DataQualityConfig,
+) -> SeriesWarning | None:
+    """A ``stale_bulk_day`` warning when ``config.stale_bulk_share`` or more
+    of the tickers in one bulk day (``rows`` with ``ticker`` and
+    ``close``) repeat their ``previous`` close, judged only over at least
+    ``config.stale_bulk_min_tickers`` tickers with a close to compare
+    (REQ-DATA-QUAL-14). Per-series flat streaks miss this: a vendor
+    resending yesterday's file for one day leaves each series with only
+    one flat step. The warning's ``ticker`` is the exchange."""
+    share = config.stale_bulk_share
+    if share is None or rows.empty or not previous:
+        return None
+    latest: dict[str, float] = {}
+    for ticker, close in zip(rows["ticker"].tolist(), rows["close"].tolist(), strict=True):
+        latest[str(ticker)] = close  # the last row of a ticker wins
+    total = unchanged = 0
+    for ticker, close in latest.items():
+        before = previous.get(ticker)
+        if close is None or before is None or before <= 0 or math.isnan(float(close)):
+            continue
+        total += 1
+        if abs(float(close) - before) <= 1e-9:
+            unchanged += 1
+    if total < config.stale_bulk_min_tickers or unchanged < share * total:
+        return None
+    when = day.date() if isinstance(day, datetime) else day
+    return SeriesWarning(
+        exchange,
+        "stale_bulk_day",
+        unchanged,
+        f"{unchanged} of {total} tickers repeat the previous close on {when.isoformat()}",
+    )
+
+
+def previous_closes(
+    lake: DuckDBLake, tickers: Sequence[str], day: date, *, lookback_days: int = 10
+) -> dict[str, float]:
+    """Each ticker's last stored daily close before ``day``, within
+    ``lookback_days`` calendar days (tickers with none are left out)."""
+    names = list(dict.fromkeys(tickers))
+    if not names:
+        return {}
+    start = datetime.combine(day - timedelta(days=lookback_days), datetime.min.time())
+    end = datetime.combine(day, datetime.min.time())
+    rows = lake.con.execute(
+        f"""
+        SELECT ticker, arg_max(close, timestamp)
+          FROM {lake.bars_for(names, Interval.DAY_1)}
+         WHERE interval = '1d' AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?
+         GROUP BY ticker
+        """,
+        [names, start, end],
+    ).fetchall()
+    return {str(t): float(c) for t, c in rows if c is not None}
+
+
 # ---- run summary ------------------------------------------------------------------
 
 
@@ -426,13 +589,14 @@ def quarantine_bars(
     lake: DuckDBLake,
     rows: pd.DataFrame,
     *,
-    run_id: int,
+    run_id: int | None,
     interval: Interval,
     source: str,
 ) -> int:
     """Append rejected bars (with a ``reasons`` column) to
     ``quarantined_bars``. The table is an audit log: a bar rejected again
-    by a later run gets a second row."""
+    by a later run gets a second row. ``run_id`` is ``None`` for bars no
+    ingest run wrote (the stream writer)."""
     if rows.empty:
         return 0
     frame = rows.copy()

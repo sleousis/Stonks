@@ -12,9 +12,15 @@ from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from typing import Any
 
+import pandas as pd
+
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome, exchange_of
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.state import Unit, UnitSpec
+from stonks.ingest.quality import previous_closes, stale_bulk_day
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.ingest.backfill.daily_topup")
 
 
 def _split(key: str) -> tuple[str, date]:
@@ -72,8 +78,31 @@ class DailyTopupPhase(BackfillPhase):
             if not by_ticker:
                 out[unit.key] = Outcome(note="no ticker needed this day")
                 continue
+            stale = self._stale(ctx, unit, day, by_ticker) if unit.cursor is None else None
+            if stale is not None:
+                out[unit.key] = Outcome(error=stale)
+                continue
             out[unit.key] = self._write_day(ctx, unit, day, by_ticker)
         return out
+
+    def _stale(
+        self, ctx: BackfillContext, unit: Unit, day: date, by_ticker: dict[str, list[Any]]
+    ) -> str | None:
+        """Why the bulk day must not be stored: most tickers repeat their
+        stored close of the day before, so the vendor most likely resent
+        yesterday's file (REQ-DATA-QUAL-14). The unit fails and is fetched
+        again later. ``None``: the day looks live."""
+        config = ctx.make_pipeline(ReplaySource(ctx.source.source_id, {})).quality_config
+        if config.stale_bulk_share is None:
+            return None
+        rows = [r for rs in by_ticker.values() for r in rs if getattr(r, "date", day) == day]
+        frame = pd.DataFrame({"ticker": [r.ticker for r in rows], "close": [r.close for r in rows]})
+        previous = previous_closes(ctx.lake, sorted(by_ticker), day)
+        flag = stale_bulk_day(_split(unit.key)[0], day, frame, previous, config)
+        if flag is None:
+            return None
+        _log.warning("backfill.stale_bulk_day", unit=unit.key, detail=flag.detail)
+        return f"stale bulk day: {flag.detail}"
 
     def _write_day(
         self, ctx: BackfillContext, unit: Unit, day: date, by_ticker: dict[str, list[Any]]
