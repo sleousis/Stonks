@@ -23,7 +23,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
-from stonks.app.strategy_names import draft_refs, strategy_display_name
+from stonks.app.strategy_names import draft_refs, strategy_authors, strategy_display_name
 from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
@@ -223,6 +223,9 @@ class QuitRuleView(BaseModel):
 
 
 class StrategyDetail(StrategySummary):
+    #: Who made the strategy, named in the follow dialog (REQ-QUAL-COMP-6),
+    #: or null when nobody is on record.
+    author: str | None = None
     survival_reports: list[SurvivalReportView]
     status_history: list[StatusChangeView]
     quit_rule: QuitRuleView
@@ -283,10 +286,12 @@ class StrategyService:
             history = registry.status_history(strategy_id)
         with self._ctx.state() as state:
             draft = draft_refs(state, [strategy_id]).get(strategy_id)
+            author = strategy_authors(state, [strategy_id])[strategy_id]
             review = self._reviews(state, [strategy_id]).get(strategy_id)
             quit_view = self._quit_view(state, strategy_id, reports)
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
+            author=author,
             survival_reports=[
                 SurvivalReportView(
                     test_id=r.test_id,

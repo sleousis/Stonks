@@ -40375,6 +40375,17 @@
             "title": "Applicable Asset Classes",
             "type": "array"
           },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
           "class_path": {
             "title": "Class Path",
             "type": "string"
@@ -41171,6 +41182,18 @@
       "SubscriptionUpdate": {
         "additionalProperties": false,
         "properties": {
+          "confirm_portfolio_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Portfolio Name"
+          },
           "enabled": {
             "anyOf": [
               {
@@ -41288,6 +41311,17 @@
               }
             ],
             "title": "Portfolio Id"
+          },
+          "strategy_author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Author"
           },
           "strategy_id": {
             "title": "Strategy Id",

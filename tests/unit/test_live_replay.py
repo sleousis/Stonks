@@ -113,3 +113,36 @@ def test_replay_check_reads_the_registry_and_can_be_switched_off(lake):
     assert on.passed is True
     off = replay_check(lake, Registry(), ["s1"], ["A.US"], AS_OF, ReplaySettings(enabled=False))
     assert off.passed is None and "off" in off.detail
+
+
+def test_a_replay_past_its_time_limit_stops_and_blocks(lake, monkeypatch):
+    """REQ-ACCT-OPS-4: the replay stops at its time limit and blocks with
+    "replay took too long, try again"."""
+    from stonks.production.live import replay as replay_mod
+
+    seed(lake)
+    now = iter([0.0, 0.0, 0.4, 0.9, 1.5, 2.0, 2.5])
+    monkeypatch.setattr(replay_mod, "_monotonic", lambda: next(now, 99.0))
+    seen: list = []
+    loaders = {"s1": lambda: Scores(seen=seen)}
+    report = replay_strategies(lake, loaders, ["A.US", "B.US"], AS_OF, sessions=3, time_limit=1.0)
+    assert report.passed is False and report.timed_out is True
+    assert report.blockers() == ["replay took too long, try again"]
+    assert report.detail == "replay took too long, try again"
+    assert len(seen) < 6  # it stopped before every call was made
+
+
+def test_the_time_limit_comes_from_the_settings(lake, monkeypatch):
+    from stonks.production.live import replay as replay_mod
+
+    seed(lake)
+    monkeypatch.setattr(replay_mod, "_monotonic", iter([0.0, *[10.0] * 50]).__next__)
+
+    class Registry:
+        def load(self, sid):
+            return Scores()
+
+    settings = ReplaySettings(time_limit_seconds=5)
+    report = replay_check(lake, Registry(), ["s1"], ["A.US", "B.US"], AS_OF, settings)
+    assert report.timed_out is True
+    assert ReplaySettings().time_limit_seconds == 30.0

@@ -45,6 +45,7 @@ import {
 class FollowPanelStub {
   readonly strategyId = input.required<string>();
   readonly strategyName = input<string | null>(null);
+  readonly author = input<string | null>(null);
   readonly status = input<string | null>(null);
   readonly trialDaysNeeded = input<number | null>(null);
 }

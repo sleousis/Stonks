@@ -119,6 +119,9 @@ class ReplaySettings(BaseModel):
     enabled: bool = True
     #: Sessions replayed, the newest first.
     sessions: int = Field(default=5, ge=1, le=60)
+    #: Seconds the replay may take. Past it the replay stops and blocks
+    #: with "replay took too long, try again" (REQ-ACCT-OPS-4).
+    time_limit_seconds: float = Field(default=30.0, gt=0, le=600)
 
 
 class LiveSettings(BaseModel):

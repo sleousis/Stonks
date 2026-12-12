@@ -68,6 +68,27 @@ describe('FollowPanel', () => {
     expect(el.querySelector('input[value="auto"], input[value="approve"]')).toBeNull();
   });
 
+  it('names the author and links the current risk notice (REQ-QUAL-COMP-6)', async () => {
+    fixture = TestBed.createComponent(FollowPanel);
+    fixture.componentRef.setInput('strategyId', 'mom');
+    fixture.componentRef.setInput('author', 'Dora');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/portfolios')).flush(page([MAIN]));
+    (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.author')!.textContent).toContain('Made by Dora.');
+    const link = el.querySelector<HTMLAnchorElement>('.author a')!;
+    expect(link.getAttribute('href')).toBe('/legal/risk');
+    expect(link.textContent!.trim()).toBe('Read the risk notice');
+  });
+
+  it('says when nobody is on record as the author', async () => {
+    const el = await render([]);
+    expect(el.querySelector('.author')!.textContent).toContain('Its author is not recorded.');
+  });
+
   it('follows for alerts only', async () => {
     const el = await render();
     button(el, 'Follow').click();
