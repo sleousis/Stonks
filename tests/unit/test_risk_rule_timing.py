@@ -6,6 +6,8 @@ from __future__ import annotations
 import time
 from collections.abc import Sequence
 
+import pytest
+import structlog
 from structlog.testing import capture_logs
 
 from stonks.core.types import Order, Portfolio
@@ -16,6 +18,13 @@ from stonks.production.rules import RiskAdjustment, RiskContext, RiskRule
 
 PRICES = {"A.US": 10.0, "B.US": 20.0}
 CLASSES = {"A.US": "equity", "B.US": "equity"}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_log(monkeypatch):
+    # An earlier test in the same worker may have configured logging and
+    # cached this module's logger, which capture_logs then cannot see.
+    monkeypatch.setattr(risk_module, "_log", structlog.get_logger(risk_module.__name__))
 
 
 def _orders() -> list[Order]:

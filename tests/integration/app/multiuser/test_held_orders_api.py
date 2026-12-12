@@ -88,6 +88,29 @@ def test_an_order_while_draining_is_held_as_a_draft_and_confirmed_after(
     assert ok.json()["order"]["status"] == "filled"
 
 
+@pytest.mark.parametrize("order_type", ["stop", "stop_limit"])
+def test_a_stop_order_while_draining_is_not_sent_and_keeps_no_draft(
+    app, client, people, settings, order_type
+):
+    # a draft carries only market and limit orders, so a stop is refused unsent
+    services = app.state.services
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    services.order_gate.close()
+    body = _order(pid, order_type=order_type, trigger_price=120.0)
+    if order_type == "stop_limit":
+        body["limit_price"] = 121.0
+    held = client.post("/api/orders/manual", json=body, headers=alice["headers"])
+    assert held.status_code == 409, held.text
+    assert held.json()["code"] == "order_held"
+    assert held.json().get("held_draft_id") is None
+    assert _drafts(client, alice["headers"]) == []
+    with SqliteState(settings.state.path) as state:
+        assert (
+            state.sql("SELECT COUNT(*) AS n FROM orders WHERE portfolio_id = ?", [pid])[0]["n"] == 0
+        )
+
+
 def test_a_held_draft_whose_price_moved_needs_a_fresh_look(app, client, people, settings):
     services = app.state.services
     alice = people["alice"]

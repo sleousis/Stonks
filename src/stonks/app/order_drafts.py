@@ -376,8 +376,10 @@ class OrderDraftService:
         """Keep a manual order that arrived while the app drains as a draft
         its owner approves after the update (REQ-OPS-CD-51). The same
         order again (same client id) keeps the one draft. ``None`` when the
-        order has no draft form (a protective stop or target)."""
+        order has no draft form (a stop order, a protective stop or a target)."""
         if order.stop_price is not None or order.target_price is not None:
+            return None
+        if order.order_type != "market" and order.order_type != "limit":
             return None
         key = order.client_id or uuid.uuid4().hex[:16]
         body = OrderDraftCreate(
