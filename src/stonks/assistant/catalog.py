@@ -540,15 +540,108 @@ def meta_specs() -> tuple[ToolSpec, ...]:
     )
 
 
-def find_tools(query: str) -> dict[str, Any]:
-    """Tools whose name or label matches the query, with their category."""
-    words = [w for w in query.lower().split() if w]
-    hits: list[dict[str, str]] = []
+#: The class path behind every Studio rule draft.
+RULE_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
+
+
+def result_hint(name: str, result: Any) -> str | None:
+    """A short note for the model beside a tool result, outside the
+    untrusted result itself, or None. A Python class strategy is improved
+    by tuning that class, never by a made-up rule draft (2026-12-12,
+    cnv_a556: a retired Swing framework strategy became a "simplified"
+    breakout draft with an invented universe)."""
+    if name != "get_strategy" or not isinstance(result, Mapping):
+        return None
+    class_path = result.get("class_path")
+    if not isinstance(class_path, str) or not class_path or class_path == RULE_CLASS_PATH:
+        return None
+    return (
+        f"This is a Python class strategy ({class_path}), not a rule draft. To improve or"
+        f" optimize it, tune this class with run_lab or run_sweep (class_path {class_path!r}),"
+        " which search its own parameters. Do not rewrite it as a rule draft or call another"
+        " strategy an optimized version of it."
+    )
+
+
+def category_of(name: str) -> str | None:
+    """The category that offers ``name``, or None (a default tool or none)."""
+    for category, (_about, tools) in sorted(CATEGORIES.items()):
+        if name in tools:
+            return category
+    return None
+
+
+def why_not_offered(
+    name: str,
+    categories: Iterable[str],
+    *,
+    order_tools: bool,
+    research_only: bool = False,
+    known: bool = True,
+    read_only: bool = True,
+) -> str:
+    """Why the chat does not offer ``name``, in one plain sentence that says
+    what would turn it on (2026-12-12: a model was told only "not available"
+    and guessed at a server setting)."""
+    on = set(categories)
+    if name in NEVER:
+        return (
+            f"the tool {name!r} is never offered in the chat. The person does this in the"
+            " Stonks web app."
+        )
+    if name in ORDER_TOOLS and not order_tools:
+        return (
+            f"the tool {name!r} needs the assistant's order tools, which an admin turns on"
+            " in the assistant settings."
+        )
+    category = category_of(name)
+    if category is not None and category not in on:
+        return (
+            f"the tool {name!r} is in the {category} category, which is off in this chat."
+            f" Turn it on with enable_tool_category({category!r})."
+        )
+    if research_only and not read_only:
+        return f"the tool {name!r} changes something, and this chat is research only."
+    if category is None and name not in DEFAULT_TOOLS and name not in ORDER_TOOLS:
+        return f"the tool {name!r} is not one the assistant can use."
+    if not known:
+        return (
+            f"the tool {name!r} is not available to your account (your role or the"
+            " token's tool groups leave it out)."
+        )
+    return f"the tool {name!r} is not available in this chat."
+
+
+def find_tools(
+    query: str,
+    categories: Iterable[str] | None = None,
+    *,
+    offered_now: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    """Tools whose name or label matches the query, with their category.
+
+    Underscores count as spaces in the query too, so a tool's own name
+    finds it (``start_research`` found nothing before 2026-12-12). With
+    ``categories`` each match says whether its category is on and, with
+    ``offered_now``, whether this chat offers the tool right now."""
+    words = [w for w in query.lower().replace("_", " ").split() if w]
+    on = set(categories) if categories is not None else None
+    now = set(offered_now) if offered_now is not None else None
+    hits: list[dict[str, Any]] = []
     for category, (_about, tools) in sorted(CATEGORIES.items()):
         for tool in sorted(tools - NEVER):
             text = f"{tool} {label(tool)}".lower().replace("_", " ")
             if words and all(w in text for w in words):
-                hits.append({"tool": tool, "label": label(tool), "category": category})
+                hit: dict[str, Any] = {"tool": tool, "label": label(tool), "category": category}
+                if on is not None:
+                    hit["category_on"] = category in on
+                if now is not None:
+                    hit["offered"] = tool in now
+                hits.append(hit)
+    if not hits and words:
+        name = "_".join(words)
+        if name in NEVER:
+            return {"matches": [], "hint": why_not_offered(name, on or (), order_tools=False)}
     return {"matches": hits[:20], "hint": "Turn a category on with enable_tool_category."}
 
 

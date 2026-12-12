@@ -34,7 +34,7 @@ from typing import Any
 
 import anyio
 
-from stonks.assistant import catalog, widgets
+from stonks.assistant import catalog, honesty, widgets
 from stonks.assistant.chat_store import ChatStore, MessageRow
 from stonks.assistant.context import estimate_tokens, fit_history, shorten, tools_tokens
 from stonks.assistant.errors import ModelTimeout
@@ -242,6 +242,12 @@ class ChatTurn:
         self._gate = gate
         # every tool the bridge has, offered or not (set at the start of run)
         self._all_infos: dict[str, ToolInfo] = {}
+        #: The tool names the current step offers (find_tools reports them).
+        self._offered_names: frozenset[str] = frozenset()
+        #: Notes the next model call reads once (the claim check's retry).
+        self._next_extra: tuple[ChatMessage, ...] = ()
+        #: The claim check retried once already in this run.
+        self._claim_retried = False
         self._emit_cb = emit
         self._slot = slot
         self._session_check = session_check
@@ -302,10 +308,12 @@ class ChatTurn:
             if step > 1:
                 self._steer()
             infos = self._offered(all_infos)
+            self._offered_names = frozenset(infos)
             specs = [i.spec() for i in infos.values()] + self._meta_specs()
             name = f"step:{step}"
             self.emit("step_started", {"stepName": name})
-            turn = await self._call(specs)
+            extra, self._next_extra = self._next_extra, ()
+            turn = await self._call(specs, extra)
             if turn is None:
                 self.emit("step_finished", {"stepName": name})
                 return self.state
@@ -314,6 +322,9 @@ class ChatTurn:
                 self.emit("step_finished", {"stepName": name})
                 if self.state.ending:
                     return self.state
+                continue
+            if self._claim_check(turn, retry=step < max_steps):
+                self.emit("step_finished", {"stepName": name})
                 continue
             self._finish_answer(turn)
             self.emit("step_finished", {"stepName": name})
@@ -703,6 +714,34 @@ class ChatTurn:
         self.state.text = ""
         self.state.reasoning = ""
 
+    def _claim_check(self, turn: ModelTurn, *, retry: bool) -> bool:
+        """A final answer that claims an action no successful tool of this
+        run backs (2026-12-12, cnv_a556): the first time, keep the answer
+        and ask once more with a short note (True: the loop goes on); after
+        that, the answer carries a visible note. See :mod:`honesty`."""
+        s = self.state
+        if turn.finish_reason == "length" or not s.text.strip():
+            return False
+        ok = {str(p["tool"]) for p in s.tool_payloads}
+        writes = {t for t in ok if (i := self._all_infos.get(t)) is not None and not i.read_only}
+        claim = honesty.unbacked_claim(s.text, ok, writes)
+        if claim is None:
+            return False
+        _log.info(
+            "assistant.unbacked_claim",
+            turn_id=self.input.turn_id,
+            retried=self._claim_retried,
+            promise=claim.promise,
+        )
+        if retry and not self._claim_retried:
+            self._claim_retried = True
+            self._close_text(status="complete")
+            self._new_step()
+            self._next_extra = (ChatMessage("user", honesty.RETRY_NOTE),)
+            return True
+        self._text(f"\n\n> {honesty.note_for(claim)}")
+        return False
+
     def _finish_answer(self, turn: ModelTurn) -> None:
         s = self.state
         if turn.finish_reason == "length" and s.text.strip():
@@ -735,6 +774,33 @@ class ChatTurn:
 
     def _research_only(self) -> bool:
         return bool(self._gate.research_only or self.input.research_only)
+
+    def _not_offered(self, name: str) -> str:
+        """The refusal for a tool this step does not offer, with the reason
+        and what turns it on (find_tools and the refusal agree)."""
+        conv = self._store.get(self.input.owner_id, self.input.conversation_id)
+        hidden = self._all_infos.get(name)
+        category = catalog.category_of(name)
+        if hidden is None and category is not None and category in conv.tool_categories:
+            # the category is on, yet the bridge never listed the tool: say so in
+            # the log, with what the turn saw (2026-12-12, cnv_a556)
+            _log.warning(
+                "assistant.tool_missing",
+                tool=name,
+                category=category,
+                bridge_tools=len(self._all_infos),
+                offered=len(self._offered_names),
+                turn_id=self.input.turn_id,
+            )
+        why = catalog.why_not_offered(
+            name,
+            conv.tool_categories,
+            order_tools=self._gate.order_tools,
+            research_only=self._research_only(),
+            known=hidden is not None,
+            read_only=hidden is None or hidden.read_only,
+        )
+        return NOT_RUN + why
 
     def _offered(self, infos: dict[str, ToolInfo]) -> dict[str, ToolInfo]:
         if self._offered_fn is not None:
@@ -792,7 +858,12 @@ class ChatTurn:
             self._store.update(self.input.conversation_id, tool_categories_json=json.dumps(current))
             return ToolOutcome(ok=True, content={"enabled": current})
         if name == "find_tools":
-            return ToolOutcome(ok=True, content=catalog.find_tools(str(args.get("query", ""))))
+            found = catalog.find_tools(
+                str(args.get("query", "")),
+                conv.tool_categories,
+                offered_now=self._offered_names,
+            )
+            return ToolOutcome(ok=True, content=found)
         enabled = set(conv.tool_categories)
         return ToolOutcome(
             ok=True,
@@ -846,7 +917,7 @@ class ChatTurn:
             self._answer_outcome(call, outcome, badge="reads", duration_ms=0)
             return False
         if info is None:
-            msg = NOT_OFFERED.format(name=name)
+            msg = self._not_offered(name)
             hidden = self._all_infos.get(name)
             if hidden is not None and not hidden.read_only and self._research_only():
                 # research hides writes; name the real reason (CHAT-SAFE-33)
@@ -865,6 +936,8 @@ class ChatTurn:
             )
             return False
         problem = _schema_problem(info.parameters, arguments)
+        if problem is None and writes:
+            problem = _unknown_arguments(info.parameters, arguments)
         if problem is not None:
             msg = f"Not run: the arguments do not fit the tool: {problem}."
             self._answer(
@@ -1117,6 +1190,9 @@ class ChatTurn:
         summary: str | None = None
         if outcome.ok:
             payload: dict[str, Any] = {"ok": True, "result": outcome.content}
+            hint = catalog.result_hint(call.name, outcome.content)
+            if hint:
+                payload["hint"] = hint
             status = "done"
             reason = None
             summary = catalog.result_summary(call.name, outcome.content)
@@ -1519,6 +1595,20 @@ def _turns(messages: list[ChatMessage]) -> list[list[ChatMessage]]:
         else:
             turns[-1].append(m)
     return turns
+
+
+def _unknown_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:
+    """Arguments a write tool does not take, or None. The MCP server drops
+    them without a word, so a model that guessed a shape (2026-12-12:
+    start_research with budget and strategy_draft_id) would put a confirm
+    card in front of the person for a call that cannot do what it says."""
+    props = schema.get("properties")
+    if not isinstance(props, dict) or not props or schema.get("additionalProperties") is True:
+        return None
+    unknown = sorted(k for k in arguments if k not in props)
+    if not unknown:
+        return None
+    return f"unknown arguments {', '.join(unknown)}; it takes {', '.join(sorted(props))}"
 
 
 def _schema_problem(schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:

@@ -328,7 +328,10 @@ def test_a_not_offered_tool_reason_does_not_repeat_not_run(tmp_path):
     _run_once(h, cid)
     metas = _custom(h.wire(cid), "stonks.tool_meta")
     assert metas[-1]["status"] == "not_run"
-    assert metas[-1]["reason"] == "the tool 'create_price_alert' is not available in this chat."
+    assert metas[-1]["reason"] == (
+        "the tool 'create_price_alert' is in the alerts category, which is off in this chat."
+        " Turn it on with enable_tool_category('alerts')."
+    )
     tool_row = next(m for m in h.store.all_messages(cid) if m.role == "tool")
     assert json.loads(tool_row.content)["error"].startswith("Not run: ")
 

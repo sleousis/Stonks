@@ -16,9 +16,18 @@ from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
 from tests.integration.app.multiuser.test_order_drafts_api import NOW, _body, _book
 from tests.integration.app.stepup import allow_step_up
-from tests.unit.assistant.chat_support import OBJ, FakeBridge
+from tests.unit.assistant.chat_support import FakeBridge
 
 API = "/api/assistant"
+#: draft_order's arguments (a write refuses arguments its schema does not list).
+DRAFT = {
+    "type": "object",
+    "properties": {
+        "ticker": {"type": "string"},
+        "side": {"type": "string"},
+        "quantity": {"type": "number"},
+    },
+}
 
 
 class DraftBridge(FakeBridge):
@@ -29,7 +38,7 @@ class DraftBridge(FakeBridge):
     async def tools(self) -> list[ToolInfo]:
         return [
             *await super().tools(),
-            ToolInfo("draft_order", "draft an order", OBJ, False, False, False),
+            ToolInfo("draft_order", "draft an order", DRAFT, False, False, False),
         ]
 
     async def call(self, name: str, arguments: dict[str, Any]) -> ToolOutcome:

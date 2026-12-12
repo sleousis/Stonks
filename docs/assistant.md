@@ -47,6 +47,24 @@ flowchart LR
   open for editing waits until you save or cancel, or for 5 minutes at most.
 - One person runs one turn at a time across all chats.
 
+## Honest answers
+
+- An answer that says something was started, created or is running is
+  checked against the tools that really ran in that turn. If none did, the
+  model gets one more try with a short note. If the answer still says so, it
+  ends with "Nothing was started. The assistant described an action but did
+  not run it."
+- The assistant cannot message you later. An answer that promises to notify
+  you ends with a note to check Jobs or the lab instead.
+- A tool the chat does not offer is refused with the reason and the fix,
+  for example "it is in the lab category, which is off in this chat". The
+  model's tool search finds a tool by its own name and says whether its
+  category is on.
+- A change with arguments its tool does not take is refused before any
+  card reaches you, so a card never shows a call that cannot do what it says.
+- Asked to improve a Python strategy, the assistant tunes that strategy's
+  own class in the lab. It does not rewrite it as a simpler rule draft.
+
 ## Never stuck
 
 Every model call has three time limits: to connect, to the first token, and
