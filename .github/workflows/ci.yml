@@ -41,7 +41,8 @@ jobs:
   # "test" check still reports success. Generated docs (docs/api, docs/site)
   # and Markdown under src/ or tests/ count as code, since tests read them.
   # "image" and "deploy" say whether a pull request touches what the image
-  # build or the deploy lint check. "tests" says which Python tests run:
+  # build or the deploy lint check. "bench" says whether it touches the
+  # slowdown gate itself. "tests" says which Python tests run:
   # all, none or some (then "selection" lists the modules and "shards" is
   # the shard matrix). Anything but a pull request runs everything.
   changes:
@@ -54,6 +55,7 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       image: ${{ steps.diff.outputs.image }}
       deploy: ${{ steps.diff.outputs.deploy }}
+      bench: ${{ steps.diff.outputs.bench }}
       tests: ${{ steps.diff.outputs.tests }}
       shards: ${{ steps.diff.outputs.shards }}
       shard_count: ${{ steps.diff.outputs.shard_count }}
@@ -73,7 +75,8 @@ jobs:
         run: |
           everything() {
             {
-              echo "code=true"; echo "image=true"; echo "deploy=true"; echo "tests=all"
+              echo "code=true"; echo "image=true"; echo "deploy=true"; echo "bench=true"
+              echo "tests=all"
               echo "shards=[$(seq -s, 1 "$CI_SHARDS")]"; echo "shard_count=$CI_SHARDS"
               echo "selection=[]"
             } >> "$GITHUB_OUTPUT"
@@ -125,9 +128,17 @@ jobs:
               *) return 1 ;;
             esac
           }
+          # The gate's own files. Main runs the gate on every push.
+          bench_input() {
+            case "$1" in
+              tools/benchmark.py | tools/benchmark_gate.py | tools/benchmark_baseline.json) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
           code=false
           image=false
           deploy=false
+          bench=false
           while IFS= read -r file; do
             if [ "$code" = false ] && ! docs_only "$file"; then
               echo "code change: $file"
@@ -141,8 +152,12 @@ jobs:
               echo "deploy file: $file"
               deploy=true
             fi
+            if [ "$bench" = false ] && bench_input "$file"; then
+              echo "benchmark file: $file"
+              bench=true
+            fi
           done <<< "$files"
-          { echo "code=$code"; echo "image=$image"; echo "deploy=$deploy"; } >> "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "image=$image"; echo "deploy=$deploy"; echo "bench=$bench"; } >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -296,6 +311,33 @@ jobs:
         with:
           name: python-coverage
           path: coverage.json
+          if-no-files-found: ignore
+
+  # REQ-OPS-PERF-7, REQ-DATA-STORE-16: the slowdown gate (docs/capacity.md).
+  # The tick fails past 1.25 times its stored baseline and the daily ingest
+  # past 1.5 times; the risk step, ticket approval and registry reads only
+  # warn. On main always; on a pull request only when the gate's own files
+  # change, so other pull requests spend no runner on it.
+  benchmark:
+    needs: changes
+    if: needs.changes.outputs.bench == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Slowdown gate against tools/benchmark_baseline.json
+        run: uv run python -m tools.benchmark_gate --out benchmark-gate.json
+      - name: Upload the measurements
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-gate
+          path: benchmark-gate.json
           if-no-files-found: ignore
 
   # TT-12 (BE-48): the Python 3.12 run lives in python-3-12.yml. It runs on

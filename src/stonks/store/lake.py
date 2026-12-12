@@ -2597,6 +2597,18 @@ class DuckDBLake:
         frame = df.reindex(columns=cols).dropna(subset=["id"]).drop_duplicates(subset=["id"])
         if frame.empty:
             return 0
+        # A daily ingest finds its instruments already known: a plain read
+        # is far cheaper than an INSERT that conflicts (REQ-DATA-STORE-16).
+        ids = [str(i) for i in frame["id"]]
+        known = [
+            str(row[0])
+            for row in self.con.execute(
+                "SELECT id FROM instruments WHERE id = ANY(?)", [ids]
+            ).fetchall()
+        ]
+        frame = pd.DataFrame(frame.loc[~frame["id"].astype(str).isin(known)])
+        if frame.empty:
+            return 0
         before = self.con.execute("SELECT COUNT(*) FROM instruments").fetchone()
         with self._registered(frame):
             self.con.execute(
