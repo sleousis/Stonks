@@ -111,6 +111,8 @@ def test_live_rules_show_what_is_on_and_what_applies(app, client, settings, peop
         "capital_ramp": True,
         # REQ-PORT-PRE-4: the live caps ship finite, so they are on.
         "live_notional_caps": True,
+        # REQ-EXEC-SAFE-11: the share cap has a default and is always on.
+        "live_share_caps": True,
         "price_band": True,
         "account_rules": True,
         # REQ-EXEC-SAFE-13: the opening order cap ships finite too.
