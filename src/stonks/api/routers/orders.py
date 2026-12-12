@@ -6,10 +6,16 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PageDep, PortfolioIdDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.orders import FillView, OrderView
 from stonks.app.pagination import Page
 
-router = APIRouter(prefix="/api/orders", tags=["orders"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/orders",
+    tags=["orders"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("", response_model=Page[OrderView], operation_id="listOrders")

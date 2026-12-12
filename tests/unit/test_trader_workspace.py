@@ -81,6 +81,7 @@ def test_a_watchlist_holds_a_whole_index():
 
 
 def test_csv_cells_and_names():
-    text = to_csv(["a"], [["+1"], [False], [[1, 2]]])
-    assert text.splitlines() == ["a", "'+1", "false", '"[1, 2]"']
+    text = to_csv(["a"], [["+1+1"], ["+1"], [False], [[1, 2]]])
+    # A formula is escaped; a plain number written as text stays a number.
+    assert text.splitlines() == ["a", "'+1+1", "+1", "false", '"[1, 2]"']
     assert filename("pnl", "", date(2026, 9, 27)) == "stonks-pnl-all-2026-09-27.csv"

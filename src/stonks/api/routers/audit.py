@@ -11,11 +11,17 @@ from pydantic import BaseModel
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/audit", tags=["audit"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/audit",
+    tags=["audit"],
+    responses=PROBLEM_RESPONSES,
+)
 
 _CSV: dict[int | str, dict[str, Any]] = {
     200: {

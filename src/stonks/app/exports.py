@@ -8,7 +8,8 @@ trial ledger.
 
 Every file is plain RFC 4180 CSV with a header row, UTF-8, newest rows first
 where the screen shows them that way. Text that a spreadsheet would read as
-a formula (``=``, ``+``, ``-``, ``@`` first) is prefixed with ``'``.
+a formula (``=``, ``+``, ``-``, ``@``, tab or carriage return first) is
+prefixed with ``'`` (:func:`stonks.core.csv_cells.escape_formula`).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from stonks.app.portfolio import PortfolioService
 from stonks.app.tca import TcaService
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.csv_cells import escape_formula
 from stonks.production.pnl import load_pnl
 
 ExportKind = Literal["orders", "fills", "journal", "snapshots", "pnl", "lab-trials"]
@@ -33,7 +35,6 @@ ExportKind = Literal["orders", "fills", "journal", "snapshots", "pnl", "lab-tria
 #: Rows in one file at most; a longer history is cut to the newest rows.
 MAX_EXPORT_ROWS = 100_000
 _PAGE = 5_000
-_FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _cell(value: Any) -> Any:
@@ -43,9 +44,7 @@ def _cell(value: Any) -> Any:
         return "true" if value else "false"
     if isinstance(value, (dict, list)):
         value = json.dumps(value, sort_keys=True, default=str)
-    if isinstance(value, str) and value.startswith(_FORMULA):
-        return "'" + value
-    return value
+    return escape_formula(value)
 
 
 def to_csv(header: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:

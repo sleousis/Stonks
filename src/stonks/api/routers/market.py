@@ -7,6 +7,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.indices import IndexMembersView, IndexView
 from stonks.app.instrument import InstrumentOverview
 from stonks.app.market import (
@@ -24,7 +25,12 @@ from stonks.app.pagination import Page
 from stonks.auth import Permission
 from stonks.core.types import AssetClass
 
-router = APIRouter(prefix="/api/market", tags=["market"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/market",
+    tags=["market"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("/instruments", response_model=Page[InstrumentView], operation_id="listInstruments")

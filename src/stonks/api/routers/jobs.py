@@ -14,13 +14,18 @@ from pydantic import BaseModel
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/jobs", tags=["jobs"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/jobs", tags=["jobs"], responses=PROBLEM_RESPONSES
+)
 #: The event stream authorizes itself (bearer *or* a job-scoped stream token).
-events_router = APIRouter(prefix="/api/jobs", tags=["jobs"], responses=PROBLEM_RESPONSES)
+events_router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/jobs", tags=["jobs"], responses=PROBLEM_RESPONSES
+)
 
 
 class JobEvent(BaseModel):

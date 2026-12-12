@@ -9,10 +9,16 @@ from fastapi import APIRouter, Depends, Query
 
 from stonks.api.deps import PageDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
 from stonks.app.statements import StatementFlagView, StatementService
 
-router = APIRouter(prefix="/api/statements", tags=["statements"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/statements",
+    tags=["statements"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 def get_statements(services: ServicesDep) -> StatementService:

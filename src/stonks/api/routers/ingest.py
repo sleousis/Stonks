@@ -5,6 +5,7 @@ from fastapi import APIRouter, Response
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backfill_job import BackfillStartRequest, BackfillStatusView
 from stonks.app.backfill_topup import (
     BACKFILL_TOPUP_JOB,
@@ -16,7 +17,12 @@ from stonks.app.jobs import Job
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/ingest", tags=["ingest"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/ingest",
+    tags=["ingest"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("/runs", response_model=Page[IngestRunView], operation_id="listIngestRuns")

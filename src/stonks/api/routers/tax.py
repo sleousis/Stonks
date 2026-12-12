@@ -19,6 +19,7 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
 from stonks.app.tax import (
@@ -33,8 +34,12 @@ from stonks.app.tax import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/tax", tags=["tax"], responses=PROBLEM_RESPONSES)
-fx_router = APIRouter(prefix="/api/fx", tags=["fx"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/tax", tags=["tax"], responses=PROBLEM_RESPONSES
+)
+fx_router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/fx", tags=["fx"], responses=PROBLEM_RESPONSES
+)
 
 _CSV: dict[int | str, dict[str, Any]] = {
     200: {

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.live import (
     AccountProfileBody,
     AccountProfileView,
@@ -30,7 +31,12 @@ from stonks.app.live import (
 from stonks.app.options_live import OptionsApprovalUpdate, OptionsLiveService, OptionsLiveView
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/portfolios", tags=["live"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/portfolios",
+    tags=["live"],
+    responses=PROBLEM_RESPONSES,
+)
 
 PortfolioId = Annotated[str, Path(max_length=64)]
 

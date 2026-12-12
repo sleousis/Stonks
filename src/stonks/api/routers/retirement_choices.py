@@ -9,12 +9,16 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.retirement_choices import RetirementChoiceAnswer, RetirementChoiceView
 from stonks.auth import Permission
 
 router = APIRouter(
-    prefix="/api/retirement-choices", tags=["retirement-choices"], responses=PROBLEM_RESPONSES
+    route_class=SafeJSONRoute,
+    prefix="/api/retirement-choices",
+    tags=["retirement-choices"],
+    responses=PROBLEM_RESPONSES,
 )
 
 ChoiceId = Annotated[str, Path(max_length=64)]

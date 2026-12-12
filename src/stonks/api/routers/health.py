@@ -8,14 +8,20 @@ from pydantic import BaseModel
 
 from stonks.api.deps import PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.operations import HealthReportView
 from stonks.app.price_checks import PriceCheckRunBody, PriceCheckRunView, PriceCheckView
 from stonks.auth import Permission
 
 #: Public liveness probe.
-router = APIRouter(prefix="/api/health", tags=["health"])
+router = APIRouter(route_class=SafeJSONRoute, prefix="/api/health", tags=["health"])
 #: The full report reads the stores, so it sits behind auth like other reads.
-report_router = APIRouter(prefix="/api/health", tags=["health"], responses=PROBLEM_RESPONSES)
+report_router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/health",
+    tags=["health"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 class HealthRunRequest(BaseModel):

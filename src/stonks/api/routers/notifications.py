@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.notifications import (
     FeedView,
     MarkReadRequest,
@@ -29,8 +30,15 @@ from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 from stonks.notify.service import FEED_LIMIT_MAX
 
-push_router = APIRouter(prefix="/api/push", tags=["push"], responses=PROBLEM_RESPONSES)
-router = APIRouter(prefix="/api/notifications", tags=["notifications"], responses=PROBLEM_RESPONSES)
+push_router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/push", tags=["push"], responses=PROBLEM_RESPONSES
+)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/notifications",
+    tags=["notifications"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 # ---- Web Push ------------------------------------------------------------------------
