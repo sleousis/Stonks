@@ -95,7 +95,7 @@ const CURRENCY = /^[A-Z]{3}$/;
     <app-page-header
       [title]="'Tax' | t"
       [description]="
-        'How sales pick their lots, and the yearly files for you or your accountant. Not tax advice.'
+        'How sales pick their lots, and the yearly files for you or your accountant. Estimates only, not a tax filing and not tax advice.'
           | t
       "
     />
@@ -182,6 +182,15 @@ const CURRENCY = /^[A-Z]{3}$/;
                       [(value)]="where"
                     />
                   }
+                  @if (settings.value().coverage && settings.value().jurisdiction === where()) {
+                    <span class="hint coverage">{{ settings.value().coverage }}</span>
+                  }
+                  <span class="hint">
+                    {{
+                      'Stonks supports only these four. For anywhere else the estimates do not follow the local rules.'
+                        | t
+                    }}
+                  </span>
                 </div>
                 @if (where() === 'cy') {
                   <div class="field">

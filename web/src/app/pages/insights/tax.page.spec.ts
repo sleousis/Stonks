@@ -172,6 +172,24 @@ describe('TaxPage', () => {
     expect(radio('Specific lots')).toBeDefined();
   });
 
+  it('says every figure is an estimate and which jurisdictions it covers (REQ-BOOKS-TAX-12)', async () => {
+    settings = {
+      ...SETTINGS,
+      coverage: 'Federal tax on gains. State and local tax are not included.',
+    };
+    await render();
+    expect(el.textContent).toContain('Estimates only, not a tax filing and not tax advice.');
+    expect(el.querySelector('.coverage')!.textContent).toContain(
+      'State and local tax are not included.',
+    );
+    // REQ-QUAL-I18N-7: anywhere else is said plainly to be unsupported.
+    expect(el.textContent).toContain('Stonks supports only these four.');
+    radio('European Union').click();
+    fixture.detectChanges();
+    // the coverage is the saved jurisdiction's: it hides until the change is saved
+    expect(el.querySelector('.coverage')).toBeNull();
+  });
+
   it('shows no lock note on a paper portfolio', async () => {
     await render();
     expect(el.querySelector('.locked')).toBeNull();
