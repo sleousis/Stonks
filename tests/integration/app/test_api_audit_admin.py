@@ -139,7 +139,7 @@ def test_users_list_shows_token_use_and_dormancy(app, settings):  # noqa: F811
         )
         state.execute(
             "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at,"
-            " last_used_at) VALUES ('tok_1', ?, 'bot', 'h1', '["read"]', ?, ?)",
+            " last_used_at) VALUES ('tok_1', ?, 'bot', 'h1', '[\"read\"]', ?, ?)",
             [used, long_ago, recent],
         )
     with _client(app) as a:
