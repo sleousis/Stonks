@@ -14,6 +14,11 @@ uv run python -m tools.benchmark tick                 # 1, 5, 20 strategies, the
 uv run python -m tools.benchmark lab --workers 1      # quick, standard, promotion
 uv run --with psutil python -m tools.benchmark api --seconds 15
 uv run python -m tools.benchmark all --out benchmark.json   # everything
+uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
+uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
+uv run python -m tools.benchmark tickets --batch 50   # ticket approval
+uv run python -m tools.benchmark registry --count 10000 --versions 100
+uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 ```
 
 - **Storage**: random-walk daily bars for N tickers over Y years, stored in the DuckDB bar table, then moved to Parquet. Bytes divided by ticker-years.
@@ -79,6 +84,40 @@ Run time grows with tickers, bars and trials. A promotion run on 100 tickers ove
 | Same run on a lab worker | 10 ms | 32 ms | 34 ms | 35 |
 
 A lab run inside the API made the median read 60 % slower. On the worker the API answered as fast as idle. This run used one process. A run that uses every core hurts more, which is why the worker has its own CPU limit and a lower CPU weight.
+
+### Throughput
+
+Measured on the same PC, best of several runs.
+
+| Case | Size | Result | Target |
+|------|------|--------|--------|
+| Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
+| Risk step, every rule on | 1 book, 100 positions, 100 orders, 40 rules | 0.15 s | under 1 s (REQ-PORT-RULE-23) |
+| Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
+| Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
+
+- **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
+- **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
+- **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
+- **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
+
+## Slowdown gate
+
+`tools/benchmark_gate.py` runs small versions of five cases and compares them with `tools/benchmark_baseline.json`. CI runs it in the `benchmark` job on every push to main, nightly, and on a pull request that changes the gate's own files.
+
+| Case | What runs | Limit | On a breach |
+|------|-----------|-------|-------------|
+| tick | 5 strategies, 1 portfolio, 30 tickers, best of 5 ticks | 1.25x baseline | CI fails (REQ-OPS-PERF-7) |
+| ingest | daily prices for 300 tickers, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
+| risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |
+| tickets | p95 of 20 approvals of 50 tickets | 1.5x baseline or over 2 s | warning |
+| registry | slowest read with 2,000 strategies and 20 versions each | 1.5x baseline or over 1 s | warning |
+
+- **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
+- **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner and `local-windows` for the owner's PC. A machine without an entry passes with a notice.
+- **Noise.** A case over its limit is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
+- **Warn, never block.** The risk step, tickets and registry only warn, as the owner decided (EXEC11).
+- **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`.
 
 ## Recommended sizes
 

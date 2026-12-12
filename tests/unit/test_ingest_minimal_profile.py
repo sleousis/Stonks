@@ -123,3 +123,16 @@ def test_the_on_demand_ensure_records_the_profile_too(lake):
         ["A.US"], date(2025, 6, 2), date(2025, 6, 13)
     )
     assert _profile(lake, "A.US")["asset_class"] == "equity"
+
+
+def test_inserting_missing_instruments_skips_known_ids_and_counts_new_ones(lake):
+    """REQ-DATA-STORE-16: a daily ingest reads which ids are known instead of
+    writing a conflicting row for each, and still adds the new ones."""
+    lake.upsert_instrument_profile(pd.DataFrame([{"id": "A.US", "asset_class": "bond"}]))
+    frame = pd.DataFrame(
+        [{"id": "A.US", "asset_class": "equity"}, {"id": "B.US", "asset_class": "equity"}]
+    )
+    assert lake.insert_missing_instruments(frame) == 1
+    assert lake.insert_missing_instruments(frame) == 0
+    assert _profile(lake, "A.US")["asset_class"] == "bond"
+    assert _profile(lake, "B.US")["asset_class"] == "equity"

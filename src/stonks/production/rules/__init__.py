@@ -68,6 +68,7 @@ left out. The W3.1 and W3.2 rules (BL-27, BL-28) are off unless ``policy.rules``
 from __future__ import annotations
 
 import math
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -372,10 +373,15 @@ class OrderRule(RiskRule):
 
 
 def run_order_rules(
-    rules: Sequence[OrderRule], orders: Sequence[Order], ctx: RiskContext
+    rules: Sequence[OrderRule],
+    orders: Sequence[Order],
+    ctx: RiskContext,
+    *,
+    timings: dict[str, float] | None = None,
 ) -> tuple[list[Order], list[RiskAdjustment]]:
     """One pass of ``rules`` over ``orders``: sells first, then buys, each
-    order through every rule and committed to the book before the next."""
+    order through every rule and committed to the book before the next.
+    ``timings`` (rule name to seconds) gets each rule's time added."""
     book = RiskBook.open(ctx)
     kept: list[Order] = []
     adjustments: list[RiskAdjustment] = []
@@ -411,10 +417,16 @@ def run_order_rules(
                 book.commit(order, order.quantity, ctx)
                 continue
             for rule in rules:
+                began = time.perf_counter() if timings is not None else 0.0
                 try:
                     qty = rule.check(order, qty, book, ctx, record)
                 except Exception as exc:
                     raise RuleFailed(rule.name) from exc
+                finally:
+                    if timings is not None:
+                        timings[rule.name] = (
+                            timings.get(rule.name, 0.0) + time.perf_counter() - began
+                        )
                 if qty is None:
                     break
             if qty is None:
