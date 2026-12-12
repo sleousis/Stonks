@@ -34,7 +34,7 @@ from stonks.accounts.book import tighter_of
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.book_stamp import MODE_DESCRIPTION, BookStamped
 from stonks.app.context import AppContext
-from stonks.app.drain_gates import OrderGate
+from stonks.app.drain_gates import OrderGate, OrderHeld
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
@@ -262,14 +262,32 @@ class ManualOrdersService:
         #: and one being sent holds the restart until its answer is stored
         #: (docs/design/auto-deploy.md section 12.5). The services share one.
         self.order_gate = OrderGate()
+        #: Keeps an order that arrives while the gate is closed as a held
+        #: draft and returns its id (``OrderDraftService.hold``, REQ-OPS-CD-51).
+        self.hold_draft: Callable[[Principal, ManualOrderRequest], str | None] | None = None
 
     # ---- entry points --------------------------------------------------------------
 
     def place(
         self, who: Who, body: ManualOrderRequest, *, confirm_live: bool = False
     ) -> ManualOrderResult:
+        if self.order_gate.closed:
+            self._hold(who, body)
         with self.order_gate.send():
             return self._place(who, body, preview=False, confirm_live=confirm_live)
+
+    def _hold(self, who: Who, body: ManualOrderRequest) -> None:
+        """The app prepares to restart: nothing is sent. A person's order
+        waits as a held draft they confirm again after the update."""
+        draft_id: str | None = None
+        if isinstance(who, Principal) and self.hold_draft is not None:
+            try:
+                draft_id = self.hold_draft(who, body)
+            except (PermissionDenied, NotFoundError, ValidationError):
+                raise
+            except Exception as exc:  # still refused, only without a draft
+                _log.warning("manual_order.hold_failed", error=str(exc))
+        raise OrderHeld(draft_id)
 
     def plan(self, who: Who, body: TradePlanRequest) -> TradePlanView:
         """A whole-share size from the chosen risk and the stop. Reads the

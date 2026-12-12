@@ -443,6 +443,9 @@ class DrainRequest(_Model):
     #: Owner's choice for ``wait`` jobs (lab-type jobs park at their next
     #: trial when ``checkpoint``, CD-49).
     long_jobs: Literal["wait", "checkpoint"] | None = None
+    #: An admin's reason to drain past the hard blockers there are now
+    #: (REQ-OPS-DEP-17). Audited. A deploy agent token cannot send one.
+    override_reason: str | None = Field(default=None, max_length=500)
 
 
 class DrainItem(_Model):

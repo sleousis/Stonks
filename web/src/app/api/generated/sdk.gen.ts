@@ -4152,7 +4152,9 @@ export const getDrain = <ThrowOnError extends boolean = false>(options?: Options
  *
  * Prepare for restart: new jobs are held, running work goes to a safe
  * point, the scheduler starts nothing new. 409 with the blockers when a
- * trading run, a submit window, the engine or a restore holds now.
+ * trading run, a submit window, the engine or a restore holds now. An
+ * admin may drain past them with ``override_reason`` (audited), but a deploy
+ * agent token may not.
  */
 export const startDrain = <ThrowOnError extends boolean = false>(options: Options<StartDrainData, ThrowOnError>): RequestResult<StartDrainResponses, StartDrainErrors, ThrowOnError> => (options.client ?? client).post<StartDrainResponses, StartDrainErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

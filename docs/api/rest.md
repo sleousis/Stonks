@@ -2659,6 +2659,7 @@ One thing the drain waits for, holds or parked (CD-59).
 | `expiry_s` | integer | no |  |
 | `long_jobs` | "wait" \| "checkpoint" \| null | no |  |
 | `origin` | "deploy" \| "console" \| "cli" \| "script" \| "windows" \| "cutover" \| "restore" \| "signal" | yes |  |
+| `override_reason` | string \| null | no |  |
 | `reason` | string | yes |  |
 
 ### DrainStatus
@@ -5491,7 +5492,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `reference_price` | number | yes | The latest close, computed by the server. |
 | `side` | "buy" \| "sell" | yes |  |
 | `source` | "assistant" \| "console" \| "mcp" | yes |  |
-| `status` | "pending" \| "placed" \| "rejected" \| "expired" \| "cancelled" | yes |  |
+| `status` | "pending" \| "placed" \| "rejected" \| "expired" \| "cancelled" \| "withdrawn" \| "voided" \| "needs_recheck" | yes |  |
 | `ticker` | string | yes |  |
 | `user_message_at` | date-time \| null | no |  |
 | `user_quote` | string \| null | no |  |

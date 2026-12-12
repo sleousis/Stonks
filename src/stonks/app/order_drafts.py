@@ -14,10 +14,15 @@
 - Rejecting one needs ``portfolio.trade``.
 - Stop trading holds pending drafts (``held_by_halt``): approval is refused
   until trading resumes (REQ-UX-SAFE-4).
+- While the app prepares to restart, a new manual order becomes a held
+  draft (:meth:`OrderDraftService.hold`, REQ-OPS-CD-51) and approval is
+  refused, so nothing is sent. After the update the owner approves it like
+  any draft, and the price is checked fresh against the band then.
 """
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -26,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
+from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import (
     ManualOrderRequest,
@@ -60,6 +66,11 @@ _KEY = r"^[A-Za-z0-9_.:\-]{1,120}$"
 _TICKER = r"^[A-Za-z0-9][A-Za-z0-9._\-^=]{0,31}$"
 
 _log = get_logger("stonks.app.order_drafts")
+
+#: The retry key of a draft held while the app updated (REQ-OPS-CD-51).
+HELD_PREFIX = "held:"
+#: How a held draft's reason starts.
+HELD_REASON = "Held during an update: "
 
 #: The refusal of a chat draft for a LIVE portfolio during the soak period.
 SOAK_REFUSAL = (
@@ -105,7 +116,16 @@ class OrderDraftView(BookStamped):
     reason: str
     reference_price: float = Field(description="The latest close, computed by the server.")
     notional: float = Field(description="quantity x reference_price, computed by the server.")
-    status: Literal["pending", "placed", "rejected", "expired", "cancelled"]
+    status: Literal[
+        "pending",
+        "placed",
+        "rejected",
+        "expired",
+        "cancelled",
+        "withdrawn",
+        "voided",
+        "needs_recheck",
+    ]
     client_id: str | None = Field(description="The manual order it became, once placed.")
     created_at: datetime
     expires_at: datetime
@@ -251,6 +271,7 @@ class OrderDraftService:
         self._clock = clock or (lambda: datetime.now(UTC))
         #: Told when a draft is decided (the chat pushes the new status).
         self.on_change: Callable[[str, str, str | None], None] | None = None
+        manual_orders.hold_draft = self.hold
 
     def _changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
         if self.on_change is None:
@@ -264,7 +285,8 @@ class OrderDraftService:
         """Refuse a voided draft, or one whose price moved past the band
         since it was drafted (it then needs a fresh look)."""
         rows = state.sql(
-            "SELECT ticker, status, void_reason, reference_price, source FROM order_drafts"
+            "SELECT ticker, status, void_reason, reference_price, source, retry_key"
+            " FROM order_drafts"
             " WHERE id = ? AND owner_id = ?",
             [draft_id, owner_id],
         )
@@ -278,7 +300,8 @@ class OrderDraftService:
                 code="draft_voided",
                 voided_reason=reason,
             )
-        if row["status"] != "pending" or row["source"] != "assistant":
+        held = str(row["retry_key"] or "").startswith(HELD_PREFIX)
+        if row["status"] != "pending" or (row["source"] != "assistant" and not held):
             return
         from stonks.production.prices import load_prices
 
@@ -349,6 +372,28 @@ class OrderDraftService:
                     raise ConflictError(str(exc)) from None
         return self._view(draft)
 
+    def hold(self, principal: Principal, order: ManualOrderRequest) -> str | None:
+        """Keep a manual order that arrived while the app drains as a draft
+        its owner approves after the update (REQ-OPS-CD-51). The same
+        order again (same client id) keeps the one draft. ``None`` when the
+        order has no draft form (a protective stop or target)."""
+        if order.stop_price is not None or order.target_price is not None:
+            return None
+        key = order.client_id or uuid.uuid4().hex[:16]
+        body = OrderDraftCreate(
+            portfolio_id=order.portfolio_id,
+            ticker=order.ticker,
+            side=order.side,
+            quantity=order.quantity,
+            order_type=order.order_type,
+            limit_price=order.limit_price,
+            reason=(HELD_REASON + order.reason)[:500],
+            retry_key=(HELD_PREFIX + key)[:120],
+        )
+        view = self.create(principal, body)
+        _log.info("order_draft.held", draft_id=view.id, actor=principal.actor)
+        return view.id
+
     def list(self, principal: Principal, *, status: str | None = None) -> list[OrderDraftView]:
         require(principal, Permission.READ)
         now = self._clock()
@@ -363,6 +408,8 @@ class OrderDraftService:
     def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:
         """Place a pending draft as a manual order (a fresh second factor)."""
         require(principal, Permission.ORDER_APPROVE)
+        # The app prepares to restart: the draft keeps waiting (CD-51).
+        self._manual.order_gate.check_open(APPROVAL_HELD_MESSAGE)
         now = self._clock()
         with self._ctx.state() as state:
             self._recheck(state, principal.user_id, draft_id)

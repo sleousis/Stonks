@@ -340,3 +340,13 @@ def test_a_notice_the_deployer_sent_on_telegram_skips_telegram(app, client, agen
     body = {"deploy_id": "d-7", "kind": "failed_down", "text": "stopped", "telegram_sent": True}
     assert client.post("/api/deploy/notice", json=body, headers=agent).status_code == 200
     assert seen == [True]
+
+
+def test_only_an_admin_drains_past_hard_blockers(client, people, agent, settings):
+    """REQ-OPS-DEP-17: an override needs an admin, never the deploy token."""
+    body = {"origin": "deploy", "reason": "x", "override_reason": "fix shipped by hand"}
+    denied = client.post("/api/ops/drain", json=body, headers=agent)
+    assert denied.status_code == 403, denied.text
+    ok = client.post("/api/ops/drain", json=body, headers=people["ada"]["headers"])
+    assert ok.status_code == 200, ok.text
+    client.post("/api/ops/drain/cancel", json={"reason": "done"}, headers=people["ada"]["headers"])

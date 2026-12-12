@@ -147,6 +147,9 @@ class DrainController:
         self._resume_thread: threading.Thread | None = None
         self._resume_report: ResumeReport | None = None
         self._force_at: datetime | None = None
+        #: Hard blocker kinds an admin drained past with a reason (DEP-17),
+        #: for the drain in progress only.
+        self._overridden: frozenset[str] = frozenset()
         #: Tests set their own; ``None`` uses the one ``stonks serve`` set.
         self.exit_hook: Callable[[], None] | None = None
         self.exit_requested = threading.Event()
@@ -177,6 +180,31 @@ class DrainController:
                 ]
             out.extend(b for b in found if b.hard or not hard_only)
         return out
+
+    def _hard_now(self) -> list[Blocker]:
+        """The hard blockers that hold the drain in progress: the ones an
+        admin overrode when it started are left out."""
+        return [b for b in self.blockers() if b.kind not in self._overridden]
+
+    def _override(self, drain_id: str, actor: str, reason: str, blockers: list[Blocker]) -> None:
+        """Record an admin's drain past hard blockers (REQ-OPS-DEP-17)."""
+        from stonks.accounts.audit import AuditLog
+
+        self._overridden = frozenset(b.kind for b in blockers)
+        with self._ctx.state() as state:
+            AuditLog(state).record(
+                actor,
+                "app.drain_override",
+                "drain",
+                drain_id,
+                details={
+                    "reason": reason,
+                    "blockers": [b.model_dump(mode="json") for b in blockers],
+                },
+            )
+        _log.warning(
+            "drain.override", drain_id=drain_id, actor=actor, kinds=sorted(self._overridden)
+        )
 
     # ---- the state row -------------------------------------------------------------
 
@@ -277,6 +305,12 @@ class DrainController:
             long_jobs = request.long_jobs or self._ctx.settings.deploy.long_jobs
             drain_id = f"drn_{uuid.uuid4().hex[:16]}"
             blockers = self.blockers()
+            override = (request.override_reason or "").strip()
+            if blockers and override:
+                self._override(drain_id, actor, override, blockers)
+                blockers = []
+            else:
+                self._overridden = frozenset()
             state_name: DrainStateName = "refused" if blockers else "draining"
             with self._ctx.state() as state:
                 state.execute(
@@ -362,7 +396,7 @@ class DrainController:
         if not reason.strip():
             raise ValidationError("give a reason")
         with self._guard:
-            hard = self.blockers()
+            hard = self._hard_now()
             if hard:
                 raise ConflictError("Force is refused now: " + _labels(hard))
             row = self._active_row()
@@ -459,7 +493,7 @@ class DrainController:
             return True
         now = self._clock()
         drain_id = row["id"]
-        hard = self.blockers()
+        hard = self._hard_now()
         if hard:
             # Trading comes first: the drain is cancelled (CD-50).
             with self._ctx.state() as state:
@@ -533,6 +567,7 @@ class DrainController:
     def _lift(self, drain_id: str, state_name: DrainStateName, why: str) -> None:
         self._set_state(drain_id, state_name)
         self._force_at = None
+        self._overridden = frozenset()
         for part in self.participants:
             try:
                 part.lift()
