@@ -27,6 +27,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.core.progress import step
+from stonks.ops.audit import BackupAction, Outcome, audit_backup
 from stonks.ops.backup import (
     BackupError,
     DataPaths,
@@ -36,9 +37,13 @@ from stonks.ops.backup import (
     verify_backup,
 )
 from stonks.ops.restore import RestoreError, restore_backup
+from stonks.scheduling.jobs import SCHEDULER_ACTOR
 
 BACKUP_JOB = "backup"
 RESTORE_JOB = "backup_restore"
+#: Who a backup nobody asked for by name is audited under (the scheduler's
+#: in-process job, a direct call).
+SYSTEM_ACTOR = "service:system"
 
 
 def restore_phrase(backup_id: str) -> str:
@@ -92,18 +97,45 @@ class BackupService:
             RESTORE_JOB, self._handle_restore, lock="lake_write", restart="wait", requeue=False
         )
 
-    def submit(self, *, owner_id: str | None = None, during_drain: bool = False) -> Job:
+    def submit(
+        self,
+        *,
+        owner_id: str | None = None,
+        during_drain: bool = False,
+        actor: str | None = None,
+    ) -> Job:
         """Queue a backup. ``during_drain``: the deploy's own backup, the one
-        job a drained app still starts (REQ-OPS-CD-18)."""
-        return self._runner.submit(BACKUP_JOB, {}, owner_id=owner_id, during_drain=during_drain)
+        job a drained app still starts (REQ-OPS-CD-18). ``actor`` is who the
+        audit rows name (default: the owner, else the scheduler)."""
+        params = {"actor": actor or _actor_of(owner_id, SCHEDULER_ACTOR)}
+        return self._runner.submit(BACKUP_JOB, params, owner_id=owner_id, during_drain=during_drain)
 
-    def run(self, *, cancel: Callable[[], None] | None = None) -> BackupResultView:
+    def run(
+        self,
+        *,
+        cancel: Callable[[], None] | None = None,
+        actor: str = SYSTEM_ACTOR,
+        job_id: str | None = None,
+    ) -> BackupResultView:
         """Back up through the server's lake. ``cancel`` (the job's
         ``check_cancelled``) is called in every loop of the backup, so a
-        cancelled job stops in seconds and leaves no backup (P49)."""
-        with self._ctx.lake() as lake:
-            result = run_configured_backup(self._ctx.settings, lake=lake, cancel=cancel)
-        return BackupResultView(backup_id=result.ref.id, pruned=result.pruned)
+        cancelled job stops in seconds and leaves no backup (P49). The
+        backup and each backup it pruned are audited under ``actor``,
+        a failed one too (REQ-OPS-BAK-20)."""
+        job = {"job_id": job_id} if job_id else {}
+        try:
+            with self._ctx.lake() as lake:
+                result = run_configured_backup(self._ctx.settings, lake=lake, cancel=cancel)
+        except Exception as exc:
+            self._audit(actor, "backup.create", None, "failed", {**job, "error": str(exc)})
+            raise
+        backup_id = result.ref.id
+        self._audit(
+            actor, "backup.create", backup_id, "succeeded", {**job, "pruned": result.pruned}
+        )
+        for old in result.pruned:
+            self._audit(actor, "backup.prune", old, "succeeded", {**job, "kept": backup_id})
+        return BackupResultView(backup_id=backup_id, pruned=result.pruned)
 
     # ---- backups on disk -------------------------------------------------------------
 
@@ -120,10 +152,14 @@ class BackupService:
             out.append(BackupView(id=ref.id, created_at=ref.created_at, size_bytes=size))
         return out
 
-    def verify(self, backup_id: str) -> VerifyView:
-        """Re-check the backup's checksums, schema versions and row counts."""
+    def verify(self, backup_id: str, *, actor: str = SYSTEM_ACTOR) -> VerifyView:
+        """Re-check the backup's checksums, schema versions and row counts.
+        Audited under ``actor`` (REQ-OPS-BAK-20)."""
         report = verify_backup(self._path(backup_id))
-        return VerifyView(backup_id=backup_id, ok=report.ok, problems=list(report.problems))
+        problems = list(report.problems)
+        outcome: Outcome = "succeeded" if report.ok else "failed"
+        self._audit(actor, "backup.verify", backup_id, outcome, {"problems": problems[:20]})
+        return VerifyView(backup_id=backup_id, ok=report.ok, problems=problems)
 
     def submit_restore(
         self, backup_id: str, request: RestoreRequest, *, owner_id: str | None = None
@@ -133,16 +169,25 @@ class BackupService:
         if request.confirmation.strip() != restore_phrase(backup_id):
             raise ValidationError(f"type {restore_phrase(backup_id)!r} to restore this backup")
         self._path(backup_id)
-        return self._runner.submit(RESTORE_JOB, {"backup_id": backup_id}, owner_id=owner_id)
+        params = {"backup_id": backup_id, "actor": _actor_of(owner_id, SYSTEM_ACTOR)}
+        return self._runner.submit(RESTORE_JOB, params, owner_id=owner_id)
 
-    def restore(self, backup_id: str) -> RestoreResultView:
-        source = self._path(backup_id)
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        data_dir = configured_target(self._ctx.settings).root / "restores" / f"{backup_id}-{stamp}"
+    def restore(self, backup_id: str, *, actor: str = SYSTEM_ACTOR) -> RestoreResultView:
+        """Restore into a new folder beside the backups; audited under
+        ``actor`` whether it works or not (REQ-OPS-BAK-20)."""
         try:
-            result = restore_backup(source, DataPaths.under(data_dir))
-        except RestoreError as exc:
-            raise ValidationError(str(exc)) from None
+            source = self._path(backup_id)
+            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+            root = configured_target(self._ctx.settings).root
+            data_dir = root / "restores" / f"{backup_id}-{stamp}"
+            try:
+                result = restore_backup(source, DataPaths.under(data_dir))
+            except RestoreError as exc:
+                raise ValidationError(str(exc)) from None
+        except Exception as exc:
+            self._audit(actor, "backup.restore", backup_id, "failed", {"error": str(exc)})
+            raise
+        self._audit(actor, "backup.restore", backup_id, "succeeded", {"data_dir": str(data_dir)})
         return RestoreResultView(
             backup_id=backup_id,
             data_dir=str(data_dir),
@@ -163,12 +208,35 @@ class BackupService:
         except BackupError:
             raise NotFoundError(f"no backup {backup_id!r}") from None
 
+    def _audit(
+        self,
+        actor: str,
+        action: BackupAction,
+        backup_id: str | None,
+        outcome: Outcome,
+        details: dict[str, Any],
+    ) -> None:
+        audit_backup(
+            self._ctx.state,
+            actor=actor,
+            action=action,
+            backup_id=backup_id,
+            outcome=outcome,
+            details=details,
+        )
+
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> BackupResultView:
         # The backup reports its own steps (state, lake, bars, manifest,
         # verify, prune) under the job's root.
-        return self.run(cancel=ctx.check_cancelled)
+        actor = str(params.get("actor") or SCHEDULER_ACTOR)
+        return self.run(cancel=ctx.check_cancelled, actor=actor, job_id=ctx.job_id)
 
     def _handle_restore(self, params: dict[str, Any], ctx: JobContext) -> RestoreResultView:
         backup_id = str(params["backup_id"])
+        actor = str(params.get("actor") or SYSTEM_ACTOR)
         with step("restore", "Restoring", detail=backup_id):
-            return self.restore(backup_id)
+            return self.restore(backup_id, actor=actor)
+
+
+def _actor_of(owner_id: str | None, default: str) -> str:
+    return f"user:{owner_id}" if owner_id else default

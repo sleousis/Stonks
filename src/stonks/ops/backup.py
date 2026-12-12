@@ -73,6 +73,7 @@ import duckdb
 
 from stonks.core.progress import step as progress_step
 from stonks.logging import get_logger
+from stonks.ops import disk
 from stonks.ops.config import BackupRetention
 from stonks.store.bars import ParquetBarStore
 from stonks.store.duck import connect_memory
@@ -791,14 +792,19 @@ def run_backup(
     lake: DuckDBLake | None = None,
     now: datetime | None = None,
     cancel: Cancel | None = None,
+    space_margin_pct: float = 10.0,
 ) -> BackupRunResult:
     """Create, verify and store one backup, then prune by ``retention``
     (``None`` keeps everything). What a scheduled backup job calls. A
     backup without the state DB or the lake is refused (and nothing is
-    pruned): a restore needs both. ``cancel`` reaches every step; a
+    pruned): a restore needs both. So is one its disk cannot hold, before
+    anything is written (REQ-OPS-BAK-21). ``cancel`` reaches every step; a
     cancel before the backup is stored discards it."""
     check = cancel or _no_cancel
     staging = target.staging_dir()
+    _check_free_space(
+        paths, staging or Path(tempfile.gettempdir()), margin_pct=space_margin_pct, cancel=check
+    )
     tmp = None
     if staging is None:
         tmp = Path(tempfile.mkdtemp(prefix="stonks-backup-"))
@@ -842,6 +848,45 @@ def run_backup(
     return BackupRunResult(ref=ref, pruned=pruned)
 
 
+def backup_space_needed(
+    paths: DataPaths, dest: Path, *, margin_pct: float = 10.0, cancel: Cancel | None = None
+) -> int:
+    """Bytes a backup of ``paths`` into ``dest`` may take: the state DB, the
+    lake and their WAL files, the artifacts, and the Parquet bars only when
+    they sit on another disk (on the same disk they are hard-linked, which
+    takes no room), plus ``margin_pct`` percent."""
+    check = cancel or _no_cancel
+    total = 0
+    stores = (
+        paths.state,
+        paths.state.with_name(paths.state.name + "-wal"),
+        paths.lake,
+        paths.lake.with_name(paths.lake.name + ".wal"),
+    )
+    for path in stores:
+        with contextlib.suppress(OSError):
+            total += path.stat().st_size if path.is_file() else 0
+    total += sum(size for _, size in _walk_files(paths.artifacts, cancel=check))
+    bars = paths.bars_root
+    if bars.is_dir() and not disk.same_disk(bars, dest):
+        total += sum(size for _, size in _walk_files(bars, cancel=check))
+    return int(total * (1 + margin_pct / 100))
+
+
+def _check_free_space(paths: DataPaths, dest: Path, *, margin_pct: float, cancel: Cancel) -> None:
+    """Refuse a backup its disk cannot hold, in a plain sentence, before a
+    single file is written (REQ-OPS-BAK-21). Nothing is pruned."""
+    needed = backup_space_needed(paths, dest, margin_pct=margin_pct, cancel=cancel)
+    free = disk.disk_space(dest).free
+    if free < needed:
+        _log.warning("backup.no_space", needed=needed, free=free)
+        raise BackupError(
+            f"not enough free space for a backup: it needs about {disk.format_bytes(needed)} "
+            f"and the backup disk has {disk.format_bytes(free)} free. Free some space or point "
+            "[backup].dir at a bigger disk; older backups were kept."
+        )
+
+
 def _missing_stores(backup: Path, paths: DataPaths) -> list[str]:
     """The stores a backup lacks that a restore needs (the state DB and the
     lake), as text for the error."""
@@ -880,6 +925,7 @@ def run_configured_backup(
         lake=lake,
         now=now,
         cancel=cancel,
+        space_margin_pct=settings.backup.space_margin_pct,
     )
 
 

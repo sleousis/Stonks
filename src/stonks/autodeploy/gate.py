@@ -24,6 +24,9 @@ class GateResult:
     #: predecessor did not, and the launcher reached ``db init``.
     migrations_applied: bool = False
     healthy_at: datetime | None = None
+    #: A rollback found the previous release already serving and healthy:
+    #: only the pointers moved, the app was not drained or restarted.
+    already_serving: bool = False
 
 
 def new_migrations(release: ReleasePointer, previous: ReleasePointer | None) -> set[str]:
@@ -117,6 +120,9 @@ class HealthGate:
             return result(False, f"the release did not answer readiness: {exc}")
         if ready.sha and ready.sha != release.sha:
             return result(False, f"the app reports {ready.sha[:7]}, not {release.sha[:7]}")
+        if not ready.sha and serving is not None:
+            # A release the launcher started always names itself.
+            return result(False, f"the app does not report its version, not {release.sha[:7]}")
         clash = release.migrations.conflicts(ready.migrations)
         if clash:
             return result(False, f"the stores hold other migrations: {', '.join(clash)}")

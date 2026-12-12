@@ -47,7 +47,9 @@ ADMIN_ONLY = [Depends(require_permission(Permission.OPERATIONS_RUN))]
 def start_backup(services: ServicesDep, principal: PrincipalDep, response: Response) -> Job:
     """Queue a backup of the lake, state DB and artifacts to ``[backup]``'s
     target, pruned by its retention. Runs beside no ingest (lake lock)."""
-    return accepted(services.backups.submit(owner_id=principal.user_id), response)
+    return accepted(
+        services.backups.submit(owner_id=principal.user_id, actor=principal.actor), response
+    )
 
 
 @router.get(
@@ -80,10 +82,12 @@ def list_backups(services: ServicesDep, page: PageDep) -> Page[BackupView]:
     operation_id="verifyBackup",
     dependencies=ADMIN_ONLY,
 )
-def verify_backup(backup_id: BackupId, services: ServicesDep) -> VerifyView:
+def verify_backup(
+    backup_id: BackupId, services: ServicesDep, principal: PrincipalDep
+) -> VerifyView:
     """Re-check a backup's checksums, schema versions and row counts. Takes a
-    while for a large lake."""
-    return services.backups.verify(backup_id)
+    while for a large lake. Audited."""
+    return services.backups.verify(backup_id, actor=principal.actor)
 
 
 @router.post(

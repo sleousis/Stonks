@@ -45,6 +45,7 @@ from stonks.autodeploy.notices import Notifier, notice_text
 from stonks.autodeploy.rehearsal import Rehearsal, RehearsalResult
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
 from stonks.autodeploy.rollback import Rollback
+from stonks.autodeploy.runner import RunnerError
 from stonks.autodeploy.selfupdate import SelfUpdate, deployer_changed, installer_changed
 from stonks.autodeploy.settings import DeploySettings
 from stonks.autodeploy.snapshot import (
@@ -62,6 +63,12 @@ from stonks.autodeploy.system import Clock, SystemProbe
 SOFT_BLOCKERS = frozenset({"lab_run", "job"})
 
 RunKind = Literal["deploy", "restart", "rollback"]
+
+#: The start of the label of the blocker an app still starting gives. A
+#: deploy waits for it (bounded) instead of switching under it.
+STARTING_LABEL = "The app is still starting"
+#: How often the drain step looks again while the app starts.
+STARTING_POLL_SECONDS = 5.0
 
 
 @dataclass
@@ -243,7 +250,7 @@ class Pipeline:
             **extra,
         )
         self.history.append(record)
-        self.journal.finish(run.deploy_id, now, result)
+        self.journal.finish(run.deploy_id, now, result, reason)
         self._phase("failed_down" if result == "failed_down" else "idle", None)
         return record
 
@@ -306,7 +313,8 @@ class Pipeline:
         readiness within the timeout is busy (CD-9)."""
         if not self.app.health():
             if self.swapper.port_free():
-                return False, []
+                starting = self._starting_blocker()
+                return False, [starting] if starting is not None else []
             return True, [
                 Blocker(
                     kind="app_unavailable",
@@ -347,6 +355,60 @@ class Pipeline:
                 continue
             blockers.append(blocker)
         return True, blockers
+
+    def _starting_blocker(self) -> Blocker | None:
+        """An app that does not answer and leaves its port free while its
+        launcher runs (``db init``, or ``serve`` before the port is bound)
+        is starting, not down. Switching the pointer under it changes
+        nothing: the launcher reads ``current.json`` only once that app
+        exits, so the gate would wait for a release nobody starts."""
+        if self.swapper.stopped():
+            return None
+        launcher = self.swapper.launcher()
+        if launcher is None or launcher.phase not in ("db_init", "serving"):
+            return None
+        try:
+            alive = self.swapper.runner.running()
+        except RunnerError:
+            alive = True  # unknown: wait rather than switch under it
+        if not alive:
+            return None  # a stale file: nothing runs, the launcher is started
+        step = "its database check (db init)" if launcher.phase == "db_init" else "its server"
+        minutes = max(0, round((self.clock.now() - launcher.at).total_seconds() / 60))
+        return Blocker(
+            kind="app_unavailable",
+            label=(
+                f"{STARTING_LABEL} ({step} since {launcher.at:%H:%M} UTC, {minutes} min);"
+                " the update waits until it serves, then restarts it."
+            ),
+            since=launcher.at,
+        )
+
+    def _wait_while_starting(
+        self, run: _Run, manual: bool, app_up: bool, blockers: list[Blocker]
+    ) -> tuple[bool, list[Blocker]]:
+        """Wait, bounded, while the only blocker is an app still starting,
+        then look again (the drain follows once it serves)."""
+        limit = float(self.s.db_init_timeout_seconds + self.s.health_timeout_seconds)
+        waited = 0.0
+        while (
+            waited < limit and len(blockers) == 1 and blockers[0].label.startswith(STARTING_LABEL)
+        ):
+            if waited == 0:
+                self._step(run, "readiness", "start", waiting=blockers[0].label)
+            self.clock.sleep(STARTING_POLL_SECONDS)
+            waited += STARTING_POLL_SECONDS
+            app_up, blockers = self._readiness_blockers(manual=manual)
+        return app_up, blockers
+
+    def _defer(self, run: _Run, blockers: list[Blocker], **extra: Any) -> Deferred:
+        """Put the run off: its reason goes into the journal and the status."""
+        reason = blockers[0].label
+        self._step(
+            run, "readiness", "fail", blockers=[b.label for b in blockers], reason=reason, **extra
+        )
+        self.journal.finish(run.deploy_id, self.clock.now(), "deferred", reason)
+        return Deferred(blockers, reason, run.ref.sha)
 
     # ---- the deploy ------------------------------------------------------------------
 
@@ -461,10 +523,9 @@ class Pipeline:
         self._phase("draining", run)
         self._step(run, "readiness")
         app_up, blockers = self._readiness_blockers(manual=manual)
+        app_up, blockers = self._wait_while_starting(run, manual, app_up, blockers)
         if blockers:
-            self._step(run, "readiness", "fail", blockers=[b.label for b in blockers])
-            self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
-            return Deferred(blockers, blockers[0].label, run.ref.sha)
+            return self._defer(run, blockers)
         memory = resource_blockers(
             self.probe,
             disk_path=self.home,
@@ -474,8 +535,7 @@ class Pipeline:
             **self._memory_terms(build=False),
         )
         if memory:
-            self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
-            return Deferred(memory, memory[0].label, run.ref.sha)
+            return self._defer(run, memory)
         self._step(run, "readiness", "end", app_up=app_up)
 
         # Warn, drain (CD-10, CD-30, section 12). ``hold`` goes on only just
@@ -487,9 +547,7 @@ class Pipeline:
         if not app_up:
             refused = self._down_app_refusal(before, backup=backup != "none")
             if refused is not None:
-                self._step(run, "readiness", "fail", blockers=[refused.label])
-                self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
-                return Deferred([refused], refused.label, run.ref.sha)
+                return self._defer(run, [refused])
         if app_up:
             with contextlib.suppress(AppUnavailable, AppRefused):
                 self.app.banner(s.banner_seconds)
@@ -505,8 +563,8 @@ class Pipeline:
             if not drained.drained:
                 self.swapper.hold_off()
                 self._step(run, "drain", "fail", reason=drained.reason)
-                self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
                 label = f"The restart was put off: {drained.reason}. Nothing was stopped."
+                self.journal.finish(run.deploy_id, self.clock.now(), "deferred", label)
                 return Deferred(
                     [Blocker(kind="drain", label=label, since=self.clock.now())],
                     drained.reason or "the drain did not finish",
@@ -543,7 +601,12 @@ class Pipeline:
             if not exited.exited:
                 self.swapper.hold_off()
                 self._step(run, "swap", "fail", reason=exited.reason)
-                self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
+                self.journal.finish(
+                    run.deploy_id,
+                    self.clock.now(),
+                    "deferred",
+                    f"The app did not exit: {exited.reason}",
+                )
                 return Deferred(
                     [
                         Blocker(
@@ -786,8 +849,13 @@ class Pipeline:
             self.swapper.pointers.set_current(previous.model_copy(update={"await_release": None}))
             with contextlib.suppress(AppUnavailable, AppRefused):
                 self.app.drain_release(run.deploy_id)
-            self._step(run, "rollback", "end")
-            self._notice(run, "rolled_back", reason, extra=f"It runs {previous.sha[:7]} again.")
+            self._step(run, "rollback", "end", already_serving=rolled.already_serving)
+            extra = (
+                f"{previous.sha[:7]} kept serving; it was not restarted."
+                if rolled.already_serving
+                else f"It runs {previous.sha[:7]} again."
+            )
+            self._notice(run, "rolled_back", reason, extra=extra)
             return Done(self._record(run, "rolled_back", reason))
         self._step(run, "rollback", "fail", reason=rolled.reason)
         text = f"{reason}. The previous version did not start either: {rolled.reason}"
@@ -1045,6 +1113,28 @@ class Pipeline:
                 reason=reason,
                 old=current.model_dump(mode="json"),
             )
+            if self.rollback.serves(previous):
+                # The app already serves the previous release: only the
+                # pointers go back, nothing is drained or restarted.
+                self._step(run, "rollback", previous=previous.model_dump(mode="json"))
+                self.swapper.pointers.switch(
+                    previous.model_copy(update={"since": self.clock.now(), "await_release": None}),
+                    current,
+                )
+                self._step(run, "rollback", "end", already_serving=True)
+                self._notice(
+                    run,
+                    "rolled_back",
+                    f"rolled back by {actor}",
+                    extra=f"{previous.sha[:7]} kept serving; it was not restarted.",
+                )
+                return Done(
+                    self._record(
+                        run,
+                        "rolled_back",
+                        f"rollback by {actor}; {previous.sha[:7]} already served",
+                    )
+                )
             switched = self._drain_and_switch(
                 run, previous, origin="console", backup="none", manual=True, long_jobs=None
             )

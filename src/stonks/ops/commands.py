@@ -10,10 +10,11 @@ Store paths come from the usual settings (``config/default.toml``,
 from __future__ import annotations
 
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import typer
 
+from stonks.ops.audit import BackupAction, Outcome, audit_backup, state_at
 from stonks.ops.backup import (
     BackupError,
     DataPaths,
@@ -59,6 +60,34 @@ def _resolve(target: LocalFilesystemTarget, backup: str) -> Path:
     if path.is_dir():
         return path
     return target.fetch(backup)
+
+
+def _cli_actor() -> str:
+    """``cli:<os user>``: who a backup command is audited under."""
+    import getpass
+
+    try:
+        return f"cli:{getpass.getuser()}"
+    except Exception:  # no login name (some containers and services)
+        return "cli"
+
+
+def _audit(
+    settings: Any,
+    action: BackupAction,
+    backup_id: str | None,
+    outcome: Outcome,
+    **details: Any,
+) -> None:
+    """REQ-OPS-BAK-20: one ``audit_log`` row in the configured state DB."""
+    audit_backup(
+        state_at(settings.state.path),
+        actor=_cli_actor(),
+        action=action,
+        backup_id=backup_id,
+        outcome=outcome,
+        details=details,
+    )
 
 
 def _fail(message: str) -> NoReturn:
@@ -124,9 +153,12 @@ def backup(
     try:
         result = run_configured_backup(settings, dest=dest, prune=not no_prune)
     except BackupError as exc:
+        _audit(settings, "backup.create", None, "failed", error=str(exc))
         _fail(f"backup failed: {exc}")
+    _audit(settings, "backup.create", result.ref.id, "succeeded", pruned=result.pruned)
     typer.echo(f"backup {result.ref.id} written to {target.root / result.ref.id}")
     for old in result.pruned:
+        _audit(settings, "backup.prune", old, "succeeded", kept=result.ref.id)
         typer.echo(f"pruned {old}")
 
 
@@ -141,10 +173,13 @@ def verify(
     try:
         path = _resolve(_target(settings, dest), backup)
     except BackupError as exc:
+        _audit(settings, "backup.verify", backup, "failed", error=str(exc))
         _fail(str(exc))
     report = verify_backup(path)
     if not report.ok:
+        _audit(settings, "backup.verify", path.name, "failed", problems=report.problems[:20])
         _fail("\n".join([f"backup {path} FAILED verification:", *report.problems]))
+    _audit(settings, "backup.verify", path.name, "succeeded")
     typer.echo(f"backup {path} OK")
 
 
@@ -161,12 +196,16 @@ def restore(
     try:
         path = _resolve(_target(settings, dest), backup)
     except BackupError as exc:
+        _audit(settings, "backup.restore", backup, "failed", error=str(exc))
         _fail(str(exc))
     target = DataPaths.under(data_dir) if data_dir else DataPaths.from_settings(settings)
+    where = str(target.lake.parent)
     try:
         result = restore_backup(path, target, force=force)
     except RestoreError as exc:
+        _audit(settings, "backup.restore", path.name, "failed", data_dir=where, error=str(exc))
         _fail(f"restore refused: {exc}")
+    _audit(settings, "backup.restore", path.name, "succeeded", data_dir=where, force=force)
     typer.echo(f"restored {path} into {target.lake.parent}")
     for aside in result.moved_aside:
         typer.echo(f"previous data kept at {aside}")
@@ -194,7 +233,12 @@ def prune(dest: Path | None = _DEST, config: Path | None = _CONFIG) -> None:
     settings = _settings(config)
     target = _target(settings, dest)
     for old in expired_backups(target.list(), settings.backup.retention):
-        target.delete(old.id)
+        try:
+            target.delete(old.id)
+        except Exception as exc:
+            _audit(settings, "backup.prune", old.id, "failed", error=str(exc))
+            raise
+        _audit(settings, "backup.prune", old.id, "succeeded")
         typer.echo(f"pruned {old.id}")
 
 

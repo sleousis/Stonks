@@ -13018,6 +13018,19 @@
             "title": "Max Bar Age Days",
             "type": "integer"
           },
+          "min_free_disk_gb": {
+            "default": 20.0,
+            "minimum": 0.0,
+            "title": "Min Free Disk Gb",
+            "type": "number"
+          },
+          "min_free_disk_pct": {
+            "default": 15.0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Min Free Disk Pct",
+            "type": "number"
+          },
           "slow_query_window_minutes": {
             "default": 15,
             "minimum": 1.0,
@@ -61777,7 +61790,7 @@
     },
     "/api/backups/{backup_id}/verify": {
       "post": {
-        "description": "Re-check a backup's checksums, schema versions and row counts. Takes a\nwhile for a large lake.",
+        "description": "Re-check a backup's checksums, schema versions and row counts. Takes a\nwhile for a large lake. Audited.",
         "operationId": "verifyBackup",
         "parameters": [
           {

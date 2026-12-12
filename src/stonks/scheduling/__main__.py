@@ -29,7 +29,7 @@ from typing import Any
 
 from stonks.scheduling.config import SchedulerConfig, scheduler_config_from
 from stonks.scheduling.jobs import JobExecutor, JobSpec, build_job_specs
-from stonks.scheduling.runs import MANUAL_PREFIX, RunStore
+from stonks.scheduling.runs import MANUAL_PREFIX, RunStore, already_running_message
 from stonks.scheduling.triggers import Fire
 
 EXIT_OK, EXIT_UNHEALTHY, EXIT_ALREADY_RUNNING, EXIT_USAGE = 0, 1, 2, 64
@@ -162,8 +162,14 @@ def _cmd_run_now(ld: _Loaded, job: str, as_of: date | None) -> int:
         print(f"unknown job {job!r}; jobs: {[s.name for s in ld.specs]}", file=sys.stderr)
         return EXIT_USAGE
     now = datetime.now(UTC)
+    store = _store(ld.settings)
+    current = store.running(spec.name, now=now)
+    if current is not None:  # REQ-OPS-SCHED-22
+        ld.executor.close()
+        print(already_running_message(current), file=sys.stderr)
+        return EXIT_ALREADY_RUNNING
     fire = Fire(now, as_of or now.date(), f"{MANUAL_PREFIX}{now.isoformat()}")
-    scheduler = _scheduler(ld, _store(ld.settings), notifier_from_settings(ld.settings))
+    scheduler = _scheduler(ld, store, notifier_from_settings(ld.settings))
     try:
         result = scheduler.run_one(spec, fire)
     finally:
