@@ -4696,7 +4696,8 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `client_id` | string | yes |  |
 | `duplicate` | boolean | no | The client id was placed before. |
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
-| `fill_price` | number \| null | no |  |
+| `fill_price` | number \| null | no | The average fill price so far. |
+| `filled_quantity` | number | no | What has filled so far. A partly filled order shows the rest as working (REQ-EXEC-ORD-10). |
 | `halt` | string \| null | no | A halt that limits the book. |
 | `large_order` | [LargeOrderView](#largeorderview) \| null | no | Set when the order needs its amount typed to place it. |
 | `limit_price` | number \| null | yes |  |
@@ -5477,9 +5478,11 @@ An order to propose. The server prices it and checks it; a person approves it in
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `avg_fill_price` | number \| null | no |  |
 | `broker_order_id` | string \| null | yes |  |
 | `client_id` | string | yes |  |
 | `created_at` | string | yes |  |
+| `filled_quantity` | number | no |  |
 | `limit_price` | number \| null | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `manual_reason` | string \| null | no |  |
@@ -5490,6 +5493,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `portfolio_id` | string \| null | no |  |
 | `protective` | boolean | no |  |
 | `quantity` | number | yes |  |
+| `remaining_quantity` | number | no |  |
 | `replaces_client_id` | string \| null | no |  |
 | `side` | string | yes |  |
 | `state` | string \| null | no |  |
@@ -6992,6 +6996,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `detail` | string \| null | no |  |
 | `errors` | list[object] \| null | no |  |
 | `failing_checks` | list[[FailingCheck](#failingcheck)] \| null | no |  |
+| `field` | string \| null | no |  |
 | `halt` | [ProblemHalt](#problemhalt) \| null | no |  |
 | `instance` | string \| null | no |  |
 | `large_order` | object \| null | no |  |

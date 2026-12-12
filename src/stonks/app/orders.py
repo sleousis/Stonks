@@ -53,6 +53,13 @@ class OrderView(StrategyNamed, BookStamped):
     #: the position closes, follows the position's size, and its fill is a
     #: stop-out of the strategy that held the position.
     protective: bool = False
+    #: What has filled so far, summed over the order's fills (REQ-EXEC-ORD-10).
+    filled_quantity: float = 0.0
+    #: The part not filled: still working while the order is open, cancelled
+    #: once it ended. Never counted as filled.
+    remaining_quantity: float = 0.0
+    #: The quantity-weighted average price of the fills, null with no fill.
+    avg_fill_price: float | None = None
 
 
 class FillView(BookStamped):
@@ -109,9 +116,14 @@ class OrdersService:
                 "LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
+            filled = _filled(state, [r["client_id"] for r in rows])
             stamps = BookStamps(state, self._ctx.settings)
             views = [
-                OrderView(**dict(r), **stamps.get(portfolio_id, r["strategy_id"]).fields())
+                OrderView(
+                    **dict(r),
+                    **_fill_fields(float(r["quantity"]), filled.get(r["client_id"])),
+                    **stamps.get(portfolio_id, r["strategy_id"]).fields(),
+                )
                 for r in rows
             ]
             items = list(name_views(state, views))
@@ -147,6 +159,29 @@ class OrdersService:
                 for r in rows
             ]
         return Page[FillView](items=items, total=total, limit=limit, offset=offset)
+
+
+def _filled(state: Any, client_ids: list[str]) -> dict[str, tuple[float, float]]:
+    """Filled quantity and notional per order, for one page of orders."""
+    if not client_ids:
+        return {}
+    marks = ", ".join("?" for _ in client_ids)
+    rows = state.sql(
+        "SELECT order_client_id AS cid, SUM(quantity) AS qty, SUM(quantity * price) AS notional"
+        f" FROM fills WHERE order_client_id IN ({marks}) GROUP BY order_client_id",
+        client_ids,
+    )
+    return {r["cid"]: (float(r["qty"] or 0.0), float(r["notional"] or 0.0)) for r in rows}
+
+
+def _fill_fields(quantity: float, filled: tuple[float, float] | None) -> dict[str, Any]:
+    """Filled, remaining and the average fill price of one order."""
+    qty, notional = filled or (0.0, 0.0)
+    return {
+        "filled_quantity": qty,
+        "remaining_quantity": max(quantity - qty, 0.0),
+        "avg_fill_price": notional / qty if qty > 0 else None,
+    }
 
 
 def _scoped(

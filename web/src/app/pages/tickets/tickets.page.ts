@@ -149,7 +149,7 @@ type Group = TicketRun;
                         >
                       </p>
                     </div>
-                    @if (group.tickets.length > 1) {
+                    @if (group.tickets.length > 1 && canApprove()) {
                       <button
                         type="button"
                         class="btn btn-compact"
@@ -257,22 +257,27 @@ type Group = TicketRun;
                             {{ money(t.notional, t) }}
                           </p>
                           <div class="actions">
-                            <button
-                              type="button"
-                              class="btn btn-compact"
-                              [disabled]="!canReject() || busy().has(t.id)"
-                              (click)="reject(t)"
-                            >
-                              {{ 'Reject' | t }}
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-compact"
-                              [disabled]="!canApprove() || busy().has(t.id)"
-                              (click)="approve(group, [t])"
-                            >
-                              {{ 'Approve' | t }}
-                            </button>
+                            <!-- REQ-EXEC-TKT-18: a viewer reads tickets but gets no decision controls. -->
+                            @if (canReject()) {
+                              <button
+                                type="button"
+                                class="btn btn-compact"
+                                [disabled]="busy().has(t.id)"
+                                (click)="reject(t)"
+                              >
+                                {{ 'Reject' | t }}
+                              </button>
+                            }
+                            @if (canApprove()) {
+                              <button
+                                type="button"
+                                class="btn btn-compact"
+                                [disabled]="busy().has(t.id)"
+                                (click)="approve(group, [t])"
+                              >
+                                {{ 'Approve' | t }}
+                              </button>
+                            }
                           </div>
                         </article>
                       </li>

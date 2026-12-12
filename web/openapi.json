@@ -20116,7 +20116,14 @@
                 "type": "null"
               }
             ],
+            "description": "The average fill price so far.",
             "title": "Fill Price"
+          },
+          "filled_quantity": {
+            "default": 0.0,
+            "description": "What has filled so far. A partly filled order shows the rest as working (REQ-EXEC-ORD-10).",
+            "title": "Filled Quantity",
+            "type": "number"
           },
           "halt": {
             "anyOf": [
@@ -24137,6 +24144,17 @@
       },
       "OrderView": {
         "properties": {
+          "avg_fill_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Fill Price"
+          },
           "broker_order_id": {
             "anyOf": [
               {
@@ -24155,6 +24173,11 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "filled_quantity": {
+            "default": 0.0,
+            "title": "Filled Quantity",
+            "type": "number"
           },
           "limit_price": {
             "anyOf": [
@@ -24236,6 +24259,11 @@
           },
           "quantity": {
             "title": "Quantity",
+            "type": "number"
+          },
+          "remaining_quantity": {
+            "default": 0.0,
+            "title": "Remaining Quantity",
             "type": "number"
           },
           "replaces_client_id": {
@@ -31210,6 +31238,17 @@
               }
             ],
             "title": "Failing Checks"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
           },
           "halt": {
             "anyOf": [

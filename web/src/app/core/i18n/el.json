@@ -8274,5 +8274,11 @@
   "Can't reach Stonks, so it is not known whether this went through. Reload once you are connected and check before you try again.": "Δεν υπάρχει σύνδεση με το Stonks, οπότε δεν είναι γνωστό αν αυτό ολοκληρώθηκε. Φορτώστε ξανά τη σελίδα μόλις συνδεθείτε και ελέγξτε πριν δοκιμάσετε ξανά.",
   "Trading may not have stopped. If it must stop now, stop it at your broker.": "Οι συναλλαγές ίσως δεν σταμάτησαν. Αν πρέπει να σταματήσουν τώρα, σταματήστε τες στον μεσίτη σας.",
   "How to stop at your broker": "Πώς να σταματήσετε στον μεσίτη σας",
-  "Still loading": "Φορτώνει ακόμη"
+  "Still loading": "Φορτώνει ακόμη",
+  "Enter a whole number. Your broker trades whole shares only.": "Εισαγάγετε ακέραιο αριθμό. Ο χρηματιστής σας δέχεται μόνο ολόκληρες μετοχές.",
+  "Filled {filled} of {quantity} at {price} on average. {rest} still working.": "Εκτελέστηκαν {filled} από {quantity} στα {price} κατά μέσο όρο. Ενεργές ακόμη {rest}.",
+  "{filled} of {quantity}": "{filled} από {quantity}",
+  "Average fill price": "Μέση τιμή εκτέλεσης",
+  "Still working": "Ενεργές ακόμη",
+  "Cancelled, not filled": "Ακυρώθηκαν, χωρίς εκτέλεση"
 }

@@ -46,10 +46,10 @@ describe('ManualTicketPage', () => {
   let ensure: Mock<(reason?: string) => Promise<boolean>>;
   const live = signal(false);
 
-  function setup(isLive = false) {
+  function setup(isLive = false, kind: 'simulated' | 'broker' = 'simulated') {
     live.set(isLive);
     const current = signal(
-      book({ id: 'pf_1', name: 'Tess book', trading: isLive ? 'live' : 'paper' }),
+      book({ id: 'pf_1', name: 'Tess book', trading: isLive ? 'live' : 'paper', kind }),
     );
     ensure = vi.fn(async () => true);
     TestBed.configureTestingModule({
@@ -564,6 +564,98 @@ describe('ManualTicketPage', () => {
     );
     await settle();
     expect(el.querySelector('.failure')?.textContent).toContain('no price for AAA.US');
+  });
+
+  it('sends one order however often Review order is pressed (REQ-EXEC-MAN-15)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    const review = button(el, 'Review order');
+    review.click();
+    review.click();
+    review.click();
+    const preview = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    expect(http.match('/api/orders/manual/preview')).toHaveLength(0);
+    preview.flush(result());
+    const placed = await nextRequest(http, '/api/orders/manual', 'POST');
+    review.click();
+    await tick(5);
+    expect(http.match(() => true)).toHaveLength(0);
+    expect(placed.request.body.client_id).toBe(preview.request.body.client_id);
+    placed.flush(result({ status: 'filled', fill_price: 25 }));
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a stale price next to the ticker, with the date of the last close (REQ-EXEC-MAN-16)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+      {
+        title: 'Conflict',
+        status: 409,
+        code: 'order_refused',
+        field: 'ticker',
+        detail:
+          'no recent close for AAA.US in the lake: the last close is from 2026-04-01, older than 7 days',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    const near = el.querySelector('#mo-ticker-error')?.textContent ?? '';
+    expect(near).toContain('2026-04-01');
+    expect(near).toMatch(/^\s*No recent close/);
+    expect(el.querySelector('app-order-refusal')).toBeNull();
+    // Typing again clears it.
+    type(el, '#mo-qty', '5');
+    expect(el.querySelector('#mo-ticker-error')).toBeNull();
+  });
+
+  it('puts a server check on a field next to that field', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+      {
+        title: 'Unprocessable',
+        status: 422,
+        detail: 'invalid',
+        errors: [{ loc: ['body', 'quantity'], msg: 'Input should be less than or equal to 1e9' }],
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await settle();
+    expect(el.querySelector('#mo-qty-error')?.textContent).toContain('less than or equal');
+  });
+
+  it('asks for whole shares on a book at a broker (REQ-EXEC-MAN-15)', async () => {
+    setup(false, 'broker');
+    const el = await render();
+    fill(el);
+    type(el, '#mo-qty', '2.5');
+    button(el, 'Review order').click();
+    fixture.detectChanges();
+    expect(el.querySelector('#mo-qty-error')?.textContent).toContain('whole number');
+    await tick(5);
+    expect(http.match(() => true)).toHaveLength(0);
+  });
+
+  it('shows a partial fill: what filled, at what average, and what still works (REQ-EXEC-ORD-10)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(result());
+    (await nextRequest(http, '/api/orders/manual', 'POST')).flush(
+      result({ status: 'partially_filled', fill_price: 25, filled_quantity: 4 }),
+    );
+    await settle();
+    const text = el.querySelector('.result')?.textContent ?? '';
+    expect(text).toContain('Filled 4 of 10 at $25.00 on average');
+    expect(text).toContain('6 still working');
   });
 
   it('starts from the ticker and side in the address', async () => {

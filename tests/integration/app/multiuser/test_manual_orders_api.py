@@ -61,6 +61,7 @@ def test_trader_places_a_manual_order_that_fills(client, people, settings):
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["status"] == "filled" and out["live"] is False
+    assert out["filled_quantity"] == 5  # REQ-EXEC-ORD-10
     assert out["client_id"] == f"manual:{pid}:a1"
     again = client.post(
         "/api/orders/manual", json=_body(pid, client_id="a1"), headers=alice["headers"]
@@ -80,6 +81,7 @@ def test_preview_places_nothing(client, people, settings):
     pid = _book(settings, alice["id"])
     r = client.post("/api/orders/manual/preview", json=_body(pid), headers=alice["headers"])
     assert r.status_code == 200 and r.json()["status"] == "preview"
+    assert r.json()["filled_quantity"] == 0
     # Every ticket shows the cost model's estimate, paper included (REQ-UX-MONEY-8).
     costs = r.json()["estimated_costs"]
     assert costs is not None and costs["total"] >= 0
@@ -327,3 +329,90 @@ def test_pre14_a_large_order_answers_409_with_the_amount_to_type(client, people,
         "/api/orders/manual", json=big | {"confirm_amount": amount}, headers=alice["headers"]
     )
     assert ok.status_code == 200 and ok.json()["status"] == "filled"
+
+
+def test_a_stale_price_is_refused_with_its_date_on_the_ticker(app, client, people, settings):
+    # REQ-EXEC-MAN-16: the lake's closes end on 2026-04-01. Three weeks on
+    # the order is refused, and the refusal names that date and the field.
+    services = app.state.services
+    services.manual_orders = ManualOrdersService(
+        services.context, clock=lambda: datetime(2026, 4, 22, 15, 0, tzinfo=UTC)
+    )
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    r = client.post("/api/orders/manual/preview", json=_body(pid), headers=alice["headers"])
+    assert r.status_code == 409, r.text
+    body = r.json()
+    assert body["code"] == "order_refused" and body["field"] == "ticker"
+    assert "2026-04-01" in body["detail"] and "UP.US" in body["detail"]
+    unknown = client.post(
+        "/api/orders/manual/preview", json=_body(pid, ticker="NOPE.US"), headers=alice["headers"]
+    )
+    assert unknown.status_code == 409 and unknown.json()["field"] == "ticker"
+    assert "no price for NOPE.US" in unknown.json()["detail"]
+
+
+def test_another_owners_orders_read_as_missing_everywhere(client, people, settings):
+    # REQ-EXEC-MAN-17: place, change, cancel and read on Alice's book answer
+    # 404 to Bob and to an admin, with the same words as a portfolio that
+    # does not exist, so nothing tells them it does.
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    placed = client.post(
+        "/api/orders/manual",
+        json=_body(pid, order_type="limit", limit_price=50.0),
+        headers=alice["headers"],
+    )
+    assert placed.status_code == 200, placed.text
+    cid = placed.json()["client_id"]
+
+    def calls(book: str):
+        return {
+            "place": ("post", "/api/orders/manual", _body(book)),
+            "preview": ("post", "/api/orders/manual/preview", _body(book)),
+            "change": (
+                "post",
+                f"/api/orders/{cid}/change",
+                {"portfolio_id": book, "quantity": 2, "reason": "smaller"},
+            ),
+            "cancel": (
+                "post",
+                f"/api/orders/{cid}/cancel",
+                {"portfolio_id": book, "reason": "mine now"},
+            ),
+            "list": ("get", f"/api/orders?portfolio_id={book}", None),
+            "fills": ("get", f"/api/orders/fills?portfolio_id={book}", None),
+        }
+
+    for who in ("bob", "ada"):
+        headers = people[who]["headers"]
+        theirs, missing = calls(pid), calls("pf_doesnotexist")
+        for name, (method, url, body) in theirs.items():
+            r = (
+                getattr(client, method)(url, json=body, headers=headers)
+                if body
+                else (getattr(client, method)(url, headers=headers))
+            )
+            m_method, m_url, m_body = missing[name]
+            m = (
+                getattr(client, m_method)(m_url, json=m_body, headers=headers)
+                if m_body
+                else (getattr(client, m_method)(m_url, headers=headers))
+            )
+            assert r.status_code == 404, (who, name, r.text)
+            assert m.status_code == 404, (who, name, m.text)
+            same = r.json()["detail"].replace(pid, "X")
+            assert same == m.json()["detail"].replace("pf_doesnotexist", "X"), (who, name)
+            assert r.json()["title"] == m.json()["title"]
+
+    # Bob naming his own book with Alice's order id finds nothing to change.
+    bob_book = _book(settings, people["bob"]["id"], name="Bob's")
+    r = client.post(
+        f"/api/orders/{cid}/change",
+        json={"portfolio_id": bob_book, "quantity": 2, "reason": "smaller"},
+        headers=people["bob"]["headers"],
+    )
+    assert r.status_code == 404
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql("SELECT status, quantity FROM orders WHERE client_id = ?", [cid])
+    assert row["status"] == placed.json()["status"] and row["quantity"] == 5
