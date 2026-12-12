@@ -835,6 +835,9 @@ def _run_tick_body(
                     run, book, outcome, "an order raised at the broker"
                 )
         outcome = _pause_inactive_auto(run, book, outcome)
+        outcome = replace(
+            outcome, summary={**outcome.summary, "risk_limits": applied_limits(book.spec)}
+        )
         results.append(outcome)
         _record_portfolio_run(run, book, outcome, started_at)
 
@@ -2611,6 +2614,19 @@ def _pause_inactive_auto(run: _TickRun, book: TickBook, outcome: BookResult) -> 
         return outcome
     prior = list(outcome.summary.get("auto_paused") or [])
     return replace(outcome, summary={**outcome.summary, "auto_paused": [*prior, *paused]})
+
+
+def applied_limits(spec: BookSpec) -> dict[str, Any]:
+    """The risk limits a book run applied (REQ-PORT-RULE-21, P41): the
+    book's merged policy and each strategy slice's tighter one, so a past
+    decision shows the limits in force then. ``None`` means no limit."""
+    return {
+        "policy": spec.risk.model_dump(mode="json"),
+        "strategies": {
+            sid: policy.model_dump(mode="json")
+            for sid, policy in sorted(spec.risk_overrides.items())
+        },
+    }
 
 
 def _record_portfolio_run(

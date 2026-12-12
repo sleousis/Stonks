@@ -92,8 +92,15 @@ class PortfolioRepository:
         return self.get(scope, portfolio_id)
 
     def set_risk_policy(
-        self, scope: Scope, portfolio_id: str, overrides: Mapping[str, Any]
+        self,
+        scope: Scope,
+        portfolio_id: str,
+        overrides: Mapping[str, Any],
+        *,
+        reason: str | None = None,
     ) -> Portfolio:
+        """Replace the portfolio's own limits. The audit row keeps the old
+        and new limits, the actor and the reason (REQ-PORT-RULE-21)."""
         before = self.get(scope, portfolio_id)
         stored = partial_risk_policy(overrides)
         with self._state.transaction():
@@ -107,7 +114,7 @@ class PortfolioRepository:
                 "portfolio",
                 portfolio_id,
                 portfolio_id=portfolio_id,
-                details={"from": before.risk_policy, "to": stored},
+                details={"from": before.risk_policy, "to": stored, "reason": reason},
             )
         return self.get(scope, portfolio_id)
 

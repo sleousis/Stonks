@@ -113,7 +113,8 @@ def test_live_rules_show_what_is_on_and_what_applies(app, client, settings, peop
         "live_notional_caps": True,
         "price_band": True,
         "account_rules": True,
-        "max_orders_per_run": False,
+        # REQ-EXEC-SAFE-13: the opening order cap ships finite too.
+        "max_orders_per_run": True,
         "stop_cooldown": False,
         "stop_guard": False,
         "losing_lock": False,

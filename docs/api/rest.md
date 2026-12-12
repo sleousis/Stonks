@@ -7706,6 +7706,8 @@ One order the risk policy clipped or dropped.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `adjusted_quantity` | number | yes |  |
+| `limit` | number \| null | no |  |
+| `observed` | number \| null | no |  |
 | `original_quantity` | number | yes |  |
 | `reason` | string | yes |  |
 | `rule` | string | yes |  |
@@ -7717,6 +7719,7 @@ One order the risk policy clipped or dropped.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `limits` | object | yes |  |
+| `reason` | string \| null | no |  |
 
 ### RiskLimitsView
 
@@ -9470,6 +9473,7 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `portfolio_id` | string \| null | no |  |
 | `reason` | string \| null | no |  |
 | `risk_adjustments` | list[[RiskAdjustmentView](#riskadjustmentview)] | no |  |
+| `risk_limits` | object \| null | no |  |
 | `shadow` | list[[ShadowOutcomeView](#shadowoutcomeview)] | no |  |
 | `shadow_error` | string \| null | no |  |
 | `stale_buys_dropped` | list[string] | no |  |

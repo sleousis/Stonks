@@ -13,7 +13,7 @@ A bug that emits 500 orders must not reach the broker:
   tickets) is roadmap 19.8.
 
 Runs last, after every other rule has shaped the orders. Acts only on live
-books. Off by default.
+books. The opening order cap ships at 25, the closing one is off.
 """
 
 from __future__ import annotations
@@ -34,7 +34,9 @@ RUNAWAY = "runaway"
 class MaxOrdersPerRunSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    max_opening_orders: int | None = Field(default=None, ge=0)
+    #: Shipped finite like the live caps (REQ-EXEC-SAFE-13): a live book
+    #: opens nothing while it is unset or zero (``live_caps_required``).
+    max_opening_orders: int | None = Field(default=25, ge=0)
     max_closing_orders: int | None = Field(default=None, ge=0)
 
     @property
@@ -72,9 +74,20 @@ class MaxOrdersPerRun(RiskRule):
         ceiling = settings.max_closing_orders
         if ceiling is not None and len(closing) > ceiling:
             reason = f"runaway: {len(closing)} closing orders over the ceiling {ceiling}"
-            adjustments += [adjustment(o, RUNAWAY, o.quantity, reason) for o in closing]
+            seen = float(len(closing))
             adjustments += [
-                adjustment(o, self.name, 0.0, f"{reason}; no opening order is sent")
+                adjustment(o, RUNAWAY, o.quantity, reason, limit=float(ceiling), observed=seen)
+                for o in closing
+            ]
+            adjustments += [
+                adjustment(
+                    o,
+                    self.name,
+                    0.0,
+                    f"{reason}; no opening order is sent",
+                    limit=float(ceiling),
+                    observed=seen,
+                )
                 for o in opening
             ]
             return list(closing), adjustments
@@ -97,6 +110,8 @@ class MaxOrdersPerRun(RiskRule):
                         self.name,
                         0.0,
                         f"{len(opening)} opening orders over the per-run limit {limit}",
+                        limit=float(limit),
+                        observed=float(len(opening)),
                     )
                 )
         return kept, adjustments

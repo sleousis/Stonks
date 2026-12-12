@@ -34,7 +34,7 @@ from stonks.production.rules._shorts import (
 class ShortCapsSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    max_short_weight: float | None = Field(default=None, ge=0.0)
+    max_short_weight: float | None = Field(default=None, ge=0.0, le=1.0)
     max_short_total: float | None = Field(default=None, ge=0.0)
 
     @property
@@ -84,6 +84,12 @@ class ShortCaps(RiskRule):
                         self.name,
                         qty,
                         f"short weight cap {settings.max_short_weight:.2%} leaves {room:.4f}",
+                        limit=settings.max_short_weight,
+                        observed=(
+                            (order.quantity - min(held, 0.0)) * p / equity
+                            if p is not None and equity > 0
+                            else None
+                        ),
                     )
                 )
             if qty > EPS:

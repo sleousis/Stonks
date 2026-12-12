@@ -124,6 +124,8 @@ class PriceBand(RiskRule):
                         self.name,
                         0.0,
                         f"price moved {gap:.2%} since the decision (limit {limit:.2%})",
+                        limit=limit,
+                        observed=gap,
                     )
                 )
                 continue

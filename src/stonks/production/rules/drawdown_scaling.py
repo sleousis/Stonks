@@ -106,4 +106,6 @@ class DrawdownScaling(RiskRule):
         curve.append(value)
         scale, dd = drawdown_scale(curve, settings.schedule)
         reason = f"drawdown {dd:.2%} from peak {max(curve):.2f}; opening orders sized at {scale}"
-        return scale_opens(orders, ctx, scale, self.name, reason)
+        # the drawdown level that set the size, and the drawdown seen
+        level = max((t for t, _ in settings.schedule if t <= dd), default=None)
+        return scale_opens(orders, ctx, scale, self.name, reason, limit=level, observed=dd)

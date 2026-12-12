@@ -75,6 +75,8 @@ class LossBreach:
     value: float
     window_minutes: int
     flatten: bool
+    #: The loss limit that was reached (the hard or the soft one).
+    limit: float | None = None
 
     @property
     def halt(self) -> Literal["buys", "all"]:
@@ -123,6 +125,7 @@ def loss_breach(ctx: RiskContext) -> LossBreach | None:
         value=value,
         window_minutes=settings.window_minutes,
         flatten=settings.flatten,
+        limit=settings.hard_loss if level == "hard" else settings.max_loss,
     )
 
 
@@ -142,7 +145,9 @@ class IntradayLossLimit(RiskRule):
         breach = loss_breach(ctx)
         if breach is None:
             return list(orders), []
-        kept, adjustments = scale_opens(orders, ctx, 0.0, breach.tag, breach.reason)
+        kept, adjustments = scale_opens(
+            orders, ctx, 0.0, breach.tag, breach.reason, limit=breach.limit, observed=breach.loss
+        )
         if breach.level == "hard" and breach.flatten:
             forced, notes = self._flatten(kept, ctx, breach)
             kept += forced
@@ -187,7 +192,13 @@ class IntradayLossLimit(RiskRule):
             forced.append(order)
             notes.append(
                 adjustment(
-                    order, INTRADAY_FLATTEN, remaining, f"{breach.reason}; flatten", original=0.0
+                    order,
+                    INTRADAY_FLATTEN,
+                    remaining,
+                    f"{breach.reason}; flatten",
+                    original=0.0,
+                    limit=breach.limit,
+                    observed=breach.loss,
                 )
             )
         return forced, notes

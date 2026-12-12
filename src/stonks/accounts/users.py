@@ -145,18 +145,30 @@ class UserRepository:
         return json.loads(rows[0]["risk_policy_json"] or "{}")
 
     def set_risk_policy(
-        self, user_id: str, overrides: Mapping[str, Any] | None, *, actor: str
+        self,
+        user_id: str,
+        overrides: Mapping[str, Any] | None,
+        *,
+        actor: str,
+        reason: str | None = None,
     ) -> dict[str, Any]:
         """Replace the user's risk limits (validated; tighten only, merged by
-        :func:`stonks.accounts.book.tighter_of` in the tick)."""
+        :func:`stonks.accounts.book.tighter_of` in the tick). The audit row
+        keeps the old and new limits and the reason (REQ-PORT-RULE-21)."""
         from stonks.accounts.book import partial_risk_policy
 
-        self.get(user_id)
+        before = self.risk_policy(user_id)
         policy = partial_risk_policy(overrides)
         with self._state.transaction():
             self._state.execute(
                 "UPDATE users SET risk_policy_json = ? WHERE id = ?",
                 [json.dumps(policy, sort_keys=True), user_id],
             )
-            self._audit.record(actor, "user.risk_policy", "user", user_id, details=policy)
+            self._audit.record(
+                actor,
+                "user.risk_policy",
+                "user",
+                user_id,
+                details={"from": before, "to": policy, "reason": reason},
+            )
         return policy

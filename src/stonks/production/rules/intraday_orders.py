@@ -105,5 +105,14 @@ class IntradayOrderRate(RiskRule):
             if not is_opening_order(order, ctx) or id(order) in allowed:
                 kept.append(order)
             else:
-                adjustments.append(adjustment(order, self.name, 0.0, reason))
+                adjustments.append(
+                    adjustment(
+                        order,
+                        self.name,
+                        0.0,
+                        reason,
+                        limit=float(allowed_n),
+                        observed=float(len(opening)),
+                    )
+                )
         return kept, adjustments

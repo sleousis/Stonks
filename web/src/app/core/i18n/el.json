@@ -3056,6 +3056,7 @@
   "Likely worst day and the average of the worst days, with each day's loss below": "Πιθανή χειρότερη ημέρα και μέσος όρος των χειρότερων ημερών, με τη ζημιά κάθε ημέρας από κάτω",
   "Likely worst day from {start} to {end}, latest {share} of value. A real day was worse on {misses} of {days} days.": "Πιθανή χειρότερη ημέρα από {start} έως {end}, τελευταία {share} της αξίας. Μια πραγματική ημέρα ήταν χειρότερη σε {misses} από {days} ημέρες.",
   "Limit": "Όριο",
+  "Measured": "Μετρήθηκε",
   "Limit at {price}": "Όριο στα {price}",
   "Limit its tool groups (optional)": "Περιορισμός ομάδων εργαλείων (προαιρετικό)",
   "Limit or stop": "Όριο ή stop",

@@ -11,14 +11,15 @@ system one stricter (P28). This service reads and replaces them.
 - Values are validated as a partial ``RiskPolicy`` (bad values and unknown
   keys are a 422). A value looser than the system limit is stored but has no
   effect, and ``ignored`` names it so the console can say so.
-- Every change writes an ``audit_log`` row (``user.risk_policy``).
+- Every change writes an ``audit_log`` row (``user.risk_policy``) with the
+  old and new limits and the reason.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from stonks.accounts.book import partial_risk_policy, tighter_of
@@ -48,6 +49,8 @@ class RiskLimitsUpdate(BaseModel):
 
     #: A partial ``RiskPolicy``: the fields to limit. ``{}`` clears them all.
     limits: dict[str, Any]
+    #: Why the limits change, kept on the audit row (REQ-PORT-RULE-21).
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class RiskLimitsService:
@@ -73,7 +76,7 @@ class RiskLimitsService:
         with self._ctx.state() as state:
             try:
                 stored = UserRepository(state).set_risk_policy(
-                    user_id, body.limits, actor=principal.actor
+                    user_id, body.limits, actor=principal.actor, reason=body.reason
                 )
             except NotFound as exc:
                 raise NotFoundError(str(exc)) from None

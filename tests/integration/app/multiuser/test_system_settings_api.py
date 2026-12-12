@@ -43,6 +43,8 @@ def test_a_change_is_validated_stored_audited_and_used_at_once(app, client, sett
     ada = people["ada"]["headers"]
     bad = client.put(f"{URL}/{CAP}", json={"value": 1.5, "reason": "oops"}, headers=ada)
     assert bad.status_code == 422, bad.text
+    # REQ-PORT-RULE-22: the sentence names the key and the range
+    assert CAP in bad.json()["detail"] and "less than or equal to 1" in bad.json()["detail"]
     ok = client.put(f"{URL}/{CAP}", json={"value": 0.1, "reason": "tighter"}, headers=ada)
     assert ok.status_code == 200, ok.text
     view = ok.json()

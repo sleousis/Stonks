@@ -76,9 +76,13 @@ def scale_orders(
     scale: float,
     rule: str,
     reason: str,
+    *,
+    limit: float | None = None,
+    observed: float | None = None,
 ) -> tuple[list[Order], list[RiskAdjustment]]:
     """``orders`` with every ``chosen`` order multiplied by ``scale``;
-    orders that shrink to nothing are dropped."""
+    orders that shrink to nothing are dropped. ``limit`` and ``observed``
+    (the cap and the value at full size) go on every adjustment."""
     if scale >= 1.0:
         return list(orders), []
     ids = {id(o) for o in chosen}
@@ -89,7 +93,7 @@ def scale_orders(
             kept.append(order)
             continue
         qty = order.quantity * max(scale, 0.0)
-        adjustments.append(adjustment(order, rule, qty, reason))
+        adjustments.append(adjustment(order, rule, qty, reason, limit=limit, observed=observed))
         if qty > EPS:
             kept.append(replace(order, quantity=qty))
     return kept, adjustments

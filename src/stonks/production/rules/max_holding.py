@@ -92,6 +92,8 @@ class MaxHolding(RiskRule):
                         self.name,
                         0.0,
                         f"position held {held[1]} bars >= max {limit}; being closed",
+                        limit=float(limit),
+                        observed=float(held[1]),
                     )
                 )
             else:
@@ -121,5 +123,15 @@ class MaxHolding(RiskRule):
             kept.append(forced)
             what = "forced sell" if qty > 0 else "forced cover"
             reason = f"position held {bars} bars >= max {limit}; {what}"
-            adjustments.append(adjustment(forced, self.name, remaining, reason, original=0.0))
+            adjustments.append(
+                adjustment(
+                    forced,
+                    self.name,
+                    remaining,
+                    reason,
+                    original=0.0,
+                    limit=float(limit),
+                    observed=float(bars),
+                )
+            )
         return kept, adjustments

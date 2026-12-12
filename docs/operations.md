@@ -1157,7 +1157,7 @@ The page only reads; each change happens on the linked page with its own ticket 
 
 ### Live safeguards
 
-These risk rules act only on books at a real broker and never drop a closing order. The live caps are on by default (REQ-PORT-PRE-4): 5,000 per order, 25,000 a day and a 5% price band, in the portfolio currency. A portfolio can only tighten them. While any of the three is unset, the `live_caps_required` rule drops every opening order of a live book: a live book opens nothing. The other rules are off by default:
+These risk rules act only on books at a real broker and never drop a closing order. The live caps are on by default (REQ-PORT-PRE-4): 5,000 per order, 25,000 a day and a 5% price band, in the portfolio currency, and at most 25 opening orders per run. A portfolio can only tighten them. While any of the four is unset or zero, the `live_caps_required` rule drops every opening order of a live book and names the setting: a live book opens nothing (REQ-EXEC-SAFE-13). A negative value never loads. The other rules are off by default:
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|
@@ -1264,7 +1264,11 @@ Risk rules run between construction and the broker, configured under `[productio
 | `cash_buffer_fraction` | Buys are clipped so this fraction stays in cash, net of costs. |
 | `min_order_notional` | Smaller buys are dropped. |
 
-Weights use portfolio value before the tick's orders. Sells are never blocked, only clipped to the held quantity, and go before buys. Portfolio and subscription overrides can only tighten the policy. The rules are a registry (`production/rules/`); the newer ones (`risk_per_position`, `portfolio_vol`, `drawdown_scaling`, `liquidity`, `sector_cap`, `max_holding`, `circuit_breaker`, `operational_halt`, `style_exposure`, and the [intraday rules](#intraday-risk)) are set under `[production.risk.rules.<name>]` and stay off until a limit is set there (see `config/default.toml`). The sector cap's `look_through = true` also counts the sectors inside held funds (see [look-through](look-through.md)).
+Weights use portfolio value before the tick's orders. Sells are never blocked, only clipped to the held quantity, and go before buys. Every clip or drop is stored with the rule, the limit and the value the rule saw, and the tick detail shows them (REQ-EXEC-SAFE-15). Each book run also keeps the limits it applied in its summary (`risk_limits`), so a past decision shows the limits in force then.
+
+The risk layer fails closed. A rule that raises drops every opening order of its book, and each drop names the rule and the error. The book's closing orders still go through the other rules (REQ-PORT-RULE-18). A constructor that raises, or gives weights that are not finite, or negative weights in a long-only book, fails only its own book. That book keeps its holdings, places nothing and its error names the constructor (REQ-PORT-CON-17).
+
+A limit outside its range never loads: a negative cap, a weight cap above 1 or a drawdown level at or below zero is refused at config load and in the console, with a sentence that names the key and the range (REQ-PORT-RULE-22). Portfolio and subscription overrides can only tighten the policy. The rules are a registry (`production/rules/`); the newer ones (`risk_per_position`, `portfolio_vol`, `drawdown_scaling`, `liquidity`, `sector_cap`, `max_holding`, `circuit_breaker`, `operational_halt`, `style_exposure`, and the [intraday rules](#intraday-risk)) are set under `[production.risk.rules.<name>]` and stay off until a limit is set there (see `config/default.toml`). The sector cap's `look_through = true` also counts the sectors inside held funds (see [look-through](look-through.md)).
 
 ### Safe defaults
 
@@ -1274,7 +1278,7 @@ The shipped `config/default.toml` turns on these protections for a new install. 
 |---------|---------------|--------------|
 | `[production.risk] max_weight_per_ticker` | `0.25` | One ticker holds at most 25% of a portfolio. A single-winner strategy leaves the rest in cash. |
 | `[production.risk.rules.circuit_breaker]` | `max_month_loss = 0.06`, `max_week_loss = 0.04`, `max_drawdown_halt = 0.20`, `max_day_loss = 0.03` | Halts new buys after a 6% month loss, a 4% loss over five runs, or a 20% drop from the peak (held until cleared). The daily loss limit (`day_loss` halt) stops new buys for the rest of the day after a 3% loss since the last run, and lifts by itself the next day. Sells always pass. |
-| `[production.risk.rules.live_notional_caps]`, `[production.risk.rules.price_band]` | `max_order_notional = 5000`, `max_day_notional = 25000`, `band_pct = 0.05` | The live caps. Real-money books only. |
+| `[production.risk.rules.live_notional_caps]`, `[production.risk.rules.price_band]`, `[production.risk.rules.max_orders_per_run]` | `max_order_notional = 5000`, `max_day_notional = 25000`, `band_pct = 0.05`, `max_opening_orders = 25` | The live caps. Real-money books only. |
 | `[production.fat_finger]` | `equity_share = 0.10`, `median_multiple = 5.0` | A manual order above 10% of the portfolio, or 5 times your median manual order, needs its amount typed back (`confirm_amount`). Otherwise the API answers 409 `large_order_unconfirmed`. |
 | `[production.risk.rules.drawdown_scaling]` | `schedule = [[0.10, 0.5], [0.20, 0.0]]` | Half-size new buys from 10% down, none from 20% down. |
 

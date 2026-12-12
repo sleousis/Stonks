@@ -125,21 +125,44 @@ def _positive(value: Any) -> float | None:
 
 
 def clip_with_reason(
-    order: Order, qty: float, max_qty: float, rule: str, detail: str, record: Recorder
+    order: Order,
+    qty: float,
+    max_qty: float,
+    rule: str,
+    detail: str,
+    record: Recorder,
+    *,
+    limit: float | None = None,
+    observed: float | None = None,
 ) -> float | None:
     """Like ``rules.clip`` with the limit's derivation in the reason."""
     if qty <= max_qty:
         return qty
     new_qty = max(max_qty, 0.0)
-    record(order, rule, new_qty, f"quantity {qty} exceeds {rule} room {new_qty} ({detail})")
+    record(
+        order,
+        rule,
+        new_qty,
+        f"quantity {qty} exceeds {rule} room {new_qty} ({detail})",
+        limit=new_qty if limit is None else limit,
+        observed=qty if observed is None else observed,
+    )
     return None if new_qty <= EPS else new_qty
 
 
 def adjustment(
-    order: Order, rule: str, new_qty: float, reason: str, original: float | None = None
+    order: Order,
+    rule: str,
+    new_qty: float,
+    reason: str,
+    original: float | None = None,
+    *,
+    limit: float | None = None,
+    observed: float | None = None,
 ) -> RiskAdjustment:
     """A logged ``RiskAdjustment``; ``original`` overrides the order's
-    quantity (0 for an order a rule adds)."""
+    quantity (0 for an order a rule adds). ``limit`` and ``observed``: the
+    rule's cap and the value it saw (REQ-EXEC-SAFE-15)."""
     adj = RiskAdjustment(
         ticker=order.ticker,
         side=order.side,
@@ -147,6 +170,8 @@ def adjustment(
         original_quantity=order.quantity if original is None else original,
         adjusted_quantity=max(new_qty, 0.0),
         reason=reason,
+        limit=limit,
+        observed=observed,
     )
     _log.info("risk.adjusted", client_id=order.client_id, **adj.as_dict())
     return adj
@@ -188,10 +213,14 @@ def scale_opens(
     rule: str,
     reason: str,
     only: set[str] | None = None,
+    *,
+    limit: float | None = None,
+    observed: float | None = None,
 ) -> tuple[list[Order], list[RiskAdjustment]]:
     """Multiply opening orders, buys and short sales (of ``only`` tickers,
     when given), by ``scale`` in ``[0, 1]``; orders that shrink to nothing
-    are dropped. Closes pass untouched."""
+    are dropped. Closes pass untouched. ``limit`` and ``observed`` go on
+    every adjustment (the rule's cap and the value it saw)."""
     scale = min(max(scale, 0.0), 1.0)
     if scale >= 1.0:
         return list(orders), []
@@ -202,7 +231,7 @@ def scale_opens(
             kept.append(order)
             continue
         qty = order.quantity * scale
-        adjustments.append(adjustment(order, rule, qty, reason))
+        adjustments.append(adjustment(order, rule, qty, reason, limit=limit, observed=observed))
         if qty > EPS:
             kept.append(replace(order, quantity=qty))
     return kept, adjustments

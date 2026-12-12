@@ -18945,6 +18945,14 @@ export type RiskAdjustmentView = {
      */
     adjusted_quantity: number;
     /**
+     * Limit
+     */
+    limit?: number | null;
+    /**
+     * Observed
+     */
+    observed?: number | null;
+    /**
      * Original Quantity
      */
     original_quantity: number;
@@ -18976,6 +18984,10 @@ export type RiskLimitsUpdate = {
     limits: {
         [key: string]: unknown;
     };
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 /**
@@ -23796,6 +23808,12 @@ export type TickSummary = {
      * Risk Adjustments
      */
     risk_adjustments?: Array<RiskAdjustmentView>;
+    /**
+     * Risk Limits
+     */
+    risk_limits?: {
+        [key: string]: unknown;
+    } | null;
     /**
      * Shadow
      */

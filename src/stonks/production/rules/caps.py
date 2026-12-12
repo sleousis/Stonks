@@ -45,6 +45,8 @@ class SellWithinPosition(OrderRule):
                 "sell_exceeds_position",
                 held,
                 f"sell of {qty} exceeds held {held}; clipped so it cannot open a short",
+                limit=held,
+                observed=qty,
             )
             qty = held
         return None if qty <= EPS else qty
@@ -85,7 +87,12 @@ class MaxOpenPositions(OrderRule):
         open_count = sum(1 for q in book.positions.values() if q > EPS)
         if open_count >= limit:
             record(
-                order, "max_open_positions", 0.0, f"{open_count} open positions >= limit {limit}"
+                order,
+                "max_open_positions",
+                0.0,
+                f"{open_count} open positions >= limit {limit}",
+                limit=float(limit),
+                observed=float(open_count),
             )
             return None
         return qty
@@ -103,8 +110,17 @@ class MaxWeightPerTicker(OrderRule):
         if price is None:
             return qty
         held = book.positions.get(order.ticker, 0.0)
-        room = ctx.policy.max_weight_per_ticker * book.equity - max(held, 0.0) * price
-        return clip(order, qty, room / price, "max_weight_per_ticker", record)
+        cap = ctx.policy.max_weight_per_ticker
+        room = cap * book.equity - max(held, 0.0) * price
+        return clip(
+            order,
+            qty,
+            room / price,
+            "max_weight_per_ticker",
+            record,
+            limit=cap,
+            observed=_weight((max(held, 0.0) + qty) * price, book.equity),
+        )
 
 
 @register_rule
@@ -147,7 +163,15 @@ class MaxWeightPerAssetClass(OrderRule):
             return None
         class_value = sum(q * prices.get(t, 0.0) for t, q in held)
         room = cap * book.equity - class_value
-        return clip(order, qty, room / price, "max_weight_per_asset_class", record)
+        return clip(
+            order,
+            qty,
+            room / price,
+            "max_weight_per_asset_class",
+            record,
+            limit=cap,
+            observed=_weight(class_value + qty * price, book.equity),
+        )
 
 
 @register_rule
@@ -165,7 +189,16 @@ class CashBuffer(OrderRule):
             return qty
         budget = book.cash - ctx.policy.cash_buffer_fraction * book.equity
         max_qty = ctx.affordable_quantity(order.ticker, qty, budget)
-        return clip(order, qty, max_qty, "cash_buffer", record)
+        # in cash: the budget the buffer leaves and the outlay asked for
+        return clip(
+            order,
+            qty,
+            max_qty,
+            "cash_buffer",
+            record,
+            limit=budget,
+            observed=ctx.buy_outlay(order.ticker, qty),
+        )
 
 
 @register_rule
@@ -184,9 +217,21 @@ class MinOrderNotional(OrderRule):
         notional = qty * price
         minimum = ctx.policy.min_order_notional
         if notional < minimum:
-            record(order, "min_order_notional", 0.0, f"notional {notional:.2f} < min {minimum}")
+            record(
+                order,
+                "min_order_notional",
+                0.0,
+                f"notional {notional:.2f} < min {minimum}",
+                limit=minimum,
+                observed=notional,
+            )
             return None
         return qty
+
+
+def _weight(value: float, equity: float) -> float | None:
+    """``value`` as a share of ``equity`` (``None`` for an empty book)."""
+    return value / equity if equity > 0 else None
 
 
 def _price(order: Order, ctx: RiskContext) -> float | None:

@@ -3,6 +3,7 @@ subscriptions (modes and the auto gate), the audit log and tenant isolation."""
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -186,8 +187,17 @@ def test_portfolio_risk_policy_is_validated_and_audited(state, alice, portfolios
         portfolios.set_risk_policy(alice, pf.id, {"max_weight_per_ticker": 3})
     updated = portfolios.set_risk_policy(alice, pf.id, {"max_weight_per_ticker": 0.1})
     assert updated.risk_policy == {"max_weight_per_ticker": 0.1}
-    actions = [r["action"] for r in state.sql("SELECT action FROM audit_log ORDER BY id")]
-    assert actions[-1] == "portfolio.risk_policy"
+    portfolios.set_risk_policy(alice, pf.id, {"max_weight_per_ticker": 0.05}, reason="too big")
+    rows = state.sql("SELECT * FROM audit_log ORDER BY id")
+    assert rows[-1]["action"] == "portfolio.risk_policy"
+    # REQ-PORT-RULE-21: old value, new value, actor, reason and time
+    details = json.loads(rows[-1]["details_json"])
+    assert details == {
+        "from": {"max_weight_per_ticker": 0.1},
+        "to": {"max_weight_per_ticker": 0.05},
+        "reason": "too big",
+    }
+    assert rows[-1]["actor"] == alice.actor and rows[-1]["created_at"]
 
 
 def test_cannot_change_another_users_portfolio(alice, bob, portfolios):
@@ -444,8 +454,23 @@ def test_user_risk_limits_are_validated_partial_and_audited(state, users, alice)
         users.set_risk_policy(alice.user_id, {"no_such_limit": 1}, actor=alice.actor)
     with pytest.raises(NotFound):
         users.risk_policy("usr_missing")
-    [row] = state.sql("SELECT * FROM audit_log WHERE action = 'user.risk_policy'")
-    assert row["target_id"] == alice.user_id
+    users.set_risk_policy(
+        alice.user_id, {"max_weight_per_ticker": 0.1}, actor=alice.actor, reason="tighter"
+    )
+    first, second = state.sql("SELECT * FROM audit_log WHERE action = 'user.risk_policy'")
+    assert first["target_id"] == alice.user_id
+    # REQ-PORT-RULE-21: old value, new value, actor, reason and time
+    assert json.loads(first["details_json"]) == {
+        "from": {},
+        "to": {"max_weight_per_ticker": 0.2},
+        "reason": None,
+    }
+    assert json.loads(second["details_json"]) == {
+        "from": {"max_weight_per_ticker": 0.2},
+        "to": {"max_weight_per_ticker": 0.1},
+        "reason": "tighter",
+    }
+    assert second["actor"] == alice.actor and second["created_at"]
 
 
 def test_paper_accounts_are_created_once_and_hidden_from_lists(state, alice, portfolios):

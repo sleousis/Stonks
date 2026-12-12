@@ -407,6 +407,9 @@ export class TickDetailPage {
     },
     { key: 'original_quantity', label: msg('Asked'), format: 'number' },
     { key: 'adjusted_quantity', label: msg('Allowed'), format: 'number', mobile: 'figure' },
+    // REQ-EXEC-SAFE-15: the limit the rule enforced and the value it saw.
+    { key: 'limit', label: msg('Limit'), format: 'number', priority: 3 },
+    { key: 'observed', label: msg('Measured'), format: 'number', priority: 3 },
     // The rule's own sentence: long text, in the row detail.
     { key: 'reason', label: msg('Why'), priority: 3, group: msg('Why') },
   ];
