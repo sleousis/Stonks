@@ -72,3 +72,17 @@ def test_another_persons_portfolio_reads_as_missing(app, client, settings, peopl
         headers=people["vic"]["headers"],
     )
     assert viewer.status_code == 403
+
+
+def test_no_option_quotes_is_a_plain_reason_not_an_error(client, settings, people):
+    """REQ-ADV-OPTLIVE-12: the Going live card reads the reason, 200."""
+    from stonks.execution.brokers.capability_checks import OPTION_QUOTES, record_check
+
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    with SqliteState(settings.state.path) as state:
+        record_check(state, pid, OPTION_QUOTES, False, "none came back")
+    got = client.get(f"/api/portfolios/{pid}/live/options", headers=alice)
+    assert got.status_code == 200, got.text
+    reasons = got.json()["reasons"]
+    assert len(reasons) == 4 and reasons[0].startswith("no option quotes")

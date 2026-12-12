@@ -74,6 +74,13 @@ class CapabilityMissing(ConnectionsError):
     """The provider doesn't offer what was asked (e.g. trading)."""
 
 
+class ConnectionInUse(ConnectionsError):
+    """The connection can't be removed yet: a portfolio that trades through
+    it has working orders, waiting tickets or a live stage above
+    ``sim_paper`` (REQ-EXEC-CONN-11). The message names each portfolio and
+    the steps to take first."""
+
+
 class ProviderError(ConnectionsError):
     """A provider call failed. ``retryable`` failures move the next sync
     (network, 5xx); non-retryable ones need attention."""

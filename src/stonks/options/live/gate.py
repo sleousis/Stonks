@@ -5,12 +5,15 @@ An option order may **open** a position only when:
 1. ``[production.options] live = true``;
 2. the portfolio's live stage is ``live_small`` or higher;
 3. its options approval level is above ``none``.
+4. The broker's last answer for option quotes was not empty
+   (REQ-ADV-OPTLIVE-12: without the IBKR options data add-on the quotes
+   come back empty, and an open is refused as "no option quotes").
 
 The structure itself (covered, spread, naked) is checked against the level
 by the ``short_option_guard`` rule. A **close** always passes (P28): a
 demoted book, or one whose switch was turned off, can still wind down.
 
-:func:`options_live_state` is pure. :func:`gate_lookup` reads the three
+:func:`options_live_state` is pure. :func:`gate_lookup` reads the four
 inputs at each call, so a change takes effect on the next order. The
 broker adapter calls it before it sends any option order.
 """
@@ -52,8 +55,21 @@ class OptionsLiveState:
         return "options may not open here: " + ", and ".join(self.reasons)
 
 
-def options_live_state(enabled: bool, stage: str | None, level: ApprovalLevel) -> OptionsLiveState:
+#: The refusal while the broker sends no option quotes (REQ-ADV-OPTLIVE-12).
+NO_OPTION_QUOTES = (
+    "no option quotes: the broker sent none, so its options market data"
+    " (the IBKR options data add-on) may be missing"
+)
+
+
+def options_live_state(
+    enabled: bool, stage: str | None, level: ApprovalLevel, *, quotes: bool | None = None
+) -> OptionsLiveState:
+    """``quotes``: whether option quotes came back the last time the broker
+    was asked (``None``: never asked, which does not refuse)."""
     reasons: list[str] = []
+    if quotes is False:
+        reasons.append(NO_OPTION_QUOTES)
     if not enabled:
         reasons.append("options live is off: the admin has not turned it on")
     if stage not in REAL_MONEY:
@@ -83,6 +99,15 @@ def configured_live() -> bool:
         return False
 
 
+def option_quotes_answer(state: SqliteState, portfolio_id: str) -> bool | None:
+    """Whether option quotes came back the last time the broker was asked
+    for this portfolio (``None``: never asked)."""
+    from stonks.execution.brokers.capability_checks import OPTION_QUOTES, last_check
+
+    check = last_check(state, portfolio_id, OPTION_QUOTES)
+    return None if check is None else check.available
+
+
 def gate_lookup(
     state: SqliteState,
     portfolio_id: str,
@@ -98,9 +123,10 @@ def gate_lookup(
             enabled = bool(live())
             stage = get_stage(state, portfolio_id) if stages_enabled(state) else None
             level = get_approval(state, portfolio_id).level
+            quotes = option_quotes_answer(state, portfolio_id)
         except Exception as exc:
             _log.warning("options.live.gate_unreadable", portfolio_id=portfolio_id, error=str(exc))
             return options_live_state(False, None, DEFAULT_LEVEL)
-        return options_live_state(enabled, stage, level)
+        return options_live_state(enabled, stage, level, quotes=quotes)
 
     return lookup

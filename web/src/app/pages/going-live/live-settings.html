@@ -271,6 +271,9 @@
     <!-- Buying power and margin (19.13) ------------------------------------->
     <app-live-margin-panel class="span-12" [portfolioId]="p.id" />
 
+    <!-- What the broker offers (REQ-EXEC-BRK-18) ------------------------------>
+    <app-live-capabilities-card class="span-12" id="capabilities" [portfolioId]="p.id" />
+
     <!-- Safeguards (read only) ---------------------------------------------->
     <section class="page-section span-6" id="safeguards" aria-labelledby="safeguards-title">
       <div class="section-head">

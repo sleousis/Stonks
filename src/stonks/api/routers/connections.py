@@ -113,7 +113,9 @@ def get_connection(connection_id: str, services: ServicesDep, scope: ScopeDep) -
 )
 def delete_connection(connection_id: str, services: ServicesDep, scope: ScopeDep) -> DisconnectView:
     """Remove the connection, its credentials, accounts and activities.
-    Linked portfolios are archived (their snapshots stay)."""
+    Linked portfolios are archived (their snapshots stay). 409 while a
+    linked portfolio has working orders, waiting tickets or a live stage
+    above ``sim_paper``: the message names it and what to do first."""
     return services.connections.disconnect(scope, connection_id)
 
 

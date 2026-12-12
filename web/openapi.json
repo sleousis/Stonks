@@ -3641,6 +3641,90 @@
         "title": "BriefingRunView",
         "type": "object"
       },
+      "BrokerCapabilitiesView": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/BrokerCapabilityView"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "has_broker": {
+            "title": "Has Broker",
+            "type": "boolean"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "read_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Error"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "has_broker",
+          "read_error",
+          "capabilities"
+        ],
+        "title": "BrokerCapabilitiesView",
+        "type": "object"
+      },
+      "BrokerCapabilityView": {
+        "description": "One broker capability the portfolio needs (REQ-EXEC-BRK-18).",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "account",
+              "what_if",
+              "quotes",
+              "borrow",
+              "executions"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "needed_for": {
+            "title": "Needed For",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "when_missing": {
+            "title": "When Missing",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "needed_for",
+          "when_missing",
+          "available",
+          "status"
+        ],
+        "title": "BrokerCapabilityView",
+        "type": "object"
+      },
       "BrokerInfo": {
         "properties": {
           "allow_live": {
@@ -65401,7 +65485,7 @@
     },
     "/api/connections/{connection_id}": {
       "delete": {
-        "description": "Remove the connection, its credentials, accounts and activities.\nLinked portfolios are archived (their snapshots stay).",
+        "description": "Remove the connection, its credentials, accounts and activities.\nLinked portfolios are archived (their snapshots stay). 409 while a\nlinked portfolio has working orders, waiting tickets or a live stage\nabove ``sim_paper``: the message names it and what to do first.",
         "operationId": "deleteConnection",
         "parameters": [
           {
@@ -84355,6 +84439,96 @@
           "live"
         ],
         "x-permission": "live.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/live/capabilities": {
+      "get": {
+        "description": "What the portfolio needs from its broker (account, what-if, quotes,\nborrow, executions) and whether the broker has each, checked now. One\nit lacks reads \"not available at this broker\", with what happens to\nopening orders. Read only.",
+        "operationId": "getLiveCapabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrokerCapabilitiesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Capabilities",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/portfolios/{portfolio_id}/live/gate-report": {
