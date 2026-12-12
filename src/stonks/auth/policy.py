@@ -68,6 +68,9 @@ class Permission(StrEnum):
     ORDER_LIVE = "orders.live"
     #: Approve an order draft, so it is placed (roadmap 20.4). Browser only.
     ORDER_APPROVE = "orders.approve"
+    #: Let one blocked manual order through once (REQ-PORT-PRE-11): admins
+    #: in a signed-in browser with a fresh second factor.
+    RISK_OVERRIDE = "risk.override"
     #: A live portfolio's allocation and account profile (roadmap 19.6, 19.7).
     LIVE_MANAGE = "live.manage"
     #: A remote lab worker claims, runs and reports lab jobs (roadmap 14.9).
@@ -158,6 +161,10 @@ POLICY: dict[Permission, Rule] = {
     # fresh second factor, turns one into an order.
     Permission.ORDER_APPROVE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.LIVE_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
+    # A one-time waiver of a pre-trade limit: never an API token.
+    Permission.RISK_OVERRIDE: Rule(
+        _ADMINS, frozenset({ApiScope.ADMIN}), step_up=True, session_only=True
+    ),
     # Its own scope: the worker writes results for every owner and registers
     # strategies, so only an admin mints one, and it can do nothing else.
     Permission.LAB_WORKER: Rule(_ADMINS, frozenset({ApiScope.LAB_WORKER})),
