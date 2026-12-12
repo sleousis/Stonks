@@ -200,7 +200,7 @@ The API answers only requests whose `Host` is a loopback name, `[api].host` (whe
 
 ## Loopback reads
 
-`[api].open_reads_on_loopback` lets `GET` calls from 127.0.0.1 skip the credential. It is off. Set `STONKS_PROFILE=dev` on your own machine to turn it on for UI work. Never set it on a server. Personal data (portfolios, connections, notifications, halts) always needs a credential.
+`[api].open_reads_on_loopback` lets `GET` calls from 127.0.0.1 skip the credential. It is off. Set `STONKS_PROFILE=dev` on your own machine to turn it on for UI work. Never set it on a server: `stonks serve` refuses to start when it is on and the bind address is not loopback, and names the setting to change. Personal data (portfolios, connections, notifications, halts) always needs a credential.
 
 ## CORS
 
@@ -208,7 +208,7 @@ Only `[api].ui_origin`, the Angular dev server (`http://localhost:4200`), may ca
 
 ## Content-Security-Policy
 
-Every response of `stonks serve` carries a `Content-Security-Policy`, so the console is covered locally too. It also sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`. The code is `src/stonks/api/csp.py`.
+Every response of `stonks serve` carries a `Content-Security-Policy`, so the console is covered locally too. It also sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`. Every https response also gets `Strict-Transport-Security: max-age=31536000; includeSubDomains`, the same value Caddy sends. That covers a server that serves TLS itself and a proxy in `[api].trusted_proxies` that says `X-Forwarded-Proto: https`. Plain http gets none. The code is `src/stonks/api/csp.py`.
 
 The console loads everything from its own origin: scripts, styles, fonts, the API, the SSE job streams and the service worker for web push. No other origin is allowed. The page cannot be framed, and plugins and `<base>` changes are refused.
 

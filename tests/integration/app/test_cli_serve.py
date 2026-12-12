@@ -151,3 +151,29 @@ def test_serve_leaves_as_a_stop_after_a_signal_drain(captured, monkeypatch):
     monkeypatch.setattr(DrainingServer, "run", run_signal_drain)
     result = CliRunner().invoke(app, ["serve"])
     assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.20", "::"])
+def test_serve_refuses_open_reads_off_loopback(captured, monkeypatch, host):
+    """Open loopback reads on a server that strangers can reach would let a
+    local proxy read everything (REQ-ACCT-SEC-6, REQ-QUAL-SEC-20)."""
+    monkeypatch.setenv("STONKS_PROFILE", "dev")
+    result = CliRunner().invoke(app, ["serve", "--host", host])
+    assert result.exit_code == 2
+    assert captured == []
+    assert "[api].open_reads_on_loopback" in result.output
+    assert "STONKS_PROFILE" in result.output
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1", "127.0.0.2"])
+def test_serve_allows_open_reads_on_loopback(captured, monkeypatch, host):
+    monkeypatch.setenv("STONKS_PROFILE", "dev")
+    result = CliRunner().invoke(app, ["serve", "--host", host])
+    assert result.exit_code == 0, result.output
+    assert captured[0][1]["host"] == host
+
+
+def test_serve_binds_anywhere_without_open_reads(captured):
+    result = CliRunner().invoke(app, ["serve", "--host", "0.0.0.0"])
+    assert result.exit_code == 0, result.output
+    assert captured[0][1]["host"] == "0.0.0.0"

@@ -127,6 +127,11 @@ _DEFAULT_HEADERS = (
     (b"referrer-policy", b"strict-origin-when-cross-origin"),
 )
 
+#: Sent on https responses only (REQ-ACCT-SESS-11), the same value Caddy
+#: sends in Compose. Over plain http a browser ignores it.
+HSTS_VALUE = "max-age=31536000; includeSubDomains"
+_HSTS = (b"strict-transport-security", HSTS_VALUE.encode("ascii"))
+
 
 class SecurityHeadersMiddleware:
     """Adds the CSP and the basic security headers to every HTTP response.
@@ -163,12 +168,17 @@ class SecurityHeadersMiddleware:
         path = scope.get("path", "")
         is_docs = any(path == p or path.startswith(p + "/") for p in _DOCS_PATHS)
         policy = self._docs if is_docs else self._console_policy()
+        # uvicorn sets "https" for its own TLS, and from X-Forwarded-Proto
+        # when the peer is a trusted proxy ([api].trusted_proxies).
+        secure = scope.get("scheme") == "https"
 
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 present = {name.lower() for name, _ in headers}
                 extra = [(b"content-security-policy", policy), *_DEFAULT_HEADERS]
+                if secure:
+                    extra.append(_HSTS)
                 headers.extend((n, v) for n, v in extra if n not in present)
                 message["headers"] = headers
             await send(message)
