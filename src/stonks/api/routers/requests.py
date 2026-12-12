@@ -19,10 +19,16 @@ from pydantic import BaseModel
 
 from stonks.api.deps import PrincipalDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.idempotency import MAX_KEY_LENGTH, IdempotencyStore, Stored
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/requests", tags=["requests"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    prefix="/api/requests",
+    tags=["requests"],
+    responses=PROBLEM_RESPONSES,
+    route_class=SafeJSONRoute,
+)
 
 
 class RequestOutcome(BaseModel):
