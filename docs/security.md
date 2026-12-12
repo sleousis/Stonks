@@ -66,6 +66,7 @@ Every route that changes something names one permission. A test walks the route 
 | `portfolio.manage` | trader, admin | trade | link and sync a broker account |
 | `portfolio.trade` | trader, admin | trade | subscribe to a strategy, turn a subscription on or off, notify or paper, place, change or cancel your own orders |
 | `orders.approve` | trader, admin | trade, step-up | approve an order draft, so it is placed as a manual order |
+| `risk.override` | admin | admin, fresh second factor, browser only | let one blocked manual order through once: one named pre-trade limit is left out for that order, with a reason, audited, and the limit never changes (REQ-PORT-PRE-11) |
 | `orders.live` | trader, admin | trade, step-up | a manual order on a book that trades real money (checked by the service on top of `portfolio.trade`) |
 | `subscription.auto_enable` | trader, admin | trade, step-up | switch a subscription to auto |
 | `connection.manage` | trader, admin | trade, step-up | connect or delete a broker |

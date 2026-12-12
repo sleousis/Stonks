@@ -1015,6 +1015,13 @@ uv run stonks orders list --manual --user you@example.com
 - Each order is recorded with `origin = manual`, no strategy, who placed it and why, and an `audit_log` row. An order is refused while a tick runs.
 - The tick never trades a manual holding. Strategies decide and size without it, and the snapshot keeps it.
 
+### Stop orders, size checks and one-time overrides
+
+- **Stop and stop-limit (REQ-EXEC-MAN-13).** In a book at a broker the ticket also offers a stop and a stop-limit order. The trigger price (`trigger_price`, CLI `--stop`) sits above the latest close for a buy and below it for a sale. A stop-limit also takes a limit at or beyond its trigger. The order works for the day, or until cancelled (`time_in_force = "gtc"`, CLI `--tif gtc`, stops only). A simulated book fills at once or not at all, so it refuses a stop. The price band checks a stop-limit's limit against its trigger, and the caps value a stop at its trigger when that is higher.
+- **Large in shares (REQ-EXEC-MAN-14).** An order above 500 shares, or 5 times your usual share count, asks for the amount typed back like any large order, and the question names the size in shares.
+- **Share cap (REQ-EXEC-SAFE-11).** A real-money book clips an opening order to 1,000 shares (`live_share_caps`), or to a lower cap set for that instrument.
+- **One-time override (REQ-PORT-PRE-11).** An admin can let one blocked manual order through once: `POST /api/orders/manual/overrides` with the portfolio, ticker, side, largest quantity, the one rule to leave out and a reason. It needs a signed-in browser with a fresh second factor, so no token, MCP or CLI can grant one. The order is then placed with `override_id`. Only that rule sits out, for that order alone, and every other rule, halt and the kill switch still apply. Only pre-trade limits can be waived (the notional and share caps, the price band, the order count, position, weight, sector, risk per position and liquidity limits), never cash, halts or the account rules. An override expires after an hour by default and is used once. The grant and the use each write an `audit_log` row, and the `order_overrides` row is never deleted. The limit itself never changes. In the console an admin sees **Let it through once** on a refused order.
+
 ### Trade plan and discipline
 
 The ticket takes an optional plan: a stop and a target. The stop sits below a buy and above a short sale, the target on the other side. The entry is your limit, else the latest close. The plan is kept on the order.
@@ -1163,6 +1170,7 @@ These risk rules act only on books at a real broker and never drop a closing ord
 |------|-------------------------------------------|--------|
 | `capital_ramp` | `enabled` | Gross exposure capped at the owner's allocation and the account's net liquidation value. |
 | `live_notional_caps` | `max_order_notional`, `max_day_notional`, `max_user_day_notional`, `max_global_day_notional` | Opening orders clipped per order and per day. |
+| `live_share_caps` | `max_order_shares`, `per_instrument` | Opening orders clipped to a share count per order (REQ-EXEC-SAFE-11). The default of 1,000 shares can never be unset, and `per_instrument` only lowers it for named instruments. |
 | `price_band` | `band_pct`, `nbbo_band_pct`, `delayed_band_pct`, `max_gap_pct` | Every order gets a collared limit. An opening order is dropped when the price moved too far since the decision. |
 | `max_orders_per_run` | `max_opening_orders`, `max_closing_orders` | Opening orders over the limit are dropped. Too many closes open a `runaway` halt. |
 | `account_rules` | `enabled`, `settlement_days`, `pdt_*`, `wash_sale_window_days`, `short_disclosure_threshold` | The account rules below. |
@@ -1279,7 +1287,8 @@ The shipped `config/default.toml` turns on these protections for a new install. 
 | `[production.risk] max_weight_per_ticker` | `0.25` | One ticker holds at most 25% of a portfolio. A single-winner strategy leaves the rest in cash. |
 | `[production.risk.rules.circuit_breaker]` | `max_month_loss = 0.06`, `max_week_loss = 0.04`, `max_drawdown_halt = 0.20`, `max_day_loss = 0.03` | Halts new buys after a 6% month loss, a 4% loss over five runs, or a 20% drop from the peak (held until cleared). The daily loss limit (`day_loss` halt) stops new buys for the rest of the day after a 3% loss since the last run, and lifts by itself the next day. Sells always pass. |
 | `[production.risk.rules.live_notional_caps]`, `[production.risk.rules.price_band]`, `[production.risk.rules.max_orders_per_run]` | `max_order_notional = 5000`, `max_day_notional = 25000`, `band_pct = 0.05`, `max_opening_orders = 25` | The live caps. Real-money books only. |
-| `[production.fat_finger]` | `equity_share = 0.10`, `median_multiple = 5.0` | A manual order above 10% of the portfolio, or 5 times your median manual order, needs its amount typed back (`confirm_amount`). Otherwise the API answers 409 `large_order_unconfirmed`. |
+| `[production.fat_finger]` | `equity_share = 0.10`, `median_multiple = 5.0`, `max_shares = 500` | A manual order above 10% of the portfolio, or 5 times your median manual order, or above 500 shares, or 5 times your usual share count, needs its amount typed back (`confirm_amount`). The reason names the size in shares (REQ-EXEC-MAN-14). Otherwise the API answers 409 `large_order_unconfirmed`. |
+| `[production.risk.rules.live_share_caps]` | `max_order_shares = 1000` | The share-count cap per opening order of a real-money book (REQ-EXEC-SAFE-11). |
 | `[production.risk.rules.drawdown_scaling]` | `schedule = [[0.10, 0.5], [0.20, 0.0]]` | Half-size new buys from 10% down, none from 20% down. |
 
 Stonks finds `config/default.toml` under the working folder first, then in the project that holds the code, so running from another folder keeps these limits. Without any config file, `stonks serve`, `stonks tick` and the scheduler refuse to start, and other commands log a warning, because the code defaults drop every limit above.
