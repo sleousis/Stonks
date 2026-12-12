@@ -36927,7 +36927,7 @@
         "type": "object"
       },
       "SelfUpdateRecord": {
-        "description": "One self-update decision (REQ-OPS-CD-35, CD-73): after a deploy, or\nwhen the deployer catches up with the running release.",
+        "description": "One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or\nwhen the deployer catches up with the running release.",
         "properties": {
           "at": {
             "format": "date-time",

@@ -8150,7 +8150,7 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 
 ### SelfUpdateRecord
 
-One self-update decision (REQ-OPS-CD-35, CD-73): after a deploy, or when the deployer catches up with the running release.
+One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the deployer catches up with the running release.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
