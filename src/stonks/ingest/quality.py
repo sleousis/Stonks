@@ -426,13 +426,14 @@ def quarantine_bars(
     lake: DuckDBLake,
     rows: pd.DataFrame,
     *,
-    run_id: int,
+    run_id: int | None,
     interval: Interval,
     source: str,
 ) -> int:
     """Append rejected bars (with a ``reasons`` column) to
     ``quarantined_bars``. The table is an audit log: a bar rejected again
-    by a later run gets a second row."""
+    by a later run gets a second row. ``run_id`` is ``None`` for streamed
+    bars, which have no ingest run."""
     if rows.empty:
         return 0
     frame = rows.copy()

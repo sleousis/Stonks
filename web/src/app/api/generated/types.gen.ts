@@ -22292,6 +22292,10 @@ export type StreamHealthView = {
      */
     backfills_ok: number;
     /**
+     * Bars Quarantined
+     */
+    bars_quarantined?: number;
+    /**
      * Bars Written
      */
     bars_written: number;
@@ -22320,6 +22324,10 @@ export type StreamHealthView = {
      */
     disconnects: number;
     /**
+     * Future Ticks
+     */
+    future_ticks?: number;
+    /**
      * Gaps
      */
     gaps: number;
@@ -22340,6 +22348,10 @@ export type StreamHealthView = {
      */
     late_ticks: number;
     /**
+     * Recording
+     */
+    recording?: string;
+    /**
      * Source
      */
     source: string;
@@ -22347,6 +22359,22 @@ export type StreamHealthView = {
      * State
      */
     state: string;
+    /**
+     * Symbol Limit
+     */
+    symbol_limit?: number | null;
+    /**
+     * Symbols
+     */
+    symbols?: number;
+    /**
+     * Symbols Refused
+     */
+    symbols_refused?: number;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string> | null;
     /**
      * Write Errors
      */
@@ -22357,6 +22385,7 @@ export type StreamHealthView = {
  * StreamStatusView
  */
 export type StreamStatusView = {
+    app_stream?: StreamHealthView | null;
     /**
      * As Of
      */

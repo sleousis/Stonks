@@ -8979,6 +8979,7 @@ How many registered strategies are in each lifecycle status.
 |-------|------|----------|-------------|
 | `backfills_failed` | integer | yes |  |
 | `backfills_ok` | integer | yes |  |
+| `bars_quarantined` | integer | no |  |
 | `bars_written` | integer | yes |  |
 | `connected` | boolean | yes |  |
 | `connected_at` | date-time \| null | yes |  |
@@ -8986,19 +8987,26 @@ How many registered strategies are in each lifecycle status.
 | `delayed_events` | integer | no |  |
 | `delayed_only` | boolean | no |  |
 | `disconnects` | integer | yes |  |
+| `future_ticks` | integer | no |  |
 | `gaps` | integer | yes |  |
 | `last_error` | string \| null | yes |  |
 | `last_event_age_seconds` | number \| null | yes |  |
 | `last_event_at` | date-time \| null | yes |  |
 | `late_ticks` | integer | yes |  |
+| `recording` | string | no |  |
 | `source` | string | yes |  |
 | `state` | string | yes |  |
+| `symbol_limit` | integer \| null | no |  |
+| `symbols` | integer | no |  |
+| `symbols_refused` | integer | no |  |
+| `tickers` | list[string] \| null | no |  |
 | `write_errors` | integer | yes |  |
 
 ### StreamStatusView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `app_stream` | [StreamHealthView](#streamhealthview) \| null | no |  |
 | `as_of` | date-time | yes |  |
 | `deadman_minutes` | integer | yes |  |
 | `engines` | list[[EngineView](#engineview)] | yes |  |

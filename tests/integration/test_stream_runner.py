@@ -39,6 +39,8 @@ def cfg(**kw) -> StreamingSettings:
         "min_gap_seconds": 0,
         "backfill_delay_seconds": 0,
         "backoff": {"initial_seconds": 0.05, "max_seconds": 0.2, "jitter": 0},
+        # the pinned clock sits before the fixture trades on purpose
+        "future_tolerance_seconds": None,
     }
     base.update(kw)
     return StreamingSettings.model_validate(base)

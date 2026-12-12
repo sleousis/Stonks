@@ -13,6 +13,13 @@ bar stamped at the wrong minute. It is counted in
 as a ``delayed`` gap, and its REST backfill fills them every
 ``delayed_backfill_seconds``.
 
+With a :class:`~stonks.streaming.quality.StreamQualityGate` every batch
+passes the ingest's quality checks first (REQ-ADV-STREAM-12): rejected
+bars go to ``quarantined_bars`` and never reach the store, and a stored
+bar the batch shows to be a spike is moved there too. A failed quarantine
+write is counted in :attr:`BarWriter.quarantine_errors` and never blocks
+the clean bars.
+
 A failed write keeps the buffer, so the next flush tries again and no bar
 is lost to a short store error. Timestamps are stored as naive UTC, like
 every other bar.
@@ -26,24 +33,43 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, Protocol
 
 import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar
-from stonks.store.bars import BAR_COLUMNS, BarStore
+from stonks.logging import get_logger
+from stonks.store.bars import BAR_COLUMNS
+
+if TYPE_CHECKING:
+    from stonks.streaming.quality import QualitySplit, StreamQualityGate
+
+_log = get_logger("stonks.streaming.writer")
+
+
+class BarSink(Protocol):
+    """Where the writer puts bars: a :class:`~stonks.store.bars.BarStore`,
+    or :class:`~stonks.streaming.lane.LaneBarSink`, which writes through the
+    app's ``lake_write`` lane."""
+
+    def upsert(self, frame: pd.DataFrame) -> int: ...
+
+    def delete(self, ticker: str, interval: Interval, timestamps: Iterable[Any]) -> int: ...
 
 
 class BarWriter:
     def __init__(
         self,
-        store: BarStore,
+        store: BarSink,
         *,
         interval: Interval = Interval.MIN_1,
         flush_bars: int = 500,
         flush_every: timedelta = timedelta(seconds=5),
+        quality: StreamQualityGate | None = None,
     ) -> None:
         self.store = store
+        self.quality = quality
         self.interval = interval
         self.flush_bars = max(1, flush_bars)
         self.flush_every = flush_every
@@ -53,6 +79,8 @@ class BarWriter:
         self.flushes = 0
         self.failed_flushes = 0
         self.delayed_skipped = 0
+        self.bars_quarantined = 0
+        self.quarantine_errors = 0
 
     @property
     def pending(self) -> int:
@@ -88,15 +116,48 @@ class BarWriter:
         if not self._buffer:
             return 0
         bars = list(self._buffer.values())
+        frame = bars_frame(bars, self.interval)
+        split = self.quality.split(frame, self.interval) if self.quality is not None else None
+        clean = split.clean if split is not None else frame
         try:
-            self.store.upsert(bars_frame(bars, self.interval))
+            if not clean.empty:
+                self.store.upsert(clean)
         except Exception:
             self.failed_flushes += 1
             raise
         self._buffer.clear()
         self.flushes += 1
-        self.bars_written += len(bars)
-        return len(bars)
+        self.bars_written += len(clean)
+        if split is not None:
+            self._quarantine(split)
+        return len(clean)
+
+    def _quarantine(self, split: QualitySplit) -> None:
+        """Move rejected rows and stored spikes to quarantine. Never raises:
+        the clean bars are already written."""
+        gate = self.quality
+        assert gate is not None
+        rows = gate.to_quarantine(split)
+        if not rows.empty:
+            try:
+                gate.quarantine(rows, self.interval)
+            except Exception as exc:
+                self.quarantine_errors += 1
+                _log.warning("stream.quarantine_failed", rows=len(rows), error=str(exc))
+            else:
+                self.bars_quarantined += len(rows)
+                _log.warning(
+                    "stream.bars_quarantined",
+                    rows=len(rows),
+                    reasons=sorted(set(",".join(rows["reasons"]).split(","))),
+                )
+        for ticker, group in split.stored_spikes.groupby("ticker", sort=False):
+            try:
+                self.store.delete(str(ticker), self.interval, list(group["timestamp"]))
+            except Exception as exc:
+                self.quarantine_errors += 1
+                _log.warning("stream.spike_delete_failed", ticker=str(ticker), error=str(exc))
+        gate.commit(split)
 
 
 def bars_frame(bars: Iterable[StreamBar], interval: Interval) -> pd.DataFrame:
