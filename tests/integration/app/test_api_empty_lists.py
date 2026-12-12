@@ -16,7 +16,21 @@ from tests.integration.app.test_api import AUTH, LOOPBACK
 
 #: Paged routes that list something on a fresh workspace by design, with
 #: what. Each still answers 200 with a page whose total counts its items.
-NOT_EMPTY_WHEN_FRESH: dict[str, str] = {}
+NOT_EMPTY_WHEN_FRESH: dict[str, str] = {
+    "/api/auth/users": "the owner account",
+    "/api/auth/toolsets": "the built-in tool sets",
+    "/api/portfolios": "the default portfolio",
+    "/api/portfolios/trading-modes": "the default portfolio",
+}
+
+#: Paged routes this token cannot read on a fresh workspace, with why. Their
+#: empty case is read in their own tests.
+NOT_READ_HERE: dict[str, str] = {
+    "/api/account/exports": "needs a signed-in browser session",
+    "/api/auth/passkeys": "needs a signed-in browser session",
+    "/api/auth/sessions": "needs a signed-in browser session",
+    "/api/assistant/model/switches": "needs a configured assistant model",
+}
 
 
 def _paged_routes_without_ids() -> list[str]:
@@ -55,10 +69,10 @@ def fresh(tmp_path_factory):
 
 def test_the_rule_reads_every_paged_list():
     assert len(PAGED) > 40
-    assert set(NOT_EMPTY_WHEN_FRESH) <= set(PAGED)
+    assert set(NOT_EMPTY_WHEN_FRESH) | set(NOT_READ_HERE) <= set(PAGED)
 
 
-@pytest.mark.parametrize("path", PAGED)
+@pytest.mark.parametrize("path", [p for p in PAGED if p not in NOT_READ_HERE])
 def test_an_empty_list_answers_200_with_no_items(fresh, path):
     resp = fresh.get(path, headers=AUTH)
     assert resp.status_code == 200, f"{path}: {resp.status_code} {resp.text[:300]}"

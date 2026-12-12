@@ -13,12 +13,33 @@ starts in under a second and cannot break when app code breaks.
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Literal
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    WrapSerializer,
+    field_validator,
+)
 
-from stonks.app.serialize import UtcDatetime
+# ---- times -----------------------------------------------------------------
+
+
+# The deployer imports only the standard library, pydantic and itself, so it
+# keeps its own copy of ``stonks.app.serialize.UtcDatetime`` (REQ-API-CORE-13).
+# No return type: Pydantic would read it as the JSON schema.
+def _utc_datetime(value: Any, handler: SerializerFunctionWrapHandler):
+    if isinstance(value, datetime) and value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)  # naive times are UTC
+    return handler(value)
+
+
+#: A time written with its UTC offset in JSON. The Python value is unchanged.
+UtcDatetime = Annotated[datetime, WrapSerializer(_utc_datetime, when_used="json")]
+
 
 # ---- constants -------------------------------------------------------------
 
