@@ -72,6 +72,10 @@ ADMIN_PAGES = (
     "/lab/research",
     # Phase 23
     "/journal",
+    # Jobs and the lab's job pages (REQ-API-MOB-6)
+    "/ops/jobs",
+    "/lab/sweeps",
+    "/lab/signal-ic",
 )
 TRADER_PAGES = (
     "/",
@@ -96,6 +100,39 @@ TRADER_PAGES = (
     "/calendar",
     "/screener",
     "/journal",
+    "/ops/jobs",
+)
+#: Every page a viewer can open (REQ-UX-ROLE-6): the routes with no admin
+#: guard. Pages for doing what a viewer may not (the lab, Build, Stop and
+#: resume) stay out of the navigation and are not listed.
+VIEWER_PAGES = (
+    "/",
+    "/profile",
+    "/portfolios",
+    "/insights",
+    "/insights/risk",
+    "/insights/cash-flows",
+    "/insights/tax",
+    "/strategies",
+    "/strategies?view=ranked",
+    "/strategies?view=on-trial",
+    f"/strategies/{ACTIVE_IDS['AAA.US']}",
+    f"/strategies/{ACTIVE_IDS['AAA.US']}/tearsheet",
+    "/welcome",
+    "/watchlists",
+    "/charts/AAA.US",
+    "/calendar",
+    "/screener",
+    "/journal",
+    "/orders",
+    "/orders/approvals",
+    "/orders/new",
+    "/orders/fills",
+    "/going-live",
+    "/notifications/price-alerts",
+    "/notifications/settings",
+    "/ops/jobs",
+    "/help",
 )
 
 
@@ -152,6 +189,18 @@ def test_every_page_has_no_axe_violations(browse, stack, viewport):
     trader = browse(stack.trader)
     _expect_live_settings_refusals(trader)
     found |= _audit(trader, _trader_pages(stack), "trader")
+    assert not found, "axe or phone width problems:\n" + "\n".join(
+        f"{k}: {v}" for k, v in found.items()
+    )
+
+
+def test_every_viewer_page_has_no_axe_violations(browse, stack, viewport):
+    """REQ-UX-ROLE-6, REQ-ACCT-ROLE-14: a signed-in viewer, on desktop and phone."""
+    from tests.e2e.test_journeys_viewer import viewer
+
+    visit = browse(viewer(stack, f"a11y-{viewport}"))
+    _expect_live_settings_refusals(visit)
+    found = _audit(visit, VIEWER_PAGES, "viewer")
     assert not found, "axe or phone width problems:\n" + "\n".join(
         f"{k}: {v}" for k, v in found.items()
     )
