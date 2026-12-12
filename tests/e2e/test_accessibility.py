@@ -196,9 +196,13 @@ def test_every_page_has_no_axe_violations(browse, stack, viewport):
 
 def test_every_viewer_page_has_no_axe_violations(browse, stack, viewport):
     """REQ-UX-ROLE-6, REQ-ACCT-ROLE-14: a signed-in viewer, on desktop and phone."""
-    from tests.e2e.test_journeys_viewer import viewer
+    from tests.e2e.test_journeys_viewer import viewer, viewer_portfolio
 
-    visit = browse(viewer(stack, f"a11y-{viewport}"))
+    person = viewer(stack, f"a11y-{viewport}")
+    # A paper book, as the seeded trader has: P&L, tax and a strategy's
+    # orders read the person's own book.
+    viewer_portfolio(stack, person, f"Viewer paper book {viewport}")
+    visit = browse(person)
     _expect_live_settings_refusals(visit)
     found = _audit(visit, VIEWER_PAGES, "viewer")
     assert not found, "axe or phone width problems:\n" + "\n".join(
