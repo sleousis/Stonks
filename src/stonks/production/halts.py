@@ -52,6 +52,7 @@ __all__ = [
     "escalate_halt",
     "get_halt",
     "halt_health_check",
+    "halt_ref",
     "halts_enabled",
     "list_halts",
     "notify_trip",
@@ -141,6 +142,19 @@ class Halt:
             cleared_by=row["cleared_by"],
             clear_reason=row["clear_reason"],
         )
+
+
+def halt_ref(halt: Halt) -> dict[str, Any]:
+    """What a refused write says about the halt behind it
+    (REQ-API-WRITE-7): its id, kind, scope, target and mode."""
+    return {
+        "id": halt.id,
+        "kind": halt.kind,
+        "scope": halt.scope,
+        "user_id": halt.user_id,
+        "portfolio_id": halt.portfolio_id,
+        "halt": halt.halt,
+    }
 
 
 def halts_enabled(state: SqliteState) -> bool:

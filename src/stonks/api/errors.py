@@ -28,6 +28,19 @@ PROBLEM_MEDIA_TYPE = "application/problem+json"
 _log = get_logger("stonks.api.errors")
 
 
+class ProblemHalt(BaseModel):
+    """The halt that refused a write: what to resume or clear."""
+
+    id: int
+    kind: str
+    #: ``global``, ``user`` or ``portfolio``.
+    scope: str
+    user_id: str | None = None
+    portfolio_id: str | None = None
+    #: ``all``: no new orders. ``buys``: sells and exits still go through.
+    halt: str
+
+
 class ProblemDetails(BaseModel):
     #: Errors may add their own fields next to ``code`` (``current``, ``resetsAt``).
     model_config = ConfigDict(extra="allow")
@@ -57,6 +70,8 @@ class ProblemDetails(BaseModel):
     #: ``large_order_unconfirmed``, REQ-PORT-PRE-14): ``notional``,
     #: ``currency``, ``equity``, ``median`` and ``reasons``.
     large_order: dict[str, Any] | None = None
+    #: A write a halt refused (409, REQ-API-WRITE-7): the halt.
+    halt: ProblemHalt | None = None
 
 
 _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (

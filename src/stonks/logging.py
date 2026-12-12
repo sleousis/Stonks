@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import sys
-from collections.abc import MutableMapping
+import uuid
+from collections.abc import Iterator, MutableMapping
+from contextlib import contextmanager
 from typing import Any
 
 import structlog
@@ -59,3 +61,20 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     if name.startswith(_CHAT_LOGGERS):
         return logger.bind(_chat=True)
     return logger
+
+
+@contextmanager
+def log_context(**values: Any) -> Iterator[None]:
+    """Add ``values`` (a ``tick_id``, a ``run_id``) to every log line
+    written inside, from any module's logger, so the lines of one action
+    correlate (REQ-PORT-CC-5). A value already bound outside is kept, and
+    the previous context comes back on exit."""
+    current = structlog.contextvars.get_contextvars()
+    fresh = {k: v for k, v in values.items() if k not in current}
+    with structlog.contextvars.bound_contextvars(**fresh):
+        yield
+
+
+def new_run_id(prefix: str) -> str:
+    """A short unique id for one action's log lines, such as ``halt_1a2b...``."""
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"

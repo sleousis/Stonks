@@ -422,6 +422,7 @@ def test_live_and_learning_jobs_say_why_on_a_no_broker_install(
         ("live_gate_days", "live_gate_days"),
         ("live_margin", "live_margin"),
         ("algo_slices", "algo_slices"),
+        ("halt_cancels", "halt_cancels"),
         ("connections_sync", "connections_sync"),
         ("model_retrain", "model_retrain"),
     ]:
@@ -439,6 +440,7 @@ def test_live_and_learning_jobs_say_why_on_a_no_broker_install(
         "live_gate_days": "no_live_portfolio",
         "live_margin": "no_live_portfolio",
         "algo_slices": "no_live_portfolio",
+        "halt_cancels": "no_live_portfolio",
         "connections_sync": "no_connections",
         "model_retrain": "no_learning_strategies",
     }

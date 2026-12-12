@@ -66,26 +66,11 @@ def cancel_working_orders(
         _log.warning("cancel.unsupported", portfolio_id=portfolio_id)
         return CancelSummary(unsupported=True)
     now = now or datetime.now(UTC)
-    status_ph = ",".join("?" for _ in NON_TERMINAL_STATUSES)
-    side_ph = ",".join("?" for _ in sides)
-    where, params = ledger_filter(state, "orders", portfolio_id)
-    opening = ""
-    if openings_only:
-        opening = (
-            " AND (position_effect = 'open' OR (position_effect IS NULL AND side = 'buy'))"
-            if _has_effect(state)
-            else " AND side = 'buy'"
-        )
-    rows = state.sql(
-        f"SELECT client_id FROM orders WHERE status IN ({status_ph}) AND side IN ({side_ph})"
-        f"{opening} AND {where} ORDER BY created_at, client_id",
-        [*NON_TERMINAL_STATUSES, *sides, *params],
-    )
+    ids = working_order_ids(state, portfolio_id, sides=sides, openings_only=openings_only)
     cancelled: list[str] = []
     not_cancelled: list[str] = []
     failed: list[str] = []
-    for row in rows:
-        client_id = row["client_id"]
+    for client_id in ids:
         try:
             accepted = broker.cancel_order(client_id)
             reconcile_order(broker, state, client_id, now=now, reject_unknown=False)
@@ -116,6 +101,34 @@ def cancel_working_orders(
     return CancelSummary(
         cancelled=tuple(cancelled), not_cancelled=tuple(not_cancelled), failed=tuple(failed)
     )
+
+
+def working_order_ids(
+    state: SqliteState,
+    portfolio_id: str,
+    *,
+    sides: Sequence[OrderSide] = ("buy", "sell"),
+    openings_only: bool = False,
+) -> list[str]:
+    """The client ids of ``portfolio_id``'s orders still working, as the
+    ledger has them, oldest first. Reads the state store only, so it
+    answers while the broker is down (REQ-EXEC-HALT-10)."""
+    status_ph = ",".join("?" for _ in NON_TERMINAL_STATUSES)
+    side_ph = ",".join("?" for _ in sides)
+    where, params = ledger_filter(state, "orders", portfolio_id)
+    opening = ""
+    if openings_only:
+        opening = (
+            " AND (position_effect = 'open' OR (position_effect IS NULL AND side = 'buy'))"
+            if _has_effect(state)
+            else " AND side = 'buy'"
+        )
+    rows = state.sql(
+        f"SELECT client_id FROM orders WHERE status IN ({status_ph}) AND side IN ({side_ph})"
+        f"{opening} AND {where} ORDER BY created_at, client_id",
+        [*NON_TERMINAL_STATUSES, *sides, *params],
+    )
+    return [r["client_id"] for r in rows]
 
 
 def _cancel_all_then_sync(
