@@ -39,6 +39,9 @@ def test_db_info_prints_option_quotes_per_underlying(lake, tmp_path, monkeypatch
     lake.close()
     from stonks import cli
 
+    # The shell configures logging with cached loggers, which would hide
+    # later tests' log captures in this worker.
+    monkeypatch.setattr(cli, "configure_logging", lambda **_: None)
     settings = cli._settings()
     settings.lake.path = path
     settings.state.path = tmp_path / "state.sqlite"

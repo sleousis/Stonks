@@ -30,6 +30,8 @@ DAY = date(2026, 1, 30)
 def workdir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STONKS_DATA_DIR", raising=False)
+    # cached loggers from the shell would hide later log captures
+    monkeypatch.setattr("stonks.cli.configure_logging", lambda **_: None)
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "default.toml").write_text(CONFIG)
     (tmp_path / "data").mkdir()

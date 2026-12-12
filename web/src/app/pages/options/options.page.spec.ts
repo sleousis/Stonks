@@ -97,6 +97,8 @@ describe('OptionsPage', () => {
       case '/api/options/chains/AAPL.US':
         chainQueries.push(url.search);
         return req.flush(CHAIN);
+      case '/api/options/covered-calls':
+        return req.flush({ portfolio_id: 'pf_default', delta: 0.3, dte: 30, rows: [], income: 0 });
       case '/api/jobs/ob-1':
         return req.flush(job('ob-1'));
       case '/api/options/backtests/ob-1/result':

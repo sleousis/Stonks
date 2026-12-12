@@ -33,7 +33,12 @@ export function megabytes(bytes: number): string {
           <h2 id="opt-store-title">{{ 'Stored option chains' | t }}</h2>
         </header>
         <div class="section-body">
-          <div class="scroll">
+          <div
+            class="scroll"
+            tabindex="0"
+            role="region"
+            [attr.aria-label]="'Stored option chains table' | t"
+          >
             <table>
               <thead>
                 <tr>

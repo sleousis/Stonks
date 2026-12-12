@@ -46,7 +46,7 @@ export function callText(row: CoveredCallRowView): string {
         </select>
       </div>
       <div class="field">
-        <label for="cc-days">{{ 'Days to expiry' | t }}</label>
+        <label for="cc-days">{{ 'Call expiry in days' | t }}</label>
         <select id="cc-days" class="input" (change)="dte.set(+$any($event.target).value)">
           @for (d of days; track d) {
             <option [value]="d" [selected]="d === dte()">{{ d }}</option>
@@ -69,7 +69,12 @@ export function callText(row: CoveredCallRowView): string {
         [message]="'Covered call yields show here for the stocks your book holds.' | t"
       />
     } @else {
-      <div class="scroll">
+      <div
+        class="scroll"
+        tabindex="0"
+        role="region"
+        [attr.aria-label]="'Covered call yields table' | t"
+      >
         <table class="cc">
           <thead>
             <tr>

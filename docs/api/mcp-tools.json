@@ -1952,7 +1952,7 @@
               }
             ],
             "default": null,
-            "description": "one of your portfolios; default yours",
+            "description": "one of your portfolios, default yours",
             "title": "Portfolio Id"
           }
         },

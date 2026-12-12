@@ -30,7 +30,12 @@ export function shiftLabel(shift: number): string {
       <figcaption>
         {{ 'If the price and the volatility move today' | t }}
       </figcaption>
-      <div class="scroll">
+      <div
+        class="scroll"
+        tabindex="0"
+        role="region"
+        [attr.aria-label]="'If the price and the volatility move today' | t"
+      >
         <table>
           <thead>
             <tr>
