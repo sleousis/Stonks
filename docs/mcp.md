@@ -376,6 +376,10 @@ These stay out of MCP on purpose. The parity test
   validated (letters, digits and `_ . : @ + -` only), so a crafted id cannot
   redirect a request to another route.
 - No tool changes broker settings or configuration, or enables live trading.
+- Every result about a book says whether it is paper or live. Order, ticket,
+  draft, preview and portfolio views carry `mode` and `live`. Any other tool
+  that takes `portfolio_id` gains a `book` object (id, mode, live), the default
+  book's when no portfolio is named.
 - The token is only sent as a bearer header. Tool output and errors are
   redacted, and logs go to stderr (stdout carries the MCP protocol).
 - The API enforces auth itself: every route checks the token's principal,

@@ -27,6 +27,8 @@ import {
 
 function draft(over: Partial<OrderDraftView> = {}): OrderDraftView {
   return {
+    mode: 'paper',
+    live: false,
     id: 'od_1',
     portfolio_id: 'pf_1',
     ticker: 'AAA.US',

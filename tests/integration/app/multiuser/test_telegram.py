@@ -121,6 +121,30 @@ def test_commands_act_as_the_linked_user_only(client, people, app, books):
     assert "follow no strategy" in bob_says[-1]
 
 
+def test_status_today_and_positions_stamp_and_name_each_book(client, people, app, books, settings):
+    """REQ-NOTIF-TG-8: PAPER or LIVE, then the book's name, never the id alone."""
+    bot, api = _bot(app)
+    api.push(1, f"/link {_code(client, people, 'alice')}")
+    bot.poll_once(timeout=0)
+    for command in ("/status", "/today", "/positions"):
+        api.push(1, command)
+    bot.poll_once(timeout=0)
+    status, today, positions = api.replies(1)[-3:]
+    label = f"PAPER · alice book ({books['alice']})"
+    assert label in status and label in positions and label in today
+    from stonks.production.live.stages import change_stage
+
+    with SqliteState(settings.state.path) as state:
+        for to in ("gateway_readonly", "broker_paper", "live_small"):
+            change_stage(
+                state, books["alice"], to, actor="user:test", reason="test",  # type: ignore[arg-type]
+                gate_report={"target": to, "passed": True},
+            )  # fmt: skip
+    api.push(1, "/positions")
+    bot.poll_once(timeout=0)
+    assert f"LIVE · alice book ({books['alice']})" in api.replies(1)[-1]
+
+
 def test_kill_needs_the_typed_confirmation(client, people, app, books, settings):
     bot, api = _bot(app)
     api.push(1, f"/link {_code(client, people, 'alice')}")

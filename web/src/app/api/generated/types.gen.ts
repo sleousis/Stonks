@@ -6216,9 +6216,21 @@ export type FeedItemView = {
      */
     level: string;
     /**
+     * Live
+     *
+     * The PAPER or LIVE stamp of that book: true for real money, false for paper; null when the notification is about no book (REQ-NOTIF-FEED-7).
+     */
+    live?: boolean | null;
+    /**
      * Message
      */
     message: string;
+    /**
+     * Portfolio Id
+     *
+     * The portfolio the notification is about, if any.
+     */
+    portfolio_id?: string | null;
     /**
      * Read At
      */
@@ -6313,6 +6325,18 @@ export type FillView = {
      * Id
      */
     id: number;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Order Client Id
      */
@@ -10031,6 +10055,18 @@ export type LivePreviewView = {
      */
     as_of: string;
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
      * Notes
      */
     notes: Array<string>;
@@ -10733,9 +10769,15 @@ export type ManualOrderResult = {
     /**
      * Live
      *
-     * The book trades real money.
+     * The book trades real money (LIVE). A broker portfolio counts at any stage: placing in a broker account takes the second factor.
      */
     live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Order Type
      */
@@ -12615,6 +12657,18 @@ export type OrderCancelResult = {
      */
     client_id: string;
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
      * Status
      */
     status: string;
@@ -12770,9 +12824,21 @@ export type OrderDraftView = {
      */
     limit_price: number | null;
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
      * Message Id
      */
     message_id?: number | null;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Notional
      *
@@ -12852,9 +12918,21 @@ export type OrderView = {
      */
     limit_price: number | null;
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
      * Manual Reason
      */
     manual_reason?: string | null;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Order Type
      */
@@ -12867,6 +12945,10 @@ export type OrderView = {
      * Placed By
      */
     placed_by?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
     /**
      * Protective
      */
@@ -15823,9 +15905,21 @@ export type PortfolioSummaryView = {
      */
     kind: 'simulated' | 'broker';
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
      * Live Stage
      */
     live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Name
      */
@@ -15987,6 +16081,18 @@ export type PortfolioView = {
      * Held currencies with no stored FX rate to the base currency.
      */
     fx_missing?: Array<string>;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Positions
      */
@@ -20805,6 +20911,18 @@ export type SnapshotView = {
      */
     id: number;
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
      * Positions
      */
     positions: {
@@ -23774,6 +23892,18 @@ export type TicketView = {
      */
     limit_price: number | null;
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
      * Notional
      *
      * quantity x (limit, else the reference price).
@@ -24475,11 +24605,29 @@ export type TradingModeView = {
      */
     detail: string;
     /**
+     * Is Default
+     *
+     * The portfolio reads use when no portfolio_id is sent.
+     */
+    is_default?: boolean;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
      * Live Stage
      *
      * Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale.
      */
     live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Name
      */

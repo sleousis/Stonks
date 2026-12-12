@@ -40,6 +40,7 @@ from stonks.accounts import NotFound, owned_portfolio, tighter_of
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Portfolio
 from stonks.accounts.rules import AccountProfile, registered_account_rules
 from stonks.accounts.rules.profiles import ProfileError, get_profile, set_profile
+from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.auth.policy import Permission, require
@@ -59,6 +60,7 @@ from stonks.production.live.stages import (
     stage_index,
     trades_real_money,
 )
+from stonks.production.live.stamp import BookStamp, BookStamps
 from stonks.production.rules import RiskAdjustment
 from stonks.store.state import SqliteState
 
@@ -353,7 +355,7 @@ class PreviewAccountView(BaseModel):
     account_type: str
 
 
-class LivePreviewView(BaseModel):
+class LivePreviewView(BookStamped):
     portfolio_id: str
     as_of: date
     stage: LiveStage
@@ -785,7 +787,8 @@ class LiveService:
                 )
             except PreviewError as exc:
                 raise ValidationError(str(exc)) from exc
-        return _preview_view(result)
+            stamp = BookStamps(state, self._ctx.settings).get(portfolio_id)
+        return _preview_view(result, stamp)
 
     def _report(self, state: SqliteState, portfolio: Portfolio) -> GateReport:
         settings = self._ctx.settings
@@ -891,7 +894,7 @@ def _adjustment(a: RiskAdjustment) -> AdjustmentView:
     )
 
 
-def _preview_view(p: LivePreview) -> LivePreviewView:
+def _preview_view(p: LivePreview, stamp: BookStamp) -> LivePreviewView:
     account = p.account
     orders: list[PreviewOrderView] = []
     for o in p.orders:
@@ -923,6 +926,7 @@ def _preview_view(p: LivePreview) -> LivePreviewView:
             )
         )
     return LivePreviewView(
+        **stamp.fields(),
         portfolio_id=p.portfolio_id,
         as_of=p.as_of,
         stage=p.stage,

@@ -395,6 +395,8 @@ describe('SignalsCard', () => {
 
 describe('tape helpers', () => {
   const fill = (id: number, at: string, over: Partial<FillView> = {}): FillView => ({
+    mode: 'paper',
+    live: false,
     id,
     order_client_id: `o${id}`,
     tick_id: 't1',

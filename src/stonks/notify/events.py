@@ -64,6 +64,13 @@ TTL_SECONDS: dict[str, int] = {
     "deploy": 24 * 3600,
 }
 
+#: Pressure words a signal alert never carries (REQ-NOTIF-TRADE-11): no
+#: "now", no "hurry", no countdown. A signal is information, never a push.
+_URGENCY = re.compile(
+    r"\b(?:now|hurry|urgent(?:ly)?|immediately|act fast|don't miss|do not miss|too late"
+    r"|last chance|limited time|before it'?s gone|\d+\s*(?:minutes?|mins?|hours?|h)\s+left)\b",
+    re.IGNORECASE,
+)
 _WS = re.compile(r"\s+")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _DEEP_LINK = re.compile(r"^/(?![/\\])[^\s\\]*$")
@@ -75,6 +82,11 @@ def clean_text(text: str, limit: int) -> str:
     if len(flat) <= limit:
         return flat
     return flat[: limit - 1].rstrip() + "…"
+
+
+def urgency_words(text: str) -> list[str]:
+    """The pressure words and countdowns in ``text``, lower case, in order."""
+    return [m.group(0).lower() for m in _URGENCY.finditer(text)]
 
 
 def check_deep_link(link: str | None) -> str | None:
@@ -140,7 +152,12 @@ class Event:
     dedupe_key: str | None = None
     deep_link: str | None = None
     strategy_id: str | None = None
+    #: The book the event is about. An event for a portfolio's owner always
+    #: carries it (REQ-NOTIF-ROUTE-11).
     portfolio_id: str | None = None
+    #: That book trades real money (LIVE) or not (PAPER). The router fills
+    #: it from the portfolio; ``None`` for an event about no book.
+    live: bool | None = None
 
     def __post_init__(self) -> None:
         if self.category not in CATEGORIES:
@@ -155,6 +172,8 @@ class Event:
         object.__setattr__(self, "title", title)
         object.__setattr__(self, "body", clean_text(self.body, BODY_MAX))
         object.__setattr__(self, "deep_link", check_deep_link(self.deep_link))
+        if self.portfolio_id is None and self.audience.kind == "owner":
+            object.__setattr__(self, "portfolio_id", self.audience.portfolio_id or None)
         if self.dedupe_key is not None:
             key = self.dedupe_key.strip()
             if not key or len(key) > DEDUPE_KEY_MAX:

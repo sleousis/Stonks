@@ -14,6 +14,8 @@ import { book } from '../../../testing/portfolio-fixtures';
 import { HomePage, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
+  mode: 'paper',
+  live: false,
   taken_at: '2026-09-25T21:00:00Z',
   tick_id: 't2',
   cash: 25_000,

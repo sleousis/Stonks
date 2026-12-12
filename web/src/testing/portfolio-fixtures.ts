@@ -5,6 +5,8 @@ export function book(
   over: Partial<PortfolioRef> & Pick<PortfolioRef, 'id' | 'name'>,
 ): PortfolioRef {
   return {
+    mode: 'paper',
+    live: false,
     kind: 'simulated',
     status: 'active',
     base_currency: 'USD',

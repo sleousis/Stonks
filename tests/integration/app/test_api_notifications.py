@@ -356,6 +356,24 @@ def test_feed_unread_count_and_mark_read(client, settings):
     assert client.get("/api/notifications", params={"limit": 0}, headers=AUTH).status_code == 422
 
 
+def test_feed_rows_about_a_book_carry_its_paper_or_live_stamp(client, settings):
+    """REQ-NOTIF-FEED-7 with REQ-NOTIF-ROUTE-11: the router stores the book
+    on the feed row and the feed returns it; a row about no book has none."""
+    from stonks.notify.events import Audience, Event
+    from stonks.notify.router import NotificationRouter
+
+    with SqliteState(settings.state.path) as state:
+        router = NotificationRouter(state, {})
+        for category, audience in (
+            ("order", Audience.owner_of("pf_default")),
+            ("system", Audience.users(DEFAULT_OWNER_ID)),
+        ):
+            router.publish(Event(category=category, title="t", body="b", audience=audience))
+    items = client.get("/api/notifications", headers=AUTH).json()["items"]
+    stamps = {i["category"]: (i["portfolio_id"], i["live"], i["title"]) for i in items}
+    assert stamps == {"order": ("pf_default", False, "t"), "system": (None, None, "t")}
+
+
 # ---- test notification -----------------------------------------------------------------
 
 

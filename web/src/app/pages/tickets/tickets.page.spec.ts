@@ -19,6 +19,8 @@ import { TicketsPage } from './tickets.page';
 
 function ticket(over: Partial<TicketView> = {}): TicketView {
   return {
+    mode: 'paper',
+    live: false,
     id: 'tkt_0000000000000001',
     portfolio_id: 'pf_live',
     portfolio_name: 'Growth',
@@ -54,6 +56,8 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
 
 function draft(over: Partial<OrderDraftView> = {}): OrderDraftView {
   return {
+    mode: 'paper',
+    live: false,
     id: 'od_1',
     portfolio_id: 'pf_1',
     ticker: 'AAA.US',

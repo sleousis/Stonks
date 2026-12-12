@@ -40,6 +40,8 @@ const ORDER: PreviewOrderView = {
 };
 
 const PREVIEW: LivePreviewView = {
+  mode: 'paper',
+  live: false,
   portfolio_id: 'pf_live',
   as_of: '2026-09-28',
   stage: 'broker_paper',

@@ -8,6 +8,8 @@ import { nextRequest, tick } from '../../../testing/http';
 import { OrderChangeSheet } from './order-change-sheet';
 
 const ORDER: OrderView = {
+  mode: 'paper',
+  live: false,
   client_id: 'mk1',
   ticker: 'AAA.US',
   side: 'sell',

@@ -15,6 +15,8 @@ const query = (req: TestRequest) => new URL(req.request.urlWithParams, 'http://x
 
 function fill(over: Partial<FillView> & Pick<FillView, 'id'>): FillView {
   return {
+    mode: 'paper',
+    live: false,
     ticker: 'AAA.US',
     side: 'buy',
     quantity: 10,

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from stonks.accounts import AccountsError, NotFound, PortfolioRepository, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
 from stonks.app.errors import NotFoundError, ValidationError
@@ -38,6 +39,7 @@ from stonks.production.live.stages import (
     stages_enabled,
     trades_real_money,
 )
+from stonks.production.live.stamp import BookStamps
 from stonks.production.pnl import day_change, load_pnl
 from stonks.store.bars import prices_relation
 
@@ -82,7 +84,7 @@ class PositionView(BaseModel):
     )
 
 
-class PortfolioView(BaseModel):
+class PortfolioView(BookStamped):
     #: When the underlying snapshot was taken; ``None`` before the first tick
     #: (the book is then the configured initial cash).
     taken_at: datetime | None
@@ -124,7 +126,7 @@ class PortfolioView(BaseModel):
     )
 
 
-class SnapshotView(BaseModel):
+class SnapshotView(BookStamped):
     id: int
     tick_id: str | None
     taken_at: datetime
@@ -288,7 +290,7 @@ class PortfolioRename(BaseModel):
     name: PortfolioName
 
 
-class TradingModeView(BaseModel):
+class TradingModeView(BookStamped):
     """Whether a portfolio trades paper or live money, and through what."""
 
     portfolio_id: str
@@ -307,9 +309,12 @@ class TradingModeView(BaseModel):
         "connection (a linked broker account, synced read-only)."
     )
     detail: str
+    is_default: bool = Field(
+        default=False, description="The portfolio reads use when no portfolio_id is sent."
+    )
 
 
-class PortfolioSummaryView(BaseModel):
+class PortfolioSummaryView(BookStamped):
     id: str
     name: str
     kind: Literal["simulated", "broker"]
@@ -389,12 +394,8 @@ class PortfolioService:
             stages = _stages(state, books)
             figures = {p.id: self._figures(state, p.id) for p in books}
             following = _following(state, [p.id for p in books])
-        modes = {m.portfolio_id: m for m in self._modes(books, stages)}
-        open_books = sorted(
-            (p for p in books if p.status != "archived"),
-            key=lambda p: (p.id != DEFAULT_PORTFOLIO_ID, p.created_at, p.id),
-        )
-        default_id = open_books[0].id if open_books else None
+            modes = {m.portfolio_id: m for m in self._modes(state, books, stages)}
+        default_id = _default_book(books)
         return [
             PortfolioSummaryView(
                 id=p.id,
@@ -406,6 +407,8 @@ class PortfolioService:
                 broker_connection_id=p.broker_connection_id,
                 trading=modes[p.id].trading,
                 live_stage=modes[p.id].live_stage,
+                mode=modes[p.id].mode,
+                live=modes[p.id].live,
                 created_at=datetime.fromisoformat(p.created_at),
                 is_default=p.id == default_id,
                 following=following.get(p.id, []),
@@ -492,12 +495,14 @@ class PortfolioService:
         with self._ctx.state() as state:
             books = PortfolioRepository(state).list(principal.scope)
             stages = _stages(state, books)
-        return self._modes(books, stages)
+            return self._modes(state, books, stages)
 
     def _modes(
-        self, books: list[AccountPortfolio], stages: dict[str, LiveStage]
+        self, state: Any, books: list[AccountPortfolio], stages: dict[str, LiveStage]
     ) -> list[TradingModeView]:
         out: list[TradingModeView] = []
+        stamps = BookStamps(state, self._ctx.settings)
+        default_id = _default_book(books)
         for p in books:
             stage = stages.get(p.id, DEFAULT_STAGE)
             trading, broker, detail = _trading(self._ctx.settings, p.id, p.kind, stage)
@@ -509,6 +514,8 @@ class PortfolioService:
                     live_stage=stage,
                     broker=broker,
                     detail=detail,
+                    is_default=p.id == default_id,
+                    **stamps.get(p.id).fields(),
                 )
             )
         return out
@@ -623,6 +630,7 @@ class PortfolioService:
                 f"SELECT * FROM portfolio_snapshots WHERE {where} ORDER BY id DESC LIMIT 1",
                 params,
             )
+            stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).fields()
         if not rows:
             cash = float(self._ctx.settings.production.initial_cash)
             empty = PortfolioView(
@@ -633,6 +641,7 @@ class PortfolioService:
                 positions_value=0.0,
                 total_value=cash,
                 snapshot_total_value=None,
+                **stamp,
             )
             return self._with_base(empty, portfolio_id)
         row = rows[0]
@@ -681,6 +690,7 @@ class PortfolioService:
             positions_value=positions_value,
             total_value=total,
             snapshot_total_value=float(row["total_value"]),
+            **stamp,
         )
         return self._with_base(view, portfolio_id)
 
@@ -744,6 +754,7 @@ class PortfolioService:
                 " ORDER BY id DESC LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
+            stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).fields()
         items = [
             SnapshotView(
                 id=r["id"],
@@ -753,6 +764,7 @@ class PortfolioService:
                 cash=float(r["cash"]),
                 positions=json.loads(r["positions_json"]),
                 total_value=float(r["total_value"]),
+                **stamp,
             )
             for r in rows
         ]
@@ -974,6 +986,16 @@ def _trading(
             "mirrors a broker account through its connection (read-only sync)",
         )
     return "paper", "simulated", "simulated fills on the Stonks ledger"
+
+
+def _default_book(books: Sequence[AccountPortfolio]) -> str | None:
+    """The book reads use when no portfolio is named: the default
+    portfolio, else the oldest open one."""
+    open_books = sorted(
+        (p for p in books if p.status != "archived"),
+        key=lambda p: (p.id != DEFAULT_PORTFOLIO_ID, p.created_at, p.id),
+    )
+    return open_books[0].id if open_books else None
 
 
 def _stage_rows(state: Any, ids: list[str]) -> dict[str, LiveStage]:

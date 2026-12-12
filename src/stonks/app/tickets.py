@@ -28,6 +28,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import Scope
+from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.strategy_names import StrategyNamed
@@ -35,6 +36,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
+from stonks.production.live.stamp import BookStamps
 from stonks.production.tickets import (
     Ticket,
     TicketNotFound,
@@ -79,7 +81,7 @@ def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
 
 
-class TicketView(StrategyNamed):
+class TicketView(StrategyNamed, BookStamped):
     """One order ticket: the order a live book decided, why, and what
     became of it."""
 
@@ -168,7 +170,13 @@ class TicketSubmitResult(BaseModel):
     portfolios: list[PortfolioSubmitView]
 
 
-def _view(t: Ticket, names: dict[str, str], costs: OrderCostEstimator | None = None) -> TicketView:
+def _view(
+    t: Ticket,
+    names: dict[str, str],
+    costs: OrderCostEstimator | None = None,
+    *,
+    stamps: BookStamps,
+) -> TicketView:
     reason = dict(t.reason)
     reference = t.preview.get("reference_price")
     rules = list(reason.pop("rules", []) or [])
@@ -211,6 +219,7 @@ def _view(t: Ticket, names: dict[str, str], costs: OrderCostEstimator | None = N
         if costs is not None
         else None,
         exchange_time_zone=_exchange_zone(t.ticker),
+        **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
 
 
@@ -262,7 +271,8 @@ class TicketService:
                 raise NotFoundError(f"portfolio {portfolio_id!r} not found")
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
             costs = self._costs()
-            return [_view(t, names, costs) for t in tickets]
+            stamps = BookStamps(state, self._ctx.settings)
+            return [_view(t, names, costs, stamps=stamps) for t in tickets]
 
     def get(self, principal: Who, ticket_id: str) -> TicketView:
         _allow(principal, Permission.READ)
@@ -271,7 +281,8 @@ class TicketService:
             ticket = get_ticket(state, ticket_id)
             if ticket.portfolio_id not in names:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
-            return _view(ticket, names, self._costs())
+            stamps = BookStamps(state, self._ctx.settings)
+            return _view(ticket, names, self._costs(), stamps=stamps)
 
     def summary(self, principal: Principal) -> TicketSummary:
         require(principal, Permission.READ)
@@ -322,7 +333,8 @@ class TicketService:
                 portfolio_ids=list(names),
             )
             costs = self._costs()
-            return TicketList(items=[_view(t, names, costs) for t in tickets])
+            stamps = BookStamps(state, self._ctx.settings)
+            return TicketList(items=[_view(t, names, costs, stamps=stamps) for t in tickets])
 
     # ---- the submit job --------------------------------------------------------------
 

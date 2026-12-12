@@ -3156,7 +3156,9 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `deep_link` | string \| null | yes |  |
 | `id` | integer | yes |  |
 | `level` | string | yes |  |
+| `live` | boolean \| null | no | The PAPER or LIVE stamp of that book: true for real money, false for paper; null when the notification is about no book (REQ-NOTIF-FEED-7). |
 | `message` | string | yes |  |
+| `portfolio_id` | string \| null | no | The portfolio the notification is about, if any. |
 | `read_at` | date-time \| null | yes |  |
 | `title` | string | yes |  |
 
@@ -3196,6 +3198,8 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `fee` | number | yes |  |
 | `filled_at` | string | yes |  |
 | `id` | integer | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `order_client_id` | string | yes |  |
 | `price` | number | yes |  |
 | `quantity` | number | yes |  |
@@ -4446,6 +4450,8 @@ One recorded lab run: what was tested, why, and how it came out.
 | `adjustments` | list[[AdjustmentView](#adjustmentview)] | yes |  |
 | `allocation` | number \| null | yes |  |
 | `as_of` | date | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `notes` | list[string] | yes |  |
 | `orders` | list[[PreviewOrderView](#previeworderview)] | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -4692,7 +4698,8 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `halt` | string \| null | no | A halt that limits the book. |
 | `large_order` | [LargeOrderView](#largeorderview) \| null | no | Set when the order needs its amount typed to place it. |
 | `limit_price` | number \| null | yes |  |
-| `live` | boolean | yes | The book trades real money. |
+| `live` | boolean | yes | The book trades real money (LIVE). A broker portfolio counts at any stage: placing in a broker account takes the second factor. |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `order_type` | "market" \| "limit" | yes |  |
 | `portfolio_id` | string | yes |  |
 | `protective_stop` | string \| null | no | The client id of the stop order placed at the broker. |
@@ -5388,6 +5395,8 @@ A portfolio's live options state. ``allowed`` is true only when the switch is on
 |-------|------|----------|-------------|
 | `cancelled` | boolean | yes |  |
 | `client_id` | string | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `status` | string | yes |  |
 
 ### OrderCostEstimate
@@ -5445,7 +5454,9 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `held_by_halt` | integer \| null | no | Stop trading holds this pending draft (the halt id): it cannot be approved and does not expire until trading resumes. |
 | `id` | string | yes |  |
 | `limit_price` | number \| null | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `message_id` | integer \| null | no |  |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `notional` | number | yes | quantity x reference_price, computed by the server. |
 | `order_type` | "market" \| "limit" | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -5468,10 +5479,13 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `client_id` | string | yes |  |
 | `created_at` | string | yes |  |
 | `limit_price` | number \| null | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `manual_reason` | string \| null | no |  |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `order_type` | string | yes |  |
 | `origin` | "strategy" \| "manual" | no |  |
 | `placed_by` | string \| null | no |  |
+| `portfolio_id` | string \| null | no |  |
 | `protective` | boolean | no |  |
 | `quantity` | number | yes |  |
 | `replaces_client_id` | string \| null | no |  |
@@ -6610,7 +6624,9 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `initial_cash` | number \| null | yes |  |
 | `is_default` | boolean | no |  |
 | `kind` | "simulated" \| "broker" | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
 | `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
@@ -6656,6 +6672,8 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `cost_basis` | number | no | Sum of the positions' cost_basis (positions with a known cost). |
 | `currency` | string | no | Reporting currency: the currency every held instrument shares, else the portfolio's base currency (also for an empty book; an instrument with an unknown currency counts as the base currency). Amounts are not FX-converted. |
 | `fx_missing` | list[string] | no | Held currencies with no stored FX rate to the base currency. |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `positions` | list[[PositionView](#positionview)] | yes |  |
 | `positions_value` | number | yes |  |
 | `positions_value_base` | number \| null | no | positions_value in the base currency; null when a held currency has no FX rate (see fx_missing). |
@@ -8468,6 +8486,8 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `as_of` | date \| null | no | The trading day the snapshot is for (null on old rows). |
 | `cash` | number | yes |  |
 | `id` | integer | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `positions` | dict[str, number] | yes |  |
 | `taken_at` | date-time | yes |  |
 | `tick_id` | string \| null | yes |  |
@@ -9490,6 +9510,8 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `hold` | "approve_mode" \| "runaway" \| "hard_to_borrow" \| "options" \| null | yes | Why it waits for a person (approve mode, a runaway run, a hard to borrow short sale, or a live option order). |
 | `id` | string | yes |  |
 | `limit_price` | number \| null | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `notional` | number \| null | yes | quantity x (limit, else the reference price). |
 | `order_type` | string | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -9730,7 +9752,10 @@ Whether a portfolio trades paper or live money, and through what.
 |-------|------|----------|-------------|
 | `broker` | "simulated" \| "alpaca" \| "ibkr" \| "connection" | yes | simulated (the Stonks ledger), alpaca (the configured account, default portfolio only), ibkr (the IB Gateway that serves the default portfolio) or connection (a linked broker account, synced read-only). |
 | `detail` | string | yes |  |
+| `is_default` | boolean | no | The portfolio reads use when no portfolio_id is sent. |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `name` | string | yes |  |
 | `portfolio_id` | string | yes |  |
 | `trading` | "paper" \| "live" | yes | paper: simulated fills or a paper broker account. live: real money. |

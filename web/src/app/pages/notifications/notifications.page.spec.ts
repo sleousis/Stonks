@@ -124,6 +124,17 @@ describe('NotificationsPage', () => {
     expect(TestBed.inject(NotificationFeedService).unread()).toBe(1);
   });
 
+  it('stamps rows about a book PAPER or LIVE and leaves others bare (REQ-NOTIF-FEED-7)', async () => {
+    const live: FeedItemView = { ...FILL, id: 13, portfolio_id: 'pf_live', live: true };
+    const paper: FeedItemView = { ...RISK, portfolio_id: 'pf_1', live: false };
+    const system: FeedItemView = { ...FILL, id: 10, category: 'system', live: null };
+    const { el } = await render({ items: [live, paper, system], unread_count: 1 });
+    const stamps = items(el).map((li) => li.querySelector('.meta app-mode-stamp')?.textContent);
+    expect(stamps[0]).toContain('LIVE');
+    expect(stamps[1]).toContain('PAPER');
+    expect(stamps[2]).toBeUndefined();
+  });
+
   it('marks all read with an empty body', async () => {
     const { el } = await render();
     button(el, 'Mark all read')!.click();

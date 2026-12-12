@@ -14,6 +14,8 @@ import { HomeStore } from './home-store';
 import { PortfolioCard, inRange, sessionLabel, splitMoney } from './portfolio-card';
 
 const PORTFOLIO: PortfolioView = {
+  mode: 'paper',
+  live: false,
   taken_at: '2026-09-25T21:00:00Z',
   tick_id: 't2',
   cash: 1_000,

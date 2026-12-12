@@ -305,9 +305,10 @@ def test_notify_signal_is_minimal_and_idempotent_per_as_of(state, users, router)
     [row] = state.sql("SELECT * FROM notification_outbox")
     assert row["category"] == "signal" and row["strategy_id"] == "mom"
     assert row["dedupe_key"] == "signal:mom:AAPL.US:entry:2026-01-05"
-    # NB-10: the strategy's name, then what to do, for the follower.
-    assert row["title"] == "Mom: buy AAPL.US"
-    assert row["body"] == "Buy AAPL.US. Decided on 2026-01-05."
+    # NB-10: the strategy's name, then what to do, for the follower, after
+    # the PAPER stamp (REQ-NOTIF-ROUTE-11): a follow with no book moves no money.
+    assert row["title"] == "PAPER · Mom: buy AAPL.US"
+    assert row["body"] == "Buy AAPL.US. From an approved strategy. Decided on 2026-01-05."
     # The console has a page for it (there is no /signals page): the
     # strategy, whose page shows its signals and test book.
     assert row["deep_link"] == "/strategies/mom"
@@ -319,7 +320,7 @@ def test_notify_signal_labels_strategies_on_trial(state, users, router):
     _strategy_with_subscriber(state, users["alice"].id, status="shadow")
     notify_signal(router, strategy_id="mom", ticker="MSFT.US", kind="exit", as_of="2026-01-05")
     [row] = state.sql("SELECT body FROM notification_outbox")
-    assert "It is on trial, with no real money." in row["body"]
+    assert "On trial: an untested strategy, with no real money." in row["body"]
     assert "incubating" not in row["body"]
 
 
@@ -336,3 +337,105 @@ def test_notify_signals_batches_in_one_transaction(state, users, router):
 def test_notify_signal_rejects_unknown_kind(router):
     with pytest.raises(ValueError):
         notify_signal(router, strategy_id="mom", ticker="A", kind="yolo", as_of="2026-01-05")
+
+
+# ---- PAPER or LIVE on every event about a book (REQ-NOTIF-ROUTE-11) ---------------
+
+
+def _go_live(state, portfolio_id: str) -> None:
+    from stonks.production.live.stages import change_stage
+
+    for to in ("gateway_readonly", "broker_paper", "live_small"):
+        change_stage(
+            state, portfolio_id, to, actor="user:test", reason="test",  # type: ignore[arg-type]
+            gate_report={"target": to, "passed": True},
+        )  # fmt: skip
+
+
+def test_a_portfolio_event_carries_its_book_and_every_channel_title_starts_with_the_stamp(
+    state, users, router
+):
+    pf = PortfolioRepository(state).create(Scope.for_user(users["bob"]), name="Bob's")
+    # The producer names the owner only: the event still carries the portfolio.
+    router.publish(_event(Audience.owner_of(pf.id), dedupe_key="a"))
+    _go_live(state, pf.id)
+    router.publish(_event(Audience.owner_of(pf.id), dedupe_key="b"))
+    rows = state.sql("SELECT * FROM notification_outbox ORDER BY id")
+    assert [r["portfolio_id"] for r in rows] == [pf.id, pf.id]
+    # The outbox title is what push, email, webhook and Telegram send.
+    assert [r["title"].split()[0] for r in rows] == ["PAPER", "LIVE"]
+    assert rows[0]["title"] == "PAPER · Order filled"
+    alerts = state.sql("SELECT title, context_json FROM alerts ORDER BY id")
+    # The feed keeps the plain title and shows the stamp from the row's book.
+    assert [a["title"] for a in alerts] == ["Order filled", "Order filled"]
+    books = [json.loads(a["context_json"]) for a in alerts]
+    assert [(b["portfolio_id"], b["live"]) for b in books] == [(pf.id, False), (pf.id, True)]
+
+
+def test_an_event_about_no_book_has_no_stamp(state, users, router):
+    router.publish(_event(Audience.users(users["alice"].id), category="system"))
+    [row] = state.sql("SELECT title, portfolio_id FROM notification_outbox")
+    assert (row["title"], row["portfolio_id"]) == ("Order filled", None)
+
+
+def test_a_signal_is_stamped_for_each_follower_by_their_own_books(state, users, router):
+    alice, bob = users["alice"].id, users["bob"].id
+    _strategy_with_subscriber(state, alice)
+    pf = PortfolioRepository(state).create(Scope.for_user(users["bob"]), name="Bob's")
+    state.execute(
+        "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, created_at,"
+        " updated_at) VALUES ('sub_2', ?, 'mom', ?, 'notify', ?, ?)",
+        [bob, pf.id, NOW_ISO, NOW_ISO],
+    )
+    _go_live(state, pf.id)
+    notify_signal(router, strategy_id="mom", ticker="AAPL.US", kind="entry", as_of="2026-01-05")
+    titles = {
+        r["user_id"]: r["title"]
+        for r in state.sql("SELECT user_id, title FROM notification_outbox")
+    }
+    assert titles == {alice: "PAPER · Mom: buy AAPL.US", bob: "LIVE · Mom: buy AAPL.US"}
+
+
+# ---- signal wording (REQ-NOTIF-TRADE-11) -------------------------------------------
+
+
+def test_an_approved_signal_says_so(state, users, router):
+    _strategy_with_subscriber(state, users["alice"].id, status="active")
+    notify_signal(router, strategy_id="mom", ticker="AAPL.US", kind="entry", as_of="2026-01-05")
+    [row] = state.sql("SELECT body FROM notification_outbox")
+    assert row["body"] == "Buy AAPL.US. From an approved strategy. Decided on 2026-01-05."
+
+
+def test_an_on_trial_signal_says_the_strategy_is_untested(state, users, router):
+    _strategy_with_subscriber(state, users["alice"].id, status="shadow")
+    notify_signal(router, strategy_id="mom", ticker="AAPL.US", kind="exit", as_of="2026-01-05")
+    [row] = state.sql("SELECT body FROM notification_outbox")
+    assert "On trial: an untested strategy, with no real money." in row["body"]
+
+
+@pytest.mark.parametrize("status", ["active", "shadow"])
+def test_signal_alerts_carry_no_urgency_words(state, users, router, status):
+    from stonks.notify.events import urgency_words
+    from stonks.notify.router import SIGNAL_KINDS, SignalNotice, notify_signals
+
+    _strategy_with_subscriber(state, users["alice"].id, status=status)
+    notices = [SignalNotice("mom", "AAPL.US", k, "2026-01-05") for k in SIGNAL_KINDS]
+    # A strategy's own reason that shouts is replaced by the plain action.
+    notices.append(
+        SignalNotice("mom", "MSFT.US", "entry", "2026-01-05", reason="Buy now, hurry! 2h left")
+    )
+    notify_signals(router, notices)
+    rows = state.sql("SELECT title, body FROM notification_outbox")
+    assert len(rows) == len(SIGNAL_KINDS) + 1
+    for row in rows:
+        assert urgency_words(f"{row['title']} {row['body']}") == []
+
+
+def test_urgency_words_finds_pressure_and_countdowns():
+    from stonks.notify.events import urgency_words
+
+    assert urgency_words("Buy NOW before it is too late") == ["now", "too late"]
+    assert urgency_words("Only 2 hours left") == ["2 hours left"]
+    assert urgency_words("Hurry, act fast") == ["hurry", "act fast"]
+    assert urgency_words("Buy AAPL.US. Decided on 2026-01-05.") == []
+    assert urgency_words("Known risks") == []

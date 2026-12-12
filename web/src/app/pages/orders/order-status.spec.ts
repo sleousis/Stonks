@@ -84,6 +84,8 @@ describe('orderStatusView', () => {
 
   it('reads the ledger reason when the API sends one', () => {
     const base: OrderView = {
+      mode: 'paper',
+      live: false,
       client_id: 'c1',
       broker_order_id: null,
       created_at: '',

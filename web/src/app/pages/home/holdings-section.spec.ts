@@ -23,6 +23,8 @@ function position(overrides: Partial<PositionView>): PositionView {
 
 function portfolio(positions: PositionView[], extra: Partial<PortfolioView> = {}): PortfolioView {
   return {
+    mode: 'paper',
+    live: false,
     taken_at: '2026-09-25T21:00:00Z',
     tick_id: 't1',
     cash: 0,
