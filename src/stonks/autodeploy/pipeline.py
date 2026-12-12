@@ -46,7 +46,7 @@ from stonks.autodeploy.rehearsal import Rehearsal, RehearsalResult
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
 from stonks.autodeploy.rollback import Rollback
 from stonks.autodeploy.runner import RunnerError
-from stonks.autodeploy.selfupdate import SelfUpdate, deployer_changed, installer_changed
+from stonks.autodeploy.selfupdate import SelfUpdate, installer_changed
 from stonks.autodeploy.settings import DeploySettings
 from stonks.autodeploy.snapshot import (
     BackupScope,
@@ -796,6 +796,9 @@ class Pipeline:
                 if mine.previous is not None:
                     # The supervisor's fallback deployer (finding 17).
                     keep.add(mine.previous.sha)
+            running = self.selfupdate.running()
+            if running is not None:
+                keep.add(running.sha)  # the copy this process runs from
             self.builder.prune(keep, self.s.keep_releases)
             paths = (
                 self.mirror.changed_paths(run.old.sha, release.sha)
@@ -805,11 +808,17 @@ class Pipeline:
             if installer_changed(paths):
                 self.selfupdate.mark_installer_waiting(release.sha)
                 notes.append("installer update waiting: run deploy/pc/install.ps1 once")
-            if mine is not None and mine.sha != release.sha and deployer_changed(paths):
-                ok, detail = self.selfupdate.hand_over(release)
-                self_update = ok
-                if not ok:
-                    notes.append(detail)
+            self_update = self.selfupdate.update_to(
+                release, self.mirror, running.sha if running is not None else None
+            )
+            last = self.selfupdate.status().last
+            if (
+                not self_update
+                and last is not None
+                and last.to_sha == release.sha
+                and last.result in ("failed", "skipped")
+            ):
+                notes.append(last.reason or last.result)
         return Done(record, self_update, notes)
 
     def _gate_failed(self, run: _Run, release: ReleasePointer, gate: GateResult) -> Done:

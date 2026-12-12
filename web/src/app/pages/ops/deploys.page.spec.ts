@@ -191,6 +191,13 @@ describe('DeploysPage', () => {
     expect(button('Resume updates')).toBeTruthy();
   });
 
+  it('warns when the deployer runs older code than the app (REQ-OPS-CD-63)', async () => {
+    const base = view();
+    const warning = "The deployer runs 93d8db0, older than the app's 6e8ff20.";
+    await load(view({ state: { ...base.state!, deployer: { sha: '93d8db0', warning } } }));
+    expect(el.querySelector('[data-testid="deployer-lag"]')?.textContent).toContain(warning);
+  });
+
   it('needs a reason, confirms, then sends Pause and clears the reason', async () => {
     await load(view());
     expect(button('Pause updates').disabled).toBe(true);

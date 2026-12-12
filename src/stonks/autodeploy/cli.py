@@ -309,11 +309,44 @@ def _status(home: Path, *, as_json: bool) -> int:
             print(f"waiting: {blocker.label}")
         if state.installer_update_waiting:
             print("installer update waiting: run deploy/pc/install.ps1 once")
+        for line in _deployer_lines(state):
+            print(line)
     for record in recent:
         print(
             f"{record.ended_at:%Y-%m-%d %H:%M} {record.result:<17} {record.sha[:7]} {record.reason or ''}"
         )
     return 0
+
+
+_UPDATE_WORDS = {
+    "updated": "self-update done",
+    "not_needed": "self-update not needed",
+    "skipped": "self-update skipped",
+    "failed": "self-update failed",
+}
+
+
+def _deployer_lines(state: DeployState) -> list[str]:
+    """Which deployer build runs and its last self-update (REQ-OPS-CD-63)."""
+    info = state.deployer
+    build = info.sha[:7] if info.sha else "unknown"
+    started = f", started {info.started_at:%Y-%m-%d %H:%M} UTC" if info.started_at else ""
+    updated = (
+        f", last updated itself {info.last_updated_at:%Y-%m-%d %H:%M} UTC"
+        if info.last_updated_at
+        else ", never updated itself"
+    )
+    lines = [f"deployer {build}{started}{updated}"]
+    if info.pointer_sha:
+        lines.append(f"deployer.json names {info.pointer_sha[:7]}: it starts when this one exits")
+    last = info.last_update
+    if last is not None:
+        words = _UPDATE_WORDS.get(last.result, last.result)
+        reason = f": {last.reason}" if last.reason else ""
+        lines.append(f"{words} for {last.to_sha[:7]} at {last.at:%Y-%m-%d %H:%M} UTC{reason}")
+    if info.warning:
+        lines.append(f"warning: {info.warning}")
+    return lines
 
 
 def self_check(home: Path) -> int:

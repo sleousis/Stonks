@@ -4117,14 +4117,31 @@ export type DeployState = {
  * DeployerInfo
  */
 export type DeployerInfo = {
+    last_update?: SelfUpdateRecord | null;
+    /**
+     * Last Updated At
+     */
+    last_updated_at?: string | null;
     /**
      * Pid
      */
     pid?: number | null;
     /**
+     * Pointer Sha
+     */
+    pointer_sha?: string | null;
+    /**
      * Sha
      */
     sha?: string | null;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Warning
+     */
+    warning?: string | null;
 };
 
 /**
@@ -19949,6 +19966,35 @@ export type SeenSet = {
      * Seq
      */
     seq: number;
+};
+
+/**
+ * SelfUpdateRecord
+ *
+ * One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or
+ * when the deployer catches up with the running release.
+ */
+export type SelfUpdateRecord = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * From Sha
+     */
+    from_sha?: string | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Result
+     */
+    result: 'updated' | 'not_needed' | 'skipped' | 'failed';
+    /**
+     * To Sha
+     */
+    to_sha: string;
 };
 
 /**

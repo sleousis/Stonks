@@ -167,9 +167,43 @@ class PauseInfo(_Model):
     at: datetime
 
 
+SelfUpdateResult = Literal["updated", "not_needed", "skipped", "failed"]
+
+
+class SelfUpdateRecord(_Model):
+    """One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or
+    when the deployer catches up with the running release."""
+
+    at: datetime
+    from_sha: str | None = None
+    to_sha: str
+    result: SelfUpdateResult
+    #: Why it was skipped or failed, in a plain sentence.
+    reason: str | None = None
+
+
+class SelfUpdateStatus(_Model):
+    """``selfupdate.json``: the latest decision and the last real update."""
+
+    last: SelfUpdateRecord | None = None
+    last_updated_at: datetime | None = None
+
+
 class DeployerInfo(_Model):
+    #: The commit the running deployer process was built from.
     sha: str | None = None
     pid: int | None = None
+    #: When this deployer process started.
+    started_at: datetime | None = None
+    #: What ``deployer.json`` names now, when it differs from ``sha``: the
+    #: supervisor starts it the next time this deployer exits.
+    pointer_sha: str | None = None
+    last_update: SelfUpdateRecord | None = None
+    #: When the deployer last moved onto a new copy of itself.
+    last_updated_at: datetime | None = None
+    #: Set while the deployer runs older code than the app and the
+    #: deployer's own code changed in between (REQ-OPS-CD-63).
+    warning: str | None = None
 
 
 class DeployState(_Model):

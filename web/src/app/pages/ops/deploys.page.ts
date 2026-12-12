@@ -110,6 +110,9 @@ const MIN_REASON = 3;
           @if (v.state?.github_problem; as g) {
             <p class="callout" data-tone="warn" role="status">{{ g }}</p>
           }
+          @if (v.state?.deployer?.warning; as w) {
+            <p class="callout" data-tone="warn" role="status" data-testid="deployer-lag">{{ w }}</p>
+          }
           @if (v.state?.installer_update_waiting) {
             <p class="callout" role="status">
               {{
