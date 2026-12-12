@@ -9,11 +9,10 @@ spec.
 from __future__ import annotations
 
 import csv
-import io
 from datetime import date
 from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from stonks.universes.base import (
     EARLIEST,
@@ -22,6 +21,7 @@ from stonks.universes.base import (
     RefreshContext,
     UniverseProvider,
 )
+from stonks.universes.imports import MAX_LIST_CSV_CHARS, check_size
 
 
 class SpanIn(BaseModel):
@@ -68,13 +68,19 @@ class ListProvider(UniverseProvider):
 def parse_list_csv(content: str) -> dict[str, Any]:
     """A ``list`` spec from CSV text. A ``ticker`` column (else the first
     column) names the tickers; optional ``start_date`` / ``end_date``
-    columns make dated spans. Blank lines and ``#`` comments are skipped."""
-    lines = [ln for ln in content.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-    if not lines:
+    columns make dated spans. Blank lines and ``#`` comments are skipped.
+    Over :data:`MAX_LIST_CSV_CHARS` is refused, and a bad row fails with
+    ``line N: ...`` (REQ-DATA-SEC-5)."""
+    check_size(content, MAX_LIST_CSV_CHARS, "the CSV")
+    numbered = [
+        (n, ln)
+        for n, ln in enumerate(content.splitlines(), start=1)
+        if ln.strip() and not ln.lstrip().startswith("#")
+    ]
+    if not numbered:
         raise ValueError("the CSV is empty")
-    reader = csv.reader(io.StringIO("\n".join(lines)))
-    rows = [[c.strip() for c in r] for r in reader]
-    header = [h.lower() for h in rows[0]]
+    rows = _read_rows(numbered)
+    header = [h.lower() for h in rows[0][1]]
     if "ticker" in header:
         body = rows[1:]
         t_col = header.index("ticker")
@@ -84,7 +90,7 @@ def parse_list_csv(content: str) -> dict[str, Any]:
     e_col = header.index("end_date") if "end_date" in header else None
     tickers: list[str] = []
     spans: list[dict[str, Any]] = []
-    for row in body:
+    for line, row in body:
         if t_col >= len(row) or not row[t_col]:
             continue
         ticker = row[t_col]
@@ -92,14 +98,41 @@ def parse_list_csv(content: str) -> dict[str, Any]:
         end = row[e_col] if e_col is not None and e_col < len(row) else ""
         if start or end:
             # an exit without a known start still ends the membership
-            spans.append(
-                {
-                    "ticker": ticker,
-                    "start_date": start or EARLIEST.isoformat(),
-                    "end_date": end or None,
-                }
-            )
+            try:
+                span = SpanIn(
+                    ticker=ticker,
+                    start_date=_day(start, line) if start else EARLIEST,
+                    end_date=_day(end, line) if end else None,
+                )
+            except ValidationError as exc:
+                raise ValueError(f"line {line}: {_first_error(exc)}") from None
+            spans.append(span.model_dump(mode="json"))
         else:
             tickers.append(ticker)
     spec = ListSpec.model_validate({"tickers": tickers, "spans": spans})
     return spec.model_dump(mode="json", exclude_defaults=True)
+
+
+def _read_rows(numbered: list[tuple[int, str]]) -> list[tuple[int, list[str]]]:
+    """Each kept line parsed on its own, so an error names its line. A
+    quoted field cannot span lines in a universe CSV."""
+    out: list[tuple[int, list[str]]] = []
+    for line, text in numbered:
+        try:
+            cells = next(csv.reader([text], strict=True), [])
+        except csv.Error as exc:
+            raise ValueError(f"line {line}: {exc}") from None
+        out.append((line, [c.strip() for c in cells]))
+    return out
+
+
+def _day(value: str, line: int) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"line {line}: {value!r} is not a YYYY-MM-DD date") from None
+
+
+def _first_error(exc: ValidationError) -> str:
+    message = str(exc.errors()[0].get("msg", exc))
+    return message.removeprefix("Value error, ")

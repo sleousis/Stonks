@@ -283,6 +283,15 @@ console = "importIndexHistory"
 cli = "stonks universe import-index"
 mcp = "import_index_history"
 
+[[capability]]
+id = "universes.symbol_changes"
+domain = "universes"
+title = "List, add and remove symbol change rows with a reason (admins)"
+routes = ["GET /api/symbol-changes", "POST /api/symbol-changes", "DELETE /api/symbol-changes"]
+console = "addSymbolChange"
+cli = { limited = "admin data repair, done in the console or the API" }
+mcp = { limited = "admin data repair, never from the assistant" }
+
 # ---- lab and research --------------------------------------------------------------
 
 [[capability]]

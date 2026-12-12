@@ -15,12 +15,13 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.ingest import SourceId
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
-from stonks.app.universe_access import UniverseAccess
+from stonks.app.universe_access import SYSTEM_ACTOR, UniverseAccess, actor_of
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
@@ -35,7 +36,9 @@ from stonks.universes import (
     refresh_universe,
 )
 from stonks.universes.base import EARLIEST, UNIVERSE_ID_PATTERN
+from stonks.universes.imports import MAX_INDEX_HISTORY_CHARS, MAX_LIST_CSV_CHARS
 from stonks.universes.index_import import parse_index_history
+from stonks.universes.membership_audit import MemberDiff, membership_details
 from stonks.universes.providers.static_list import parse_list_csv
 
 UNIVERSE_REFRESH_JOB = "universe_refresh"
@@ -84,7 +87,7 @@ class UniverseUpdate(BaseModel):
     spec: dict[str, Any] = Field(default_factory=dict)
     #: ``list`` only: CSV text with a ``ticker`` column and optional
     #: ``start_date`` / ``end_date`` columns; replaces ``spec``.
-    csv: str | None = Field(default=None, max_length=5_000_000)
+    csv: str | None = Field(default=None, max_length=MAX_LIST_CSV_CHARS)
     #: Why. Needed only for the universe the daily tick trades (Owner
     #: UNIV2); kept in the audit log either way.
     reason: str | None = Field(default=None, max_length=500)
@@ -161,7 +164,7 @@ class IndexHistoryImport(BaseModel):
 
     index_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")
     format: Literal["csv", "json"] = "csv"
-    content: str = Field(min_length=1, max_length=20_000_000)
+    content: str = Field(min_length=1, max_length=MAX_INDEX_HISTORY_CHARS)
     #: Why; needed when the trading universe follows this index (UNIV2).
     reason: str | None = Field(default=None, max_length=500)
 
@@ -401,17 +404,23 @@ class UniverseService:
         except ValueError as exc:
             raise ValidationError(str(exc)) from None
 
-        def write() -> None:
+        def write() -> MemberDiff:
             with self._ctx.lake() as lake:
-                UniverseStore(lake).save_index_history(history)
+                return UniverseStore(lake).save_index_history(history)
 
-        self._runner.run_in_lane(LAKE_WRITE_LANE, write)
-        self.access.audit(
+        diff = self._runner.run_in_lane(LAKE_WRITE_LANE, write)
+        self.access.record(
             principal,
             "universe.index_imported",
             request.index_id,
-            new={"constituents": len(history.constituents), "changes": len(history.changes)},
-            reason=reason,
+            membership_details(
+                diff,
+                reason=reason,
+                extra={
+                    "constituents": len(history.constituents),
+                    "changes": len(history.changes),
+                },
+            ),
         )
         return IndexHistoryView(
             index_id=history.index_id,
@@ -431,14 +440,15 @@ class UniverseService:
     ) -> Job:
         self.access.check_edit(principal, universe_id)
         self.get(universe_id, principal)  # NotFoundError before queueing
-        job = self._runner.submit(
-            UNIVERSE_REFRESH_JOB, {"universe_id": universe_id}, owner_id=owner_id
-        )
+        params = {"universe_id": universe_id, "actor": actor_of(principal)}
+        job = self._runner.submit(UNIVERSE_REFRESH_JOB, params, owner_id=owner_id)
         if principal is not None:
             self.access.audit(principal, "universe.refresh_started", universe_id)
         return job
 
-    def refresh(self, universe_id: str) -> UniverseRefreshView:
+    def refresh(self, universe_id: str, *, actor: str = SYSTEM_ACTOR) -> UniverseRefreshView:
+        """Rebuild the members, then write one audit row under ``actor``
+        with the members added and removed (REQ-DATA-UNI-10)."""
         with self._ctx.lake() as lake:
             self._definition(UniverseStore(lake), universe_id)
             try:
@@ -448,7 +458,21 @@ class UniverseService:
                     )
             except ValueError as exc:
                 raise ValidationError(str(exc)) from None
-        return UniverseRefreshView(**dataclasses.asdict(result))
+        with self._ctx.state() as state:
+            AuditLog(state).record(
+                actor,
+                "universe.refreshed",
+                "universe",
+                universe_id,
+                details=membership_details(
+                    result.diff,
+                    extra={"members": result.members, "current_members": result.current_members},
+                ),
+            )
+        fields = UniverseRefreshView.model_fields
+        return UniverseRefreshView(
+            **{k: v for k, v in dataclasses.asdict(result).items() if k in fields}
+        )
 
     # ---- ensure data ---------------------------------------------------------------
 
@@ -511,7 +535,7 @@ class UniverseService:
             raise NotFoundError(f"no universe {universe_id!r}") from None
 
     def _handle_refresh(self, params: dict[str, Any], ctx: JobContext) -> UniverseRefreshView:
-        return self.refresh(params["universe_id"])
+        return self.refresh(params["universe_id"], actor=str(params.get("actor") or SYSTEM_ACTOR))
 
     def _handle_ensure(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:
         params = dict(params)

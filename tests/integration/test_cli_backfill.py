@@ -71,9 +71,20 @@ def test_status_and_retry_read_the_state(runner, cli_env):
     table = runner.invoke(app, ["ingest", "backfill", "status"])
     assert table.exit_code == 0
     assert "not listed yet" in table.output
-    retried = runner.invoke(app, ["ingest", "backfill", "retry", "--phases", "daily"])
+    retried = runner.invoke(
+        app, ["ingest", "backfill", "retry", "--phases", "daily", "--reason", "vendor fixed it"]
+    )
     assert retried.exit_code == 0
     assert "1 failed units" in retried.output
+    # REQ-DATA-GOV-3: a hand retry is audited with the actor and the reason
+    with SqliteState(cli_env / "data" / "state.sqlite") as sqlite:
+        [row] = sqlite.sql(
+            "SELECT actor, target_kind, details_json FROM audit_log"
+            " WHERE action = 'backfill.retried'"
+        )
+    assert row["actor"].startswith("cli") and row["target_kind"] == "backfill"
+    details = json.loads(row["details_json"])
+    assert details == {"phases": ["daily"], "units": 1, "reason": "vendor fixed it"}
 
 
 def test_run_asks_for_db_init_when_the_reference_tables_are_missing(runner, cli_env, monkeypatch):

@@ -1854,6 +1854,15 @@ class DuckDBLake:
             )
         return len(df)
 
+    def delete_symbol_change(self, old_symbol: str, valid_to: Any, source: str) -> bool:
+        """Delete one ticker change by its key; ``False`` when no row has it."""
+        found = self.con.execute(
+            "DELETE FROM symbol_changes WHERE old_symbol = ? AND valid_to = ? AND source = ?"
+            " RETURNING old_symbol",
+            [old_symbol, pd.Timestamp(valid_to).date(), source],
+        ).fetchall()
+        return bool(found)
+
     def get_symbol_changes(self) -> pd.DataFrame:
         """Every stored ticker change, oldest ``valid_to`` first."""
         df = self.con.execute(

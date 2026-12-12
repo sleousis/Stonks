@@ -208,4 +208,23 @@
       </form>
     </details>
   }
+
+  <!-- Symbol changes (admins, REQ-UNIV-IDX-9). -->
+  @if (isAdmin()) {
+    <details
+      class="page-section advanced"
+      aria-labelledby="symbols-title"
+      (toggle)="symbolsOpen.set($any($event.target).open)"
+    >
+      <summary class="section-head">
+        <span class="disclosure-chev" aria-hidden="true"></span>
+        <h2 id="symbols-title">{{ 'Symbol changes' | t }}</h2>
+        <span class="muted">{{ 'Advanced, for renamed index members' | t }}</span>
+      </summary>
+      <!-- Loaded on first open, so the list is not fetched for nothing. -->
+      @if (symbolsOpen()) {
+        <app-symbol-changes />
+      }
+    </details>
+  }
 </div>

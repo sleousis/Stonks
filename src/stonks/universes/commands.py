@@ -17,6 +17,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks.cli_common import audit_shell
 from stonks.core.interval import Interval
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -90,6 +91,7 @@ def _spec_body(
 ) -> dict[str, Any]:
     """The spec from ``--spec``, ``--tickers`` or ``--csv`` (the last two
     for list universes)."""
+    from stonks.universes.imports import MAX_LIST_CSV_CHARS, read_import_file
     from stonks.universes.providers.static_list import parse_list_csv
 
     if kind not in _KINDS:
@@ -104,7 +106,7 @@ def _spec_body(
         raise typer.BadParameter("--spec must be a JSON object")
     try:
         if csv is not None:
-            body = parse_list_csv(csv.read_text(encoding="utf-8"))
+            body = parse_list_csv(read_import_file(csv, limit=MAX_LIST_CSV_CHARS))
         elif tickers:
             body["tickers"] = [t.strip() for t in tickers.split(",") if t.strip()]
     except ValueError as exc:
@@ -298,6 +300,7 @@ def refresh(
 ) -> None:
     """Rebuild the universe's point-in-time membership from its definition."""
     from stonks.universes import UniverseStore, refresh_universe
+    from stonks.universes.membership_audit import membership_details
 
     day = _date(as_of, "--as-of")
     settings = _settings()
@@ -313,6 +316,16 @@ def refresh(
             )
         except ValueError as exc:
             _fail(str(exc))
+    audit_shell(
+        settings.state.path,
+        "universe.refreshed",
+        "universe",
+        universe_id,
+        membership_details(
+            result.diff,
+            extra={"members": result.members, "current_members": result.current_members},
+        ),
+    )
     console.print(
         f"{universe_id}: {result.members} members, {result.current_members} current, "
         f"{result.spans} spans"
@@ -377,18 +390,31 @@ def import_index(
 ) -> None:
     """Import an index's constituents and changes for index universes."""
     from stonks.universes import UniverseStore
+    from stonks.universes.imports import MAX_INDEX_HISTORY_CHARS, read_import_file
     from stonks.universes.index_import import parse_index_history
+    from stonks.universes.membership_audit import membership_details
 
     kind = fmt or ("json" if path.suffix.lower() == ".json" else "csv")
     if kind not in ("csv", "json"):
         raise typer.BadParameter("--format must be csv or json")
     try:
-        history = parse_index_history(path.read_text(encoding="utf-8"), kind, index_id=index_id)
+        content = read_import_file(path, limit=MAX_INDEX_HISTORY_CHARS)
+        history = parse_index_history(content, kind, index_id=index_id)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
     settings = _settings()
     with _lake(settings) as lake:
-        UniverseStore(lake).save_index_history(history)
+        diff = UniverseStore(lake).save_index_history(history)
+    audit_shell(
+        settings.state.path,
+        "universe.index_imported",
+        "universe",
+        index_id,
+        membership_details(
+            diff,
+            extra={"constituents": len(history.constituents), "changes": len(history.changes)},
+        ),
+    )
     console.print(
         f"{index_id}: {len(history.constituents)} constituents, {len(history.changes)} changes"
     )

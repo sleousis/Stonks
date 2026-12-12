@@ -14376,6 +14376,28 @@ export type PageSwitchView = {
 };
 
 /**
+ * Page[SymbolChangeView]
+ */
+export type PageSymbolChangeView = {
+    /**
+     * Items
+     */
+    items: Array<SymbolChangeView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[TickRun]
  */
 export type PageTickRun = {
@@ -23103,6 +23125,96 @@ export type SwitchView = {
      * Another chat holds the model now.
      */
     waiting_for_other_chat: boolean;
+};
+
+/**
+ * SymbolChangeCreate
+ */
+export type SymbolChangeCreate = {
+    /**
+     * New Symbol
+     */
+    new_symbol: string;
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Valid From
+     */
+    valid_from?: string | null;
+    /**
+     * Valid To
+     */
+    valid_to: string;
+};
+
+/**
+ * SymbolChangeDelete
+ */
+export type SymbolChangeDelete = {
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Valid To
+     */
+    valid_to: string;
+};
+
+/**
+ * SymbolChangeView
+ */
+export type SymbolChangeView = {
+    /**
+     * Added By
+     */
+    added_by?: string | null;
+    /**
+     * Known At
+     */
+    known_at?: string | null;
+    /**
+     * New Symbol
+     */
+    new_symbol: string;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Removable
+     */
+    removable: boolean;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Valid From
+     */
+    valid_from?: string | null;
+    /**
+     * Valid To
+     */
+    valid_to: string;
 };
 
 /**
@@ -49152,6 +49264,140 @@ export type UpdateSubscriptionResponses = {
 };
 
 export type UpdateSubscriptionResponse = UpdateSubscriptionResponses[keyof UpdateSubscriptionResponses];
+
+export type RemoveSymbolChangeData = {
+    body: SymbolChangeDelete;
+    path?: never;
+    query?: never;
+    url: '/api/symbol-changes';
+};
+
+export type RemoveSymbolChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RemoveSymbolChangeError = RemoveSymbolChangeErrors[keyof RemoveSymbolChangeErrors];
+
+export type RemoveSymbolChangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: SymbolChangeView;
+};
+
+export type RemoveSymbolChangeResponse = RemoveSymbolChangeResponses[keyof RemoveSymbolChangeResponses];
+
+export type ListSymbolChangesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/symbol-changes';
+};
+
+export type ListSymbolChangesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListSymbolChangesError = ListSymbolChangesErrors[keyof ListSymbolChangesErrors];
+
+export type ListSymbolChangesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSymbolChangeView;
+};
+
+export type ListSymbolChangesResponse = ListSymbolChangesResponses[keyof ListSymbolChangesResponses];
+
+export type AddSymbolChangeData = {
+    body: SymbolChangeCreate;
+    path?: never;
+    query?: never;
+    url: '/api/symbol-changes';
+};
+
+export type AddSymbolChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddSymbolChangeError = AddSymbolChangeErrors[keyof AddSymbolChangeErrors];
+
+export type AddSymbolChangeResponses = {
+    /**
+     * Successful Response
+     */
+    201: SymbolChangeView;
+};
+
+export type AddSymbolChangeResponse = AddSymbolChangeResponses[keyof AddSymbolChangeResponses];
 
 export type GetTaxDividendYearData = {
     body?: never;

@@ -960,13 +960,9 @@ def registry_show(strategy_id: str) -> None:
 
 
 def _cli_actor() -> str:
-    """``cli:<os user>``: who a CLI status change is logged under."""
-    import getpass
+    from stonks.cli_common import cli_actor
 
-    try:
-        return f"cli:{getpass.getuser()}"
-    except Exception:  # no login name (some containers / services)
-        return "cli"
+    return cli_actor()
 
 
 def _reason_option() -> typer.models.OptionInfo:

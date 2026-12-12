@@ -836,6 +836,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/symbol-changes` | List Symbol Changes | `operations.run` |  | [Page_SymbolChangeView_](#page_symbolchangeview_) |
+| POST | `/api/symbol-changes` | Add Symbol Change | `operations.run` | [SymbolChangeCreate](#symbolchangecreate) | [SymbolChangeView](#symbolchangeview) |
+| DELETE | `/api/symbol-changes` | Remove Symbol Change | `operations.run` | [SymbolChangeDelete](#symbolchangedelete) | [SymbolChangeView](#symbolchangeview) |
 | GET | `/api/universes` | List Universes | sign-in |  | [Page_UniverseView_](#page_universeview_) |
 | POST | `/api/universes` | Create Universe | `lab.run` | [UniverseCreate](#universecreate) | [UniverseView](#universeview) |
 | GET | `/api/universes/ensure/{job_id}/result` | Get Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
@@ -6042,6 +6045,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_SymbolChangeView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SymbolChangeView](#symbolchangeview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_TickRun_
 
 | Field | Type | Required | Description |
@@ -9236,6 +9248,39 @@ One model switch with the time of each phase (CHAT-MODEL-2).
 | `to_model` | string \| null | yes | The catalog id of the target; null: none (unload). |
 | `wait_seconds` | number \| null | yes | Estimated wait before it starts. |
 | `waiting_for_other_chat` | boolean | yes | Another chat holds the model now. |
+
+### SymbolChangeCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `new_symbol` | string | yes |  |
+| `old_symbol` | string | yes |  |
+| `reason` | string | yes |  |
+| `valid_from` | date \| null | no |  |
+| `valid_to` | date | yes |  |
+
+### SymbolChangeDelete
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `old_symbol` | string | yes |  |
+| `reason` | string | yes |  |
+| `source` | string | yes |  |
+| `valid_to` | date | yes |  |
+
+### SymbolChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `added_by` | string \| null | no |  |
+| `known_at` | date-time \| null | no |  |
+| `new_symbol` | string | yes |  |
+| `note` | string \| null | no |  |
+| `old_symbol` | string | yes |  |
+| `removable` | boolean | yes |  |
+| `source` | string | yes |  |
+| `valid_from` | date \| null | no |  |
+| `valid_to` | date | yes |  |
 
 ### SyncResultView
 
