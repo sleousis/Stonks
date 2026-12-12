@@ -201,7 +201,9 @@ def restore(
     target = DataPaths.under(data_dir) if data_dir else DataPaths.from_settings(settings)
     where = str(target.lake.parent)
     try:
-        result = restore_backup(path, target, force=force)
+        result = restore_backup(
+            path, target, force=force, deletions_from=Path(settings.state.path), settings=settings
+        )
     except RestoreError as exc:
         _audit(settings, "backup.restore", path.name, "failed", data_dir=where, error=str(exc))
         _fail(f"restore refused: {exc}")
@@ -209,6 +211,15 @@ def restore(
     typer.echo(f"restored {path} into {target.lake.parent}")
     for aside in result.moved_aside:
         typer.echo(f"previous data kept at {aside}")
+    secured = result.secured
+    typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
+    if secured.deletions_replayed:
+        typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    for halt in secured.halted:
+        typer.echo(
+            f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"
+            " clears it with a reason"
+        )
     if result.lake_migrations_applied or result.state_migrations_applied:
         typer.echo(
             f"migrations applied: lake {result.lake_migrations_applied}, "
@@ -274,6 +285,15 @@ def restore_snapshot_cmd(
     typer.echo(f"rows checked: {_counts_text(result.expected)}")
     for aside in result.moved_aside:
         typer.echo(f"previous data kept at {aside}")
+    secured = result.secured
+    typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
+    if secured.deletions_replayed:
+        typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    for halt in secured.halted:
+        typer.echo(
+            f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"
+            " clears it with a reason"
+        )
 
 
 @app.command("check-restore")
@@ -407,19 +427,27 @@ def offsite_fetch(
     typer.echo(f"next: stonks backup restore {folder} --data-dir <new data folder>")
 
 
+_LOCAL = typer.Option(
+    False, "--local", help="drill from the newest local backup instead of the bucket"
+)
+
+
 @offsite_app.command("drill")
 def offsite_drill(
     backup_id: str | None = _BACKUP_ID,
     workdir: Path | None = _WORKDIR,
     keep: bool = _KEEP,
+    local: bool = _LOCAL,
     config: Path | None = _CONFIG,
 ) -> None:
-    """Restore drill: fetch a copy from the bucket, verify it, restore it
-    into a scratch folder and check it, timed against the RTO. Never touches
-    the live data. The result goes to <backups>/offsite/drills.jsonl."""
-    from stonks.ops.offsite.service import run_restore_drill
+    """Restore drill: fetch a copy from the bucket (or with --local the
+    newest local backup), verify it, restore it into a scratch folder and
+    check it, timed against the RTO. Never touches the live data. The
+    result goes to <backups>/offsite/drills.jsonl."""
+    from stonks.ops.offsite.service import run_local_restore_drill, run_restore_drill
 
-    result = run_restore_drill(_settings(config), backup_id=backup_id, workdir=workdir, keep=keep)
+    drill = run_local_restore_drill if local else run_restore_drill
+    result = drill(_settings(config), backup_id=backup_id, workdir=workdir, keep=keep)
     minutes = result.duration_seconds / 60
     steps = ", ".join(f"{k} {v:.0f}s" for k, v in result.steps.items())
     typer.echo(

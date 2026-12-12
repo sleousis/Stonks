@@ -164,7 +164,19 @@ class AccountErasure:
 
     # ---- erase -------------------------------------------------------------------
 
-    def erase(self, user_id: str, *, actor: str, by: str, ip: str | None = None) -> None:
+    def erase(
+        self,
+        user_id: str,
+        *,
+        actor: str,
+        by: str,
+        ip: str | None = None,
+        replay: bool = False,
+    ) -> None:
+        """Erase one account. ``replay``: the deletion already happened once
+        and a restore brought the account back (REQ-QUAL-PRIV-4), so the
+        last-admin and live-portfolio checks that guard a first deletion
+        are skipped."""
         with self._state.transaction():
             try:
                 user = UserRepository(self._state).get(user_id)
@@ -174,7 +186,8 @@ class AccountErasure:
                 raise NotFoundError("this account no longer exists")
             if user.deleted:
                 raise ConflictError("this account was already deleted")
-            self._check(user)
+            if not replay:
+                self._check(user)
             now = _iso(self._clock())
             self._state.execute(
                 "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",

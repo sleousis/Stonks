@@ -33940,6 +33940,18 @@
             "title": "Data Dir",
             "type": "string"
           },
+          "deletions_replayed": {
+            "default": 0,
+            "title": "Deletions Replayed",
+            "type": "integer"
+          },
+          "halted_portfolios": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Halted Portfolios",
+            "type": "array"
+          },
           "lake_migrations_applied": {
             "items": {
               "type": "integer"
@@ -33953,6 +33965,11 @@
             },
             "title": "Next Steps",
             "type": "array"
+          },
+          "sessions_ended": {
+            "default": 0,
+            "title": "Sessions Ended",
+            "type": "integer"
           },
           "state_migrations_applied": {
             "items": {
