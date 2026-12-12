@@ -7,6 +7,7 @@ writes one ``portfolio_runs`` row, which the paper-day count reads."""
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -587,3 +588,48 @@ def test_xa2_keep_holds_the_positions(world):
         [world.sim],
     )
     assert "UP.US" in snap["positions_json"]
+
+
+def test_con17_a_failing_constructor_fails_its_books_and_keeps_their_holdings(world, monkeypatch):
+    """REQ-PORT-CON-17: a constructor that raises fails only the books that
+    run it. They keep what they hold, place nothing and name it."""
+    from stonks.portfolio.settings import ConstructionSettings
+
+    world.tick(DAY1)
+    before = world.orders(world.sim)
+    real_build = ConstructionSettings.build
+
+    class Broken:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def target_weights(self, inp):
+            raise RuntimeError("solver did not converge")
+
+    monkeypatch.setattr(ConstructionSettings, "build", lambda self: Broken(real_build(self)))
+    result = world.tick(DAY2)
+
+    [sim] = [r for r in result.portfolios if r.portfolio_id == world.sim]
+    assert sim.status == "error" and sim.orders_placed == 0
+    assert sim.summary["error_type"] == "ConstructorFailed"
+    assert (
+        "constructor" in sim.summary["error"] and "solver did not converge" in sim.summary["error"]
+    )
+    assert world.orders(world.sim) == before
+
+
+def test_rule21_every_book_run_records_the_limits_it_applied(world):
+    """REQ-PORT-RULE-21: the run keeps the risk limits in force for the book."""
+    world.users.set_risk_policy(world.alice.user_id, {"max_weight_per_ticker": 0.05}, actor="t")
+    result = world.tick(DAY1)
+    [sim] = [r for r in result.portfolios if r.portfolio_id == world.sim]
+    limits = sim.summary["risk_limits"]
+    assert limits["policy"]["max_weight_per_ticker"] == 0.05
+    assert limits["policy"]["rules"]["live_notional_caps"]["max_order_notional"] == 5000.0
+    assert limits["strategies"]["bh_up"]["max_weight_per_ticker"] == 0.05
+    [row] = world.state.sql("SELECT summary_json FROM tick_runs WHERE id = ?", [result.tick_id])
+    stored = json.loads(row["summary_json"])["portfolios"][world.sim]["risk_limits"]
+    assert stored == limits

@@ -69,7 +69,13 @@ class CapitalRamp(RiskRule):
             return list(orders), []
         if ctx.live.allocation is None:
             return scale_orders(
-                orders, opening, 0.0, self.name, "no live allocation set; nothing may open"
+                orders,
+                opening,
+                0.0,
+                self.name,
+                "no live allocation set; nothing may open",
+                limit=0.0,
+                observed=_gross_now(base, opening, ctx),
             )
         cap = allocation_cap(ctx)
 
@@ -86,4 +92,14 @@ class CapitalRamp(RiskRule):
             scale,
             self.name,
             f"gross exposure over the live allocation {cap:,.2f}; opens x{scale:.4f}",
+            limit=cap,
+            observed=gross(1.0),
         )
+
+
+def _gross_now(base: dict[str, float], opening: Sequence[Order], ctx: RiskContext) -> float:
+    """Gross value of the book with every opening order at full size."""
+    pos = dict(base)
+    for o in opening:
+        pos[o.ticker] = pos.get(o.ticker, 0.0) + signed(o)
+    return sum(abs(q) * (price(ctx, t) or 0.0) for t, q in pos.items())

@@ -53,13 +53,14 @@ ALL_ON = {
 
 
 def test_the_live_rules_are_registered_and_only_the_pre4_caps_are_on_by_default():
-    """REQ-PORT-PRE-4: the notional caps and the price band are finite by
-    default; the other live safeguards stay off until set."""
+    """REQ-PORT-PRE-4, REQ-EXEC-SAFE-13: the notional caps, the price band
+    and the opening order cap are finite by default; the other live
+    safeguards stay off until set."""
     names = {r.name for r in registered_rules()}
     assert set(LIVE_RULES) <= names
     pol = policy()
     on = {n for n in LIVE_RULES if rule(n).enabled(pol)}
-    assert on == {"live_notional_caps", "price_band"}
+    assert on == {"live_notional_caps", "price_band", "max_orders_per_run"}
 
 
 @pytest.mark.parametrize("name", LIVE_RULES)
@@ -297,6 +298,7 @@ def test_apply_risk_runs_every_live_rule_and_keeps_closes():
 FINITE = {
     "live_notional_caps": {"max_order_notional": 5_000.0, "max_day_notional": 25_000.0},
     "price_band": {"band_pct": 0.05},
+    "max_orders_per_run": {"max_opening_orders": 25},
 }
 
 
@@ -308,11 +310,13 @@ def test_pre4_the_shipped_config_sets_finite_live_caps():
     assert rules.live_notional_caps.max_order_notional == 5_000.0
     assert rules.live_notional_caps.max_day_notional == 25_000.0
     assert rules.price_band.band_pct == 0.05
+    # REQ-EXEC-SAFE-13: the run order cap ships set too
+    assert rules.max_orders_per_run.max_opening_orders == 25
 
 
 @pytest.mark.parametrize(
     "unset",
-    ["max_order_notional", "max_day_notional", "band_pct"],
+    ["max_order_notional", "max_day_notional", "band_pct", "max_opening_orders"],
 )
 def test_pre4_a_live_book_opens_nothing_while_a_cap_is_unset(unset):
     """REQ-PORT-PRE-4: a live book refuses opening orders while any of the
@@ -329,6 +333,46 @@ def test_pre4_a_live_book_opens_nothing_while_a_cap_is_unset(unset):
     assert kept == [orders[0]]
     assert [a.ticker for a in adj] == ["B.US"]
     assert unset in adj[0].reason
+
+
+@pytest.mark.parametrize(
+    ("block", "key"),
+    [
+        ("live_notional_caps", "max_order_notional"),
+        ("live_notional_caps", "max_day_notional"),
+        ("max_orders_per_run", "max_opening_orders"),
+    ],
+)
+def test_safe13_a_zero_safeguard_refuses_opens_and_names_the_setting(block, key):
+    """REQ-EXEC-SAFE-13: a zero cap is as good as none. The live book opens
+    nothing and the adjustment names the setting; closes still pass."""
+    rules = {k: dict(v) for k, v in FINITE.items()}
+    rules[block][key] = 0
+    ctx = context(
+        Portfolio(cash=1e6, positions={"A.US": 5.0}), PRICES, policy(**rules), live=live()
+    )
+    orders = [sell("A.US", 5.0), buy("B.US", 1.0)]
+    kept, adj = rule("live_caps_required").apply(orders, ctx)
+    assert kept == [orders[0]]
+    [refused] = adj
+    assert f"{block}.{key}" in refused.reason and "zero" in refused.reason
+
+
+@pytest.mark.parametrize(
+    ("block", "key"),
+    [
+        ("live_notional_caps", "max_order_notional"),
+        ("live_notional_caps", "max_day_notional"),
+        ("price_band", "band_pct"),
+        ("max_orders_per_run", "max_opening_orders"),
+    ],
+)
+def test_safe13_a_negative_safeguard_is_refused_at_load(block, key):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError) as err:
+        policy(**{block: {key: -1}})
+    assert key in str(err.value)
 
 
 def test_pre4_with_every_cap_set_or_off_live_nothing_is_refused():

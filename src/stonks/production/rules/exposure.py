@@ -60,6 +60,17 @@ def _has_equity(ctx: RiskContext) -> bool:
     return ctx.portfolio.total_value(dict(ctx.prices)) > 0
 
 
+def _no_equity(
+    orders: Sequence[Order], chosen: Sequence[Order], ctx: RiskContext, rule: str
+) -> tuple[list[Order], list[RiskAdjustment]]:
+    """Without a positive book value no exposure can be measured: the
+    ``chosen`` opens are dropped, the value seen against a floor of 0."""
+    value = ctx.portfolio.total_value(dict(ctx.prices))
+    return scale_orders(
+        orders, chosen, 0.0, rule, "no positive portfolio value", limit=0.0, observed=value
+    )
+
+
 @register_rule
 class GrossExposure(RiskRule):
     name = "gross_exposure"
@@ -79,11 +90,18 @@ class GrossExposure(RiskRule):
         if not opening:
             return list(orders), []
         cap = settings.max_gross
-        scale = 0.0
-        if _has_equity(ctx):
-            scale = largest_scale(exposure_after_scale(base, opening, ctx, abs), cap)
+        if not _has_equity(ctx):
+            return _no_equity(orders, opening, ctx, self.name)
+        f = exposure_after_scale(base, opening, ctx, abs)
+        scale = largest_scale(f, cap)
         return scale_orders(
-            orders, opening, scale, self.name, f"gross exposure over {cap:.2f}; opens x{scale:.4f}"
+            orders,
+            opening,
+            scale,
+            self.name,
+            f"gross exposure over {cap:.2f}; opens x{scale:.4f}",
+            limit=cap,
+            observed=f(1.0),
         )
 
 
@@ -110,19 +128,35 @@ class NetExposure(RiskRule):
             if buys:
                 f = exposure_after_scale(base, buys, ctx, lambda q: q)
                 cap = settings.max_net
-                scale = largest_scale(f, cap) if _has_equity(ctx) else 0.0
-                current, adj = scale_orders(
-                    current, buys, scale, self.name, f"net exposure over {cap:.2f}"
-                )
+                if _has_equity(ctx):
+                    current, adj = scale_orders(
+                        current,
+                        buys,
+                        largest_scale(f, cap),
+                        self.name,
+                        f"net exposure over {cap:.2f}",
+                        limit=cap,
+                        observed=f(1.0),
+                    )
+                else:
+                    current, adj = _no_equity(current, buys, ctx, self.name)
                 adjustments += adj
         if settings.min_net is not None:
             base, shorts = split_opening(current, positions, lambda o: o.side == "sell")
             if shorts:
                 f = exposure_after_scale(base, shorts, ctx, lambda q: -q)
                 floor = settings.min_net
-                scale = largest_scale(f, -floor) if _has_equity(ctx) else 0.0
-                current, adj = scale_orders(
-                    current, shorts, scale, self.name, f"net exposure under {floor:.2f}"
-                )
+                if _has_equity(ctx):
+                    current, adj = scale_orders(
+                        current,
+                        shorts,
+                        largest_scale(f, -floor),
+                        self.name,
+                        f"net exposure under {floor:.2f}",
+                        limit=floor,
+                        observed=-f(1.0),
+                    )
+                else:
+                    current, adj = _no_equity(current, shorts, ctx, self.name)
                 adjustments += adj
         return current, adjustments

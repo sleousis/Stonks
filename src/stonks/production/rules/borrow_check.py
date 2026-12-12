@@ -80,6 +80,8 @@ class BorrowCheck(RiskRule):
                 continue
             quote = quote_for(ctx, source, order.ticker)
             reason = None
+            limit: float | None = None
+            seen: float | None = None
             qty = order.quantity
             if quote is None:
                 reason = "no borrow quote; no short without a locate"
@@ -91,10 +93,18 @@ class BorrowCheck(RiskRule):
                 reason = (
                     f"borrow fee {quote.fee_rate_annual:.2%} over {settings.max_borrow_fee:.2%}"
                 )
+                limit, seen = settings.max_borrow_fee, quote.fee_rate_annual
             elif quote.available_shares is not None and qty > quote.available_shares:
                 qty = max(quote.available_shares, 0.0)
                 adjustments.append(
-                    adjustment(order, self.name, qty, f"only {qty} shares to borrow")
+                    adjustment(
+                        order,
+                        self.name,
+                        qty,
+                        f"only {qty} shares to borrow",
+                        limit=qty,
+                        observed=order.quantity,
+                    )
                 )
                 if qty > EPS:
                     kept.append(replace(order, quantity=qty))
@@ -102,5 +112,7 @@ class BorrowCheck(RiskRule):
             if reason is None:
                 kept.append(order)
             else:
-                adjustments.append(adjustment(order, self.name, 0.0, reason))
+                adjustments.append(
+                    adjustment(order, self.name, 0.0, reason, limit=limit, observed=seen)
+                )
         return kept, adjustments

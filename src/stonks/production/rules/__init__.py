@@ -73,7 +73,7 @@ from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, ClassVar, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, overload
 
 from stonks.backtest.costs import CostModel, Trade
 from stonks.core.discovery import import_once, register_into
@@ -97,6 +97,7 @@ __all__ = [
     "RiskBook",
     "RiskContext",
     "RiskRule",
+    "RuleFailed",
     "clip",
     "discover_rules",
     "is_cover",
@@ -122,6 +123,12 @@ class RiskAdjustment:
     original_quantity: float
     adjusted_quantity: float
     reason: str
+    #: The limit the rule enforced and the value it saw against it
+    #: (REQ-EXEC-SAFE-15), in the rule's own unit (a weight, a notional, a
+    #: quantity, a count). ``None`` when the rule has no number to compare
+    #: (a halt, a missing price).
+    limit: float | None = None
+    observed: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -131,6 +138,8 @@ class RiskAdjustment:
             "original_quantity": self.original_quantity,
             "adjusted_quantity": self.adjusted_quantity,
             "reason": self.reason,
+            "limit": self.limit,
+            "observed": self.observed,
         }
 
 
@@ -300,8 +309,28 @@ class RiskBook:
             self.positions[order.ticker] = remaining
 
 
-#: ``record(order, rule_tag, new_quantity, reason)``.
-Recorder = Callable[[Order, str, float, str], None]
+class RuleFailed(Exception):
+    """An order rule raised while checking an order (``__cause__`` is the
+    error). ``apply_risk`` fails the book's opening orders closed."""
+
+    def __init__(self, rule: str) -> None:
+        super().__init__(rule)
+        self.rule = rule
+
+
+class Recorder(Protocol):
+    """``record(order, rule_tag, new_quantity, reason, limit=, observed=)``."""
+
+    def __call__(
+        self,
+        order: Order,
+        rule: str,
+        new_qty: float,
+        reason: str,
+        *,
+        limit: float | None = None,
+        observed: float | None = None,
+    ) -> None: ...
 
 
 class RiskRule(ABC):
@@ -351,7 +380,15 @@ def run_order_rules(
     kept: list[Order] = []
     adjustments: list[RiskAdjustment] = []
 
-    def record(order: Order, rule: str, new_qty: float, reason: str) -> None:
+    def record(
+        order: Order,
+        rule: str,
+        new_qty: float,
+        reason: str,
+        *,
+        limit: float | None = None,
+        observed: float | None = None,
+    ) -> None:
         adj = RiskAdjustment(
             ticker=order.ticker,
             side=order.side,
@@ -359,6 +396,8 @@ def run_order_rules(
             original_quantity=order.quantity,
             adjusted_quantity=max(new_qty, 0.0),
             reason=reason,
+            limit=limit,
+            observed=observed,
         )
         adjustments.append(adj)
         _log.info("risk.adjusted", client_id=order.client_id, **adj.as_dict())
@@ -372,7 +411,10 @@ def run_order_rules(
                 book.commit(order, order.quantity, ctx)
                 continue
             for rule in rules:
-                qty = rule.check(order, qty, book, ctx, record)
+                try:
+                    qty = rule.check(order, qty, book, ctx, record)
+                except Exception as exc:
+                    raise RuleFailed(rule.name) from exc
                 if qty is None:
                     break
             if qty is None:
@@ -389,12 +431,30 @@ def is_cover(order: Order, positions: Mapping[str, float]) -> bool:
     return positions.get(order.ticker, 0.0) < -EPS
 
 
-def clip(order: Order, qty: float, max_qty: float, rule: str, record: Recorder) -> float | None:
-    """Clip ``qty`` to ``max_qty``; ``None`` when nothing is left."""
+def clip(
+    order: Order,
+    qty: float,
+    max_qty: float,
+    rule: str,
+    record: Recorder,
+    *,
+    limit: float | None = None,
+    observed: float | None = None,
+) -> float | None:
+    """Clip ``qty`` to ``max_qty``; ``None`` when nothing is left. The
+    adjustment keeps ``limit`` and ``observed`` (the rule's cap and what it
+    saw), by default the room and the quantity asked for."""
     if qty <= max_qty:
         return qty
     new_qty = max(max_qty, 0.0)
-    record(order, rule, new_qty, f"quantity {qty} exceeds {rule} room {new_qty}")
+    record(
+        order,
+        rule,
+        new_qty,
+        f"quantity {qty} exceeds {rule} room {new_qty}",
+        limit=new_qty if limit is None else limit,
+        observed=qty if observed is None else observed,
+    )
     if new_qty <= EPS:
         return None
     return new_qty

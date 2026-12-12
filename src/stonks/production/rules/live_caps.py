@@ -117,6 +117,8 @@ class LiveNotionalCaps(RiskRule):
                         self.name,
                         qty,
                         f"notional {order.quantity * px:,.2f} over the live cap room {room:,.2f}",
+                        limit=room,
+                        observed=order.quantity * px,
                     )
                 )
             if qty <= EPS:

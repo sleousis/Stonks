@@ -78,5 +78,14 @@ def _adjustment(verdict: Verdict, orders: Sequence[Order]) -> RiskAdjustment:
             original_quantity=verdict.original_quantity,
             adjusted_quantity=verdict.quantity,
             reason=reason,
+            limit=verdict.limit,
+            observed=verdict.observed,
         )
-    return adjustment(order, tag(verdict.rule), verdict.quantity, reason)
+    return adjustment(
+        order,
+        tag(verdict.rule),
+        verdict.quantity,
+        reason,
+        limit=verdict.limit,
+        observed=verdict.observed,
+    )

@@ -72,6 +72,8 @@ class Liquidity(OrderRule):
                 "insufficient_history",
                 0.0,
                 f"need {LIQUIDITY_BARS} bars of volume to measure liquidity",
+                limit=float(LIQUIDITY_BARS),
+                observed=float(0 if dollar is None else dollar.notna().sum()),
             )
             return None
         median = float(dollar.median())
@@ -82,6 +84,8 @@ class Liquidity(OrderRule):
                 "min_median_dollar_volume",
                 0.0,
                 f"median dollar volume {median:.0f} < min {floor:.0f}",
+                limit=floor,
+                observed=median,
             )
             return None
         if settings.max_amihud is not None:
@@ -94,10 +98,21 @@ class Liquidity(OrderRule):
                     "max_amihud",
                     0.0,
                     f"Amihud illiquidity {illiq:.3g} > max {settings.max_amihud:.3g}",
+                    limit=settings.max_amihud,
+                    observed=None if math.isnan(illiq) else illiq,
                 )
                 return None
         if settings.max_pct_adv is not None:
             limit = settings.max_pct_adv * median / price
             detail = f"{settings.max_pct_adv:.2%} of median dollar volume {median:.0f}"
-            return clip_with_reason(order, qty, limit, "max_pct_adv", detail, record)
+            return clip_with_reason(
+                order,
+                qty,
+                limit,
+                "max_pct_adv",
+                detail,
+                record,
+                limit=settings.max_pct_adv,
+                observed=qty * price / median if median > 0 else None,
+            )
         return qty

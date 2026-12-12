@@ -189,4 +189,13 @@ class StyleExposure(RiskRule):
             f"{settings.max_abs_exposure:.3f} cap; opening orders scaled by {scale:.4f}"
         )
         moved = {o.ticker for o in opens if o.ticker in position}
-        return scale_opens(orders, ctx, scale, self.name, reason, only=moved)
+        return scale_opens(
+            orders,
+            ctx,
+            scale,
+            self.name,
+            reason,
+            only=moved,
+            limit=settings.max_abs_exposure,
+            observed=float(abs(after[int(np.argmax(np.abs(after)))])),
+        )

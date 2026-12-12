@@ -81,6 +81,9 @@ class BreakerTrip:
     reason: str
     #: The first day the halt no longer applies; ``None`` latches it.
     expires_on: date | None
+    #: The limit that tripped and the loss or drawdown seen (fractions).
+    limit: float | None = None
+    observed: float | None = None
 
 
 def next_month_start(day: date) -> date:
@@ -143,6 +146,8 @@ def breaker_trips(
                     f"day loss {-loss:.2%} from {before:.2f} reached the "
                     f"{settings.max_day_loss:.2%} limit",
                     tomorrow,
+                    limit=settings.max_day_loss,
+                    observed=-loss,
                 )
             )
 
@@ -159,6 +164,8 @@ def breaker_trips(
                     f"month loss {-worst:.2%} from {base:.2f} reached the "
                     f"{settings.max_month_loss:.2%} limit",
                     month_end if sticky else tomorrow,
+                    limit=settings.max_month_loss,
+                    observed=-worst,
                 )
             )
     if settings.max_week_loss is not None and in_month:
@@ -176,6 +183,8 @@ def breaker_trips(
                     f"loss of {-worst:.2%} over {n} sessions reached the "
                     f"{settings.max_week_loss:.2%} limit",
                     month_end if sticky else tomorrow,
+                    limit=settings.max_week_loss,
+                    observed=-worst,
                 )
             )
     if settings.max_drawdown_halt is not None:
@@ -194,6 +203,8 @@ def breaker_trips(
                     f"drawdown of {deepest:.2%} from the peak reached the "
                     f"{settings.max_drawdown_halt:.2%} limit (latched until cleared)",
                     None,
+                    limit=settings.max_drawdown_halt,
+                    observed=deepest,
                 )
             )
     return trips
@@ -227,4 +238,7 @@ class CircuitBreaker(RiskRule):
         if not trips:
             return list(orders), []
         reason = "circuit breaker: " + "; ".join(t.reason for t in trips)
-        return scale_opens(orders, ctx, 0.0, self.name, reason)
+        first = trips[0]
+        return scale_opens(
+            orders, ctx, 0.0, self.name, reason, limit=first.limit, observed=first.observed
+        )

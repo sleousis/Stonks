@@ -106,6 +106,17 @@ PORTFOLIO_STRATEGY = "portfolio"
 NoTradeReason = Literal["no_candidates", "no_active_owner", "no_signals"]
 
 
+class ConstructorFailed(RuntimeError):
+    """The book's constructor raised or gave weights no book may trade:
+    non-finite, or negative in a long-only book (REQ-PORT-CON-17). The
+    tick fails only this book, which keeps its holdings and places no
+    orders."""
+
+    def __init__(self, constructor: str, problem: str) -> None:
+        super().__init__(f"constructor {constructor} failed: {problem}")
+        self.constructor = constructor
+
+
 @dataclass(frozen=True)
 class FillCosts:
     """How the risk layer prices its cash estimate: a cost model, or the
@@ -345,7 +356,9 @@ def _single_winner(
     make_id: ClientIdFn,
     fx: BookFx | None = None,
 ) -> PipelineResult:
-    target = constructor.target_weights(_construction_input(signals, book, market))
+    target = _checked_targets(
+        constructor, _construction_input(signals, book, market), book.construction.method
+    )
     winner: str | None = target.meta.get("winner_strategy_id")
     picks: list[tuple[float, str]] = list(target.meta.get("picks", []))
     exit_only = False
@@ -423,7 +436,9 @@ def _from_targets(
             else {t: max(v, 0.0) for t, v in scores.items()}
             for sid, scores in normalised.items()
         }
-    target = constructor.target_weights(_construction_input(normalised, book, market))
+    target = _checked_targets(
+        constructor, _construction_input(normalised, book, market), book.construction.method
+    )
     decision_date = market.as_of.date() if isinstance(market.as_of, datetime) else market.as_of
     raw = orders_from_targets(
         target.weights,
@@ -460,6 +475,27 @@ def _from_targets(
 
 
 # ---- helpers ---------------------------------------------------------------------
+
+
+def _checked_targets(
+    constructor: PortfolioConstructor, inp: ConstructionInput, name: str
+) -> TargetBook:
+    """``constructor``'s target book, or :class:`ConstructorFailed` naming
+    it when it raised or returned weights no book may trade (P28)."""
+    try:
+        target = constructor.target_weights(inp)
+    except Exception as exc:
+        raise ConstructorFailed(name, f"{type(exc).__name__}: {exc}") from exc
+    bad = sorted(t for t, w in target.weights.items() if not math.isfinite(float(w)))
+    if bad:
+        raise ConstructorFailed(name, f"non-finite target weights for {', '.join(bad)}")
+    if constructor.settings.long_only:
+        short = sorted(t for t, w in target.weights.items() if float(w) < 0.0)
+        if short:
+            raise ConstructorFailed(
+                name, f"negative target weights in a long-only book for {', '.join(short)}"
+            )
+    return target
 
 
 def _construction_input(

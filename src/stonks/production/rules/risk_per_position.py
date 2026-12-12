@@ -79,7 +79,16 @@ class RiskPerPosition(OrderRule):
                 f"{settings.max_risk:.2%} of {equity:.2f} / "
                 f"({settings.atr_multiple} x ATR {atr:.4f}) = {limit:.4f} units"
             )
-            new = clip_with_reason(order, qty, limit - held, self.name, detail, record)
+            new = clip_with_reason(
+                order,
+                qty,
+                limit - held,
+                self.name,
+                detail,
+                record,
+                limit=settings.max_risk,
+                observed=(held + qty) * per_unit / equity if equity > 0 else None,
+            )
             if new is None:
                 return None
             qty = new
@@ -92,7 +101,16 @@ class RiskPerPosition(OrderRule):
                 f"one-day 99% VaR {settings.max_var:.2%} of {equity:.2f} at sigma "
                 f"{sigma:.4%} = {limit:.4f} units"
             )
-            new = clip_with_reason(order, qty, limit - held, "position_var", detail, record)
+            new = clip_with_reason(
+                order,
+                qty,
+                limit - held,
+                "position_var",
+                detail,
+                record,
+                limit=settings.max_var,
+                observed=(held + qty) * price * sigma * Z99 / equity if equity > 0 else None,
+            )
             if new is None:
                 return None
             qty = new

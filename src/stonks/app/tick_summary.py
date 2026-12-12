@@ -27,6 +27,11 @@ class RiskAdjustmentView(BaseModel):
     original_quantity: float
     adjusted_quantity: float
     reason: str
+    #: The limit the rule enforced and the value it saw, in the rule's own
+    #: unit (REQ-EXEC-SAFE-15). Null for older rows and for checks with no
+    #: number (a missing price, a halt with no measure).
+    limit: float | None = None
+    observed: float | None = None
 
 
 class ShadowOutcomeView(StrategyNamed):
@@ -65,6 +70,9 @@ class TickSummary(BaseModel):
     #: Corporate actions waiting for their ex-date bar.
     deferred_corporate_actions: list[dict[str, Any]] = []
     risk_adjustments: list[RiskAdjustmentView] = []
+    #: The risk limits the book applied (REQ-PORT-RULE-21): ``policy`` is the
+    #: book's merged policy, ``strategies`` each strategy slice's.
+    risk_limits: dict[str, Any] | None = None
     shadow: list[ShadowOutcomeView] = []
     shadow_error: str | None = None
     #: A dry run places no orders and writes no ledger rows.

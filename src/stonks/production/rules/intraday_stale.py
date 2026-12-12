@@ -64,7 +64,11 @@ class IntradayStaleData(RiskRule):
             if reason is None:
                 kept.append(order)
             else:
-                adjustments.append(adjustment(order, self.name, 0.0, reason))
+                last = intraday.last_bar_at.get(order.ticker)
+                age = (intraday.now - last).total_seconds() if last is not None else None
+                adjustments.append(
+                    adjustment(order, self.name, 0.0, reason, limit=float(limit), observed=age)
+                )
         return kept, adjustments
 
     @staticmethod

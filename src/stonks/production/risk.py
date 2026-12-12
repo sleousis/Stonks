@@ -70,6 +70,9 @@ class RiskResult:
     adjustments: list[RiskAdjustment]
     #: Rules that needed a context (history) and did not run.
     skipped_rules: list[str] = field(default_factory=list)
+    #: Rules that raised, with the error: the book's opening orders were
+    #: dropped and its closes went through the other rules (REQ-PORT-RULE-18).
+    failed_rules: dict[str, str] = field(default_factory=dict)
 
 
 def apply_risk(
@@ -129,13 +132,79 @@ def apply_risk(
 
         current = classify_all(current, portfolio.positions)
     adjustments: list[RiskAdjustment] = []
+    failed: dict[str, str] = {}
     for stage in _stages(rules):
-        if isinstance(stage, list):
-            current, adj = _rules.run_order_rules(stage, current, ctx)
-        else:
-            current, adj = stage.apply(current, ctx)
+        current = _run_stage(stage, current, ctx, adjustments, failed)
+    return RiskResult(
+        orders=current, adjustments=adjustments, skipped_rules=skipped, failed_rules=failed
+    )
+
+
+def _run_stage(
+    stage: list[OrderRule] | RiskRule,
+    orders: list[Order],
+    ctx: RiskContext,
+    adjustments: list[RiskAdjustment],
+    failed: dict[str, str],
+) -> list[Order]:
+    """One stage. A rule that raises fails closed (P28, REQ-PORT-RULE-18):
+    every opening order of the book is dropped, the rule and its error are
+    named on each, and the closes go on through the other rules of the
+    stage (an order pass runs again without the failed rule)."""
+    pending = list(stage) if isinstance(stage, list) else stage
+    while True:
+        try:
+            if isinstance(pending, list):
+                if not pending:
+                    return orders
+                kept, adj = _rules.run_order_rules(pending, orders, ctx)
+            else:
+                kept, adj = pending.apply(orders, ctx)
+        except Exception as exc:
+            name = exc.rule if isinstance(exc, _rules.RuleFailed) else _stage_name(pending)
+            cause = exc.__cause__ if isinstance(exc, _rules.RuleFailed) else exc
+            orders = _fail_closed(name, cause or exc, orders, ctx, adjustments, failed)
+            left = [r for r in pending if r.name != name] if isinstance(pending, list) else []
+            if not isinstance(pending, list) or len(left) == len(pending):
+                return orders
+            pending = left
+            continue
         adjustments.extend(adj)
-    return RiskResult(orders=current, adjustments=adjustments, skipped_rules=skipped)
+        return kept
+
+
+def _stage_name(stage: list[OrderRule] | RiskRule) -> str:
+    return ",".join(r.name for r in stage) if isinstance(stage, list) else stage.name
+
+
+def _fail_closed(
+    rule: str,
+    error: BaseException,
+    orders: list[Order],
+    ctx: RiskContext,
+    adjustments: list[RiskAdjustment],
+    failed: dict[str, str],
+) -> list[Order]:
+    """``orders`` without the opening ones, each drop recorded."""
+    from stonks.production.rules._common import adjustment, is_opening_order
+
+    detail = f"{type(error).__name__}: {error}"
+    failed[rule] = detail
+    _log.error(
+        "risk.rule_failed",
+        rule=rule,
+        error=detail,
+        portfolio_id=ctx.portfolio_id,
+        opening_dropped=sum(1 for o in orders if is_opening_order(o, ctx)),
+    )
+    reason = f"rule {rule} failed ({detail}); opening orders dropped, closes still checked"
+    kept: list[Order] = []
+    for order in orders:
+        if is_opening_order(order, ctx):
+            adjustments.append(adjustment(order, rule, 0.0, reason))
+        else:
+            kept.append(order)
+    return kept
 
 
 def needs_risk_context(*policies: RiskPolicy | None) -> bool:

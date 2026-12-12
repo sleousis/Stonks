@@ -66,4 +66,12 @@ class OperationalHalt(RiskRule):
         reason = (
             f"operational halt: newest bar is {age} days old (limit {settings.max_bar_age_days})"
         )
-        return scale_opens(orders, ctx, 0.0, self.name, reason)
+        return scale_opens(
+            orders,
+            ctx,
+            0.0,
+            self.name,
+            reason,
+            limit=float(settings.max_bar_age_days),
+            observed=float(age),
+        )

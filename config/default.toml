@@ -156,14 +156,17 @@ schedule = [[0.10, 0.5], [0.20, 0.0]]
 # Live caps (REQ-PORT-PRE-4, owner decision PORT1): act only on books that
 # trade real money; paper books and backtests are never touched. Amounts are
 # in the portfolio currency. A portfolio or owner limit can only tighten
-# them, and a live book opens nothing while any of the three is unset
-# (rule live_caps_required).
+# them, and a live book opens nothing while any of the four below is unset
+# or zero (rule live_caps_required, REQ-EXEC-SAFE-13).
 [production.risk.rules.live_notional_caps]
 max_order_notional = 5000.0        # largest opening order
 max_day_notional = 25000.0         # opening notional per portfolio per day
 
 [production.risk.rules.price_band]
 band_pct = 0.05                    # a limit within 5% of the reference price
+
+[production.risk.rules.max_orders_per_run]
+max_opening_orders = 25            # opening orders one live run may send
 
 # Circuit breaker (BL-28): halts new buys after a loss. On with the
 # recommended limits (comment a limit out to turn it off). A trip opens a

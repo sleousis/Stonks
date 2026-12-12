@@ -97,7 +97,15 @@ class PortfolioVol(RiskRule):
             return list(orders), []
         equity = ctx.portfolio.total_value(prices)
         if equity <= 0:
-            return scale_opens(orders, ctx, 0.0, self.name, "no positive portfolio value")
+            return scale_opens(
+                orders,
+                ctx,
+                0.0,
+                self.name,
+                "no positive portfolio value",
+                limit=0.0,
+                observed=equity,
+            )
 
         closes = _closes(ctx, {*ctx.portfolio.positions, *(o.ticker for o in buys)})
         returns = log_prices(closes).diff()
@@ -117,6 +125,8 @@ class PortfolioVol(RiskRule):
                         "insufficient_history",
                         0.0,
                         f"need {MIN_RETURNS} daily returns to estimate portfolio volatility",
+                        limit=float(MIN_RETURNS),
+                        observed=float(counts.get(order.ticker, 0)),
                     )
                 )
             else:
@@ -157,7 +167,16 @@ class PortfolioVol(RiskRule):
             f"forecast {tag.replace('_', ' ')} {f(1.0):.2%} > cap {cap:.2%}; "
             f"opening orders scaled by {scale:.4f}"
         )
-        scaled, adj = scale_opens(kept, ctx, scale, tag, reason, only={o.ticker for o in buys})
+        scaled, adj = scale_opens(
+            kept,
+            ctx,
+            scale,
+            tag,
+            reason,
+            only={o.ticker for o in buys},
+            limit=cap,
+            observed=f(1.0),
+        )
         return scaled, adjustments + adj
 
 

@@ -144,7 +144,9 @@ class MarginCall(RiskRule):
                     if why
                     else (f"margin breach of {deficit:.2f}: no new positions")
                 )
-                adjustments.append(adjustment(order, self.name, 0.0, reason))
+                adjustments.append(
+                    adjustment(order, self.name, 0.0, reason, limit=0.0, observed=deficit)
+                )
             else:
                 kept.append(order)
 
@@ -188,7 +190,11 @@ class MarginCall(RiskRule):
             reason = (
                 f"{why}: forced close" if why else f"margin breach of {deficit:.2f}: forced close"
             )
-            adjustments.append(adjustment(forced, self.name, extra, reason, original=0.0))
+            adjustments.append(
+                adjustment(
+                    forced, self.name, extra, reason, original=0.0, limit=0.0, observed=deficit
+                )
+            )
         return kept, adjustments
 
     def _check(
@@ -226,7 +232,16 @@ class MarginCall(RiskRule):
             qty = min(order.quantity, max(room, 0.0) / per_share)
             if qty < order.quantity:
                 reason = f"initial margin {per_share:.2f}/share leaves room for {qty:.4f}"
-                adjustments.append(adjustment(order, self.name, qty, reason))
+                adjustments.append(
+                    adjustment(
+                        order,
+                        self.name,
+                        qty,
+                        reason,
+                        limit=max(room, 0.0),
+                        observed=order.quantity * per_share,
+                    )
+                )
             if qty > EPS:
                 kept.append(order if qty == order.quantity else replace(order, quantity=qty))
                 room -= qty * per_share

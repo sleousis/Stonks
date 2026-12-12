@@ -269,6 +269,10 @@ class Verdict:
     ticker: str = ""
     side: str = ""
     original_quantity: float = 0.0
+    #: The limit the rule enforced and the value it saw (REQ-EXEC-SAFE-15);
+    #: ``None`` for a rule with no number to compare.
+    limit: float | None = None
+    observed: float | None = None
 
 
 class AccountRule(ABC):
@@ -298,7 +302,16 @@ class AccountRule(ABC):
     ) -> Verdict | None:
         """A verdict when the rule acts on ``view`` (at ``qty``), else ``None``."""
 
-    def verdict(self, view: OrderView, action: VerdictAction, qty: float, reason: str) -> Verdict:
+    def verdict(
+        self,
+        view: OrderView,
+        action: VerdictAction,
+        qty: float,
+        reason: str,
+        *,
+        limit: float | None = None,
+        observed: float | None = None,
+    ) -> Verdict:
         return Verdict(
             rule=self.name,
             action=action,
@@ -307,6 +320,8 @@ class AccountRule(ABC):
             ticker=view.ticker,
             side=view.side,
             original_quantity=view.order.quantity,
+            limit=limit,
+            observed=observed,
         )
 
     def clip_to(self, view: OrderView, qty: float, max_qty: float, why: str) -> Verdict | None:
@@ -316,8 +331,8 @@ class AccountRule(ABC):
             return None
         allowed = max(max_qty, 0.0)
         if allowed <= EPS:
-            return self.verdict(view, "drop", 0.0, why)
-        return self.verdict(view, "clip", allowed, why)
+            return self.verdict(view, "drop", 0.0, why, limit=allowed, observed=qty)
+        return self.verdict(view, "clip", allowed, why, limit=allowed, observed=qty)
 
 
 def market_of(ticker: str) -> str:
@@ -405,6 +420,8 @@ def run_account_rules(
                         ticker=v.ticker,
                         side=v.side,
                         original_quantity=v.original_quantity,
+                        limit=v.limit,
+                        observed=v.observed,
                     )
                 verdicts.append(v)
                 if v.action == "drop":

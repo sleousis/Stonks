@@ -20966,6 +20966,7 @@
                 "type": "null"
               }
             ],
+            "default": 25,
             "title": "Max Opening Orders"
           }
         },
@@ -34792,6 +34793,28 @@
             "title": "Adjusted Quantity",
             "type": "number"
           },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed"
+          },
           "original_quantity": {
             "title": "Original Quantity",
             "type": "number"
@@ -34831,6 +34854,18 @@
             "additionalProperties": true,
             "title": "Limits",
             "type": "object"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
@@ -35052,7 +35087,9 @@
                 "warn_cushion": 0.15
               },
               "max_holding": {},
-              "max_orders_per_run": {},
+              "max_orders_per_run": {
+                "max_opening_orders": 25
+              },
               "net_exposure": {},
               "operational_halt": {},
               "option_greek_limits": {},
@@ -35790,7 +35827,9 @@
           },
           "max_orders_per_run": {
             "$ref": "#/components/schemas/MaxOrdersPerRunSettings",
-            "default": {}
+            "default": {
+              "max_opening_orders": 25
+            }
           },
           "net_exposure": {
             "$ref": "#/components/schemas/NetExposureSettings",
@@ -37845,6 +37884,7 @@
           "max_short_weight": {
             "anyOf": [
               {
+                "maximum": 1.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -44111,6 +44151,18 @@
             },
             "title": "Risk Adjustments",
             "type": "array"
+          },
+          "risk_limits": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Limits"
           },
           "shadow": {
             "default": [],

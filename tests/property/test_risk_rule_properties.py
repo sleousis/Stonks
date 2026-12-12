@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 
 from stonks.core.types import Order, Portfolio
 from stonks.production.risk import apply_risk
-from stonks.production.rules import registered_rules
+from stonks.production.rules import RiskRule, registered_rules
 from stonks.production.rules.drawdown_scaling import DEFAULT_SCHEDULE
 from stonks.production.rules.settings import RuleSettings
 from tests.fixtures.risk_rules import AS_OF, Policy, bars, buy, context, sell
@@ -195,3 +195,54 @@ def test_a_short_book_never_raises_gross_or_blocks_a_close(case):
     before = _gross(ctx.portfolio, proposed, ctx.prices)
     after = _gross(ctx.portfolio, result.orders, ctx.prices)
     assert after <= before + 1e-9 * max(1.0, before)
+
+
+#: Checks that refuse for want of a number (no price, no class, no bars):
+#: there is no limit to compare against.
+_NO_NUMBER = {"no_price", "unknown_asset_class", "unpriced_holding", "insufficient_history"}
+
+
+@given(cases())
+def test_every_numeric_shrink_or_refusal_keeps_its_limit_and_value(case):
+    """REQ-EXEC-SAFE-15: the rule name, the limit and the value seen."""
+    orders, ctx = case
+    result = apply_risk(
+        orders, ctx.portfolio, ctx.prices, ctx.asset_classes, ctx.policy, context=ctx
+    )
+    for adj in result.adjustments:
+        assert adj.rule
+        if adj.rule not in _NO_NUMBER:
+            assert adj.limit is not None and adj.observed is not None, adj
+
+
+class _Raises(RiskRule):
+    """A rule that fails on every call (REQ-PORT-RULE-18)."""
+
+    name = "always_raises"
+    order = 0
+
+    def __init__(self, order: int) -> None:
+        self.order = order  # type: ignore[misc]
+
+    def apply(self, orders, ctx):
+        raise RuntimeError("broken rule")
+
+
+@given(cases(), st.sampled_from([0, 5, 45, 85]))
+def test_a_raising_rule_never_raises_gross_or_blocks_a_close(case, order):
+    """P28, REQ-PORT-RULE-18, REQ-PORT-CC-4: whichever stage a rule fails
+    in, the book opens nothing and every close still goes."""
+    from unittest import mock
+
+    from stonks.production import rules as _rules
+
+    orders, ctx = case
+    real = _rules.registered_rules()
+    broken = sorted([*real, _Raises(order)], key=lambda r: (r.order, r.name))
+    with mock.patch.object(_rules, "registered_rules", return_value=broken):
+        result = apply_risk(
+            orders, ctx.portfolio, ctx.prices, ctx.asset_classes, ctx.policy, context=ctx
+        )
+    _check(orders, result.orders, ctx)
+    assert not [o for o in result.orders if o.side == "buy"]
+    assert "always_raises" in result.failed_rules
