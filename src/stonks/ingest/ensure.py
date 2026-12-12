@@ -61,6 +61,8 @@ from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
 from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.pipeline import _SOFT_FAIL_EXCEPTIONS, IngestPipeline
+from stonks.ingest.quality import previous_closes, stale_bulk_day
+from stonks.ingest.quality_config import AnswerGuardConfig, DataQualityConfig
 from stonks.ingest.redact import format_exception
 from stonks.ingest.schemas import FinancialStatementsBundle, RawPriceBar
 from stonks.ingest.sessions import (
@@ -257,8 +259,11 @@ class DataEnsurer:
         clock: Callable[[], datetime] | None = None,
         sessions: SessionCloses | None = None,
         budget: VendorBudget | None = None,
+        quality: DataQualityConfig | None = None,
     ) -> None:
         self._lake = lake
+        #: ``[ingest.quality]``: the stale bulk day rule (REQ-DATA-QUAL-14).
+        self._quality = quality or DataQualityConfig()
         #: The global vendor budget on-demand fetches draw from (``None``:
         #: not checked, e.g. the scheduler's own jobs).
         self._budget = budget
@@ -511,7 +516,7 @@ class DataEnsurer:
             overlap = max(tails) if tails else None
             if overlap is not None and overlap not in days:
                 days = sorted([*days, overlap])
-            fetched = self._bulk_days(exchange, days)
+            fetched = self._bulk_days(exchange, days, names)
             if fetched is None:
                 continue
             calls += len(days)
@@ -524,21 +529,26 @@ class DataEnsurer:
                 out[t] = rows
         return out, calls
 
-    def _bulk_days(self, exchange: str, days: list[date]) -> dict[str, list[Any]] | None:
+    def _bulk_days(
+        self, exchange: str, days: list[date], names: Sequence[str]
+    ) -> dict[str, list[Any]] | None:
+        """Rows by ticker of the bulk ``days``, or ``None`` when a bulk call
+        failed or a day repeats the day before's closes (a stale vendor
+        file, REQ-DATA-QUAL-14): the tickers then go per ticker."""
+
         def one(day: date) -> list[RawPriceBar]:
             self._limiter.acquire()
             return self._source.fetch_bulk_eod(exchange, day)
 
-        rows: dict[str, list[Any]] = {}
+        by_day: dict[date, list[RawPriceBar]] = {}
         with ThreadPoolExecutor(
             max_workers=min(self._settings.max_workers, len(days)),
             thread_name_prefix="stonks-ensure-bulk",
         ) as pool:
-            futures = [pool.submit(one, d) for d in days]
+            futures = {d: pool.submit(one, d) for d in days}
             try:
-                for f in futures:
-                    for bar in f.result():
-                        rows.setdefault(bar.ticker, []).append(bar)
+                for d, f in futures.items():
+                    by_day[d] = list(f.result())
             except _SOFT_FAIL_EXCEPTIONS as exc:
                 _log.warning(
                     "ensure.bulk_failed",
@@ -547,7 +557,42 @@ class DataEnsurer:
                     fallback="per ticker",
                 )
                 return None
+        if self._stale_day(exchange, by_day, names) is not None:
+            return None
+        rows: dict[str, list[Any]] = {}
+        for d in days:
+            for bar in by_day[d]:
+                rows.setdefault(bar.ticker, []).append(bar)
         return rows
+
+    def _stale_day(
+        self, exchange: str, by_day: dict[date, list[RawPriceBar]], names: Sequence[str]
+    ) -> date | None:
+        """The first bulk day on which the wanted ``names`` mostly repeat
+        their previous close, judged against the lake and then each
+        earlier fetched day."""
+        wanted = set(names)
+        ordered = sorted(by_day)
+        if not ordered or self._quality.stale_bulk_share is None:
+            return None
+        previous = previous_closes(self._lake, sorted(wanted), ordered[0])
+        for d in ordered:
+            same_day = [b for b in by_day[d] if b.ticker in wanted and b.date == d]
+            frame = pd.DataFrame(
+                {"ticker": [b.ticker for b in same_day], "close": [b.close for b in same_day]}
+            )
+            flag = stale_bulk_day(exchange, d, frame, previous, self._quality)
+            if flag is not None:
+                _log.warning(
+                    "ensure.stale_bulk_day",
+                    exchange=exchange,
+                    day=d.isoformat(),
+                    detail=flag.detail,
+                    fallback="per ticker",
+                )
+                return d
+            previous.update({b.ticker: float(b.close) for b in same_day if b.close is not None})
+        return None
 
     def _fetch_ticker(
         self,
@@ -802,6 +847,10 @@ class _PrefetchedSource(DataSource):
     """Serves the pipeline rows the ensurer already fetched, so the write
     path (validation, quarantine, soft failure, ``ingest_runs``) is the
     pipeline's own."""
+
+    #: The rows came through the vendor source's own answer guard when
+    #: they were fetched; a replay holds them to no range of its own.
+    _answer_guard = AnswerGuardConfig(enabled=False)
 
     def __init__(self, source_id: str, prefetcher: _Prefetcher) -> None:
         self.source_id = source_id

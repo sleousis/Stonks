@@ -128,6 +128,7 @@ from stonks.ingest.sources.base import (
     DataSourceError,
     QuotaExceededError,
     RequestMeter,
+    read_json_capped,
 )
 from stonks.ingest.sources.eodhd_options import fetch_option_quotes
 from stonks.logging import get_logger
@@ -2664,10 +2665,12 @@ class EodhdDataSource(DataSource):
         if response.status_code == 402:
             raise EodhdQuotaExceededError(response.text.strip() or "HTTP 402 Payment Required")
         response.raise_for_status()
-        text = response.text
         try:
-            return response.json()
+            return read_json_capped(
+                response, self.answer_guard.max_answer_bytes, what=_endpoint_of(url)
+            )
         except ValueError:
+            text = response.text
             lowered = text.lower()
             if any(marker in lowered for marker in _FREE_TIER_MARKERS):
                 raise EodhdFreeTierError(text.strip()) from None
@@ -2679,6 +2682,11 @@ _RETRYABLE_TRANSPORT_ERRORS = (
     requests.Timeout,
     requests.exceptions.ChunkedEncodingError,
 )
+
+
+def _endpoint_of(url: str) -> str:
+    """The request path without the host, for messages (never the key)."""
+    return url.split("/api", 1)[-1] or url
 
 
 def _is_retryable(exc: BaseException) -> bool:

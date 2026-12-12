@@ -101,11 +101,15 @@ def free_source_factory(cfg: Any) -> Callable[[str], DataSource]:
         if source_id == "edgar":
             from stonks.ingest.sources.edgar import EdgarDataSource
 
-            return EdgarDataSource.from_config(cfg.edgar)
+            edgar = EdgarDataSource.from_config(cfg.edgar)
+            edgar.set_answer_guard(cfg.guard)
+            return edgar
         if source_id == "ibkr_borrow":
             from stonks.ingest.sources.ibkr_borrow import IbkrBorrowDataSource
 
-            return IbkrBorrowDataSource.from_config(cfg.ibkr_borrow)
+            borrow = IbkrBorrowDataSource.from_config(cfg.ibkr_borrow)
+            borrow.set_answer_guard(cfg.guard)
+            return borrow
         if source_id == "defillama":
             from stonks.ingest.sources.registry import build_source
 

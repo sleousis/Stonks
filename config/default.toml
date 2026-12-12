@@ -721,6 +721,15 @@ user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]
 
+[sources.guard]
+# Size limits every source applies to vendor answers (REQ-DATA-SRC-14). An
+# answer over a limit is refused for its ticker only.
+enabled = true
+max_answer_bytes = 268435456   # 256 MB of JSON
+row_slack = 2.0                # rows allowed per calendar day (or per intraday slot)
+extra_rows = 5
+max_rows_open_range = 60000    # daily rows when no start date is asked
+
 [brokers]
 # Broker `stonks tick` (CLI and API) trades through. "simulated" (default)
 # fills in memory against the last portfolio snapshot and needs no keys.

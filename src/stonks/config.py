@@ -32,7 +32,7 @@ from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
-from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
+from stonks.ingest.quality_config import AnswerGuardConfig, DataQualityConfig, FallbackConfig
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
@@ -177,6 +177,9 @@ class SourcesConfig(BaseModel):
     defillama: DefiLlamaSourceConfig = DefiLlamaSourceConfig()
     ibkr_borrow: IbkrBorrowSourceConfig = IbkrBorrowSourceConfig()
     edgar: EdgarSourceConfig = EdgarSourceConfig()
+    #: ``[sources.guard]``: size limits every source applies to vendor
+    #: answers (REQ-DATA-SRC-14).
+    guard: AnswerGuardConfig = AnswerGuardConfig()
 
 
 def _env_secret(name: str) -> SecretStr | None:
