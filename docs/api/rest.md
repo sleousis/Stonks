@@ -9091,6 +9091,7 @@ Rewind's summaries; no body summarises the oldest half.
 |-------|------|----------|-------------|
 | `metrics` | dict[str, number \| null] | yes |  |
 | `notes` | string | yes |  |
+| `options` | object | no |  |
 | `passed` | boolean | yes |  |
 | `test_id` | string | yes |  |
 

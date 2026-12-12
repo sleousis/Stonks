@@ -74,6 +74,10 @@ class LabLockbox:
     def _months(self) -> int:
         return int(self._ctx.settings.lab.lockbox.months)
 
+    def today(self) -> date:
+        """Today's UTC date on this lockbox's clock."""
+        return self._today()
+
     def start(self) -> date | None:
         """The first day of the lockbox today, ``None`` when it is off."""
         return lockbox_start(self._today(), self._months())

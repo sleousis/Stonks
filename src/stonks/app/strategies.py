@@ -96,6 +96,8 @@ class SurvivalReportView(BaseModel):
     passed: bool
     metrics: dict[str, FiniteFloat]
     notes: str
+    #: The threshold and options the test ran with (REQ-LAB-SURV-16).
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
 class StrategyMetadataView(BaseModel):
@@ -293,6 +295,7 @@ class StrategyService:
                     passed=r.passed,
                     metrics={k: finite(v) for k, v in dict(r.metrics).items()},
                     notes=r.notes,
+                    options=dict(r.options),
                 )
                 for r in reports
             ],

@@ -23,7 +23,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchem
 
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab_fairness import fairness_for
@@ -40,7 +40,7 @@ from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.trades import with_trades
 from stonks.core.interval import Interval
 from stonks.core.progress import WorkerMessage, current, plan, step
-from stonks.core.protocols import Objective, Strategy, SurvivalReport, SurvivalTest, Tuner
+from stonks.core.protocols import Objective, Strategy, SurvivalTest, Tuner
 from stonks.core.types import Portfolio
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
@@ -70,7 +70,6 @@ from stonks.lab.trials import TrialLedger
 from stonks.lab.tuning import registry as tuner_registry
 from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
-from stonks.registry.artifact import update_meta
 from stonks.registry.store import StrategyRegistry
 from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
@@ -240,8 +239,28 @@ _COST_MODELS: dict[str, tuple[str, Callable[[], CostModelSettings]]] = {
 
 _log = get_logger("stonks.app.lab")
 
-#: Registers a lab-run result; returns the new strategy id.
-RegisterFn = Callable[[Strategy, list[SurvivalReport]], str]
+#: Registers a lab-run result; returns the new strategy id. Called with the
+#: strategy, its reports and the keywords ``meta`` (lab provenance for
+#: ``meta.json``) and ``reason`` (names the run), which it passes on to
+#: :meth:`~stonks.registry.store.StrategyRegistry.register`.
+RegisterFn = Callable[..., str]
+
+#: The actor of the ``status_changes`` row a lab registration writes.
+LAB_ACTOR = "lab"
+
+
+class LabRegisterFailed(AppError):
+    """A finished run whose strategy could not be registered
+    (REQ-LAB-RUN-16). Nothing was registered and the ledger keeps the run
+    and its verdict; the job ends with this plain sentence."""
+
+    title = "Registration failed"
+    code = "lab_register_failed"
+
+
+def registration_reason(run_id: str) -> str:
+    """The ``status_changes`` reason of a lab registration (REQ-LAB-XAREA-1)."""
+    return f"registered by lab run {run_id}"
 
 
 class _WindowRequest(BaseModel):
@@ -838,6 +857,7 @@ class LabExecution:
                     passed=r.passed,
                     metrics={k: finite(v) for k, v in dict(r.metrics).items()},
                     notes=r.notes,
+                    options=dict(r.options),
                 )
                 for r in result.survival_reports
             ],
@@ -977,14 +997,7 @@ def execute_lab_run(
         if state is None:
             raise ValueError("registering a lab run needs the state store")
         with step("register", "Putting it on trial", weight=1):
-            if register is not None:
-                registered = register(result.strategy, list(result.survival_reports))
-            else:
-                registry = StrategyRegistry(
-                    state=state, artifacts_dir=settings.registry.artifacts_dir
-                )
-                registered = registry.register(result.strategy, result.survival_reports)
-            _attach_lab_meta(state, registered, result, settings.registry.artifacts_dir)
+            registered = _register_result(settings, state, result, register)
         _log.info(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
@@ -1112,17 +1125,38 @@ def _validation_benchmark(result: LabRunResult, dataset: LabDataset) -> Benchmar
     return getattr(report, "benchmark", None)
 
 
-def _attach_lab_meta(
-    state: Any, strategy_id: str, result: LabRunResult, artifacts_dir: Any
-) -> None:
-    """Merge the run's provenance (run id, trial count, hypothesis,
-    manifest) into the registered artifact's ``meta.json``."""
-    rows = state.sql("SELECT artifact_path FROM strategies WHERE id = ?", [strategy_id])
-    if not rows:  # a custom register hook that registered elsewhere
-        _log.warning("lab.meta.no_artifact", strategy_id=strategy_id)
-        return
-    registry = StrategyRegistry(state=state, artifacts_dir=artifacts_dir)
-    update_meta(registry.resolve_artifact_path(rows[0]["artifact_path"]), result.artifact_meta)
+def _register_result(
+    settings: Any, state: Any, result: LabRunResult, register: RegisterFn | None
+) -> str:
+    """Register ``result``'s strategy as ``shadow`` with the run's
+    provenance in ``meta.json`` and a ``status_changes`` row naming the run
+    (REQ-LAB-XAREA-1), all in one registry write. When it fails nothing is
+    registered, the ledger keeps the run and its verdict, and the run ends
+    with :class:`LabRegisterFailed` (REQ-LAB-RUN-16)."""
+    reports = list(result.survival_reports)
+    reason = registration_reason(result.run_id)
+    try:
+        if register is not None:
+            return register(result.strategy, reports, meta=result.artifact_meta, reason=reason)
+        registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
+        return registry.register(
+            result.strategy, reports, meta=result.artifact_meta, actor=LAB_ACTOR, reason=reason
+        )
+    except AppError:
+        raise
+    except Exception as exc:
+        _log.error(
+            "lab.register_failed",
+            run_id=result.run_id,
+            verdict=result.verdict,
+            error=str(exc),
+            error_type=type(exc).__name__,
+        )
+        outcome = "passed" if result.verdict == "pass" else "failed"
+        raise LabRegisterFailed(
+            f"The run {outcome} and its record is kept, but saving the strategy to the "
+            "registry failed, so nothing was registered. Try the run again."
+        ) from exc
 
 
 def _listed_tickers(strategy: Strategy, universe: list[str], benchmark: str) -> tuple[str, ...]:
@@ -1369,6 +1403,34 @@ class LabService:
         except ValueError as exc:
             raise ValidationError(str(exc)) from None
 
+    def check_window(self, request: Any) -> None:
+        """REQ-LAB-RUN-14: refuse, in words and before any job starts, a
+        window that ends in the future, or one the lake holds no priced bar
+        of for the run's tickers. A run that fetches missing data first
+        (``ensure_data``) skips the lake check."""
+        today = self.lockbox.today()
+        if request.end > today:
+            raise ValidationError(
+                f"the window ends on {request.end}, which is in the future (today is "
+                f"{today}): pick an end on or before today"
+            )
+        if getattr(request, "ensure_data", False):
+            return
+        interval = _parse_interval(request.interval)
+        tickers = list(getattr(request, "universe", None) or [])
+        with self._ctx.lake() as lake:
+            universe_id = getattr(request, "universe_id", None)
+            if universe_id is not None:
+                tickers += lake.members_between(universe_id, request.start, request.end)
+            coverage = lake.bar_coverage(sorted(set(tickers)), interval, request.start, request.end)
+        priced = 0 if coverage.empty else int(coverage["n_window"].to_numpy().sum())
+        if priced == 0:
+            raise ValidationError(
+                f"the lake has no priced {interval} bars for these tickers between "
+                f"{request.start} and {request.end}: ingest prices for the window first, "
+                "or turn on ensure_data to fetch them"
+            )
+
     def check_lockbox(self, request: Any, *, owner_id: str | None) -> LockboxOpening | None:
         """REQ-LAB-DATA-12: a window into the lockbox needs an admin's reason."""
         return self.lockbox.check(
@@ -1420,6 +1482,7 @@ class LabService:
         pinned = pinned_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
         self.check_request_limits(request)
+        self.check_window(request)
         opening = self.check_lockbox(request, owner_id=owner_id)
         if request.ensure_data:
             self._ctx.build_source(None)  # fail fast when it isn't configured
