@@ -1241,7 +1241,6 @@ export class ChatSession {
     }));
     if (id && !itemId.startsWith('local:')) {
       try {
-        await this.holdSent(itemId);
         await withTimeout(this.api.updateQueueItem(id, itemId, text));
       } catch {
         await this.refetch();
@@ -1258,7 +1257,6 @@ export class ChatSession {
     this.announcer.announce(COPY['C-A11Y-20']);
     if (id && !itemId.startsWith('local:')) {
       try {
-        await this.holdSent(itemId);
         await withTimeout(this.api.removeQueueItem(id, itemId));
       } catch {
         await this.refetch();
@@ -1266,41 +1264,21 @@ export class ChatSession {
     }
   }
 
-  /** Holds still on their way, by row: a save, remove or release waits for its hold. */
-  private readonly holds = new Map<string, Promise<void>>();
-
-  /**
-   * Hold a queued row on the server while it is edited (CHAT-QUEUE-2). Best
-   * effort. The save that follows waits for this answer, so a slow hold can
-   * never land after the edit and keep the row waiting.
-   */
-  holdQueueItem(itemId: string): Promise<void> {
+  /** Hold a queued row on the server while it is edited (CHAT-QUEUE-2). Best effort. */
+  async holdQueueItem(itemId: string): Promise<void> {
     const id = this.conversationId;
-    if (!id || itemId.startsWith('local:')) return Promise.resolve();
-    const sent = (async () => {
-      try {
-        await withTimeout(this.api.holdQueueItem(id, itemId));
-      } catch {
-        // The row may have started; the queue panel sees it leave and hands the text back.
-      }
-    })();
-    this.holds.set(itemId, sent);
-    void sent.finally(() => {
-      if (this.holds.get(itemId) === sent) this.holds.delete(itemId);
-    });
-    return sent;
-  }
-
-  /** The hold for this row still in flight, if any (it never fails). */
-  private holdSent(itemId: string): Promise<void> {
-    return this.holds.get(itemId) ?? Promise.resolve();
+    if (!id || itemId.startsWith('local:')) return;
+    try {
+      await withTimeout(this.api.holdQueueItem(id, itemId));
+    } catch {
+      // The row may have started; the queue panel sees it leave and hands the text back.
+    }
   }
 
   async releaseQueueItem(itemId: string): Promise<void> {
     const id = this.conversationId;
     if (!id || itemId.startsWith('local:')) return;
     try {
-      await this.holdSent(itemId);
       await withTimeout(this.api.releaseQueueItem(id, itemId));
     } catch {
       // The hold is a lease: the server lets it go by itself.
