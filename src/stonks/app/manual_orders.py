@@ -20,10 +20,11 @@ simulated fills on the Stonks ledger.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,12 +54,15 @@ from stonks.production.manual import (
     ManualOrder,
     ManualOrderNotFound,
     ManualOrderRefused,
+    ManualOrderType,
     ManualResult,
+    ManualTimeInForce,
     cancel_order,
     change_manual_order,
     place_manual_order,
     plan_manual_order,
 )
+from stonks.production.order_overrides import OVERRIDABLE_RULES, OverrideRefused, grant_override
 from stonks.production.settings_builder import build_tick_settings
 from stonks.store.state import SqliteState
 
@@ -90,8 +94,25 @@ class ManualOrderRequest(BaseModel):
     ticker: str = Field(pattern=_TICKER, description="Instrument id, e.g. AAPL.US")
     side: Literal["buy", "sell"]
     quantity: float = Field(gt=0, le=1e9)
-    order_type: Literal["market", "limit"] = "market"
-    limit_price: float | None = Field(default=None, gt=0, description="Needed for a limit order.")
+    order_type: ManualOrderType = Field(
+        default="market",
+        description="market, limit, stop or stop_limit. A stop rests at the broker until the "
+        "price reaches its trigger (REQ-EXEC-MAN-13).",
+    )
+    limit_price: float | None = Field(
+        default=None, gt=0, description="Needed for a limit or stop-limit order."
+    )
+    trigger_price: float | None = Field(
+        default=None,
+        gt=0,
+        description="The price that triggers a stop or stop-limit order: above the latest "
+        "close for a buy, below it for a sell.",
+    )
+    time_in_force: ManualTimeInForce | None = Field(
+        default=None,
+        description="day (the session) or gtc (until cancelled, stops only). Default: the "
+        "broker's own.",
+    )
     reason: str = Field(min_length=3, max_length=500, description="Why you trade (recorded).")
     client_id: str | None = Field(
         default=None,
@@ -118,6 +139,46 @@ class ManualOrderRequest(BaseModel):
         description="A large order's amount typed back, in the portfolio currency "
         "(REQ-PORT-PRE-14). Needed when the preview's large_order is set.",
     )
+    override_id: str | None = Field(
+        default=None,
+        pattern=_KEY,
+        description="A one-time admin override that leaves one blocked rule out for this "
+        "order (REQ-PORT-PRE-11). Used once, when the order is placed.",
+    )
+
+
+class OrderOverrideRequest(BaseModel):
+    """Let one blocked manual order through once (REQ-PORT-PRE-11). The
+    named rule is left out for that order only and the limit never
+    changes. Every other rule, halt and the kill switch still apply."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    portfolio_id: str = Field(max_length=64)
+    ticker: str = Field(pattern=_TICKER)
+    side: Literal["buy", "sell"]
+    max_quantity: float = Field(gt=0, le=1e9, description="The largest order it covers.")
+    rule: str = Field(
+        pattern=r"^[a-z_]{1,64}$",
+        description="The one rule to leave out: " + ", ".join(sorted(OVERRIDABLE_RULES)) + ".",
+    )
+    reason: str = Field(min_length=3, max_length=500, description="Why (audited).")
+    ttl_minutes: int = Field(default=60, ge=5, le=1440, description="How long it can be used.")
+
+
+class OrderOverrideView(BaseModel):
+    id: str
+    portfolio_id: str
+    ticker: str
+    side: Literal["buy", "sell"]
+    max_quantity: float
+    rule: str
+    reason: str
+    granted_by: str
+    granted_at: datetime
+    expires_at: datetime
+    used_at: datetime | None = None
+    used_by_order: str | None = None
 
 
 class TradePlanRequest(BaseModel):
@@ -188,6 +249,9 @@ class LargeOrderView(BaseModel):
     ``confirm_amount`` to place it."""
 
     notional: float = Field(description="The order's value in the portfolio currency.")
+    quantity: float | None = Field(
+        default=None, description="The order's size in shares (REQ-EXEC-MAN-14)."
+    )
     currency: str
     equity: float = Field(description="The portfolio's value it was compared with.")
     median: float | None = Field(default=None, description="Your median manual order.")
@@ -199,8 +263,10 @@ class ManualOrderResult(BaseModel):
     portfolio_id: str
     ticker: str
     side: Literal["buy", "sell"]
-    order_type: Literal["market", "limit"]
+    order_type: ManualOrderType
     limit_price: float | None
+    trigger_price: float | None = Field(default=None, description="A stop order's trigger.")
+    time_in_force: ManualTimeInForce | None = None
     status: Literal["preview", "pending", "filled", "partially_filled", "rejected", "cancelled"]
     requested_quantity: float
     quantity: float = Field(description="What was placed (smaller when allow_reduce applied).")
@@ -400,15 +466,46 @@ class ManualOrdersService:
             **stamp.fields(),
         )
 
+    def grant_override(self, who: Principal, body: OrderOverrideRequest) -> OrderOverrideView:
+        """Let one blocked order through once (REQ-PORT-PRE-11): an admin
+        with a fresh second factor, a reason and an audit row."""
+        require(who, Permission.RISK_OVERRIDE)
+        with self._ctx.state() as state:
+            if not state.sql("SELECT 1 FROM portfolios WHERE id = ?", [body.portfolio_id]):
+                raise NotFoundError(f"no portfolio {body.portfolio_id}")
+            try:
+                granted = grant_override(
+                    state,
+                    portfolio_id=body.portfolio_id,
+                    ticker=body.ticker,
+                    side=body.side,
+                    max_quantity=body.max_quantity,
+                    rule=body.rule,
+                    reason=body.reason,
+                    actor=who.scope.actor,
+                    now=self._clock(),
+                    ttl=timedelta(minutes=body.ttl_minutes),
+                )
+            except OverrideRefused as exc:
+                raise ValidationError(str(exc)) from None
+        _log.info(
+            "manual_order.override_granted",
+            override_id=granted.id,
+            portfolio_id=granted.portfolio_id,
+            rule=granted.rule,
+            actor=granted.granted_by,
+        )
+        return OrderOverrideView(**dataclasses.asdict(granted))
+
     # ---- internals -------------------------------------------------------------------
 
     def _place(
         self, who: Who, body: ManualOrderRequest, *, preview: bool, confirm_live: bool
     ) -> ManualOrderResult:
-        if body.order_type == "limit" and body.limit_price is None:
-            raise ValidationError("a limit order needs limit_price")
-        if body.order_type == "market" and body.limit_price is not None:
-            raise ValidationError("a market order takes no limit_price")
+        if body.order_type in ("limit", "stop_limit") and body.limit_price is None:
+            raise ValidationError(f"a {body.order_type} order needs limit_price")
+        if body.order_type in ("market", "stop") and body.limit_price is not None:
+            raise ValidationError(f"a {body.order_type} order takes no limit_price")
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
             live = self._live(state, account)
@@ -429,6 +526,9 @@ class ManualOrdersService:
                 stop_price=body.stop_price,
                 target_price=body.target_price,
                 confirm_amount=body.confirm_amount,
+                trigger_price=body.trigger_price,
+                time_in_force=body.time_in_force,
+                override_id=body.override_id,
             )
             with self._ctx.lake() as lake, closing_broker(book.broker):
                 try:
@@ -553,7 +653,8 @@ class ManualOrdersService:
     ) -> ManualOrderResult:
         mode = book_stamp(state, self._ctx.settings, portfolio_id).mode
         rows = state.sql(
-            "SELECT ticker, side, order_type, limit_price FROM orders WHERE client_id = ?",
+            "SELECT ticker, side, order_type, limit_price, stop_price, time_in_force"
+            " FROM orders WHERE client_id = ?",
             [result.client_id],
         )
         row: dict[str, Any] = dict(rows[0]) if rows else {}
@@ -564,6 +665,8 @@ class ManualOrdersService:
             side=row.get("side") or order.side,
             order_type=row.get("order_type") or order.order_type,
             limit_price=row["limit_price"] if row else order.limit_price,
+            trigger_price=row["stop_price"] if row else order.trigger_price,
+            time_in_force=(row["time_in_force"] if row else order.time_in_force) or None,
             status=result.status,
             requested_quantity=result.requested_quantity,
             quantity=result.quantity,
@@ -583,7 +686,9 @@ class ManualOrdersService:
             estimated_costs=OrderCostEstimator.from_settings(self._ctx.settings).estimate(
                 side=row.get("side") or order.side,
                 quantity=result.quantity,
-                price=(row["limit_price"] if row else order.limit_price) or result.reference_price,
+                price=(row["limit_price"] if row else order.limit_price)
+                or (row["stop_price"] if row else order.trigger_price)
+                or result.reference_price,
                 ticker=row.get("ticker") or order.ticker,
             ),
             large_order=_large_view(result.large_order, currency),
@@ -660,6 +765,8 @@ def _as_order(state: SqliteState, result: ManualResult) -> ManualOrder:
         actor=row["placed_by"] or "",
         order_type=row["order_type"],
         limit_price=row["limit_price"],
+        trigger_price=row["stop_price"],
+        time_in_force=row["time_in_force"] if row["time_in_force"] in ("day", "gtc") else None,
     )
 
 
@@ -716,6 +823,7 @@ def _large_view(large: LargeOrder | None, currency: str) -> LargeOrderView | Non
         return None
     return LargeOrderView(
         notional=round(large.notional, 2),
+        quantity=large.quantity,
         currency=currency,
         equity=round(large.equity, 2),
         median=round(large.median, 2) if large.median is not None else None,

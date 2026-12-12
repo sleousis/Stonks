@@ -1,6 +1,6 @@
 """The journal's own rows (SQLite 050): a person's playbooks, and per trade
 the playbook, whether the plan was followed, a review, tags and mistakes.
-Each save of a review also adds a version (SQLite 091), so earlier
+Each save of a review also adds a version (SQLite 092), so earlier
 versions stay readable with who saved them and when (REQ-BOOKS-JRN-22).
 
 No ownership checks here: the service resolves the portfolio and the
