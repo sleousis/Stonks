@@ -8336,5 +8336,21 @@
   "To stop now, send /kill to the Stonks bot in Telegram, or stop at your broker.": "Για να σταματήσετε τώρα, στείλτε /kill στο bot του Stonks στο Telegram ή σταματήστε στον μεσίτη σας.",
   "Halt state unknown": "Άγνωστη κατάσταση παύσης",
   "Halt state unknown. Last read {time}": "Άγνωστη κατάσταση παύσης. Τελευταία ανάγνωση {time}",
-  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση."
+  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση.",
+  "Stop limit": "Stop limit",
+  "Today only": "Μόνο σήμερα",
+  "Until cancelled": "Μέχρι ακύρωσης",
+  "Stop at {trigger}, limit {price}": "Stop στο {trigger}, όριο {price}",
+  "Stop at {trigger}": "Stop στο {trigger}",
+  "Works": "Ισχύει",
+  "Enter a trigger price above zero.": "Δώστε τιμή ενεργοποίησης πάνω από το μηδέν.",
+  "Stop, no trigger yet": "Stop, χωρίς τιμή ενεργοποίησης ακόμη",
+  "This order is for {quantity} shares, worth {value}": "Η εντολή είναι για {quantity} μετοχές, αξίας {value}",
+  "Let one order through once.": "Αφήστε μία εντολή να περάσει μία φορά.",
+  "Let this order through once?": "Να περάσει αυτή η εντολή μία φορά;",
+  "The {rule} limit is left out for this one order. Every other check still runs and the limit stays as it is. Your reason is recorded.": "Το όριο {rule} δεν ισχύει μόνο για αυτή την εντολή. Όλοι οι άλλοι έλεγχοι γίνονται κανονικά και το όριο μένει όπως είναι. Ο λόγος σας καταγράφεται.",
+  "Let it through once": "Να περάσει μία φορά",
+  "Trigger price": "Τιμή ενεργοποίησης",
+  "The order waits at your broker until the price reaches this. A buy triggers above the last close, a sale below it.": "Η εντολή περιμένει στον μεσίτη σας μέχρι η τιμή να φτάσει εδώ. Μια αγορά ενεργοποιείται πάνω από το τελευταίο κλείσιμο, μια πώληση κάτω από αυτό.",
+  "Once triggered, the order fills at this price or better, or not at all.": "Μόλις ενεργοποιηθεί, η εντολή εκτελείται σε αυτή την τιμή ή καλύτερη, αλλιώς καθόλου."
 }

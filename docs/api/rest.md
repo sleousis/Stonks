@@ -561,6 +561,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/orders/drafts/{draft_id}/reject` | Reject Order Draft | `portfolio.trade` | [OrderDraftDecision](#orderdraftdecision) | [OrderDraftView](#orderdraftview) |
 | GET | `/api/orders/fills` | List Fills | sign-in |  | [Page_FillView_](#page_fillview_) |
 | POST | `/api/orders/manual` | Place Manual Order | `portfolio.trade` | [ManualOrderRequest](#manualorderrequest) | [ManualOrderResult](#manualorderresult) |
+| POST | `/api/orders/manual/overrides` | Grant Order Override | `risk.override` | [OrderOverrideRequest](#orderoverriderequest) | [OrderOverrideView](#orderoverrideview) |
 | POST | `/api/orders/manual/plan` | Plan Manual Order | `portfolio.trade` | [TradePlanRequest](#tradeplanrequest) | [TradePlanView](#tradeplanview) |
 | POST | `/api/orders/manual/preview` | Preview Manual Order | `portfolio.trade` | [ManualOrderRequest](#manualorderrequest) | [ManualOrderResult](#manualorderresult) |
 | POST | `/api/orders/{client_id}/cancel` | Cancel Order | `portfolio.trade` | [OrderCancelRequest](#ordercancelrequest) | [OrderCancelResult](#ordercancelresult) |
@@ -4242,6 +4243,7 @@ A large opening order (REQ-PORT-PRE-14): type ``notional`` back as ``confirm_amo
 | `equity` | number | yes | The portfolio's value it was compared with. |
 | `median` | number \| null | no | Your median manual order. |
 | `notional` | number | yes | The order's value in the portfolio currency. |
+| `quantity` | number \| null | no | The order's size in shares (REQ-EXEC-MAN-14). |
 | `reasons` | list[string] | yes |  |
 
 ### LastRunTotalsView
@@ -4504,6 +4506,13 @@ One recorded lab run: what was tested, why, and how it came out.
 | `profile_set` | boolean | yes |  |
 | `safeguards` | list[[LiveRuleView](#liveruleview)] | yes |  |
 
+### LiveShareCapsSettings
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `max_order_shares` | number | no |  |
+| `per_instrument` | dict[str, number] | no |  |
+
 ### LiveStageView
 
 | Field | Type | Required | Description |
@@ -4701,8 +4710,9 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `allow_reduce` | boolean | no | Place a smaller order when a risk rule shrinks it. Off: the order is refused and the answer says what the rules allow. |
 | `client_id` | string \| null | no | Your idempotency key. The same key places the order once. |
 | `confirm_amount` | number \| null | no | A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the preview's large_order is set. |
-| `limit_price` | number \| null | no | Needed for a limit order. |
-| `order_type` | "market" \| "limit" | no |  |
+| `limit_price` | number \| null | no | Needed for a limit or stop-limit order. |
+| `order_type` | "market" \| "limit" \| "stop" \| "stop_limit" | no | market, limit, stop or stop_limit. A stop rests at the broker until the price reaches its trigger (REQ-EXEC-MAN-13). |
+| `override_id` | string \| null | no | A one-time admin override that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed. |
 | `portfolio_id` | string \| null | no | One of your portfolios. Default: your own book. |
 | `quantity` | number | yes |  |
 | `reason` | string | yes | Why you trade (recorded). |
@@ -4710,6 +4720,8 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `stop_price` | number \| null | no | A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills. |
 | `target_price` | number \| null | no | Where you plan to take the profit (recorded). |
 | `ticker` | string | yes | Instrument id, e.g. AAPL.US |
+| `time_in_force` | "day" \| "gtc" \| null | no | day (the session) or gtc (until cancelled, stops only). Default: the broker's own. |
+| `trigger_price` | number \| null | no | The price that triggers a stop or stop-limit order: above the latest close for a buy, below it for a sell. |
 
 ### ManualOrderResult
 
@@ -4726,7 +4738,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `limit_price` | number \| null | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). A broker portfolio counts at any stage: placing in a broker account takes the second factor. |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
-| `order_type` | "market" \| "limit" | yes |  |
+| `order_type` | "market" \| "limit" \| "stop" \| "stop_limit" | yes |  |
 | `portfolio_id` | string | yes |  |
 | `protective_stop` | string \| null | no | The client id of the stop order placed at the broker. |
 | `quantity` | number | yes | What was placed (smaller when allow_reduce applied). |
@@ -4739,6 +4751,8 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `stop_price` | number \| null | no | The protective stop planned. |
 | `target_price` | number \| null | no |  |
 | `ticker` | string | yes |  |
+| `time_in_force` | "day" \| "gtc" \| null | no |  |
+| `trigger_price` | number \| null | no | A stop order's trigger. |
 
 ### MarginAccountView
 
@@ -5496,6 +5510,37 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `user_message_at` | date-time \| null | no |  |
 | `user_quote` | string \| null | no |  |
 | `void_reason` | string \| null | no |  |
+
+### OrderOverrideRequest
+
+Let one blocked manual order through once (REQ-PORT-PRE-11). The named rule is left out for that order only and the limit never changes. Every other rule, halt and the kill switch still apply.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `max_quantity` | number | yes | The largest order it covers. |
+| `portfolio_id` | string | yes |  |
+| `reason` | string | yes | Why (audited). |
+| `rule` | string | yes | The one rule to leave out: liquidity, live_notional_caps, live_share_caps, max_open_positions, max_orders_per_run, max_weight_per_asset_class, max_weight_per_ticker, price_band, risk_per_position, sector_cap. |
+| `side` | "buy" \| "sell" | yes |  |
+| `ticker` | string | yes |  |
+| `ttl_minutes` | integer | no | How long it can be used. |
+
+### OrderOverrideView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `expires_at` | date-time | yes |  |
+| `granted_at` | date-time | yes |  |
+| `granted_by` | string | yes |  |
+| `id` | string | yes |  |
+| `max_quantity` | number | yes |  |
+| `portfolio_id` | string | yes |  |
+| `reason` | string | yes |  |
+| `rule` | string | yes |  |
+| `side` | "buy" \| "sell" | yes |  |
+| `ticker` | string | yes |  |
+| `used_at` | date-time \| null | no |  |
+| `used_by_order` | string \| null | no |  |
 
 ### OrderView
 
@@ -7896,6 +7941,7 @@ Type: "viewer" \| "trader" \| "admin"
 | `intraday_stale_data` | [IntradayStaleDataSettings](#intradaystaledatasettings) | no |  |
 | `liquidity` | [LiquiditySettings](#liquiditysettings) | no |  |
 | `live_notional_caps` | [LiveNotionalCapsSettings](#livenotionalcapssettings) | no |  |
+| `live_share_caps` | [LiveShareCapsSettings](#livesharecapssettings) | no |  |
 | `losing_lock` | [LosingLockSettings](#losinglocksettings) | no |  |
 | `manual_discipline` | [ManualDisciplineSettings](#manualdisciplinesettings) | no |  |
 | `margin_call` | [MarginCallSettings](#margincallsettings) | no |  |

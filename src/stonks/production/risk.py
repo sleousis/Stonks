@@ -88,13 +88,16 @@ def apply_risk(
     volumes: Mapping[str, float] | None = None,
     context: RiskContext | None = None,
     allow_short: bool = False,
+    waive: Iterable[str] = (),
 ) -> RiskResult:
     """``cost_model`` (exclusive with ``slippage_bps`` / ``fee_per_trade``)
     prices the cash estimate like the broker will; ``volumes`` feed its
     impact term. ``context`` adds history for rules that need it; the
     explicit arguments win over its fields. ``allow_short`` (the book's
     switch, or the context's) lets opening sells through the caps; the
-    orders are then classified (split at zero) before any rule runs."""
+    orders are then classified (split at zero) before any rule runs.
+    ``waive`` names rules left out of this one run, for a one-time admin
+    override of a manual order (REQ-PORT-PRE-11). The policy is unchanged."""
     if not policy.enabled:
         return RiskResult(orders=list(orders), adjustments=[])
     model = cost_model.build() if isinstance(cost_model, CostModelSettings) else cost_model
@@ -116,8 +119,9 @@ def apply_risk(
 
     rules: list[RiskRule] = []
     skipped: list[str] = []
+    waived = frozenset(waive)
     for rule in _rules.registered_rules():
-        if not rule.enabled(policy):
+        if not rule.enabled(policy) or rule.name in waived:
             continue
         if rule.needs_history and context is None:
             skipped.append(rule.name)
