@@ -83,7 +83,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import AppError, BusyError, ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import to_jsonable
 from stonks.core.cancel import cancellation
@@ -1177,14 +1177,13 @@ class JobRunner:
         final = self._store.get(job_id)
         return final.status if final.is_terminal else "failed"
 
-    def run_in_lane[T](
-        self, lane: str, fn: Callable[[], T], *, timeout: float = LANE_WAIT_SECONDS
-    ) -> T:
+    def run_in_lane[T](self, lane: str, fn: Callable[[], T], *, timeout: float | None = None) -> T:
         """Run a short write ``fn`` on ``lane``'s worker and wait for it, so
         it never overlaps the lane's jobs (e.g. a universe delete beside a
-        refresh on ``lake_write``). ``ConflictError`` when the lane stays
-        busy for ``timeout`` seconds; the write is then dropped, never run
-        later. Errors raised by ``fn`` propagate. While it waits it counts
+        refresh on ``lake_write``). :class:`BusyError` (HTTP 503 with
+        ``Retry-After``) when the lane stays busy for ``timeout`` seconds
+        (default ``LANE_WAIT_SECONDS``); the write is then dropped, never
+        run later, and the wait is logged with the lane and the write. Errors raised by ``fn`` propagate. While it waits it counts
         in :meth:`lane_waiting`, so a long holder that asks (the in-app
         backfill) lets it in between chunks."""
         if self._stopping.is_set():
@@ -1197,12 +1196,19 @@ class JobRunner:
                 )
         future = executor.submit(fn)
         self._track_lane(lane, future)
+        wait = LANE_WAIT_SECONDS if timeout is None else timeout
         try:
-            return future.result(timeout=timeout)
+            return future.result(timeout=wait)
         except FutureTimeout:
             if future.cancel():
-                raise ConflictError(
-                    f"the {lane} lane is busy with a running job; try again shortly"
+                _log.warning(
+                    "jobs.lane_wait_timeout",
+                    lane=lane,
+                    write=getattr(fn, "__qualname__", type(fn).__name__),
+                    seconds=wait,
+                )
+                raise BusyError(
+                    f"the {lane} lane is busy with a running job; retry in a moment"
                 ) from None
             return future.result()  # it started just now: let it finish
 

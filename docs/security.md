@@ -257,7 +257,7 @@ The password is prompted without echo, or read from `STONKS_AUTH_PASSWORD` in sc
 
 ## Error codes
 
-Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `rate_limited`, `too_large`, `idempotency_key_required`, `idempotency_key_reused`, `idempotency_key_in_flight`, `upstream_unavailable`, `job_expired`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`, and the sign-up codes in [signup.md](signup.md#error-codes). A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`.
+Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `rate_limited`, `too_large`, `idempotency_key_required`, `idempotency_key_reused`, `idempotency_key_in_flight`, `upstream_unavailable`, `job_expired`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`, `busy`, and the sign-up codes in [signup.md](signup.md#error-codes). A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`. A 503 `busy` means another writer holds the lake or the state database. Nothing was written, and `Retry-After` says when to send the same call again.
 
 ## Outbound webhooks
 
