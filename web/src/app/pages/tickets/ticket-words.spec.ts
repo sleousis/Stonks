@@ -1,9 +1,98 @@
-import { holdWords } from './ticket-words';
+import type { HaltView } from '../../api/models';
+import type { TicketView } from '../../api/tickets.service';
+import { activeFormat, browserFormat } from '../../core/format/format';
+import { holdWords, ticketStatusDetail, ticketStatusLook } from './ticket-words';
 
 describe('holdWords', () => {
   it('says why a ticket waits, live option orders included', () => {
     expect(holdWords('options')).toContain('every option order waits for your approval');
     expect(holdWords('hard_to_borrow')).toContain('hard to borrow');
     expect(holdWords(null)).toBeNull();
+  });
+});
+
+describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
+  beforeEach(() => activeFormat.set({ locale: 'en-GB', timeZone: 'UTC', dateStyle: 'iso' }));
+  afterEach(() => activeFormat.set(browserFormat()));
+
+  const ticket = (over: Partial<TicketView>): TicketView =>
+    ({
+      id: 'tk_1',
+      portfolio_id: 'pf_main',
+      side: 'buy',
+      status: 'awaiting_approval',
+      hold: 'approve_mode',
+      decided_by: null,
+      decision_reason: null,
+      status_reason: null,
+      expires_at: '2026-01-05T14:30:00Z',
+      submitted_at: null,
+      ...over,
+    }) as TicketView;
+  const kill = {
+    id: 3,
+    kind: 'kill',
+    scope: 'portfolio',
+    portfolio_id: 'pf_main',
+    user_id: null,
+    halt: 'all',
+    active: true,
+  } as HaltView;
+
+  it('waiting: says it waits for you and why', () => {
+    expect(ticketStatusLook('awaiting_approval').label).toBe('Waiting for you');
+    expect(ticketStatusDetail(ticket({}))).toBe('You approve each trade of this strategy.');
+  });
+
+  it('approved: goes to the broker before the open', () => {
+    expect(ticketStatusDetail(ticket({ status: 'approved' }))).toBe(
+      'Approved. It goes to your broker before the open.',
+    );
+  });
+
+  it('held: names the halt that holds an approved ticket', () => {
+    const t = ticket({ status: 'approved' });
+    expect(ticketStatusLook('approved', true).label).toBe('Held');
+    expect(ticketStatusDetail(t, [kill])).toBe(
+      'Held by Stop trading. Nothing is sent until it ends.',
+    );
+    // A buys-only breaker does not hold a sell.
+    const buys = { ...kill, kind: 'drawdown', halt: 'buys' } as HaltView;
+    expect(ticketStatusDetail(ticket({ status: 'approved', side: 'sell' }), [buys])).toBe(
+      'Approved. It goes to your broker before the open.',
+    );
+    // A halt on another portfolio does not hold it.
+    const other = { ...kill, portfolio_id: 'pf_side' } as HaltView;
+    expect(ticketStatusDetail(t, [other])).toBe(
+      'Approved. It goes to your broker before the open.',
+    );
+  });
+
+  it('sent: says when it went to the broker', () => {
+    expect(ticketStatusLook('submitted').label).toBe('Sent');
+    expect(
+      ticketStatusDetail(ticket({ status: 'submitted', submitted_at: '2026-01-05T14:00:00Z' })),
+    ).toContain('Sent to your broker');
+  });
+
+  it('expired: says nothing was sent', () => {
+    expect(ticketStatusDetail(ticket({ status: 'expired' }))).toContain('Nothing was sent.');
+  });
+
+  it('rejected: gives the reason and who rejected it', () => {
+    expect(
+      ticketStatusDetail(
+        ticket({ status: 'rejected', decided_by: 'user:usr_1', decision_reason: 'Too big' }),
+      ),
+    ).toBe('Rejected by you: Too big. Nothing was sent.');
+    expect(ticketStatusDetail(ticket({ status: 'rejected', decided_by: 'service:tick' }))).toBe(
+      'Rejected automatically: no reason given. Nothing was sent.',
+    );
+  });
+
+  it('refused by the broker: gives the broker reason', () => {
+    expect(
+      ticketStatusDetail(ticket({ status: 'failed', status_reason: 'Insufficient margin' })),
+    ).toBe('Refused by the broker: Insufficient margin');
   });
 });

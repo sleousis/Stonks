@@ -215,7 +215,8 @@ def test_stop_is_in_the_first_screen_everywhere_and_no_page_is_too_wide(
     strip = page.locator("app-session-strip .strip")
     expect(strip).to_have_attribute("data-tone", "kill")
     # Folded below 640 px: a status line and Resume, no banner and no toast.
-    expect(strip.locator(".halt-line")).to_contain_text("Trading stopped.")
+    # The folded line names what stopped (REQ-UX-SAFE-11).
+    expect(strip.locator(".halt-line")).to_contain_text("Trading stopped for")
     expect(strip.get_by_role("button", name="Resume")).to_be_visible()
     expect(page.get_by_role("region", name="Trading halted")).to_have_count(0)
     expect(page.locator(".toast", has_text="Trading stopped")).to_have_count(0)
