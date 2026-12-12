@@ -1,6 +1,9 @@
 """Notification delivery (CD-52): deliveries keep going while the app
 drains (the drain's own notices too); the drain waits until no delivery is
-being sent right now, so none is half sent at the exit."""
+being sent right now, so none is half sent at the exit. At the exit the
+worker stops between sends, puts every delivery it claimed but did not send
+back in the outbox and claims no more (``DeliveryWorker.release``), so the
+next start sends each one once."""
 
 from __future__ import annotations
 

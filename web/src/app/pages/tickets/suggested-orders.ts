@@ -37,6 +37,9 @@ const STATUS: Record<DraftStatus, { label: string; tone: PillTone }> = {
   rejected: { label: msg('Rejected'), tone: 'negative' },
   expired: { label: msg('Expired'), tone: 'neutral' },
   cancelled: { label: msg('Cancelled'), tone: 'neutral' },
+  withdrawn: { label: msg('Withdrawn'), tone: 'neutral' },
+  voided: { label: msg('Voided'), tone: 'neutral' },
+  needs_recheck: { label: msg('Needs a price re-check'), tone: 'warn' },
 };
 
 const SOURCES: Record<OrderDraftView['source'], string> = {

@@ -9254,6 +9254,18 @@
             "title": "Origin",
             "type": "string"
           },
+          "override_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -24208,7 +24220,10 @@
               "placed",
               "rejected",
               "expired",
-              "cancelled"
+              "cancelled",
+              "withdrawn",
+              "voided",
+              "needs_recheck"
             ],
             "title": "Status",
             "type": "string"
@@ -80006,7 +80021,7 @@
         "x-permission": "app.restart"
       },
       "post": {
-        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now.",
+        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now. An\nadmin may drain past them with ``override_reason`` (audited), but a deploy\nagent token may not.",
         "operationId": "startDrain",
         "requestBody": {
           "content": {

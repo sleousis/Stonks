@@ -4905,6 +4905,10 @@ export type DrainRequest = {
      */
     origin: 'deploy' | 'console' | 'cli' | 'script' | 'windows' | 'cutover' | 'restore' | 'signal';
     /**
+     * Override Reason
+     */
+    override_reason?: string | null;
+    /**
      * Reason
      */
     reason: string;
@@ -12970,7 +12974,7 @@ export type OrderDraftView = {
     /**
      * Status
      */
-    status: 'pending' | 'placed' | 'rejected' | 'expired' | 'cancelled';
+    status: 'pending' | 'placed' | 'rejected' | 'expired' | 'cancelled' | 'withdrawn' | 'voided' | 'needs_recheck';
     /**
      * Ticker
      */
