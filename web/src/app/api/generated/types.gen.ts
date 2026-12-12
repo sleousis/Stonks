@@ -17958,6 +17958,26 @@ export type RemoteModelView = {
 };
 
 /**
+ * RequestOutcome
+ *
+ * What became of one POST, looked up by its ``Idempotency-Key``.
+ */
+export type RequestOutcome = {
+    /**
+     * Body
+     */
+    body?: unknown | null;
+    /**
+     * State
+     */
+    state: 'done' | 'running' | 'unknown';
+    /**
+     * Status
+     */
+    status?: number | null;
+};
+
+/**
  * ResearchProposalView
  */
 export type ResearchProposalView = {
@@ -44458,6 +44478,52 @@ export type GetReconcileReportResponses = {
 };
 
 export type GetReconcileReportResponse = GetReconcileReportResponses[keyof GetReconcileReportResponses];
+
+export type GetRequestOutcomeData = {
+    body?: never;
+    path: {
+        /**
+         * Key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/api/requests/{key}';
+};
+
+export type GetRequestOutcomeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRequestOutcomeError = GetRequestOutcomeErrors[keyof GetRequestOutcomeErrors];
+
+export type GetRequestOutcomeResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequestOutcome;
+};
+
+export type GetRequestOutcomeResponse = GetRequestOutcomeResponses[keyof GetRequestOutcomeResponses];
 
 export type ListRetirementChoicesData = {
     body?: never;

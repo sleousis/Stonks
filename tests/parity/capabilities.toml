@@ -16,6 +16,7 @@ schema_version = 1
 [infra_routes]
 "GET /api/health/live" = "liveness probe for the container healthcheck, no client"
 "GET /api/health/ready" = "readiness probe Compose waits for, no client"
+"GET /api/requests/{key}" = "what became of a POST after a lost connection, read by the console's HTTP layer (REQ-UX-RESIL-9), not a capability"
 
 # ---- data and ingest -------------------------------------------------------------
 

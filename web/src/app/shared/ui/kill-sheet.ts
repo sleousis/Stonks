@@ -14,6 +14,7 @@ import type { KillSwitchRequest } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { toApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -21,6 +22,13 @@ import { ModeStamp } from './mode-stamp';
 import { Sheet } from './sheet';
 
 type KillScope = KillSwitchRequest['scope'];
+
+/**
+ * How to stop at the broker when Stonks cannot be reached (REQ-PORT-UX-13).
+ * On GitHub, so it opens even when Stonks itself is down.
+ */
+export const BROKER_RUNBOOK_URL =
+  'https://github.com/sleousis/Stonks/blob/main/docs/runbooks/broker-outage.md#when-stonks-itself-is-down';
 
 /** Filled in so a trader in a hurry can stop with one more tap. The audit log records who. */
 export const DEFAULT_KILL_REASON = msg('Stopped by me.');
@@ -148,6 +156,21 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
             }
           </div>
 
+          @if (unreachable(); as u) {
+            <!-- The press did not reach Stonks: say so, and where to stop instead (REQ-PORT-UX-13). -->
+            <div class="callout unreachable" data-tone="error" role="alert">
+              <p>{{ u }}</p>
+              <p>
+                {{
+                  'Trading may not have stopped. If it must stop now, stop it at your broker.' | t
+                }}
+                <a [href]="runbookUrl" target="_blank" rel="noopener">{{
+                  'How to stop at your broker' | t
+                }}</a>
+              </p>
+            </div>
+          }
+
           <div class="sheet-actions">
             <button type="button" class="btn" (click)="close()">{{ 'Cancel' | t }}</button>
             <button
@@ -203,6 +226,13 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
     .kill-head app-mode-stamp {
       flex: none;
     }
+    .unreachable {
+      display: grid;
+      gap: var(--space-1);
+    }
+    .unreachable p {
+      margin: 0;
+    }
     .waiting-line {
       margin: 0;
       color: var(--ink);
@@ -254,6 +284,12 @@ export class KillSheet {
     computation: () => t(DEFAULT_KILL_REASON),
   });
   protected readonly busy = signal(false);
+  /** The last press never reached Stonks: what happened, in its words. Cleared on open. */
+  protected readonly unreachable = linkedSignal<boolean, string | null>({
+    source: this.open,
+    computation: () => null,
+  });
+  protected readonly runbookUrl = BROKER_RUNBOOK_URL;
 
   /**
    * The person's suggested orders that wait for approval, read each time the
@@ -313,6 +349,7 @@ export class KillSheet {
       portfolio_id: scope === 'portfolio' ? (this.picked()?.id ?? null) : null,
     };
     this.busy.set(true);
+    this.unreachable.set(null);
     try {
       const halt = await this.api.kill(body);
       // The rail turns red at once; no toast competes with it (ux-ease, flow 1).
@@ -320,8 +357,12 @@ export class KillSheet {
       this.busy.set(false);
       this.open.set(false);
       void this.state.refresh();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      // The error interceptor already showed the API's message. A press that
+      // never reached Stonks also says so here, with the way to stop at the
+      // broker, because the person may need trading stopped now.
+      const apiError = toApiError(err);
+      if (apiError.isNetwork) this.unreachable.set(apiError.message);
       this.busy.set(false);
     }
   }
