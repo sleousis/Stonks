@@ -4,6 +4,7 @@ two releases' schemas and refuse a downgrade (auto-deploy findings 5, 6)."""
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -84,25 +85,18 @@ def _legacy_state(tmp_path, monkeypatch, layout: dict[str, int]):
 
 # The dev checkout before main renumbered (PR #144): two 072 files, of
 # which only 072_assistant_chat ran, then 073_assistant_queue_edit_hold.
-_BEFORE_144 = {
+_BEFORE_144: dict[str, int] = {
     "072_gateway_readonly_stage": 0,
     "073_assistant_chat": 72,
     "074_assistant_queue_edit_hold": 73,
-    "075_calendar_feeds_universe_sharing": 0,
-    "076_assistant_model_switches": 0,
-    "077_lab_trial_trades": 0,
-    "078_api_hardening": 0,
-    "079_notify_decisions": 0,
-    "080_deploy_category": 0,
-    "081_drain": 0,
-    "082_user_language": 0,
-    "083_lab_governance": 0,
-    "084_passkeys": 0,
-    "085_health_alert_state": 0,
-    "086_cyprus_tax_and_journal_days": 0,
-    "087_assistant_chat_mode": 0,
-    "088_dormant_accounts": 0,
-    "089_broker_capability_checks": 0,
+    # Every later file is left out, so a new migration needs no edit here.
+    **{
+        p.stem: 0
+        for p in sorted(
+            Path(__file__).resolve().parents[2].glob("src/stonks/store/migrations_sqlite/*.sql")
+        )
+        if int(p.stem.split("_", 1)[0]) > 74
+    },
 }
 
 

@@ -185,7 +185,12 @@ def test_a_client_that_disconnects_gets_the_kept_answer_on_retry(client, people,
     _asgi_post(client.app, f"/api/portfolios/{pid}/cash-flows", headers, body)
     assert _flows(settings, pid) == 1  # the whole write landed
 
-    again = _flow(client, pid, headers, **body)
+    # The same bytes again, as a client's retry sends them.
+    again = client.post(
+        f"/api/portfolios/{pid}/cash-flows",
+        content=json.dumps(body).encode(),
+        headers={**headers, "Content-Type": "application/json"},
+    )
     assert again.status_code == 201, again.text
     assert again.headers["Idempotent-Replayed"] == "true"
     assert again.json()["amount"] == 700
@@ -261,7 +266,7 @@ def test_only_a_hash_of_the_file_is_kept(client, people, settings):
         row = dict(state.sql("SELECT * FROM statement_imports")[0])
     assert "content" not in cols
     assert row["content_sha256"] == digest
-    assert not any(isinstance(v, str) and "DEPOSIT" in v for v in row.values())
+    assert not any(isinstance(v, str) and "2026-01-05,BUY,AAPL" in v for v in row.values())
 
 
 def test_an_unmapped_instrument_keeps_its_value_and_is_mapped_later(
