@@ -49,6 +49,23 @@ describe('LiveOptionsCard', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('states that live options are US listed only, and says it to an EU account', async () => {
+    let el = await render({ ...OPTIONS_OFF, markets: 'US listed options only.' });
+    expect(el.querySelector('[data-testid="options-markets"]')!.textContent).toContain(
+      'US listed options only',
+    );
+    expect(el.querySelector('[data-testid="options-region-note"]')).toBeNull();
+    fixture.destroy();
+    el = await render({
+      ...OPTIONS_OFF,
+      region_note:
+        'This account is held in the EU (EU). Live options here still trade US listed options only.',
+    });
+    expect(el.querySelector('[data-testid="options-region-note"]')!.textContent).toContain(
+      'held in the EU',
+    );
+  });
+
   function radio(el: HTMLElement, text: string) {
     return [...el.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
       (b) => b.textContent?.trim() === text,

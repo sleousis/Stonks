@@ -658,6 +658,7 @@ def broker_health_action(ctx: RunContext) -> JobOutcome:
             probe,
             config.health,
             clock=FixedClock(ctx.now),
+            submit=ctx.settings.production.live.submit,
         )
     finally:
         state.close()

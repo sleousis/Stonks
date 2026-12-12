@@ -18,6 +18,9 @@
   factor). A demotion goes down with a reason and ``portfolio.trade``.
 - **Preview** (19.9): a dry run of the live book through the broker's
   what-if. It never transmits, so it needs ``portfolio.trade`` only.
+- **Path to real money** (REQ-UX-MONEY-13, REQ-EXEC-STAGE-12): every gate
+  left between paper and live, in order, each with its state and the one
+  action that clears it (``production/live/path.py``). Read only.
 
 Reading needs ``data.read`` and the portfolio (another person's reads as
 missing, admins included). Changing either needs ``live.manage``: a
@@ -49,6 +52,8 @@ from stonks.core.jurisdictions import Jurisdiction
 from stonks.execution.brokers.base import AccountReader, LiveAccountState
 from stonks.production.live.allocation import AllocationError, get_allocation, set_allocation
 from stonks.production.live.gates import GateCheck, GateFacts, GateReport, gate_days, gate_report
+from stonks.production.live.paper_limits import paper_algo_warnings
+from stonks.production.live.path import PathPlace, PathState, real_money_path
 from stonks.production.live.preview import LivePreview, PreviewError, live_book, run_preview
 from stonks.production.live.stages import (
     LiveStage,
@@ -293,6 +298,9 @@ class LiveStageView(BaseModel):
     history: list[StageChangeView]
     #: The last sessions' gate metrics, oldest first.
     days: list[GateDayView]
+    #: Things to know at this stage, such as an algo IBKR paper does not
+    #: run (REQ-EXEC-ALGO-9). Empty most of the time.
+    warnings: list[str] = Field(default_factory=list)
 
 
 class GateCheckView(BaseModel):
@@ -313,6 +321,36 @@ class GateReportView(BaseModel):
     checks: list[GateCheckView]
     metrics: dict[str, Any]
     computed_at: datetime
+    #: What the stage's broker does not model (IBKR paper's simulator,
+    #: REQ-EXEC-STAGE-10): read the TCA gap there as plumbing only.
+    notes: list[str] = Field(default_factory=list)
+
+
+class PathItemView(BaseModel):
+    key: str
+    title: str
+    #: ``waiting``: someone else acts (an admin). ``later``: behind an
+    #: earlier stage.
+    state: PathState
+    detail: str
+    #: The one action that clears it (``None`` once done).
+    action: str | None
+    #: Where the action lives in the console.
+    place: PathPlace | None
+    value: Any = None
+    required: Any = None
+
+
+class RealMoneyPathView(BaseModel):
+    """Every gate left between paper and live for one portfolio, in order."""
+
+    portfolio_id: str
+    stage: LiveStage
+    #: The first item not done (``None``: the path is walked).
+    next_key: str | None
+    #: Every item is done: the portfolio trades real money.
+    ready: bool
+    items: list[PathItemView]
 
 
 class StagePromoteBody(BaseModel):
@@ -743,6 +781,38 @@ class LiveService:
             report = self._report(state, portfolio)
         return GateReportView.model_validate(report.as_dict())
 
+    def path(self, principal: Principal, portfolio_id: str) -> RealMoneyPathView:
+        """Every gate left between paper and live, checked now."""
+        from stonks.accounts.real_money import real_money_blockers
+
+        require(principal, Permission.READ)
+        settings = self._ctx.settings
+        with self._ctx.state() as state:
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            facts = self._facts(state, portfolio)
+            report = gate_report(
+                state, portfolio.id, facts=facts, settings=settings.production.live.stages
+            )
+            blockers = real_money_blockers(
+                state, portfolio.owner_id, settings.accounts.signup.versions
+            )
+            path = real_money_path(
+                state,
+                portfolio.id,
+                report=report,
+                facts=facts,
+                account_blockers=blockers,
+                settings=settings.production.live.stages,
+                today=date.fromisoformat(report.computed_at[:10]),
+            )
+        return RealMoneyPathView(
+            portfolio_id=path.portfolio_id,
+            stage=path.stage,
+            next_key=path.next_key,
+            ready=path.ready,
+            items=[PathItemView.model_validate(i, from_attributes=True) for i in path.items],
+        )
+
     def promote(
         self, principal: Principal, portfolio_id: str, body: StagePromoteBody
     ) -> LiveStageView:
@@ -868,16 +938,21 @@ class LiveService:
         return _preview_view(result, stamp)
 
     def _report(self, state: SqliteState, portfolio: Portfolio) -> GateReport:
+        return gate_report(
+            state,
+            portfolio.id,
+            facts=self._facts(state, portfolio),
+            settings=self._ctx.settings.production.live.stages,
+        )
+
+    def _facts(self, state: SqliteState, portfolio: Portfolio) -> GateFacts:
         settings = self._ctx.settings
-        facts = GateFacts(
+        return GateFacts(
             broker_linked=portfolio.kind == "broker"
             or (portfolio.id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated"),
             allocation_set=get_allocation(state, portfolio.id) is not None,
             profile_set=get_profile(state, portfolio.id) is not None,
             extra_checks=(self._replay(state, portfolio.id),),
-        )
-        return gate_report(
-            state, portfolio.id, facts=facts, settings=settings.production.live.stages
         )
 
     def _replay(self, state: SqliteState, portfolio_id: str) -> GateCheck:
@@ -957,6 +1032,7 @@ def _stage_view(state: SqliteState, portfolio_id: str, days: int) -> LiveStageVi
             GateDayView.model_validate(g.as_dict())
             for g in gate_days(state, portfolio_id, limit=days)
         ],
+        warnings=paper_algo_warnings(state, portfolio_id),
     )
 
 

@@ -25,6 +25,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { withTestLabels } from '../connections/connection-labels';
 import { STATE_WORDS, type StepState, atBroker, goingLiveSteps } from './going-live-steps';
+import { LivePathCard } from './live-path-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { lastPreview } from './preview-memory';
 
@@ -53,6 +54,7 @@ import { lastPreview } from './preview-memory';
     EmptyState,
     ErrorState,
     LoadingState,
+    LivePathCard,
     LiveSettings,
     RiskLimitsPanel,
     TranslatePipe,
@@ -223,6 +225,9 @@ import { lastPreview } from './preview-memory';
             }
           </ol>
         </section>
+
+        <!-- Every gate left, checked by the server (REQ-UX-MONEY-13). -->
+        <app-live-path-card id="gates" [portfolioId]="p.id" />
 
         <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
         @if (brokerId(); as id) {

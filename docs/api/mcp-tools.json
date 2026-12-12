@@ -2590,6 +2590,31 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Every gate left between paper and live for a portfolio, in order\n(paper days, a recent replay, the go-live check, the broker, the\nowner's account checks, each stage gate, broker paper sessions, the\nkill switch drill, the allocation), each with its state and the one\naction that clears it. Checked now, read only.",
+      "input_schema": {
+        "properties": {
+          "portfolio_id": {
+            "description": "a portfolio id of yours (pf_...)",
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id"
+        ],
+        "title": "get_live_pathArguments",
+        "type": "object"
+      },
+      "name": "get_live_path",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "One of your portfolios on its latest tick day: one-day 95% and\n99% VaR and expected shortfall (fractions of value, loss positive),\nthe rolling VaR violation ratio (1.0 is right, outside 0.5 to 1.5\nmeans the risk model is off) with its Kupiec p-value, and per\nstrategy sleeve the same plus the alpha-decay check against the\nbacktest's IR.",
       "input_schema": {
         "properties": {

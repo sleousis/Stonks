@@ -1,0 +1,68 @@
+<section class="panel" aria-labelledby="real-money-path-title">
+  <div class="panel-head">
+    <h2 id="real-money-path-title">{{ 'Every gate to real money' | t }}</h2>
+    @if (view.hasValue()) {
+      <app-status-pill
+        [status]="view.value().ready ? 'done' : 'not_yet'"
+        [label]="
+          view.value().ready
+            ? ('Every gate passed' | t)
+            : ('{done} of {total} passed' | t: { done: done(), total: view.value().items.length })
+        "
+        [tone]="view.value().ready ? 'positive' : 'neutral'"
+        form="lamp"
+      />
+    }
+  </div>
+  <div class="panel-body stack">
+    @if (view.error(); as err) {
+      <app-error-state
+        [title]="'Could not check the gates' | t"
+        [error]="err"
+        (retry)="view.reload()"
+      />
+    } @else if (!view.hasValue()) {
+      <app-loading-state [label]="'Checking every gate' | t" [rows]="4" />
+    } @else {
+      @let v = view.value();
+      <p class="muted">
+        {{ 'Checked just now, in the order you clear them. Nothing here moves the stage.' | t }}
+      </p>
+      <ol class="gates" [attr.aria-label]="'Gates between paper and real money' | t">
+        @for (item of v.items; track item.key) {
+          <li
+            [attr.data-state]="item.state"
+            [attr.data-testid]="'gate-' + item.key"
+            [class.next]="item.key === v.next_key"
+            [attr.aria-current]="item.key === v.next_key ? 'step' : null"
+          >
+            <div class="head">
+              <strong>{{ title(item) }}</strong>
+              <app-status-pill
+                [status]="item.state"
+                [label]="stateWords[item.state] | t"
+                [tone]="tone(item.state)"
+                form="receipt"
+              />
+            </div>
+            <p class="detail">{{ item.detail | t }}</p>
+            @if (item.action) {
+              <p class="action">
+                @if (link(item); as l) {
+                  <a
+                    [routerLink]="l.path"
+                    [fragment]="l.fragment"
+                    [queryParams]="l.query ?? null"
+                    >{{ item.action | t }}</a
+                  >
+                } @else {
+                  {{ item.action | t }}
+                }
+              </p>
+            }
+          </li>
+        }
+      </ol>
+    }
+  </div>
+</section>

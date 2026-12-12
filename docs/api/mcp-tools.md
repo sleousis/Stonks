@@ -62,6 +62,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_live_capabilities`](#get_live_capabilities) | read | no |
 | [`get_live_gate_report`](#get_live_gate_report) | read | no |
 | [`get_live_margin`](#get_live_margin) | read | no |
+| [`get_live_path`](#get_live_path) | read | no |
 | [`get_live_risk`](#get_live_risk) | read | no |
 | [`get_live_rules`](#get_live_rules) | read | no |
 | [`get_live_stage`](#get_live_stage) | read | no |
@@ -620,6 +621,20 @@ the margin cushion and its level (ok, warn, reduce, call), the
 safety buffer, and whether the pattern day trader rule binds. A
 margin account is chosen in the web app with a fresh second factor,
 never here.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string | yes |  | a portfolio id of yours (pf_...) |
+
+### `get_live_path`
+
+Every gate left between paper and live for a portfolio, in order
+(paper days, a recent replay, the go-live check, the broker, the
+owner's account checks, each stage gate, broker paper sessions, the
+kill switch drill, the allocation), each with its state and the one
+action that clears it. Checked now, read only.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

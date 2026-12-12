@@ -26,6 +26,7 @@ from stonks.app.live import (
     LiveService,
     LiveStageView,
     MarginView,
+    RealMoneyPathView,
     StageDemoteBody,
     StagePromoteBody,
 )
@@ -188,6 +189,23 @@ def get_live_gate_report(
     """What a promotion to the next stage needs, checked now. A check with
     ``passed: null`` has no data yet and does not block."""
     return _service(services).gate_report(principal, portfolio_id)
+
+
+@router.get(
+    "/{portfolio_id}/live/path",
+    response_model=RealMoneyPathView,
+    operation_id="getLivePath",
+    dependencies=needs(Permission.READ),
+)
+def get_live_path(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> RealMoneyPathView:
+    """Every gate left between paper and live for this portfolio, in
+    order: paper days, a recent replay, the go-live check, the broker, your
+    account checks, each stage gate, broker paper sessions, the kill switch
+    drill and the allocation. Each item has its state and the one action
+    that clears it. Checked now, read only."""
+    return _service(services).path(principal, portfolio_id)
 
 
 @router.post(

@@ -56,6 +56,30 @@ class OptionsLiveState:
 
 
 #: The refusal while the broker sends no option quotes (REQ-ADV-OPTLIVE-12).
+#: Live options trade only US listed options: the broker adapter refuses an
+#: option on any other listing (REQ-ADV-OPTLIVE-14).
+US_ONLY = "Live options trade US listed options only, whatever the account's region."
+
+_REGION_NAME = {"eu": "the EU", "uk": "the UK"}
+
+
+def region_note(jurisdiction: str | None) -> str | None:
+    """The US-only limit said for an account held outside the US (``None``
+    for a US account or no account profile yet)."""
+    from stonks.core.jurisdictions import rules_region
+
+    if jurisdiction is None:
+        return None
+    region = rules_region(jurisdiction)
+    if region == "us":
+        return None
+    return (
+        f"This account is held in {_REGION_NAME[region]} ({region.upper()}). Live options here"
+        " still trade US listed options only: options listed on European exchanges, such as"
+        " Eurex, are not supported."
+    )
+
+
 NO_OPTION_QUOTES = (
     "no option quotes: the broker sent none, so its options market data"
     " (the IBKR options data add-on) may be missing"

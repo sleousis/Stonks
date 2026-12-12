@@ -34,6 +34,9 @@
           </li>
         }
       </ol>
+      @for (w of stage.value().warnings ?? []; track w) {
+        <p class="callout" data-tone="warn" role="note" data-testid="stage-warning">{{ w | t }}</p>
+      }
       <p class="stage-note callout" data-tone="neutral" role="note">
         {{
           'A week that is not clean sends you an alert. It never moves the stage or the amount. Only you do.'
@@ -90,6 +93,16 @@
                 </li>
               }
             </ul>
+            @if (r.notes?.length) {
+              <div class="paper-notes" data-testid="paper-notes">
+                <h4>{{ 'What the broker paper account does not model' | t }}</h4>
+                <ul>
+                  @for (n of r.notes; track n) {
+                    <li>{{ n | t }}</li>
+                  }
+                </ul>
+              </div>
+            }
             <p class="muted">
               {{ 'Checked just now, at' | t }}
               <span class="num">{{ dateTime(r.computed_at) }}</span>.
@@ -272,6 +285,21 @@
                         }
                 }}
                 {{ c.reason }}
+                @if (keptChecks(c.gate_report); as kept) {
+                  @if (kept.length) {
+                    <details class="kept-report" [attr.data-testid]="'kept-report-' + c.id">
+                      <summary>{{ 'Gate report it passed' | t }}</summary>
+                      <ul>
+                        @for (k of kept; track k.name) {
+                          <li>
+                            <strong>{{ checkLabel(k.name) | t }}</strong>:
+                            {{ checkWords[checkState(k)] | t }}. {{ k.detail | t }}
+                          </li>
+                        }
+                      </ul>
+                    </details>
+                  }
+                }
               </li>
             }
           </ul>

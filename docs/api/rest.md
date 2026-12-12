@@ -471,6 +471,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/live/margin` | Get Live Margin | `data.read` |  | [MarginView](#marginview) |
 | GET | `/api/portfolios/{portfolio_id}/live/options` | Get Options Live | `data.read` |  | [OptionsLiveView](#optionsliveview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/options/approval` | Set Options Approval | `live.manage` | [OptionsApprovalUpdate](#optionsapprovalupdate) | [OptionsLiveView](#optionsliveview) |
+| GET | `/api/portfolios/{portfolio_id}/live/path` | Get Live Path | `data.read` |  | [RealMoneyPathView](#realmoneypathview) |
 | POST | `/api/portfolios/{portfolio_id}/live/preview` | Preview Live Orders | `portfolio.trade` |  | [LivePreviewView](#livepreviewview) |
 | GET | `/api/portfolios/{portfolio_id}/live/rules` | Get Live Rules | `data.read` |  | [LiveRulesView](#liverulesview) |
 | GET | `/api/portfolios/{portfolio_id}/live/stage` | Get Live Stage | `data.read` |  | [LiveStageView](#livestageview) |
@@ -980,6 +981,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | `defaults` | object | yes |  |
 | `description` | string | yes |  |
 | `name` | string | yes |  |
+| `paper_simulated` | boolean | no | IBKR's paper account runs it. VWAP is not run there. |
 | `params_schema` | object | yes |  |
 | `sliceable` | boolean | yes | Stonks can send it as child orders at other brokers. |
 | `title` | string | yes |  |
@@ -3324,6 +3326,7 @@ How a conversion before a buy is sized and costed.
 | `computed_at` | date-time | yes |  |
 | `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `metrics` | object | yes |  |
+| `notes` | list[string] | no |  |
 | `passed` | boolean | yes |  |
 | `portfolio_id` | string | yes |  |
 | `target` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
@@ -4519,6 +4522,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `portfolio_id` | string | yes |  |
 | `real_money` | boolean | yes |  |
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `warnings` | list[string] | no |  |
 
 ### LockboxOpeningView
 
@@ -5406,9 +5410,11 @@ A portfolio's live options state. ``allowed`` is true only when the switch is on
 | `expiry_action` | string | yes |  |
 | `level` | "none" \| "covered" \| "spreads" \| "naked" | yes |  |
 | `levels` | list[[OptionsLevelView](#optionslevelview)] | yes |  |
+| `markets` | string | no |  |
 | `portfolio_id` | string | yes |  |
 | `reason` | string \| null | no | why the level was set |
 | `reasons` | list[string] | yes |  |
+| `region_note` | string \| null | no |  |
 | `stage` | string \| null | yes |  |
 | `updated_at` | date-time \| null | no |  |
 | `updated_by` | string \| null | no |  |
@@ -6269,6 +6275,19 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `start` | date \| null | yes | First day; null from the start of the history. |
 | `start_value` | number \| null | yes |  |
 | `twr` | number \| null | yes | Time-weighted return over the series. |
+
+### PathItemView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string \| null | yes |  |
+| `detail` | string | yes |  |
+| `key` | string | yes |  |
+| `place` | "follows" \| "strategies" \| "connections" \| "profile" \| "stage" \| "allocation" \| "admin" \| null | yes |  |
+| `required` | any | no |  |
+| `state` | "done" \| "todo" \| "waiting" \| "later" | yes |  |
+| `title` | string | yes |  |
+| `value` | any | no |  |
 
 ### PauseInfo
 
@@ -7372,6 +7391,18 @@ Per-person quota overrides. A kind left out uses the default; null means no limi
 |-------|------|----------|-------------|
 | `granted` | boolean | yes |  |
 | `reason` | string | yes |  |
+
+### RealMoneyPathView
+
+Every gate left between paper and live for one portfolio, in order.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PathItemView](#pathitemview)] | yes |  |
+| `next_key` | string \| null | yes |  |
+| `portfolio_id` | string | yes |  |
+| `ready` | boolean | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### RealMoneyView
 

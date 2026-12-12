@@ -346,6 +346,8 @@ def _print_stage(view: Any) -> None:
                 "[green]yes[/green]" if d.clean else "[red]no[/red]",
             )
         console.print(table)
+    for w in view.warnings:
+        console.print(f"[yellow]warning[/yellow]: {w}")
     for c in view.history[:10]:
         console.print(
             f"  {c.created_at:%Y-%m-%d %H:%M} {c.direction} {c.from_stage} -> {c.to_stage}"
@@ -366,6 +368,15 @@ def _print_report(report: Any) -> None:
         f" {m['reject_rate']:.1%}, TCA gap {_num(m['tca_gap_bps'])} bps, tracking error"
         f" {'-' if m['tracking_error'] is None else format(m['tracking_error'], '.2%')}"
     )
+    if m.get("submit_windows"):
+        console.print(
+            f"  uptime: the gateway was up in {m['submit_windows_up']} of"
+            f" {m['submit_windows']} submit windows"
+        )
+    if report.notes:
+        console.print("  what this broker's paper account does not model:")
+        for note in report.notes:
+            console.print(f"    - {note}")
 
 
 @stage_app.command("show")
@@ -384,6 +395,25 @@ def stage_report(portfolio: str = typer.Argument(..., help="portfolio id")) -> N
     _print_report(report)
     if not report.passed:
         raise typer.Exit(code=1)
+
+
+@stage_app.command("path")
+def stage_path(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
+    """Every gate left between paper and live, in order, with what clears each."""
+    view = _call(lambda: _service().path(_operator(), portfolio))
+    marks = {
+        "done": "[green]done[/green]",
+        "todo": "[red]todo[/red]",
+        "waiting": "[yellow]waiting[/yellow]",
+        "later": "[dim]later[/dim]",
+    }
+    console.print(f"[bold]{view.portfolio_id}[/bold]: path to real money from {view.stage}")
+    for item in view.items:
+        console.print(f"  {marks[item.state]} {item.title}: {item.detail}")
+        if item.action:
+            console.print(f"       next: {item.action}")
+    if view.ready:
+        console.print("[green]every gate is passed[/green]")
 
 
 @stage_app.command("promote")
