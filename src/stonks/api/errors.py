@@ -13,7 +13,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from stonks.api.safe_json import SafeJSONResponse
 from stonks.app.errors import (
+    BUSY_RETRY_AFTER_SECONDS,
     AppError,
+    BusyError,
     ConfigurationError,
     ConflictError,
     NotFoundError,
@@ -22,6 +24,7 @@ from stonks.app.errors import (
 from stonks.app.strategies import FailingCheck
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
+from stonks.store.busy import LOCK_ERROR_TYPES, is_lock_busy, lock_statement
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 
@@ -78,6 +81,7 @@ class ProblemDetails(BaseModel):
 
 
 _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
+    (BusyError, 503),  # before ConflictError, its parent
     (NotFoundError, 404),
     (ValidationError, 422),
     (ConflictError, 409),
@@ -159,6 +163,31 @@ def install_error_handlers(app: FastAPI) -> None:
             headers=headers,
             extensions=extensions if isinstance(extensions, dict) else None,
         )
+
+    async def _lock_error(request: Request, exc: Exception) -> JSONResponse:
+        # A held lake or state lock is busy, not broken: 503 with
+        # Retry-After and the waiting statement in the log, never a raw
+        # lock error (REQ-QUAL-RES-4). Any other database error goes on to
+        # the last-resort handler below.
+        if not is_lock_busy(exc):
+            raise exc
+        _log.warning(
+            "api.lock_busy",
+            path=request.url.path,
+            statement=lock_statement(exc),
+            error_type=type(exc).__name__,
+        )
+        return problem(
+            request,
+            503,
+            title=BusyError.title,
+            detail="the database is busy with another write; retry in a moment",
+            code=BusyError.code,
+            headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+        )
+
+    for lock_error in LOCK_ERROR_TYPES:
+        app.add_exception_handler(lock_error, _lock_error)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
