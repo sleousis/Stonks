@@ -282,9 +282,16 @@ class ScreenerService:
 
     def _resolve(self, principal: Principal, request: ScreenRunRequest) -> tuple[ScreenSpec, date]:
         spec = request.spec or self.get(principal, request.screen_id or "").spec
+        self._check_universe(principal, spec)
         if spec.base_currency is None:
             spec = spec.model_copy(update={"base_currency": self.default_currency(principal)})
         return spec, request.as_of or self._today()
+
+    def _check_universe(self, principal: Principal, spec: ScreenSpec | None) -> None:
+        """A screen may only range over a universe the person can see: a
+        private one of someone else's reads as missing (REQ-UNIV-SET-23)."""
+        if spec is not None and spec.universe_id is not None:
+            self._universes.access.check_read(principal, spec.universe_id)
 
     def default_currency(self, principal: Principal) -> str | None:
         """The person's first portfolio currency, the base money metrics are
@@ -354,6 +361,7 @@ class ScreenerService:
 
     def create(self, principal: Principal, body: SavedScreenCreate) -> SavedScreenView:
         require(principal, Permission.PORTFOLIO_MANAGE)
+        self._check_universe(principal, body.spec)
         now = iso_now()
         sid = f"scr_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():
@@ -376,6 +384,7 @@ class ScreenerService:
         self, principal: Principal, screen_id: str, body: SavedScreenUpdate
     ) -> SavedScreenView:
         require(principal, Permission.PORTFOLIO_MANAGE)
+        self._check_universe(principal, body.spec)
         with self._ctx.state() as state, state.transaction():
             row = dict(self._owned(state, principal, screen_id))
             name = body.name if body.name is not None else row["name"]
@@ -402,6 +411,7 @@ class ScreenerService:
         require(principal, Permission.LAB_RUN)
         saved = self.get(principal, request.screen_id) if request.screen_id else None
         spec = request.spec or (saved.spec if saved else ScreenSpec())
+        self._check_universe(principal, spec)
         if spec.universe_id == request.universe_id:
             raise ValidationError("a screen universe cannot start from itself")
         warnings: list[str] = []
