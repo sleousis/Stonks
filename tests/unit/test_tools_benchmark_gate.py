@@ -1,0 +1,167 @@
+"""The CI slowdown gate (REQ-OPS-PERF-7, REQ-DATA-STORE-16): the tick and the
+daily ingest fail CI past their limit, the other throughput cases only warn
+(owner decision EXEC11)."""
+
+from __future__ import annotations
+
+import json
+import platform
+
+import pytest
+
+from tools import benchmark_gate as gate
+
+
+def _case(name: str, limit: float, blocks: bool, budget: float | None = None) -> gate.Case:
+    return gate.Case(name=name, limit=limit, blocks=blocks, budget=budget, measure=lambda: 1.0)
+
+
+CASES = (_case("tick", 1.25, True), _case("risk", 1.5, False, budget=1.0))
+
+
+def test_the_limits_match_the_requirements():
+    by_name = {c.name: c for c in gate.CASES}
+    assert by_name["tick"].limit == 1.25 and by_name["tick"].blocks  # REQ-OPS-PERF-7
+    assert by_name["ingest"].limit == 1.5 and by_name["ingest"].blocks  # REQ-DATA-STORE-16
+    for name in ("risk", "tickets", "registry"):  # EXEC11: warn, never block
+        assert not by_name[name].blocks
+    assert by_name["risk"].budget == 1.0  # REQ-PORT-RULE-23
+    assert by_name["tickets"].budget == 2.0  # REQ-EXEC-TKT-17
+    assert by_name["registry"].budget == 1.0  # REQ-STRAT-LIM-10
+
+
+def test_a_blocking_case_over_its_limit_fails():
+    run = gate.Run(calibration=1.0, seconds={"tick": 1.3, "risk": 0.5})
+    base = {"calibration": 1.0, "units": {"tick": 1.0, "risk": 0.5}}
+    [tick, risk] = gate.compare(CASES, run, base)
+    assert tick.level == "fail" and tick.ratio == pytest.approx(1.3)
+    assert risk.level == "ok"
+
+
+def test_the_ratio_is_taken_on_calibrated_units():
+    # Twice the seconds on a machine twice as slow is no slowdown.
+    run = gate.Run(calibration=2.0, seconds={"tick": 2.0, "risk": 1.0})
+    base = {"calibration": 1.0, "units": {"tick": 1.0, "risk": 0.5}}
+    assert [f.level for f in gate.compare(CASES, run, base)] == ["ok", "ok"]
+
+
+def test_a_warning_case_over_its_limit_or_budget_only_warns():
+    run = gate.Run(calibration=1.0, seconds={"tick": 1.0, "risk": 1.2})
+    base = {"calibration": 1.0, "units": {"tick": 1.0, "risk": 0.5}}
+    [_, risk] = gate.compare(CASES, run, base)
+    assert risk.level == "warn"
+    assert "2.40x" in risk.message
+    assert "over its 1.00 s budget" in risk.message
+
+
+def test_a_slowdown_inside_the_noise_floor_is_ignored():
+    run = gate.Run(calibration=1.0, seconds={"tick": 0.004, "risk": 0.004})
+    base = {"calibration": 1.0, "units": {"tick": 0.001, "risk": 0.001}}
+    assert [f.level for f in gate.compare(CASES, run, base)] == ["ok", "ok"]
+
+
+def test_a_case_without_a_baseline_is_new():
+    run = gate.Run(calibration=1.0, seconds={"tick": 1.0, "risk": 0.5})
+    [tick, _] = gate.compare(CASES, run, {"calibration": 1.0, "units": {"risk": 0.5}})
+    assert tick.level == "new"
+
+
+def _patch(monkeypatch, seconds: list[dict[str, float]]) -> list[str]:
+    """Each measure() call returns the next run's seconds for its case."""
+    calls: list[str] = []
+    runs = iter(seconds)
+    current: dict[str, float] = {}
+
+    def calibrate() -> float:
+        current.clear()
+        current.update(next(runs))
+        return 1.0
+
+    def case(name: str, limit: float, blocks: bool) -> gate.Case:
+        def measure() -> float:
+            calls.append(name)
+            return current[name]
+
+        return gate.Case(name=name, limit=limit, blocks=blocks, budget=None, measure=measure)
+
+    monkeypatch.setattr(gate, "calibrate", calibrate)
+    monkeypatch.setattr(gate, "CASES", (case("tick", 1.25, True), case("risk", 1.5, False)))
+    return calls
+
+
+def _write(path, machine: str, units: dict[str, float]) -> None:
+    path.write_text(json.dumps({"machines": {machine: {"calibration": 1.0, "units": units}}}))
+
+
+def test_main_passes_when_nothing_slowed(tmp_path, monkeypatch, capsys):
+    base = tmp_path / "baseline.json"
+    _write(base, "m", {"tick": 1.0, "risk": 1.0})
+    _patch(monkeypatch, [{"tick": 1.1, "risk": 1.0}])
+    assert gate.main(["--baseline", str(base), "--machine", "m"]) == 0
+    assert "tick" in capsys.readouterr().out
+
+
+def test_main_measures_a_failing_case_again_before_it_fails(tmp_path, monkeypatch):
+    base = tmp_path / "baseline.json"
+    _write(base, "m", {"tick": 1.0, "risk": 1.0})
+    calls = _patch(monkeypatch, [{"tick": 2.0, "risk": 1.0}, {"tick": 1.1, "risk": 1.0}])
+    assert gate.main(["--baseline", str(base), "--machine", "m"]) == 0
+    assert calls == ["tick", "risk", "tick"]
+
+
+def test_main_fails_when_the_slowdown_holds(tmp_path, monkeypatch, capsys):
+    base = tmp_path / "baseline.json"
+    _write(base, "m", {"tick": 1.0, "risk": 1.0})
+    _patch(monkeypatch, [{"tick": 2.0, "risk": 1.0}, {"tick": 1.9, "risk": 1.0}])
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert gate.main(["--baseline", str(base), "--machine", "m"]) == 1
+    assert "::error::" in capsys.readouterr().out
+
+
+def test_main_without_a_baseline_for_the_machine_passes_with_a_notice(
+    tmp_path, monkeypatch, capsys
+):
+    base = tmp_path / "baseline.json"
+    _write(base, "other", {"tick": 1.0})
+    _patch(monkeypatch, [{"tick": 9.0, "risk": 9.0}])
+    assert gate.main(["--baseline", str(base), "--machine", "m"]) == 0
+    assert "no baseline for m" in capsys.readouterr().out
+
+
+def test_update_stores_the_machine_and_keeps_the_others(tmp_path, monkeypatch):
+    base = tmp_path / "baseline.json"
+    _write(base, "other", {"tick": 1.0})
+    _patch(monkeypatch, [{"tick": 0.5, "risk": 0.25}])
+    assert gate.main(["--baseline", str(base), "--machine", "m", "--update"]) == 0
+    stored = json.loads(base.read_text())["machines"]
+    assert stored["other"]["units"] == {"tick": 1.0}
+    assert stored["m"]["units"] == {"tick": 0.5, "risk": 0.25}
+    assert stored["m"]["calibration"] == 1.0
+
+
+def test_the_machine_key_names_ci_apart_from_a_pc(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert gate.machine_key() == f"ci-{platform.system().lower()}"
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    assert gate.machine_key() == f"local-{platform.system().lower()}"
+
+
+def test_calibration_takes_a_positive_time():
+    assert gate.calibrate(repeats=1) > 0
+
+
+def test_the_stored_baseline_names_every_case():
+    stored = json.loads(gate.DEFAULT_BASELINE.read_text())["machines"]
+    names = {c.name for c in gate.CASES}
+    for machine in stored.values():
+        assert set(machine["units"]) == names
+
+
+def test_out_writes_an_entry_ready_for_the_baseline(tmp_path, monkeypatch):
+    base = tmp_path / "baseline.json"
+    _write(base, "m", {"tick": 1.0, "risk": 1.0})
+    _patch(monkeypatch, [{"tick": 1.0, "risk": 0.5}])
+    out = tmp_path / "out.json"
+    assert gate.main(["--baseline", str(base), "--machine", "m", "--out", str(out)]) == 0
+    written = json.loads(out.read_text())
+    assert written["m"]["units"] == {"tick": 1.0, "risk": 0.5}

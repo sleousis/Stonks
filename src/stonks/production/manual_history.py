@@ -101,7 +101,10 @@ def manual_context(
     filled_today = {cid for cid, at in entries.items() if at.date() == today}
     rows = state.sql(
         "SELECT ticker, side FROM orders WHERE portfolio_id = ? AND origin = 'manual'"
-        " AND order_type IN ('market', 'limit') AND substr(created_at, 1, 10) = ?"
+        # a stop order a person placed is an entry too, a protective stop
+        # (``<entry>:stop``) never is (REQ-EXEC-MAN-13)
+        " AND (order_type IN ('market', 'limit') OR instr(client_id, ':stop') = 0)"
+        " AND substr(created_at, 1, 10) = ?"
         f" AND status NOT IN ({','.join('?' for _ in _DONE_WITHOUT_FILL)})"
         " AND client_id NOT IN (SELECT order_client_id FROM fills)",
         [portfolio_id, today.isoformat(), *_DONE_WITHOUT_FILL],
