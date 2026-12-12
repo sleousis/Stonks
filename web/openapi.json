@@ -26179,6 +26179,37 @@
         "title": "Page[RetirementChoiceView]",
         "type": "object"
       },
+      "Page_ReviewVersionView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewVersionView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ReviewVersionView]",
+        "type": "object"
+      },
       "Page_RiskSnapshotView_": {
         "properties": {
           "items": {
@@ -75921,6 +75952,36 @@
             }
           },
           {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
             "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
             "name": "portfolio_id",
@@ -75945,11 +76006,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ReviewVersionView"
-                  },
-                  "title": "Response Listjournalreviewhistory",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Page_ReviewVersionView_"
                 }
               }
             },

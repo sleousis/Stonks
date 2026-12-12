@@ -14224,6 +14224,28 @@ export type PageRetirementChoiceView = {
 };
 
 /**
+ * Page[ReviewVersionView]
+ */
+export type PageReviewVersionView = {
+    /**
+     * Items
+     */
+    items: Array<ReviewVersionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[RiskSnapshotView]
  */
 export type PageRiskSnapshotView = {
@@ -39605,6 +39627,16 @@ export type ListJournalReviewHistoryData = {
     };
     query?: {
         /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
          * Portfolio Id
          *
          * One of your portfolios (404 otherwise). Default: your own book.
@@ -39641,11 +39673,9 @@ export type ListJournalReviewHistoryError = ListJournalReviewHistoryErrors[keyof
 
 export type ListJournalReviewHistoryResponses = {
     /**
-     * Response Listjournalreviewhistory
-     *
      * Successful Response
      */
-    200: Array<ReviewVersionView>;
+    200: PageReviewVersionView;
 };
 
 export type ListJournalReviewHistoryResponse = ListJournalReviewHistoryResponses[keyof ListJournalReviewHistoryResponses];

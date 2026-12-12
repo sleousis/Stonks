@@ -193,30 +193,35 @@ describe('JournalTradePage', () => {
     history.open = true;
     history.dispatchEvent(new Event('toggle'));
     fixture.detectChanges();
-    (await nextRequest(controller, '/api/journal/trades/7/review-history')).flush([
-      {
-        version: 2,
-        tags: ['earnings'],
-        mistakes: ['late entry'],
-        playbook_id: null,
-        playbook_name: null,
-        followed_plan: false,
-        review: 'chased it',
-        saved_by: 'user:u1',
-        saved_at: '2026-03-06T10:00:00Z',
-      },
-      {
-        version: 1,
-        tags: [],
-        mistakes: [],
-        playbook_id: null,
-        playbook_name: null,
-        followed_plan: null,
-        review: 'first look',
-        saved_by: 'user:u1',
-        saved_at: '2026-03-05T10:00:00Z',
-      },
-    ]);
+    (await nextRequest(controller, '/api/journal/trades/7/review-history')).flush({
+      items: [
+        {
+          version: 2,
+          tags: ['earnings'],
+          mistakes: ['late entry'],
+          playbook_id: null,
+          playbook_name: null,
+          followed_plan: false,
+          review: 'chased it',
+          saved_by: 'user:u1',
+          saved_at: '2026-03-06T10:00:00Z',
+        },
+        {
+          version: 1,
+          tags: [],
+          mistakes: [],
+          playbook_id: null,
+          playbook_name: null,
+          followed_plan: null,
+          review: 'first look',
+          saved_by: 'user:u1',
+          saved_at: '2026-03-05T10:00:00Z',
+        },
+      ],
+      total: 2,
+      limit: 500,
+      offset: 0,
+    });
     await settle();
     const text = history.textContent ?? '';
     expect(text).toContain('Version 2');

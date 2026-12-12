@@ -331,12 +331,12 @@ def test_each_review_save_is_a_version_with_author_and_time(app, people):
     url = f"/api/journal/trades/{people['trade_a']}"
     with TestClient(app, client=REMOTE, base_url=BASE) as c:
         empty = c.get(f"{url}/review-history", headers=people["alice"])
-        assert empty.status_code == 200 and empty.json() == []
+        assert empty.status_code == 200 and empty.json()["items"] == []
         first = {"tags": ["breakout"], "review": "clean entry", "followed_plan": True}
         assert c.put(f"{url}/review", json=first, headers=people["alice"]).status_code == 200
         second = {"tags": ["breakout", "earnings"], "mistakes": ["sized too big"]}
         assert c.put(f"{url}/review", json=second, headers=people["alice"]).status_code == 200
-        history = c.get(f"{url}/review-history", headers=people["alice"]).json()
+        history = c.get(f"{url}/review-history", headers=people["alice"]).json()["items"]
         assert [v["version"] for v in history] == [2, 1]
         newest, oldest = history
         assert newest["tags"] == ["breakout", "earnings"] and newest["review"] is None

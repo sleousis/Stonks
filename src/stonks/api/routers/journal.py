@@ -176,15 +176,15 @@ def review_journal_trade(
 
 @router.get(
     "/trades/{trade_id}/review-history",
-    response_model=list[ReviewVersionView],
+    response_model=Page[ReviewVersionView],
     operation_id="listJournalReviewHistory",
 )
 def list_journal_review_history(
-    trade_id: TradeId, journal: JournalDep, portfolio_id: PortfolioIdDep
-) -> list[ReviewVersionView]:
+    trade_id: TradeId, journal: JournalDep, page: PageDep, portfolio_id: PortfolioIdDep
+) -> Page[ReviewVersionView]:
     """Every saved version of a trade's review, newest first, with who
     saved it and when. A save never overwrites an earlier version."""
-    return journal.review_history(portfolio_id, trade_id)
+    return page_of(journal.review_history(portfolio_id, trade_id), page)
 
 
 @router.get("/calendar", response_model=PnlCalendarView, operation_id="getPnlCalendar")

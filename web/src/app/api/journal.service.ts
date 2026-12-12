@@ -105,8 +105,11 @@ export class JournalService {
   /** Every saved version of a trade's review, newest first (REQ-BOOKS-JRN-22). */
   reviewHistory(tradeId: number) {
     return unwrap(
-      listJournalReviewHistory({ path: { trade_id: tradeId }, query: this.ctx.query() }),
-    );
+      listJournalReviewHistory({
+        path: { trade_id: tradeId },
+        query: { ...this.ctx.query(), limit: 500 },
+      }),
+    ).then((page) => page.items);
   }
 
   labels() {
