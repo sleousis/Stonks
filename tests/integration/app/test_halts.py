@@ -31,6 +31,11 @@ def halts(services) -> HaltService:
 
 @pytest.fixture
 def people(settings, services):
+    return make_people(settings)
+
+
+def make_people(settings) -> dict:
+    """The default owner (admin), a trader with a book and a viewer."""
     with SqliteState(settings.state.path) as state:
         users = UserRepository(state)
         owner = Scope.for_user(users.get(DEFAULT_OWNER_ID))
@@ -505,3 +510,34 @@ def test_the_resume_checks_route(client):
     got = client.get(f"/api/halts/{halt_id}/resume-checks", headers=AUTH)
     assert got.status_code == 200, got.text
     assert got.json()["passed"] is True and got.json()["halt_id"] == halt_id
+
+
+# ---- a trader never lifts a global halt (REQ-PORT-HALT-12) -------------------------
+
+
+@pytest.mark.parametrize("kind", ["drawdown", "operational"])
+def test_a_trader_cannot_clear_a_global_breaker_or_operational_halt(halts, people, kind):
+    with SqliteState(halts._context.settings.state.path) as state:
+        halt, _ = trip_halt(state, kind, reason="system", actor="service:health", scope="global",
+                            halt="all")  # fmt: skip
+    trader = people["trader"]
+    body = ClearHaltRequest(reason="I think it is fine")
+    with pytest.raises(PermissionDenied, match="admin"):
+        halts.clear(trader, halt.id, body)
+    # a session with a fresh second factor is still a trader
+    with pytest.raises(PermissionDenied):
+        halts.clear(_principal(trader, via="session", fresh=True), halt.id, body)
+    assert halts.get(people["owner"], halt.id).active
+    # an admin clears it
+    assert halts.clear(people["owner"], halt.id, body).active is False
+
+
+def test_a_trader_cannot_resume_the_global_switch_with_a_fresh_session(halts, people):
+    view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="panic"))
+    with pytest.raises(PermissionDenied):
+        halts.resume_kill(
+            _principal(people["trader"], via="session", fresh=True),
+            view.id,
+            ResumeRequest(confirmation=RESUME_PHRASE, reason="r"),
+        )
+    assert halts.get(people["owner"], view.id).active

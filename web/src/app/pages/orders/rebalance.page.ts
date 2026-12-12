@@ -16,6 +16,7 @@ import { ExecutionService } from '../../api/execution.service';
 import { PortfolioService } from '../../api/portfolio.service';
 import type {
   AlgoSettingView,
+  ParentOrderView,
   PlanLineView,
   PlanRequest,
   RebalancePlanView,
@@ -438,6 +439,12 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
               {{ p.side }} {{ num(p.quantity) }} {{ p.ticker }} {{ 'by' | t }}
               {{ p.algo.toUpperCase() }}: {{ '{n} filled' | t: { n: num(p.filled) } }},
               {{ p.state }}
+              @if (stoppedByHalt(p)) {
+                <span class="stopped"
+                  >, {{ 'stopped by halt' | t }},
+                  {{ '{n} not filled' | t: { n: num(p.unfilled ?? 0) } }}</span
+                >
+              }
             </li>
           }
         </ul>
@@ -691,6 +698,9 @@ export class RebalancePage {
     formatMoney(v, { currency: this.currency() });
   protected readonly pct = (v: number | null | undefined) => formatPercent(v);
   protected readonly num = (v: number) => formatNumber(v);
+  /** A halt stopped the parent: what it filled stays, the rest is not sent (REQ-EXEC-ALGO-10). */
+  protected readonly stoppedByHalt = (p: ParentOrderView) =>
+    (p.state_reason ?? '').startsWith('stopped by halt');
   protected readonly algoLine = (s: { name?: string; algo?: string; params?: unknown } | null) =>
     s
       ? algoText({ algo: (s.algo ?? s.name) as string, params: (s.params ?? {}) as never })

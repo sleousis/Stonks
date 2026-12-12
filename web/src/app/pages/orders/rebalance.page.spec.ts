@@ -81,13 +81,13 @@ describe('rebalance helpers', () => {
 });
 
 describe('RebalancePage', () => {
-  function setup(items: unknown[] = []) {
+  function setup(items: unknown[] = [], parents: unknown[] = []) {
     const current = signal(book({ id: 'pf_1', name: 'Main' }));
     const api = {
       settings: vi.fn(async () => ({ items })),
       setAlgo: vi.fn(async () => ({})),
       clearAlgo: vi.fn(async () => undefined),
-      parents: vi.fn(async () => ({ items: [] })),
+      parents: vi.fn(async () => ({ items: parents })),
       plan: vi.fn(async () => ({
         portfolio_id: 'pf_1',
         turnover: 0.5,
@@ -117,6 +117,35 @@ describe('RebalancePage', () => {
     };
     return { page, api, current, fixture };
   }
+
+  it('shows a parent a halt stopped, with what it did not fill (REQ-EXEC-ALGO-10)', async () => {
+    const stopped = {
+      client_id: 'p1',
+      portfolio_id: 'pf_1',
+      ticker: 'AAPL.US',
+      side: 'buy',
+      quantity: 10,
+      filled: 3,
+      unfilled: 7,
+      algo: 'twap',
+      state: 'cancelled',
+      state_reason: 'stopped by halt: kill (portfolio pf_1)',
+      window_start: '2026-03-18T13:30:00Z',
+      window_end: '2026-03-18T14:30:00Z',
+      slices: [],
+    };
+    const { fixture } = setup([], [stopped, { ...stopped, client_id: 'p2', state_reason: null }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const items = [...fixture.nativeElement.querySelectorAll('.parents li')].map(
+      (li: HTMLElement) => li.textContent?.replace(/\s+/g, ' ') ?? '',
+    );
+    expect(items).toHaveLength(2);
+    expect(items[0]).toContain('stopped by halt');
+    expect(items[0]).toContain('7 not filled');
+    expect(items[1]).not.toContain('stopped by halt');
+  });
 
   it('never writes tickets for targets other than the previewed plan', async () => {
     const { page, api } = setup();

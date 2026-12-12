@@ -121,9 +121,17 @@ class ManualOrderRefused(Exception):
     """The order was not placed. ``adjustments`` lists what the risk rules
     would have done (each ``RiskAdjustment.as_dict``)."""
 
-    def __init__(self, message: str, *, adjustments: tuple[dict[str, Any], ...] = ()) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        adjustments: tuple[dict[str, Any], ...] = (),
+        halt: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
         self.adjustments = adjustments
+        #: The stored halt that refused it (``halts.halt_ref``), if one did.
+        self.halt = halt
 
 
 class LargeOrderUnconfirmed(ManualOrderRefused):
@@ -333,7 +341,10 @@ def place_manual_order(
     )
     halt_reason = verdict.reason if verdict is not None else None
     if verdict is not None and (verdict.halt == "all" or not _reduces(proposed, portfolio)):
-        raise ManualOrderRefused(f"trading is halted for this portfolio: {verdict.reason}")
+        raise ManualOrderRefused(
+            f"trading is halted for this portfolio: {verdict.reason}",
+            halt=_blocking_halt(verdict, proposed, portfolio),
+        )
 
     asset_classes = _asset_classes(lake, [order.ticker, *held])
     prices = dict(priced.prices)
@@ -434,6 +445,15 @@ def place_manual_order(
     return _fill_simulated(
         state, book, order, decided, result, portfolio, priced, asset_classes, tick, now, marker
     )
+
+
+def _blocking_halt(verdict: Any, proposed: Order, portfolio: Any) -> dict[str, Any] | None:
+    """The stored halt that refuses this order: a stop-all one, or for an
+    order that opens or grows a position any (REQ-API-WRITE-7)."""
+    halts = tuple(getattr(verdict, "halts", ()) or ())
+    if _reduces(proposed, portfolio):
+        halts = tuple(h for h in halts if h.get("halt") == "all")
+    return dict(halts[0]) if halts else None
 
 
 def book_risk_context(
