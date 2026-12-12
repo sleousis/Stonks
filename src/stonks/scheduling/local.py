@@ -884,6 +884,25 @@ def algo_slices_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("failed" if result.failed or result.errors else "succeeded", detail)
 
 
+@register_action("halt_cancels")
+def halt_cancels_action(ctx: RunContext) -> JobOutcome:
+    """Send the cancels the kill switch could not send while the gateway
+    was down (REQ-EXEC-HALT-10). Opening the broker is the reconnect. Skips
+    while none is pending. Reads the state store and the broker only."""
+    from stonks.production.halt_cancels import pending_cancels, retry_pending_cancels
+    from stonks.production.settings_builder import submit_broker_opener
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        if not pending_cancels(state):
+            return JobOutcome("skipped", {"reason": "no_pending_cancels"})
+        result = retry_pending_cancels(state, submit_broker_opener(ctx.settings, state))
+    finally:
+        state.close()
+    return JobOutcome("failed" if result.pending else "succeeded", result.detail())
+
+
 def submit_detail(result: Any) -> dict[str, Any]:
     """A job run's detail for a :class:`~stonks.production.submit.SubmitResult`."""
     return {

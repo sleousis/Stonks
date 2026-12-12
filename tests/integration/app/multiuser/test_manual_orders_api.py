@@ -117,6 +117,27 @@ def test_kill_switch_refuses(client, people, settings):
     r = client.post("/api/orders/manual", json=_body(pid), headers=alice["headers"])
     assert r.status_code == 409 and r.json()["code"] == "order_refused"
     assert "halted" in r.json()["detail"]
+    # REQ-API-WRITE-7: the problem body names the halt that refused it
+    assert r.json()["halt"] == {
+        "id": kill.json()["id"],
+        "kind": "kill",
+        "scope": "portfolio",
+        "portfolio_id": pid,
+        "halt": "all",
+    }
+
+
+def test_a_user_kill_switch_names_its_scope_in_the_refusal(client, people, settings):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    kill = client.post(
+        "/api/halts/kill", json={"scope": "user", "reason": "away"}, headers=alice["headers"]
+    )
+    assert kill.status_code in (200, 201), kill.text
+    r = client.post("/api/orders/manual", json=_body(pid), headers=alice["headers"])
+    assert r.status_code == 409
+    halt = r.json()["halt"]
+    assert (halt["id"], halt["scope"], halt["user_id"]) == (kill.json()["id"], "user", alice["id"])
 
 
 def test_risk_refusal_lists_the_adjustments(client, people, settings):

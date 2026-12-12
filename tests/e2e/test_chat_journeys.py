@@ -544,9 +544,8 @@ def test_jump_to_latest_pill(browse, stack, viewport):
     shot(page, "13-jump-pill", viewport)
     pill.click()
     expect(pill).to_have_count(0)
-    page.wait_for_timeout(800)
-    left, _ = page.evaluate(gap)
-    assert left <= 60, left
+    # The jump is a smooth scroll: wait until it reaches the end, no fixed sleep.
+    page.wait_for_function(f"() => ({gap})()[0] <= 60", timeout=10_000)
     stop_and_settle(page)
 
 

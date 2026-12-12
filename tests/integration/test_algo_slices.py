@@ -116,22 +116,87 @@ def test_a_rerun_of_the_submit_does_not_start_the_parent_twice(world):
     assert rows[0][0] == 1
 
 
-def test_a_kill_switch_holds_the_slices_and_the_window_end_skips_them(world):
+def test_a_breaker_halt_stops_the_parent_and_holds_its_slices(world):
+    """REQ-EXEC-ALGO-3 and REQ-EXEC-ALGO-10: a halt of new orders sends no
+    slice, and stops the parent with what it filled and what it did not."""
     ticket = _ticket_with(world, "vwap", {"end_minutes": 30, "slices": 2})
     _submit(world, IN_WINDOW)
-    trip_halt(world.state, "kill", reason="drill", actor="t", portfolio_id=world.live,
+    trip_halt(world.state, "drawdown", reason="drill", actor="t", portfolio_id=world.live,
               halt="all", on=OPEN.date())  # fmt: skip
     held = _work(world, OPEN + timedelta(minutes=20))
     assert (held.sent, held.portfolios[0].held) == (0, 2)
     assert world.book.orders == {}
 
-    late = _work(world, OPEN + timedelta(minutes=31))
-    assert late.portfolios[0].skipped == 2
     parent = get_parent(world.state, ticket.client_id)
-    assert parent.state == "expired"
+    assert parent.state == "cancelled"
+    assert parent.state_reason is not None and parent.state_reason.startswith("stopped by halt")
+    assert (parent.filled, parent.unfilled) == (0.0, parent.quantity)
+    assert [s["status"] for s in parent.slices] == ["skipped", "skipped"]
+    assert open_parent_count(world.state) == 0
+    # the window end finds nothing left to skip
+    assert _work(world, OPEN + timedelta(minutes=31)).portfolios == ()
     sync_submitted(world.state, now=OPEN + timedelta(minutes=32))
     [after] = list_tickets(world.state, portfolio_ids=[world.live])
-    assert after.status == "unfilled"
+    assert after.status == "cancelled"
+
+
+def test_a_kill_switch_mid_parent_stops_the_rest_and_keeps_the_fills(world):
+    """REQ-EXEC-ALGO-10: one slice filled before the kill switch, the rest
+    is stopped and the parent shows filled and unfilled."""
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 3})
+    _submit(world, IN_WINDOW)
+    assert _work(world, OPEN + timedelta(minutes=1)).sent == 1
+    trip_halt(world.state, "kill", reason="stop", actor="t", portfolio_id=world.live,
+              halt="all", on=OPEN.date())  # fmt: skip
+    run = _work(world, OPEN + timedelta(minutes=2))
+    assert (run.sent, run.portfolios[0].held) == (0, 2)
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state == "cancelled"
+    assert parent.state_reason is not None and parent.state_reason.startswith("stopped by halt")
+    first = parent.slices[0]["quantity"]
+    assert parent.filled == pytest.approx(first)
+    assert parent.unfilled == pytest.approx(parent.quantity - first)
+    assert [s["status"] for s in parent.slices] == ["sent", "skipped", "skipped"]
+    assert list(world.book.orders) == [f"{ticket.client_id}.s01"]
+
+
+def test_a_kill_switch_cancels_a_working_child(world, monkeypatch):
+    """REQ-EXEC-ALGO-10: a child still working at the broker is cancelled."""
+    from stonks.execution.brokers.base import BrokerOrderState
+
+    def rest(self, order):  # every child rests at the broker, unfilled
+        self._book.resting[order.client_id] = (self._account_id, order)
+        self._book.orders[order.client_id] = BrokerOrderState(
+            client_id=order.client_id, broker_order_id="r1", ticker=order.ticker,
+            side=order.side, status="pending", quantity=order.quantity,
+            filled_quantity=0.0, avg_fill_price=None, state="accepted",
+        )  # fmt: skip
+
+    monkeypatch.setattr(modes.fake.FakeTrader, "place_order", rest)
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    assert _work(world, OPEN + timedelta(minutes=1)).sent == 1
+    child = f"{ticket.client_id}.s01"
+    assert world.book.orders[child].status == "pending"
+    trip_halt(world.state, "kill", reason="stop", actor="t", portfolio_id=world.live,
+              halt="all", on=OPEN.date())  # fmt: skip
+    _work(world, OPEN + timedelta(minutes=2))
+    assert world.book.orders[child].status == "cancelled"
+    assert child not in world.book.resting
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state == "cancelled" and parent.filled == 0.0
+    assert parent.slices[0]["order_state"] == "cancelled"
+
+
+def test_a_buys_halt_stops_a_buying_parent(world):
+    """REQ-EXEC-ALGO-3: a halt of buys stops parents that open or grow."""
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    trip_halt(world.state, "kill", reason="exit", actor="t", portfolio_id=world.live,
+              halt="buys", on=OPEN.date())  # fmt: skip
+    _work(world, OPEN + timedelta(minutes=1))
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.side == "buy" and parent.state == "cancelled"
 
 
 def test_an_adaptive_ticket_goes_out_plain_at_a_broker_without_it(world):
