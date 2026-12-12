@@ -16,7 +16,7 @@ Checks:
   operational halt open; held tickers fail ``price_gap``.
 - ``local_backup`` (with settings): the newest verified local backup is at
   most ``[status_board] backup_late_hours`` old and the last attempt did
-  not fail (REQ-OPS-BAK-23). ``offsite_backup`` does the same for the copy
+  not fail (REQ-OPS-BAK-23). No backup yet is a warning. ``offsite_backup`` does the same for the copy
   off the machine while ``[backup.offsite]`` is on.
 - ``disk_space``: the disk holding the lake has at least
   ``min_free_disk_pct`` percent and ``min_free_disk_gb`` GB free
@@ -243,7 +243,11 @@ def local_backup_check(
 
     result = local_backup_health(settings, now=now, state=state)
     return HealthCheck(
-        name="local_backup", ok=result.ok, detail=result.detail, alert_key=result.alert_key
+        name="local_backup",
+        ok=result.ok,
+        detail=result.detail,
+        warning=result.warning,
+        alert_key=result.alert_key,
     )
 
 

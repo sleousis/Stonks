@@ -4,10 +4,13 @@ Every stored local backup passed verification before it was kept
 (:func:`stonks.ops.backup.run_backup`), so the newest one in the backup
 folder is the newest verified one. Health fails when:
 
-- there is no local backup yet,
 - the newest is older than ``[status_board] backup_late_hours`` (26 hours
   by default), so a nightly backup was missed,
 - the last backup attempt failed after the newest good one.
+
+No local backup at all is a warning, not a failure: a new install has
+none until its first nightly backup, and a failed first attempt still
+fails.
 
 A failing health report sends one alert to the admins, then a daily
 reminder while it lasts (``production.health.notify_health_change``).
@@ -32,6 +35,8 @@ class LocalBackupHealth:
     #: Stays the same while the same problem lasts, so the health alert
     #: goes out once and not on every run as the age grows.
     alert_key: str | None = None
+    #: Worth fixing, never unhealthy (no backup yet on a new install).
+    warning: bool = False
 
 
 def local_backup_health(
@@ -44,8 +49,10 @@ def local_backup_health(
     failure = _last_failure(state) if state is not None else None
     newest = refs[0] if refs else None
     if newest is None:
-        tail = f". Last attempt failed: {failure[1]}" if failure else ""
-        return LocalBackupHealth(False, f"no local backup yet{tail}", None, "none")
+        if failure is not None:
+            detail = f"no local backup yet. Last attempt failed: {failure[1]}"
+            return LocalBackupHealth(False, detail, None, "failed before any backup")
+        return LocalBackupHealth(False, "no local backup yet", None, "none", warning=True)
     age = max(0.0, (_utc(now) - _utc(newest.created_at)).total_seconds() / 3600)
     detail = f"newest verified local backup {newest.id} is {age:.1f}h old (fails after {late:g}h)"
     # Audit times are whole seconds.

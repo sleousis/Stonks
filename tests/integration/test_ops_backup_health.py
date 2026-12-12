@@ -41,11 +41,25 @@ def _settings(tmp_path: Path, monkeypatch):
 # ---- local backup age (REQ-OPS-BAK-23) -----------------------------------------------
 
 
-def test_no_local_backup_fails_health(tmp_path, monkeypatch):
+def test_no_local_backup_yet_is_a_warning_until_an_attempt_fails(tmp_path, monkeypatch):
+    """A new install has no backup until its first night: worth showing,
+    never unhealthy. A failed first attempt is a failure."""
     settings = _settings(tmp_path, monkeypatch)
     result = local_backup_health(settings, now=T0)
-    assert not result.ok and result.age_hours is None
+    assert not result.ok and result.warning and result.age_hours is None
     assert "no local backup yet" in result.detail
+
+    audit_backup(
+        state_at(settings.state.path),
+        actor="service:scheduler",
+        action="backup.create",
+        backup_id=None,
+        outcome="failed",
+        details={"error": "disk full"},
+    )
+    with SqliteState(settings.state.path) as state:
+        failed = local_backup_health(settings, now=T0, state=state)
+    assert not failed.ok and not failed.warning and "disk full" in failed.detail
 
 
 def test_the_newest_verified_backup_ages_into_a_failure(tmp_path, monkeypatch):

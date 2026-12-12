@@ -428,7 +428,7 @@ A backup is older than the data it replaces, so a restore makes the restored sta
 
 ### Backup health
 
-`stonks health`, the Health page and the scheduled health job show `local_backup`: the age of the newest verified local backup. It fails when there is none, when it is older than `[status_board] backup_late_hours` (26), or when the last backup attempt failed after it. The health job sends one alert to the admins when it starts failing and a daily reminder while it lasts. It never stops trading (REQ-OPS-BAK-23). With off-machine backup on, `offsite_backup` does the same for the copy in the bucket.
+`stonks health`, the Health page and the scheduled health job show `local_backup`: the age of the newest verified local backup. It fails when it is older than `[status_board] backup_late_hours` (26), or when the last backup attempt failed after it. A new install with no backup yet shows a warning until its first nightly backup. The health job sends one alert to the admins when it starts failing and a daily reminder while it lasts. It never stops trading (REQ-OPS-BAK-23). With off-machine backup on, `offsite_backup` does the same for the copy in the bucket.
 
 The `restore_drill` job runs on every install. Without a bucket it restores the newest local backup into a scratch folder, checks that the state DB is there, not empty and holds at least the rows the backup counted, then deletes the scratch folder (REQ-OPS-BAK-12). Run one by hand with `uv run stonks backup offsite drill --local`.
 
