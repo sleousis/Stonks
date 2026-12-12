@@ -17,6 +17,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
+from stonks.cli_common import call
+
 app = typer.Typer(
     help="Order tickets: what live books decided, approve or reject", no_args_is_help=True
 )
@@ -52,33 +55,15 @@ def _interactive() -> bool:
 
 
 def _service() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.tickets import TicketService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, TicketService(context)
+    return cli_common.service(TicketService)
 
 
 def _who(context: Any, user: str | None) -> Any:
     from stonks.cli import _halt_scope
 
     return _halt_scope(context, user)
-
-
-def _call(fn: Any) -> Any:
-    """Run a service call, turning its refusals into a usage error."""
-    from stonks.app.errors import AppError
-    from stonks.auth.errors import PermissionDenied
-
-    try:
-        return fn()
-    except (AppError, PermissionDenied) as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except ValueError as exc:  # request model validation
-        raise typer.BadParameter(str(exc)) from None
 
 
 def _money(value: float | None) -> str:
@@ -98,7 +83,7 @@ def list_(
         raise typer.BadParameter(" | ".join(_STATUSES), param_hint="--status")
     context, service = _service()
     who = _who(context, user)
-    views = _call(lambda: service.list(who, status=status, portfolio_id=portfolio))
+    views = call(lambda: service.list(who, status=status, portfolio_id=portfolio))
     if not views:
         console.print("no tickets")
         return
@@ -126,7 +111,7 @@ def show(
     """One ticket: the order, why it waits, the rules that touched it."""
     context, service = _service()
     who = _who(context, user)
-    t = _call(lambda: service.get(who, ticket_id))
+    t = call(lambda: service.get(who, ticket_id))
     price = f"limit {t.limit_price:g}" if t.limit_price is not None else "at the open"
     console.print(f"[bold]{t.id}[/bold] {t.side} {t.quantity:g} {t.ticker} ({price})")
     console.print(f"  portfolio   {t.portfolio_name} ({t.portfolio_id})")
@@ -160,9 +145,9 @@ def approve(
         )
     context, service = _service()
     who = _who(context, user)
-    body = _call(lambda: TicketApproval(ticket_ids=ticket_ids))
+    body = call(lambda: TicketApproval(ticket_ids=ticket_ids))
     typed = typer.prompt(f"Type {APPROVE_PHRASE} to approve {len(ticket_ids)} ticket(s)")
-    done = _call(lambda: service.approve(who, body, confirmation=typed))
+    done = call(lambda: service.approve(who, body, confirmation=typed))
     console.print(f"[green]approved {len(done.items)}[/green]: sent in their submit window")
     for t in done.items:
         console.print(f"  {t.id} {t.side} {t.quantity:g} {t.ticker} by {t.expires_at.isoformat()}")
@@ -179,6 +164,6 @@ def reject(
 
     context, service = _service()
     who = _who(context, user)
-    body = _call(lambda: TicketRejection(reason=reason))
-    t = _call(lambda: service.reject(who, ticket_id, body))
+    body = call(lambda: TicketRejection(reason=reason))
+    t = call(lambda: service.reject(who, ticket_id, body))
     console.print(f"[yellow]rejected[/yellow] {t.id} {t.side} {t.quantity:g} {t.ticker}")

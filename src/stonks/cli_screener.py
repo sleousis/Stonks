@@ -9,14 +9,15 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
 from stonks.cli_calendars import call, cli_principal
+from stonks.cli_common import parse_day
 
 app = typer.Typer(help="Stock screener and saved screens", no_args_is_help=True)
 
@@ -25,15 +26,6 @@ _SPEC = typer.Option(
     None, "--spec", help='screen as JSON, e.g. {"filters": [{"metric": "pe_ratio", "max": 15}]}'
 )
 _SCREEN = typer.Option(None, "--screen", help="one of your saved screens by id")
-
-
-def _day(value: str | None, flag: str) -> date | None:
-    if value is None:
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise typer.BadParameter("expected YYYY-MM-DD", param_hint=flag) from None
 
 
 def _spec(value: str | None) -> dict[str, Any] | None:
@@ -50,19 +42,12 @@ def _spec(value: str | None) -> dict[str, Any] | None:
 
 @contextmanager
 def _service() -> Iterator[tuple[Any, Any, Any]]:
-    from stonks.app.context import AppContext
     from stonks.app.jobs import JobRunner, JobStore
     from stonks.app.screener import ScreenerService
     from stonks.app.universes import UniverseService
-    from stonks.cli import _settings
 
-    settings = _settings()
-    context = AppContext(settings)
-    with context.state() as state:
-        state.migrate()
-    with context.lake() as lake:
-        lake.migrate()
-    runner = JobRunner(JobStore(settings.state.path), max_workers=1)
+    context = cli_common.shell_context(migrate_lake=True)
+    runner = JobRunner(JobStore(context.settings.state.path), max_workers=1)
     try:
         universes = UniverseService(context, runner)
         yield context, ScreenerService(context, universes), universes
@@ -97,7 +82,7 @@ def run(
     """Run a screen and print the matches with their metric values."""
     from stonks.app.screener import ScreenRunRequest
 
-    body = {"spec": _spec(spec), "screen_id": screen, "as_of": _day(as_of, "--as-of")}
+    body = {"spec": _spec(spec), "screen_id": screen, "as_of": parse_day(as_of, "--as-of")}
     request = call(lambda: ScreenRunRequest.model_validate(body))
     with _service() as (context, service, _):
         result = call(lambda: service.run(cli_principal(context, user), request))
@@ -177,8 +162,8 @@ def universe(
         "spec": _spec(spec),
         "screen_id": screen,
         "mode": mode,
-        "start": _day(start, "--start"),
-        "end": _day(end, "--end"),
+        "start": parse_day(start, "--start"),
+        "end": parse_day(end, "--end"),
         "rebalance": rebalance,
         "name": name,
         "refresh": False,
@@ -200,14 +185,9 @@ _WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 def _alerts() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.screen_alerts import ScreenAlertService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, ScreenAlertService(context)
+    return cli_common.service(ScreenAlertService)
 
 
 def _weekday(value: str | None) -> int | None:
@@ -308,7 +288,7 @@ def alerts_run(
     """Run every due screen alert of every person now (the scheduler's
     screen_alerts job). Opens the lake."""
     _, service = _alerts()
-    out = service.evaluate(as_of=_day(as_of, "--as-of"))
+    out = service.evaluate(as_of=parse_day(as_of, "--as-of"))
     Console().print(
         f"{out.ran} of {out.alerts} alerts ran: {out.baselines} baselines, {out.fired} found"
         f" new names, {out.published} sent, {out.failed} failed"

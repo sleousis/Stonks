@@ -7,13 +7,15 @@ write nothing but the files you name and the panel cache."""
 from __future__ import annotations
 
 import json
-from datetime import date
 from pathlib import Path
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
+
+from stonks import cli_common
+from stonks.cli_common import call, require_day
 
 app = typer.Typer(
     help="Factors: the library, formula checks, values, tear sheets and datasets",
@@ -35,13 +37,6 @@ _TICKERS = typer.Option(None, "--tickers", help="comma-separated tickers")
 _UNIVERSE = typer.Option(None, "--universe-id", help="a stored universe (point-in-time members)")
 
 
-def _day(value: str, flag: str) -> date:
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise typer.BadParameter("expected YYYY-MM-DD", param_hint=flag) from None
-
-
 def _ints(value: str, flag: str) -> list[int]:
     try:
         return [int(v) for v in value.split(",") if v.strip()]
@@ -52,24 +47,9 @@ def _ints(value: str, flag: str) -> list[int]:
 
 
 def _service() -> Any:
-    from stonks.app.context import AppContext
     from stonks.app.factors import FactorService
-    from stonks.cli import _settings
 
-    return FactorService(AppContext(_settings()))
-
-
-def _call(fn: Any) -> Any:
-    from pydantic import ValidationError as PydanticError
-
-    from stonks.app.errors import AppError
-
-    try:
-        return fn()
-    except AppError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except PydanticError as exc:
-        raise typer.BadParameter(exc.errors()[0]["msg"]) from None
+    return cli_common.service(FactorService, migrate_state=False)[1]
 
 
 def _universe(tickers: str | None, universe_id: str | None) -> dict[str, Any]:
@@ -92,7 +72,7 @@ def list_factors(
     kind: str | None = typer.Option(None, "--kind", help="expression or fundamental"),
 ) -> None:
     """Every library factor, or one family, set or kind."""
-    view = _call(lambda: _service().catalog(family=family, set=set_name, kind=kind))
+    view = call(lambda: _service().catalog(family=family, set=set_name, kind=kind))
     table = Table(title=f"{len(view.factors)} factors")
     for col in ("id", "set", "family", "dir", "warm-up", "description"):
         table.add_column(col)
@@ -112,7 +92,7 @@ def list_factors(
 @app.command("show")
 def show(factor_id: str = typer.Argument(..., help="a library factor id")) -> None:
     """One factor: formula, family, direction, hypothesis and warm-up."""
-    f = _call(lambda: _service().get(factor_id))
+    f = call(lambda: _service().get(factor_id))
     console.print(f"[bold]{f.id}[/bold] ({f.set}, {f.family}, {f.kind})")
     console.print(f.description)
     if f.expression:
@@ -139,7 +119,7 @@ def check(
     """Check a formula: it must parse and be point in time."""
     from stonks.app.factors import ExpressionCheckRequest
 
-    view = _call(lambda: _service().check_expression(ExpressionCheckRequest(expression=expression)))
+    view = call(lambda: _service().check_expression(ExpressionCheckRequest(expression=expression)))
     if not view.ok:
         console.print(f"[red]not a valid factor:[/red] {view.error}")
         raise typer.Exit(code=1)
@@ -160,11 +140,11 @@ def values(
 
     def run() -> Any:
         request = FactorValuesRequest(
-            factor=factor, as_of=_day(as_of, "--as-of"), **_universe(tickers, universe_id)
+            factor=factor, as_of=require_day(as_of, "--as-of"), **_universe(tickers, universe_id)
         )
         return _service().values(request)
 
-    view = _call(run)
+    view = call(run)
     if as_json:
         typer.echo(json.dumps(view.model_dump(mode="json"), indent=2))
         return
@@ -200,8 +180,8 @@ def tearsheet(
     def run() -> Any:
         request = FactorTearSheetRequest(
             factor=factor,
-            start=_day(start, "--start"),
-            end=_day(end, "--end"),
+            start=require_day(start, "--start"),
+            end=require_day(end, "--end"),
             interval=interval,
             horizons=_ints(horizons, "--horizons"),
             every_bars=every_bars,
@@ -210,7 +190,7 @@ def tearsheet(
         )
         return _service().compute_tearsheet(request)
 
-    sheet = _call(run)
+    sheet = call(run)
     if json_path is not None:
         Path(json_path).write_text(json.dumps(sheet.to_dict(), indent=2), encoding="utf-8")
     if html_path is not None:
@@ -286,8 +266,8 @@ def bench(
     def run() -> Any:
         request = FactorBenchRequest(
             factors=factors,
-            start=_day(start, "--start"),
-            end=_day(end, "--end"),
+            start=require_day(start, "--start"),
+            end=require_day(end, "--end"),
             interval=interval,
             horizon=horizon,
             every_bars=every_bars,
@@ -297,7 +277,7 @@ def bench(
         )
         return _service().bench(request)
 
-    result = _call(run)
+    result = call(run)
     if json_path is not None:
         Path(json_path).write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
     if result.status != "ok":
@@ -361,8 +341,8 @@ def dataset(
     def run() -> Any:
         request = FactorDatasetRequest(
             factors=factors,
-            start=_day(start, "--start"),
-            end=_day(end, "--end"),
+            start=require_day(start, "--start"),
+            end=require_day(end, "--end"),
             interval=interval,
             label_horizon=None if no_label else label_horizon,
             **_universe(tickers, universe_id),
@@ -371,6 +351,6 @@ def dataset(
 
     from stonks.factors.dataset import write_dataset
 
-    frame = _call(run)
+    frame = call(run)
     write_dataset(frame, target)
     console.print(f"wrote {len(frame)} rows x {len(frame.columns)} columns to {target}")

@@ -18,6 +18,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
 from stonks.cli_calendars import call, cli_principal
 
 app = typer.Typer(help="CSV statement imports for brokers without an API", no_args_is_help=True)
@@ -45,14 +46,9 @@ _FILE = typer.Argument(..., help="the CSV file")
 
 
 def _service() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.statement_imports import StatementImportService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, StatementImportService(context)
+    return cli_common.service(StatementImportService)
 
 
 def _request(

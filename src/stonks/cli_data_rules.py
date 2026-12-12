@@ -11,6 +11,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
+
 retention_app = typer.Typer(
     help="How long records are kept (docs/retention.md)", no_args_is_help=True
 )
@@ -23,10 +25,8 @@ SHELL_ACTOR = "service:cli"
 
 
 def _context() -> Any:
-    from stonks.app.context import AppContext
-    from stonks.cli import _settings
-
-    return AppContext(_settings())
+    """The app context. Nothing here migrates the state."""
+    return cli_common.shell_context(migrate_state=False)
 
 
 @retention_app.command("show")

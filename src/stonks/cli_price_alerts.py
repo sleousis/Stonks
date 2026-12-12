@@ -7,12 +7,14 @@ checks every rule of every person, as the operator."""
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
+
+from stonks import cli_common
+from stonks.cli_common import call, parse_day
 
 app = typer.Typer(help="Price alerts on tickers and watchlists", no_args_is_help=True)
 
@@ -28,14 +30,9 @@ console = _LazyConsole()
 
 
 def _service() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.price_alerts import PriceAlertService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, PriceAlertService(context)
+    return cli_common.service(PriceAlertService)
 
 
 def _principal(context: Any, user: str) -> Any:
@@ -59,16 +56,6 @@ def _principal(context: Any, user: str) -> Any:
     )
 
 
-def _call(fn: Any) -> Any:
-    from stonks.app.errors import AppError
-    from stonks.auth.errors import PermissionDenied
-
-    try:
-        return fn()
-    except (AppError, PermissionDenied, ValueError) as exc:
-        raise typer.BadParameter(str(exc)) from None
-
-
 def _target(rule: Any) -> str:
     return rule.ticker or f"watchlist {rule.watchlist_id}"
 
@@ -88,7 +75,7 @@ def _fires(rule: Any) -> str:
 def list_rules(user: str = _USER) -> None:
     """A person's rules, with the price each last saw."""
     context, service = _service()
-    rules = _call(lambda: service.list(_principal(context, user)))
+    rules = call(lambda: service.list(_principal(context, user)))
     if not rules:
         console.print("no price alerts")
         return
@@ -151,7 +138,7 @@ def create(
         )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
-    rule = _call(lambda: service.create(principal, body))
+    rule = call(lambda: service.create(principal, body))
     console.print(f"[green]created[/green] {rule.id}: {_target(rule)} {rule.condition}")
 
 
@@ -160,7 +147,7 @@ def delete(alert_id: str = typer.Argument(...), user: str = _USER) -> None:
     """Delete one of the person's rules."""
     context, service = _service()
     principal = _principal(context, user)
-    _call(lambda: service.delete(principal, alert_id))
+    call(lambda: service.delete(principal, alert_id))
     console.print(f"deleted {alert_id}")
 
 
@@ -169,7 +156,7 @@ def events(user: str = _USER, limit: int = typer.Option(20, "--limit", min=1, ma
     """When the person's rules fired, newest first."""
     context, service = _service()
     principal = _principal(context, user)
-    page = _call(lambda: service.events(principal, rule_id=None, limit=limit, offset=0))
+    page = call(lambda: service.events(principal, rule_id=None, limit=limit, offset=0))
     if not page.items:
         console.print("no price alert has fired yet")
         return
@@ -183,12 +170,9 @@ def run(
 ) -> None:
     """Check every enabled rule of every person against the latest closes
     and send what fired (the scheduler's price_alerts job)."""
-    try:
-        day = date.fromisoformat(as_of) if as_of else None
-    except ValueError:
-        raise typer.BadParameter("expected YYYY-MM-DD", param_hint="--as-of") from None
+    day = parse_day(as_of or None, "--as-of")
     _, service = _service()
-    out = _call(lambda: service.evaluate(None, day))
+    out = call(lambda: service.evaluate(None, day))
     console.print(
         f"{out.rules} rules, {out.checked} checked, {out.fired} fired, {out.published} sent"
     )

@@ -15,6 +15,11 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
+
+# ``_call`` and ``_day`` keep their names: cli_journal and cli_tax import them from here
+from stonks.cli_common import call as _call
+from stonks.cli_common import parse_day as _day
 from stonks.production.tca import GROUP_BYS
 
 app = typer.Typer(
@@ -41,33 +46,10 @@ _PORTFOLIO = typer.Option(
 _SINCE = typer.Option(None, "--since", help="orders decided on or after this day (YYYY-MM-DD)")
 
 
-def _day(value: str | None, flag: str) -> date | None:
-    if value is None:
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise typer.BadParameter("expected YYYY-MM-DD", param_hint=flag) from None
-
-
 def _service() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.tca import TcaService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, TcaService(context)
-
-
-def _call(fn: Any) -> Any:
-    from stonks.app.errors import AppError
-
-    try:
-        return fn()
-    except AppError as exc:
-        raise typer.BadParameter(str(exc)) from None
+    return cli_common.service(TcaService)
 
 
 def _who(context: Any, user: str | None) -> Any:
