@@ -86,7 +86,10 @@ class Journal:
             merged.update(entry.data)
         return OpenDeploy(deploy_id, mine, merged)
 
-    def finish(self, deploy_id: str, at: datetime, result: str) -> None:
-        self.write(deploy_id, "finished", "end", at, result=result)
+    def finish(self, deploy_id: str, at: datetime, result: str, reason: str | None = None) -> None:
+        if reason:
+            self.write(deploy_id, "finished", "end", at, result=result, reason=reason)
+        else:
+            self.write(deploy_id, "finished", "end", at, result=result)
         with contextlib.suppress(OSError):
             os.replace(self.path, self.path.with_name("journal.prev.jsonl"))
