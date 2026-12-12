@@ -23,6 +23,7 @@ import pandas as pd
 import pydantic
 import requests
 
+from stonks.core.cancel import Cancelled, checkpoint
 from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
@@ -47,7 +48,7 @@ from stonks.ingest.schemas import (
     RawPriceBar,
 )
 from stonks.ingest.sessions import SessionCloses, default_sessions, drop_open_sessions
-from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.ingest.sources.base import DataSource, DataSourceError, SchemaDriftError
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
 from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
@@ -671,6 +672,7 @@ class IngestPipeline:
         DataFrame → validate → upsert the clean rows, quarantine the rest."""
         quality = RunQuality()
         run: dict[str, int] = {}
+        stored: set[str] = set()
         stale_ref = as_of or datetime.now(UTC).date()
 
         def ingest(ticker: str) -> dict[str, Any]:
@@ -696,6 +698,7 @@ class IngestPipeline:
                 self._readjust(ticker, clean, quality)
             upsert(clean)
             if not clean.empty:
+                stored.add(ticker)
                 # a price-only ticker still needs an asset class to trade
                 profile = minimal_profile(ticker, source_id=supplier)
                 self._lake.insert_missing_instruments(_rows_to_df([profile]))
@@ -706,11 +709,13 @@ class IngestPipeline:
                 kind=kind,
                 units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
                 on_open=lambda run_id: run.__setitem__("id", run_id),
+                quality=quality,
             )
         except BaseException:
             if "id" in run:
                 record_run_quality(self._lake, run["id"], quality)
             raise
+        quality.check_volume(len(set(tickers)), len(stored), self._quality.config)
         record_run_quality(self._lake, result.run_id, quality)
         summary = quality.to_dict()
         self._alert(result, summary, quality.breaches(self._quality.config))
@@ -917,6 +922,7 @@ class IngestPipeline:
         units: Iterable[tuple[dict[str, Any], Callable[[], dict[str, Any]]]],
         event: str = "ticker",
         on_open: Callable[[int], None] | None = None,
+        quality: RunQuality | None = None,
     ) -> IngestRunResult:
         """Run each ``(log_context, work)`` unit under one ``ingest_runs`` row.
 
@@ -927,7 +933,17 @@ class IngestPipeline:
 
         Progress: one "Fetching" step counted in units (``event``), its
         detail the unit at work and how many failed so far.
+
+        Cancel (REQ-DATA-ING-8): before each unit the ambient
+        :func:`~stonks.core.cancel.checkpoint` runs, so a cancelled job
+        stops once the unit in flight is stored; the row closes
+        ``cancelled``. A unit whose vendor answer lost an expected field
+        records a ``schema_drift`` warning on ``quality`` (REQ-DATA-SRC-12).
+        Bar runs pass their own ``quality``; for other runs the warnings
+        are stored and alerted here.
         """
+        own_quality = quality is None
+        run_quality_ = quality if quality is not None else RunQuality()
         units = list(units)
         run_id = self._lake.open_ingest_run(source=self._source.source_id, kind=kind)
         if on_open is not None:
@@ -949,6 +965,7 @@ class IngestPipeline:
                 step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
             ):
                 for context, work in units:
+                    checkpoint()
                     if time.monotonic() - beat >= HEARTBEAT_SECONDS:
                         self._lake.touch_ingest_run(run_id)
                         beat = time.monotonic()
@@ -957,7 +974,19 @@ class IngestPipeline:
                         fields = work()
                     except _SOFT_FAIL_EXCEPTIONS as exc:
                         failed += 1
-                        failed_units.append(str(context.get("ticker", context)))
+                        name = str(context.get("ticker", context))
+                        failed_units.append(name)
+                        drifted = drift_fields(exc)
+                        if drifted:
+                            run_quality_.warnings.append(
+                                SeriesWarning(
+                                    name,
+                                    "schema_drift",
+                                    1,
+                                    f"missing field{'s' if len(drifted) > 1 else ''}: "
+                                    + ", ".join(drifted),
+                                )
+                            )
                         last_error = format_exception(exc)
                         log.warning(f"{event}.failed", **context, error=last_error)
                         fetching.advance()
@@ -985,6 +1014,19 @@ class IngestPipeline:
         except BaseException as exc:
             # BaseException on purpose: SystemExit / KeyboardInterrupt must
             # also close the row to a terminal status before propagating.
+            if isinstance(exc, Cancelled):
+                # asked to stop: the units before it stay stored
+                self._lake.close_ingest_run(
+                    run_id,
+                    tickers_ok=ok,
+                    tickers_failed=failed,
+                    status="cancelled",
+                    error="cancelled",
+                )
+                log.info("run.cancelled", tickers_ok=ok, tickers_failed=failed)
+                if own_quality and run_quality_.warnings:
+                    record_run_quality(self._lake, run_id, run_quality_)
+                raise
             last_error = format_exception(exc)
             self._lake.close_ingest_run(
                 run_id,
@@ -1008,7 +1050,7 @@ class IngestPipeline:
         log.info("run.finished", status=status, tickers_ok=ok, tickers_failed=failed)
         if unexpected:
             self._alert_unexpected(run_id, kind, unexpected)
-        return IngestRunResult(
+        result = IngestRunResult(
             run_id=run_id,
             kind=kind,
             status=status,
@@ -1018,6 +1060,12 @@ class IngestPipeline:
             unexpected=tuple(name for name, _ in unexpected),
             unexpected_errors=dict(unexpected),
         )
+        if own_quality and run_quality_.warnings:
+            record_run_quality(self._lake, run_id, run_quality_)
+            summary = run_quality_.to_dict()
+            result = replace(result, quality=summary)
+            self._alert(result, summary, run_quality_.breaches(self._quality.config))
+        return result
 
     def _alert_unexpected(self, run_id: int, kind: str, errors: list[tuple[str, str]]) -> None:
         """Tell the admins an ingest run hit errors no vendor explains
@@ -1042,6 +1090,28 @@ class IngestPipeline:
             )
         except Exception as exc:  # an alert never breaks the run
             self._log.error("run.alert_failed", run_id=run_id, error_type=type(exc).__name__)
+
+
+def drift_fields(exc: BaseException) -> tuple[str, ...]:
+    """The expected fields a vendor answer lacked, when ``exc`` says so: a
+    :class:`SchemaDriftError`, or a pydantic ``missing`` error (also when
+    an adapter wrapped it). Empty for every other failure."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, SchemaDriftError) and current.fields:
+            return tuple(current.fields)
+        if isinstance(current, pydantic.ValidationError):
+            missing = [
+                ".".join(str(p) for p in err.get("loc", ()))
+                for err in current.errors()
+                if err.get("type") == "missing"
+            ]
+            if missing:
+                return tuple(dict.fromkeys(missing))
+        current = current.__cause__ or current.__context__
+    return ()
 
 
 def _traceback_text(exc: BaseException) -> str:

@@ -181,7 +181,37 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Stop one of your background jobs: a queued job never starts, and a\nrunning lab run stops at its next trial (it ends cancelled). Other\nrunning jobs cannot be interrupted (409). Ticks and ingests need an\nadmin.",
+      "description": "Cancel an ingest job: a queued one never runs, a running one stops\nonce the ticker in flight is stored (the tickers before it stay).\nNeeds an admin; the cancel is audited. Without confirm=true returns\na preview (status, kind, ticker count) and changes nothing.",
+      "input_schema": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "cancel_ingestArguments",
+        "type": "object"
+      },
+      "name": "cancel_ingest",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
+        "destructive": true,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Stop one of your background jobs: a queued job never starts, a\nrunning lab run stops at its next trial and a running ingest after\nthe ticker in flight (both end cancelled). Other running jobs cannot\nbe interrupted (409). Ticks and ingests need an admin; for an\ningest, cancel_ingest previews first.",
       "input_schema": {
         "properties": {
           "job_id": {

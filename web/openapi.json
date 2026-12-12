@@ -71431,6 +71431,95 @@
         ]
       }
     },
+    "/api/ingest/jobs/{job_id}/cancel": {
+      "post": {
+        "description": "Cancel an ingest job. A queued one never runs; a running one stops\nonce the ticker in flight is stored and ends ``cancelled``. Writes an\n``ingest.cancel`` audit row. Another kind of job is a 404.",
+        "operationId": "cancelIngest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Ingest",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/ingest/jobs/{job_id}/result": {
       "get": {
         "description": "The result of a succeeded ingest job (409 until it has succeeded).",
@@ -71659,7 +71748,7 @@
         ]
       },
       "post": {
-        "description": "Queue an ingest run; poll ``/api/jobs/{id}`` or stream its events.",
+        "description": "Queue an ingest run; poll ``/api/jobs/{id}`` or stream its events.\nAt most ``[ingest.requests] max_tickers`` tickers, and no date in the\nfuture (422 otherwise). Writes an ``ingest.start`` audit row.",
         "operationId": "startIngest",
         "requestBody": {
           "content": {

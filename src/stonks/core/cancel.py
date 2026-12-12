@@ -21,6 +21,14 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+
+class Cancelled(BaseException):  # a signal, not an error
+    """Raised by a bound check once the work was asked to stop. The job
+    runner's ``JobCancelled`` is one. Code that owns a record of the work
+    (an ``ingest_runs`` row) catches it to close that record as cancelled,
+    then raises it again."""
+
+
 _CHECK: ContextVar[Callable[[], None] | None] = ContextVar("stonks_cancel_check", default=None)
 
 

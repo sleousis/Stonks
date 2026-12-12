@@ -376,6 +376,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/ingest/backfill/status` | Get Backfill Status | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
 | POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupRequest](#backfilltopuprequest) | [Job](#job) |
 | GET | `/api/ingest/backfill/topup/{job_id}/result` | Get Backfill Topup Result | sign-in |  | [BackfillTopupView](#backfilltopupview) |
+| POST | `/api/ingest/jobs/{job_id}/cancel` | Cancel Ingest | `operations.run` |  | [Job](#job) |
 | GET | `/api/ingest/jobs/{job_id}/result` | Get Ingest Result | sign-in |  | [IngestResultView](#ingestresultview) |
 | GET | `/api/ingest/runs` | List Runs | sign-in |  | [Page_IngestRunView_](#page_ingestrunview_) |
 | POST | `/api/ingest/runs` | Start Ingest | `operations.run` | [IngestRequest](#ingestrequest) | [Job](#job) |

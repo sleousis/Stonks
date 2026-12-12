@@ -44,8 +44,25 @@ def list_runs(
 def start_ingest(
     body: IngestRequest, services: ServicesDep, principal: PrincipalDep, response: Response
 ) -> Job:
-    """Queue an ingest run; poll ``/api/jobs/{id}`` or stream its events."""
-    return accepted(services.ingest.submit(body, owner_id=principal.user_id), response)
+    """Queue an ingest run; poll ``/api/jobs/{id}`` or stream its events.
+    At most ``[ingest.requests] max_tickers`` tickers, and no date in the
+    future (422 otherwise). Writes an ``ingest.start`` audit row."""
+    return accepted(
+        services.ingest.submit(body, owner_id=principal.user_id, actor=principal.actor), response
+    )
+
+
+@router.post(
+    "/jobs/{job_id}/cancel",
+    response_model=Job,
+    operation_id="cancelIngest",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def cancel_ingest(job_id: str, services: ServicesDep, principal: PrincipalDep) -> Job:
+    """Cancel an ingest job. A queued one never runs; a running one stops
+    once the ticker in flight is stored and ends ``cancelled``. Writes an
+    ``ingest.cancel`` audit row. Another kind of job is a 404."""
+    return services.jobs.cancel(job_id, principal, kind=INGEST_JOB)
 
 
 @router.get(

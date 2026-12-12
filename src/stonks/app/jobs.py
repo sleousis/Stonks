@@ -37,15 +37,16 @@ Concurrency model
   :meth:`JobStore.recover_interrupted` at the next startup.
 - **Cancellation.** A ``queued`` job can always be cancelled (it never
   runs). A ``running`` job can be cancelled only when its kind was
-  registered ``cancellable`` (lab runs, backtests, sweeps): cancellation is
+  registered ``cancellable`` (lab runs, backtests, sweeps, ingests): cancellation is
   cooperative — the handler checks :meth:`JobContext.check_cancelled`
   between tuning trials and survival tests, and the runner binds that check
   for :func:`stonks.core.cancel.checkpoint`, which the backtest bar loop
   calls on every bar. A handler may also name calls to make on cancel
   (:meth:`JobContext.interrupting`, the lab run's ``lake.interrupt``), so
   one long lake query cannot hold the worker; whatever the interrupted call
-  raises then ends the job ``cancelled``. Ticks and ingests are never
-  interrupted mid-way (a half-applied tick is worse than a finished one).
+  raises then ends the job ``cancelled``. Ticks are never interrupted
+  mid-way (a half-applied tick is worse than a finished one). An ingest
+  stops between tickers, once the one in flight is stored.
 - **Memory guard** (``app/memory_guard.py``). When the process's private
   memory outside DuckDB's cache passes ``[jobs]`` limit, :meth:`JobRunner.abort_research` stops
   every running cancellable research job the same way; each ends
@@ -86,7 +87,7 @@ from pydantic import BaseModel
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import to_jsonable
-from stonks.core.cancel import cancellation
+from stonks.core.cancel import Cancelled, cancellation
 from stonks.core.progress import (
     ProgressTracker,
     StepHandle,
@@ -627,7 +628,7 @@ class JobParked(BaseException):  # a signal, not an error
         self.resume = resume
 
 
-class JobCancelled(BaseException):  # a signal, not an error
+class JobCancelled(Cancelled):  # a signal, not an error
     """Raised by :meth:`JobContext.check_cancelled` once cancellation of a
     running job was requested; the runner records the job ``cancelled``.
 
@@ -885,6 +886,9 @@ class _Registration:
     #: Kept and started again after a restart. Ticks are not: a late
     #: trading run is worse than none, and the scheduler catches up.
     requeue: bool = True
+    #: Called with the job and the actor after a cancel of this kind was
+    #: accepted (the ingest's audit row, REQ-DATA-ING-15).
+    on_cancel: Callable[[Job, str], None] | None = None
 
 
 #: How long a short write waits for its lane before the caller gets a
@@ -980,6 +984,7 @@ class JobRunner:
         operation: bool | None = None,
         restart: RestartPolicy | None = None,
         requeue: bool = True,
+        on_cancel: Callable[[Job, str], None] | None = None,
     ) -> None:
         """Register ``handler`` for ``kind``. Jobs sharing a ``lock`` name
         run one at a time on that lock's own worker (e.g. every lake writer
@@ -991,7 +996,8 @@ class JobRunner:
         ``restart`` says what the job does when the app restarts (see
         :data:`RestartPolicy`); every kind declares one (a test checks).
         ``requeue=False`` kinds that were queued at a stop are not started
-        again after it."""
+        again after it. ``on_cancel(job, actor)`` runs after a cancel of
+        this kind was accepted (:meth:`after_cancel`)."""
         if restart is not None and restart not in RESTART_POLICIES:
             raise ValueError(f"restart must be one of {RESTART_POLICIES}, got {restart!r}")
         with self._guard:
@@ -1002,6 +1008,7 @@ class JobRunner:
                 operation=lock is not None if operation is None else operation,
                 restart=restart,
                 requeue=requeue,
+                on_cancel=on_cancel,
             )
             if lock is not None and lock not in self._lanes:
                 self._lanes[lock] = ThreadPoolExecutor(
@@ -1268,6 +1275,17 @@ class JobRunner:
             raise ConflictError(f"job {job_id} is running and cannot be cancelled")
         raise ConflictError(f"job {job_id} already finished ({job.status})")
 
+    def after_cancel(self, job: Job, actor: str) -> None:
+        """Run the kind's ``on_cancel`` hook for an accepted cancel. A
+        failing hook is logged and never undoes the cancel."""
+        reg = self._handlers.get(job.kind)
+        if reg is None or reg.on_cancel is None:
+            return
+        try:
+            reg.on_cancel(job, actor)
+        except Exception as exc:
+            _log.error("job.cancel_hook_failed", job_id=job.id, kind=job.kind, error=str(exc))
+
     def is_tracked(self, job_id: str) -> bool:
         """True while this runner still holds the job (queued or running).
         A non-terminal job that is not tracked will never be updated by this
@@ -1333,7 +1351,8 @@ class JobRunner:
         - Jobs that never started are cancelled.
         - Running ``cancellable`` jobs (lab runs, backtests, sweeps) are asked
           to stop and end ``cancelled`` at their next checkpoint.
-        - Other running jobs (ticks, ingests) run to completion.
+        - Other running jobs (ticks, and ingests, which are cancellable
+          but ``checkpoint`` jobs) run to completion.
 
         ``wait=False`` returns without joining workers, but it cannot make
         the process exit sooner: ``concurrent.futures`` joins every worker
@@ -1366,7 +1385,9 @@ class JobRunner:
                     continue
                 if keep_queued and reg.restart in ("checkpoint", "rerun"):
                     contexts[job_id].request_park()
-                if reg.cancellable:
+                # A checkpoint job (an ingest) parks at its next batch or
+                # runs to its end: a stop never cancels it half way.
+                if reg.cancellable and reg.restart != "checkpoint":
                     if keep_queued:
                         contexts[job_id].request_park()
                     contexts[job_id].request_cancel()

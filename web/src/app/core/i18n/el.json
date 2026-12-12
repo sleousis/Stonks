@@ -8337,6 +8337,8 @@
   "Halt state unknown": "Άγνωστη κατάσταση παύσης",
   "Halt state unknown. Last read {time}": "Άγνωστη κατάσταση παύσης. Τελευταία ανάγνωση {time}",
   "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση.",
+  "It stops once the ticker it is fetching is stored. Tickers already stored stay.": "Σταματά μόλις αποθηκευτεί το σύμβολο που φέρνει τώρα. Όσα σύμβολα έχουν ήδη αποθηκευτεί μένουν.",
+  "Dates cannot be in the future.": "Οι ημερομηνίες δεν μπορούν να είναι στο μέλλον.",
   "Synced from your broker": "Συγχρονίστηκε από τον μεσίτη σας",
   "Imported from a statement": "Εισήχθη από κατάσταση λογαριασμού",
   "No daily prices are stored for this ticker, so the moves are not shown.": "Δεν υπάρχουν αποθηκευμένες ημερήσιες τιμές για αυτό το σύμβολο, γι' αυτό οι κινήσεις δεν εμφανίζονται.",

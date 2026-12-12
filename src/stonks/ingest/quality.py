@@ -72,6 +72,8 @@ WarningCode = Literal[
     "flat_price_streak",
     "zero_volume_streak",
     "no_data",
+    "schema_drift",
+    "volume_drop",
 ]
 WARNING_CODES: tuple[str, ...] = WarningCode.__args__  # type: ignore[attr-defined]
 
@@ -373,7 +375,27 @@ class RunQuality:
 
     @property
     def warned_tickers(self) -> list[str]:
-        return sorted({w.ticker for w in self.warnings})
+        # a run-level warning (``volume_drop``) names no ticker
+        return sorted({w.ticker for w in self.warnings if w.ticker})
+
+    def check_volume(self, expected: int, stored: int, config: DataQualityConfig) -> None:
+        """Add a run-level ``volume_drop`` warning when ``stored`` (tickers
+        that stored at least one bar) falls short of ``expected`` (tickers
+        asked for) by more than ``config.volume_drop_tolerance``. Runs
+        smaller than ``config.volume_drop_min_tickers`` are not judged
+        (REQ-DATA-ING-11)."""
+        if expected <= 0 or expected < config.volume_drop_min_tickers:
+            return
+        if stored >= expected * (1.0 - config.volume_drop_tolerance):
+            return
+        self.warnings.append(
+            SeriesWarning(
+                "",
+                "volume_drop",
+                expected - stored,
+                f"stored bars for {stored} of {expected} tickers",
+            )
+        )
 
     def to_dict(self) -> dict[str, Any]:
         warning_counts = Counter(w.code for w in self.warnings)
@@ -400,6 +422,12 @@ class RunQuality:
             out.append(f"{len(self.warned_tickers)} ticker(s) with quality warnings")
         if config.alert_on_fallback and self.supplied_by:
             out.append(f"{len(self.supplied_by)} ticker(s) served by a fallback source")
+        for w in self.warnings:
+            if w.code == "volume_drop":
+                out.append(f"volume_drop: {w.detail}")
+        drifted = sorted({w.ticker for w in self.warnings if w.code == "schema_drift"})
+        if drifted:
+            out.append(f"schema_drift: the vendor answer for {len(drifted)} unit(s) lost a field")
         return out
 
 

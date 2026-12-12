@@ -128,6 +128,7 @@ from stonks.ingest.sources.base import (
     DataSourceError,
     QuotaExceededError,
     RequestMeter,
+    SchemaDriftError,
 )
 from stonks.ingest.sources.eodhd_options import fetch_option_quotes
 from stonks.logging import get_logger
@@ -510,15 +511,26 @@ class EodhdFieldParseError(DataSourceError):
 # ---- pure parsers (unit-tested) --------------------------------------------
 
 
+#: Fields every EOD price answer carries. When every row lacks one, the
+#: vendor changed its schema (REQ-DATA-SRC-12).
+_PRICE_EXPECTED_FIELDS = ("date", "close")
+
+
 def parse_prices_response(ticker: str, payload: Any) -> Iterator[RawPriceBar]:
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return iter(())
-    for row in payload:
-        if not isinstance(row, dict):
-            continue
+    rows = [r for r in payload if isinstance(r, dict)]
+    for row in rows:
         if _FREE_TIER_WARNING_KEY in row and "date" not in row:
             raise EodhdFreeTierError(str(row.get(_FREE_TIER_WARNING_KEY)))
+    lost = tuple(f for f in _PRICE_EXPECTED_FIELDS if rows and all(f not in r for r in rows))
+    if lost:
+        raise SchemaDriftError(
+            f"eodhd prices for {ticker} have no {', '.join(repr(f) for f in lost)}",
+            fields=lost,
+        )
+    for row in rows:
         if "date" not in row:
             continue
         # a null or missing price is kept as None: the quality checker

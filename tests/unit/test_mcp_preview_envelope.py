@@ -27,6 +27,7 @@ from stonks.mcp.tools import (
     execution,
     guarded,
     halts,
+    jobs,
     model_versions,
     notifications,
     orders,
@@ -151,6 +152,7 @@ MODULES = (
     execution,
     guarded,
     halts,
+    jobs,
     model_versions,
     notifications,
     orders,
@@ -219,6 +221,7 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         {"client_id": "c1", "reason": R, "portfolio_id": "pf1", "quantity": 2},
     ),
     ("cancel_order", "cancel_order", {"client_id": "c1", "reason": R, "portfolio_id": "pf1"}),
+    ("cancel_ingest", "cancel_ingest", {"job_id": "j1"}),
     ("delete_price_alert", "delete_price_alert", {"alert_id": "pa1"}),
     ("delete_screen", "delete_screen", {"screen_id": "scr1"}),
     (

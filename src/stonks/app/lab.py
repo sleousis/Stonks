@@ -1006,6 +1006,20 @@ def mirror_job_progress(handle: Any, job: Any, label: str) -> None:
         _log.warning("lab.progress.mirror_failed", error=str(exc))
 
 
+def show_ensure_report(handle: Any, job: Any) -> None:
+    """End the "Fetching missing data" step ``handle`` with the data job's
+    report in plain words (fetched, up to date, clipped, failed), so the
+    trader reads it before the run uses the data (REQ-DATA-ENS-8). Best
+    effort: a result that is not a report leaves the step as it was."""
+    from stonks.ingest.ensure import EnsureReport, ensure_sentence
+
+    try:
+        report = EnsureReport.model_validate(getattr(job, "result", None))
+    except Exception:
+        return
+    handle.detail(ensure_sentence(report))
+
+
 def _tree_messages(root: dict[str, Any], label: str) -> list[WorkerMessage]:
     """``WorkerMessage``s rebuilding ``root`` (a snapshot's root node) as
     task 0: the root itself, then every started node below it."""
@@ -1503,6 +1517,7 @@ class LabService:
                 raise ConflictError(
                     f"data job {job.id} {final.status}: {final.error or 'no detail'}"
                 )
+            show_ensure_report(ensure, final)
         return job.id
 
     def run_lab_class(
