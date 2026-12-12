@@ -13,7 +13,14 @@ Pure ASGI middleware over :class:`stonks.app.idempotency.IdempotencyStore`:
 
 The caller is resolved before the key is looked up, so a revoked
 credential never gets a kept answer: it falls through to the route, which
-refuses it. Event streams are never kept.
+refuses it. Event streams are never kept, and neither is an answer with
+``Retry-After`` (a refusal that passes, like a running tick): the same key
+runs again once the wait is over.
+
+A client that goes away while its write runs (REQ-API-ERR-11): the route
+still runs to the end in its own transaction, so the write lands whole or
+not at all, and its answer is kept although it could not be sent. A repeat
+with the same key gets that answer instead of writing twice.
 """
 
 from __future__ import annotations
@@ -152,26 +159,40 @@ class IdempotencyMiddleware:
         status = 500
         content_type: str | None = None
         stream = False
+        passing = False
+        gone = False
         chunks: list[bytes] = []
 
         async def capture(message: Message) -> None:
-            nonlocal status, content_type, stream
+            nonlocal status, content_type, stream, passing, gone
             if message["type"] == "http.response.start":
                 status = int(message["status"])
                 for name, value in message.get("headers", []):
                     if name.lower() == b"content-type":
                         content_type = value.decode("latin-1")
+                    elif name.lower() == b"retry-after":
+                        passing = True
                 stream = bool(content_type and content_type.startswith("text/event-stream"))
             elif message["type"] == "http.response.body" and not stream:
                 chunks.append(message.get("body", b""))
-            await send(message)
+            if gone:
+                return
+            try:
+                await send(message)
+            except OSError:
+                if stream:
+                    raise
+                # The client went away: the write still finishes and its
+                # answer is kept for the repeat.
+                gone = True
+                _log.info("idempotency.client_gone", status=status)
 
         try:
             await self.app(scope, receive, capture)
         except BaseException:
             await anyio.to_thread.run_sync(store.release, user_id, key)
             raise
-        if stream:
+        if stream or passing:
             await anyio.to_thread.run_sync(store.release, user_id, key)
             return
         try:

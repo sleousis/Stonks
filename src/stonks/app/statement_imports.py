@@ -21,6 +21,15 @@ them like any synced account.
   every language the broker writes, and instruments map to tickers by ISIN
   (:mod:`stonks.connections.statement_presets`). A holdings export sets the
   holdings and cash on its day instead of adding activities.
+- **All or nothing.** A commit writes the rows, the import record, a new
+  portfolio and the rebuilt holdings in one transaction: a failure leaves
+  none of it, and the same file again imports it once (REQ-BOOKS-FAIL-5).
+- **The file is not kept.** Only the parsed rows and the file's SHA-256
+  are stored (REQ-BOOKS-IMP-15).
+- **Uncovered instruments.** A row whose ISIN or symbol maps to no ticker
+  is kept by that symbol with its value. ``map_symbol`` maps it by hand
+  later, on every import of yours, without importing again
+  (REQ-BOOKS-IMP-14).
 - The imports live on one connection per person (provider ``csv``) that
   never syncs. The target is a broker portfolio: an existing one linked to
   that connection, or a new one made on the first import.
@@ -31,6 +40,7 @@ Reading your imports needs ``data.read``. Preview, import and undo need
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 import sqlite3
@@ -201,6 +211,33 @@ class StatementImportView(BaseModel):
     last_date: date | None
     created_at: datetime
     undone_at: datetime | None
+    #: SHA-256 of the file; the file itself is not kept (null before 090).
+    content_sha256: str | None = None
+
+
+class SymbolMappingRequest(BaseModel):
+    """Map an instrument no ticker was found for to a ticker, by hand."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    raw_symbol: str = Field(
+        min_length=1, max_length=64, description="The ISIN or symbol as the file had it."
+    )
+    ticker: str = Field(
+        min_length=1,
+        max_length=32,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9.\-_]*$",
+        description="The ticker to use, e.g. ABI.BR.",
+    )
+
+
+class SymbolMappingView(BaseModel):
+    raw_symbol: str
+    ticker: str
+    #: Imported activities and holdings lines that now carry the ticker.
+    rows_mapped: int
+    #: The portfolios whose holdings were worked out again.
+    portfolio_ids: list[str]
 
 
 def _import_view(row: sqlite3.Row) -> StatementImportView:
@@ -221,6 +258,7 @@ def _import_view(row: sqlite3.Row) -> StatementImportView:
         last_date=date.fromisoformat(r["last_date"]) if r["last_date"] else None,
         created_at=datetime.fromisoformat(r["created_at"]),
         undone_at=datetime.fromisoformat(r["undone_at"]) if r["undone_at"] else None,
+        content_sha256=r.get("content_sha256"),
     )
 
 
@@ -450,6 +488,63 @@ class StatementImportService:
             )
             return self._get(state, scope.user_id, import_id)
 
+    def map_symbol(self, principal: Principal, body: SymbolMappingRequest) -> SymbolMappingView:
+        """Give an uncovered instrument of your imports a ticker. Every
+        imported activity and holdings line of yours with that symbol and no
+        ticker gets it, and the holdings of their portfolios are worked out
+        again. Nothing is imported again. 404 when none of your rows has
+        that symbol without a ticker."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        scope = _person(principal)
+        symbol = body.raw_symbol.strip()
+        ticker = body.ticker.strip().upper()
+        now = self._clock()
+        with self._ctx.state() as state, state.transaction():
+            activities = state.sql(
+                "SELECT a.id, a.portfolio_id FROM broker_activities a"
+                " JOIN broker_connections c ON c.id = a.connection_id"
+                " WHERE c.user_id = ? AND c.provider = ? AND a.raw_symbol = ?"
+                " AND a.ticker IS NULL AND a.import_id IS NOT NULL",
+                [scope.user_id, CSV_PROVIDER, symbol],
+            )
+            holdings = state.sql(
+                "SELECT h.import_id, h.row_id, i.portfolio_id FROM statement_import_holdings h"
+                " JOIN statement_imports i ON i.id = h.import_id"
+                " WHERE i.user_id = ? AND h.raw_symbol = ? AND h.ticker IS NULL"
+                " AND h.is_cash = 0",
+                [scope.user_id, symbol],
+            )
+            if not activities and not holdings:
+                raise NotFoundError(f"none of your imported rows has {symbol!r} without a ticker")
+            for a in activities:
+                state.execute(
+                    "UPDATE broker_activities SET ticker = ? WHERE id = ?", [ticker, a["id"]]
+                )
+            for h in holdings:
+                state.execute(
+                    "UPDATE statement_import_holdings SET ticker = ?"
+                    " WHERE import_id = ? AND row_id = ?",
+                    [ticker, h["import_id"], h["row_id"]],
+                )
+            portfolios = sorted(
+                {str(r["portfolio_id"]) for r in activities}
+                | {str(r["portfolio_id"]) for r in holdings}
+            )
+            for pid in portfolios:
+                _rebuild_holdings(state, pid, now)
+            rows = len(activities) + len(holdings)
+            AuditLog(state).record(
+                scope.actor,
+                "statement.map_symbol",
+                "statement_import",
+                symbol,
+                details={"ticker": ticker, "rows": rows, "portfolios": portfolios},
+            )
+        _log.info("statement_imports.symbol_mapped", rows=rows, portfolios=len(portfolios))
+        return SymbolMappingView(
+            raw_symbol=symbol, ticker=ticker, rows_mapped=rows, portfolio_ids=portfolios
+        )
+
     # ---- helpers -----------------------------------------------------------------------
 
     def _read(self, body: StatementImportRequest) -> _Reading:
@@ -676,8 +771,8 @@ def _insert_import(
     state.execute(
         "INSERT INTO statement_imports (id, user_id, portfolio_id, connection_id,"
         " filename, mapping_json, rows_total, rows_added, rows_duplicate, rows_skipped,"
-        " first_date, last_date, created_at, preset, kind, as_of)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " first_date, last_date, created_at, preset, kind, as_of, content_sha256)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             import_id,
             target.user_id,
@@ -692,6 +787,7 @@ def _insert_import(
             reading.preset.id if reading.preset else None,
             reading.kind,
             as_of.isoformat() if as_of else None,
+            hashlib.sha256(body.content.encode("utf-8")).hexdigest(),
         ],
     )
 

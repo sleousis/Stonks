@@ -21395,6 +21395,10 @@ export type StatementImportView = {
      */
     as_of?: string | null;
     /**
+     * Content Sha256
+     */
+    content_sha256?: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -22995,6 +22999,48 @@ export type SwitchView = {
      * Another chat holds the model now.
      */
     waiting_for_other_chat: boolean;
+};
+
+/**
+ * SymbolMappingRequest
+ *
+ * Map an instrument no ticker was found for to a ticker, by hand.
+ */
+export type SymbolMappingRequest = {
+    /**
+     * Raw Symbol
+     *
+     * The ISIN or symbol as the file had it.
+     */
+    raw_symbol: string;
+    /**
+     * Ticker
+     *
+     * The ticker to use, e.g. ABI.BR.
+     */
+    ticker: string;
+};
+
+/**
+ * SymbolMappingView
+ */
+export type SymbolMappingView = {
+    /**
+     * Portfolio Ids
+     */
+    portfolio_ids: Array<string>;
+    /**
+     * Raw Symbol
+     */
+    raw_symbol: string;
+    /**
+     * Rows Mapped
+     */
+    rows_mapped: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -46907,6 +46953,47 @@ export type PreviewStatementImportResponses = {
 };
 
 export type PreviewStatementImportResponse = PreviewStatementImportResponses[keyof PreviewStatementImportResponses];
+
+export type MapStatementSymbolData = {
+    body: SymbolMappingRequest;
+    path?: never;
+    query?: never;
+    url: '/api/statement-imports/symbols';
+};
+
+export type MapStatementSymbolErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MapStatementSymbolError = MapStatementSymbolErrors[keyof MapStatementSymbolErrors];
+
+export type MapStatementSymbolResponses = {
+    /**
+     * Successful Response
+     */
+    200: SymbolMappingView;
+};
+
+export type MapStatementSymbolResponse = MapStatementSymbolResponses[keyof MapStatementSymbolResponses];
 
 export type UndoStatementImportData = {
     body?: never;

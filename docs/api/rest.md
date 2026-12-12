@@ -713,6 +713,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/statement-imports` | Commit Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementImportView](#statementimportview) |
 | GET | `/api/statement-imports/presets` | List Statement Presets | sign-in |  | list[[StatementPresetView](#statementpresetview)] |
 | POST | `/api/statement-imports/preview` | Preview Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementPreview](#statementpreview) |
+| POST | `/api/statement-imports/symbols` | Map Statement Symbol | `portfolio.manage` | [SymbolMappingRequest](#symbolmappingrequest) | [SymbolMappingView](#symbolmappingview) |
 | POST | `/api/statement-imports/{import_id}/undo` | Undo Statement Import | `portfolio.manage` |  | [StatementImportView](#statementimportview) |
 
 ## statements endpoints
@@ -8659,6 +8660,7 @@ A CSV to preview or import, into ``portfolio_id`` (a broker portfolio of yours) 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
+| `content_sha256` | string \| null | no |  |
 | `created_at` | date-time | yes |  |
 | `filename` | string \| null | yes |  |
 | `first_date` | date \| null | yes |  |
@@ -9203,6 +9205,24 @@ One model switch with the time of each phase (CHAT-MODEL-2).
 | `to_model` | string \| null | yes | The catalog id of the target; null: none (unload). |
 | `wait_seconds` | number \| null | yes | Estimated wait before it starts. |
 | `waiting_for_other_chat` | boolean | yes | Another chat holds the model now. |
+
+### SymbolMappingRequest
+
+Map an instrument no ticker was found for to a ticker, by hand.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `raw_symbol` | string | yes | The ISIN or symbol as the file had it. |
+| `ticker` | string | yes | The ticker to use, e.g. ABI.BR. |
+
+### SymbolMappingView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolio_ids` | list[string] | yes |  |
+| `raw_symbol` | string | yes |  |
+| `rows_mapped` | integer | yes |  |
+| `ticker` | string | yes |  |
 
 ### SyncResultView
 

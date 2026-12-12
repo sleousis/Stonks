@@ -39470,6 +39470,17 @@
             ],
             "title": "As Of"
           },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -42496,6 +42507,64 @@
           "retry_at"
         ],
         "title": "SwitchView",
+        "type": "object"
+      },
+      "SymbolMappingRequest": {
+        "additionalProperties": false,
+        "description": "Map an instrument no ticker was found for to a ticker, by hand.",
+        "properties": {
+          "raw_symbol": {
+            "description": "The ISIN or symbol as the file had it.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Raw Symbol",
+            "type": "string"
+          },
+          "ticker": {
+            "description": "The ticker to use, e.g. ABI.BR.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.\\-_]*$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_symbol",
+          "ticker"
+        ],
+        "title": "SymbolMappingRequest",
+        "type": "object"
+      },
+      "SymbolMappingView": {
+        "properties": {
+          "portfolio_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Portfolio Ids",
+            "type": "array"
+          },
+          "raw_symbol": {
+            "title": "Raw Symbol",
+            "type": "string"
+          },
+          "rows_mapped": {
+            "title": "Rows Mapped",
+            "type": "integer"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_symbol",
+          "ticker",
+          "rows_mapped",
+          "portfolio_ids"
+        ],
+        "title": "SymbolMappingView",
         "type": "object"
       },
       "SyncResultView": {
@@ -90988,6 +91057,94 @@
           }
         ],
         "summary": "Preview Statement Import",
+        "tags": [
+          "statement-imports"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/statement-imports/symbols": {
+      "post": {
+        "description": "Give an instrument no ticker was found for (an uncovered holding) a\nticker by hand. Every imported row of yours with that ISIN or symbol\nand no ticker gets it, and the holdings are worked out again, without\nimporting the file again (404 when no row of yours has it).",
+        "operationId": "mapStatementSymbol",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolMappingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolMappingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Map Statement Symbol",
         "tags": [
           "statement-imports"
         ],

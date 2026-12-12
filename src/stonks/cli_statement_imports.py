@@ -3,7 +3,8 @@
 
 ``preview`` shows each row as new, duplicate or skipped and writes
 nothing. ``commit`` imports the new rows, ``list`` shows your imports and
-``undo`` removes exactly the rows one import added, and ``presets`` lists
+``undo`` removes exactly the rows one import added, ``map`` gives an
+uncovered instrument a ticker by hand, and ``presets`` lists
 the broker exports read without a mapping (``--preset degiro_transactions``,
 or found from the headers). Commands act as the owner unless ``--user``
 names someone."""
@@ -188,3 +189,21 @@ def undo(import_id: str = typer.Argument(...), user: str | None = _USER) -> None
     context, service = _service()
     out = call(lambda: service.undo(cli_principal(context, user), import_id))
     Console().print(f"undid {out.id}: {out.rows_added} rows removed")
+
+
+@app.command("map")
+def map_symbol(
+    raw_symbol: str = typer.Argument(..., help="the ISIN or symbol no ticker was found for"),
+    ticker: str = typer.Argument(..., help="the ticker to use, e.g. ABI.BR"),
+    user: str | None = _USER,
+) -> None:
+    """Give an uncovered instrument a ticker, without importing again."""
+    from stonks.app.statement_imports import SymbolMappingRequest
+
+    context, service = _service()
+    body = SymbolMappingRequest(raw_symbol=raw_symbol, ticker=ticker)
+    out = call(lambda: service.map_symbol(cli_principal(context, user), body))
+    Console().print(
+        f"mapped {out.raw_symbol} to {out.ticker}: {out.rows_mapped} rows in"
+        f" {', '.join(out.portfolio_ids)}"
+    )
