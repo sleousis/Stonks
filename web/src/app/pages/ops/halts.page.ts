@@ -156,6 +156,21 @@ export class HaltsPage {
     this.portfolioOptions().some((p) => p.trading === 'live'),
   );
 
+  /**
+   * The app-wide halt state could not be read (a failed read, or offline):
+   * "Halt state unknown" with the last good read, never a clear state
+   * (REQ-PORT-UX-12).
+   */
+  protected readonly unknown = computed(() => {
+    if (this.state.status() !== 'unknown') return null;
+    const at = this.state.readAt();
+    return at === null
+      ? t('Halt state unknown.')
+      : t('Halt state unknown. Last read {time}.', {
+          time: formatDateTime(new Date(at).toISOString()),
+        });
+  });
+
   /** Every halt, cleared ones included; split into active and past below. */
   protected readonly halts = resource({ loader: () => this.api.list(true) });
   /**
@@ -359,7 +374,12 @@ export class HaltsPage {
     try {
       // Real money: the code comes first. Paper resumes with the reason only.
       if (!(await this.resumer.resume([h], answer))) return;
-      this.toasts.success(t('Resumed trading.'));
+      // Names what started again, for whom (REQ-UX-SAFE-11).
+      this.toasts.success(
+        t('Trading resumed. {scope}: orders go out again from the next trading run.', {
+          scope: this.scopeText(h),
+        }),
+      );
       await this.reload();
     } catch {
       // The error interceptor already showed the API's message.
@@ -384,7 +404,11 @@ export class HaltsPage {
     this.busyId.set(h.id);
     try {
       await this.api.clear(h.id, { reason: body.reason ?? '' });
-      this.toasts.success(t('Cleared the halt.'));
+      this.toasts.success(
+        t('Halt cleared. {scope}: new orders go out again unless another halt still applies.', {
+          scope: this.scopeText(h),
+        }),
+      );
       await this.reload();
     } catch {
       // The error interceptor already showed the API's message.

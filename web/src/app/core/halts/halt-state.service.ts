@@ -26,6 +26,13 @@ import {
 export { haltScopeText } from './halt-view';
 
 /**
+ * Whether the console knows the halt state: `loading` before the first
+ * read answers, `known` after a good read, `unknown` once a read failed or
+ * the browser went offline. Unknown is never shown as clear (REQ-PORT-UX-12).
+ */
+export type HaltReadStatus = 'loading' | 'known' | 'unknown';
+
+/**
  * How often the app re-reads active halts while the console event stream is
  * down (REQ-UX-SHELL-13: a halt shows within 30 s even then). While the
  * stream is up a halt arrives as an event within seconds and the poll rests.
@@ -52,6 +59,9 @@ export class HaltStateService {
   private readonly events = inject(ConsoleEventsService);
 
   private readonly halts = signal<readonly HaltView[]>([]);
+  private readonly readStatus = signal<HaltReadStatus>('loading');
+  private readonly lastRead = signal<number | null>(null);
+  private readonly stopReceipt = signal<{ id: number; text: string } | null>(null);
   private timer: ReturnType<typeof setInterval> | null = null;
   /** Numbers each read; only the newest one may write (UX-52). */
   private sequence = 0;
@@ -60,6 +70,18 @@ export class HaltStateService {
 
   /** Every active halt from the last read. */
   readonly active = this.halts.asReadonly();
+  /** Loading, known, or unknown after a failed read or going offline. */
+  readonly status = this.readStatus.asReadonly();
+  /** When the last good read answered (epoch ms), or null before one. */
+  readonly readAt = this.lastRead.asReadonly();
+  /**
+   * What the person's own Stop trading did, in plain words, while that halt
+   * is still active (REQ-UX-SAFE-11). The rail says it; no toast competes.
+   */
+  readonly receipt = computed(() => {
+    const r = this.stopReceipt();
+    return r && this.halts().some((h) => h.id === r.id && h.active) ? r.text : null;
+  });
 
   /** Does a halt cover the portfolio picked in the rail (ux-ease, Halt scope)? */
   private readonly covers = computed(() => {
@@ -109,6 +131,16 @@ export class HaltStateService {
       { injector: this.injector },
     );
     destroyRef.onDestroy(() => ref.destroy());
+    // Offline, the last known state stays but is marked unknown at once,
+    // and back online it is read again (REQ-UX-RESIL-2).
+    const offline = () => this.readStatus.set('unknown');
+    const online = () => void this.refresh();
+    globalThis.addEventListener?.('offline', offline);
+    globalThis.addEventListener?.('online', online);
+    destroyRef.onDestroy(() => {
+      globalThis.removeEventListener?.('offline', offline);
+      globalThis.removeEventListener?.('online', online);
+    });
     if (this.timer || this.pollMs <= 0) return;
     this.timer = setInterval(() => {
       if (this.reading === 0 && !this.events.connected()) void this.refresh();
@@ -123,13 +155,15 @@ export class HaltStateService {
    * Show a halt the user just turned on at once (the strip turns red before
    * the next read), and drop any read already in flight, which predates it.
    */
-  add(halt: HaltView): void {
+  add(halt: HaltView, receipt?: string): void {
     this.sequence++;
     this.halts.update((list) => [...list.filter((h) => h.id !== halt.id), halt]);
+    if (receipt) this.stopReceipt.set({ id: halt.id, text: receipt });
   }
 
   /**
-   * Re-read active halts. A failed read keeps the last known state, and an
+   * Re-read active halts. A failed read keeps the last known state (marked
+   * unknown), and an
    * answer that arrives after a newer read started is dropped, so a slow
    * old read never brings back a kill switch that was just resumed.
    */
@@ -139,9 +173,15 @@ export class HaltStateService {
     this.reading++;
     try {
       const list = await this.api.list(false, true);
-      if (mine === this.sequence) this.halts.set(list);
+      if (mine === this.sequence) {
+        this.halts.set(list);
+        this.lastRead.set(Date.now());
+        this.readStatus.set('known');
+      }
     } catch {
-      // Offline or signed out: keep what we had rather than hiding a live kill switch.
+      // Offline or signed out: keep what we had rather than hiding a live
+      // kill switch, and say the state is unknown rather than clear.
+      if (mine === this.sequence) this.readStatus.set('unknown');
     } finally {
       this.reading--;
     }

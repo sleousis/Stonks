@@ -1,4 +1,7 @@
+import type { HaltView } from '../../api/models';
 import type { TicketStatus, TicketView } from '../../api/tickets.service';
+import { formatDateTime } from '../../core/format/format';
+import { haltHolding, haltKindText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
 
@@ -21,8 +24,12 @@ const LOOKS: Record<TicketStatus, TicketStatusLook> = {
   failed: { label: msg('Refused by the broker'), tone: 'negative', form: 'receipt' },
 };
 
-export function ticketStatusLook(status: string): TicketStatusLook {
-  const look = LOOKS[status as TicketStatus];
+/** An approved ticket a halt holds back: nothing is sent until it ends. */
+const HELD: TicketStatusLook = { label: msg('Held'), tone: 'warn', form: 'lamp' };
+
+/** The pill for a status; `held` marks an approved ticket a halt holds back. */
+export function ticketStatusLook(status: string, held = false): TicketStatusLook {
+  const look = held && status === 'approved' ? HELD : LOOKS[status as TicketStatus];
   return look
     ? { ...look, label: t(look.label) }
     : { label: status, tone: 'neutral', form: 'lamp' };
@@ -61,4 +68,53 @@ export function ruleLines(ticket: TicketView): string[] {
       return reason ? `${rule}: ${reason}` : rule;
     })
     .slice(0, 4);
+}
+
+/**
+ * What became of a ticket, in one plain sentence (REQ-EXEC-TKT-15):
+ * waiting (and why), approved, held (by which halt), sent, expired ("Nothing
+ * was sent"), rejected (who, and why), refused by the broker (its reason).
+ * `halts` are the active halts, so an approved ticket a halt holds says so.
+ */
+export function ticketStatusDetail(
+  ticket: TicketView,
+  halts: readonly HaltView[] = [],
+  meId: string | null = null,
+): string | null {
+  switch (ticket.status) {
+    case 'awaiting_approval':
+      return holdWords(ticket.hold) ?? t('Waiting for you.');
+    case 'approved': {
+      const halt = haltHolding(halts, ticket, meId);
+      return halt
+        ? t('Held by {halt}. Nothing is sent until it ends.', { halt: haltKindText(halt.kind) })
+        : t('Approved. It goes to your broker before the open.');
+    }
+    case 'submitted':
+      return ticket.submitted_at
+        ? t('Sent to your broker {time}.', { time: formatDateTime(ticket.submitted_at) })
+        : t('Sent to your broker.');
+    case 'expired':
+      return t('Expired {time} without approval. Nothing was sent.', {
+        time: formatDateTime(ticket.expires_at),
+      });
+    case 'rejected': {
+      const why = (ticket.decision_reason ?? ticket.status_reason ?? '').trim();
+      const auto = ticket.decided_by?.startsWith('service:') ?? false;
+      if (why) {
+        return auto
+          ? t('Rejected automatically: {why}. Nothing was sent.', { why })
+          : t('Rejected by you: {why}. Nothing was sent.', { why });
+      }
+      return auto
+        ? t('Rejected automatically: no reason given. Nothing was sent.')
+        : t('Rejected by you: no reason given. Nothing was sent.');
+    }
+    case 'failed':
+      return ticket.status_reason
+        ? t('Refused by the broker: {why}', { why: ticket.status_reason })
+        : t('Refused by the broker. No reason came back.');
+    default:
+      return ticket.status_reason || null;
+  }
 }

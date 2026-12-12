@@ -33,7 +33,15 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { RejectSheet } from './reject-sheet';
 import { SuggestedOrders } from './suggested-orders';
 import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from './ticket-actions';
-import { deciderWords, holdWords, ruleLines, ticketStatusLook } from './ticket-words';
+import {
+  deciderWords,
+  holdWords,
+  ruleLines,
+  ticketStatusDetail,
+  ticketStatusLook,
+} from './ticket-words';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import { haltHolding } from '../../core/halts/halt-view';
 
 type View = 'waiting' | 'history';
 
@@ -334,11 +342,12 @@ type Group = TicketRun;
                   >
                 </ng-template>
                 <ng-template appCell="status" [appCellOf]="history()" let-t>
+                  @let l = look(t.status, held(t));
                   <app-status-pill
                     [status]="t.status"
-                    [label]="look(t.status).label"
-                    [tone]="look(t.status).tone"
-                    [form]="look(t.status).form"
+                    [label]="l.label"
+                    [tone]="l.tone"
+                    [form]="l.form"
                   />
                 </ng-template>
               </app-data-table>
@@ -630,6 +639,7 @@ export class TicketsPage {
   private readonly api = inject(TicketsService);
   private readonly actions = inject(TicketActions);
   private readonly session = inject(SessionService);
+  private readonly halts = inject(HaltStateService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly rejectSheet = viewChild.required(RejectSheet);
   private readonly ticketCount = inject(TicketCountService);
@@ -703,7 +713,14 @@ export class TicketsPage {
       hoist: 'never',
       facet: true,
       mobile: 'inline',
-      value: (t) => ticketStatusLook(t.status).label,
+      value: (t) => ticketStatusLook(t.status, this.held(t)).label,
+    },
+    {
+      key: 'detail',
+      label: msg('What happened'),
+      priority: 1,
+      mobile: 'inline',
+      value: (t) => ticketStatusDetail(t, this.halts.active(), this.meId()) ?? '',
     },
     {
       key: 'notional',
@@ -723,6 +740,10 @@ export class TicketsPage {
   ];
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;
+  /** An approved ticket an active halt holds back (REQ-EXEC-TKT-15). */
+  protected readonly held = (t: TicketView) =>
+    t.status === 'approved' && !!haltHolding(this.halts.active(), t, this.meId());
+  private readonly meId = () => this.session.me()?.user_id ?? null;
   protected readonly hold = (t: TicketView) => holdWords(t.hold);
   protected readonly rules = ruleLines;
   protected readonly strategyName = (t: TicketView) => rowStrategyName(t);

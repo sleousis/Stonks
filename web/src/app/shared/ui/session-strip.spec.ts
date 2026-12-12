@@ -162,8 +162,14 @@ describe('SessionStrip', () => {
   const names = computed(() => new Map(options().map((p) => [p.id, p.name] as const)));
   /** Halts on portfolios other than the picked one (the service decides; tested there). */
   const others = signal<HaltView[]>([]);
+  const status = signal<'loading' | 'known' | 'unknown'>('known');
+  const readAt = signal<number | null>(null);
+  const receipt = signal<string | null>(null);
   const halts = {
     active,
+    status,
+    readAt,
+    receipt,
     covering: computed(() => active().filter((h) => h.active)),
     others,
     othersText: computed(() => {
@@ -225,6 +231,9 @@ describe('SessionStrip', () => {
     overview = vi.fn().mockResolvedValue(schedule());
     active.set([]);
     others.set([]);
+    status.set('known');
+    readAt.set(null);
+    receipt.set(null);
     hideStop.set(false);
     options.set([]);
     me.set(TRADER);
@@ -447,6 +456,50 @@ describe('SessionStrip', () => {
     expect(el.querySelector('button.stop')).not.toBeNull();
   });
 
+  describe('when the halt state cannot be read (REQ-PORT-UX-12, REQ-UX-RESIL-2)', () => {
+    it('says "Halt state unknown" in warning tone with the last read time, never clear', async () => {
+      options.set([book({ id: 'pf_main', name: 'Main book', is_default: true })]);
+      status.set('unknown');
+      readAt.set(Date.parse('2026-01-05T14:02:00Z'));
+      const el = await renderEl();
+      const chip = el.querySelector('.rail-chip.unknown')!;
+      expect(chip.getAttribute('data-tone')).toBe('warn');
+      expect(chip.textContent).toContain('Halt state unknown');
+      expect(chip.textContent).toContain('Last read 14:02');
+      expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('unknown');
+      // The mode stamp stays beside it, through the portfolio picker.
+      expect(el.querySelector('app-portfolio-picker')).not.toBeNull();
+    });
+
+    it('keeps the last known kill switch red and still marks it unknown', async () => {
+      me.set(ADMIN);
+      active.set([{ id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView]);
+      status.set('unknown');
+      const el = await renderEl();
+      expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('kill');
+      expect(el.querySelector('.rail-chip.unknown')!.textContent).toContain('Halt state unknown');
+    });
+
+    it('shows no unknown chip while the first read is still loading', async () => {
+      status.set('loading');
+      options.set([book({ id: 'pf_main', name: 'Main book', is_default: true })]);
+      const el = await renderEl();
+      expect(el.querySelector('.rail-chip.unknown')).toBeNull();
+    });
+  });
+
+  it('names what Stop trading did on the red rail (REQ-UX-SAFE-11)', async () => {
+    me.set(ADMIN);
+    active.set([{ id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView]);
+    receipt.set(
+      'Trading stopped for every portfolio. 1 working order is cancelled at your broker.',
+    );
+    const el = await renderEl();
+    expect(el.querySelector('.halt')!.textContent).toContain(
+      'Trading stopped for every portfolio. 1 working order is cancelled at your broker.',
+    );
+  });
+
   it('sends an admin from the other-portfolio chip to every halt', async () => {
     me.set(ADMIN);
     others.set([
@@ -596,7 +649,7 @@ describe('SessionStrip', () => {
       await tick();
       fixture.detectChanges();
       // Red at once, and the control turns into Resume.
-      expect(halts.add).toHaveBeenCalledWith(halt);
+      expect(halts.add).toHaveBeenCalledWith(halt, expect.stringContaining('Trading stopped for'));
       expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('kill');
       expect(el.querySelector('#kill-sheet-title')).toBeNull();
       // A trader resumes from the strip itself, never from the admin's Halts page.

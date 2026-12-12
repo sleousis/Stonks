@@ -174,8 +174,14 @@ export class StripHaltActions {
     const answer = await opened;
     if (answer === null) return;
     // The same path as the Halts page: the code first, then one request each.
+    const scope = [...new Set(halts.map(names))].join(', ');
     await this.run(async () => {
-      if (await this.resumer.resume(halts, answer)) this.toasts.success(t('Resumed trading.'));
+      // Names what started again, for whom (REQ-UX-SAFE-11).
+      if (await this.resumer.resume(halts, answer)) {
+        this.toasts.success(
+          t('Trading resumed. {scope}: orders go out again from the next trading run.', { scope }),
+        );
+      }
     });
   }
 
@@ -201,7 +207,19 @@ export class StripHaltActions {
     if (!body) return;
     await this.run(async () => {
       for (const h of halts) await this.api.clear(h.id, { reason: body.reason });
-      this.toasts.success(halts.length === 1 ? t('Cleared the halt.') : t('Cleared the halts.'));
+      const scope = [...new Set(halts.map(names))].join(', ');
+      this.toasts.success(
+        halts.length === 1
+          ? t('Halt cleared. {scope}: new orders go out again unless another halt still applies.', {
+              scope,
+            })
+          : t(
+              'Halts cleared. {scope}: new orders go out again unless another halt still applies.',
+              {
+                scope,
+              },
+            ),
+      );
     });
   }
 

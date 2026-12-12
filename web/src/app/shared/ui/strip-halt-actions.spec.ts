@@ -8,6 +8,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
@@ -124,6 +125,12 @@ describe('StripHaltActions', () => {
     await settle(fixture);
     http.expectNone('/api/halts/5/resume');
     expect(refresh).toHaveBeenCalled();
+    // Names what started again, for whom (REQ-UX-SAFE-11).
+    expect(
+      TestBed.inject(ToastService)
+        .toasts()
+        .map((x) => x.message),
+    ).toContain('Trading resumed. Paper portfolio: orders go out again from the next trading run.');
   });
 
   it('keeps the ticket open with the error when the code is wrong', async () => {

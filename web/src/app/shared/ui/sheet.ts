@@ -34,6 +34,8 @@ import { t } from '../../core/i18n/translate';
   selector: 'app-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
+  // Keys bubble from the dialog to the host: Tab wraps inside the sheet.
+  host: { '(keydown)': 'trapTab($event)' },
   template: `
     <dialog
       #dialog
@@ -130,17 +132,57 @@ export class Sheet {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   /** Bumped when the browser closes the dialog on its own. */
   private readonly nativeCloses = signal(0);
+  /** The control focused before the sheet opened; it gets focus back on close. */
+  private opener: HTMLElement | null = null;
 
   constructor() {
     effect(() => {
       const el = this.dialog().nativeElement;
       this.nativeCloses();
       if (this.open()) {
-        if (!el.open) el.showModal?.();
+        if (!el.open) {
+          const active = el.ownerDocument.activeElement;
+          if (active instanceof HTMLElement && !el.contains(active)) this.opener = active;
+          el.showModal?.();
+        }
       } else if (el.open) {
         el.close();
+        this.returnFocus();
       }
     });
+  }
+
+  /**
+   * Tab and Shift+Tab wrap inside the open sheet, so keyboard focus never
+   * leaves a money or safety sheet for the browser's own controls
+   * (REQ-UX-A11Y-11).
+   */
+  protected trapTab(event: KeyboardEvent): void {
+    if (event.key !== 'Tab') return;
+    const el = this.dialog().nativeElement;
+    const focusable = [
+      ...el.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((node) => !node.closest('[hidden], [inert]') && tabStop(node));
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = el.ownerDocument.activeElement;
+    if (event.shiftKey && (active === first || !el.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !el.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  /** Focus goes back to the control that opened the sheet, when it is still on the page. */
+  private returnFocus(): void {
+    const opener = this.opener;
+    this.opener = null;
+    if (opener?.isConnected) opener.focus();
   }
 
   /**
@@ -156,6 +198,21 @@ export class Sheet {
       this.nativeCloses.update((n) => n + 1);
     }
   }
+}
+
+/**
+ * Whether Tab can land on `node`: a radio button is one stop per group,
+ * the checked one (or the first when none is checked).
+ */
+function tabStop(node: HTMLElement): boolean {
+  if (!(node instanceof HTMLInputElement) || node.type !== 'radio' || !node.name) return true;
+  if (node.checked) return true;
+  const group = [
+    ...(node.form ?? node.ownerDocument).querySelectorAll<HTMLInputElement>(
+      `input[type="radio"][name="${CSS.escape(node.name)}"]`,
+    ),
+  ];
+  return !group.some((r) => r.checked) && group[0] === node;
 }
 
 /**
