@@ -23,6 +23,7 @@ import { PanelSheet } from '../shell/panel-sheet';
 import { SkillStore } from './skill-store';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { jsonCodec, readStored, removeStored, writeStored } from '../../../core/storage/stored';
 
 export const SKILL_BODY_MAX = 20_000;
 export const SKILL_NAME = /^[a-z0-9-]{1,64}$/;
@@ -47,6 +48,11 @@ export function validateSkill(w: SkillWrite): SkillErrors {
 }
 
 const EMPTY: SkillWrite = { name: '', description: '', body: '', tools: null };
+
+/** An unsaved skill kept while the sheet has changes. Only one with a name counts. */
+const SKILL_DRAFT = jsonCodec<SkillWrite>((v) =>
+  typeof (v as SkillWrite | null)?.name === 'string' ? (v as SkillWrite) : undefined,
+);
 
 function same(a: SkillWrite, b: SkillWrite): boolean {
   return (
@@ -396,12 +402,8 @@ export class SkillEditor {
       if (!this.open() || this.state() !== 'ready') return;
       const key = this.draftKey();
       untracked(() => {
-        try {
-          if (this.dirty()) localStorage.setItem(key, JSON.stringify(f));
-          else localStorage.removeItem(key);
-        } catch {
-          // Storage full or blocked: the draft only lives in the sheet.
-        }
+        // Storage full or blocked: the draft only lives in the sheet.
+        writeStored(key, this.dirty() ? f : null, SKILL_DRAFT);
       });
     });
   }
@@ -441,21 +443,16 @@ export class SkillEditor {
 
   private restoreDraft(): void {
     if (this.readOnly()) return;
-    try {
-      const raw = localStorage.getItem(this.draftKey());
-      if (!raw) return;
-      const d = JSON.parse(raw) as SkillWrite;
-      if (typeof d?.name === 'string' && !same(d, this.base())) {
-        this.form.set({
-          name: d.name,
-          description: d.description ?? '',
-          body: d.body ?? '',
-          tools: d.tools ?? null,
-        });
-        this.restored.set(true);
-      }
-    } catch {
-      // A broken draft is ignored.
+    // A broken draft is ignored.
+    const d = readStored(this.draftKey(), SKILL_DRAFT, null);
+    if (d && !same(d, this.base())) {
+      this.form.set({
+        name: d.name,
+        description: d.description ?? '',
+        body: d.body ?? '',
+        tools: d.tools ?? null,
+      });
+      this.restored.set(true);
     }
   }
 
@@ -524,11 +521,7 @@ export class SkillEditor {
     this.form.set(w);
     this.conflict.set(null);
     this.restored.set(false);
-    try {
-      localStorage.removeItem(this.draftKey());
-    } catch {
-      // ignore
-    }
+    removeStored(this.draftKey());
     this.store.put({
       id: s.id,
       name: s.name,
@@ -634,11 +627,7 @@ export class SkillEditor {
         tone: 'danger',
       });
       if (!ok) return false;
-      try {
-        localStorage.removeItem(this.draftKey());
-      } catch {
-        // ignore
-      }
+      removeStored(this.draftKey());
       this.form.set(this.base());
     }
     this.dismiss.emit();

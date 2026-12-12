@@ -66,6 +66,7 @@ import type { ContextRefChip } from './chat-state';
 import { MAX_CHARS, sendView } from './send-reason';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { jsonCodec, readStored, removeStored, writeStored } from '../../../core/storage/stored';
 
 /** A paste longer than this becomes a text attachment (CHAT-CONV-6). */
 export const PASTE_TO_FILE_CHARS = MAX_CHARS;
@@ -73,6 +74,11 @@ export const PASTE_TO_FILE_CHARS = MAX_CHARS;
 export const STOP_GUARD_MS = 400;
 /** Mentions wait this long after the last key before asking the server (spec 5.7). */
 export const MENTION_DEBOUNCE_MS = 150;
+
+/** A stashed box, kept in sessionStorage per chat. */
+const STASH = jsonCodec<SavedDraft>((v) =>
+  v && typeof v === 'object' ? (v as SavedDraft) : undefined,
+);
 /** Characters a person never means to send: zero widths, soft hyphen, bidi controls. */
 const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u00AD\u202A-\u202E\u2066-\u2069]/g;
 
@@ -1348,23 +1354,15 @@ export class Composer {
   }
 
   private readStash(key: string): SavedDraft | null {
-    try {
-      const raw = sessionStorage.getItem(this.stashKey(key));
-      return raw ? (JSON.parse(raw) as SavedDraft) : null;
-    } catch {
-      return null;
-    }
+    return readStored(this.stashKey(key), STASH, null, 'session');
   }
 
   /** Stash the box (text and items), or bring a stash back into an empty box. */
   stash(): void {
     if (this.text() || this.refs().length) {
       const d: SavedDraft = { text: this.text(), contextRefs: this.refs() };
-      try {
-        sessionStorage.setItem(this.stashKey(), JSON.stringify(d));
-      } catch {
-        return;
-      }
+      // Storage full or blocked: the box keeps its text.
+      if (!writeStored(this.stashKey(), d, STASH, 'session')) return;
       this.text.set('');
       this.refs.set([]);
       this.persist();
@@ -1379,11 +1377,8 @@ export class Composer {
   restoreStash(): void {
     const d = this.readStash(this.draftKey());
     if (!d) return;
-    try {
-      sessionStorage.removeItem(this.stashKey());
-    } catch {
-      // The text still comes back.
-    }
+    // Storage blocked: the text still comes back.
+    removeStored(this.stashKey(), 'session');
     this.stashed.set(false);
     this.restoreDraft(d);
     this.announcer.announce(KEYS_COPY['C-KEY-6']);

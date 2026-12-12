@@ -12,6 +12,7 @@ import { RouterLink } from '@angular/router';
 import type { OnboardingStepView } from '../../api/models';
 import { OnboardingService } from '../../api/onboarding.service';
 import { SessionService } from '../../core/auth/session.service';
+import { flagCodec, readStored, writeStored } from '../../core/storage/stored';
 import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welcome-steps';
 import { HomeStore } from './home-store';
 import { t } from '../../core/i18n/translate';
@@ -263,21 +264,15 @@ export class SetupCard {
 }
 
 const SHOWN_KEY = 'stonks.setupShown.';
+const SHOWN = flagCodec('1', '0');
 
 /** Unknown counts as shown: a new trader sees the guide. */
 function readShown(userId: string | undefined): boolean {
   if (!userId) return false;
-  try {
-    return localStorage.getItem(SHOWN_KEY + userId) !== '0';
-  } catch {
-    return true;
-  }
+  return readStored(SHOWN_KEY + userId, SHOWN, true);
 }
 
+/** Storage blocked: Today may shift once when the guide loads. */
 function writeShown(userId: string, shown: boolean): void {
-  try {
-    localStorage.setItem(SHOWN_KEY + userId, shown ? '1' : '0');
-  } catch {
-    // Storage blocked: Today may shift once when the guide loads.
-  }
+  writeStored(SHOWN_KEY + userId, shown, SHOWN);
 }

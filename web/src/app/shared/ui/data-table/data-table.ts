@@ -47,6 +47,7 @@ import { RouterLink } from '@angular/router';
 
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
 import { HelpTip } from '../help-tip';
 import { ModeStamp } from '../mode-stamp';
 import { SideTag } from '../side-tag';
@@ -157,15 +158,10 @@ const FILTER_ROWS = 20;
 const TIME_FORMATS = new Set(['date', 'datetime', 'time', 'ago']);
 let nextId = 0;
 
-function readStored(key: string | null): Stored {
-  if (!key) return {};
-  try {
-    const raw = localStorage.getItem(`stonks.table.${key}`);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === 'object' ? (parsed as Stored) : {};
-  } catch {
-    return {};
-  }
+const STORED = jsonCodec<Stored>((v) => (v && typeof v === 'object' ? (v as Stored) : undefined));
+
+function readTableState(key: string | null): Stored {
+  return key ? readStored(`stonks.table.${key}`, STORED, {}) : {};
 }
 
 /**
@@ -268,7 +264,7 @@ export class DataTable<T extends object> {
     return map;
   });
 
-  private readonly stored = computed(() => readStored(this.storageKey()));
+  private readonly stored = computed(() => readTableState(this.storageKey()));
   protected readonly sort = linkedSignal<SortState | null>(
     () => this.stored().sort ?? this.initialSort(),
   );
@@ -544,11 +540,8 @@ export class DataTable<T extends object> {
       const key = this.storageKey();
       if (!key) return;
       const value: Stored = { sort: this.sort(), facets: this.facetSel() };
-      try {
-        localStorage.setItem(`stonks.table.${key}`, JSON.stringify(value));
-      } catch {
-        // Blocked storage: the choice lasts for this visit.
-      }
+      // Blocked storage: the choice lasts for this visit.
+      writeStored(`stonks.table.${key}`, value, STORED);
     });
   }
 

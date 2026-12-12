@@ -90,6 +90,8 @@ web/src/
       notify/                 ToastService
       confirm/                ConfirmService
       theme/                  ThemeService
+      storage/                stored.ts: readStored / writeStored with codecs, the one way
+                              to keep a choice in localStorage or sessionStorage
       format/                 money / percent / date formatting; FormatService (locale, time zone)
       pwa/                    ConnectivityService (offline, updates), NotificationPermissionService,
                               PushSubscriptionApi (Web Push seam, HTTP implementation)
@@ -524,6 +526,24 @@ Research sessions (`pages/lab/research/`, `api/research.service.ts`):
   status, hypothesis and premortem, validation start, trials, best score,
   verdict, why it was rejected, and a link to its run in the Lab history.
   It reloads every minute while the session runs.
+
+### Saved choices in the browser
+
+A choice kept in the browser (theme, a table's sort, a draft) goes through
+`core/storage/stored.ts`, never `localStorage` directly:
+
+```ts
+const VIEW = enumCodec<CalendarLayout>(['agenda', 'table']);
+const view = readStored(CALENDAR_VIEW_KEY, VIEW, 'agenda');
+writeStored(CALENDAR_VIEW_KEY, 'table', VIEW);
+writeStored(KEY, mode, CODEC, 'local', { removeWhen: (m) => m === 'system' });
+```
+
+- A read never throws. It returns the fallback for a missing, invalid or blocked value.
+- A write never throws. `null` or a `removeWhen` match removes the key.
+- Codecs: `stringCodec`, `flagCodec(on, off?)`, `enumCodec`, `numberCodec`, and `jsonCodec(normalise)`, where `normalise` returns the clean value or `undefined`.
+- Pass `'session'` as the area for values that last one tab.
+- Keys and stored values are a contract with saved browsers. Do not rename them.
 
 ### Formatting and copy
 

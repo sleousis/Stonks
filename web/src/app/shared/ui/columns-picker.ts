@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { jsonCodec, readStored, writeStored } from '../../core/storage/stored';
 
 export interface PickableColumn {
   key: string;
@@ -19,23 +20,13 @@ export interface PickableColumn {
   fixed?: boolean;
 }
 
-function readStored(key: string): string[] | null {
-  try {
-    const raw = localStorage.getItem(key);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStored(key: string, hidden: readonly string[]): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(hidden));
-  } catch {
-    // Private windows and blocked storage: the choice lasts for this visit.
-  }
-}
+/**
+ * The hidden column keys, as JSON. Private windows and blocked storage: the
+ * choice lasts for this visit.
+ */
+const HIDDEN = jsonCodec<string[]>((v) =>
+  Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : undefined,
+);
 
 /** The columns left after hiding some, in their order. */
 export function visibleColumns<T extends { key: string }>(
@@ -140,7 +131,7 @@ export class ColumnsPicker {
   readonly hiddenChange = output<string[]>();
 
   protected readonly hidden = linkedSignal<string[]>(
-    () => readStored(this.storageKey()) ?? [...this.defaultHidden()],
+    () => readStored(this.storageKey(), HIDDEN, null) ?? [...this.defaultHidden()],
   );
   protected readonly offered = computed(() => this.columns().filter((c) => !c.fixed));
   protected readonly hiddenCount = computed(
@@ -154,7 +145,7 @@ export class ColumnsPicker {
   protected toggle(key: string, show: boolean): void {
     const next = show ? this.hidden().filter((k) => k !== key) : [...this.hidden(), key];
     this.hidden.set(next);
-    writeStored(this.storageKey(), next);
+    writeStored(this.storageKey(), next, HIDDEN);
   }
 
   /** A click outside closes the menu. */
