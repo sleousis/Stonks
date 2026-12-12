@@ -193,8 +193,6 @@ describe('HomePage', () => {
       page([book({ id: 'pf_1', name: 'Main' })]),
     );
     (await nextRequest(controller, '/api/portfolio/totals')).flush({
-      cash: 1000,
-      total_value: 250_000,
       portfolios: 4,
       owners: 3,
       currency: 'EUR',

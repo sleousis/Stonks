@@ -564,6 +564,13 @@ def in_process_platform_alerts(ctx: RunContext) -> JobOutcome:
     return platform_alerts_action(ctx)
 
 
+@IN_PROCESS_ACTIONS.register("pnl_agreement")
+def in_process_pnl_agreement(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import pnl_agreement_action
+
+    return pnl_agreement_action(ctx)
+
+
 @IN_PROCESS_ACTIONS.register("strategy_reviews")
 def in_process_strategy_reviews(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import strategy_reviews_action

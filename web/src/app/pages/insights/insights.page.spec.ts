@@ -21,6 +21,7 @@ describe('InsightsPage', () => {
   let el: HTMLElement;
   let admin: boolean;
   let totalsBody: typeof TOTALS = TOTALS;
+  let insightsBody: typeof INSIGHTS = INSIGHTS;
   const selected = signal<string | null>(null);
   const live = signal(false);
   let base = 'USD';
@@ -55,6 +56,7 @@ describe('InsightsPage', () => {
 
   beforeEach(() => {
     admin = false;
+    insightsBody = INSIGHTS;
     selected.set(null);
     live.set(false);
     base = 'USD';
@@ -68,7 +70,7 @@ describe('InsightsPage', () => {
     seen.push(url.pathname + url.search);
     switch (url.pathname) {
       case '/api/insights':
-        return req.flush(INSIGHTS);
+        return req.flush(insightsBody);
       case '/api/insights/agreement':
         return req.flush(AGREEMENT);
       case '/api/insights/look-through':
@@ -128,6 +130,35 @@ describe('InsightsPage', () => {
     expect(returns).toContain('+$5,000.00');
     expect(returns).toContain('Record a deposit or withdrawal');
     expect(el.textContent).not.toContain('Value in');
+  });
+
+  it('names a money-weighted return under a year as since the start (REQ-BOOKS-PNL-8)', async () => {
+    insightsBody = { ...INSIGHTS, mwr: 0.1, mwr_annualized: false };
+    setup();
+    await flushAll();
+    const returns = el.querySelector('section[aria-labelledby="returns-title"]')!.textContent!;
+    expect(returns).toContain('Money-weighted, since the start');
+    expect(returns).not.toContain('per year');
+    expect(returns).toContain('+10.0%');
+  });
+
+  it('says not enough history for every return of a one-snapshot book (REQ-BOOKS-PNL-14)', async () => {
+    insightsBody = {
+      ...INSIGHTS,
+      enough_history: false,
+      mwr: null,
+      mwr_annualized: null,
+      pnl: INSIGHTS.pnl.map((p) => ({ ...p, change: null, change_pct: null, twr: null })),
+    };
+    setup();
+    await flushAll();
+    const section = el.querySelector('section[aria-labelledby="returns-title"]')!;
+    const cells = section.querySelectorAll('dd');
+    expect(cells.length).toBe(INSIGHTS.pnl.length + 2);
+    const empty = section.querySelectorAll('.no-history');
+    expect(empty.length).toBe(INSIGHTS.pnl.length + 1);
+    for (const e of Array.from(empty)) expect(e.textContent).toContain('Not enough history');
+    expect(section.textContent).not.toContain('0.0%');
   });
 
   it('lays out the time-weighted monthly returns as a heatmap (13.7)', async () => {
@@ -310,7 +341,12 @@ describe('InsightsPage', () => {
 
   it('shows no totals section while the sums are held back, never zeros (F125)', async () => {
     admin = true;
-    totalsBody = { ...TOTALS, total_value: 0, cash: 0, suppressed: true };
+    totalsBody = {
+      ...TOTALS,
+      paper: { portfolios: 0, cash: 0, total_value: 0 },
+      live: { portfolios: 0, cash: 0, total_value: 0 },
+      suppressed: true,
+    };
     try {
       setup();
       await flushAll();

@@ -3444,6 +3444,7 @@
   "Money you put in or took out. Returns leave it out, so a deposit is never profit.": "Χρήματα που βάλατε ή βγάλατε. Οι αποδόσεις δεν τα μετρούν, οπότε μια κατάθεση δεν είναι ποτέ κέρδος.",
   "Money-weighted return": "Χρηματικά σταθμισμένη απόδοση",
   "Money-weighted, per year": "Χρηματικά σταθμισμένη, ανά έτος",
+  "Money-weighted, since the start": "Χρηματικά σταθμισμένη, από την αρχή",
   "Monte Carlo drawdown band": "Ζώνη πτώσης Monte Carlo",
   "Monte Carlo permutation": "Μετάθεση Monte Carlo",
   "Monte Carlo permutation test (MCPT)": "Έλεγχος μεταθέσεων Monte Carlo (MCPT)",
