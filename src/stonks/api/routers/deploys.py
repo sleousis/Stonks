@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backups import VerifyView
 from stonks.app.deploys import (
     BannerView,
@@ -28,9 +29,19 @@ from stonks.app.errors import ValidationError
 from stonks.auth import Permission
 from stonks.autodeploy.contract import BannerRequest, DeployNotice, Readiness, Roster
 
-router = APIRouter(prefix="/api/deploys", tags=["deploys"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/deploys",
+    tags=["deploys"],
+    responses=PROBLEM_RESPONSES,
+)
 #: The deployer's own calls, under the design's ``/api/deploy`` prefix.
-agent_router = APIRouter(prefix="/api/deploy", tags=["deploys"], responses=PROBLEM_RESPONSES)
+agent_router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/deploy",
+    tags=["deploys"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get(

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.system_settings import (
     SystemSettingChange,
     SystemSettingReset,
@@ -21,7 +22,10 @@ from stonks.app.system_settings import (
 from stonks.auth import Permission
 
 router = APIRouter(
-    prefix="/api/settings/system", tags=["system-settings"], responses=PROBLEM_RESPONSES
+    route_class=SafeJSONRoute,
+    prefix="/api/settings/system",
+    tags=["system-settings"],
+    responses=PROBLEM_RESPONSES,
 )
 
 SettingKey = Annotated[str, Path(max_length=128, pattern=r"^[A-Za-z0-9_.-]+$")]

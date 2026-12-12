@@ -18,6 +18,7 @@ from stonks.api.deps import (
 )
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backups import (
     BACKUP_JOB,
     RESTORE_JOB,
@@ -31,7 +32,12 @@ from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/backups", tags=["backups"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/backups",
+    tags=["backups"],
+    responses=PROBLEM_RESPONSES,
+)
 
 #: A backup is an operation (``operations.run``: admins with the admin scope).
 ADMIN_ONLY = [Depends(require_permission(Permission.OPERATIONS_RUN))]

@@ -9,11 +9,15 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from stonks.api.deps import PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.controls_review import ControlsReviewService, ControlsReviewView, SignOffRequest
 from stonks.auth import Permission
 
 router = APIRouter(
-    prefix="/api/controls-review", tags=["controls review"], responses=PROBLEM_RESPONSES
+    route_class=SafeJSONRoute,
+    prefix="/api/controls-review",
+    tags=["controls review"],
+    responses=PROBLEM_RESPONSES,
 )
 
 

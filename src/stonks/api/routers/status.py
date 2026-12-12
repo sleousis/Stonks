@@ -13,13 +13,24 @@ from fastapi import APIRouter
 
 from stonks.api.deps import ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.status_board import StatusComponentsView, StatusPageView
 from stonks.auth import Permission
 
 #: Mounted behind :func:`~stonks.api.deps.require_token`.
-router = APIRouter(prefix="/api/status", tags=["status"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/status",
+    tags=["status"],
+    responses=PROBLEM_RESPONSES,
+)
 #: The page link for the console, behind the usual read auth.
-page_router = APIRouter(prefix="/api/status", tags=["status"], responses=PROBLEM_RESPONSES)
+page_router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/status",
+    tags=["status"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get(

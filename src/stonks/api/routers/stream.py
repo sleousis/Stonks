@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.engine_books import (
     EngineBooksService,
     EngineBooksView,
@@ -19,7 +20,12 @@ from stonks.app.engine_books import (
 from stonks.app.stream import StreamService, StreamStatusView
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/stream", tags=["stream"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/stream",
+    tags=["stream"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get(

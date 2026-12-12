@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from stonks.api.deps import ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, problem
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.schedule import (
     RECENT_RUNS_MAX,
     MarketSessionsView,
@@ -22,13 +23,23 @@ from stonks.app.schedule import (
 from stonks.auth import Permission
 from stonks.scheduling.metrics import CONTENT_TYPE
 
-router = APIRouter(prefix="/api/schedule", tags=["schedule"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/schedule",
+    tags=["schedule"],
+    responses=PROBLEM_RESPONSES,
+)
 #: Public probes for orchestrators: status and check names, no details.
-probes_router = APIRouter(prefix="/api/health", tags=["health"])
+probes_router = APIRouter(route_class=SafeJSONRoute, prefix="/api/health", tags=["health"])
 #: Public market hours for the signed-out landing page: calendar data, no user data.
-public_router = APIRouter(prefix="/api/schedule", tags=["schedule"], responses=PROBLEM_RESPONSES)
+public_router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/schedule",
+    tags=["schedule"],
+    responses=PROBLEM_RESPONSES,
+)
 #: ``GET /metrics``, mounted behind :func:`~stonks.api.deps.authorize_metrics`.
-metrics_router = APIRouter()
+metrics_router = APIRouter(route_class=SafeJSONRoute)
 
 _PROBE_RESPONSES: dict[int | str, dict[str, Any]] = {503: PROBLEM_RESPONSES[503]}
 

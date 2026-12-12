@@ -270,6 +270,8 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 - **Soft fails:** a bad ticker, book, hook or channel is logged and skipped; the run records it.
 - **Idempotency:** upserts by primary key, orders by `client_id`, scheduled runs by `(job, run key)`, notifications by dedupe key.
 - **Testing:** TDD, hermetic by default, live tests behind `STONKS_RUN_LIVE_TESTS=1`.
+- **Strict JSON:** every router is built with `route_class=SafeJSONRoute` (`api/safe_json.py`), so a NaN or Infinity in a result is `null`. A guard test fails on a router without it.
+- **CSV exports:** every cell goes through `core/csv_cells.escape_formula`, so a spreadsheet never runs a cell as a formula.
 
 ## More
 

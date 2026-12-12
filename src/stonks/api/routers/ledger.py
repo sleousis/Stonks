@@ -9,11 +9,17 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
 from stonks.app.trial_ledger import LedgerRunDetail, LedgerRunView
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/lab/ledger", tags=["lab"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/lab/ledger",
+    tags=["lab"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get(

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Path, Response
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.model_versions import (
     RETRAIN_JOB,
@@ -25,7 +26,7 @@ from stonks.app.model_versions import (
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(tags=["model-versions"], responses=PROBLEM_RESPONSES)
+router = APIRouter(route_class=SafeJSONRoute, tags=["model-versions"], responses=PROBLEM_RESPONSES)
 
 Version = Annotated[int, Path(ge=1, le=1_000_000)]
 ChangeBody = Annotated[VersionChangeRequest | None, Body()]

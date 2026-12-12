@@ -15,10 +15,16 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.console_events import ConsoleEvent, ConsoleTopic, changed_topics, read_versions
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/console", tags=["console"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/console",
+    tags=["console"],
+    responses=PROBLEM_RESPONSES,
+)
 
 #: A ``beat`` this often keeps proxies from closing a quiet stream.
 BEAT_SECONDS = 15.0

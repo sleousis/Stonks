@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from stonks.api.safe_json import SafeJSONResponse
 from stonks.app.errors import (
     AppError,
     ConfigurationError,
@@ -112,7 +113,7 @@ def problem(
         code=code or _CODE_BY_STATUS.get(status, "error"),
         **extra,
     )
-    return JSONResponse(
+    return SafeJSONResponse(
         body.model_dump(exclude_none=True),
         status_code=status,
         media_type=PROBLEM_MEDIA_TYPE,

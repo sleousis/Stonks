@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.insights import (
     AgreementView,
     BehaviourView,
@@ -21,7 +22,12 @@ from stonks.app.insights import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/insights", tags=["insights"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/insights",
+    tags=["insights"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("", response_model=InsightsView, operation_id="getInsights")

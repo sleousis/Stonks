@@ -16,6 +16,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.assistant import (
     ActionDecision,
     AssistantEventView,
@@ -47,7 +48,12 @@ from stonks.app.pagination import Page, page_of
 from stonks.assistant.loop import AssistantEvent
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/assistant", tags=["assistant"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/assistant",
+    tags=["assistant"],
+    responses=PROBLEM_RESPONSES,
+)
 
 Events = AsyncIterator[AssistantEvent]
 

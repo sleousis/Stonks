@@ -39,6 +39,7 @@ from stonks.api.deps import (
     require_permission,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
 from stonks.app.real_money import RealMoneyGrantRequest, RealMoneyView
@@ -66,8 +67,12 @@ _RESPONSES = {
     429: {"model": ProblemDetails, "description": "Too Many Requests"},
 }
 
-public_router = APIRouter(prefix="/api/auth", tags=["auth"], responses=_RESPONSES)
-router = APIRouter(prefix="/api/auth", tags=["auth"], responses=_RESPONSES)
+public_router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/auth", tags=["auth"], responses=_RESPONSES
+)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/auth", tags=["auth"], responses=_RESPONSES
+)
 
 
 # ---- models ---------------------------------------------------------------------

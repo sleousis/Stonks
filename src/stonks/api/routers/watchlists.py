@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.watchlists import (
     WatchlistCreate,
@@ -18,7 +19,12 @@ from stonks.app.watchlists import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/watchlists", tags=["watchlists"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/watchlists",
+    tags=["watchlists"],
+    responses=PROBLEM_RESPONSES,
+)
 
 WatchlistId = Annotated[str, Path(max_length=64)]
 

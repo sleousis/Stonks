@@ -44,6 +44,7 @@ from stonks.api.routers import (
 )
 from stonks.api.routers.health import _version
 from stonks.api.routers.jobs import JobEvent
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
 from stonks.app.idempotency import IdempotencyStore
@@ -117,6 +118,8 @@ def create_app(
         "lab runs and background jobs.",
         lifespan=lifespan,
     )
+    # Strict JSON: NaN and Infinity become null (REQ-API-CORE-15).
+    app.router.route_class = SafeJSONRoute
     app.state.services = svc
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds

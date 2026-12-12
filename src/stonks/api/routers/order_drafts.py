@@ -11,6 +11,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.order_drafts import (
     OrderDraftApproval,
     OrderDraftCreate,
@@ -20,7 +21,12 @@ from stonks.app.order_drafts import (
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/orders/drafts", tags=["orders"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/orders/drafts",
+    tags=["orders"],
+    responses=PROBLEM_RESPONSES,
+)
 
 DraftId = Annotated[str, Path(max_length=64)]
 
