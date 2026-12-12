@@ -57,7 +57,6 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
         "notes",
         "csv",
         "csv_text",
-        "content",
     }
 )
 _SENSITIVE_SUFFIXES = ("_password", "_secret", "_token", "_api_key", "_email", "_note", "_notes")

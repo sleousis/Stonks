@@ -6,7 +6,7 @@ the platform monitor. Standard library only."""
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 __all__ = ["REDACTED", "mask_account", "redact"]
 
@@ -17,7 +17,7 @@ def _mask_match(match: re.Match[str]) -> str:
     return mask_account(match.group(0))
 
 
-_PATTERNS: tuple[tuple[re.Pattern[str], str | object], ...] = (
+_PATTERNS: tuple[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]], ...] = (
     # Authorization: Bearer <x> / Basic <x>
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 " + REDACTED),
     # Stonks API tokens (stk_...)
@@ -57,5 +57,5 @@ def redact(text: str, secrets: Iterable[str] = ()) -> str:
         if secret:
             text = text.replace(secret, REDACTED)
     for pattern, repl in _PATTERNS:
-        text = pattern.sub(repl, text)  # pyright: ignore[reportCallIssue, reportArgumentType]
+        text = pattern.sub(repl, text)
     return text
