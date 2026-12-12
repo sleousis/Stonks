@@ -3,6 +3,7 @@ through :class:`IngestPipeline` with the configured data source."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
@@ -13,9 +14,12 @@ from pydantic import BaseModel, field_validator, model_validator
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
+from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
+from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -73,6 +77,33 @@ class IngestRequest(BaseModel):
         return self
 
 
+class IngestQualityView(BaseModel):
+    """A bar run's quality summary (``ingest_runs.quality_json``,
+    REQ-DATA-ING-9): what was checked, set aside and warned about, and which
+    tickers a fallback supplier served."""
+
+    bars_checked: int = 0
+    bars_quarantined: int = 0
+    #: Quarantined bars by reason.
+    reasons: dict[str, int] = {}
+    #: Quality warnings by code.
+    warnings: dict[str, int] = {}
+    warned_tickers: list[str] = []
+    #: Ticker to the fallback source that supplied it.
+    supplied_by: dict[str, str] = {}
+
+    @classmethod
+    def parse(cls, raw: Any) -> IngestQualityView | None:
+        """The summary from the stored JSON (``None``: none stored)."""
+        if raw is None:
+            return None
+        try:
+            data = json.loads(raw) if isinstance(raw, str | bytes) else raw
+            return cls.model_validate(data) if isinstance(data, dict) else None
+        except (ValueError, TypeError):
+            return None
+
+
 class IngestRunView(BaseModel):
     id: int
     source: str
@@ -82,7 +113,12 @@ class IngestRunView(BaseModel):
     tickers_ok: int | None
     tickers_failed: int | None
     status: str | None
+    #: A plain sentence anyone can read (REQ-DATA-ING-10).
     error: str | None
+    #: The raw vendor error, for admins only (``None`` for everyone else).
+    error_detail: str | None = None
+    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    quality: IngestQualityView | None = None
 
     @field_validator("started_at", "finished_at")
     @classmethod
@@ -100,6 +136,8 @@ class IngestResultView(BaseModel):
     status: str
     tickers_ok: int
     tickers_failed: int
+    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    quality: IngestQualityView | None = None
 
 
 class DataSourceInfo(BaseModel):
@@ -135,7 +173,10 @@ class IngestService:
         status: str | None = None,
         limit: int,
         offset: int,
+        principal: Principal | None = None,
     ) -> Page[IngestRunView]:
+        """The ledger, newest first. ``error_detail`` (the raw vendor error)
+        is kept for admins and in-process callers only (REQ-DATA-ING-10)."""
         where: list[str] = []
         params: list[Any] = []
         if kind:
@@ -151,7 +192,8 @@ class IngestService:
                 f"SELECT * FROM ingest_runs{clause} ORDER BY id DESC LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
-        items = [IngestRunView(**_clean(r)) for r in df.to_dict(orient="records")]
+        admin = sees_all(principal)
+        items = [_run_view(_clean(r), admin=admin) for r in df.to_dict(orient="records")]
         return Page[IngestRunView](items=items, total=total, limit=limit, offset=offset)
 
     def submit(self, request: IngestRequest, *, owner_id: str | None = None) -> Job:
@@ -266,13 +308,16 @@ class IngestService:
         out: list[DataSourceInfo] = []
         for sid in SOURCE_IDS:
             try:
-                build_source(sid, self._ctx.settings.sources)
+                built = build_source(sid, self._ctx.settings.sources)
             except SourceConfigError as exc:
                 configured, detail = False, str(exc)
             except Exception as exc:  # e.g. a vendor library failing to import
                 configured, detail = False, f"{type(exc).__name__}: {exc}"
             else:
                 configured, detail = True, None
+                if is_refused(sid, built.key_fingerprint):
+                    # REQ-DATA-SRC-13: refused until the key changes
+                    configured, detail = False, KEY_REFUSED_MESSAGE
             out.append(
                 DataSourceInfo(
                     id=sid,  # type: ignore[arg-type]
@@ -343,6 +388,17 @@ class _IngestCursor(BaseModel):
         )
 
 
+_RUN_FIELDS = frozenset(IngestRunView.model_fields) - {"quality"}
+
+
+def _run_view(record: dict[str, Any], *, admin: bool) -> IngestRunView:
+    view = IngestRunView(
+        **{k: v for k, v in record.items() if k in _RUN_FIELDS},
+        quality=IngestQualityView.parse(record.get("quality_json")),
+    )
+    return view if admin else view.model_copy(update={"error_detail": None})
+
+
 def _view(result: IngestRunResult, done: _IngestCursor) -> IngestResultView:
     """One answer for the whole job: the last run's id and status, the
     counts of every batch (a resumed job includes the batches before)."""
@@ -354,6 +410,7 @@ def _view(result: IngestRunResult, done: _IngestCursor) -> IngestResultView:
         status=result.status,
         tickers_ok=ok,
         tickers_failed=failed,
+        quality=IngestQualityView.parse(result.quality),
     )
 
 

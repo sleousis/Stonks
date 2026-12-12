@@ -8336,5 +8336,10 @@
   "To stop now, send /kill to the Stonks bot in Telegram, or stop at your broker.": "Για να σταματήσετε τώρα, στείλτε /kill στο bot του Stonks στο Telegram ή σταματήστε στον μεσίτη σας.",
   "Halt state unknown": "Άγνωστη κατάσταση παύσης",
   "Halt state unknown. Last read {time}": "Άγνωστη κατάσταση παύσης. Τελευταία ανάγνωση {time}",
-  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση."
+  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση.",
+  "Details for admins": "Λεπτομέρειες για διαχειριστές",
+  "Bars checked": "Ράβδοι που ελέγχθηκαν",
+  "Bars set aside": "Ράβδοι που παραμερίστηκαν",
+  "Quality warnings": "Προειδοποιήσεις ποιότητας",
+  "Fallback source": "Εφεδρική πηγή"
 }

@@ -64,6 +64,18 @@ class QuotaExceededError(DataSourceError):
     for the day. Retrying before the vendor's reset only fails again."""
 
 
+class KeyRefusedError(DataSourceError):
+    """The vendor refused the API key or found none (HTTP 401, or a 403 that
+    is not the free-tier answer). Every later request fails the same way, so
+    it is never retried and the run ends ``error`` (REQ-DATA-SRC-13).
+    ``key_fingerprint`` names the key that was refused (never the key)."""
+
+    def __init__(self, message: str, *, source_id: str, key_fingerprint: str | None = None) -> None:
+        super().__init__(message)
+        self.source_id = source_id
+        self.key_fingerprint = key_fingerprint
+
+
 class UnknownSymbolError(DataSourceError):
     """The source does not know this ticker or filer at all. Asking again
     gives the same answer, so a backfill marks the unit done with nothing
@@ -109,6 +121,12 @@ class DataSource(ABC):
 
         Optional capability: sources that do not count requests ignore it."""
         del meter
+
+    @property
+    def key_fingerprint(self) -> str | None:
+        """A short hash of the API key this source sends (``None``: it sends
+        none). It tells a refused key from a new one, never the key itself."""
+        return None
 
     def fetch_usage(self) -> ApiUsage | None:
         """How much of the daily allowance the account used today, from

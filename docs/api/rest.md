@@ -3710,6 +3710,19 @@ One index the picker can offer.
 | `source` | string \| null | yes |  |
 | `stored` | boolean | yes |  |
 
+### IngestQualityView
+
+A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was checked, set aside and warned about, and which tickers a fallback supplier served.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bars_checked` | integer | no |  |
+| `bars_quarantined` | integer | no |  |
+| `reasons` | dict[str, integer] | no |  |
+| `supplied_by` | dict[str, string] | no |  |
+| `warned_tickers` | list[string] | no |  |
+| `warnings` | dict[str, integer] | no |  |
+
 ### IngestRequest
 
 | Field | Type | Required | Description |
@@ -3728,6 +3741,7 @@ One index the picker can offer.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `kind` | string | yes |  |
+| `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `run_id` | integer | yes |  |
 | `status` | string | yes |  |
 | `tickers_failed` | integer | yes |  |
@@ -3738,9 +3752,11 @@ One index the picker can offer.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `error` | string \| null | yes |  |
+| `error_detail` | string \| null | no |  |
 | `finished_at` | date-time \| null | yes |  |
 | `id` | integer | yes |  |
 | `kind` | string | yes |  |
+| `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `source` | string | yes |  |
 | `started_at` | date-time | yes |  |
 | `status` | string \| null | yes |  |

@@ -70,6 +70,8 @@ from pydantic import ValidationError
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
+from stonks.ingest.ensure_settings import EodhdCallCosts
+from stonks.ingest.key_refusals import key_fingerprint
 from stonks.ingest.metadata_bundle import CompanyData, CompanyPart, MetadataBundle
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.ingest.redact import format_exception, redact_exception, redact_secrets
@@ -126,6 +128,7 @@ from stonks.ingest.sources.base import (
     ApiUsage,
     DataSource,
     DataSourceError,
+    KeyRefusedError,
     QuotaExceededError,
     RequestMeter,
 )
@@ -142,6 +145,16 @@ _FREE_TIER_MARKERS: tuple[str, ...] = (
     "this api endpoint is paid only",
 )
 _FREE_TIER_WARNING_KEY = "warning"
+#: Words in a 403 body that mean the key itself was refused, not the plan.
+_KEY_REFUSED_MARKERS: tuple[str, ...] = (
+    "unauthenticated",
+    "unauthorized",
+    "invalid api",
+    "invalid token",
+    "wrong api",
+    "api token",
+    "api key",
+)
 
 # EODHD's frequency keys → canonical literal. Iteration order matches the
 # vendor's two sub-objects under each statement section.
@@ -468,26 +481,14 @@ class EodhdQuotaExceededError(QuotaExceededError):
 #: an All-in-one account (docs/backfill.md). Anything else costs one. On
 #: 2026-10-12 index members (``/fundamentals/{CODE}.INDX``) cost 10 like any
 #: ``/fundamentals`` call, while ``/exchange-details``, ``/ust/*``, the IPO
-#: and split calendars and each ``/id-mapping`` page cost one.
-_REQUEST_COSTS: tuple[tuple[str, int], ...] = (
-    ("/eod-bulk-last-day/", 100),
-    ("/fundamentals/", 10),
-    ("/historical-market-cap/", 10),
-    ("/insider-transactions", 10),
-    ("/macro-indicator/", 10),
-    ("/intraday/", 5),
-    ("/news", 5),
-    ("/sentiments", 5),
-    ("/user", 0),
-)
+#: and split calendars and each ``/id-mapping`` page cost one. The costs are
+#: settings (``[sources.eodhd.call_costs]``, REQ-DATA-PERF-4).
+_DEFAULT_COSTS = EodhdCallCosts()
 
 
-def request_cost(path: str) -> int:
+def request_cost(path: str, costs: EodhdCallCosts | None = None) -> int:
     """API calls one request to ``path`` (the part after ``/api``) costs."""
-    for prefix, cost in _REQUEST_COSTS:
-        if path.startswith(prefix):
-            return cost
-    return 1
+    return (costs or _DEFAULT_COSTS).cost(path)
 
 
 class EodhdAllEndpointsFailedError(DataSourceError):
@@ -2031,6 +2032,7 @@ class EodhdDataSource(DataSource):
         *,
         metadata_workers: int = _METADATA_WORKERS,
         news_limit: int | None = None,
+        call_costs: EodhdCallCosts | None = None,
     ):
         if not api_key:
             raise ValueError("EODHD api_key is required")
@@ -2050,6 +2052,7 @@ class EodhdDataSource(DataSource):
         self._metadata_workers = max(1, metadata_workers)
         #: Articles per ``/news`` request (``None``: the vendor default).
         self._news_limit = news_limit
+        self._costs = call_costs or _DEFAULT_COSTS
         self._meter: RequestMeter | None = None
 
     def set_request_meter(self, meter: RequestMeter | None) -> None:
@@ -2578,6 +2581,10 @@ class EodhdDataSource(DataSource):
 
         return MetadataBundle(**bundle_parts)
 
+    @property
+    def key_fingerprint(self) -> str | None:
+        return key_fingerprint(self._api_key)
+
     def _get_json(self, path: str, params: dict[str, str] | None = None) -> Any:
         return self._get(f"{self._base_url}{path}", params=params or {"fmt": "json"})
 
@@ -2633,10 +2640,10 @@ class EodhdDataSource(DataSource):
         for attempt in range(1, self._max_retries + 1):
             if self._meter is not None:
                 # outside the try: a meter that stops the run is not a failed request
-                self._meter.before_request(endpoint, request_cost(endpoint))
+                self._meter.before_request(endpoint, self._costs.cost(endpoint))
             try:
                 return self._get_once(url, params)
-            except (EodhdFreeTierError, EodhdQuotaExceededError) as exc:
+            except (EodhdFreeTierError, EodhdQuotaExceededError, KeyRefusedError) as exc:
                 raise redact_exception(exc, secrets) from None
             except Exception as exc:
                 redact_exception(exc, secrets)
@@ -2656,6 +2663,14 @@ class EodhdDataSource(DataSource):
 
     def _get_once(self, url: str, params: dict[str, str]) -> Any:
         response = self._session.get(url, params=params, timeout=self._timeout)
+        if response.status_code == 401 or (
+            response.status_code == 403 and _names_the_key(response.text)
+        ):
+            raise KeyRefusedError(
+                f"HTTP {response.status_code}: {response.text.strip() or 'key refused'}",
+                source_id=self.source_id,
+                key_fingerprint=self.key_fingerprint,
+            )
         # EODHD signals paid-only endpoints on the free tier with a 403 or a
         # plain-text error body — surface that as a domain error so the
         # pipeline can record it cleanly without retry churn.
@@ -2672,6 +2687,15 @@ class EodhdDataSource(DataSource):
             if any(marker in lowered for marker in _FREE_TIER_MARKERS):
                 raise EodhdFreeTierError(text.strip()) from None
             raise
+
+
+def _names_the_key(body: str) -> bool:
+    """Whether a 403 body says the key was refused, not that the plan lacks
+    the endpoint (the free-tier answer)."""
+    lowered = body.lower()
+    if any(marker in lowered for marker in _FREE_TIER_MARKERS):
+        return False
+    return any(marker in lowered for marker in _KEY_REFUSED_MARKERS)
 
 
 _RETRYABLE_TRANSPORT_ERRORS = (

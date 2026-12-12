@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sized
 
 from stonks.core.interval import Interval
-from stonks.ingest.ensure_settings import VendorBudgetSettings
+from stonks.ingest.ensure_settings import EodhdCallCosts, VendorBudgetSettings
 from stonks.ingest.sources.base import ApiUsage
 from stonks.logging import get_logger
 
@@ -28,16 +28,18 @@ __all__ = ["VendorBudget", "VendorBudgetExhausted", "estimate_calls"]
 
 _log = get_logger("stonks.ingest.vendor_budget")
 
-#: Vendor units per request: 1 for end-of-day bars, 5 for intraday (the
-#: measured EODHD costs in CLAUDE.md).
-_DAILY_COST = 1
-_INTRADAY_COST = 5
+#: Vendor units per request when no costs are given: 1 for end-of-day bars,
+#: 5 for intraday (the measured EODHD costs in CLAUDE.md).
+_DEFAULT_COSTS = EodhdCallCosts()
 
 
-def estimate_calls(gaps: Mapping[str, Sized], interval: Interval) -> int:
+def estimate_calls(
+    gaps: Mapping[str, Sized], interval: Interval, costs: EodhdCallCosts | None = None
+) -> int:
     """Vendor units an ensure of ``gaps`` (missing ranges per ticker) costs:
     one request per range. An upper bound when bulk days answer some."""
-    per = _INTRADAY_COST if interval.is_intraday else _DAILY_COST
+    table = costs or _DEFAULT_COSTS
+    per = table.intraday if interval.is_intraday else table.other
     return sum(len(ranges) for ranges in gaps.values()) * per
 
 

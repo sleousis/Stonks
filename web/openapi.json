@@ -14322,6 +14322,55 @@
         "title": "IndexView",
         "type": "object"
       },
+      "IngestQualityView": {
+        "description": "A bar run's quality summary (``ingest_runs.quality_json``,\nREQ-DATA-ING-9): what was checked, set aside and warned about, and which\ntickers a fallback supplier served.",
+        "properties": {
+          "bars_checked": {
+            "default": 0,
+            "title": "Bars Checked",
+            "type": "integer"
+          },
+          "bars_quarantined": {
+            "default": 0,
+            "title": "Bars Quarantined",
+            "type": "integer"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Reasons",
+            "type": "object"
+          },
+          "supplied_by": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Supplied By",
+            "type": "object"
+          },
+          "warned_tickers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warned Tickers",
+            "type": "array"
+          },
+          "warnings": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Warnings",
+            "type": "object"
+          }
+        },
+        "title": "IngestQualityView",
+        "type": "object"
+      },
       "IngestRequest": {
         "properties": {
           "exchange": {
@@ -14421,6 +14470,16 @@
             "title": "Kind",
             "type": "string"
           },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IngestQualityView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "run_id": {
             "title": "Run Id",
             "type": "integer"
@@ -14461,6 +14520,17 @@
             ],
             "title": "Error"
           },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
+          },
           "finished_at": {
             "anyOf": [
               {
@@ -14480,6 +14550,16 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IngestQualityView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "title": "Source",
@@ -71310,6 +71390,7 @@
     },
     "/api/ingest/runs": {
       "get": {
+        "description": "The ingest ledger, newest first, with each bar run's quality summary.\n``error`` is a plain sentence. The raw vendor error (``error_detail``)\nis returned to admins only.",
         "operationId": "listIngestRuns",
         "parameters": [
           {
