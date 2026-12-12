@@ -681,6 +681,15 @@ def api_options_live(ctx: RunContext) -> JobOutcome:
     return options_live_action(ctx)
 
 
+@API_ACTIONS.register("halt_cancels")
+def api_halt_cancels(ctx: RunContext) -> JobOutcome:
+    """The kill switch's queued cancels live in the state DB and go to the
+    broker, so every backend sends them the same way (REQ-EXEC-HALT-10)."""
+    from stonks.scheduling.local import halt_cancels_action
+
+    return halt_cancels_action(ctx)
+
+
 @API_ACTIONS.register("algo_slices")
 def api_algo_slices(ctx: RunContext) -> JobOutcome:
     """Child slices of parent orders live in the state DB and at the

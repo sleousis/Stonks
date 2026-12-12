@@ -133,7 +133,9 @@ def default_jobs() -> list[JobConfig]:
     research-only briefings and skip while ``[assistant.briefings]`` is off.
     ``algo_slices`` (every 5 minutes) sends the due child slices of TWAP and
     VWAP parents at a broker that does not run them, and skips while no
-    parent is working. ``backfill_topup`` (03:30 UTC, off by default) tops
+    parent is working. ``halt_cancels`` (every 2 minutes) sends the cancels
+    the kill switch could not send while the gateway was down, and skips
+    while none is pending. ``backfill_topup`` (03:30 UTC, off by default) tops
     up the backfilled lake through the API's lake writer.
     ``options_chain_snapshot`` (close plus 70 minutes, off by default)
     stores the end-of-day option chains of every held and watched
@@ -386,6 +388,15 @@ def default_jobs() -> list[JobConfig]:
             name="algo_slices",
             action="algo_slices",
             trigger=IntervalTriggerConfig(every_minutes=5),
+            catch_up="none",
+        ),
+        # Cancels the kill switch could not send while the gateway was
+        # down, sent when it answers again (REQ-EXEC-HALT-10). Skips while
+        # none is pending.
+        JobConfig(
+            name="halt_cancels",
+            action="halt_cancels",
+            trigger=IntervalTriggerConfig(every_minutes=2),
             catch_up="none",
         ),
         JobConfig(

@@ -29,6 +29,7 @@ flowchart LR
 - The `live_submit` job resolves the window for the next session. At IBKR the order goes out with `algoStrategy` and `algoParams`, as a day order. Its fills arrive under the parent's reference, so the ledger sees one order.
 - At another broker a TWAP or VWAP ticket becomes a parent that never reaches the broker. The `algo_slices` job (every 5 minutes) sends each child when it is due. Each child is a normal order (`<parent>.sNN`, `orders.parent_client_id`), so the order state machine, reconciliation and the submit gate cover it.
 - A halt of new orders holds every slice. A halt of buys holds the slices that open or grow a position. Slices not sent by the window end are skipped.
+- A halt that holds a parent also stops it: its planned slices are skipped, a child still working is cancelled, and the parent ends `cancelled` with the reason "stopped by halt" and its filled and unfilled quantity. The kill switch does this the moment it is engaged. A paused portfolio only holds the slices.
 - The parent's state follows its children: `accepted`, `partially_filled`, then `filled`, `expired` (window over), `rejected` (every child refused) or `cancelled`.
 - Stops, option orders and one-cancels-other orders always stay plain.
 

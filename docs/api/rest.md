@@ -3415,6 +3415,7 @@ Results of one group of closed legs, money in the base currency.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `active` | boolean | yes |  |
+| `cancels_pending` | list[string] | no |  |
 | `clear_reason` | string \| null | yes |  |
 | `cleared_at` | string \| null | yes |  |
 | `cleared_by` | string \| null | yes |  |
@@ -6117,7 +6118,9 @@ A parent order Stonks works as child slices.
 | `side` | "buy" \| "sell" | yes |  |
 | `slices` | list[[SliceView](#sliceview)] | yes |  |
 | `state` | string | yes |  |
+| `state_reason` | string \| null | no | Why it stopped: a cancel, or 'stopped by halt: ...' (REQ-EXEC-ALGO-10). |
 | `ticker` | string | yes |  |
+| `unfilled` | number | no | What it did not fill: still to work, or never once stopped. |
 | `window_end` | date-time | yes |  |
 | `window_start` | date-time | yes |  |
 
@@ -6971,6 +6974,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `detail` | string \| null | no |  |
 | `errors` | list[object] \| null | no |  |
 | `failing_checks` | list[[FailingCheck](#failingcheck)] \| null | no |  |
+| `halt` | [ProblemHalt](#problemhalt) \| null | no |  |
 | `instance` | string \| null | no |  |
 | `large_order` | object \| null | no |  |
 | `next_step` | string \| null | no |  |
@@ -6979,6 +6983,19 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `status` | integer | yes |  |
 | `title` | string | yes |  |
 | `type` | string | no |  |
+
+### ProblemHalt
+
+The halt that refused a write: what to resume or clear.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `halt` | string | yes |  |
+| `id` | integer | yes |  |
+| `kind` | string | yes |  |
+| `portfolio_id` | string \| null | no |  |
+| `scope` | string | yes |  |
+| `user_id` | string \| null | no |  |
 
 ### ProgressNode-Input
 

@@ -155,6 +155,10 @@ class GateVerdict:
     halt: Literal["buys", "all"]
     reason: str
     gate: str = ""
+    #: The stored halts behind it, strictest first, each as
+    #: ``{id, kind, scope, user_id, portfolio_id, halt}``. A refused write
+    #: names them (REQ-API-WRITE-7). Empty for a gate with no stored halt.
+    halts: tuple[dict[str, Any], ...] = ()
 
 
 class TradeGate(ABC):
@@ -243,7 +247,7 @@ def run_gates(ctx: GateContext, log: Any = _log) -> GateVerdict | None:
             v = GateVerdict(halt="buys", reason=f"gate failed: {exc}")
         if v is None:
             continue
-        v = GateVerdict(halt=v.halt, reason=v.reason, gate=v.gate or gate.name)
+        v = GateVerdict(halt=v.halt, reason=v.reason, gate=v.gate or gate.name, halts=v.halts)
         if verdict is None or (v.halt == "all" and verdict.halt != "all"):
             verdict = v
     return verdict

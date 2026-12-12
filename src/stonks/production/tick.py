@@ -97,7 +97,7 @@ from stonks.execution.reconcile import (
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
 from stonks.lifecycle.calibration import track_calibration
-from stonks.logging import get_logger
+from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import Urgency
 from stonks.portfolio import returns as portfolio_returns
@@ -516,9 +516,32 @@ def run_tick(
     """``plan``: the books to trade (default :meth:`TickPlan.default`; build
     one from portfolios and subscriptions with :func:`load_tick_plan`).
     ``order_sink``: a dry run hands each book's decided orders to it
-    (ignored by a real run)."""
+    (ignored by a real run). Every log line inside carries the
+    ``tick_id``, from the gates, the halts and the risk rules too
+    (REQ-PORT-CC-5)."""
     as_of = as_of or utc_today()
     tick_id = _new_tick_id(as_of)
+    with log_context(tick_id=tick_id):
+        return _run_tick(
+            state, lake, registry, settings, as_of, dry_run, notifier, broker_factory, plan,
+            order_sink, tick_id=tick_id,
+        )  # fmt: skip
+
+
+def _run_tick(
+    state: SqliteState,
+    lake: DuckDBLake,
+    registry: StrategyRegistry,
+    settings: TickSettings,
+    as_of: date,
+    dry_run: bool,
+    notifier: Notifier | None,
+    broker_factory: BrokerFactory | None,
+    plan: TickPlan | None,
+    order_sink: OrderSink | None,
+    *,
+    tick_id: str,
+) -> TickResult:
     started = _iso_now()
     log = _log.bind(tick_id=tick_id, as_of=as_of.isoformat(), dry_run=dry_run)
     plan = plan or TickPlan.default(settings)

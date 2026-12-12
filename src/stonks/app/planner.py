@@ -132,6 +132,13 @@ class ParentOrderView(BaseModel):
     window_start: datetime
     window_end: datetime
     slices: list[SliceView]
+    unfilled: float = Field(
+        default=0.0, description="What it did not fill: still to work, or never once stopped."
+    )
+    state_reason: str | None = Field(
+        default=None,
+        description="Why it stopped: a cancel, or 'stopped by halt: ...' (REQ-EXEC-ALGO-10).",
+    )
 
 
 class ParentOrderList(BaseModel):
@@ -614,6 +621,8 @@ def _parent_view(p: ParentView) -> ParentOrderView:
         window_start=p.window_start,
         window_end=p.window_end,
         slices=[SliceView(**s) for s in p.slices],
+        unfilled=p.unfilled,
+        state_reason=p.state_reason,
     )
 
 

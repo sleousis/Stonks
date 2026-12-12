@@ -70,6 +70,7 @@ def test_default_jobs_build():
         "briefing_pre_open",
         "briefing_post_close",
         "algo_slices",
+        "halt_cancels",
         "assistant_purge",
         "controls_review",
         "account_cleanup",
@@ -97,6 +98,8 @@ def test_default_jobs_build():
     assert stops.catch_up == "none"
     # 23.16: child slices of Stonks-worked algos every few minutes, never caught up
     assert by_name["algo_slices"].catch_up == "none"
+    # REQ-EXEC-HALT-10: the kill switch's queued cancels, retried every few minutes
+    assert by_name["halt_cancels"].catch_up == "none"
     assert tick.trigger == SessionTrigger("XNYS", "close", timedelta(minutes=45))
     # 17.8: live options plan after the tick, and watch expiry before the close
     assert by_name["options_live"].trigger.offset > tick.trigger.offset
