@@ -1,6 +1,7 @@
 import { Injectable, type Signal, computed, inject, signal } from '@angular/core';
 
 import { SessionService } from '../../../core/auth/session.service';
+import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
 
 interface Stored {
   verbose: boolean;
@@ -8,6 +9,15 @@ interface Stored {
 }
 
 const DEFAULTS: Stored = { verbose: false, planOpen: true };
+
+const PREFS = jsonCodec<Stored>((raw) => {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const v = raw as Partial<Stored>;
+  return {
+    verbose: typeof v.verbose === 'boolean' ? v.verbose : DEFAULTS.verbose,
+    planOpen: typeof v.planOpen === 'boolean' ? v.planOpen : DEFAULTS.planOpen,
+  };
+});
 
 /**
  * How much of the live work the transcript shows, kept per user in
@@ -31,31 +41,16 @@ export class ViewPrefs {
   private read(user: string): Stored {
     const cached = this.cache()[user];
     if (cached) return cached;
-    let stored = DEFAULTS;
-    try {
-      const raw = localStorage.getItem(this.key(user));
-      if (raw) {
-        const v = JSON.parse(raw) as Partial<Stored>;
-        stored = {
-          verbose: typeof v.verbose === 'boolean' ? v.verbose : DEFAULTS.verbose,
-          planOpen: typeof v.planOpen === 'boolean' ? v.planOpen : DEFAULTS.planOpen,
-        };
-      }
-    } catch {
-      // Storage blocked: the defaults hold for this tab.
-    }
-    return stored;
+    // Storage blocked: the defaults hold for this tab.
+    return readStored(this.key(user), PREFS, DEFAULTS);
   }
 
   private write(patch: Partial<Stored>): void {
     const user = this.user();
     const next = { ...this.read(user), ...patch };
     this.cache.update((c) => ({ ...c, [user]: next }));
-    try {
-      localStorage.setItem(this.key(user), JSON.stringify(next));
-    } catch {
-      // Storage full or blocked: the choice still holds for this tab.
-    }
+    // Storage full or blocked: the choice still holds for this tab.
+    writeStored(this.key(user), next, PREFS);
   }
 
   readonly verbose: Signal<boolean> = computed(() => this.read(this.user()).verbose);

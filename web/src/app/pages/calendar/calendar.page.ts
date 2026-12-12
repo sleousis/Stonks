@@ -15,6 +15,7 @@ import type { DividendEvent, EarningsEvent, EconomicEvent, FilingEvent } from '.
 import { CalendarsService, type NewsQuery } from '../../api/calendars.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDate, isoDay } from '../../core/format/format';
+import { enumCodec, readStored, writeStored } from '../../core/storage/stored';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -63,12 +64,10 @@ const VIEWS: SegmentOption<CalendarLayout>[] = [
   { value: 'table', label: msg('Table') },
 ];
 
+const VIEW_CODEC = enumCodec<CalendarLayout>(['agenda', 'table']);
+
 function storedView(): CalendarLayout {
-  try {
-    return localStorage.getItem(CALENDAR_VIEW_KEY) === 'table' ? 'table' : 'agenda';
-  } catch {
-    return 'agenda';
-  }
+  return readStored(CALENDAR_VIEW_KEY, VIEW_CODEC, 'agenda');
 }
 
 /** An economic figure column, in the release's own unit (old calendar.page.ts:58). */
@@ -325,11 +324,8 @@ export class CalendarPage implements OnInit {
   );
   protected pickView(view: CalendarLayout): void {
     this.view.set(view);
-    try {
-      localStorage.setItem(CALENDAR_VIEW_KEY, view);
-    } catch {
-      // Storage is off: the choice lasts for this visit only.
-    }
+    // Storage is off: the choice lasts for this visit only.
+    writeStored(CALENDAR_VIEW_KEY, view, VIEW_CODEC);
   }
 
   protected readonly earningsColumns: TableColumn<EarningsEvent>[] = [

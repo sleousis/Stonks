@@ -46,6 +46,7 @@ import { COPY } from './copy';
 import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
 import { t } from '../../../core/i18n/translate';
+import { jsonCodec, writeStored } from '../../../core/storage/stored';
 
 /** Frame scheduler for the event batcher (tests pass a synchronous one). */
 export const CHAT_FRAME_SCHEDULER = new InjectionToken<FrameScheduler>('CHAT_FRAME_SCHEDULER', {
@@ -128,6 +129,11 @@ interface Pending {
   heldAt: number;
   kind: 'uploads' | 'offline' | 'model';
 }
+
+/** Sends held while offline, kept in sessionStorage per chat (write only). */
+const HELD = jsonCodec<readonly Pending[]>((v) =>
+  Array.isArray(v) ? (v as Pending[]) : undefined,
+);
 
 function isUnauthorized(e: unknown): boolean {
   return e instanceof ApiError && e.status === 401;
@@ -894,14 +900,14 @@ export class ChatSession {
   }
 
   private persistOffline(): void {
-    try {
-      const held = this.pending().filter((p) => p.kind === 'offline');
-      const key = `stonks.assistant.held.${this.draftKey}`;
-      if (held.length) sessionStorage.setItem(key, JSON.stringify(held));
-      else sessionStorage.removeItem(key);
-    } catch {
-      // Storage full or blocked: the in-memory hold still works.
-    }
+    const held = this.pending().filter((p) => p.kind === 'offline');
+    // Storage full or blocked: the in-memory hold still works.
+    writeStored(
+      `stonks.assistant.held.${this.draftKey}`,
+      held.length ? held : null,
+      HELD,
+      'session',
+    );
   }
 
   private giveBack(r: Returned): void {

@@ -2,8 +2,10 @@ import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
 
 import { moneyHidden } from '../format/format';
+import { flagCodec, readStored, writeStored } from '../storage/stored';
 
 export const PRIVACY_STORAGE_KEY = 'stonks.privacy';
+const CODEC = flagCodec('on');
 
 /**
  * Privacy mode (roadmap 23.17): one switch hides every money amount in the
@@ -39,12 +41,8 @@ export class PrivacyService {
   set(hidden: boolean): void {
     this.state.set(hidden);
     this.apply(hidden);
-    try {
-      if (hidden) localStorage.setItem(PRIVACY_STORAGE_KEY, 'on');
-      else localStorage.removeItem(PRIVACY_STORAGE_KEY);
-    } catch {
-      // Storage blocked: the choice still applies for this page view.
-    }
+    // Storage blocked: the choice still applies for this page view.
+    writeStored(PRIVACY_STORAGE_KEY, hidden, CODEC, 'local', { removeWhen: (h) => !h });
   }
 
   private apply(hidden: boolean): void {
@@ -56,9 +54,5 @@ export class PrivacyService {
 }
 
 function readHidden(): boolean {
-  try {
-    return localStorage.getItem(PRIVACY_STORAGE_KEY) === 'on';
-  } catch {
-    return false;
-  }
+  return readStored(PRIVACY_STORAGE_KEY, CODEC, false);
 }

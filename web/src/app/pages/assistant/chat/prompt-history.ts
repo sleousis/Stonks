@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 
 import { AssistantKeysService } from '../../../api/assistant-keys.service';
 import { SessionService } from '../../../core/auth/session.service';
+import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
 
 /** One prompt you sent, newest first in every list. */
 export interface PromptEntry {
@@ -36,6 +37,11 @@ export function mergeHistory(
   }
   return out;
 }
+
+/** The stored ring, merged and trimmed. A broken one reads as empty. */
+const RING = jsonCodec<readonly PromptEntry[]>((v) =>
+  Array.isArray(v) ? mergeHistory([v as PromptEntry[]]) : undefined,
+);
 
 /** Search what you asked: every word must appear, case ignored. */
 export function searchHistory(
@@ -124,13 +130,7 @@ export class PromptHistory {
     const key = this.key();
     if (this.loadedFor === key) return this.entries();
     this.loadedFor = key;
-    try {
-      const raw = localStorage.getItem(key);
-      const list = raw ? (JSON.parse(raw) as PromptEntry[]) : [];
-      this.entries.set(mergeHistory([Array.isArray(list) ? list : []]));
-    } catch {
-      this.entries.set([]);
-    }
+    this.entries.set(readStored(key, RING, []));
     return this.entries();
   }
 
@@ -181,10 +181,7 @@ export class PromptHistory {
   }
 
   private save(): void {
-    try {
-      localStorage.setItem(this.key(), JSON.stringify(this.entries()));
-    } catch {
-      // Storage full or blocked: the ring lives for this page only.
-    }
+    // Storage full or blocked: the ring lives for this page only.
+    writeStored(this.key(), this.entries(), RING);
   }
 }

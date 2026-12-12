@@ -3,6 +3,7 @@ import { DestroyRef, Injectable, computed, inject, linkedSignal, signal } from '
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { SessionService } from '../auth/session.service';
 import { ApiError } from '../http/api-error';
+import { readStored, stringCodec, writeStored } from '../storage/stored';
 
 const STORAGE_KEY = 'stonks.portfolio';
 /** Waits before retrying a failed list read: 2 s, 4 s, 8 s, ... up to a minute. */
@@ -36,7 +37,7 @@ export class PortfolioContextService {
     'idle',
   );
   /** This user's stored choice; only used once the list confirms it still exists. */
-  private readonly chosen = linkedSignal(() => readStored(this.userId()));
+  private readonly chosen = linkedSignal(() => readPick(this.userId()));
   private loading: Promise<void> | null = null;
   /** Bumped per read, so a forced re-read wins over one still running. */
   private generation = 0;
@@ -104,7 +105,7 @@ export class PortfolioContextService {
   select(id: string | null): void {
     const value = id || null;
     this.chosen.set(value);
-    writeStored(this.userId(), value);
+    writePick(this.userId(), value);
   }
 
   /** `{ portfolio_id }` for a read's query, or `{}` for the default portfolio. */
@@ -155,19 +156,11 @@ function storageKey(userId: string | null): string {
   return userId ? `${STORAGE_KEY}.${userId}` : STORAGE_KEY;
 }
 
-function readStored(userId: string | null): string | null {
-  try {
-    return localStorage.getItem(storageKey(userId));
-  } catch {
-    return null;
-  }
+function readPick(userId: string | null): string | null {
+  return readStored(storageKey(userId), stringCodec, null);
 }
 
-function writeStored(userId: string | null, value: string | null): void {
-  try {
-    if (value) localStorage.setItem(storageKey(userId), value);
-    else localStorage.removeItem(storageKey(userId));
-  } catch {
-    // Storage blocked: the choice lasts until reload.
-  }
+/** Storage blocked: the choice lasts until reload. */
+function writePick(userId: string | null, value: string | null): void {
+  writeStored(storageKey(userId), value, stringCodec, 'local', { removeWhen: (v) => !v });
 }
