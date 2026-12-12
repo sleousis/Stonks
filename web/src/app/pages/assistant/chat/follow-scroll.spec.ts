@@ -78,7 +78,7 @@ describe('FollowScroll', () => {
     expect(f.showJump()).toBe(false);
     expect(b.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 819 }));
   });
-  it('CHAT-STREAM-2: new text landing before the scroll event of a reader\'s move up does not pull them back', () => {
+  it("CHAT-STREAM-2: new text landing before the scroll event of a reader's move up does not pull them back", () => {
     // The reader flicks up; a stream frame lands before the browser fires the
     // scroll event for that move. The frame must not snap back to the end.
     const b = { scrollTop: 1500, scrollHeight: 2000, clientHeight: 500, scrollTo: vi.fn() };
@@ -96,7 +96,7 @@ describe('FollowScroll', () => {
     expect(f.showJump()).toBe(true);
   });
 
-  it('CHAT-STREAM-2: without a reader\'s press, new text still follows when scrollTop moved up', () => {
+  it("CHAT-STREAM-2: without a reader's press, new text still follows when scrollTop moved up", () => {
     const b = { scrollTop: 1500, scrollHeight: 2000, clientHeight: 500, scrollTo: vi.fn() };
     const f = new FollowScroll(() => b);
     f.onScroll(true);
