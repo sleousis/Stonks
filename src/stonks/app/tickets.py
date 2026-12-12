@@ -31,6 +31,7 @@ from stonks.accounts import Scope
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require
@@ -112,14 +113,14 @@ class TicketView(StrategyNamed, BookStamped):
         )
     )
     status: TicketStatusName
-    submit_after: datetime
-    expires_at: datetime = Field(description="The submit deadline: unsent, it expires.")
+    submit_after: UtcDatetime
+    expires_at: UtcDatetime = Field(description="The submit deadline: unsent, it expires.")
     decided_by: str | None
-    decided_at: datetime | None
+    decided_at: UtcDatetime | None
     decision_reason: str | None
-    submitted_at: datetime | None
+    submitted_at: UtcDatetime | None
     status_reason: str | None
-    created_at: datetime
+    created_at: UtcDatetime
     estimated_costs: OrderCostEstimate | None = Field(
         default=None,
         description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",

@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from stonks.accounts.audit import AuditLog
 from stonks.app.errors import ValidationError
+from stonks.app.serialize import UtcText
 from stonks.auth.errors import PermissionDenied
 from stonks.lab.governance import lockbox_start
 
@@ -47,7 +48,7 @@ class LockboxOpeningView(BaseModel):
     window_start: date
     window_end: date
     job_id: str | None = None
-    opened_at: str
+    opened_at: UtcText
 
 
 class LockboxView(BaseModel):

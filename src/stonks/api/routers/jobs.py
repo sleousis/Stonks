@@ -17,6 +17,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -99,7 +100,7 @@ def cancel_job(job_id: str, services: ServicesDep, principal: PrincipalDep) -> J
 
 class StreamToken(BaseModel):
     token: str
-    expires_at: datetime
+    expires_at: UtcDatetime
     #: The events URL with the token attached, ready for ``new EventSource``.
     events_url: str
 

@@ -26,6 +26,7 @@ from stonks.accounts import DEFAULT_OWNER_ID, Role, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
@@ -138,7 +139,7 @@ class DayNoteView(BaseModel):
     plan: str | None
     review: str | None
     updated_by: str
-    updated_at: str
+    updated_at: UtcText
 
     @classmethod
     def of(cls, n: DayNote) -> DayNoteView:
@@ -169,7 +170,7 @@ class ReviewImageView(BaseModel):
     trade_id: int
     content_type: str
     size_bytes: int
-    created_at: str
+    created_at: UtcText
 
     @classmethod
     def of(cls, i: ReviewImage) -> ReviewImageView:
@@ -202,8 +203,8 @@ class PlaybookView(BaseModel):
     name: str
     description: str | None
     archived: bool
-    created_at: str
-    updated_at: str
+    created_at: UtcText
+    updated_at: UtcText
 
     @classmethod
     def of(cls, p: Playbook) -> PlaybookView:
@@ -251,8 +252,8 @@ class JournalTradeView(_SleeveNamed):
     )
     entry_client_id: str
     exit_client_id: str | None
-    entry_at: datetime
-    exit_at: datetime | None
+    entry_at: UtcDatetime
+    exit_at: UtcDatetime | None
     quantity: float
     entry_price: float
     #: The exit fill's price, or the latest close while open.
@@ -324,7 +325,7 @@ class JournalTradeDetailView(_SleeveNamed):
     followed_plan: bool | None
     review: str | None
     updated_by: str | None
-    updated_at: str | None
+    updated_at: UtcText | None
     images: list[ReviewImageView] = Field(
         default_factory=list, description="Screenshots kept with the review, oldest first."
     )
@@ -338,7 +339,7 @@ class AnnotationView(BaseModel):
     followed_plan: bool | None
     review: str | None
     updated_by: str
-    updated_at: str
+    updated_at: UtcText
 
 
 class OrphanedReviewView(BaseModel):
@@ -348,8 +349,8 @@ class OrphanedReviewView(BaseModel):
 
     trade_id: int
     ticker: str | None = Field(description="The trade's ticker when last reviewed.")
-    entry_at: datetime | None = Field(description="When the trade was entered.")
-    exit_at: datetime | None = Field(description="The last exit when reviewed, null while open.")
+    entry_at: UtcDatetime | None = Field(description="When the trade was entered.")
+    exit_at: UtcDatetime | None = Field(description="The last exit when reviewed, null while open.")
     tags: list[str]
     mistakes: list[str]
     playbook_id: str | None
@@ -357,7 +358,7 @@ class OrphanedReviewView(BaseModel):
     followed_plan: bool | None
     review: str | None
     updated_by: str
-    updated_at: str
+    updated_at: UtcText
 
 
 class GroupStatsView(BaseModel):

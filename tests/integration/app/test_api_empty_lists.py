@@ -1,0 +1,69 @@
+"""REQ-API-CORE-17: a list with no matches answers 200 with empty ``items``
+and ``total`` 0. 404 is only for a missing id. The rule walks the contract:
+every paged route without an id in its path is read on a fresh workspace
+(empty lake, empty state), where it has nothing to list."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from stonks.api import create_app
+from stonks.api.openapi import render_openapi
+from tests.integration.app.test_api import AUTH, LOOPBACK
+
+#: Paged routes that list something on a fresh workspace by design, with
+#: what. Each still answers 200 with a page whose total counts its items.
+NOT_EMPTY_WHEN_FRESH: dict[str, str] = {}
+
+
+def _paged_routes_without_ids() -> list[str]:
+    spec = json.loads(render_openapi())
+    schemas = spec["components"]["schemas"]
+    out = []
+    for path, ops in spec["paths"].items():
+        get = ops.get("get")
+        if get is None or "{" in path:
+            continue
+        content = get["responses"].get("200", {}).get("content", {})
+        ref = content.get("application/json", {}).get("schema", {}).get("$ref", "")
+        name = ref.split("/")[-1]
+        if name.startswith("Page_") and {"items", "total"} <= set(schemas[name]["properties"]):
+            out.append(path)
+    return sorted(out)
+
+
+PAGED = _paged_routes_without_ids()
+
+
+@pytest.fixture(scope="module")
+def fresh(tmp_path_factory):
+    from tests.integration.app.conftest import make_fake_source, make_settings
+
+    settings = make_settings(tmp_path_factory.mktemp("fresh"))
+    settings.api.allowed_hosts = ["testserver"]
+    mp = pytest.MonkeyPatch()
+    mp.setenv("STONKS_API_TOKEN", "test-token-123")
+    source = make_fake_source()
+    app = create_app(settings, source_factory=lambda: source)
+    with TestClient(app, client=LOOPBACK) as client:
+        yield client
+    mp.undo()
+
+
+def test_the_rule_reads_every_paged_list():
+    assert len(PAGED) > 40
+    assert set(NOT_EMPTY_WHEN_FRESH) <= set(PAGED)
+
+
+@pytest.mark.parametrize("path", PAGED)
+def test_an_empty_list_answers_200_with_no_items(fresh, path):
+    resp = fresh.get(path, headers=AUTH)
+    assert resp.status_code == 200, f"{path}: {resp.status_code} {resp.text[:300]}"
+    body = resp.json()
+    if path in NOT_EMPTY_WHEN_FRESH:
+        assert body["total"] == len(body["items"]), path
+    else:
+        assert body["items"] == [] and body["total"] == 0, f"{path}: {body}"

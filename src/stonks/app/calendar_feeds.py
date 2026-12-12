@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.credentials import hash_secret
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -47,9 +48,9 @@ FEED_NAME = "Stonks: earnings and dividends"
 class CalendarFeedView(BaseModel):
     #: A feed URL is live.
     active: bool
-    created_at: datetime | None = None
+    created_at: UtcDatetime | None = None
     #: The last time a calendar app read the feed.
-    last_read_at: datetime | None = None
+    last_read_at: UtcDatetime | None = None
 
 
 class CalendarFeedCreated(BaseModel):
@@ -58,7 +59,7 @@ class CalendarFeedCreated(BaseModel):
     #: The full URL when ``[notify.outbox] public_base_url`` is set; the
     #: console otherwise puts its own origin in front of ``path``.
     url: str | None = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 def _utcnow() -> datetime:

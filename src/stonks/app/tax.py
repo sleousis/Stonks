@@ -19,6 +19,7 @@ from stonks.accounts import Role, Scope
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -69,7 +70,7 @@ class TaxSettingsView(BaseModel):
         description="cy only: domiciled owners pay the Special Defence Contribution on"
         " dividends, non-domiciled owners do not.",
     )
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     locked: bool = Field(
         default=False,
         description=(

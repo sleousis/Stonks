@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
+from stonks.app.serialize import UtcDatetime
 from stonks.logging import get_logger
 from stonks.production.price_check import (
     BrokerMarks,
@@ -49,7 +50,7 @@ class PriceCheckItemView(BaseModel):
 class PriceCheckView(BaseModel):
     id: int
     as_of: date
-    checked_at: datetime
+    checked_at: UtcDatetime
     source: str
     #: ``clean``, ``gaps``, ``systematic`` (the operational halt opened) or
     #: ``unavailable`` (nothing compared).

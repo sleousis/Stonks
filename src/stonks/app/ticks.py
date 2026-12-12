@@ -17,6 +17,7 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.orders import OrdersService, OrderView
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime, UtcInput
 from stonks.app.strategy_names import strategy_title
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -61,7 +62,7 @@ class TickRequest(BaseModel):
         ),
     )
 
-    bars_due_at: datetime | None = Field(
+    bars_due_at: UtcInput | None = Field(
         default=None,
         description=(
             "Buy only tickers whose latest session that closed by this time has its"
@@ -83,8 +84,8 @@ class TickRunView(BaseModel):
         default=None,
         description="The trading date the tick ran for (null for rows that predate it).",
     )
-    started_at: datetime
-    finished_at: datetime | None
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None
     status: TickStatus
     summary: dict[str, Any] | None
 

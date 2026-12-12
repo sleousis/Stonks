@@ -14,6 +14,7 @@ import { book } from '../../../testing/portfolio-fixtures';
 import { HomePage, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
+  data_as_of: null,
   mode: 'paper',
   live: false,
   taken_at: '2026-09-25T21:00:00Z',

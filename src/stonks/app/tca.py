@@ -20,6 +20,7 @@ from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
@@ -100,8 +101,8 @@ class JournalNoteView(BaseModel):
     order_client_id: str
     author: str
     note: str
-    created_at: str
-    updated_at: str
+    created_at: UtcText
+    updated_at: UtcText
 
     @classmethod
     def of(cls, n: JournalNote) -> JournalNoteView:
@@ -120,8 +121,8 @@ class JournalEntryView(StrategyNamed):
     quantity: float
     status: str
     status_reason: str | None
-    created_at: str
-    decided_at: str | None
+    created_at: UtcText
+    decided_at: UtcText | None
     decision_price: float | None
     #: signal, exit_no_pick, risk_rule or manual; null for orders placed
     #: before TCA was recorded.

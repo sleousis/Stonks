@@ -1414,6 +1414,12 @@ export type BarSeries = {
      */
     currency?: string | null;
     /**
+     * Data As Of
+     *
+     * The day of the last bar; null with no bars (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
      * Interval
      */
     interval: string;
@@ -1873,6 +1879,12 @@ export type BreadthView = {
      * Null until the first value is measured.
      */
     breadth: Breadth | null;
+    /**
+     * Data As Of
+     *
+     * The last day with bars behind the value; null until measured (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
     /**
      * Error
      *
@@ -2640,6 +2652,12 @@ export type ChartView = {
      */
     bars: Array<BarView>;
     /**
+     * Data As Of
+     *
+     * The day of the last bar shown; null with no bars (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
      * Fills
      */
     fills: Array<ChartFillView>;
@@ -2932,6 +2950,12 @@ export type CompareSeriesView = {
  * CompareView
  */
 export type CompareView = {
+    /**
+     * Data As Of
+     *
+     * The latest day any series reaches; null with no series (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
     /**
      * End
      */
@@ -6426,6 +6450,12 @@ export type ForecastFanView = {
      */
     cutoff: string | null;
     /**
+     * Data As Of
+     *
+     * The last close the fan starts from (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string;
+    /**
      * Description
      */
     description: string;
@@ -6551,6 +6581,10 @@ export type FxRateView = {
      * Base Currency
      */
     base_currency: string;
+    /**
+     * Data As Of
+     */
+    data_as_of?: string | null;
     /**
      * Day
      */
@@ -7929,6 +7963,12 @@ export type InsightsView = {
      */
     currency: string;
     /**
+     * Data As Of
+     *
+     * The last price day behind the risk figures; null with no prices (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
      * The headline value and day change, the same one /api/pnl carries.
      */
     day_change?: DayChangeView | null;
@@ -8028,6 +8068,10 @@ export type InsightsView = {
  * InstrumentOverview
  */
 export type InstrumentOverview = {
+    /**
+     * As Of
+     */
+    as_of: string;
     /**
      * Filings
      */
@@ -16283,6 +16327,12 @@ export type PortfolioView = {
      * Reporting currency: the currency every held instrument shares, else the portfolio's base currency (also for an empty book; an instrument with an unknown currency counts as the base currency). Amounts are not FX-converted.
      */
     currency?: string;
+    /**
+     * Data As Of
+     *
+     * The latest price day behind the positions; null when none is priced (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
     /**
      * Fx Missing
      *
@@ -26344,6 +26394,144 @@ export type StonksAppStarterStarterView = {
 };
 
 /**
+ * BarSeries
+ */
+export type BarSeriesWritable = {
+    /**
+     * Bars
+     */
+    bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
+ * BreadthView
+ */
+export type BreadthViewWritable = {
+    /**
+     * Age Seconds
+     *
+     * Seconds since the value was measured.
+     */
+    age_seconds: number | null;
+    /**
+     * Null until the first value is measured.
+     */
+    breadth: Breadth | null;
+    /**
+     * Error
+     *
+     * Why the last measurement failed, when it did.
+     */
+    error: string | null;
+    /**
+     * Expected Seconds
+     *
+     * How long a measurement takes: the last one, or an estimate before any.
+     */
+    expected_seconds: number;
+    /**
+     * Refreshing
+     *
+     * A newer value is being measured.
+     */
+    refreshing: boolean;
+    /**
+     * Running Seconds
+     *
+     * Seconds the running measurement has taken so far.
+     */
+    running_seconds: number | null;
+    /**
+     * Status
+     *
+     * ready: breadth holds a value (maybe refreshing). computing: the first value is being measured. failed: it could not be measured, see error.
+     */
+    status: 'ready' | 'computing' | 'failed';
+    /**
+     * Universe
+     *
+     * What was measured, in words; null until measured.
+     */
+    universe: string | null;
+};
+
+/**
+ * ChartView
+ */
+export type ChartViewWritable = {
+    /**
+     * Bars
+     */
+    bars: Array<BarView>;
+    /**
+     * Fills
+     */
+    fills: Array<ChartFillView>;
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string | null;
+    /**
+     * Signals
+     */
+    signals: Array<ChartSignalView>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
+ * CompareView
+ */
+export type CompareViewWritable = {
+    /**
+     * End
+     */
+    end: string | null;
+    /**
+     * Missing
+     */
+    missing: Array<string>;
+    /**
+     * Series
+     */
+    series: Array<CompareSeriesView>;
+    /**
+     * Start
+     */
+    start: string | null;
+    /**
+     * Window
+     */
+    window: number;
+};
+
+/**
  * ConnectWithKeysRequest
  *
  * API-key connect. ``fields`` are the provider's ``credential_fields``
@@ -26365,6 +26553,251 @@ export type ConnectWithKeysRequestWritable = {
      * Provider
      */
     provider: string;
+};
+
+/**
+ * ForecastFanView
+ */
+export type ForecastFanViewWritable = {
+    /**
+     * Cutoff
+     */
+    cutoff: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Horizon
+     */
+    horizon: number;
+    /**
+     * Last Close
+     */
+    last_close: number;
+    /**
+     * Last Time
+     */
+    last_time: string;
+    /**
+     * Levels
+     */
+    levels: Array<number>;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Research Only
+     */
+    research_only?: true;
+    /**
+     * Steps
+     */
+    steps: Array<FanStepView>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * InsightsView
+ */
+export type InsightsViewWritable = {
+    allocation: AllocationView;
+    /**
+     * Cash
+     */
+    cash: number;
+    /**
+     * Currency
+     *
+     * Reporting currency. Amounts are not FX-converted.
+     */
+    currency: string;
+    /**
+     * The headline value and day change, the same one /api/pnl carries.
+     */
+    day_change?: DayChangeView | null;
+    exposure: Exposure;
+    /**
+     * Fx Missing
+     *
+     * Held currencies with no FX rate to the base currency.
+     */
+    fx_missing?: Array<string>;
+    /**
+     * Monthly Returns
+     *
+     * Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.
+     */
+    monthly_returns?: Array<MonthlyReturn>;
+    /**
+     * Mwr
+     *
+     * Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).
+     */
+    mwr?: number | null;
+    /**
+     * Net Flows
+     *
+     * Deposits less withdrawals since inception.
+     */
+    net_flows?: number;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Past Series
+     *
+     * Earlier series, oldest first: the paper history before real money.
+     */
+    past_series?: Array<PastSeriesView>;
+    /**
+     * Pnl
+     */
+    pnl: Array<PeriodPnl>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    risk: RiskView;
+    /**
+     * Series
+     *
+     * The return series the P&L, TWR, MWR and monthly returns read: paper, or live from the day the portfolio moved to real money.
+     */
+    series?: 'paper' | 'live';
+    /**
+     * Series Start
+     *
+     * First day of the current series; null from the start.
+     */
+    series_start?: string | null;
+    /**
+     * Source
+     *
+     * tick (the Stonks ledger) or sync (a broker).
+     */
+    source: 'tick' | 'sync' | null;
+    /**
+     * Taken At
+     *
+     * When the snapshot read was taken.
+     */
+    taken_at: string | null;
+    /**
+     * Total Value
+     */
+    total_value: number;
+    /**
+     * Total Value Base
+     *
+     * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
+     */
+    total_value_base?: number | null;
+    /**
+     * Uncovered
+     *
+     * Broker symbols no ticker maps to.
+     */
+    uncovered: Array<string>;
+    /**
+     * Unpriced
+     *
+     * Holdings without a price, left out of the numbers.
+     */
+    unpriced: Array<string>;
+};
+
+/**
+ * PortfolioView
+ */
+export type PortfolioViewWritable = {
+    /**
+     * Base Currency
+     *
+     * The portfolio's base (reporting) currency.
+     */
+    base_currency?: string | null;
+    /**
+     * Cash
+     */
+    cash: number;
+    /**
+     * Cost Basis
+     *
+     * Sum of the positions' cost_basis (positions with a known cost).
+     */
+    cost_basis?: number;
+    /**
+     * Currency
+     *
+     * Reporting currency: the currency every held instrument shares, else the portfolio's base currency (also for an empty book; an instrument with an unknown currency counts as the base currency). Amounts are not FX-converted.
+     */
+    currency?: string;
+    /**
+     * Fx Missing
+     *
+     * Held currencies with no stored FX rate to the base currency.
+     */
+    fx_missing?: Array<string>;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
+     * Positions
+     */
+    positions: Array<PositionView>;
+    /**
+     * Positions Value
+     */
+    positions_value: number;
+    /**
+     * Positions Value Base
+     *
+     * positions_value in the base currency; null when a held currency has no FX rate (see fx_missing).
+     */
+    positions_value_base?: number | null;
+    /**
+     * Snapshot Total Value
+     */
+    snapshot_total_value: number | null;
+    /**
+     * Taken At
+     */
+    taken_at: string | null;
+    /**
+     * Tick Id
+     */
+    tick_id: string | null;
+    /**
+     * Total Value
+     */
+    total_value: number;
+    /**
+     * Total Value Base
+     *
+     * Cash (kept in the base currency) plus positions_value_base; null when a held currency has no FX rate.
+     */
+    total_value_base?: number | null;
+    /**
+     * Unrealized Pnl
+     *
+     * Sum of the positions' unrealized_pnl (priced, known cost).
+     */
+    unrealized_pnl?: number;
 };
 
 /**
@@ -37920,6 +38353,12 @@ export type GetLookThroughData = {
          */
         top?: number;
         /**
+         * As Of
+         *
+         * Read the holdings lists known on this day (default today).
+         */
+        as_of?: string | null;
+        /**
          * Portfolio Id
          *
          * One of your portfolios (404 otherwise). Default: your own book.
@@ -40843,7 +41282,14 @@ export type GetInstrumentOverviewData = {
          */
         ticker: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * As Of
+         *
+         * Read the page as known on this day: the sector label then (P12).
+         */
+        as_of?: string | null;
+    };
     url: '/api/market/instruments/{ticker}';
 };
 

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -31,12 +32,12 @@ class TelegramLinkView(BaseModel):
     bot_username: str | None = None
     linked: bool
     username: str | None = Field(default=None, description="The linked chat's @username.")
-    linked_at: datetime | None = None
+    linked_at: UtcDatetime | None = None
 
 
 class TelegramLinkCodeView(BaseModel):
     code: str = Field(description="Shown once. Send /link CODE to the bot.")
-    expires_at: datetime
+    expires_at: UtcDatetime
     bot_username: str | None = None
 
 

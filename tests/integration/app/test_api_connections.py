@@ -199,6 +199,19 @@ def test_get_sync_and_delete_a_connection(client):
     assert client.get(f"/api/connections/{cid}", headers=AUTH).status_code == 404
 
 
+def test_one_failed_account_answers_200_with_what_worked_and_what_failed(client):
+    """REQ-API-ERR-8: a broker failure on one account never fails the whole
+    sync. The answer is ``partial`` and names the account that failed."""
+    cid = _connect(client)["id"]
+    fake.book_for(TOKEN).accounts = []  # the linked account is gone at the broker
+    synced = client.post(f"/api/connections/{cid}/sync", headers=AUTH)
+    assert synced.status_code == 200, synced.text
+    result = synced.json()
+    assert result["status"] == "partial"
+    [pf] = result["portfolios"]
+    assert "fake-acc-1" in (pf["error"] or "")
+
+
 def test_link_account_to_an_existing_broker_portfolio(client, settings):
     conn = _connect(client)
     cid = conn["id"]

@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError
+from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.autodeploy.contract import (
@@ -97,7 +98,7 @@ class ReleaseRef(BaseModel):
     pr: int | None
     title: str | None
     #: When it started serving.
-    since: datetime | None
+    since: UtcDatetime | None
 
     @classmethod
     def of(cls, pointer: ReleasePointer) -> ReleaseRef:
@@ -111,12 +112,12 @@ class DeployCommand(BaseModel):
     action: str
     actor: str
     reason: str
-    at: datetime
+    at: UtcDatetime
     #: ``pending`` while in the inbox; then the deployer's ``done``,
     #: ``refused`` or ``failed``.
     outcome: Literal["pending", "done", "refused", "failed"]
     detail: str | None
-    done_at: datetime | None
+    done_at: UtcDatetime | None
 
 
 class DoraView(BaseModel):
@@ -168,7 +169,7 @@ class VersionView(BaseModel):
     short_sha: str | None = None
     pr: int | None = None
     title: str | None = None
-    built_at: str | None = None
+    built_at: UtcText | None = None
     source: Literal["release", "checkout", "unknown"] = Field(
         description="release: a deployed release folder. checkout: a git checkout. "
         "unknown: neither."
@@ -188,7 +189,7 @@ class BannerView(BaseModel):
     """A short notice for every signed-in user, until ``until``."""
 
     text: str
-    until: datetime
+    until: UtcDatetime
 
 
 class NoticeResult(BaseModel):

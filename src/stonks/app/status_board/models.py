@@ -7,10 +7,11 @@ quota count, a path, a host or error text (a test bans them).
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from stonks.app.serialize import UtcDatetime
 
 #: ``off``: not set up here, so not judged. ``unknown``: no reading yet, or
 #: the last one is too old to trust.
@@ -25,7 +26,7 @@ class StatusComponentView(BaseModel):
     state: ComponentState
     message: str = Field(description="A plain sentence on what the state means. No figures.")
     #: When the reading served was taken (``None``: none taken yet).
-    measured_at: datetime | None = None
+    measured_at: UtcDatetime | None = None
     #: Seconds since ``measured_at`` (``None``: none taken yet).
     age_seconds: float | None = None
     #: A fresh check is still running: the reading served may be old (P49).
@@ -33,7 +34,7 @@ class StatusComponentView(BaseModel):
 
 
 class StatusComponentsView(BaseModel):
-    checked_at: datetime
+    checked_at: UtcDatetime
     #: ``down`` when any component is down, ``degraded`` when any is
     #: degraded or unknown, else ``up``. ``off`` never counts.
     overall: OverallState

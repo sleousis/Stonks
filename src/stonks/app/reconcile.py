@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from stonks.accounts import NotFound, PortfolioRepository, owned_portfolio
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.serialize import UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.execution.drift import DriftItem
@@ -65,7 +66,7 @@ class ReconcileReportView(BaseModel):
     portfolio_id: str
     kind: Literal["sod", "submit", "eod", "adhoc"]
     as_of: date
-    taken_at: str
+    taken_at: UtcText
     status: Literal["clean", "warn", "drift", "outage", "fault"]
     items: list[DriftItemView]
     explained: list[DriftItemView]

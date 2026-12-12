@@ -7,6 +7,7 @@ from typing import Any, Literal
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed, name_views
 from stonks.production.ledger import ledger_filter
 from stonks.production.live.stamp import BookStamps
@@ -33,8 +34,8 @@ class OrderView(StrategyNamed, BookStamped):
     #: message); None when there is nothing to explain.
     status_reason: str | None = None
     broker_order_id: str | None
-    created_at: str
-    updated_at: str
+    created_at: UtcText
+    updated_at: UtcText
     #: Who decided the order: ``strategy`` (the tick) or ``manual`` (a person).
     origin: Literal["strategy", "manual"] = "strategy"
     #: Why a person placed a manual order.
@@ -72,7 +73,7 @@ class FillView(BookStamped):
     quantity: float
     price: float
     fee: float
-    filled_at: str
+    filled_at: UtcText
 
 
 class OrdersService:

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from stonks.accounts.real_money import RealMoneyStatus, real_money_status, set_real_money_grant
 from stonks.app.context import AppContext
+from stonks.app.serialize import UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 
@@ -19,7 +20,7 @@ class RealMoneyView(BaseModel):
     user_id: str
     #: An admin allowed real money for this person (admins always are).
     granted: bool
-    granted_at: str | None = None
+    granted_at: UtcText | None = None
     #: The admin's user id, ``migration`` or the shell's name.
     granted_by: str | None = None
     #: Every item still missing, in the order a person fixes them; empty

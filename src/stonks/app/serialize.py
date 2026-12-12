@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    SerializerFunctionWrapHandler,
+    WrapSerializer,
+)
 
 
 def finite(value: float | None) -> float | None:
@@ -28,6 +34,55 @@ def _finite_or_passthrough(value: Any) -> Any:
 #: A response-model float that is ``null`` when non-finite (NaN, +-inf), so
 #: strict JSON (``allow_nan=False``) never fails and the schema says so.
 FiniteFloat = Annotated[float | None, BeforeValidator(_finite_or_passthrough)]
+
+
+# No return type on these two: Pydantic would read it as the JSON schema,
+# and the schema must stay the field's own (date-time).
+def _utc_datetime(value: Any, handler: SerializerFunctionWrapHandler):
+    if isinstance(value, datetime) and value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)  # the system keeps naive times in UTC
+    return handler(value)
+
+
+def utc_text(value: str) -> str:
+    """An ISO date-time text with its UTC offset. A naive time (the system
+    keeps them in UTC, SQLite's ``CURRENT_TIMESTAMP`` too) gets ``+00:00``.
+    A date alone and text that is not a time come back unchanged."""
+    text = value.strip()
+    if len(text) <= 10:
+        return value  # a date, or not a time at all
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return value
+    if parsed.tzinfo is not None:
+        return value
+    return parsed.replace(tzinfo=UTC).isoformat()
+
+
+def _utc_text(value: Any, handler: SerializerFunctionWrapHandler):
+    return handler(utc_text(value) if isinstance(value, str) else value)
+
+
+#: A response-model time that is written with its UTC offset (REQ-API-CORE-13).
+#: A naive value is UTC by the system's convention. Only the JSON output
+#: changes: the Python value stays as given, and the schema stays date-time.
+UtcDatetime = Annotated[datetime, WrapSerializer(_utc_datetime, when_used="json")]
+
+#: A response-model time kept as text (a stored SQLite value): written with
+#: its UTC offset like :data:`UtcDatetime` (REQ-API-CORE-13).
+UtcText = Annotated[str, WrapSerializer(_utc_text, when_used="json")]
+
+
+def as_utc(value: datetime) -> datetime:
+    """``value`` with an offset: a naive time is read as UTC."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+#: A request time (body field or query parameter). A naive value is read as
+#: UTC, so a service never compares a naive time with an aware one
+#: (REQ-API-CORE-13).
+UtcInput = Annotated[datetime, AfterValidator(as_utc)]
 
 
 def to_jsonable(value: Any) -> Any:

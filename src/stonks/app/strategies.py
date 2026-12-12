@@ -22,7 +22,7 @@ from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
-from stonks.app.serialize import FiniteFloat, finite, to_jsonable
+from stonks.app.serialize import FiniteFloat, UtcText, finite, to_jsonable
 from stonks.app.strategy_names import draft_refs, strategy_display_name
 from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
@@ -120,7 +120,7 @@ class StatusChangeView(BaseModel):
     override: bool
     golive_passed: bool | None
     golive_report: dict[str, Any] | None
-    created_at: str
+    created_at: UtcText
 
 
 class StatusChangeRequest(BaseModel):
@@ -194,8 +194,8 @@ class StrategySummary(BaseModel):
     params: dict[str, Any]
     applicable_asset_classes: list[str]
     metadata: StrategyMetadataView
-    created_at: str
-    updated_at: str
+    created_at: UtcText
+    updated_at: UtcText
     starter: StarterLabelView | None = Field(
         default=None, description="Set for a starter strategy: its plain title and summary."
     )

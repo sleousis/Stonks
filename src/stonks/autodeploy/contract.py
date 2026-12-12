@@ -18,6 +18,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from stonks.app.serialize import UtcDatetime
+
 # ---- constants -------------------------------------------------------------
 
 #: ``stonks serve`` returns this after a drained exit ("restart requested").
@@ -143,7 +145,7 @@ class Blocker(_Model):
     kind: BlockerKind
     #: A plain sentence for the Deploys view ("lab run 'Momentum' is running").
     label: str
-    since: datetime | None = None
+    since: UtcDatetime | None = None
     #: A hard blocker (trading) cannot be skipped with Deploy now.
     hard: bool = False
 
@@ -156,7 +158,7 @@ class CommitRef(_Model):
 
 class RunningRelease(_Model):
     sha: str
-    since: datetime | None = None
+    since: UtcDatetime | None = None
     pr: int | None = None
     title: str | None = None
 
@@ -164,7 +166,7 @@ class RunningRelease(_Model):
 class PauseInfo(_Model):
     by: str
     reason: str
-    at: datetime
+    at: UtcDatetime
 
 
 SelfUpdateResult = Literal["updated", "not_needed", "skipped", "failed"]
@@ -174,7 +176,7 @@ class SelfUpdateRecord(_Model):
     """One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or
     when the deployer catches up with the running release."""
 
-    at: datetime
+    at: UtcDatetime
     from_sha: str | None = None
     to_sha: str
     result: SelfUpdateResult
@@ -194,13 +196,13 @@ class DeployerInfo(_Model):
     sha: str | None = None
     pid: int | None = None
     #: When this deployer process started.
-    started_at: datetime | None = None
+    started_at: UtcDatetime | None = None
     #: What ``deployer.json`` names now, when it differs from ``sha``: the
     #: supervisor starts it the next time this deployer exits.
     pointer_sha: str | None = None
     last_update: SelfUpdateRecord | None = None
     #: When the deployer last moved onto a new copy of itself.
-    last_updated_at: datetime | None = None
+    last_updated_at: UtcDatetime | None = None
     #: Set while the deployer runs older code than the app and the
     #: deployer's own code changed in between (REQ-OPS-CD-63).
     warning: str | None = None
@@ -223,7 +225,7 @@ class DeployState(_Model):
     installer_update_waiting: bool = False
     #: The latest GitHub problem ("GitHub unreachable since 10:02").
     github_problem: str | None = None
-    updated_at: datetime
+    updated_at: UtcDatetime
     deployer: DeployerInfo = Field(default_factory=DeployerInfo)
 
 
@@ -237,9 +239,9 @@ class HistoryRecord(_Model):
     trigger: Trigger = "auto"
     actor: str | None = None
     #: When the commit landed on main (for the DORA lead time, CD-38).
-    merged_at: datetime | None = None
-    started_at: datetime
-    ended_at: datetime
+    merged_at: UtcDatetime | None = None
+    started_at: UtcDatetime
+    ended_at: UtcDatetime
     duration_s: float = 0.0
     downtime_s: float | None = None
     result: DeployResult
@@ -408,7 +410,7 @@ class Readiness(_Model):
     sha: str | None = None
     version: str | None = None
     blockers: list[Blocker] = Field(default_factory=list)
-    next_trading_fire_at: datetime | None = None
+    next_trading_fire_at: UtcDatetime | None = None
     migrations: Migrations = Field(default_factory=Migrations)
     backfill_running: bool = False
     drain: DrainStatus | None = None
@@ -455,8 +457,8 @@ class DrainItem(_Model):
     policy: RestartPolicy | None = None
     owner: str | None = None
     job_id: str | None = None
-    since: datetime | None = None
-    eta: datetime | None = None
+    since: UtcDatetime | None = None
+    eta: UtcDatetime | None = None
 
 
 class DrainStatus(_Model):
@@ -467,14 +469,14 @@ class DrainStatus(_Model):
     origin: DrainOrigin
     reason: str
     deploy_id: str | None = None
-    started_at: datetime
-    deadline_at: datetime
-    expires_at: datetime
+    started_at: UtcDatetime
+    deadline_at: UtcDatetime
+    expires_at: UtcDatetime
     items: list[DrainItem] = Field(default_factory=list)
     #: Why a drain was refused or cancelled (a tick is due, ...).
     blockers: list[Blocker] = Field(default_factory=list)
     force: bool = False
-    ended_at: datetime | None = None
+    ended_at: UtcDatetime | None = None
 
     def busy(self) -> list[DrainItem]:
         return [item for item in self.items if item.state == "busy"]
@@ -557,7 +559,7 @@ class Roster(_Model):
     """``GET /api/deploy/roster`` and ``roster.json``: admin Telegram chats."""
 
     admins: list[RosterEntry] = Field(default_factory=list)
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
 
 
 # Readiness refers to DrainStatus, defined after it.

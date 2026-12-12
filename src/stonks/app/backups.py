@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.serialize import UtcDatetime
 from stonks.core.progress import step
 from stonks.ops.audit import BackupAction, Outcome, audit_backup
 from stonks.ops.backup import (
@@ -59,7 +60,7 @@ class BackupResultView(BaseModel):
 
 class BackupView(BaseModel):
     id: str
-    created_at: datetime
+    created_at: UtcDatetime
     #: Sum of the files the manifest lists.
     size_bytes: int
 

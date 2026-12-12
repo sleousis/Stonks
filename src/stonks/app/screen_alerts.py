@@ -29,6 +29,7 @@ from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.notify.events import Event
@@ -54,8 +55,8 @@ class ScreenAlertView(BaseModel):
     last_error: str | None
     #: Names the screen matched on its last run.
     matched: int
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class ScreenAlertSet(BaseModel):
@@ -87,7 +88,7 @@ class ScreenAlertEventView(BaseModel):
     tickers: list[str]
     #: Names the screen matched in all that day.
     matched: int
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class ScreenAlertRunView(BaseModel):

@@ -43,6 +43,7 @@ from stonks.accounts.rules.profiles import ProfileError, get_profile, set_profil
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.jurisdictions import Jurisdiction
@@ -71,7 +72,7 @@ class LiveAllocationView(BaseModel):
     amount: float | None
     currency: str | None
     reason: str | None
-    updated_at: datetime | None
+    updated_at: UtcDatetime | None
     updated_by: str | None
 
 
@@ -153,7 +154,7 @@ class PdtView(BaseModel):
 
 
 class MarginCheckView(BaseModel):
-    checked_at: datetime
+    checked_at: UtcDatetime
     source: Literal["tick", "monitor"]
     level: Literal["ok", "warn", "reduce", "call"]
     cushion: float | None
@@ -279,7 +280,7 @@ class StageChangeView(BaseModel):
     reason: str
     #: The gate report the promotion passed (``None`` for a demotion).
     gate_report: dict[str, Any] | None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class LiveStageView(BaseModel):
@@ -312,7 +313,7 @@ class GateReportView(BaseModel):
     passed: bool
     checks: list[GateCheckView]
     metrics: dict[str, Any]
-    computed_at: datetime
+    computed_at: UtcDatetime
 
 
 class StagePromoteBody(BaseModel):

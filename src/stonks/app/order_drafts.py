@@ -33,6 +33,7 @@ from stonks.app.manual_orders import (
     ManualOrdersService,
     OrderRefusedError,
 )
+from stonks.app.serialize import UtcDatetime
 from stonks.assistant.guard import gate_for
 from stonks.assistant.suggested import stamp
 from stonks.auth.errors import PermissionDenied
@@ -107,9 +108,9 @@ class OrderDraftView(BookStamped):
     notional: float = Field(description="quantity x reference_price, computed by the server.")
     status: Literal["pending", "placed", "rejected", "expired", "cancelled"]
     client_id: str | None = Field(description="The manual order it became, once placed.")
-    created_at: datetime
-    expires_at: datetime
-    decided_at: datetime | None
+    created_at: UtcDatetime
+    expires_at: UtcDatetime
+    decided_at: UtcDatetime | None
     decided_by: str | None
     decision_note: str | None
     held_by_halt: int | None = Field(
@@ -123,7 +124,7 @@ class OrderDraftView(BookStamped):
     )
     #: Assistant drafts: the person's request, clipped, and where it is.
     user_quote: str | None = None
-    user_message_at: datetime | None = None
+    user_message_at: UtcDatetime | None = None
     message_id: int | None = None
     conversation_deleted: bool | None = None
     void_reason: str | None = None

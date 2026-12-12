@@ -28,6 +28,7 @@ from stonks.api.deps import (
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
+from stonks.app.serialize import UtcText
 from stonks.auth import Permission
 
 _RESPONSES = {
@@ -50,16 +51,16 @@ class QuotaUseView(BaseModel):
     #: Null: no limit (admins have none).
     limit: int | None
     #: The next UTC midnight for daily kinds, else null.
-    resets_at: str | None
+    resets_at: UtcText | None
 
 
 class ExportView(BaseModel):
     id: str
     status: Literal["queued", "ready", "failed", "expired"]
-    created_at: str
+    created_at: UtcText
     #: The file is offered until then (7 days).
-    expires_at: str
-    downloaded_at: str | None
+    expires_at: UtcText
+    downloaded_at: UtcText | None
     #: The job that writes the file (follow it on the jobs indicator).
     job_id: str | None
     #: A plain sentence when the export failed.

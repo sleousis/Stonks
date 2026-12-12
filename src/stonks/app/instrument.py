@@ -69,6 +69,9 @@ class ScreenLink(BaseModel):
 
 class InstrumentOverview(BaseModel):
     profile: InstrumentProfileView
+    #: The day the page was read for: the sector known then, events from it
+    #: on, filings before it and universe membership on it (REQ-API-LIST-5).
+    as_of: date
     next_earnings: EarningsEvent | None = None
     next_dividend: DividendEvent | None = None
     filings: list[FilingEvent] = []
@@ -96,15 +99,21 @@ class InstrumentService:
         #: Keeps the universe ids a person may see (REQ-UNIV-SET-23).
         self._filter = universe_filter
 
-    def overview(self, principal: Principal, ticker: str) -> InstrumentOverview:
+    def overview(
+        self, principal: Principal, ticker: str, *, as_of: date | None = None
+    ) -> InstrumentOverview:
+        """The instrument page on ``as_of`` (default today). A past day
+        takes the sector label known then (P12)."""
         require(principal, Permission.READ)
-        today = self._clock().date()
+        today = as_of or self._clock().date()
         with self._ctx.lake() as lake:
             profile = _profile(lake, ticker)
             if profile is None:
                 raise NotFoundError(f"no instrument {ticker!r}")
+            if as_of is not None:
+                profile.sector = _safe(lambda: _sector_on(lake, ticker, as_of), profile.sector)
             store = CalendarStore(lake)
-            out = InstrumentOverview(profile=profile)
+            out = InstrumentOverview(profile=profile, as_of=today)
             ahead = today + timedelta(days=LOOK_AHEAD_DAYS)
             out.next_earnings = _first(
                 _safe(lambda: store.earnings(today, ahead, tickers=[ticker]), [])
@@ -128,6 +137,15 @@ class InstrumentService:
         with self._ctx.state() as state:
             out.screens = _safe(lambda: _screens(state, principal.user_id, ticker), [])
         return out
+
+
+def _sector_on(lake: Any, ticker: str, day: date) -> str | None:
+    """The sector label of ``ticker`` known on ``day`` (instrument_sector_versions)."""
+    from stonks.factors.style import sector_labels
+
+    labels = sector_labels(lake, [ticker], pd.DatetimeIndex([pd.Timestamp(day)]))
+    value = labels.iloc[0][ticker] if not labels.empty else None
+    return value if isinstance(value, str) and value else None
 
 
 def _first[T](items: list[T]) -> T | None:

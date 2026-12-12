@@ -28,6 +28,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import BrokerOpener, closing_broker
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require
 from stonks.auth.principal import Principal
@@ -92,7 +93,7 @@ class AlgoSettingView(BaseModel):
     algo: str
     params: dict[str, Any]
     updated_by: str | None
-    updated_at: datetime
+    updated_at: UtcDatetime
 
 
 class AlgoSettingList(BaseModel):
@@ -111,7 +112,7 @@ class SliceView(BaseModel):
     seq: int
     client_id: str
     quantity: float
-    send_after: datetime
+    send_after: UtcDatetime
     status: Literal["planned", "sent", "skipped"]
     status_reason: str | None
     order_state: str | None
@@ -129,8 +130,8 @@ class ParentOrderView(BaseModel):
     filled: float
     algo: str
     state: str
-    window_start: datetime
-    window_end: datetime
+    window_start: UtcDatetime
+    window_end: UtcDatetime
     slices: list[SliceView]
     unfilled: float = Field(
         default=0.0, description="What it did not fill: still to work, or never once stopped."

@@ -7,13 +7,14 @@ flagged periods with ``DuckDBLake.get_statements_as_of(..., exclude_flagged=True
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 
 
 class StatementFlagView(BaseModel):
@@ -26,7 +27,7 @@ class StatementFlagView(BaseModel):
     severity: Literal["error", "warning"]
     #: What failed, with the figures.
     detail: str
-    flagged_at: datetime
+    flagged_at: UtcDatetime
 
 
 class StatementService:

@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from stonks.accounts import Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.serialize import UtcText
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -75,7 +76,7 @@ class SystemSettingView(BaseModel):
     value: Any = Field(description="The value in effect now.")
     default: Any = Field(description="The value from the TOML config and environment.")
     overridden: bool
-    updated_at: str | None = None
+    updated_at: UtcText | None = None
     updated_by: str | None = None
     reason: str | None = None
     problem: str | None = Field(

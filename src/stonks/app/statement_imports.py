@@ -46,6 +46,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.accounts.scope import Scope, owned_portfolio
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import CSV_PROVIDER, activity_key, synced_keys
@@ -199,8 +200,8 @@ class StatementImportView(BaseModel):
     rows_skipped: int
     first_date: date | None
     last_date: date | None
-    created_at: datetime
-    undone_at: datetime | None
+    created_at: UtcDatetime
+    undone_at: UtcDatetime | None
 
 
 def _import_view(row: sqlite3.Row) -> StatementImportView:

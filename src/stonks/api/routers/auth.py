@@ -43,6 +43,7 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
 from stonks.app.real_money import RealMoneyGrantRequest, RealMoneyView
+from stonks.app.serialize import UtcText
 from stonks.auth import (
     ApiScope,
     ApiTokenInfo,
@@ -137,8 +138,8 @@ class PasskeyView(BaseModel):
     name: str
     #: Synced by the phone or password manager, so it survives a new phone.
     backed_up: bool
-    created_at: str
-    last_used_at: str | None
+    created_at: UtcText
+    last_used_at: UtcText | None
 
 
 def _passkey_view(info: PasskeyInfo) -> PasskeyView:
@@ -236,10 +237,10 @@ class TokenView(BaseModel):
     id: str
     name: str
     scopes: list[ApiScope]
-    created_at: str
-    last_used_at: str | None
-    expires_at: str | None
-    revoked_at: str | None
+    created_at: UtcText
+    last_used_at: UtcText | None
+    expires_at: UtcText | None
+    revoked_at: UtcText | None
     #: MCP tool groups the token may use; null means every group.
     toolsets: list[str] | None = None
 
@@ -266,16 +267,16 @@ class UserView(BaseModel):
     role: Role
     status: Literal["active", "disabled"]
     mfa_enrolled: bool
-    created_at: str
-    last_login_at: str | None
+    created_at: UtcText
+    last_login_at: UtcText | None
     #: ``admin``: an admin or the shell made it. ``self``: sign-up.
     origin: Literal["admin", "self"] = "admin"
     #: When the person confirmed the email link (self-service accounts).
-    email_verified_at: str | None = None
+    email_verified_at: UtcText | None = None
     #: ``pending`` (waits for an admin), ``approved``, or null (none needed).
     approval: Literal["pending", "approved"] | None = None
     #: Set when the account was deleted (the row stays without personal data).
-    deleted_at: str | None = None
+    deleted_at: UtcText | None = None
     #: An admin allowed real money for this person (admins always are).
     real_money_granted: bool = False
 
@@ -421,7 +422,7 @@ class ConsentView(BaseModel):
     version: int
     #: The newest version the person accepted, or null.
     accepted_version: int | None
-    accepted_at: str | None
+    accepted_at: UtcText | None
     #: True when the current version still needs accepting.
     due: bool
 
@@ -973,9 +974,9 @@ def revoke_token(
 class SessionView(BaseModel):
     #: A stable name for the session; it opens nothing.
     id: str
-    created_at: str
-    last_seen_at: str
-    expires_at: str
+    created_at: UtcText
+    last_seen_at: UtcText
+    expires_at: UtcText
     ip: str | None
     #: ``Firefox on Windows``.
     device: str

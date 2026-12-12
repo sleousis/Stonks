@@ -12,6 +12,7 @@ from stonks.accounts.models import AccountsError, NotFound
 from stonks.accounts.retirement import RetirementChoice, answer_choice, open_choices
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import draft_refs, strategy_display_name
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -27,11 +28,11 @@ class RetirementChoiceView(BaseModel):
     portfolio_name: str
     #: The tickers it held in the portfolio when it stopped.
     tickers: list[str]
-    asked_at: str
-    reminded_at: str | None
+    asked_at: UtcText
+    reminded_at: UtcText | None
     #: ``None`` while open; the positions are held until then.
     choice: Literal["exit", "keep"] | None
-    answered_at: str | None
+    answered_at: UtcText | None
 
 
 class RetirementChoiceAnswer(BaseModel):

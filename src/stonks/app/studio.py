@@ -74,7 +74,7 @@ from stonks.app.lab import (
 )
 from stonks.app.ownership import check_owner, owner_filter
 from stonks.app.pagination import Page
-from stonks.app.serialize import to_jsonable
+from stonks.app.serialize import UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
@@ -181,8 +181,8 @@ class Draft(BaseModel):
     registered_strategy_id: str | None
     #: Registry status of the registered strategy, when there is one.
     strategy_status: StrategyStatus | None
-    created_at: str
-    updated_at: str
+    created_at: UtcText
+    updated_at: UtcText
     #: Who made it. Only the owner and admins see or change a draft.
     owner_id: str | None = None
 

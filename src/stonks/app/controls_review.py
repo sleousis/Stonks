@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from stonks.accounts import AuditLog, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
+from stonks.app.serialize import UtcText
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -34,7 +35,7 @@ class LimitLineView(BaseModel):
     label: str
     value: Any
     default: Any
-    updated_at: str | None = None
+    updated_at: UtcText | None = None
     updated_by: str | None = None
     reason: str | None = None
 
@@ -44,12 +45,12 @@ class TripLineView(BaseModel):
     kind: str
     scope: str
     target: str
-    tripped_at: str
-    cleared_at: str | None = None
+    tripped_at: UtcText
+    cleared_at: UtcText | None = None
 
 
 class DrillLineView(BaseModel):
-    ran_at: str
+    ran_at: UtcText
     ran_by: str
     passed: bool
 
@@ -58,7 +59,7 @@ class SignOffView(BaseModel):
     id: int
     quarter: str
     signed_off_by: str
-    signed_off_at: str
+    signed_off_at: UtcText
     notes: str
 
 

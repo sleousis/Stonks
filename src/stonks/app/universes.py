@@ -10,7 +10,7 @@ one writer, and ``stonks serve`` holds it.
 from __future__ import annotations
 
 import dataclasses
-from datetime import date, datetime
+from datetime import date
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
@@ -20,6 +20,7 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.ingest import SourceId
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
@@ -50,10 +51,10 @@ class UniverseView(BaseModel):
     name: str | None = None
     description: str | None = None
     spec: dict[str, Any]
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    created_at: UtcDatetime | None = None
+    updated_at: UtcDatetime | None = None
     #: Last refresh; ``None`` until the first one (no members yet).
-    refreshed_at: datetime | None = None
+    refreshed_at: UtcDatetime | None = None
     #: Distinct tickers over the whole history at the last refresh.
     member_count: int | None = None
     #: Who made it; ``None`` for a universe stored before owners existed.
@@ -133,7 +134,7 @@ class UniverseRefreshView(BaseModel):
     members: int
     current_members: int
     spans: int
-    refreshed_at: datetime | None = None
+    refreshed_at: UtcDatetime | None = None
     warnings: list[str] = Field(default_factory=list)
 
 

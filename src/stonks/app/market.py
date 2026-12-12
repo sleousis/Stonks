@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 import pandas as pd
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
@@ -21,7 +21,7 @@ from stonks.app.market_breadth import (
     read_closes,
 )
 from stonks.app.pagination import Page
-from stonks.app.serialize import finite
+from stonks.app.serialize import UtcDatetime, finite
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
 from stonks.logging import get_logger
@@ -47,7 +47,7 @@ class InstrumentView(BaseModel):
 
 
 class BarView(BaseModel):
-    timestamp: datetime
+    timestamp: UtcDatetime
     open: float | None
     high: float | None
     low: float | None
@@ -66,6 +66,11 @@ class BarSeries(BaseModel):
     #: ISO 4217 code the prices are in, from the instrument; null when unknown.
     currency: str | None = None
 
+    @computed_field(description="The day of the last bar; null with no bars (REQ-API-CORE-18).")
+    @property
+    def data_as_of(self) -> date | None:
+        return self.bars[-1].timestamp.date() if self.bars else None
+
 
 #: How current a series is from the age of its last bar.
 Freshness = Literal["fresh", "stale", "old"]
@@ -81,8 +86,8 @@ class CoverageRow(BaseModel):
     ticker: str
     interval: str
     #: UTC (the lake stores naive UTC bar times).
-    first_bar: datetime
-    last_bar: datetime
+    first_bar: UtcDatetime
+    last_bar: UtcDatetime
     rows: int
 
 

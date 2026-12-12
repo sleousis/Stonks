@@ -14,6 +14,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
@@ -77,8 +78,8 @@ class IngestRunView(BaseModel):
     id: int
     source: str
     kind: str
-    started_at: datetime
-    finished_at: datetime | None
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None
     tickers_ok: int | None
     tickers_failed: int | None
     status: str | None

@@ -38,6 +38,7 @@ from stonks.app.errors import (
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import LabRunRequest, LabService
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.app.strategies import StrategyService
 from stonks.assistant import guard
 from stonks.assistant.research import (
@@ -126,9 +127,9 @@ class ResearchSessionView(BaseModel):
     stop_reason: str | None
     summary: str | None
     job_id: str | None
-    created_at: datetime
-    started_at: datetime | None
-    finished_at: datetime | None
+    created_at: UtcDatetime
+    started_at: UtcDatetime | None
+    finished_at: UtcDatetime | None
 
 
 class ResearchProposalView(BaseModel):
@@ -148,8 +149,8 @@ class ResearchProposalView(BaseModel):
     trials: int
     cpu_seconds: float
     outcome: dict[str, Any] | None
-    created_at: datetime
-    finished_at: datetime | None
+    created_at: UtcDatetime
+    finished_at: UtcDatetime | None
 
 
 class ResearchSessionDetailView(ResearchSessionView):

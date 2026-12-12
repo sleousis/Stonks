@@ -14,6 +14,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcText
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -33,7 +34,7 @@ _CSV: dict[int | str, dict[str, Any]] = {
 
 class AuditEntryView(BaseModel):
     id: int
-    created_at: str
+    created_at: UtcText
     #: ``user:<id>`` or ``service:<name>``.
     actor: str
     #: The person's name when the actor is a user.
