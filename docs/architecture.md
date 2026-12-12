@@ -76,7 +76,7 @@ flowchart LR
   API --> TICK
 ```
 
-The CLI opens the stores itself and reuses the services for lab and registry work. The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
+The CLI opens the stores itself and reuses the services for lab and registry work. Its command modules share one bootstrap in `cli_common.py`: `shell_context` and `service` build the app context and migrate the stores, `call` turns a service refusal into a usage error (exit 2, no traceback), and `parse_day`, `require_day` and `split_csv` parse option values. The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
 
 ## Building blocks
 
