@@ -7,6 +7,10 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick [--strategies 1,5,20 --portfolios 1,5,20]
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
+    uv run python -m tools.benchmark ingest [--count 5000]
+    uv run python -m tools.benchmark risk [--positions 100]
+    uv run python -m tools.benchmark tickets [--batch 50]
+    uv run python -m tools.benchmark registry [--count 10000 --versions 100]
 
 Sections:
 
@@ -18,6 +22,18 @@ Sections:
 - ``api``: starts the seeded e2e server, measures its memory, and API
   latency under light load (``tools.api_load``): idle, with a lab run inside
   the API, and with the same run on a lab worker (roadmap 14.9).
+- ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
+  each, into a lake with a year of history (REQ-DATA-STORE-16).
+- ``risk``: seconds for the whole risk step of one book with every optional
+  rule on, and its slowest rule (REQ-PORT-RULE-23).
+- ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
+  time excluded (REQ-EXEC-TKT-17).
+- ``registry``: read times and row checks of the registry with N strategies
+  and M model versions each (REQ-STRAT-LIM-10).
+
+``tools/benchmark_gate.py`` runs small versions of tick, ingest, risk,
+tickets and registry in CI and compares them with a stored baseline
+(REQ-OPS-PERF-7).
 """
 
 from __future__ import annotations
@@ -34,8 +50,8 @@ import sys
 import tempfile
 import time
 import urllib.request
-from collections.abc import Iterator, Sequence
-from dataclasses import asdict
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -256,6 +272,7 @@ def bench_tick_once(
             "portfolios": n_portfolios,
             "tickers": n_tickers,
             "tick_seconds": round(median, 3),
+            "tick_seconds_min": round(min(durations), 3),
             "seconds_per_portfolio": round(median / n_portfolios, 3),
             "seconds_per_strategy": round(median / n_strategies, 3),
             "state_bytes_per_tick": max(0, round((state_after - state_before) / len(durations))),
@@ -332,6 +349,444 @@ def bench_lab(
         finally:
             services.shutdown()
         return out
+
+
+# ---- ingest ---------------------------------------------------------------------------
+
+
+def last_closes(path: Path) -> dict[str, float]:
+    """Each ticker's latest stored close."""
+    from stonks.store.lake import DuckDBLake
+
+    with DuckDBLake(path) as lake:
+        frame = lake.sql("SELECT ticker, arg_max(close, date) AS close FROM prices GROUP BY ticker")
+    return {str(t): float(c) for t, c in zip(frame["ticker"], frame["close"], strict=True)}
+
+
+def bench_source(closes: Mapping[str, float]) -> Any:
+    """A vendor that answers one daily bar per ticker, near its last close."""
+    from stonks.ingest.schemas import FinancialStatementsBundle, RawPriceBar
+    from stonks.ingest.sources.base import DataSource, DataSourceError
+
+    class BenchSource(DataSource):
+        source_id = "bench"
+
+        def list_tickers(self, exchange: str) -> list[str]:
+            return sorted(closes)
+
+        def fetch_prices(
+            self, ticker: str, since: date | None = None, until: date | None = None
+        ) -> list[RawPriceBar]:
+            day = until or since
+            if day is None or ticker not in closes:
+                return []
+            close = closes[ticker] * (1.0 + 0.001 * (day.toordinal() % 5 - 2))
+            return [
+                RawPriceBar(
+                    ticker=ticker,
+                    date=day,
+                    open=close,
+                    high=close * 1.01,
+                    low=close * 0.99,
+                    close=close,
+                    adj_close=close,
+                    volume=1_000_000,
+                )
+            ]
+
+        def fetch_fundamentals(self, ticker: str) -> FinancialStatementsBundle:
+            raise DataSourceError("the benchmark source has prices only")
+
+    return BenchSource()
+
+
+def bench_ingest(
+    n_tickers: int = 5000, *, history_days: int = 260, runs: int = 3, keep: Path | None = None
+) -> dict[str, Any]:
+    """Seconds for the daily prices ingest of ``n_tickers`` (one new bar each)
+    into a lake that already holds ``history_days`` of bars: the pipeline's
+    quality check, the adjustment check and the indexed upsert
+    (REQ-DATA-STORE-16). One run per business day after the seeded history."""
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.store.lake import DuckDBLake
+
+    end = date(2026, 9, 25)
+    with workdir(keep) as root:
+        path = root / "lake.duckdb"
+        names = tickers(n_tickers)
+        seed_lake(path, names, history_days, end=end)
+        source = bench_source(last_closes(path))
+        days = [d.date() for d in pd.bdate_range(start=end, periods=runs + 1)][1:]
+        seconds: list[float] = []
+        failed = 0
+        with DuckDBLake(path) as lake:
+            pipeline = IngestPipeline(source, lake, clock=lambda: datetime(2027, 1, 4, tzinfo=UTC))
+            for day in days:
+                started = time.perf_counter()
+                result = pipeline.run_prices(names, since=day, until=day)
+                seconds.append(time.perf_counter() - started)
+                failed += result.tickers_failed
+            stored = int(
+                lake.sql("SELECT count(*) AS n FROM prices WHERE date > ?", [end])["n"].iloc[0]
+            )
+        return {
+            "tickers": n_tickers,
+            "history_days": history_days,
+            "runs": runs,
+            "bars_stored": stored,
+            "tickers_failed": failed,
+            "seconds": round(min(seconds), 3),
+            "seconds_max": round(max(seconds), 3),
+            "seconds_per_1000_tickers": round(min(seconds) / n_tickers * 1000, 3),
+        }
+
+
+# ---- risk step ------------------------------------------------------------------------
+
+#: Every optional risk rule switched on, with limits loose enough that the
+#: rules do their full work and still let most orders through
+#: (REQ-PORT-RULE-23). ``tests/unit/test_tools_benchmark.py`` checks that no
+#: registered rule is left off, so a new rule must be added here.
+ALL_RULES_POLICY: dict[str, Any] = {
+    "max_open_positions": 400,
+    "max_weight_per_ticker": 0.05,
+    "max_weight_per_asset_class": {"equity": 1.0},
+    "cash_buffer_fraction": 0.01,
+    "min_order_notional": 50.0,
+    "rules": {
+        "max_holding": {"max_holding_bars": 400},
+        "drawdown_scaling": {"schedule": [[0.2, 0.75], [0.3, 0.5]]},
+        "portfolio_vol": {"vol_cap": 0.6, "shock_cap": 0.6},
+        "risk_per_position": {"max_risk": 0.05, "max_var": 0.2},
+        "sector_cap": {"max_weight_per_sector": 0.5},
+        "liquidity": {"max_pct_adv": 0.1, "min_median_dollar_volume": 1000.0, "max_amihud": 10.0},
+        "circuit_breaker": {
+            "max_day_loss": 0.5,
+            "max_week_loss": 0.6,
+            "max_month_loss": 0.7,
+            "max_drawdown_halt": 0.8,
+        },
+        "operational_halt": {"max_bar_age_days": 30},
+        "margin_call": {"enabled": True},
+        "squeeze_guard": {"max_adverse_pct": 0.9, "atr_multiple": 20.0, "spike_pct": 0.9},
+        "gross_exposure": {"max_gross": 2.0},
+        "net_exposure": {"min_net": -1.0, "max_net": 1.5},
+        "short_caps": {"max_short_weight": 0.05, "max_short_total": 0.5},
+        "borrow_check": {"enabled": True, "max_borrow_fee": 0.5},
+        "option_greek_limits": {"max_dollar_delta": 1e9},
+        "option_max_loss": {"max_loss_total": 1e9},
+        "option_margin": {"enabled": True},
+        "short_option_guard": {"enabled": True},
+        "capital_ramp": {"enabled": True},
+        "live_notional_caps": {"max_order_notional": 1e9, "max_day_notional": 1e9},
+        "price_band": {"band_pct": 0.5},
+        "max_orders_per_run": {"max_opening_orders": 1000, "max_closing_orders": 1000},
+        "account_rules": {"enabled": True},
+        "stop_cooldown": {"cooldown_days": 3},
+        "stop_guard": {"max_stops": 50},
+        "losing_lock": {"max_consecutive_losses": 50, "max_loss_pct": 0.9},
+        "style_exposure": {"max_abs_exposure": 10.0},
+        "protective_stops": {"enabled": True},
+        "intraday_loss_limit": {"max_loss": 0.5},
+        "intraday_drawdown": {"schedule": [[0.2, 0.5]]},
+        "intraday_order_rate": {"max_orders_per_minute": 1000},
+        "intraday_stale_data": {"max_bar_age_seconds": 3600},
+        "manual_discipline": {"enabled": True},
+    },
+}
+
+
+def all_rules_policy() -> Any:
+    from stonks.config import RiskPolicy
+
+    return RiskPolicy.model_validate(ALL_RULES_POLICY)
+
+
+def rules_left_off(policy: Any) -> list[str]:
+    """Registered rules ``policy`` does not switch on."""
+    from stonks.production.rules import registered_rules
+
+    return [r.name for r in registered_rules() if not r.enabled(policy)]
+
+
+def risk_book(n_positions: int = 100, *, bars: int = 260, seed: int = 11) -> dict[str, Any]:
+    """A book holding ``n_positions`` tickers with a year of bars, and a
+    rebalance: a fifth of the holdings sold, two fifths topped up, and as
+    many new tickers bought as were sold, plus a few."""
+    from stonks.core.types import Order, Portfolio
+    from stonks.production.rules import RiskContext
+
+    rng = np.random.default_rng(seed)
+    held = tickers(n_positions)
+    new = [f"N{i:04d}.US" for i in range(max(1, n_positions * 2 // 5))]
+    universe = [*held, *new]
+    days = pd.bdate_range(end=date(2026, 9, 25), periods=bars)
+    history: dict[str, pd.DataFrame] = {}
+    prices: dict[str, float] = {}
+    for ticker in universe:
+        close = 50.0 * np.exp(np.cumsum(rng.normal(0.0003, 0.015, bars)))
+        history[ticker] = pd.DataFrame(
+            {
+                "open": close,
+                "high": close * 1.01,
+                "low": close * 0.99,
+                "close": close,
+                "volume": 1_000_000.0,
+            },
+            index=pd.DatetimeIndex(days, name="date"),
+        )
+        prices[ticker] = float(close[-1])
+    positions = {t: round(1_500.0 / prices[t], 2) for t in held}
+    portfolio = Portfolio(cash=50_000.0, positions=positions)
+    equity = portfolio.total_value(prices)
+    curve = [(d.date(), equity * (1.0 + 0.0002 * i)) for i, d in enumerate(days)]
+    orders: list[Order] = []
+    for i, ticker in enumerate(held):
+        if i % 5 == 0:
+            orders.append(_order(ticker, "sell", positions[ticker] / 2))
+        elif i % 5 in (1, 2):
+            orders.append(_order(ticker, "buy", round(300.0 / prices[ticker], 2)))
+    orders += [_order(t, "buy", round(800.0 / prices[t], 2)) for t in new]
+    policy = all_rules_policy()
+    classes = dict.fromkeys(universe, "equity")
+    context = RiskContext(
+        portfolio=portfolio,
+        prices=prices,
+        asset_classes=classes,
+        policy=policy,
+        history=history,
+        sectors={t: f"sector{i % 11}" for i, t in enumerate(universe)},
+        equity_curve=curve,
+        entry_dates={t: days[i % 200].date() for i, t in enumerate(held)},
+        volumes=dict.fromkeys(universe, 1_000_000.0),
+        as_of=days[-1].date(),
+    )
+    return {
+        "orders": orders,
+        "portfolio": portfolio,
+        "prices": prices,
+        "classes": classes,
+        "policy": policy,
+        "context": context,
+    }
+
+
+def _order(ticker: str, side: str, quantity: float) -> Any:
+    from stonks.core.types import Order
+
+    return Order(client_id=f"bench:{side}:{ticker}", ticker=ticker, side=side, quantity=quantity)  # type: ignore[arg-type]
+
+
+def bench_risk(n_positions: int = 100, *, repeats: int = 5) -> dict[str, Any]:
+    """Seconds for the whole risk step of one book with every optional rule
+    on (REQ-PORT-RULE-23): best of ``repeats``, and the slowest rule."""
+    from stonks.production.risk import apply_risk
+
+    book = risk_book(n_positions)
+    seconds: list[float] = []
+    result = None
+    for _ in range(repeats):
+        started = time.perf_counter()
+        result = apply_risk(
+            book["orders"],
+            book["portfolio"],
+            book["prices"],
+            book["classes"],
+            book["policy"],
+            context=book["context"],
+        )
+        seconds.append(time.perf_counter() - started)
+    assert result is not None
+    timings = result.rule_seconds
+    slowest = max(timings, key=timings.__getitem__) if timings else None
+    return {
+        "positions": n_positions,
+        "orders_in": len(book["orders"]),
+        "orders_out": len(result.orders),
+        "rules_run": len(timings),
+        "rules_failed": sorted(result.failed_rules),
+        "seconds": round(min(seconds), 4),
+        "seconds_max": round(max(seconds), 4),
+        "slowest_rule": slowest,
+        "slowest_rule_seconds": round(timings[slowest], 4) if slowest else 0.0,
+    }
+
+
+# ---- ticket approval ------------------------------------------------------------------
+
+
+def bench_tickets(
+    batch: int = 50, *, batches: int = 20, backlog: int = 5000, keep: Path | None = None
+) -> dict[str, Any]:
+    """Seconds to approve a batch of ``batch`` tickets (REQ-EXEC-TKT-17), no
+    broker involved: the all-or-none decision, its audit rows and the
+    re-read, over ``batches`` batches on a ticket table that already holds
+    ``backlog`` decided tickets. Reports p50, p95 and the worst batch."""
+    from datetime import timedelta
+
+    from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+    from stonks.production.tickets import SubmitWindow, decide_tickets, write_tickets
+    from stonks.store.state import SqliteState
+
+    now = datetime(2026, 9, 25, 12, tzinfo=UTC)
+    window = SubmitWindow(submit_after=now, expires_at=now + timedelta(days=3))
+    seconds: list[float] = []
+    with workdir(keep) as root, SqliteState(root / "state.sqlite") as state:
+        state.migrate()
+
+        def write(prefix: str, n: int, hold: Any) -> list[str]:
+            orders = [_order(f"T{i % 500:04d}.US", "buy", 10.0) for i in range(n)]
+            orders = [replace(o, client_id=f"{prefix}:{i}") for i, o in enumerate(orders)]
+            written = write_tickets(
+                state,
+                orders,
+                portfolio_id=DEFAULT_PORTFOLIO_ID,
+                tick_id=prefix,
+                as_of=now.date(),
+                window=window,
+                hold=lambda _o: hold,
+                now=now,
+            )
+            return [t.id for t in written]
+
+        if backlog:
+            write("backlog", backlog, None)
+        for b in range(batches):
+            ids = write(f"batch{b}", batch, "approve_mode")
+            started = time.perf_counter()
+            decided = decide_tickets(state, ids, approve=True, actor="bench", now=now)
+            seconds.append(time.perf_counter() - started)
+            assert len(decided) == batch and all(t.status == "approved" for t in decided)
+    return {
+        "batch": batch,
+        "batches": batches,
+        "backlog": backlog,
+        "seconds": round(_quantile(seconds, 0.5), 4),
+        "p95_seconds": round(_quantile(seconds, 0.95), 4),
+        "max_seconds": round(max(seconds), 4),
+    }
+
+
+def _quantile(values: Sequence[float], q: float) -> float:
+    return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
+
+
+# ---- registry scale -------------------------------------------------------------------
+
+
+def seed_registry(state: Any, n_strategies: int, versions: int) -> None:
+    """``n_strategies`` registered strategies with ``versions`` model versions
+    each (the last one live), one event per version and two status changes
+    per strategy, written in bulk."""
+    stamp = "2026-09-25T12:00:00+00:00"
+    sids = [f"bench_{i:05d}" for i in range(n_strategies)]
+    statuses = ("active", "shadow", "retired")
+    with state.transaction():
+        state.con.executemany(
+            "INSERT INTO strategies (id, class_path, params_json, artifact_path, status,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    sid,
+                    "stonks.strategies.examples.momentum:Momentum",
+                    json.dumps({"lookback_days": 40 + i % 50}),
+                    sid,
+                    statuses[i % 3],
+                    f"2026-01-01T00:00:{i % 60:02d}.{i:06d}+00:00",
+                    stamp,
+                )
+                for i, sid in enumerate(sids)
+            ],
+        )
+        state.con.executemany(
+            "INSERT INTO status_changes (strategy_id, kind, from_status, to_status, actor,"
+            " reason, override, created_at) VALUES (?, 'status', ?, ?, 'bench', 'seeded', 1, ?)",
+            [
+                row
+                for sid in sids
+                for row in ((sid, None, "shadow", stamp), (sid, "shadow", "active", stamp))
+            ],
+        )
+        # The live version goes in first: a later live insert is refused
+        # (versions become live through an audited swap).
+        order = [versions, *range(1, versions)]
+        for sid in sids:
+            state.con.executemany(
+                "INSERT INTO model_versions (strategy_id, version, artifact_path, status,"
+                " created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'bench', ?, ?)",
+                [
+                    (
+                        sid,
+                        v,
+                        f"{sid}/versions/v{v}",
+                        "live" if v == versions else "archived",
+                        stamp,
+                        stamp,
+                    )
+                    for v in order
+                ],
+            )
+            state.con.executemany(
+                "INSERT INTO model_version_events (strategy_id, version, kind, to_status, actor,"
+                " reason, created_at) VALUES (?, ?, ?, ?, 'bench', 'seeded', ?)",
+                [
+                    (sid, v, "baseline" if v == 1 else "candidate", "archived", stamp)
+                    for v in range(1, versions + 1)
+                ],
+            )
+
+
+def bench_registry(
+    n_strategies: int = 10_000, versions: int = 100, *, samples: int = 20, keep: Path | None = None
+) -> dict[str, Any]:
+    """Read times of the registry at scale (REQ-STRAT-LIM-10): the full list,
+    a status filter, and for ``samples`` strategies their status history,
+    versions, one version and version events. Every read is checked for
+    the right rows. ``seconds`` is the slowest read."""
+    from stonks.registry.store import StrategyRegistry
+    from stonks.registry.versions import ModelVersionRegistry
+    from stonks.store.state import SqliteState
+
+    reads: dict[str, float] = {}
+
+    def timed(name: str, call: Any) -> Any:
+        started = time.perf_counter()
+        out = call()
+        reads[name] = max(reads.get(name, 0.0), time.perf_counter() - started)
+        return out
+
+    with workdir(keep) as root, SqliteState(root / "state.sqlite") as state:
+        state.migrate()
+        started = time.perf_counter()
+        seed_registry(state, n_strategies, versions)
+        seed_seconds = time.perf_counter() - started
+        registry = StrategyRegistry(state, root / "artifacts")
+        model = ModelVersionRegistry.on(registry)
+        everything = timed("list_all", registry.list_all)
+        assert len(everything) == n_strategies
+        assert [h.created_at for h in everything] == sorted(h.created_at for h in everything)
+        active = timed("list_active", registry.list_active)
+        assert len(active) == len(range(0, n_strategies, 3))
+        step = max(1, n_strategies // samples)
+        for sid in (f"bench_{i:05d}" for i in range(0, n_strategies, step)):
+            history = timed("status_history", lambda s=sid: registry.status_history(s))
+            assert [c.to_status for c in history] == ["shadow", "active"]
+            listed = timed("versions", lambda s=sid: model.list(s))
+            assert [v.version for v in listed] == list(range(1, versions + 1))
+            assert [v.version for v in listed if v.status == "live"] == [versions]
+            one = timed("version", lambda s=sid: model.get(s, max(1, versions // 2)))
+            assert one.version == max(1, versions // 2)
+            events = timed("version_history", lambda s=sid: model.history(s))
+            assert len(events) == versions
+        timed("candidates", model.candidates)
+    return {
+        "strategies": n_strategies,
+        "versions": versions,
+        "seed_seconds": round(seed_seconds, 1),
+        "reads": {k: round(v, 4) for k, v in reads.items()},
+        "seconds": round(max(reads.values()), 4),
+        "slowest_read": max(reads, key=reads.__getitem__),
+    }
 
 
 # ---- api ------------------------------------------------------------------------------
@@ -490,10 +945,15 @@ def _ints(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()]
 
 
+SECTIONS = ("storage", "tick", "lab", "api", "ingest", "risk", "tickets", "registry")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.benchmark", description=__doc__)
     parser.add_argument(
-        "section", choices=["storage", "tick", "lab", "api", "all"], help="what to measure"
+        "section",
+        choices=[*SECTIONS, "all"],
+        help="what to measure (all: storage, tick, lab and api)",
     )
     parser.add_argument("--out", type=Path, default=None, help="also write JSON here")
     parser.add_argument("--tickers", type=int, default=50, help="storage: tickers")
@@ -506,6 +966,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
     parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
     parser.add_argument("--clients", type=int, default=4, help="api: concurrent clients")
+    parser.add_argument("--positions", type=int, default=100, help="risk: positions in the book")
+    parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
+    parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
+    parser.add_argument(
+        "--count",
+        type=int,
+        default=None,
+        help="ingest: tickers (5000); registry: strategies (10000)",
+    )
     return parser
 
 
@@ -528,6 +997,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if "api" in wanted:
         report["api"] = bench_api(seconds=args.seconds, clients=args.clients)
+    if "ingest" in wanted:
+        report["ingest"] = bench_ingest(args.count or 5000)
+    if "risk" in wanted:
+        report["risk"] = bench_risk(args.positions)
+    if "tickets" in wanted:
+        report["tickets"] = bench_tickets(args.batch)
+    if "registry" in wanted:
+        report["registry"] = bench_registry(args.count or 10_000, args.versions)
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:
