@@ -200,6 +200,8 @@ class InsightsTotalsView(BaseModel):
         default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0)
     )
     fx_missing: list[str] = Field(default_factory=list)
+    #: The day the FX rates were read for (REQ-PORT-PNL-18).
+    fx_date: date | None = None
     asset_class: list[AllocationSlice]
     exposure: Exposure
     #: True when too few other people own books for the sums to hide
@@ -647,6 +649,7 @@ class InsightsService:
             paper=split.paper,
             live=split.live,
             fx_missing=split.fx_missing,
+            fx_date=split.fx_date,
             asset_class=[] if hidden else allocation(combined, "asset_class"),
             exposure=exposure(combined, betas={}, benchmark=None),
             suppressed=hidden,

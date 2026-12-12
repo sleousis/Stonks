@@ -7,7 +7,8 @@ backtests stay identical.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+import math
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -48,7 +49,8 @@ class LiveContext:
     #: Snapshots for the tickers of the run's orders.
     quotes: Mapping[str, Quote] = field(default_factory=dict[str, Quote])
     #: Notional of the opening orders already sent today: by this
-    #: portfolio, by every portfolio of its owner, and by everyone.
+    #: portfolio, by every portfolio of its owner, and by everyone. In the
+    #: portfolio's currency when built with one (REQ-PORT-PRE-15).
     sent_today: float = 0.0
     sent_today_user: float = 0.0
     sent_today_global: float = 0.0
@@ -135,11 +137,20 @@ def margin_capabilities(
 
 
 def sent_notional_today(
-    state: SqliteState, day: date, *, portfolio_ids: Sequence[str] | None = None
+    state: SqliteState,
+    day: date,
+    *,
+    portfolio_ids: Sequence[str] | None = None,
+    to_book: Callable[[str, float], float | None] | None = None,
 ) -> float:
     """Notional of the opening orders created on ``day`` that were not
     rejected or cancelled: of ``portfolio_ids``, or of everyone (``None``).
-    An order is valued at its limit, else its decision price."""
+    An order is valued at its limit, else its decision price.
+
+    ``to_book(ticker, amount)`` converts each ticker's notional (in its own
+    currency) into the book's (REQ-PORT-PRE-15). An amount it cannot
+    convert makes the total unknown, so it is infinite and the day caps
+    leave no room (fail closed)."""
     cols = ledger_columns(state, "orders")
     price = (
         "COALESCE(limit_price, decision_price, 0)"
@@ -152,7 +163,7 @@ def sent_notional_today(
         else "side = 'buy'"
     )
     sql = (
-        f"SELECT COALESCE(SUM(quantity * {price}), 0) AS notional FROM orders"
+        f"SELECT ticker, COALESCE(SUM(quantity * {price}), 0) AS notional FROM orders"
         f" WHERE substr(created_at, 1, 10) = ? AND {opening}"
         " AND status NOT IN ('rejected', 'cancelled')"
     )
@@ -162,7 +173,50 @@ def sent_notional_today(
             return 0.0
         sql += f" AND portfolio_id IN ({','.join('?' for _ in portfolio_ids)})"
         params += list(portfolio_ids)
-    return float(state.sql(sql, params)[0]["notional"])
+    total = 0.0
+    for row in state.sql(sql + " GROUP BY ticker", params):
+        amount = float(row["notional"])
+        if to_book is not None and amount:
+            converted = to_book(str(row["ticker"]), amount)
+            if converted is None:
+                _log.warning("live.sent_notional_unconverted", ticker=row["ticker"])
+                return math.inf
+            amount = converted
+        total += amount
+    return total
+
+
+def book_converter(
+    state: SqliteState, lake: Any, day: date, currency: str | None
+) -> Callable[[str, float], float | None] | None:
+    """``to_book`` for :func:`sent_notional_today`: a ticker's notional in
+    ``currency`` at the rate known on ``day`` (P12), ``None`` when no rate
+    gives it. ``None`` without a currency or a lake (nothing converted)."""
+    if not currency or lake is None:
+        return None
+    from stonks.fx import load_fx_rates
+    from stonks.fx.units import instrument_currencies
+
+    target = currency.upper()
+    rows = state.sql(
+        "SELECT DISTINCT ticker FROM orders WHERE substr(created_at, 1, 10) = ?",
+        [day.isoformat()],
+    )
+    try:
+        currencies = instrument_currencies(lake, [str(r["ticker"]) for r in rows])
+        foreign = {c for c in currencies.values() if c != target}
+        fx = load_fx_rates(lake, {*foreign, target}, end=day) if foreign else FxRates([])
+    except Exception as exc:  # unreadable: nothing can be valued, so nothing opens
+        _log.warning("live.book_fx_unreadable", currency=target, error=str(exc))
+        return lambda _ticker, _amount: None
+
+    def convert(ticker: str, amount: float) -> float | None:
+        source = currencies.get(ticker)
+        if source is None or source == target:
+            return amount
+        return fx.convert(amount, source, target, day)
+
+    return convert
 
 
 def _owner_portfolios(state: SqliteState, portfolio_id: str) -> list[str]:
@@ -225,12 +279,15 @@ def build_live_context(
     stage: LiveStage | None = None,
     external_positions: Mapping[str, float] | None = None,
     shortable: Mapping[str, float | None] | None = None,
+    currency: str | None = None,
 ) -> LiveContext:
     """The live context of ``portfolio_id`` for a run that executes on
     ``as_of``. The broker's account and quotes are read through its
     optional capabilities (``AccountReader``, ``QuoteSource``). A read that
     fails leaves the field empty: the rules then refuse to open. ``stage``
-    defaults to the portfolio's stored stage."""
+    defaults to the portfolio's stored stage. ``currency``: the
+    portfolio's, which today's sent notional is stated in
+    (REQ-PORT-PRE-15); ``None`` sums each order in its own currency."""
     from stonks.accounts.rules.inputs import load_account_inputs
     from stonks.accounts.rules.profiles import get_profile
     from stonks.production.live.allocation import get_allocation
@@ -268,17 +325,18 @@ def build_live_context(
         fx=fx,
         margin_preview=margin_preview,
     )
+    to_book = book_converter(state, lake, as_of, currency)
     return LiveContext(
         portfolio_id=portfolio_id,
         allocation=None if allocation is None else allocation.amount,
         stage=stage or get_stage(state, portfolio_id),
         account=account,
         quotes=quotes,
-        sent_today=sent_notional_today(state, as_of, portfolio_ids=[portfolio_id]),
+        sent_today=sent_notional_today(state, as_of, portfolio_ids=[portfolio_id], to_book=to_book),
         sent_today_user=sent_notional_today(
-            state, as_of, portfolio_ids=_owner_portfolios(state, portfolio_id)
+            state, as_of, portfolio_ids=_owner_portfolios(state, portfolio_id), to_book=to_book
         ),
-        sent_today_global=sent_notional_today(state, as_of),
+        sent_today_global=sent_notional_today(state, as_of, to_book=to_book),
         external_positions=dict(external_positions or {}),
         account_rules=inputs,
         closed_trades=tuple(closed_trades(state, portfolio_id, as_of)),

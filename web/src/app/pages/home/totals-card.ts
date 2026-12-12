@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 
 import { PortfolioService } from '../../api/portfolio.service';
-import { formatMoney, formatNumber } from '../../core/format/format';
+import { formatDate, formatMoney, formatNumber } from '../../core/format/format';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { ErrorState } from '../../shared/ui/states';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -60,6 +60,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                 | t: { currency: currency() }
             }}
           </p>
+          @if (fxDate(); as d) {
+            <p class="hint">
+              {{ 'Converted at the exchange rates known on {date}.' | t: { date: d } }}
+            </p>
+          }
           @if (missing(); as m) {
             <p class="hint">
               {{ 'Left out until an exchange rate is loaded: {list}.' | t: { list: m } }}
@@ -117,6 +122,11 @@ export class TotalsCard {
   protected readonly missing = computed(() =>
     this.totals.hasValue() ? (this.totals.value().fx_missing ?? []).join(', ') : '',
   );
+  /** REQ-PORT-PNL-18: the day of the rates every sum was converted at. */
+  protected readonly fxDate = computed(() => {
+    const day = this.totals.hasValue() ? this.totals.value().fx_date : null;
+    return day ? formatDate(day) : '';
+  });
   protected readonly portfolios = computed(() =>
     this.totals.hasValue() ? formatNumber(this.totals.value().portfolios) : '',
   );

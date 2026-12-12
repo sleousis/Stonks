@@ -267,3 +267,6 @@ def test_admin_totals_are_in_eur_with_paper_and_live_apart(app, people, settings
     assert insights["live"]["portfolios"] == 1
     assert insights["live"]["cash"] == pytest.approx(222.0 / 1.25)
     assert insights["fx_missing"] == ["CHF"]
+    # REQ-PORT-PNL-18: the sums name the day of the rates they converted at
+    today = datetime.now(UTC).date().isoformat()
+    assert body["fx_date"] == today and insights["fx_date"] == today

@@ -153,3 +153,36 @@ def test_closed_trades_come_from_the_books_own_fills(state):
     assert closed_trades(state, "pf_default", DAY, lookback_days=1) == []
     live = build_live_context(state, "pf_default", DAY)
     assert len(live.closed_trades) == 1
+
+
+# ---- the caps in the portfolio currency (REQ-PORT-PRE-15) ----------------------------
+
+
+def test_sent_notional_converts_each_ticker_into_the_book_currency(state):
+    _order(state, "a", "buy", 10.0, 20.0)  # 200 in A.US's currency
+    eur = sent_notional_today(
+        state, DAY, portfolio_ids=["pf_default"], to_book=lambda _t, amount: amount * 0.8
+    )
+    assert eur == 160.0
+
+
+def test_sent_notional_with_no_rate_leaves_no_room(state):
+    """A sent order that cannot be valued in the book's currency could be
+    any size: the day caps then leave no room (fail closed)."""
+    _order(state, "a", "buy", 10.0, 20.0)
+    assert sent_notional_today(state, DAY, to_book=lambda _t, _a: None) == float("inf")
+
+
+def test_build_states_todays_notional_in_the_portfolio_currency(state, lake):
+    lake.con.execute(
+        "INSERT INTO instruments (id, asset_class, currency) VALUES ('A.US', 'equity', 'USD')"
+    )
+    lake.con.execute(
+        "INSERT INTO fx_rates VALUES ('EUR', 'USD', '2026-09-25', 1.25, 'test'),"
+        " ('EUR', 'USD', '2026-09-29', 2.0, 'test')"  # after the day: never read
+    )
+    _order(state, "a", "buy", 10.0, 20.0)
+    live = build_live_context(state, "pf_default", DAY, lake=lake, currency="EUR")
+    assert live.sent_today == live.sent_today_user == live.sent_today_global == 160.0
+    plain = build_live_context(state, "pf_default", DAY, lake=lake)
+    assert plain.sent_today == 200.0

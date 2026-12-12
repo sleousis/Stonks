@@ -3730,6 +3730,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `cash` | number | yes | Paper and real money together, in the totals currency. |
 | `currency` | string | no |  |
 | `exposure` | [Exposure](#exposure) | yes |  |
+| `fx_date` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `live` | [TotalsSplitView](#totalssplitview) | no |  |
 | `owners` | integer | yes |  |
@@ -6641,6 +6642,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 |-------|------|----------|-------------|
 | `cash` | number | yes | Paper and real money together, in the totals currency. |
 | `currency` | string | no | The currency of every sum. |
+| `fx_date` | date \| null | no | The day the FX rates were read for: each book is converted at the latest rate on or before it (REQ-PORT-PNL-18). |
 | `fx_missing` | list[string] | no | Book currencies with no FX rate to the totals currency: left out. |
 | `last_run` | [LastRunTotalsView](#lastruntotalsview) \| null | no | The latest finished trading run's order and fill counts across every book (null before the first run). Traders see only their own books' counts on the runs list; this is the one place with the whole run. |
 | `live` | [TotalsSplitView](#totalssplitview) | no | Real-money books only. |

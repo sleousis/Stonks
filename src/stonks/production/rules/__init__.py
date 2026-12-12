@@ -78,6 +78,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, overload
 from stonks.backtest.costs import CostModel, Trade
 from stonks.core.discovery import import_once, register_into
 from stonks.core.types import Order, Portfolio
+from stonks.fx.book import BookFx
 from stonks.logging import get_logger
 
 if TYPE_CHECKING:
@@ -199,6 +200,11 @@ class RiskContext:
     #: whole account, so the drawdown rules add them back to compare like
     #: with like.
     outside_positions: Mapping[str, float] = field(default_factory=dict)
+    #: The book's FX view at the decision (REQ-PORT-CON-19, PRE-15). When
+    #: set, ``prices`` and order prices are in the book's currency and a
+    #: live quote is converted with ``fx.rate(ticker)``. ``None``: one
+    #: currency, nothing converted.
+    fx: BookFx | None = None
 
     def __post_init__(self) -> None:
         if self.cost_model is not None and (self.slippage_bps or self.fee_per_trade):
