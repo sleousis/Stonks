@@ -832,6 +832,16 @@ describe('LabPage', () => {
     } as Partial<Job>);
   }
 
+  it('names the Follow button of a running job with its visible text (axe label-content-name-mismatch)', async () => {
+    jobStatus['lr-1'] = tuning(0);
+    await settle();
+    const rows = [...el.querySelectorAll('app-data-table tbody tr')];
+    const follow = [...rows[0].querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent!.includes('Follow'),
+    )!;
+    expect(follow.getAttribute('aria-label')).toBe('Follow lab run of lr-1');
+  });
+
   it('follows a running lab run live, with its steps and the trials so far', async () => {
     jobStatus['lr-1'] = tuning(0);
     await settle();

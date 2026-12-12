@@ -9,11 +9,17 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PageDep, PortfolioIdDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.decisions import DecisionService, TradeDecisionView
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/decisions", tags=["portfolio"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/decisions",
+    tags=["portfolio"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get(

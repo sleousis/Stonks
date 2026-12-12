@@ -10,12 +10,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.drain import DrainRefused
 from stonks.app.errors import ConflictError
 from stonks.auth import Permission
 from stonks.autodeploy.contract import DrainRequest, DrainStatus, ResumeReport
 
-router = APIRouter(prefix="/api/ops/drain", tags=["operations"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/ops/drain",
+    tags=["operations"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 class DrainCancelBody(BaseModel):

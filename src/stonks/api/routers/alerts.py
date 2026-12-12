@@ -6,12 +6,18 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.alerts import AlertView
 from stonks.app.pagination import Page
 from stonks.notify import NotificationLevel
 from stonks.notify.events import Category
 
-router = APIRouter(prefix="/api/alerts", tags=["alerts"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/alerts",
+    tags=["alerts"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("", response_model=Page[AlertView], operation_id="listAlerts")

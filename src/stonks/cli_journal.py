@@ -12,6 +12,7 @@ from typing import Any
 import typer
 from rich.table import Table
 
+from stonks import cli_common
 from stonks.cli_tca import _PORTFOLIO, _USER, _call, _day, _portfolio, _who, console
 
 app = typer.Typer(help="The round-trip journal: trades, review, P&L calendar", no_args_is_help=True)
@@ -24,14 +25,9 @@ _MISTAKES = typer.Option([], "--mistake", help="a mistake (repeat for more)")
 
 
 def _service() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.journal import JournalService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, JournalService(context)
+    return cli_common.service(JournalService)
 
 
 def _num(value: float | None, digits: int = 2) -> str:

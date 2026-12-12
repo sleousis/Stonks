@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { ApiError } from '../../core/http/api-error';
+import { LoadRetryService } from '../../core/http/load-watch';
 import { EmptyState, ErrorState, LoadingState } from './states';
 
 @Component({
@@ -40,6 +41,67 @@ describe('shared states', () => {
     fixture.componentInstance.rows.set(6);
     fixture.detectChanges();
     expect(loading.querySelectorAll('.row')).toHaveLength(6);
+  });
+
+  describe('loading is never endless (REQ-UX-PAGE-6)', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function loading() {
+      const fixture = TestBed.createComponent(LoadingState);
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement };
+    }
+
+    it('shows Still loading with Try again at 15 s, then the error state at 60 s', () => {
+      const { fixture, el } = loading();
+      vi.advanceTimersByTime(14_999);
+      fixture.detectChanges();
+      expect(el.textContent).not.toContain('Still loading');
+
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Still loading');
+      expect(el.querySelector('.slow button')!.textContent).toContain('Try again');
+      expect(el.querySelector('app-error-state')).toBeNull();
+
+      vi.advanceTimersByTime(45_000);
+      fixture.detectChanges();
+      const error = el.querySelector('app-error-state [role="alert"]')!;
+      expect(error.textContent).toContain('Could not load this');
+      expect(error.textContent).toContain('Stonks did not answer in time. Try again.');
+      expect(el.querySelector('.loading')).toBeNull();
+    });
+
+    it('Try again sends the waiting reads again and starts the clock over', () => {
+      const { fixture, el } = loading();
+      const loads = TestBed.inject(LoadRetryService);
+      const restart = vi.spyOn(loads, 'restart');
+      let retried = 0;
+      fixture.componentInstance.retry.subscribe(() => retried++);
+      vi.advanceTimersByTime(15_000);
+      fixture.detectChanges();
+      el.querySelector<HTMLButtonElement>('.slow button')!.click();
+      fixture.detectChanges();
+      expect(restart).toHaveBeenCalledTimes(1);
+      expect(retried).toBe(1);
+      expect(el.textContent).not.toContain('Still loading');
+
+      vi.advanceTimersByTime(59_000);
+      fixture.detectChanges();
+      expect(el.querySelector('app-error-state')).toBeNull();
+      vi.advanceTimersByTime(1_000);
+      fixture.detectChanges();
+      expect(el.querySelector('app-error-state')).not.toBeNull();
+    });
+
+    it('stops its clock when it leaves the page', () => {
+      const { fixture } = loading();
+      const running = vi.getTimerCount();
+      fixture.destroy();
+      // Its two timers (15 s and 60 s) are gone.
+      expect(vi.getTimerCount()).toBe(running - 2);
+    });
   });
 
   it('empty: title, message and projected action', () => {

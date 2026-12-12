@@ -393,7 +393,7 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | D18a | Forgot, sent | If that email has an account, we sent a link. It works for 30 minutes. |
 | D18b | Reset | Choose a new password / Set password / Password changed. Sign in with your new password. |
 | D19 | Welcome, viewer live step | Live trading needs the Trader role. Ask an admin. |
-| D20 | Network | We couldn't reach Stonks. Check your connection and try again. |
+| D20 | Network | Can't reach Stonks. Check your connection or Tailscale, then try again. |
 | D21 | Deletion blocked | Close your live portfolio first: {portfolio} is at the {stage} stage. Move it back to broker paper or cancel its open orders. |
 | D22 | Last admin | You are the only admin. Make someone else an admin first. |
 | D23 | Quota | You've used {used} of {limit} {kind} today. It resets at {time}. Ask an admin for a higher limit. |

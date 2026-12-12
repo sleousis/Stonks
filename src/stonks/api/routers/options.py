@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path, Response
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.options import (
     OPTIONS_BACKTEST_JOB,
@@ -27,7 +28,12 @@ from stonks.app.options import (
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/options", tags=["options"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/options",
+    tags=["options"],
+    responses=PROBLEM_RESPONSES,
+)
 
 _Underlying = Annotated[str, Path(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._\-]+$")]
 

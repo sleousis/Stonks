@@ -26,6 +26,7 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
@@ -35,7 +36,9 @@ _RESPONSES = {
     429: {"model": ProblemDetails, "description": "Too Many Requests"},
 }
 
-router = APIRouter(prefix="/api/account", tags=["account"], responses=_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/account", tags=["account"], responses=_RESPONSES
+)
 
 
 class QuotaUseView(BaseModel):

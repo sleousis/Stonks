@@ -13,6 +13,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
+from stonks.cli_common import call
+
 app = typer.Typer(help="Deposits and withdrawals of a portfolio", no_args_is_help=True)
 
 _USER = typer.Option(
@@ -25,23 +28,8 @@ _PORTFOLIO = typer.Option(
 
 def _service() -> tuple[Any, Any]:
     from stonks.app.cash_flows import CashFlowService
-    from stonks.app.context import AppContext
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, CashFlowService(context)
-
-
-def _call(fn: Any) -> Any:
-    from stonks.app.errors import AppError
-    from stonks.auth.errors import PermissionDenied
-
-    try:
-        return fn()
-    except (AppError, PermissionDenied, ValueError) as exc:
-        raise typer.BadParameter(str(exc)) from None
+    return cli_common.service(CashFlowService)
 
 
 def _target(context: Any, user: str | None, portfolio: str | None) -> tuple[Any, str]:
@@ -75,7 +63,7 @@ def record(
         )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
-    view = _call(lambda: service.record(scope, pid, body))
+    view = call(lambda: service.record(scope, pid, body))
     Console().print(f"recorded {view.kind} of {view.amount:,.2f} on {view.flow_date} ({pid})")
 
 
@@ -84,7 +72,7 @@ def list_flows(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> 
     """Every deposit and withdrawal of a portfolio, oldest first."""
     context, service = _service()
     scope, pid = _target(context, user, portfolio)
-    flows = _call(lambda: service.list(scope, pid))
+    flows = call(lambda: service.list(scope, pid))
     if not flows:
         Console().print("no deposits or withdrawals")
         return

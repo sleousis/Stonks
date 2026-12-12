@@ -10,6 +10,28 @@ LiveState = Literal["off", "on", "unknown"]
 CONFIRM_HINT = "Nothing was changed. Call again with confirm=true to apply."
 
 
+def preview(
+    *, warnings: list[str] | None = None, next_step: str = CONFIRM_HINT, **payload: Any
+) -> dict[str, Any]:
+    """The envelope a guarded write tool returns without ``confirm``.
+
+    Key order is part of the output (assistants and snapshots read the
+    JSON): the two flags, then ``payload`` in the order given, then
+    ``warnings`` (left out when ``None``), then ``next_step``.
+    """
+    out: dict[str, Any] = {"preview": True, "applied": False, **payload}
+    if warnings is not None:
+        out["warnings"] = warnings
+    out["next_step"] = next_step
+    return out
+
+
+def applied(**payload: Any) -> dict[str, Any]:
+    """The envelope a guarded write tool returns once ``confirm`` applied it:
+    the two flags, then ``payload`` in the order given."""
+    return {"preview": False, "applied": True, **payload}
+
+
 def live_trading_state(info: Any) -> LiveState:
     """Whether the server's broker would place real-money orders.
 
@@ -46,18 +68,15 @@ def status_change_preview(strategy: dict[str, Any], new_status: str) -> dict[str
         if not reports:
             warnings.append("no survival reports on record")
         warnings.append("active strategies are ranked and traded by the next production tick")
-    return {
-        "preview": True,
-        "applied": False,
-        "strategy_id": strategy.get("id"),
-        "class_path": strategy.get("class_path"),
-        "params": strategy.get("params"),
-        "current_status": current,
-        "new_status": new_status,
-        "survival": {"passed": passed, "failed": failed},
-        "warnings": warnings,
-        "next_step": CONFIRM_HINT,
-    }
+    return preview(
+        strategy_id=strategy.get("id"),
+        class_path=strategy.get("class_path"),
+        params=strategy.get("params"),
+        current_status=current,
+        new_status=new_status,
+        survival={"passed": passed, "failed": failed},
+        warnings=warnings,
+    )
 
 
 def lab_registration_preview(request: dict[str, Any]) -> dict[str, Any]:
@@ -75,14 +94,12 @@ def lab_registration_preview(request: dict[str, Any]) -> dict[str, Any]:
             "register_strategy=true puts the tuned strategy on trial (a test book, "
             "never traded until approved), whatever the verdict"
         )
-    return {
-        "preview": True,
-        "applied": False,
-        "request": request,
-        "warnings": [warning],
-        "next_step": "Nothing was queued. Call again with confirm=true to run and register, "
+    return preview(
+        request=request,
+        warnings=[warning],
+        next_step="Nothing was queued. Call again with confirm=true to run and register, "
         f"or with {flag}=false to run only.",
-    }
+    )
 
 
 DraftAction = Literal["register", "enable", "disable"]
@@ -124,13 +141,10 @@ def draft_preview(
         strategy_preview = {
             k: full[k] for k in ("strategy_id", "class_path", "current_status", "survival")
         }
-    return {
-        "preview": True,
-        "applied": False,
-        "action": action,
-        "draft": {k: draft.get(k) for k in _DRAFT_FIELDS},
-        "new_status": target,
-        "strategy": strategy_preview,
-        "warnings": warnings,
-        "next_step": CONFIRM_HINT,
-    }
+    return preview(
+        action=action,
+        draft={k: draft.get(k) for k in _DRAFT_FIELDS},
+        new_status=target,
+        strategy=strategy_preview,
+        warnings=warnings,
+    )

@@ -29,6 +29,33 @@ const AUTH_CODE_MESSAGES: Readonly<Record<string, string>> = {
 
 export type AuthCode = keyof typeof AUTH_CODE_MESSAGES;
 
+/** The one sentence for a request that never reached Stonks, on every form. */
+export const UNREACHABLE_MESSAGE = msg(
+  "Can't reach Stonks. Check your connection or Tailscale, then try again.",
+);
+/** `ApiError.code` of a request that never reached Stonks. */
+export const UNREACHABLE_CODE = 'unreachable';
+/** A read with no answer after the load deadline (REQ-UX-PAGE-6). */
+export const LOAD_TIMEOUT_CODE = 'load_timeout';
+const LOAD_TIMEOUT_MESSAGE = msg('Stonks did not answer in time. Try again.');
+
+/**
+ * What became of a write that lost its connection (REQ-UX-RESIL-9), read
+ * back from the server, never by sending it again. The write outcome
+ * interceptor puts one of these codes on the error.
+ */
+export const WRITE_OUTCOME_MESSAGES: Readonly<Record<string, string>> = {
+  write_not_received: msg(
+    'This did not reach Stonks, so nothing was changed. Check your connection or Tailscale, then try again.',
+  ),
+  write_running: msg(
+    'Stonks got this and is still working on it. Wait a moment and reload to see the result before you try again.',
+  ),
+  write_unknown: msg(
+    "Can't reach Stonks, so it is not known whether this went through. Reload once you are connected and check before you try again.",
+  ),
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -50,8 +77,13 @@ export class ApiError extends Error {
     return this.status === 401;
   }
 
+  /**
+   * The request never got an answer from Stonks: status 0 (offline, DNS,
+   * TLS, a dropped connection), a proxy's 502, 503 or 504 without a Stonks
+   * problem body, or a read that timed out.
+   */
   get isNetwork(): boolean {
-    return this.status === 0;
+    return this.status === 0 || this.code === UNREACHABLE_CODE;
   }
 }
 
@@ -69,14 +101,17 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
           ? (response as { status: number }).status
           : 0;
 
-  if (status === 0) {
-    return new ApiError(
-      0,
-      t('Cannot reach Stonks'),
-      t(
-        'Cannot reach the Stonks server. Check your connection and try again. If it keeps failing, tell your admin.',
-      ),
-    );
+  if (status === 0 || (status >= 500 && !isProblem(body))) {
+    // Never reached Stonks: offline, DNS, TLS, or a proxy (Tailscale, Caddy,
+    // the dev server) answering for it. Stonks' own errors are problem bodies.
+    const code = bodyCode(body);
+    const outcome = code && code in WRITE_OUTCOME_MESSAGES ? code : null;
+    const message = outcome
+      ? t(WRITE_OUTCOME_MESSAGES[outcome])
+      : code === LOAD_TIMEOUT_CODE
+        ? t(LOAD_TIMEOUT_MESSAGE)
+        : t(UNREACHABLE_MESSAGE);
+    return new ApiError(status, t('Cannot reach Stonks'), message, [], outcome ?? UNREACHABLE_CODE);
   }
 
   const problem = isProblem(body) ? (body as ProblemDetails & Record<string, unknown>) : null;

@@ -642,3 +642,49 @@ def test_market_hours_skip_holidays(settings, seeded, fake_source, tmp_path):
     assert body["today"] is None and body["is_open"] is False
     assert body["next"]["date"] == "2026-11-27"
     assert body["next"]["close"].startswith("2026-11-27T18:00:00")
+
+
+def _running_row(settings, job: str, started: str, run_key: str = "fire:1") -> None:
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO scheduled_runs (id, job_name, action, run_key, scheduled_for, as_of,"
+            " status, catch_up, actor, instance_id, started_at)"
+            " VALUES (?, ?, ?, ?, ?, '2026-12-12', 'running', 0, 'service:scheduler', 'i1', ?)",
+            [f"srun_{run_key}", job, job, run_key, started, started],
+        )
+
+
+def test_run_now_refuses_a_job_that_is_already_running(client, settings):
+    """REQ-OPS-SCHED-22: a second run of a running job is refused, saying
+    when the running one started, and nothing is started or audited."""
+    from datetime import UTC, datetime, timedelta
+
+    started = (datetime.now(UTC) - timedelta(minutes=7)).replace(microsecond=0)
+    _running_row(settings, "health", started.isoformat())
+    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    assert resp.status_code == 409, resp.text
+    detail = resp.json()["detail"]
+    assert "already running" in detail
+    assert started.strftime("%Y-%m-%d %H:%M UTC") in detail
+    with SqliteState(settings.state.path) as state:
+        audited = state.sql("SELECT 1 FROM audit_log WHERE action = 'schedule.run_now'")
+        runs = state.sql("SELECT run_key FROM scheduled_runs WHERE job_name = 'health'")
+    assert audited == []
+    assert [r["run_key"] for r in runs] == ["fire:1"]
+
+
+def test_a_running_row_left_by_a_crash_a_day_ago_does_not_block_run_now(client, settings):
+    from datetime import UTC, datetime, timedelta
+
+    old = datetime.now(UTC) - timedelta(days=2)
+    _running_row(settings, "health", old.isoformat())
+    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    assert resp.status_code == 202, resp.text
+
+
+def test_another_jobs_running_row_does_not_block_run_now(client, settings):
+    from datetime import UTC, datetime
+
+    _running_row(settings, "backup", datetime.now(UTC).isoformat())
+    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    assert resp.status_code == 202, resp.text

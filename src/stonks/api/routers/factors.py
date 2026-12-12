@@ -10,6 +10,7 @@ from fastapi import APIRouter, Query, Response
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.factors import (
     FACTOR_TEARSHEET_JOB,
     ExpressionCheckRequest,
@@ -24,7 +25,12 @@ from stonks.app.factors import (
 from stonks.app.jobs import Job
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/factors", tags=["factors"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/factors",
+    tags=["factors"],
+    responses=PROBLEM_RESPONSES,
+)
 
 _Name = Annotated[str | None, Query(min_length=1, max_length=64)]
 

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from stonks.core.csv_cells import escape_formula
 from stonks.fx import FxRates
 from stonks.tax.lots import Disposal, OpenLot
 
@@ -233,10 +234,11 @@ def dividend_rows(
 
 
 def to_csv(columns: Sequence[str], rows: Iterable[dict[str, Any]]) -> str:
-    """A CSV document with a header row (``\\n`` line ends)."""
+    """A CSV document with a header row (``\\n`` line ends). Text a
+    spreadsheet would run as a formula is escaped (REQ-API-LIST-10)."""
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=list(columns), lineterminator="\n")
     writer.writeheader()
     for row in rows:
-        writer.writerow(row)
+        writer.writerow({k: escape_formula(v) for k, v in row.items()})
     return buf.getvalue()

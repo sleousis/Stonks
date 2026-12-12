@@ -11,10 +11,16 @@ from fastapi import APIRouter, Query, Response
 
 from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.exports import ExportKind, ExportService, filename
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/exports", tags=["exports"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/exports",
+    tags=["exports"],
+    responses=PROBLEM_RESPONSES,
+)
 
 _CSV: dict[int | str, dict[str, Any]] = {
     200: {

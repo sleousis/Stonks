@@ -660,3 +660,52 @@ def test_parquet_backup_from_before_the_index_still_verifies(tmp_path):
     assert verify_backup(backup).ok
     (backup / "lake" / "bars" / _bar_files(backup)[0]).unlink()
     assert not verify_backup(backup).ok
+
+
+# ---- free space before a backup (REQ-OPS-BAK-21) ------------------------------------
+
+
+def _free(monkeypatch, free: int) -> None:
+    from stonks.ops import disk
+
+    monkeypatch.setattr(
+        disk, "disk_space", lambda path: disk.DiskSpace(total=10 * 10**12, free=free)
+    )
+
+
+def test_backup_space_needed_counts_the_stores(tmp_path):
+    from stonks.ops.backup import backup_space_needed
+
+    src = _seed(tmp_path / "data")
+    stores = (
+        src.state.stat().st_size
+        + src.lake.stat().st_size
+        + sum(p.stat().st_size for p in src.artifacts.rglob("*") if p.is_file())
+    )
+    assert backup_space_needed(src, tmp_path / "backups", margin_pct=0) == stores
+    assert backup_space_needed(src, tmp_path / "backups", margin_pct=10) == int(stores * 1.1)
+
+
+def test_a_backup_too_big_for_its_disk_fails_first_and_keeps_the_old_ones(tmp_path, monkeypatch):
+    src = _seed(tmp_path / "data")
+    target = LocalFilesystemTarget(tmp_path / "backups")
+    retention = BackupRetention(daily=1, weekly=0, monthly=0)
+    start = datetime(2026, 9, 1, 3, tzinfo=UTC)
+    good = run_backup(src, target, retention, now=start).ref
+    _free(monkeypatch, 1000)
+    with pytest.raises(BackupError) as caught:
+        run_backup(src, target, retention, now=start + timedelta(days=1))
+    message = str(caught.value)
+    assert message.startswith("not enough free space for a backup")
+    assert "needs about" in message and "1.0 KB free" in message
+    assert "older backups were kept" in message
+    # Nothing was started: no new folder, and the old backup is untouched.
+    assert [p.name for p in (tmp_path / "backups").iterdir()] == [good.id]
+    assert verify_backup(target.fetch(good.id)).ok
+
+
+def test_a_backup_that_fits_goes_ahead(tmp_path, monkeypatch):
+    src = _seed(tmp_path / "data")
+    _free(monkeypatch, 10**9)
+    ref = run_backup(src, LocalFilesystemTarget(tmp_path / "backups"), None).ref
+    assert ref.id.startswith("stonks-")

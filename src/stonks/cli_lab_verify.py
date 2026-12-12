@@ -14,17 +14,16 @@ from typing import Any
 import typer
 from rich.console import Console
 
+from stonks import cli_common
+
 
 def _service() -> Any:
-    from stonks.app.context import AppContext
     from stonks.app.lab import lab_objectives
     from stonks.app.lab_verify import LabVerifyService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return LabVerifyService(context, objectives=lab_objectives())
+    return cli_common.service(
+        lambda context: LabVerifyService(context, objectives=lab_objectives())
+    )[1]
 
 
 def _num(value: float | None) -> str:

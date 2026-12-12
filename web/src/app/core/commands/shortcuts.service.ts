@@ -3,6 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { PrivacyService } from '../privacy/privacy.service';
+import { flagCodec, readStored, writeStored } from '../storage/stored';
 import { CommandRegistry } from './command-registry';
 
 /** A two-key sequence: press `prefix`, then `key`, within a second or so. */
@@ -20,6 +21,8 @@ export interface KeySequence {
 
 export const SEQUENCE_WINDOW_MS = 1200;
 export const SHORTCUTS_STORAGE_KEY = 'stonks.shortcuts';
+/** Only "off" is ever stored: single keys are on by default. */
+const CODEC = flagCodec('on', 'off');
 
 /**
  * Global keyboard shortcuts. The shell forwards `document:keydown` here.
@@ -78,12 +81,8 @@ export class ShortcutsService {
 
   setSingleKeys(on: boolean): void {
     this.singleKeys.set(on);
-    try {
-      if (on) localStorage.removeItem(SHORTCUTS_STORAGE_KEY);
-      else localStorage.setItem(SHORTCUTS_STORAGE_KEY, 'off');
-    } catch {
-      // Storage blocked: applies for this page view.
-    }
+    // Storage blocked: applies for this page view.
+    writeStored(SHORTCUTS_STORAGE_KEY, on, CODEC, 'local', { removeWhen: (v) => v });
   }
 
   /** Returns true when the key press was a shortcut (and was handled). */
@@ -182,11 +181,7 @@ export class ShortcutsService {
 }
 
 function readSingleKeys(): boolean {
-  try {
-    return localStorage.getItem(SHORTCUTS_STORAGE_KEY) !== 'off';
-  } catch {
-    return true;
-  }
+  return readStored(SHORTCUTS_STORAGE_KEY, CODEC, true);
 }
 
 export function isTyping(target: EventTarget | null): boolean {

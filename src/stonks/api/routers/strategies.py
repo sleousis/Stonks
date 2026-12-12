@@ -6,6 +6,7 @@ from fastapi import APIRouter, Body, Depends, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, require_permission
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
 from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import (
@@ -19,7 +20,12 @@ from stonks.app.strategies import (
 )
 from stonks.auth import Permission, Principal
 
-router = APIRouter(prefix="/api/strategies", tags=["strategies"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/strategies",
+    tags=["strategies"],
+    responses=PROBLEM_RESPONSES,
+)
 
 #: Optional body: the routes answer 409 (promotion refused by the go-live
 #: gate) or 422 (missing reason, short override reason) without one.

@@ -243,6 +243,10 @@ class FakeApp:
         )
         self.roster_value = Roster()
         self._unhealthy_after: datetime | None = None
+        #: The launcher is busy starting a release (``db init``, then ``serve``
+        #: before it binds its port) until this time. Like ``run-app.ps1`` it
+        #: reads ``current.json`` again only after that app exits.
+        self.starting_until: datetime | None = None
         probe.port_hook = lambda port: self.up
         clock.hooks.append(self.launcher_step)
 
@@ -251,7 +255,37 @@ class FakeApp:
     def launcher_status(self) -> LauncherStatus | None:
         return read_model(self.home / LAUNCHER_FILE, LauncherStatus)
 
+    def begin_start(self, sha: str, seconds: float, phase: str = "db_init") -> None:
+        """The launcher just started ``sha`` (a reboot): the app does not
+        answer and its port is free for ``seconds``, then it serves."""
+        previous = self.launcher_status()
+        self.up = False
+        self.starting_until = self.clock.now() + timedelta(seconds=seconds)
+        write_json(
+            self.home / LAUNCHER_FILE,
+            LauncherStatus(
+                phase=phase,  # type: ignore[arg-type]
+                sha=sha,
+                start_count=(previous.start_count if previous else 0) + 1,
+                at=self.clock.now(),
+            ),
+        )
+        self.events.append(f"boot {sha[:7]}")
+
     def launcher_step(self) -> None:
+        if self.starting_until is not None:
+            if self.clock.now() < self.starting_until:
+                return
+            status = self.launcher_status()
+            assert status is not None
+            write_json(
+                self.home / LAUNCHER_FILE,
+                status.model_copy(update={"phase": "serving", "at": self.clock.now()}),
+            )
+            self.starting_until = None
+            self.up = True
+            self.sha = status.sha or self.sha
+            return
         if self._unhealthy_after is not None and self.clock.now() >= self._unhealthy_after:
             self.up = False
         if self.up:

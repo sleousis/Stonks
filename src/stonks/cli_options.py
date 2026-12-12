@@ -5,12 +5,13 @@ Mounted by :mod:`stonks.cli`."""
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
+
+from stonks.cli_common import parse_day, require_day, split_csv
 
 app = typer.Typer(
     help="Options research: chains, strategies, backtests (Phase 17)", no_args_is_help=True
@@ -19,14 +20,6 @@ app = typer.Typer(
 
 def _console() -> Console:
     return Console()
-
-
-def _day(value: str | None) -> date | None:
-    return date.fromisoformat(value) if value else None
-
-
-def _tickers(raw: str) -> list[str]:
-    return [t.strip() for t in raw.split(",") if t.strip()]
 
 
 @app.command("ingest")
@@ -45,6 +38,7 @@ def ingest(
     from stonks.cli import _build_source, _open_lake, _settings
     from stonks.options.ingest import ingest_option_quotes
 
+    first, last = parse_day(since or None, "--since"), parse_day(until or None, "--until")
     settings = _settings()
     source = _build_source(settings, source_id)
     with _open_lake(settings.lake.path) as lake:
@@ -52,9 +46,9 @@ def ingest(
         result = ingest_option_quotes(
             source,
             lake,
-            _tickers(underlyings),
-            since=_day(since),
-            until=_day(until),
+            split_csv(underlyings),
+            since=first,
+            until=last,
             max_expiry_days=max_expiry_days,
             strike_band=strike_band,
         )
@@ -77,10 +71,11 @@ def chain(
     from stonks.options.analytics import analyze
     from stonks.options.store import OptionStore
 
+    day = require_day(as_of, "--as-of")
+    want = parse_day(expiry or None, "--expiry")
     settings = _settings()
     with _open_lake(settings.lake.path) as lake:
-        snap = OptionStore(lake).chain(underlying, date.fromisoformat(as_of))
-    want = _day(expiry)
+        snap = OptionStore(lake).chain(underlying, day)
     table = Table(title=f"{underlying} {as_of} (spot {snap.spot})")
     for col in ("contract", "bid", "ask", "iv", "delta", "gamma", "vega/pt", "theta/day"):
         table.add_column(col)
@@ -136,13 +131,13 @@ def backtest(
     from stonks.options.strategies import resolve_option_strategy
     from stonks.options.validation import OptionValidationSettings, validate_option_strategy
 
+    first, last = require_day(start, "--start"), require_day(end, "--end")
     try:
         cls = resolve_option_strategy(strategy)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
     settings = _settings()
-    tickers = _tickers(underlyings)
-    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    tickers = split_csv(underlyings)
     with _open_lake(settings.lake.path) as lake:
         data = OptionMarketData.from_lake(lake, tickers, first, last)
     config = OptionsBacktestConfig(start=first, end=last, underlyings=tickers, initial_cash=cash)

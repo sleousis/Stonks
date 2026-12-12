@@ -8,9 +8,11 @@ and roll back is one owner command with a typed phrase.
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from pathlib import Path
 
+from stonks.autodeploy.app_client import AppRefused, AppUnavailable
 from stonks.autodeploy.contract import RESTORE_PHRASE, ReleasePointer
 from stonks.autodeploy.gate import GateResult, HealthGate
 from stonks.autodeploy.rehearsal import venv_exe
@@ -53,10 +55,32 @@ class Rollback:
             return StopOutcome(True)
         return StopOutcome(False, "the failed release holds the port and does not answer")
 
+    def serves(self, release: ReleasePointer) -> bool:
+        """The app answers health and reports ``release`` as its own sha,
+        and the launcher (when it reports) serves that release. Such an app
+        needs no restart to run ``release``."""
+        swapper = self.swapper
+        if not swapper.app.health():
+            return False
+        ready = None
+        with contextlib.suppress(AppUnavailable, AppRefused):
+            ready = swapper.app.readiness()
+        if ready is None or ready.sha != release.sha:
+            return False
+        launcher = swapper.launcher()
+        return launcher is None or (launcher.phase == "serving" and launcher.sha == release.sha)
+
     def to_previous(
         self, failed: ReleasePointer, previous: ReleasePointer, deploy_id: str
     ) -> GateResult:
         swapper = self.swapper
+        if self.serves(previous):
+            # The failed release never started (the app kept serving this
+            # one): moving the pointers back is the whole rollback. Draining
+            # it would only take a healthy app down.
+            swapper.pointers.set_current(previous.model_copy(update={"await_release": None}))
+            swapper.hold_off()
+            return GateResult(True, healthy_at=swapper.clock.now(), already_serving=True)
         before = swapper.launcher()
         swapper.hold_on()
         stopped = self._stop_failed_release(deploy_id)

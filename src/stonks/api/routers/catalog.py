@@ -4,9 +4,15 @@ from fastapi import APIRouter
 
 from stonks.api.deps import ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.catalog import IntervalInfo, StrategyClassInfo
 
-router = APIRouter(prefix="/api/catalog", tags=["catalog"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/catalog",
+    tags=["catalog"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get(

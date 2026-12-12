@@ -17,6 +17,7 @@ from pydantic import ValidationError as PydanticValidationError
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.calendar_feeds import FEED_PATH, CalendarFeedCreated, CalendarFeedView
 from stonks.app.calendar_push import (
     CONSOLE_PATH,
@@ -40,10 +41,15 @@ from stonks.app.jobs import Job
 from stonks.auth import Permission
 from stonks.calendars.alerts import alert_kinds
 
-router = APIRouter(prefix="/api/calendars", tags=["calendars"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/calendars",
+    tags=["calendars"],
+    responses=PROBLEM_RESPONSES,
+)
 #: The iCalendar feed: open, because a calendar app cannot sign in; the
 #: token in the path reads this one feed and nothing else (REQ-UNIV-CAL-17).
-feed_router = APIRouter(tags=["calendars"], responses=PROBLEM_RESPONSES)
+feed_router = APIRouter(route_class=SafeJSONRoute, tags=["calendars"], responses=PROBLEM_RESPONSES)
 
 TickersQuery = Annotated[
     str | None, Query(max_length=8000, description="comma-separated instrument ids")

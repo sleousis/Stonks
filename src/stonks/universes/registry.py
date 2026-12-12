@@ -11,39 +11,18 @@ Modules starting with ``_`` and ``base`` are skipped.
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
 from functools import cache
-from types import ModuleType
 from typing import Any
 
+from stonks.core.discovery import discover_classes, discover_instances
 from stonks.universes.base import UniverseProvider
-
-
-def _discover(package: ModuleType, base: type, key: str) -> dict[str, type]:
-    found: dict[str, type] = {}
-    for info in pkgutil.iter_modules(package.__path__):
-        if info.name.startswith("_") or info.name == "base":
-            continue
-        module = importlib.import_module(f"{package.__name__}.{info.name}")
-        for _, obj in inspect.getmembers(module, inspect.isclass):
-            if obj.__module__ != module.__name__ or not issubclass(obj, base):
-                continue
-            if inspect.isabstract(obj):
-                continue
-            ident = getattr(obj, key)
-            if ident in found:
-                raise RuntimeError(f"duplicate {key} {ident!r}: {found[ident]} and {obj}")
-            found[ident] = obj
-    return found
 
 
 @cache
 def _providers() -> dict[str, UniverseProvider]:
     from stonks.universes import providers
 
-    return {k: cls() for k, cls in _discover(providers, UniverseProvider, "kind").items()}
+    return discover_instances(providers, UniverseProvider, "kind", what="universe kind")
 
 
 def provider_kinds() -> list[str]:
@@ -64,7 +43,7 @@ def _index_source_classes() -> dict[str, type]:
     from stonks.universes import index_sources
     from stonks.universes.index_sources.base import IndexSource
 
-    return _discover(index_sources, IndexSource, "source_id")
+    return discover_classes(index_sources, IndexSource, "source_id", what="index source")
 
 
 def index_source_ids() -> list[str]:

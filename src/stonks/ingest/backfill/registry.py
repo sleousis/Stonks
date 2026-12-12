@@ -3,33 +3,17 @@ A new phase is one new module there; no list is edited."""
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
 from collections.abc import Collection
 from functools import cache
 
+from stonks.core.discovery import discover_instances
 from stonks.ingest.backfill import phases as _package
 from stonks.ingest.backfill.base import BackfillPhase
 
 
 @cache
 def _phases() -> dict[str, BackfillPhase]:
-    found: dict[str, BackfillPhase] = {}
-    for info in pkgutil.iter_modules(_package.__path__):
-        if info.name.startswith("_"):
-            continue
-        module = importlib.import_module(f"{_package.__name__}.{info.name}")
-        for _, obj in inspect.getmembers(module, inspect.isclass):
-            if (
-                obj.__module__ == module.__name__
-                and issubclass(obj, BackfillPhase)
-                and not inspect.isabstract(obj)
-            ):
-                if obj.phase_id in found:
-                    raise RuntimeError(f"duplicate backfill phase {obj.phase_id!r}")
-                found[obj.phase_id] = obj()
-    return found
+    return discover_instances(_package, BackfillPhase, "phase_id", skip=(), what="backfill phase")
 
 
 def all_phases() -> list[BackfillPhase]:

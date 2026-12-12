@@ -6,9 +6,12 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PortfolioIdDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.operations import PnlSeries
 
-router = APIRouter(prefix="/api/pnl", tags=["pnl"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/pnl", tags=["pnl"], responses=PROBLEM_RESPONSES
+)
 
 
 @router.get("", response_model=PnlSeries, operation_id="getPnl")

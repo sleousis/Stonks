@@ -17,7 +17,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.client import ApiClient, ApiError, segment
-from stonks.mcp.guards import lab_registration_preview
+from stonks.mcp.guards import applied, lab_registration_preview
 
 # --- annotations --------------------------------------------------------------
 
@@ -294,7 +294,7 @@ async def queue_lab_run(
     if not confirm:
         return lab_registration_preview(body)
     job = await t.post(path, body, hints=hints)
-    return {"preview": False, "applied": True, "job": job}
+    return applied(job=job)
 
 
 # --- old tool names ------------------------------------------------------------------

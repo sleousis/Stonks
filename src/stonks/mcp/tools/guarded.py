@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from stonks.mcp.client import ApiClient, ApiError
-from stonks.mcp.guards import CONFIRM_HINT, live_trading_state, status_change_preview
+from stonks.mcp.guards import applied, live_trading_state, preview, status_change_preview
 from stonks.mcp.tools.common import (
     STATUS_CHANGE,
     STATUS_HINTS,
@@ -47,19 +47,13 @@ def register(t: ToolContext) -> None:
         sid = seg(strategy_id)
         current = await t.get(f"/api/strategies/{sid}")
         if not confirm:
-            preview = status_change_preview(current, target)
-            return preview | {"reason": reason, "override": override}
+            return status_change_preview(current, target) | {"reason": reason, "override": override}
         if action == "promote":
             raise step_up_refusal("Promoting a strategy")
         updated = await t.post(
             f"/api/strategies/{sid}/{action}", status_body(reason, override), hints=STATUS_HINTS
         )
-        return {
-            "preview": False,
-            "applied": True,
-            "previous_status": current.get("status"),
-            "strategy": updated,
-        }
+        return applied(previous_status=current.get("status"), strategy=updated)
 
     @server.tool(annotations=STATUS_CHANGE)
     async def promote_strategy(
@@ -127,20 +121,17 @@ def register(t: ToolContext) -> None:
                 warnings.append(_live_refusal(live))
             if not active.get("items"):
                 warnings.append("no active strategies: the tick will place no orders")
-            return {
-                "preview": True,
-                "applied": False,
-                "request": body,
-                "universe": tickers or "server default ([production].universe)",
-                "active_strategies": [s.get("id") for s in active.get("items", [])],
-                "live_trading": live,
-                "warnings": warnings,
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(
+                request=body,
+                universe=tickers or "server default ([production].universe)",
+                active_strategies=[s.get("id") for s in active.get("items", [])],
+                live_trading=live,
+                warnings=warnings,
+            )
         if not dry_run and live != "off":
             raise ToolError(_live_refusal(live))
         job = await t.post("/api/ticks", body)
-        return {"preview": False, "applied": True, "job": job}
+        return applied(job=job)
 
 
 async def _broker_live_state(api: ApiClient) -> str:

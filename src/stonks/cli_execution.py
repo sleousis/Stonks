@@ -16,6 +16,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
+from stonks.cli_common import call
+
 algos_app = typer.Typer(
     help="Execution algos: how a portfolio's orders are worked", no_args_is_help=True
 )
@@ -38,32 +41,15 @@ _PORTFOLIO = typer.Option(..., "--portfolio", help="the portfolio id")
 
 
 def _service() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.planner import ExecutionService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, ExecutionService(context)
+    return cli_common.service(ExecutionService)
 
 
 def _who(context: Any, user: str | None) -> Any:
     from stonks.cli import _halt_scope
 
     return _halt_scope(context, user)
-
-
-def _call(fn: Any) -> Any:
-    from stonks.app.errors import AppError
-    from stonks.auth.errors import PermissionDenied
-
-    try:
-        return fn()
-    except (AppError, PermissionDenied) as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from None
 
 
 # ---- stonks algos ---------------------------------------------------------------------
@@ -73,7 +59,7 @@ def _call(fn: Any) -> Any:
 def algos_list(user: str | None = _USER) -> None:
     """Every execution algo, its defaults and the costs the backtest assumes."""
     context, service = _service()
-    items = _call(lambda: service.algos(_who(context, user))).items
+    items = call(lambda: service.algos(_who(context, user))).items
     table = Table(title="execution algos")
     for col in ("name", "slices at other brokers", "defaults", "cost assumption"):
         table.add_column(col)
@@ -91,7 +77,7 @@ def algos_list(user: str | None = _USER) -> None:
 def algos_show(portfolio: str = _PORTFOLIO, user: str | None = _USER) -> None:
     """The portfolio's algo setting and each strategy's override."""
     context, service = _service()
-    items = _call(lambda: service.settings(_who(context, user), portfolio)).items
+    items = call(lambda: service.settings(_who(context, user), portfolio)).items
     if not items:
         console.print("plain orders (no algo set)")
         return
@@ -116,8 +102,8 @@ def algos_set(
     except json.JSONDecodeError as exc:
         raise typer.BadParameter(str(exc), param_hint="--params") from None
     context, service = _service()
-    body = _call(lambda: AlgoSettingUpdate(algo=algo, params=parsed, strategy_id=strategy))
-    s = _call(lambda: service.set_algo(_who(context, user), portfolio, body))
+    body = call(lambda: AlgoSettingUpdate(algo=algo, params=parsed, strategy_id=strategy))
+    s = call(lambda: service.set_algo(_who(context, user), portfolio, body))
     console.print(
         f"[green]set[/green] {s.strategy_id or 'portfolio'}: {s.algo} {json.dumps(s.params)}"
     )
@@ -131,7 +117,7 @@ def algos_clear(
 ) -> None:
     """Back to plain orders (or a strategy back to the portfolio's setting)."""
     context, service = _service()
-    removed = _call(lambda: service.clear_algo(_who(context, user), portfolio, strategy))
+    removed = call(lambda: service.clear_algo(_who(context, user), portfolio, strategy))
     console.print("cleared" if removed else "nothing to clear")
 
 
@@ -139,7 +125,7 @@ def algos_clear(
 def algos_parents(portfolio: str = _PORTFOLIO, user: str | None = _USER) -> None:
     """Parent orders Stonks works as child slices, newest first."""
     context, service = _service()
-    items = _call(lambda: service.parents(_who(context, user), portfolio)).items
+    items = call(lambda: service.parents(_who(context, user), portfolio)).items
     if not items:
         console.print("no parent orders")
         return
@@ -250,9 +236,9 @@ def plan_preview(
     from stonks.app.planner import PlanRequest
 
     context, service = _service()
-    body = _call(lambda: PlanRequest(**_request(portfolio, strategy, targets, min_trade,
+    body = call(lambda: PlanRequest(**_request(portfolio, strategy, targets, min_trade,
                                                 short_rate, long_rate)))  # fmt: skip
-    _print_plan(_call(lambda: service.plan(_who(context, user), body)))
+    _print_plan(call(lambda: service.plan(_who(context, user), body)))
 
 
 @plan_app.command("confirm")
@@ -274,7 +260,7 @@ def plan_confirm(
     context, service = _service()
     who = _who(context, user)
     fields = _request(portfolio, strategy, targets, min_trade, short_rate, long_rate)
-    preview = _call(lambda: service.plan(who, _call(lambda: PlanRequest(**fields))))
+    preview = call(lambda: service.plan(who, call(lambda: PlanRequest(**fields))))
     _print_plan(preview)
     trades = [line for line in preview.lines if line.side]
     if not trades:
@@ -282,8 +268,8 @@ def plan_confirm(
         return
     if not yes and not typer.confirm(f"Write {len(trades)} ticket(s) for approval?"):
         raise typer.Abort()
-    body = _call(lambda: PlanConfirm(**fields, reason=reason))
-    done = _call(lambda: service.confirm(who, body))
+    body = call(lambda: PlanConfirm(**fields, reason=reason))
+    done = call(lambda: service.confirm(who, body))
     console.print(
         f"[green]{done.written} ticket(s) written[/green] (key {done.key}):"
         " approve them with stonks tickets approve"

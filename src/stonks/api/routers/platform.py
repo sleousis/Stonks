@@ -15,12 +15,18 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import AppError, ValidationError
 from stonks.auth import Permission
 from stonks.platform_view.models import PlatformHistoryView, PlatformLogsView, PlatformView
 from stonks.platform_view.source import MonitorRefused, MonitorUnreachable
 
-router = APIRouter(prefix="/api/platform", tags=["platform"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/platform",
+    tags=["platform"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 class MonitorUnavailable(AppError):

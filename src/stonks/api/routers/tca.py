@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
 from stonks.app.tca import (
     JournalEntryView,
@@ -25,7 +26,9 @@ from stonks.app.tca import (
 from stonks.auth import Permission
 from stonks.production.tca import GroupBy
 
-router = APIRouter(prefix="/api/tca", tags=["tca"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/tca", tags=["tca"], responses=PROBLEM_RESPONSES
+)
 
 
 def get_tca(services: ServicesDep) -> TcaService:

@@ -36,29 +36,23 @@ import { type QuestionAnswer, QuestionCard } from './tools/question-card';
 import { Transcript } from './transcript';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
 
 const SCROLL_KEY = 'stonks.assistant.scroll';
+const SCROLLS = jsonCodec<Record<string, number>>((v) =>
+  v && typeof v === 'object' ? (v as Record<string, number>) : undefined,
+);
 
 /** Remembered scroll positions per chat for this tab (CHAT-CONV-21). */
 export function rememberScroll(key: string, top: number): void {
-  try {
-    const all = JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? '{}') as Record<string, number>;
-    all[key] = Math.round(top);
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify(all));
-  } catch {
-    // Storage blocked: positions are not kept.
-  }
+  const all = readStored(SCROLL_KEY, SCROLLS, {}, 'session');
+  // Storage blocked: positions are not kept.
+  writeStored(SCROLL_KEY, { ...all, [key]: Math.round(top) }, SCROLLS, 'session');
 }
 
 export function recallScroll(key: string): number | null {
-  try {
-    const v = (JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? '{}') as Record<string, number>)[
-      key
-    ];
-    return typeof v === 'number' ? v : null;
-  } catch {
-    return null;
-  }
+  const v = readStored(SCROLL_KEY, SCROLLS, {}, 'session')[key];
+  return typeof v === 'number' ? v : null;
 }
 
 /**

@@ -14,6 +14,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
+from stonks.cli_common import call
+
 app = typer.Typer(help="Manual orders: place, change and cancel your own", no_args_is_help=True)
 
 
@@ -34,16 +37,9 @@ _REASON = typer.Option(..., "--reason", help="why (recorded on the order and aud
 
 
 def _service() -> tuple[Any, Any]:
-    from stonks.app.context import AppContext
     from stonks.app.manual_orders import ManualOrdersService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    with context.lake() as lake:
-        lake.migrate()
-    return context, ManualOrdersService(context)
+    return cli_common.service(ManualOrdersService, migrate_lake=True)
 
 
 def _who(context: Any, user: str | None) -> Any:
@@ -55,23 +51,21 @@ def _who(context: Any, user: str | None) -> Any:
 def _call(fn: Any, *, live_retry: Any = None) -> Any:
     """Run a service call; a real-money refusal asks for the typed phrase
     and retries with ``live_retry`` once it is typed."""
-    from stonks.app.errors import AppError
     from stonks.app.manual_orders import LIVE_PHRASE
     from stonks.auth.errors import PermissionDenied
 
-    try:
-        return fn()
-    except PermissionDenied as exc:
-        if live_retry is None or LIVE_PHRASE not in str(exc):
-            raise typer.BadParameter(str(exc)) from None
+    def attempt() -> Any:
+        try:
+            return fn()
+        except PermissionDenied as exc:
+            if live_retry is None or LIVE_PHRASE not in str(exc):
+                raise
         typed = typer.prompt(f"This book trades real money. Type {LIVE_PHRASE} to go on")
         if typed.strip() != LIVE_PHRASE:
-            raise typer.BadParameter("not confirmed; nothing was placed") from None
-        return _call(live_retry)
-    except AppError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except ValueError as exc:  # request model validation
-        raise typer.BadParameter(str(exc)) from None
+            raise typer.BadParameter("not confirmed; nothing was placed")
+        return live_retry()
+
+    return call(attempt)
 
 
 def _print_result(out: Any) -> None:

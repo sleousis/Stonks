@@ -16,15 +16,14 @@ a class's docstring is its label, the next paragraph its description.
 
 from __future__ import annotations
 
-import importlib
 import inspect
-import pkgutil
 import threading
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict
 
+from stonks.core.discovery import import_once, register_into
 from stonks.core.protocols import Tuner
 from stonks.lab.parallel import ParallelSettings
 from stonks.logging import get_logger
@@ -47,7 +46,6 @@ _SKIPPED_MODULES = frozenset({"base", "registry"})
 
 #: Tuners by name, filled by :func:`register_tuner`.
 _TUNERS: dict[str, type] = {}
-_discovered = False
 _lock = threading.RLock()
 
 
@@ -62,27 +60,16 @@ def register_tuner(name: str) -> Callable[[_T], _T]:
     share a name."""
 
     def decorate(cls: _T) -> _T:
-        existing = _TUNERS.get(name)
-        if existing is not None and existing is not cls:
-            raise ValueError(f"tuner {name!r} is already registered by {existing.__qualname__}")
+        register_into(_TUNERS, name, cls, what="tuner")
         cls.tuner_name = name  # type: ignore[attr-defined]
-        _TUNERS[name] = cls
         return cls
 
     return decorate
 
 
 def _discover() -> None:
-    global _discovered
+    import_once("stonks.lab.tuning", skip=_SKIPPED_MODULES)
     with _lock:
-        if not _discovered:
-            import stonks.lab.tuning as package
-
-            for info in pkgutil.iter_modules(package.__path__):
-                if info.name.startswith("_") or info.name in _SKIPPED_MODULES:
-                    continue
-                importlib.import_module(f"{package.__name__}.{info.name}")
-            _discovered = True
         _load_plugins()
 
 

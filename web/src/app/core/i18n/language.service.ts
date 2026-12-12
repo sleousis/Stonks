@@ -2,6 +2,7 @@ import { DOCUMENT, Injectable, effect, inject, signal, untracked } from '@angula
 
 import { AuthService } from '../../api/auth.service';
 import { SessionService } from '../auth/session.service';
+import { type Codec, readStored, writeStored } from '../storage/stored';
 import { type Language, activeLanguage, browserLanguage, isLanguage } from './language';
 import { loadGreek } from './translate';
 
@@ -79,11 +80,8 @@ export class LanguageService {
   private remember(language: Language): void {
     this.chosen.set(language);
     this.apply(language);
-    try {
-      localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-    } catch {
-      // Storage blocked: the choice still applies for this page view.
-    }
+    // Storage blocked: the choice still applies for this page view.
+    writeStored(LANGUAGE_STORAGE_KEY, language, CODEC);
   }
 
   private adoptAccount(userId: string | null, language: unknown): void {
@@ -123,11 +121,11 @@ export class LanguageService {
   }
 }
 
+const CODEC: Codec<Language> = {
+  decode: (raw) => (isLanguage(raw) ? raw : undefined),
+  encode: (language) => language,
+};
+
 function readChoice(): Language | null {
-  try {
-    const raw = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    return isLanguage(raw) ? raw : null;
-  } catch {
-    return null;
-  }
+  return readStored(LANGUAGE_STORAGE_KEY, CODEC, null);
 }

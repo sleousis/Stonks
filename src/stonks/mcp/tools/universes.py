@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     READ,
     Confirm,
@@ -47,17 +47,6 @@ Spec = Annotated[
         "{index_id, source, start_date}"
     ),
 ]
-
-
-def _preview(action: str, target: Any, warnings: list[str]) -> dict[str, Any]:
-    return {
-        "preview": True,
-        "applied": False,
-        "action": action,
-        "target": target,
-        "warnings": warnings,
-        "next_step": CONFIRM_HINT,
-    }
 
 
 def register(t: ToolContext) -> None:
@@ -111,9 +100,9 @@ def register(t: ToolContext) -> None:
             warnings = []
             if kind == "list":
                 warnings.append("a plain ticker list carries survivorship bias (P14)")
-            return _preview("create", body, warnings)
+            return preview(action="create", target=body, warnings=warnings)
         created = await t.post("/api/universes", body)
-        return {"preview": False, "applied": True, "universe": created}
+        return applied(universe=created)
 
     @server.tool(annotations=READ)
     async def get_universe_history(
@@ -165,13 +154,13 @@ def register(t: ToolContext) -> None:
         )
         if not confirm:
             current = await t.get(f"/api/universes/{uid}")
-            return _preview(
-                "update",
-                {"current": current, "new": body},
-                ["replaces the definition; refresh afterwards to rebuild the members"],
+            return preview(
+                action="update",
+                target={"current": current, "new": body},
+                warnings=["replaces the definition; refresh afterwards to rebuild the members"],
             )
         updated = await t.put(f"/api/universes/{uid}", body)
-        return {"preview": False, "applied": True, "universe": updated}
+        return applied(universe=updated)
 
     @server.tool(annotations=UNIVERSE_FETCH)
     async def refresh_universe(universe_id: UniverseId, confirm: Confirm = False) -> dict[str, Any]:
@@ -184,9 +173,9 @@ def register(t: ToolContext) -> None:
             warnings = ["replaces the universe's membership rows"]
             if current.get("kind") == "exchange":
                 warnings.append("lists every symbol on the exchange at the data source")
-            return _preview("refresh", current, warnings)
+            return preview(action="refresh", target=current, warnings=warnings)
         job = await t.post(f"/api/universes/{uid}/refresh")
-        return {"preview": False, "applied": True, "job": job}
+        return applied(job=job)
 
     @server.tool(annotations=UNIVERSE_FETCH)
     async def ensure_universe_data(
@@ -206,13 +195,15 @@ def register(t: ToolContext) -> None:
         )
         if not confirm:
             current = await t.get(f"/api/universes/{uid}")
-            return _preview(
-                "ensure_data",
-                {"universe": current, **body},
-                ["fetches market data from the vendor; the EODHD free tier keeps one year"],
+            return preview(
+                action="ensure_data",
+                target={"universe": current, **body},
+                warnings=[
+                    "fetches market data from the vendor; the EODHD free tier keeps one year"
+                ],
             )
         job = await t.post(f"/api/universes/{uid}/ensure", body)
-        return {"preview": False, "applied": True, "job": job}
+        return applied(job=job)
 
     @server.tool(annotations=UNIVERSE_WRITE)
     async def import_index_history(
@@ -226,13 +217,13 @@ def register(t: ToolContext) -> None:
         confirm=true returns a preview."""
         body = {"index_id": index_id, "format": format, "content": content}
         if not confirm:
-            return _preview(
-                "import_index_history",
-                {"index_id": index_id, "format": format, "bytes": len(content)},
-                ["adds to the stored history of this index"],
+            return preview(
+                action="import_index_history",
+                target={"index_id": index_id, "format": format, "bytes": len(content)},
+                warnings=["adds to the stored history of this index"],
             )
         result = await t.post("/api/universes/index-history", body)
-        return {"preview": False, "applied": True, "result": result}
+        return applied(result=result)
 
     @server.tool(annotations=UNIVERSE_DELETE)
     async def delete_universe(universe_id: UniverseId, confirm: Confirm = False) -> dict[str, Any]:
@@ -242,13 +233,13 @@ def register(t: ToolContext) -> None:
         uid = seg(universe_id)
         current = await t.get(f"/api/universes/{uid}")
         if not confirm:
-            return _preview(
-                "delete",
-                current,
-                [
+            return preview(
+                action="delete",
+                target=current,
+                warnings=[
                     "removes the definition and every membership row",
                     "lab runs and ticks that name this universe stop resolving",
                 ],
             )
         deleted = await t.delete(f"/api/universes/{uid}")
-        return {"preview": False, "applied": True, "universe": deleted}
+        return applied(universe=deleted)

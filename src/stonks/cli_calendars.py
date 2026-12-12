@@ -7,12 +7,14 @@ needs the lake free (stop ``stonks serve`` or use the API)."""
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
+
+from stonks import cli_common
+from stonks.cli_common import call, parse_day, split_csv
 
 app = typer.Typer(help="Event calendars and news", no_args_is_help=True)
 
@@ -21,19 +23,6 @@ _SCOPE = typer.Option("holdings", "--scope", help="holdings | watchlists | ticke
 _TICKERS = typer.Option(None, "--tickers", help="comma-separated instrument ids (scope tickers)")
 _WATCHLIST = typer.Option(None, "--watchlist", help="one watchlist id (scope watchlists)")
 _PORTFOLIO = typer.Option(None, "--portfolio", help="one portfolio id (scope holdings)")
-
-
-def _day(value: str | None, flag: str) -> date | None:
-    if value is None:
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise typer.BadParameter("expected YYYY-MM-DD", param_hint=flag) from None
-
-
-def _split(value: str | None) -> list[str]:
-    return [t.strip() for t in (value or "").split(",") if t.strip()]
 
 
 def cli_principal(context: Any, user: str | None) -> Any:
@@ -61,29 +50,10 @@ def cli_principal(context: Any, user: str | None) -> Any:
     )
 
 
-def call(fn: Any) -> Any:
-    """Run a service call, turning its errors into a usage error."""
-    from pydantic import ValidationError as PydanticValidationError
-
-    from stonks.app.errors import AppError
-
-    try:
-        return fn()
-    except AppError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except PydanticValidationError as exc:
-        raise typer.BadParameter(exc.errors()[0]["msg"]) from None
-
-
 def _service() -> tuple[Any, Any]:
     from stonks.app.calendars import CalendarService
-    from stonks.app.context import AppContext
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context, CalendarService(context)
+    return cli_common.service(CalendarService)
 
 
 def _filter(scope: str, tickers: str | None, watchlist: str | None, portfolio: str | None) -> Any:
@@ -93,7 +63,7 @@ def _filter(scope: str, tickers: str | None, watchlist: str | None, portfolio: s
         lambda: CalendarFilter.model_validate(
             {
                 "scope": scope,
-                "tickers": _split(tickers),
+                "tickers": split_csv(tickers),
                 "watchlist_id": watchlist,
                 "portfolio_id": portfolio,
             }
@@ -126,9 +96,9 @@ def show(
         lambda: service.calendar(
             principal,
             flt,
-            start=_day(start, "--start"),
-            end=_day(end, "--end"),
-            countries=[c.upper() for c in _split(countries)] or None,
+            start=parse_day(start, "--start"),
+            end=parse_day(end, "--end"),
+            countries=[c.upper() for c in split_csv(countries)] or None,
         )
     )
     console = Console()
@@ -200,7 +170,7 @@ def earnings_check(
     """Which tickers report earnings before the next open of their market."""
     context, service = _service()
     principal = cli_principal(context, user)
-    view = call(lambda: service.earnings_warnings(principal, _split(tickers)))
+    view = call(lambda: service.earnings_warnings(principal, split_csv(tickers)))
     if not view.warnings:
         Console().print("no earnings before the next open")
         return
@@ -230,10 +200,10 @@ def refresh(
         lambda: CalendarRefreshRequest.model_validate(
             {
                 "source": source,
-                "start": _day(start, "--start"),
-                "end": _day(end, "--end"),
-                "tickers": _split(tickers) or None,
-                "countries": [c.upper() for c in _split(countries)] or None,
+                "start": parse_day(start, "--start"),
+                "end": parse_day(end, "--end"),
+                "tickers": split_csv(tickers) or None,
+                "countries": [c.upper() for c in split_csv(countries)] or None,
                 "alerts": alerts,
             }
         )

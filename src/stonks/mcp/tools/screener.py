@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     EDIT,
     READ,
@@ -98,16 +98,13 @@ def register(t: ToolContext) -> None:
         sid = seg(screen_id)
         if not confirm:
             current = await t.get(f"/api/screener/screens/{sid}")
-            return {
-                "preview": True,
-                "applied": False,
-                "action": "delete_screen",
-                "target": current,
-                "warnings": ["the saved screen is removed for good"],
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(
+                action="delete_screen",
+                target=current,
+                warnings=["the saved screen is removed for good"],
+            )
         await t.delete(f"/api/screener/screens/{sid}")
-        return {"preview": False, "applied": True, "deleted": screen_id}
+        return applied(deleted=screen_id)
 
     @server.tool(annotations=SCREEN_UNIVERSE)
     async def save_screen_as_universe(
@@ -145,13 +142,6 @@ def register(t: ToolContext) -> None:
             warnings = ["stores a new universe definition and queues a refresh job"]
             if mode == "snapshot":
                 warnings.append("a snapshot carries survivorship bias (P14)")
-            return {
-                "preview": True,
-                "applied": False,
-                "action": "save_screen_as_universe",
-                "target": body,
-                "warnings": warnings,
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(action="save_screen_as_universe", target=body, warnings=warnings)
         saved = await t.post("/api/screener/universes", body)
-        return {"preview": False, "applied": True, **saved}
+        return applied(**saved)

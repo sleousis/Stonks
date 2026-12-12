@@ -375,7 +375,11 @@
                 type="button"
                 class="btn btn-compact"
                 [attr.aria-label]="
-                  'Open {kind} of {id}' | t: { kind: kindLabel(job.kind).toLowerCase(), id: job.id }
+                  isTerminal(job.status)
+                    ? ('Open {kind} of {id}'
+                      | t: { kind: kindLabel(job.kind).toLowerCase(), id: job.id })
+                    : ('Follow {kind} of {id}'
+                      | t: { kind: kindLabel(job.kind).toLowerCase(), id: job.id })
                 "
                 [attr.aria-pressed]="followed()?.jobId === job.id"
                 (click)="open(job)"

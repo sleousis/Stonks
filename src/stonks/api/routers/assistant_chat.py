@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.assistant_views import (
     ActiveVersionSet,
     AssistantMetricsView,
@@ -67,7 +68,12 @@ from stonks.app.assistant_views import (
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/assistant", tags=["assistant"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/assistant",
+    tags=["assistant"],
+    responses=PROBLEM_RESPONSES,
+)
 
 READ = needs(Permission.READ)
 

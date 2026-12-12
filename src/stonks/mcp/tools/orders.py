@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     READ,
     WRITE,
@@ -83,24 +83,18 @@ def register(t: ToolContext) -> None:
             }
         )
         if not confirm:
-            preview = await t.post("/api/orders/manual/preview", body, hints=ORDER_HINTS)
+            checked = await t.post("/api/orders/manual/preview", body, hints=ORDER_HINTS)
             warnings = []
-            if preview.get("live"):
+            if checked.get("live"):
                 warnings.append(
                     "this book trades real money: the order must be placed in the web app "
                     "with a fresh second factor"
                 )
-            if preview.get("adjustments"):
+            if checked.get("adjustments"):
                 warnings.append("the risk rules change this order; see adjustments")
-            return {
-                "preview": True,
-                "applied": False,
-                "order": preview,
-                "warnings": warnings,
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(order=checked, warnings=warnings)
         placed = await t.post("/api/orders/manual", body, hints=ORDER_HINTS)
-        return {"preview": False, "applied": True, "order": placed}
+        return applied(order=placed)
 
     @server.tool(annotations=ORDER)
     async def change_order(
@@ -128,16 +122,13 @@ def register(t: ToolContext) -> None:
         )
         if not confirm:
             current = await _find(t, cid, portfolio_id)
-            return {
-                "preview": True,
-                "applied": False,
-                "order": current,
-                "request": body,
-                "warnings": ["the order is cancelled and replaced by a new order"],
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(
+                order=current,
+                request=body,
+                warnings=["the order is cancelled and replaced by a new order"],
+            )
         changed = await t.post(f"/api/orders/{cid}/change", body, hints=ORDER_HINTS)
-        return {"preview": False, "applied": True, "order": changed}
+        return applied(order=changed)
 
     @server.tool(annotations=ORDER)
     async def cancel_order(
@@ -152,14 +143,9 @@ def register(t: ToolContext) -> None:
         body = drop_none({"portfolio_id": portfolio_id, "reason": reason})
         if not confirm:
             current = await _find(t, cid, portfolio_id)
-            return {
-                "preview": True,
-                "applied": False,
-                "order": current,
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(order=current)
         cancelled = await t.post(f"/api/orders/{cid}/cancel", body, hints=ORDER_HINTS)
-        return {"preview": False, "applied": True, "result": cancelled}
+        return applied(result=cancelled)
 
     @server.tool(annotations=WRITE)
     async def draft_order(
