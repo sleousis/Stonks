@@ -119,12 +119,12 @@ def test_a_raising_channel_is_a_retry_not_a_crash(state, router, worker, push, a
     assert "RuntimeError" in _rows(state)[0]["last_error"]
 
 
-def test_removed_target_is_skipped(state, router, worker, push, alice):
+def test_removed_target_is_cancelled(state, router, worker, push, alice):
     _publish(router, alice)
     state.execute("UPDATE push_subscriptions SET revoked_at = 'x'")
-    assert worker.run_once().skipped == 1
+    assert worker.run_once().cancelled == 1
     assert push.sent == []
-    assert _rows(state)[0]["status"] == "skipped"
+    assert _rows(state)[0]["status"] == "cancelled"
 
 
 def test_unconfigured_channel_retries_then_dies(state, clock, alice, push):

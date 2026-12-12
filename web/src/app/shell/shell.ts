@@ -25,6 +25,7 @@ import { filter, skip } from 'rxjs';
 
 import { AuthTokenService } from '../core/auth/auth-token.service';
 import { IdleService } from '../core/auth/idle.service';
+import { SessionPulseService } from '../core/auth/session-pulse.service';
 import { SessionService } from '../core/auth/session.service';
 import { StepUpDialog } from '../core/auth/step-up-dialog';
 import { StepUpService } from '../core/auth/step-up.service';
@@ -129,6 +130,8 @@ export class Shell {
     this.halts.watch(inject(DestroyRef));
     // The idle sign-out, with its warning 2 minutes ahead (REQ-UX-A11Y-9).
     inject(IdleService).watch(inject(DestroyRef));
+    // A session ended elsewhere (signed out, disabled) ends this tab within 30 s (REQ-UX-SEC-7).
+    inject(SessionPulseService).watch(inject(DestroyRef));
     // The deepest route's data decides, before its component is created:
     // set once the guards pass (the component chunk still loads after), so
     // a bare page is not built in the framed outlet first and then again.

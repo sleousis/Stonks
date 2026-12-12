@@ -17,7 +17,13 @@ One pass (:meth:`DeliveryWorker.run_once`):
    zone). ``high`` always goes.
 3. **Digest.** Rows held by quiet hours that come due together for the same
    user, channel and target go out as one "N notifications" message.
-4. **Send** and record: ``sent``; ``retry`` becomes ``failed`` with
+4. **Cancel at send time** (REQ-NOTIF-DELIV-11): a row whose recipient
+   is disabled or deleted, whose channel the person turned off for that
+   category after publish, or whose push device or Telegram link is gone
+   ends ``cancelled`` (nothing failed, so never ``dead``) and is not sent.
+   The recipient is checked again right before each send, so a disable
+   during a slow batch still stops it.
+5. **Send** and record: ``sent``; ``retry`` becomes ``failed`` with
    exponential backoff (``Retry-After`` honoured) until ``max_attempts``,
    then ``dead``; ``dead`` and ``gone`` are dead at once (the channel hook
    revokes a gone push subscription).
@@ -57,10 +63,11 @@ class WorkerStats:
     dead: int = 0
     deferred: int = 0
     skipped: int = 0
+    cancelled: int = 0
 
     @property
     def total(self) -> int:
-        return self.sent + self.retried + self.dead + self.deferred + self.skipped
+        return self.sent + self.retried + self.dead + self.deferred + self.skipped + self.cancelled
 
 
 class DeliveryWorker:
@@ -108,6 +115,7 @@ class DeliveryWorker:
             return stats
         notes = self._notifications({r["notification_id"] for r in rows})
         quiet_cache: dict[str, Any] = {}
+        recipients: dict[str, bool] = {}
         digests: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
         singles: list[dict] = []
         for row in rows:
@@ -115,6 +123,11 @@ class DeliveryWorker:
             if note is None:  # the notification was deleted with its user
                 self._finish(row, "skipped", now, error="notification removed")
                 stats.skipped += 1
+                continue
+            reason = self._cancel_reason(row, note, recipients)
+            if reason is not None:
+                self._finish(row, "cancelled", now, error=reason)
+                stats.cancelled += 1
                 continue
             if note["urgency"] != "high":
                 end = self._quiet_end(row["user_id"], now, quiet_cache)
@@ -215,6 +228,45 @@ class DeliveryWorker:
             return None
         return quiet.ends_after(now)
 
+    # ---- cancelling ---------------------------------------------------------------
+
+    def _recipient_active(self, user_id: str) -> bool:
+        """Whether ``user_id`` is an active person who may still get alerts."""
+        rows = self._state.sql(
+            "SELECT 1 FROM users WHERE id = ? AND status = 'active' AND kind = 'human'"
+            " AND deleted_at IS NULL",
+            [user_id],
+        )
+        return bool(rows)
+
+    def _cancel_reason(self, row: dict, note: dict, recipients: dict[str, bool]) -> str | None:
+        """Why ``row`` may no longer go out, or None. A channel counts as
+        turned off only on the person's own explicit choice, the same rule
+        the router uses for a fallback channel."""
+        user_id = row["user_id"]
+        if user_id not in recipients:
+            recipients[user_id] = self._recipient_active(user_id)
+        if not recipients[user_id]:
+            return "recipient disabled"
+        choice = self._prefs.explicit(
+            user_id, note["category"], row["channel"], note["strategy_id"]
+        )
+        if choice is False:
+            return "channel turned off"
+        return None
+
+    def _cancel(self, rows: list[dict], reason: str, now: datetime, stats: WorkerStats) -> None:
+        for row in rows:
+            self._finish(row, "cancelled", now, error=reason)
+        stats.cancelled += len(rows)
+        _log.info(
+            "notify.delivery.cancelled",
+            user_id=rows[0]["user_id"],
+            channel=rows[0]["channel"],
+            deliveries=[r["id"] for r in rows],
+            reason=reason,
+        )
+
     @staticmethod
     def _message(note: dict) -> Message:
         return Message(
@@ -240,15 +292,16 @@ class DeliveryWorker:
             return
         head = rows[0]
         user_id, name, target_id = head["user_id"], head["channel"], head["target_id"]
+        if not self._recipient_active(user_id):  # disabled while this batch ran
+            self._cancel(rows, "recipient disabled", now, stats)
+            return
         channel = self._channels.get(name)
         if channel is None:
             result = DeliveryResult.retry(f"channel {name!r} is not configured")
         else:
             target = channel.resolve(self._state, user_id, target_id)
-            if target is None:
-                for row in rows:
-                    self._finish(row, "skipped", now, error="target removed")
-                stats.skipped += len(rows)
+            if target is None:  # the push device or Telegram link is gone
+                self._cancel(rows, "target removed", now, stats)
                 return
             try:
                 result = channel.send(message, target)

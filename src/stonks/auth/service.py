@@ -1601,13 +1601,7 @@ class AuthService:
             if status is not None and status != user.status:
                 repo.set_status(user_id, status, actor=actor)
                 if status == "disabled":
-                    self._revoke_all(state, user_id)
-                    _revoke_links(state, user_id)
-                    state.execute(
-                        "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ?"
-                        " AND revoked_at IS NULL",
-                        [_iso(self._now()), user_id],
-                    )
+                    self._end_everything(state, user_id, actor=actor)
             updated = repo.get(user_id)
             enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
         return UserAuthInfo(user=updated, mfa_enrolled=enrolled)
@@ -1662,6 +1656,20 @@ class AuthService:
         if user.kind != "human":
             raise NotFoundError(f"user {user_id!r} not found")
         return user
+
+    def _end_everything(self, state: SqliteState, user_id: str, *, actor: str) -> None:
+        """A disable ends every way in and out at once, in the caller's
+        transaction: sessions, API tokens (MCP included), email links, the
+        Telegram link and push devices (REQ-QUAL-OPEN-22, REQ-NOTIF-SEC-3).
+        Queued deliveries are cancelled by the worker at send time
+        (REQ-NOTIF-DELIV-11). Re-enabling restores none of them."""
+        from stonks.notify.webpush import revoke_user_devices
+
+        self._revoke_all(state, user_id)
+        _revoke_links(state, user_id)
+        self._revoke_tokens(state, user_id)
+        self._drop_telegram(state, user_id, actor=actor, reason="user_disabled")
+        revoke_user_devices(state, user_id, reason="user_disabled", actor=actor, now=self._now())
 
     def _revoke_tokens(self, state: SqliteState, user_id: str) -> None:
         state.execute(
