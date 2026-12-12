@@ -7,6 +7,7 @@ portfolio is a 404. Reviewing a trade and editing playbooks needs
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Annotated, Literal
 
@@ -29,12 +30,15 @@ from stonks.app.journal import (
     JournalTradeView,
     Origin,
     OrphanedReviewView,
+    OutcomeFilter,
     PlanFilter,
     PlaybookCreate,
     PlaybookUpdate,
     PlaybookView,
     PnlCalendarView,
     ReviewImageView,
+    ReviewVersionView,
+    SideFilter,
     SortDirection,
     TradeFilter,
     TradeSort,
@@ -72,12 +76,7 @@ Sleeve = Annotated[str | None, Query(max_length=128, description="one strategy i
 OriginQ = Annotated[Origin | None, Query(description="strategy or manual orders")]
 
 
-@router.get("/trades", response_model=Page[JournalTradeView], operation_id="listJournalTrades")
-def list_journal_trades(
-    journal: JournalDep,
-    page: PageDep,
-    portfolio_id: PortfolioIdDep,
-    status: Annotated[TradeStatus, Query(description="all, open or closed")] = "all",
+def trade_filter(
     sleeve: Sleeve = None,
     origin: OriginQ = None,
     ticker: Annotated[str | None, Query(max_length=64)] = None,
@@ -91,18 +90,15 @@ def list_journal_trades(
         Literal["paper", "live"] | None,
         Query(description="paper or live: trades entered in that return series"),
     ] = None,
-    sort: Annotated[
-        TradeSort | None,
-        Query(description="pnl, held, entered or r; default: open first, then newest exit"),
+    side: Annotated[SideFilter | None, Query(description="long or short")] = None,
+    outcome: Annotated[
+        OutcomeFilter | None,
+        Query(description="win or loss: closed trades that made money or did not"),
     ] = None,
-    direction: Annotated[SortDirection, Query(alias="dir", description="asc or desc")] = "desc",
-) -> Page[JournalTradeView]:
-    """Your round trips built from fills, open first then newest exit
-    first (or by ``sort``, across every page): P&L, holding time,
-    excursions, R multiple and exit efficiency, with your tags, mistakes
-    and playbook."""
-    filters = TradeFilter(
-        status=status,
+) -> TradeFilter:
+    """The journal filters the trades list, the calendar and the results
+    share (REQ-BOOKS-JRN-21)."""
+    return TradeFilter(
         sleeve=sleeve,
         origin=origin,
         ticker=ticker,
@@ -113,10 +109,34 @@ def list_journal_trades(
         playbook_id=playbook_id,
         plan=plan,
         series=series,
+        side=side,
+        outcome=outcome,
     )
+
+
+FilterDep = Annotated[TradeFilter, Depends(trade_filter)]
+
+
+@router.get("/trades", response_model=Page[JournalTradeView], operation_id="listJournalTrades")
+def list_journal_trades(
+    journal: JournalDep,
+    page: PageDep,
+    portfolio_id: PortfolioIdDep,
+    filters: FilterDep,
+    status: Annotated[TradeStatus, Query(description="all, open or closed")] = "all",
+    sort: Annotated[
+        TradeSort | None,
+        Query(description="pnl, held, entered or r; default: open first, then newest exit"),
+    ] = None,
+    direction: Annotated[SortDirection, Query(alias="dir", description="asc or desc")] = "desc",
+) -> Page[JournalTradeView]:
+    """Your round trips built from fills, open first then newest exit
+    first (or by ``sort``, across every page): P&L, holding time,
+    excursions, R multiple and exit efficiency, with your tags, mistakes
+    and playbook."""
     return journal.trades(
         portfolio_id,
-        filters,
+        replace(filters, status=status),
         limit=page.limit,
         offset=page.offset,
         sort=sort,
@@ -154,18 +174,26 @@ def review_journal_trade(
     return journal.annotate(principal, portfolio_id, trade_id, body)
 
 
+@router.get(
+    "/trades/{trade_id}/review-history",
+    response_model=list[ReviewVersionView],
+    operation_id="listJournalReviewHistory",
+)
+def list_journal_review_history(
+    trade_id: TradeId, journal: JournalDep, portfolio_id: PortfolioIdDep
+) -> list[ReviewVersionView]:
+    """Every saved version of a trade's review, newest first, with who
+    saved it and when. A save never overwrites an earlier version."""
+    return journal.review_history(portfolio_id, trade_id)
+
+
 @router.get("/calendar", response_model=PnlCalendarView, operation_id="getPnlCalendar")
 def get_pnl_calendar(
-    journal: JournalDep,
-    portfolio_id: PortfolioIdDep,
-    since: Since = None,
-    until: Until = None,
-    sleeve: Sleeve = None,
-    origin: OriginQ = None,
+    journal: JournalDep, portfolio_id: PortfolioIdDep, filters: FilterDep
 ) -> PnlCalendarView:
     """Realised P&L by exit day with weekly and monthly totals, in the
-    portfolio's base currency."""
-    return journal.calendar(portfolio_id, since=since, until=until, sleeve=sleeve, origin=origin)
+    portfolio's base currency. Takes the trades list's filters."""
+    return journal.calendar(portfolio_id, filters=filters)
 
 
 @router.get("/days", response_model=list[DayNoteView], operation_id="listJournalDayNotes")
@@ -274,22 +302,18 @@ def delete_journal_image(
 def get_journal_breakdown(
     journal: JournalDep,
     portfolio_id: PortfolioIdDep,
+    filters: FilterDep,
     by: Annotated[
         BreakdownBy,
         Query(
             description="sleeve, origin, ticker, side, exit_trigger, tag, mistake, playbook, plan"
         ),
     ] = "all",
-    since: Since = None,
-    until: Until = None,
-    sleeve: Sleeve = None,
-    origin: OriginQ = None,
 ) -> BreakdownView:
-    """Win rate, P&L, profit factor, average R and exit efficiency per
-    group of trades."""
-    return journal.breakdown(
-        portfolio_id, by=by, since=since, until=until, sleeve=sleeve, origin=origin
-    )
+    """Win rate, expectancy, P&L, profit factor, the largest win and loss,
+    average R and exit efficiency per group of trades. Takes the trades
+    list's filters."""
+    return journal.breakdown(portfolio_id, by=by, filters=filters)
 
 
 @router.get(

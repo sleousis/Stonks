@@ -65,8 +65,24 @@ describe('JournalTradePage', () => {
     for (const r of controller.match((req) => req.url.includes('/api/journal/images/'))) {
       r.flush(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
     }
+    // The price chart of the trade's period (REQ-BOOKS-JRN-15).
+    for (const r of controller.match((req) => req.url.startsWith('/api/charts/'))) {
+      chartAsks.push(r.request.urlWithParams);
+      r.flush({
+        ticker: trade.ticker,
+        interval: '1d',
+        bars: [],
+        truncated: false,
+        portfolio_id: null,
+        fills: [],
+        signals: [],
+      });
+    }
     await settle();
   }
+
+  let chartAsks: string[] = [];
+  beforeEach(() => (chartAsks = []));
 
   let images: {
     id: string;
@@ -158,6 +174,57 @@ describe('JournalTradePage', () => {
     await settle();
     for (const r of controller.match(() => true))
       r.flush(r.request.url.endsWith('/7') ? detail() : {});
+  });
+
+  it('asks for the prices of the trade period', async () => {
+    create(true);
+    await load();
+    expect(chartAsks.length).toBe(1);
+    expect(chartAsks[0]).toContain('/api/charts/AAPL.US');
+    expect(chartAsks[0]).toContain('start=2026-02-20');
+    expect(chartAsks[0]).toContain('end=2026-03-15');
+    expect(el.textContent).toContain('Price while held');
+  });
+
+  it('shows the earlier versions of the review with who saved them', async () => {
+    create(true);
+    await load();
+    const history = el.querySelector<HTMLDetailsElement>('details.review-history')!;
+    history.open = true;
+    history.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/journal/trades/7/review-history')).flush([
+      {
+        version: 2,
+        tags: ['earnings'],
+        mistakes: ['late entry'],
+        playbook_id: null,
+        playbook_name: null,
+        followed_plan: false,
+        review: 'chased it',
+        saved_by: 'user:u1',
+        saved_at: '2026-03-06T10:00:00Z',
+      },
+      {
+        version: 1,
+        tags: [],
+        mistakes: [],
+        playbook_id: null,
+        playbook_name: null,
+        followed_plan: null,
+        review: 'first look',
+        saved_by: 'user:u1',
+        saved_at: '2026-03-05T10:00:00Z',
+      },
+    ]);
+    await settle();
+    const text = history.textContent ?? '';
+    expect(text).toContain('Version 2');
+    expect(text).toContain('Version 1');
+    expect(text).toContain('chased it');
+    expect(text).toContain('first look');
+    expect(text).toContain('user:u1');
+    expect(text).toContain('Broke the plan');
   });
 
   it('reads only without portfolio.manage', async () => {

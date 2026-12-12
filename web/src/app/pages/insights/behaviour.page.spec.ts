@@ -101,6 +101,8 @@ describe('BehaviourPage', () => {
     expect(text).toContain('-$105.00');
     // weekend rows only when you traded then
     expect(text).not.toContain('Sat');
+    // the trades it is based on, and when a rate shows (REQ-BOOKS-INS-13)
+    expect(text).toContain('Based on 3 closed trades. A win rate shows for a group of 5 trades');
   });
 
   it('lays out each habit as its own labelled figure', async () => {

@@ -36,7 +36,8 @@ def _trips():
 def test_win_rate_and_totals():
     r = behaviour_report(_trips())
     assert r.trades == 3
-    assert r.win_rate == pytest.approx(1 / 3)
+    # three trades are too few for a rate (REQ-BOOKS-INS-13)
+    assert r.win_rate is None and r.min_rate_trades == 5
     assert r.total_pnl == pytest.approx(100.0 - 100.0 - 5.0)
     assert r.open_positions == 0
 
@@ -63,7 +64,7 @@ def test_revenge_trades_after_a_loss():
     r = behaviour_report(_trips(), BehaviourSettings(revenge_hours=4))
     assert r.revenge.trades == 1
     assert r.revenge.pnl == pytest.approx(-5.0)
-    assert r.revenge.win_rate == 0.0
+    assert r.revenge.win_rate is None
 
 
 def test_overtrading_flags_busy_days():
@@ -110,3 +111,25 @@ def test_a_split_between_entry_and_exit_rescales_the_open_lot():
     r = behaviour_report(fills, splits=[Split("UP.US", date(2026, 3, 5), 2.0)])
     assert r.trades == 1 and r.open_positions == 0
     assert r.total_pnl == pytest.approx(20 * (55.0 - 50.0))
+
+
+def test_a_group_of_fewer_than_five_trades_shows_no_rate():
+    """REQ-BOOKS-INS-13: the report says how many trades it is based on and
+    a group under five closed trades has a count and P&L but no rate."""
+    fills = []
+    for i in range(6):
+        at = T0 + timedelta(days=7 * i)
+        exit_price = 110.0 if i % 2 == 0 else 95.0
+        fills += [
+            _f(2 * i, "buy", 1, 100.0, at),
+            _f(2 * i + 1, "sell", 1, exit_price, at + timedelta(hours=2)),
+        ]
+    r = behaviour_report(fills)
+    assert r.trades == 6
+    assert r.win_rate == pytest.approx(0.5)
+    days = {d.label: d for d in r.by_weekday}
+    assert days["Mon"].trades == 6 and days["Mon"].win_rate == pytest.approx(0.5)
+    short = behaviour_report(fills[:8])
+    assert short.trades == 4 and short.win_rate is None
+    assert {d.label: d for d in short.by_weekday}["Mon"].win_rate is None
+    assert short.by_weekday[0].pnl == pytest.approx(10.0 - 5.0 + 10.0 - 5.0)

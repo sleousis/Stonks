@@ -13,6 +13,7 @@ import {
   getPnlCalendar,
   listJournalDayNotes,
   listJournalLabels,
+  listJournalReviewHistory,
   listJournalTradeImages,
   listJournalTrades,
   listOrphanedJournalReviews,
@@ -99,6 +100,13 @@ export class JournalService {
 
   deleteImage(imageId: string) {
     return unwrap(deleteJournalImage({ path: { image_id: imageId }, query: this.ctx.query() }));
+  }
+
+  /** Every saved version of a trade's review, newest first (REQ-BOOKS-JRN-22). */
+  reviewHistory(tradeId: number) {
+    return unwrap(
+      listJournalReviewHistory({ path: { trade_id: tradeId }, query: this.ctx.query() }),
+    );
   }
 
   labels() {

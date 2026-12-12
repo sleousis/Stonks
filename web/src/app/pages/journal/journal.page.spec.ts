@@ -92,4 +92,11 @@ describe('JournalPage', () => {
     expect(el.textContent).not.toContain('Costs CSV');
     expect(journalView('costs')).toBe('costs');
   });
+
+  it('offers the round trips as CSV on the Trades tab (REQ-BOOKS-JRN-16)', () => {
+    const el = render();
+    expect(el.textContent).toContain('trades view');
+    expect(el.textContent).toContain('Trades CSV');
+    expect(el.textContent).not.toContain('Costs CSV');
+  });
 });
