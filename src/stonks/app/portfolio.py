@@ -212,6 +212,11 @@ class PortfolioTotalsView(BaseModel):
         default_factory=list,
         description="Book currencies with no FX rate to the totals currency: left out.",
     )
+    fx_date: date | None = Field(
+        default=None,
+        description="The day the FX rates were read for: each book is converted at the"
+        " latest rate on or before it (REQ-PORT-PNL-18).",
+    )
     suppressed: bool = Field(
         default=False,
         description="True when too few other people own books for the sums to hide anyone's "
@@ -578,6 +583,7 @@ class PortfolioService:
             paper=split.paper,
             live=split.live,
             fx_missing=split.fx_missing,
+            fx_date=split.fx_date,
             suppressed=hidden,
             last_run=_last_run(runs[0], hidden) if runs else None,
         )
@@ -619,6 +625,7 @@ class PortfolioService:
             paper=view(sums["paper"]),
             live=view(sums["live"]),
             fx_missing=sorted(missing),
+            fx_date=today,
         )
 
     def current(self, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> PortfolioView:
@@ -964,6 +971,8 @@ class SplitTotals:
     paper: TotalsSplitView
     live: TotalsSplitView
     fx_missing: list[str]
+    #: The day the rates were read for (REQ-PORT-PNL-18).
+    fx_date: date | None = None
 
 
 def _trading(

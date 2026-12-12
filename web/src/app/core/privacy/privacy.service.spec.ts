@@ -43,4 +43,16 @@ describe('PrivacyService', () => {
     expect(svc.hidden()).toBe(true);
     expect(moneyHidden()).toBe(true);
   });
+
+  it('shows money again when its injector is destroyed', () => {
+    // moneyHidden lives at module level, so it outlives the injector. Specs
+    // share modules (Vitest runs them unisolated), and a mask left on here
+    // turned money into dots in whichever spec ran next on the same worker.
+    TestBed.inject(PrivacyService).set(true);
+    expect(moneyHidden()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(moneyHidden()).toBe(false);
+    expect(document.documentElement.dataset['privacy']).toBeUndefined();
+    expect(formatMoney(1234.5)).not.toBe(MONEY_MASK);
+  });
 });

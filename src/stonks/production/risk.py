@@ -30,6 +30,8 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
+import pandas as pd
+
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.backtest.costs import CostModel, CostModelSettings
 from stonks.config import RiskPolicy
@@ -210,7 +212,7 @@ def build_risk_context(
         asset_classes={t: c for t, (c, _) in profiles.items() if c},
         policy=policy or RiskPolicy(),
         history=load_history(lake, tickers, as_of, bars=history_bars),
-        sectors={t: s for t, (_, s) in profiles.items() if s},
+        sectors=_sectors_at(lake, tickers, as_of, profiles),
         equity_curve=adjusted_curve(
             state,
             portfolio_id,
@@ -246,6 +248,28 @@ def _profiles(lake: DuckDBLake, tickers: Sequence[str]) -> dict[str, tuple[str |
             df["id"], df["asset_class"], df["sector"], strict=True
         )
     }
+
+
+def _sectors_at(
+    lake: DuckDBLake,
+    tickers: Sequence[str],
+    as_of: date,
+    profiles: Mapping[str, tuple[str | None, str | None]],
+) -> dict[str, str]:
+    """Each ticker's sector as known on ``as_of`` (REQ-PORT-RULE-14, P12):
+    the latest ``instrument_sector_versions`` label seen by then, through
+    the one point-in-time reader the style model uses. A lake that cannot
+    be read that way keeps today's ``instruments`` label."""
+    if not tickers:
+        return {}
+    from stonks.factors.style import sector_labels
+
+    try:
+        row = sector_labels(lake, tickers, pd.DatetimeIndex([pd.Timestamp(as_of)])).iloc[0]
+    except Exception as exc:
+        _log.warning("risk.sectors_as_of_failed", error=str(exc))
+        return {t: s for t, (_, s) in profiles.items() if s}
+    return {str(t): s for t, s in row.items() if isinstance(s, str) and s}
 
 
 def _str_or_none(value: object) -> str | None:

@@ -170,6 +170,9 @@ class BookSpec:
       portfolio's (:func:`merge_construction`).
     - ``initial_cash``: seeds the book on its first tick.
     - ``universe``: ``None`` = the global universe.
+    - ``currency``: the portfolio's base currency, which orders are sized
+      in (REQ-PORT-CON-19); ``None`` (the config-only book) sizes every
+      price as it is quoted.
     """
 
     portfolio_id: str
@@ -182,6 +185,7 @@ class BookSpec:
     allow_short: bool = False
     initial_cash: float = 0.0
     universe: tuple[str, ...] | None = None
+    currency: str | None = None
 
     def __post_init__(self) -> None:
         # Read-only views, so a frozen spec can't be changed through a dict.
@@ -243,4 +247,5 @@ class BookSpec:
                 else float(default_initial_cash)
             ),
             universe=portfolio.universe,
+            currency=(portfolio.base_currency or "").upper() or None,
         )

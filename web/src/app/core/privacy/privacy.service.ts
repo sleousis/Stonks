@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 
 import { moneyHidden } from '../format/format';
 import { flagCodec, readStored, writeStored } from '../storage/stored';
@@ -32,6 +32,10 @@ export class PrivacyService {
 
   constructor() {
     this.apply(this.state());
+    // moneyHidden and the html attribute outlive this service. When its
+    // injector goes (an app torn down, a test reset) show money again, so
+    // the mask never carries into whatever renders next with no service.
+    inject(DestroyRef).onDestroy(() => this.apply(false));
   }
 
   toggle(): void {

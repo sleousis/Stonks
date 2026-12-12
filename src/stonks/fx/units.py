@@ -41,3 +41,21 @@ def price_scales(lake: Any, tickers: Iterable[str]) -> dict[str, float]:
         if scale != 1.0:
             out[str(record["id"])] = scale
     return out
+
+
+def instrument_currencies(lake: Any, tickers: Iterable[str]) -> dict[str, str]:
+    """``{ticker: currency}`` in the major unit (``GBP`` for a London stock
+    the lake quotes in pence), the unit production prices are read in
+    (:func:`price_scales`). Tickers with no stored currency are left out."""
+    wanted = sorted(set(tickers))
+    if not wanted or lake is None:
+        return {}
+    df = lake.sql(
+        "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
+        [wanted],
+    )
+    return {
+        str(r["id"]): normalize_currency(str(r["currency"]))[0]
+        for r in df.to_dict("records")
+        if isinstance(r["currency"], str) and r["currency"].strip()
+    }
