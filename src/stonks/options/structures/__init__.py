@@ -14,12 +14,11 @@ logged, never filled at a guess.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from stonks.core.discovery import import_once, register_into
 from stonks.logging import get_logger
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -46,21 +45,13 @@ _STRUCTURES: dict[str, Builder] = {}
 
 def register_structure(name: str) -> Callable[[Builder], Builder]:
     def add(fn: Builder) -> Builder:
-        existing = _STRUCTURES.get(name)
-        if existing is not None and existing.__qualname__ != fn.__qualname__:
-            raise ValueError(f"structure {name!r} is already registered")
-        _STRUCTURES[name] = fn
-        return fn
+        return register_into(_STRUCTURES, name, fn, what="structure")
 
     return add
 
 
 def structures() -> dict[str, Builder]:
-    import stonks.options.structures as package
-
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package.__name__}.{info.name}")
+    import_once("stonks.options.structures", skip=())
     return dict(sorted(_STRUCTURES.items()))
 
 

@@ -19,9 +19,7 @@ skipped with a logged warning, so a preset can list tests ahead of them.
 
 from __future__ import annotations
 
-import importlib
 import inspect
-import pkgutil
 import types
 import typing
 from collections.abc import Mapping, Sequence
@@ -32,6 +30,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, create_model
 from pydantic import ValidationError as PydanticValidationError
 
+from stonks.core.discovery import discover_classes
 from stonks.core.protocols import SurvivalTest
 from stonks.logging import get_logger
 
@@ -111,24 +110,20 @@ PRESET_OPTIONS: dict[str, dict[str, dict[str, Any]]] = {
 def discover_survival_tests(package: ModuleType) -> dict[str, type]:
     """``id -> class`` for every survival test defined in ``package``'s
     public modules, sorted by id. Raises on two classes sharing an id."""
-    found: dict[str, type] = {}
-    for info in pkgutil.iter_modules(package.__path__):
-        if info.name.startswith("_") or info.name in _SKIPPED_MODULES:
-            continue
-        module = importlib.import_module(f"{package.__name__}.{info.name}")
-        for _, cls in inspect.getmembers(module, inspect.isclass):
-            if cls.__module__ != module.__name__ or cls.__name__.startswith("_"):
-                continue
-            test_id = cls.__dict__.get("id")
-            if not isinstance(test_id, str) or not callable(getattr(cls, "run", None)):
-                continue
-            if test_id in found and found[test_id] is not cls:
-                raise ValueError(
-                    f"survival test id {test_id!r} is used by both "
-                    f"{found[test_id].__qualname__} and {cls.__qualname__}"
-                )
-            found[test_id] = cls
+    found = discover_classes(
+        package,
+        object,
+        "id",
+        skip=_SKIPPED_MODULES,
+        accept=lambda cls: not cls.__name__.startswith("_") and _is_survival_test(cls),
+        what="survival test id",
+    )
     return dict(sorted(found.items()))
+
+
+def _is_survival_test(cls: type) -> bool:
+    """A class that defines a string ``id`` and has a ``run`` method."""
+    return isinstance(cls.__dict__.get("id"), str) and callable(getattr(cls, "run", None))
 
 
 @cache
@@ -146,10 +141,10 @@ def _plugin_tests(builtin: Mapping[str, type]) -> dict[str, type]:
     found: dict[str, type] = {}
     for plugin in plugins.plugin_objects(plugins.SURVIVAL_TESTS):
         cls = plugin.obj
-        test_id = cls.__dict__.get("id") if isinstance(cls, type) else None
-        if not isinstance(test_id, str) or not callable(getattr(cls, "run", None)):
+        if not isinstance(cls, type) or not _is_survival_test(cls):
             _log.warning("lab.plugin.not_a_survival_test", name=plugin.name)
             continue
+        test_id = cls.__dict__["id"]
         if test_id in builtin or test_id in found:
             _log.warning("lab.plugin.name_taken", group=plugin.group, name=test_id)
             continue

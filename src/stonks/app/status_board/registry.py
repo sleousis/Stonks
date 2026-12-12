@@ -10,8 +10,6 @@ ticker, an amount, a count, a path or error text.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -19,6 +17,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 from stonks.app.status_board.models import ComponentGroup, ComponentState
+from stonks.core.discovery import import_once
 from stonks.status_board.settings import StatusBoardConfig
 
 if TYPE_CHECKING:
@@ -114,10 +113,8 @@ def status_probe(
 
 
 def discover_probes(package: ModuleType) -> None:
-    """Import every public module of ``package`` so its probes register."""
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package.__name__}.{info.name}")
+    """Import every public module of ``package`` once so its probes register."""
+    import_once(package, skip=())
 
 
 def registered_probes() -> list[Probe]:

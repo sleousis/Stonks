@@ -15,14 +15,14 @@ new file.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 import pandas as pd
+
+from stonks.core.discovery import import_once, register_into
 
 
 @dataclass(frozen=True)
@@ -64,7 +64,6 @@ def normalise(weights: Mapping[str, float]) -> dict[str, float]:
 
 
 _REGISTRY: dict[str, type[ForecastWeightEstimator]] = {}
-_DISCOVERED: set[str] = set()
 
 
 def register_weight_estimator(
@@ -73,25 +72,16 @@ def register_weight_estimator(
     """Class decorator: register an estimator under ``name``."""
 
     def decorate(cls: type[ForecastWeightEstimator]) -> type[ForecastWeightEstimator]:
-        existing = _REGISTRY.get(name)
-        if existing is not None and existing.__qualname__ != cls.__qualname__:
-            raise ValueError(f"weight estimator {name!r} is already registered by {existing!r}")
+        register_into(_REGISTRY, name, cls, what="weight estimator")
         cls.name = name
-        _REGISTRY[name] = cls
         return cls
 
     return decorate
 
 
 def discover_weight_estimators(package: str = __package__ or "") -> None:
-    """Import every public module of ``package`` so its decorators run."""
-    if package in _DISCOVERED:
-        return
-    pkg = importlib.import_module(package)
-    for info in pkgutil.iter_modules(pkg.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package}.{info.name}")
-    _DISCOVERED.add(package)
+    """Import every public module of ``package`` once so its decorators run."""
+    import_once(package, skip=())
 
 
 def weight_estimator_names() -> list[str]:

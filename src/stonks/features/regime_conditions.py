@@ -28,9 +28,7 @@ on first lookup, so a new condition is one new file and no list is edited.
 
 from __future__ import annotations
 
-import importlib
 import math
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -42,6 +40,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError as PydanticValidationError
 
+from stonks.core.discovery import import_once
 from stonks.core.interval import Interval
 from stonks.features.library import log_prices
 
@@ -53,7 +52,6 @@ __all__ = [
 ]
 
 _REGISTRY: dict[str, type[RegimeCondition]] = {}
-_DISCOVERED = False
 
 
 @dataclass
@@ -100,15 +98,9 @@ class RegimeCondition(BaseModel, ABC):
 
 
 def _discover() -> None:
-    global _DISCOVERED
-    if _DISCOVERED:
-        return
-    _DISCOVERED = True
-    import stonks.features as features
-
-    for info in pkgutil.iter_modules(features.__path__):
-        if info.name.startswith("regime_") and info.name != "regime_conditions":
-            importlib.import_module(f"{features.__name__}.{info.name}")
+    """Import the other ``regime_*`` modules of :mod:`stonks.features` once,
+    so the conditions they define register."""
+    import_once("stonks.features", prefix="regime_", skip=("regime_conditions",))
 
 
 def condition_kinds() -> dict[str, type[RegimeCondition]]:

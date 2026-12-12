@@ -27,9 +27,7 @@ end) once resolved for a session, and ``"parent"`` on a child slice.
 
 from __future__ import annotations
 
-import importlib
 import math
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -37,6 +35,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, ValidationError
+
+from stonks.core.discovery import import_once, register_into
 
 #: How a parent order is worked at a given broker.
 AlgoRoute = Literal["native", "sliced", "plain"]
@@ -258,30 +258,20 @@ def ib_time(when: datetime) -> str:
 # ---- the registry ------------------------------------------------------------------
 
 _REGISTRY: dict[str, ExecutionAlgo] = {}
-_discovered: set[str] = set()
 
 
 def register_algo(cls: type[ExecutionAlgo]) -> type[ExecutionAlgo]:
     """Class decorator: register one algo under its ``name``."""
     if not cls.name:
         raise ValueError(f"{cls.__qualname__} needs a name")
-    existing = _REGISTRY.get(cls.name)
-    if existing is not None and type(existing).__qualname__ != cls.__qualname__:
-        raise ValueError(f"execution algo {cls.name!r} is already registered")
-    _REGISTRY[cls.name] = cls()
+    register_into(_REGISTRY, cls.name, cls(), what="execution algo")
     return cls
 
 
 def discover_algos() -> None:
     """Import every public module of this package once, so their
     ``@register_algo`` decorators run."""
-    if _discovered:
-        return
-    pkg = importlib.import_module("stonks.execution.algos")
-    for info in pkgutil.iter_modules(pkg.__path__):
-        if not info.name.startswith("_") and info.name not in _NOT_ALGOS:
-            importlib.import_module(f"stonks.execution.algos.{info.name}")
-    _discovered.add("stonks.execution.algos")
+    import_once("stonks.execution.algos", skip=_NOT_ALGOS)
 
 
 #: Modules of the package that hold no algo.
