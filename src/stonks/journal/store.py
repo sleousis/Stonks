@@ -47,6 +47,20 @@ class Annotation:
     mistakes: tuple[str, ...]
     updated_by: str
     updated_at: str
+    #: The trade as it was at the last save, kept for an orphaned review
+    #: (REQ-BOOKS-JRN-24): ticker, entry time and last exit time (ISO).
+    ticker: str | None = None
+    entry_at: str | None = None
+    exit_at: str | None = None
+
+
+@dataclass(frozen=True)
+class TradeSnapshot:
+    """What a review remembers of its trade."""
+
+    ticker: str
+    entry_at: str
+    exit_at: str | None
 
 
 def _now() -> str:
@@ -74,8 +88,8 @@ def normalize_labels(labels: Iterable[str]) -> tuple[str, ...]:
 
 def load_annotations(state: SqliteState, portfolio_id: str) -> dict[int, Annotation]:
     rows = state.sql(
-        "SELECT trade_id, playbook_id, followed_plan, review, updated_by, updated_at"
-        " FROM trade_annotations WHERE portfolio_id = ?",
+        "SELECT trade_id, playbook_id, followed_plan, review, updated_by, updated_at,"
+        " ticker, entry_at, exit_at FROM trade_annotations WHERE portfolio_id = ?",
         [portfolio_id],
     )
     labels: dict[tuple[int, str], list[str]] = {}
@@ -95,6 +109,9 @@ def load_annotations(state: SqliteState, portfolio_id: str) -> dict[int, Annotat
             mistakes=tuple(labels.get((int(r["trade_id"]), "mistake"), ())),
             updated_by=r["updated_by"],
             updated_at=r["updated_at"],
+            ticker=r["ticker"],
+            entry_at=r["entry_at"],
+            exit_at=r["exit_at"],
         )
         for r in rows
     }
@@ -111,8 +128,10 @@ def save_annotation(
     tags: Iterable[str],
     mistakes: Iterable[str],
     actor: str,
+    snapshot: TradeSnapshot | None = None,
 ) -> Annotation:
-    """Replace a trade's annotation and labels in one transaction."""
+    """Replace a trade's annotation and labels in one transaction, and
+    remember the trade as ``snapshot`` says it is now."""
     tag_list, mistake_list = normalize_labels(tags), normalize_labels(mistakes)
     text = review.strip() if review is not None and review.strip() else None
     now = _now()
@@ -120,12 +139,28 @@ def save_annotation(
     with state.transaction():
         state.execute(
             "INSERT INTO trade_annotations (portfolio_id, trade_id, playbook_id, followed_plan,"
-            " review, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " review, updated_by, updated_at, ticker, entry_at, exit_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT (portfolio_id, trade_id) DO UPDATE SET"
             " playbook_id = excluded.playbook_id, followed_plan = excluded.followed_plan,"
             " review = excluded.review, updated_by = excluded.updated_by,"
-            " updated_at = excluded.updated_at",
-            [portfolio_id, trade_id, playbook_id, plan, text, actor, now],
+            " updated_at = excluded.updated_at,"
+            " ticker = COALESCE(excluded.ticker, trade_annotations.ticker),"
+            " entry_at = COALESCE(excluded.entry_at, trade_annotations.entry_at),"
+            " exit_at = CASE WHEN excluded.ticker IS NULL THEN trade_annotations.exit_at"
+            " ELSE excluded.exit_at END",
+            [
+                portfolio_id,
+                trade_id,
+                playbook_id,
+                plan,
+                text,
+                actor,
+                now,
+                snapshot.ticker if snapshot else None,
+                snapshot.entry_at if snapshot else None,
+                snapshot.exit_at if snapshot else None,
+            ],
         )
         state.execute(
             "DELETE FROM trade_labels WHERE portfolio_id = ? AND trade_id = ?",
@@ -147,6 +182,9 @@ def save_annotation(
         mistakes=tuple(sorted(mistake_list)),
         updated_by=actor,
         updated_at=now,
+        ticker=snapshot.ticker if snapshot else None,
+        entry_at=snapshot.entry_at if snapshot else None,
+        exit_at=snapshot.exit_at if snapshot else None,
     )
 
 

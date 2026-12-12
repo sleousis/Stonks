@@ -22,6 +22,7 @@ from stonks.app.errors import ConflictError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, load_fx_rates
 from stonks.store.bars import prices_relation
@@ -736,8 +737,9 @@ class _LotInputs:
 
 
 #: Imported trades count as fills with ids above any ledger fill id, in
-#: import order, so they never meet a real fill's id or its lot picks.
-_IMPORTED_ID_BASE = 1_000_000_000_000
+#: import order, so they never meet a real fill's id or its lot picks. The
+#: journal uses the same id space (REQ-BOOKS-JRN-23).
+_IMPORTED_ID_BASE = ACTIVITY_ID_BASE
 
 
 def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
