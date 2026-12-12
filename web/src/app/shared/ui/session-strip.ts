@@ -168,6 +168,7 @@ function runTime(iso: string, now: number): string {
     <div aria-live="polite">
       @if (
         halt ||
+        unknown() ||
         othersText() ||
         next() ||
         noRun() ||
@@ -177,7 +178,7 @@ function runTime(iso: string, now: number): string {
         portfolios.options().length ||
         canKill()
       ) {
-        <div class="strip" [attr.data-tone]="halt?.tone ?? 'calm'">
+        <div class="strip" [attr.data-tone]="halt?.tone ?? (unknown() ? 'unknown' : 'calm')">
           <div class="rail">
             @if (portfolios.options().length) {
               <span class="pick"><app-portfolio-picker /></span>
@@ -185,7 +186,11 @@ function runTime(iso: string, now: number): string {
             @if (halt && narrow()) {
               <!-- Below 640px the halt folds into the rail: this status line and Resume. -->
               <p class="halt-line">
-                <strong>{{ halt.title }}</strong> <span>{{ haltShort() }}</span>
+                @if (receipt(); as r) {
+                  <strong>{{ r }}</strong>
+                } @else {
+                  <strong>{{ halt.title }}</strong> <span>{{ haltShort() }}</span>
+                }
               </p>
             } @else if (day) {
               <p
@@ -253,6 +258,12 @@ function runTime(iso: string, now: number): string {
                 <span class="clock num">0h 00m</span>
               </span>
             }
+            @if (unknown(); as u) {
+              <!-- A read failed or the browser is offline: never shown as clear (REQ-PORT-UX-12). -->
+              <p class="rail-chip unknown" data-tone="warn">
+                <span class="unknown-mark" aria-hidden="true"></span>{{ u }}
+              </p>
+            }
             @if (othersText(); as o) {
               <!-- A halt on another portfolio: neutral, never red (ux-ease, Halt scope). -->
               <a class="rail-chip others" [routerLink]="haltsPath()">
@@ -299,6 +310,10 @@ function runTime(iso: string, now: number): string {
               </svg>
               <p class="text">
                 <strong>{{ halt.title }}</strong> <span>{{ halt.text }}</span>
+                @if (receipt(); as r) {
+                  <!-- What the person's own Stop did, in plain words (REQ-UX-SAFE-11). -->
+                  <span class="receipt">{{ r }}</span>
+                }
               </p>
               <span class="halt-actions">
                 <!-- One resume ticket for every role (F85). Loaded only while halted,
@@ -437,6 +452,38 @@ function runTime(iso: string, now: number): string {
       }
     }
 
+    /* The halt state could not be read: amber, never the calm look. */
+    .strip[data-tone='unknown'] {
+      border-top-color: var(--chrome-warn);
+    }
+    .unknown {
+      flex: none;
+      gap: var(--space-1);
+      border-color: var(--chrome-warn);
+      color: var(--chrome-warn);
+      font-weight: var(--weight-semibold);
+    }
+    .unknown-mark {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--chrome-warn);
+    }
+    .strip[data-tone='kill'] .unknown,
+    .strip[data-tone='halt'] .unknown {
+      border-color: var(--on-halt);
+      color: var(--on-halt);
+    }
+    .strip[data-tone='kill'] .unknown-mark,
+    .strip[data-tone='halt'] .unknown-mark {
+      background: var(--on-halt);
+    }
+    .halt .receipt {
+      display: block;
+      margin-top: var(--space-1);
+      font-weight: var(--weight-semibold);
+    }
     /* Halts on other portfolios: a neutral chip, the rail stays calm. */
     .others {
       flex: none;
@@ -649,6 +696,21 @@ export class SessionStrip {
 
   protected readonly halted = this.halts.summary;
   protected readonly killOn = this.halts.killOn;
+  /** What the person's own Stop trading did, while that halt holds. */
+  protected readonly receipt = this.halts.receipt;
+  /**
+   * "Halt state unknown. Last read 14:02" once a read failed or the browser
+   * went offline; null while the state is known or still loading.
+   */
+  protected readonly unknown = computed(() => {
+    if (this.halts.status() !== 'unknown') return null;
+    const at = this.halts.readAt();
+    return at === null
+      ? t('Halt state unknown')
+      : t('Halt state unknown. Last read {time}', {
+          time: formatTime(new Date(at).toISOString()),
+        });
+  });
   /** "1 other portfolio stopped": halts that do not cover the picked portfolio. */
   protected readonly othersText = this.halts.othersText;
   /** The folded halt's line: who it covers, without the long sentence. */

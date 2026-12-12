@@ -523,7 +523,7 @@ def test_kill_switch_blocks_orders_until_resumed(browse, stack, viewport, lift_h
     expect(strip).not_to_have_attribute("data-tone", "calm")
     # Below 640px the halt folds into the rail: a status line, no separate band.
     if v.phone:
-        expect(strip.locator(".halt-line")).to_contain_text("Trading stopped.")
+        expect(strip.locator(".halt-line")).to_contain_text("Trading stopped for every portfolio.")
     else:
         expect(page.get_by_role("region", name="Trading halted")).to_be_visible()
     v.check_page("halts-engaged")

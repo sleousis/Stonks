@@ -9,6 +9,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
@@ -308,6 +309,52 @@ describe('HaltsPage', () => {
       await flushAll([BREAKER]);
       expect(button('Resume trading')).toBeUndefined();
       expect(TestBed.inject(HaltStateService).kills()).toEqual([]);
+    });
+
+    it('sends one resume for a double tap and names what started again (REQ-UX-MONEY-12, REQ-UX-SAFE-11)', async () => {
+      button('Resume trading')!.click();
+      await settle();
+      (await nextRequest(http, '/api/halts/1/resume-checks')).flush({
+        halt_id: 1,
+        passed: true,
+        checks: [],
+      });
+      await settle();
+      const submit = el.querySelector<HTMLButtonElement>(
+        'app-resume-sheet form button[type="submit"]',
+      )!;
+      submit.click();
+      submit.click();
+      await settle();
+      // The row's Resume stays off until the answer.
+      expect(button('Resume trading')!.disabled).toBe(true);
+      const posts = http.match((r) => r.url === '/api/halts/1/resume');
+      expect(posts.length).toBe(1);
+      posts[0].flush({ ...KILL, active: false, cleared_by: 'usr_owner' });
+      await flushAll([BREAKER]);
+      const toasts = TestBed.inject(ToastService).toasts();
+      expect(toasts.map((x) => x.message)).toContain(
+        'Trading resumed. Every portfolio: orders go out again from the next trading run.',
+      );
+    });
+
+    it('announces halt changes through a live region (REQ-PORT-UX-11)', () => {
+      const live = el.querySelector('[aria-live="polite"].halt-announce')!;
+      expect(live.textContent).toContain('Trading is stopped.');
+    });
+
+    it('says "Halt state unknown" in a warning when halts cannot be read, never clear (REQ-PORT-UX-12)', async () => {
+      const state = TestBed.inject(HaltStateService);
+      const reading = state.refresh();
+      (await nextRequest(http, '/api/halts')).flush(
+        { title: 'x', status: 503 },
+        { status: 503, statusText: 'down' },
+      );
+      await reading;
+      await settle();
+      const warn = el.querySelector('.halt-unknown[data-tone="warn"]')!;
+      expect(warn.textContent).toContain('Halt state unknown');
+      expect(warn.textContent).toContain('Do not assume trading is running');
     });
 
     it('clears a breaker halt with a reason, on the same ticket as a resume (F8)', async () => {
