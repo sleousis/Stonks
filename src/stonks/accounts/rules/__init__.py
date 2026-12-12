@@ -32,15 +32,14 @@ the engine to the risk pipeline.
 
 from __future__ import annotations
 
-import importlib
 import math
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar, Literal
 
+from stonks.core.discovery import import_once, register_into
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Order
 from stonks.execution.brokers.base import AccountType, LiveAccountState, MarginPreview
@@ -452,30 +451,14 @@ def register_account_rule(
     target = _RULES if registry is None else registry
 
     def add(rule_cls: type[AccountRule]) -> type[AccountRule]:
-        existing = target.get(rule_cls.name)
-        same = existing is not None and (existing.__module__, existing.__qualname__) == (
-            rule_cls.__module__,
-            rule_cls.__qualname__,
-        )
-        if existing is not None and not same:
-            raise ValueError(
-                f"account rule name {rule_cls.name!r} is used by both "
-                f"{existing.__module__}.{existing.__qualname__} and "
-                f"{rule_cls.__module__}.{rule_cls.__qualname__}"
-            )
-        target[rule_cls.name] = rule_cls
-        return rule_cls
+        return register_into(target, rule_cls.name, rule_cls, what="account rule name")
 
     return add if cls is None else add(cls)
 
 
 def discover_account_rules() -> None:
-    """Import every public module of this package so its rules register."""
-    import stonks.accounts.rules as package
-
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package.__name__}.{info.name}")
+    """Import every public module of this package once so its rules register."""
+    import_once("stonks.accounts.rules", skip=())
 
 
 def registered_account_rules(

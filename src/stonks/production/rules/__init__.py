@@ -67,9 +67,7 @@ left out. The W3.1 and W3.2 rules (BL-27, BL-28) are off unless ``policy.rules``
 
 from __future__ import annotations
 
-import importlib
 import math
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -78,6 +76,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any, ClassVar, overload
 
 from stonks.backtest.costs import CostModel, Trade
+from stonks.core.discovery import import_once, register_into
 from stonks.core.types import Order, Portfolio
 from stonks.logging import get_logger
 
@@ -418,29 +417,15 @@ def register_rule(
     target = _RULES if registry is None else registry
 
     def add(rule_cls: type[RiskRule]) -> type[RiskRule]:
-        existing = target.get(rule_cls.name)
         # The same class seen again (its module re-imported) just replaces.
-        same = existing is not None and (existing.__module__, existing.__qualname__) == (
-            rule_cls.__module__,
-            rule_cls.__qualname__,
-        )
-        if existing is not None and not same:
-            raise ValueError(
-                f"risk rule name {rule_cls.name!r} is used by both "
-                f"{existing.__module__}.{existing.__qualname__} and "
-                f"{rule_cls.__module__}.{rule_cls.__qualname__}"
-            )
-        target[rule_cls.name] = rule_cls
-        return rule_cls
+        return register_into(target, rule_cls.name, rule_cls, what="risk rule name")
 
     return add if cls is None else add(cls)
 
 
 def discover_rules(package: ModuleType) -> None:
-    """Import every public module of ``package`` so its rules register."""
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package.__name__}.{info.name}")
+    """Import every public module of ``package`` once so its rules register."""
+    import_once(package, skip=())
 
 
 def registered_rules() -> list[RiskRule]:

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -11,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
+from stonks.core.discovery import import_once
 from stonks.logging import get_logger
 from stonks.retention.settings import RetentionSettings
 
@@ -93,10 +92,7 @@ def register_rule[R: type[RetentionRule]](cls: R) -> R:
 
 
 def _discover() -> None:
-    from stonks.retention import rules as package
-
-    for info in pkgutil.iter_modules(package.__path__):
-        importlib.import_module(f"{package.__name__}.{info.name}")
+    import_once("stonks.retention.rules", skip=())
 
 
 def retention_rules() -> list[RetentionRule]:

@@ -16,14 +16,12 @@ inside their methods.
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
 from datetime import date
 from functools import cache
 from types import ModuleType
 from typing import Any
 
+from stonks.core.discovery import discover_classes
 from stonks.features.forecasters.base import Forecaster
 
 __all__ = [
@@ -57,27 +55,24 @@ def _check(cls: type[Forecaster]) -> None:
 def discover_forecasters(package: ModuleType) -> dict[str, type[Forecaster]]:
     """``name -> class`` for every forecaster in ``package``'s public
     modules, sorted by name. Raises on a duplicate name or a rule breaker."""
-    found: dict[str, type[Forecaster]] = {}
-    for info in pkgutil.iter_modules(package.__path__):
-        if info.name.startswith("_") or info.name in _SKIPPED_MODULES:
-            continue
-        module = importlib.import_module(f"{package.__name__}.{info.name}")
-        for _, cls in inspect.getmembers(module, inspect.isclass):
-            if cls.__module__ != module.__name__ or cls.__name__.startswith("_"):
-                continue
-            if not issubclass(cls, Forecaster) or inspect.isabstract(cls):
-                continue
-            name = cls.__dict__.get("name")
-            if not isinstance(name, str) or not name:
-                continue
-            _check(cls)
-            if name in found and found[name] is not cls:
-                raise ValueError(
-                    f"forecaster name {name!r} is used by both "
-                    f"{found[name].__qualname__} and {cls.__qualname__}"
-                )
-            found[name] = cls
+    found = discover_classes(
+        package,
+        Forecaster,
+        "name",
+        skip=_SKIPPED_MODULES,
+        accept=_accept,
+        what="forecaster name",
+    )
     return dict(sorted(found.items()))
+
+
+def _accept(cls: type[Forecaster]) -> bool:
+    """A public class that names itself, checked against the rules."""
+    name = cls.__dict__.get("name")
+    if cls.__name__.startswith("_") or not isinstance(name, str) or not name:
+        return False
+    _check(cls)
+    return True
 
 
 @cache

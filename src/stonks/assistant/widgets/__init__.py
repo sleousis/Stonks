@@ -13,22 +13,17 @@ the kind still shows the figures.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from functools import cache
 from types import ModuleType
 from typing import Any
 
 from stonks.assistant.widgets._base import Shaped, markdown_table, rows_of
+from stonks.core.discovery import public_modules
 
 
 @cache
 def shapers() -> tuple[ModuleType, ...]:
-    found: list[ModuleType] = []
-    for info in pkgutil.iter_modules(__path__):
-        if info.name.startswith("_"):
-            continue
-        found.append(importlib.import_module(f"{__name__}.{info.name}"))
+    found = public_modules(__name__, skip=())
     # specific shapers first, fallbacks (no TOOLS) last
     return tuple(
         sorted(found, key=lambda m: (not getattr(m, "TOOLS", ()), getattr(m, "ORDER", 50)))

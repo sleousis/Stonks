@@ -17,11 +17,11 @@ Shipped sources:
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
+
+from stonks.core.discovery import import_once
 
 if TYPE_CHECKING:
     from stonks.journal.trips import Ledger, LedgerOrder
@@ -49,7 +49,6 @@ class StopSource(ABC):
 
 
 _REGISTRY: dict[str, type[StopSource]] = {}
-_discovered = False
 
 
 def register_stop_source[T: type[StopSource]](cls: T) -> T:
@@ -58,15 +57,7 @@ def register_stop_source[T: type[StopSource]](cls: T) -> T:
 
 
 def _discover() -> None:
-    global _discovered
-    if _discovered:
-        return
-    import stonks.journal.stops as package
-
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package.__name__}.{info.name}")
-    _discovered = True
+    import_once("stonks.journal.stops", skip=())
 
 
 def registered_sources() -> list[StopSource]:

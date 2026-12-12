@@ -19,12 +19,12 @@ argument values, and a count of rows or fields for the result.
 from __future__ import annotations
 
 import importlib
-import pkgutil
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
+from stonks.core.discovery import public_module_names
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.assistant.tool_summaries")
@@ -109,10 +109,7 @@ def default_result(result: Any) -> str:
 @cache
 def _registry() -> dict[str, Summarizer]:
     out: dict[str, Summarizer] = {}
-    for info in pkgutil.iter_modules(__path__):
-        name = info.name
-        if name.startswith("_"):
-            continue
+    for name in public_module_names(__name__, skip=()):
         try:
             module = importlib.import_module(f"{__name__}.{name}")
         except Exception as exc:  # one broken module never stops the chat

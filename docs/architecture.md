@@ -82,7 +82,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 
 | Package | Job |
 |---|---|
-| `core` | Types (`Bar`, `Order`, `Fill`, `Portfolio`), intervals, parameter specs, protocols, instruments, the `Clock` seam and stream events. No dependencies. |
+| `core` | Types (`Bar`, `Order`, `Fill`, `Portfolio`), intervals, parameter specs, protocols, instruments, the `Clock` seam, stream events and plugin discovery. No dependencies. |
 | `ingest` | `DataSource` adapters (`eodhd`, `yahoo`, `defillama`), IBKR's short stock files (`ibkr_borrow`), bar quality checks and quarantine, idempotent upserts, on-demand fetching of missing bars (`ensure.py`). |
 | `streaming` | Live quotes into 1-minute bars behind the `StreamingSource` seam (EODHD websockets, IBKR quotes, replay), recordings, reconnect and gap backfill. Off by default. See [intraday](design/intraday.md). |
 | `engine` | The intraday event engine: event driver, decision step on each bar close, session rules, intraday router, crash recovery, monitoring. Its own process, off by default. |
@@ -116,6 +116,8 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 ## The seams
 
 New behaviour plugs in behind a seam. Most are registries, so a new one is one new module.
+
+Every registry finds its plugins through `core/discovery.py`. It imports the public modules of a package (names starting with `_` and the ones a registry names, such as `base`, are skipped). A class registry calls `discover_classes(package, Base, "id")` and gets every concrete subclass defined there, keyed by that attribute. A decorator registry calls `import_once(package)` so its decorators run once per process, thread safe, and the decorator stores the plugin with `register_into`. Two different plugins with one key raise `DuplicatePluginError`, which is both a `ValueError` and a `RuntimeError`. Three loaders keep their own loop on purpose: `app/catalog.py` logs and skips a user strategy module that fails to import, `ops/offsite/store.py` belongs to the backup block, and `platform_monitor/sources` ships alone beside the app and may import nothing outside its package.
 
 | Seam | Where | Examples |
 |---|---|---|

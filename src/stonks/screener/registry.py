@@ -5,11 +5,9 @@ no list is edited. Modules starting with ``_`` and ``base`` are skipped."""
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
 from functools import cache
 
+from stonks.core.discovery import discover_instances
 from stonks.screener.metrics.base import ScreenMetric
 
 
@@ -17,20 +15,7 @@ from stonks.screener.metrics.base import ScreenMetric
 def _metrics() -> dict[str, ScreenMetric]:
     from stonks.screener import metrics
 
-    found: dict[str, ScreenMetric] = {}
-    for info in pkgutil.iter_modules(metrics.__path__):
-        if info.name.startswith("_") or info.name == "base":
-            continue
-        module = importlib.import_module(f"{metrics.__name__}.{info.name}")
-        for _, cls in inspect.getmembers(module, inspect.isclass):
-            if cls.__module__ != module.__name__ or not issubclass(cls, ScreenMetric):
-                continue
-            ident = getattr(cls, "id", None)
-            if ident is None or inspect.isabstract(cls):
-                continue
-            if ident in found:
-                raise RuntimeError(f"duplicate screen metric {ident!r}")
-            found[ident] = cls()
+    found = discover_instances(metrics, ScreenMetric, "id", require_key=False, what="screen metric")
     return dict(sorted(found.items()))
 
 

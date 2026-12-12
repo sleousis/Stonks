@@ -11,13 +11,12 @@ becomes an unnamed :class:`~stonks.factors.base.ExpressionFactor`.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from collections.abc import Sequence
 from functools import cache
 from typing import Any, cast
 
 import stonks.factors.library as _library
+from stonks.core.discovery import public_modules
 from stonks.factors.base import ExpressionFactor, Factor
 
 __all__ = ["factor_catalog", "factor_sets", "get_factor", "resolve_factor", "resolve_factors"]
@@ -28,10 +27,7 @@ def _library_modules() -> tuple[tuple[str, tuple[Factor, ...]], ...]:
     """``(module name, factors)`` for every library module, in module order."""
     out: list[tuple[str, tuple[Factor, ...]]] = []
     seen: set[str] = set()
-    for info in pkgutil.iter_modules(_library.__path__):
-        if info.name.startswith("_"):
-            continue
-        module = importlib.import_module(f"{_library.__name__}.{info.name}")
+    for module in public_modules(_library, skip=()):
         make: Any = getattr(module, "factors", None)
         if not callable(make):
             continue
@@ -42,7 +38,7 @@ def _library_modules() -> tuple[tuple[str, tuple[Factor, ...]], ...]:
             if factor.id in seen:
                 raise ValueError(f"factor id {factor.id!r} is defined twice")
             seen.add(factor.id)
-        out.append((info.name, tuple(made)))
+        out.append((module.__name__.rsplit(".", 1)[-1], tuple(made)))
     return tuple(out)
 
 

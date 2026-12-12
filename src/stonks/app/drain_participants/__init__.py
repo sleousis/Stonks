@@ -6,16 +6,15 @@ run in this process. A new block is one new module; nothing else changes."""
 from __future__ import annotations
 
 import importlib
-import pkgutil
 from typing import Any
+
+from stonks.core.discovery import public_module_names
 
 __all__ = ["build_participants", "participant_names"]
 
 
 def participant_names() -> list[str]:
-    return sorted(
-        info.name for info in pkgutil.iter_modules(__path__) if not info.name.startswith("_")
-    )
+    return sorted(public_module_names(__name__, skip=()))
 
 
 def build_participants(services: Any) -> list[Any]:
