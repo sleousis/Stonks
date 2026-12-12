@@ -310,7 +310,7 @@ def _routes() -> list[APIRoute]:
         if isinstance(route, APIRoute):
             out.append(route)
         elif hasattr(route, "original_router"):
-            todo.extend(route.original_router.routes)
+            todo.extend(getattr(route, "original_router").routes)  # noqa: B009 (an _IncludedRouter)
     return out
 
 
@@ -379,7 +379,7 @@ def test_every_request_time_reads_a_naive_value_as_utc():
             continue
         for param in _inputs(route.dependant):
             info = param.field_info
-            where = f"{sorted(route.methods)} {route.path} {param.name}"
+            where = f"{sorted(route.methods or ())} {route.path} {param.name}"
             _naive_inputs(info.annotation, list(info.metadata), where, seen, spots)
     assert not spots, "request times without UtcInput: " + ", ".join(sorted(set(spots)))
 
