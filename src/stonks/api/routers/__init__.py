@@ -55,6 +55,7 @@ from stonks.api.routers import (
     portfolios,
     price_alerts,
     reconcile,
+    requests,
     retirement_choices,
     risk,
     schedule,
@@ -158,7 +159,13 @@ API_ROUTERS: list[APIRouter] = [
 ]
 
 #: Routers that always need a principal, even for reads on loopback.
-TOKEN_ROUTERS: list[APIRouter] = [auth.router, status.router, account.router, audit.router]
+TOKEN_ROUTERS: list[APIRouter] = [
+    auth.router,
+    status.router,
+    account.router,
+    audit.router,
+    requests.router,
+]
 
 #: Routers that run their own auth dependency instead of :func:`authorize`
 #: (the job event stream also accepts a job-scoped ``?token=``).

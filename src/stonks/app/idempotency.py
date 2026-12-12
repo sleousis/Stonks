@@ -108,6 +108,26 @@ class IdempotencyStore:
             return "running"
         return Stored(int(row["status"]), row["content_type"], bytes(row["body"] or b""))
 
+    def outcome(self, user_id: str, key: str) -> Stored | Literal["running"] | None:
+        """What became of the POST that carried ``key`` (REQ-UX-RESIL-9): its
+        kept answer, ``"running"`` while it runs, or None when this user sent
+        no such request that is still kept (never arrived, or it failed with
+        an answer that is not kept, which changed nothing). Read only."""
+        with SqliteState(self._path()) as state:
+            rows = state.sql(
+                "SELECT status, content_type, body, created_at FROM idempotency_keys"
+                " WHERE user_id = ? AND key = ? AND created_at >= ?",
+                [user_id, key, self._cutoff()],
+            )
+        if not rows:
+            return None
+        row = rows[0]
+        if row["status"] is None:
+            if row["created_at"] < _iso(self._clock() - _ABANDONED):
+                return None
+            return "running"
+        return Stored(int(row["status"]), row["content_type"], bytes(row["body"] or b""))
+
     def finish(
         self, user_id: str, key: str, status: int, content_type: str | None, body: bytes
     ) -> None:

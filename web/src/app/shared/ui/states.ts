@@ -1,104 +1,23 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   booleanAttribute,
   computed,
+  effect,
+  inject,
   input,
   output,
+  signal,
+  untracked,
 } from '@angular/core';
 
-import { errorMessage } from '../../core/http/api-error';
+import { LOAD_TIMEOUT_CODE, errorMessage, toApiError } from '../../core/http/api-error';
+import { LOAD_FAIL_MS, LOAD_SLOW_MS, LoadRetryService } from '../../core/http/load-watch';
 import { BrandMark } from './brand-mark';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { msg } from '../../core/i18n/translate';
-
-/**
- * Loading: skeleton rows in the final shape, with a slow shimmer that stops
- * under reduced motion. The label is for screen readers. No spinner: those
- * live only inside a working button.
- *
- *   @if (portfolio.isLoading()) { <app-loading-state label="Loading positions" [rows]="5" /> }
- */
-@Component({
-  selector: 'app-loading-state',
-  imports: [TranslatePipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="loading" role="status" [attr.aria-label]="label() | t">
-      <span class="visually-hidden">{{ label() | t }}</span>
-      @for (row of rowList(); track $index) {
-        <div class="row" aria-hidden="true">
-          <span class="bar" [style.width.%]="row"></span>
-          <span class="bar short"></span>
-        </div>
-      }
-    </div>
-  `,
-  styles: `
-    /* Loading, empty and error all reserve 9.5rem, so swapping one for
-       another does not push the page around. Skeleton rows in the final
-       shape: a line and a short figure, a hairline between. */
-    .loading {
-      display: grid;
-      align-content: start;
-      min-height: 9.5rem;
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-6);
-      height: var(--row-h);
-      border-bottom: 1px solid var(--rule);
-    }
-    /* A slow, subtle shimmer: stops under reduced motion. */
-    .bar {
-      height: 10px;
-      max-width: 60%;
-      border-radius: var(--r-tag);
-      background:
-        linear-gradient(
-            90deg,
-            transparent 0%,
-            var(--hover) 40%,
-            var(--pressed) 50%,
-            var(--hover) 60%,
-            transparent 100%
-          )
-          0 0 / 200% 100% no-repeat,
-        var(--sunk);
-      animation: shimmer 2s var(--ease-out) infinite;
-    }
-    .bar.short {
-      flex: none;
-      width: 4.5rem;
-    }
-    @keyframes shimmer {
-      from {
-        background-position:
-          150% 0,
-          0 0;
-      }
-      to {
-        background-position:
-          -50% 0,
-          0 0;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .bar {
-        animation: none;
-      }
-    }
-  `,
-})
-export class LoadingState {
-  readonly label = input(msg('Loading'));
-  readonly rows = input(3);
-  protected readonly rowList = computed(() =>
-    Array.from({ length: this.rows() }, (_, i) => [92, 76, 84, 64, 88][i % 5]),
-  );
-}
 
 /**
  * Nothing to show yet: blank board rows waiting for the first print, led by
@@ -316,4 +235,154 @@ export class ErrorState {
   readonly title = input(msg('Could not load this'));
   readonly retry = output<void>();
   protected readonly message = computed(() => errorMessage(this.error()));
+}
+
+/**
+ * Loading: skeleton rows in the final shape, with a slow shimmer that stops
+ * under reduced motion. The label is for screen readers. No spinner: those
+ * live only inside a working button.
+ *
+ * Never endless (REQ-UX-PAGE-6, P49): after 15 s a "Still loading" line
+ * with Try again shows under the rows, and after 60 s the error state takes
+ * their place. Try again sends every waiting read again (LoadRetryService)
+ * and emits `retry` for pages that load some other way.
+ *
+ *   @if (portfolio.isLoading()) { <app-loading-state label="Loading positions" [rows]="5" /> }
+ */
+@Component({
+  selector: 'app-loading-state',
+  imports: [TranslatePipe, ErrorState],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (phase() === 'failed') {
+      <app-error-state [error]="timedOut()" (retry)="tryAgain()" />
+    } @else {
+      <div class="loading" role="status" [attr.aria-label]="label() | t">
+        <span class="visually-hidden">{{ label() | t }}</span>
+        @for (row of rowList(); track $index) {
+          <div class="row" aria-hidden="true">
+            <span class="bar" [style.width.%]="row"></span>
+            <span class="bar short"></span>
+          </div>
+        }
+      </div>
+      @if (phase() === 'slow') {
+        <p class="slow" role="status">
+          <span>{{ 'Still loading' | t }}</span>
+          <button type="button" class="btn btn-compact" (click)="tryAgain()">
+            {{ 'Try again' | t }}
+          </button>
+        </p>
+      }
+    }
+  `,
+  styles: `
+    /* Loading, empty and error all reserve 9.5rem, so swapping one for
+       another does not push the page around. Skeleton rows in the final
+       shape: a line and a short figure, a hairline between. */
+    .loading {
+      display: grid;
+      align-content: start;
+      min-height: 9.5rem;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-6);
+      height: var(--row-h);
+      border-bottom: 1px solid var(--rule);
+    }
+    /* A slow, subtle shimmer: stops under reduced motion. */
+    .bar {
+      height: 10px;
+      max-width: 60%;
+      border-radius: var(--r-tag);
+      background:
+        linear-gradient(
+            90deg,
+            transparent 0%,
+            var(--hover) 40%,
+            var(--pressed) 50%,
+            var(--hover) 60%,
+            transparent 100%
+          )
+          0 0 / 200% 100% no-repeat,
+        var(--sunk);
+      animation: shimmer 2s var(--ease-out) infinite;
+    }
+    .bar.short {
+      flex: none;
+      width: 4.5rem;
+    }
+    @keyframes shimmer {
+      from {
+        background-position:
+          150% 0,
+          0 0;
+      }
+      to {
+        background-position:
+          -50% 0,
+          0 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bar {
+        animation: none;
+      }
+    }
+    .slow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+      margin-top: var(--space-2);
+      color: var(--ink-2);
+    }
+  `,
+})
+export class LoadingState {
+  readonly label = input(msg('Loading'));
+  readonly rows = input(3);
+  /** Try again was pressed (the waiting reads are already sent again). */
+  readonly retry = output<void>();
+  protected readonly rowList = computed(() =>
+    Array.from({ length: this.rows() }, (_, i) => [92, 76, 84, 64, 88][i % 5]),
+  );
+
+  private readonly loads = inject(LoadRetryService);
+  /** `loading`, then `slow` at 15 s, then `failed` at 60 s; any Try again starts over. */
+  protected readonly phase = signal<'loading' | 'slow' | 'failed'>('loading');
+  protected readonly timedOut = computed(() =>
+    toApiError(new HttpErrorResponse({ status: 0, error: { code: LOAD_TIMEOUT_CODE } })),
+  );
+  private timers: ReturnType<typeof setTimeout>[] = [];
+
+  constructor() {
+    effect(() => {
+      this.loads.generation();
+      untracked(() => this.startClock());
+    });
+    inject(DestroyRef).onDestroy(() => this.stopClock());
+  }
+
+  protected tryAgain(): void {
+    this.retry.emit();
+    this.loads.restart();
+  }
+
+  private startClock(): void {
+    this.stopClock();
+    this.phase.set('loading');
+    this.timers = [
+      setTimeout(() => this.phase.set('slow'), LOAD_SLOW_MS),
+      setTimeout(() => this.phase.set('failed'), LOAD_FAIL_MS),
+    ];
+  }
+
+  private stopClock(): void {
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers = [];
+  }
 }

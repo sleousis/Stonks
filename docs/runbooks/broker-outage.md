@@ -55,3 +55,19 @@ flowchart LR
 - Today's tickets: if the submit window has passed, they expired. Do not place them by hand. The next tick decides afresh.
 - Resume paused auto books only after the gateway has been healthy for a full check cycle and no order is unknown. Resume from the follow control on Today or on the strategy page. It asks for a fresh second factor.
 - An outage longer than a day during the paper soak shows in `stonks live soak-report` as an outage day. Note the cause.
+
+## When Stonks itself is down
+
+Use this when the console says "Can't reach Stonks" and trading must stop now. The console's Stop trading links here when a press cannot reach the server.
+
+1. Stop at the broker. In IBKR (Trader Workstation, the web Client Portal or IBKR Mobile), cancel all working orders. In TWS: Edit, then Global Cancel. Do not close positions unless you mean to.
+2. If you can reach the server, stop the trading side so nothing new goes out when Stonks comes back:
+
+   ```bash
+   docker compose --profile ibkr-live stop ib-gateway-live   # or ib-gateway-paper
+   ```
+
+3. When Stonks answers again, press Stop trading in the console as well, so the halt is recorded and every book stays stopped until someone resumes it.
+4. Then follow [After the outage](#after-the-outage): reconcile, check unknown orders, and resume only when it is safe.
+
+Stonks never sends an order again on its own after a lost connection. A press that did not reach it changed nothing. The console asks Stonks what became of the press once it can, and says whether it went through.

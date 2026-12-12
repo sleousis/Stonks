@@ -174,11 +174,52 @@ describe('toApiError', () => {
     expect(toApiError(body).code).toBeNull();
   });
 
+  const UNREACHABLE = "Can't reach Stonks. Check your connection or Tailscale, then try again.";
+
   it('explains a network failure (status 0)', () => {
     const err = toApiError(new ProgressEvent('error'), new HttpErrorResponse({ status: 0 }));
     expect(err.isNetwork).toBe(true);
-    expect(err.message).toContain('Cannot reach the Stonks server');
-    expect(err.message).not.toMatch(/stonks serve|`/);
+    expect(err.code).toBe('unreachable');
+    expect(err.message).toBe(UNREACHABLE);
+    expect(err.message).not.toMatch(/stonks serve|`|admin/);
+  });
+
+  it('reads a proxy 502, 503 or 504 with no Stonks problem as unreachable', () => {
+    for (const status of [502, 503, 504]) {
+      for (const body of ['<html>Bad Gateway</html>', '', null]) {
+        const err = toApiError(new HttpErrorResponse({ status, error: body }));
+        expect(err.isNetwork).toBe(true);
+        expect(err.message).toBe(UNREACHABLE);
+        expect(err.message).not.toContain('Nothing was changed');
+      }
+    }
+  });
+
+  it("keeps Stonks' own 503 problem as its own message", () => {
+    const body = { title: 'Service Unavailable', status: 503, detail: 'the lake is busy' };
+    const err = toApiError(new HttpErrorResponse({ status: 503, error: body }));
+    expect(err.isNetwork).toBe(false);
+    expect(err.message).toBe('the lake is busy');
+  });
+
+  it('says what became of a write that lost its connection', () => {
+    const cases: [string, RegExp][] = [
+      ['write_not_received', /did not reach Stonks, so nothing was changed/],
+      ['write_running', /still working on it/],
+      ['write_unknown', /not known whether this went through/],
+    ];
+    for (const [code, message] of cases) {
+      const err = toApiError(new HttpErrorResponse({ status: 0, error: { code } }));
+      expect(err.code).toBe(code);
+      expect(err.isNetwork).toBe(true);
+      expect(err.message).toMatch(message);
+    }
+  });
+
+  it('says a read that timed out did not answer in time', () => {
+    const err = toApiError(new HttpErrorResponse({ status: 0, error: { code: 'load_timeout' } }));
+    expect(err.isNetwork).toBe(true);
+    expect(err.message).toBe('Stonks did not answer in time. Try again.');
   });
 
   it('reads a separate problem code field', () => {
@@ -201,12 +242,12 @@ describe('toApiError', () => {
   });
 
   it('uses a plain-text error body, unless it is only a status name', () => {
-    expect(toApiError('broker is down', new HttpErrorResponse({ status: 502 })).message).toBe(
+    expect(toApiError('broker is down', new HttpErrorResponse({ status: 409 })).message).toBe(
       'broker is down',
     );
-    const err = toApiError('bad gateway', new HttpErrorResponse({ status: 502 }));
-    expect(err.message).toBe('Nothing was changed. If it keeps happening, tell your admin.');
-    expect(err.title).toBe('Something went wrong on the server. Try again');
+    const err = toApiError('conflict', new HttpErrorResponse({ status: 409 }));
+    expect(err.message).toBe('Nothing was changed. Reload the page and try again.');
+    expect(err.title).toBe('This was not done');
   });
 
   it('accepts an HttpErrorResponse directly', () => {

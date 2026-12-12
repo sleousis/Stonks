@@ -15,6 +15,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { nextRequest, tick } from '../../../testing/http';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { StopTradingVisibility } from '../../shell/stop-visibility';
+import { ConnectivityService } from '../../core/pwa/connectivity.service';
 import { activeFormat, browserFormat } from '../../core/format/format';
 import { activeLanguage } from '../../core/i18n/language';
 import { DEFAULT_KILL_REASON } from './kill-sheet';
@@ -602,6 +603,42 @@ describe('SessionStrip', () => {
       const resume = el.querySelector<HTMLButtonElement>('button.stop.resume')!;
       expect(resume.textContent!.trim()).toBe('Resume');
       expect(el.querySelector('a[href="/ops/halts"]')).toBeNull();
+    });
+
+    it('stays when the connection drops, and a press that cannot reach Stonks says so (REQ-PORT-UX-13)', async () => {
+      options.set([book({ id: 'pf_main', name: 'Main book', is_default: true })]);
+      const fixture = await render();
+      const el = fixture.nativeElement as HTMLElement;
+      // The browser goes offline: the rail and its Stop button stay.
+      TestBed.inject(ConnectivityService).online.set(false);
+      fixture.detectChanges();
+      const stop = el.querySelector<HTMLButtonElement>('.strip button.stop')!;
+      expect(stop).not.toBeNull();
+
+      stop.click();
+      fixture.detectChanges();
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      const http = TestBed.inject(HttpTestingController);
+      const press = await nextRequest(http, '/api/halts/kill', 'POST');
+      press.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+      // Never sent again: Stonks is asked what became of it, and cannot answer either.
+      const key = press.request.headers.get('Idempotency-Key')!;
+      (await nextRequest(http, `/api/requests/${key}`)).error(new ProgressEvent('error'), {
+        status: 0,
+        statusText: 'Unknown Error',
+      });
+      await tick();
+      fixture.detectChanges();
+      http.expectNone((r) => r.url === '/api/halts/kill');
+
+      const alert = el.querySelector('.kill-form .unreachable[role="alert"]')!;
+      expect(alert.textContent).toContain("Can't reach Stonks");
+      expect(alert.textContent).toContain('stop it at your broker');
+      expect(alert.querySelector('a')!.getAttribute('href')).toContain(
+        'docs/runbooks/broker-outage.md',
+      );
+      expect(halts.add).not.toHaveBeenCalled();
+      expect(el.querySelector('#kill-sheet-title')).not.toBeNull();
     });
 
     it('stops new buys only across all your portfolios, with an edited reason', async () => {
