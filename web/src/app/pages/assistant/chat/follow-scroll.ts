@@ -67,12 +67,27 @@ export class FollowScroll {
   afterGrow(running: boolean): void {
     const b = this.box();
     if (!b) return;
+    // The reader may have moved up after their press, with the browser's
+    // scroll event for that move still to come (it fires once per frame).
+    // Jumping to the end now would undo their move and the scroll event
+    // would then find them at the end, so the pill would never show.
+    if (this.following() && this.readerMovedUp(b)) this.following.set(false);
     if (this.following()) {
       this.toEnd(false);
       this.showJump.set(false);
     } else {
       this.showJump.set(running || this.showJump());
     }
+  }
+
+  /** Above the end, above the last scroll event's position, and within INTENT_MS of a press. */
+  private readerMovedUp(b: ScrollBox): boolean {
+    return (
+      this.lastTop !== Number.POSITIVE_INFINITY &&
+      b.scrollTop < this.lastTop &&
+      !nearBottom(b) &&
+      this.now() - this.intentAt <= INTENT_MS
+    );
   }
 
   jump(): void {

@@ -12,11 +12,16 @@ The ``algo_slices`` job (:func:`work_parents`, every few minutes) for each
 working parent:
 
 1. reconciles the children already sent;
-2. sends each planned slice whose time has come, unless a halt holds it
-   (a halt of new orders holds every slice, a halt of buys the slices of a
-   parent that opens or grows a position) or the book stopped;
-3. skips the planned slices still unsent at the window end;
-4. moves the parent to the state its children add up to
+2. stops a parent a halt covers (a halt of new orders every parent, a halt
+   of buys the parents that open or grow a position): its planned slices
+   are skipped, its working children cancelled, and it ends ``cancelled``
+   with the reason ``stopped by halt`` and what it filled
+   (REQ-EXEC-ALGO-10). The kill switch stops them the same way the moment
+   it is engaged (:func:`stop_parents`);
+3. sends each planned slice whose time has come, unless the book stopped
+   (a paused portfolio or a disabled owner holds the slice);
+4. skips the planned slices still unsent at the window end;
+5. moves the parent to the state its children add up to
    (:func:`parent_state_of`), through the same :data:`TRANSITIONS`.
 
 ```
@@ -36,7 +41,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.core.protocols import Broker
@@ -62,6 +67,9 @@ _EPS = 1e-9
 OPEN_PARENT_STATES: tuple[OrderState, ...] = ("accepted", "partially_filled")
 
 SliceStatus = Literal["planned", "sent", "skipped"]
+
+#: How a parent a halt stopped starts its ``state_reason``.
+HALT_STOP_REASON = "stopped by halt"
 
 
 def parents_recorded(state: SqliteState) -> bool:
@@ -227,6 +235,13 @@ class ParentView:
     window_start: datetime
     window_end: datetime
     slices: tuple[dict[str, Any], ...]
+    #: Why it stopped: a person's cancel or ``stopped by halt: ...``.
+    state_reason: str | None = None
+
+    @property
+    def unfilled(self) -> float:
+        """What it will no longer fill once it stopped, or still has to."""
+        return max(self.quantity - self.filled, 0.0)
 
 
 def _children(state: SqliteState, parent_client_id: str) -> list[Any]:
@@ -274,6 +289,7 @@ def _view(state: SqliteState, row: Any) -> ParentView:
         state=row["state"],
         window_start=datetime.fromisoformat(row["window_start"]),
         window_end=datetime.fromisoformat(row["window_end"]),
+        state_reason=row["state_reason"],
         slices=tuple(
             {
                 "seq": int(c["seq"]),
@@ -404,10 +420,14 @@ def _work_portfolio(
         return PortfolioSliceRun(portfolio_id, error=f"{type(exc).__name__}: {exc}")
     now = clock.now()
     _reconcile_children(state, broker, portfolio_id, parents, now)
-    stop_all, stop_buys = _halted(state, portfolio_id, clock)
+    running, stop_all, stop_buys = _halted(state, portfolio_id, clock)
     sent = failed = held = skipped = 0
     for cid in parents:
         parent = parent_order(state, cid)
+        why = stop_all or (None if _reduces(parent) else stop_buys)
+        if why is not None:
+            held += _stop(state, broker, cid, why, clock)
+            continue
         window = window_of(parent.algo or {})
         pieces = state.sql(
             "SELECT seq, quantity, send_after FROM algo_slices"
@@ -424,7 +444,7 @@ def _work_portfolio(
                 continue
             if now < due:
                 continue
-            if stop_all or (stop_buys and not _reduces(parent)):
+            if not running:
                 held += 1
                 continue
             child = child_order(parent, ChildSlice(int(piece["seq"]), int(piece["quantity"]), due))
@@ -432,7 +452,7 @@ def _work_portfolio(
             _set_slice(state, cid, int(piece["seq"]), "sent", now, None if outcome else "refused")
             sent += outcome
             failed += not outcome
-        settle_parent(state, cid, clock.now())
+        settle_parent(state, cid, clock.now(), cancelled=_stopped(state, cid))
     return PortfolioSliceRun(portfolio_id, sent=sent, failed=failed, held=held, skipped=skipped)
 
 
@@ -458,21 +478,83 @@ def _reduces(order: Order) -> bool:
     return order.side == "sell"
 
 
-def _halted(state: SqliteState, portfolio_id: str, clock: Clock) -> tuple[bool, bool]:
-    """(stop every slice, stop the slices that open or grow)."""
+def _halted(
+    state: SqliteState, portfolio_id: str, clock: Clock
+) -> tuple[bool, str | None, str | None]:
+    """(the book runs, why every parent stops, why the parents that open
+    or grow stop). A reason is ``None`` while no such halt is in force."""
     rows = state.sql(
         "SELECT p.owner_id, p.status AS portfolio_status, u.status AS user_status"
         " FROM portfolios p LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
         [portfolio_id],
     )
     if not rows:
-        return True, True
+        return False, None, None
     row = rows[0]
     running = row["portfolio_status"] == "active" and row["user_status"] in (None, "active")
     halts = active_halts(state, today(clock), portfolio_id=portfolio_id, user_id=row["owner_id"])
-    return (not running or any(h.halt == "all" for h in halts)), any(
-        h.halt == "buys" for h in halts
+    return (
+        running,
+        _halt_words([h for h in halts if h.halt == "all"]),
+        _halt_words([h for h in halts if h.halt == "buys"]),
     )
+
+
+def _halt_words(halts: Sequence[Any]) -> str | None:
+    if not halts:
+        return None
+    return f"{HALT_STOP_REASON}: " + "; ".join(f"{h.kind} ({h.target})" for h in halts)
+
+
+def _stop(state: SqliteState, broker: object | None, client_id: str, why: str,
+          clock: Clock) -> int:  # fmt: skip
+    """Stop one parent for a halt. Returns how many planned slices it had."""
+    planned = state.sql(
+        "SELECT COUNT(*) FROM algo_slices WHERE parent_client_id = ? AND status = 'planned'",
+        [client_id],
+    )[0][0]
+    cancel_parent(state, broker, client_id, reason=why, clock=clock)
+    _log.warning("algo_slices.stopped_by_halt", client_id=client_id, reason=why)
+    return int(planned)
+
+
+def _stopped(state: SqliteState, client_id: str) -> bool:
+    """A person or a halt stopped the parent (it has a ``state_reason``)."""
+    rows = state.sql("SELECT state_reason FROM algo_parents WHERE client_id = ?", [client_id])
+    return bool(rows and rows[0]["state_reason"])
+
+
+def stop_parents(
+    state: SqliteState,
+    broker: object | None,
+    portfolio_id: str,
+    *,
+    reason: str,
+    buys_only: bool = False,
+    clock: Clock = SYSTEM_CLOCK,
+) -> list[str]:
+    """Stop the working parents of ``portfolio_id`` a halt covers, now:
+    every one, or with ``buys_only`` those that open or grow a position.
+    With no ``broker`` (the gateway is down) their planned slices are still
+    skipped, and their working children are cancelled with the other
+    orders the kill switch queues. Returns the parents stopped."""
+    if not parents_recorded(state):
+        return []
+    marks = ",".join("?" for _ in OPEN_PARENT_STATES)
+    rows = state.sql(
+        f"SELECT client_id FROM algo_parents WHERE portfolio_id = ? AND state IN ({marks})"
+        " ORDER BY created_at, client_id",
+        [portfolio_id, *OPEN_PARENT_STATES],
+    )
+    words = reason if reason.startswith(HALT_STOP_REASON) else f"{HALT_STOP_REASON}: {reason}"
+    out: list[str] = []
+    for row in rows:
+        cid = row["client_id"]
+        if buys_only and _reduces(parent_order(state, cid)):
+            continue
+        _stop(state, broker, cid, words, clock)
+        out.append(cid)
+    return out
 
 
 def _reconcile_children(
@@ -538,7 +620,7 @@ def send_child(
 
 
 def cancel_parent(
-    state: SqliteState, broker: Broker, client_id: str, *, reason: str, clock: Clock
+    state: SqliteState, broker: object | None, client_id: str, *, reason: str, clock: Clock
 ) -> OrderState:
     """Stop working a parent: planned slices are skipped and open children
     cancelled at the broker. Returns the parent's state after."""
@@ -563,7 +645,7 @@ def cancel_parent(
                         error=str(exc),
                     )  # fmt: skip
         _reconcile_children(
-            state, broker, _portfolio_of(state, client_id), [client_id], clock.now()
+            state, cast(Broker, broker), _portfolio_of(state, client_id), [client_id], clock.now()
         )
     return settle_parent(state, client_id, clock.now(), cancelled=True)
 
@@ -575,6 +657,7 @@ def _portfolio_of(state: SqliteState, client_id: str) -> str:
 
 
 __all__ = [
+    "HALT_STOP_REASON",
     "ParentView",
     "SliceRun",
     "cancel_parent",
@@ -588,5 +671,6 @@ __all__ = [
     "send_child",
     "settle_parent",
     "start_parent",
+    "stop_parents",
     "work_parents",
 ]

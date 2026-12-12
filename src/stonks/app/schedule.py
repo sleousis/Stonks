@@ -117,7 +117,15 @@ _OFFSITE_ACTIONS = frozenset({"offsite_backup", "restore_drill"})
 
 #: Jobs that act only on portfolios at a broker or past the simulated stage.
 _LIVE_ACTIONS = frozenset(
-    {"live_reconcile", "live_submit", "live_stops", "live_gate_days", "live_margin", "algo_slices"}
+    {
+        "live_reconcile",
+        "live_submit",
+        "live_stops",
+        "live_gate_days",
+        "live_margin",
+        "algo_slices",
+        "halt_cancels",
+    }
 )
 
 

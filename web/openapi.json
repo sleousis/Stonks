@@ -12854,6 +12854,13 @@
             "title": "Active",
             "type": "boolean"
           },
+          "cancels_pending": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cancels Pending",
+            "type": "array"
+          },
           "clear_reason": {
             "anyOf": [
               {
@@ -26601,9 +26608,27 @@
             "title": "State",
             "type": "string"
           },
+          "state_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it stopped: a cancel, or 'stopped by halt: ...' (REQ-EXEC-ALGO-10).",
+            "title": "State Reason"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
+          },
+          "unfilled": {
+            "default": 0.0,
+            "description": "What it did not fill: still to work, or never once stopped.",
+            "title": "Unfilled",
+            "type": "number"
           },
           "window_end": {
             "format": "date-time",
@@ -31161,6 +31186,16 @@
             ],
             "title": "Failing Checks"
           },
+          "halt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemHalt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "instance": {
             "anyOf": [
               {
@@ -31240,6 +31275,57 @@
           "status"
         ],
         "title": "ProblemDetails",
+        "type": "object"
+      },
+      "ProblemHalt": {
+        "description": "The halt that refused a write: what to resume or clear.",
+        "properties": {
+          "halt": {
+            "title": "Halt",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "halt"
+        ],
+        "title": "ProblemHalt",
         "type": "object"
       },
       "ProgressNode-Input": {

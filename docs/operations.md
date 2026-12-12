@@ -160,6 +160,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
 | `algo_slices`: sends the due child slices of TWAP and VWAP orders Stonks works itself (see [execution algos](execution-algos.md)) | every 5 minutes | none |
+| `halt_cancels`: sends the cancels the kill switch could not send while the broker gateway was down | every 2 minutes | none |
 | `engine_start`: start the intraday engine process (see [intraday](design/intraday.md)) | open - 15 min | none |
 | `engine_stop`: ask the intraday engine to stop, and wait for it | close + 10 min | none |
 
@@ -1311,6 +1312,11 @@ flowchart LR
 - A `user` kill switch covers every portfolio you own, `pf_default` included when you are its owner.
 - Engaging stop-all while a buys-only kill switch is on escalates it to stop everything. The old row closes with "escalated to all" and a new one opens. Engaging buys-only never weakens a stop-all.
 - Engaging also cancels the orders your portfolios still have working at an external broker (only buys with `buys_only`), and books the result. A failed cancel is logged and audited but never undoes the halt. Engage again to retry.
+- Engaging writes the state store only. It never opens the lake, the lab, a data vendor or the model server, so it works in under 2 seconds while an ingest or a tick holds the lake and while those are down.
+- While the broker gateway is down the halt is still recorded at once and blocks every later order. The orders whose cancel could not be sent show on the halt as `cancels_pending`. The `halt_cancels` job tries them every 2 minutes and sends them once the gateway answers. A resume ends the queue.
+- Orders Stonks sends in parts (TWAP and VWAP at a broker without them) stop at once: the parts not sent yet are skipped, a part still working is cancelled, and the parent order ends `cancelled` with the reason "stopped by halt" and what it filled.
+- A manual order a halt refuses answers 409 `order_refused` with `halt`: the halt's `id`, `kind`, `scope` and target. That is the halt to resume or clear.
+- Every log line of a halt action carries its `run_id`, and every log line inside a trading run carries its `tick_id`, from the gates, halts and risk rules too.
 - Resume the kill switch with `POST /api/halts/{id}/resume` and a reason. Clear other halts with `POST /api/halts/{id}/clear` and a reason.
 - Real money (`real_money` on the halt: it covers a portfolio at stage `live_small` or `live_scale`, or `pf_default` with a live broker) keeps the full ritual. A resume needs the text `RESUME TRADING` and a fresh second factor in a web session. A clear needs a fresh second factor (`risk.reset_live`). A halt over paper only needs the reason, from the web app, the CLI or a token.
 - Before the phrase, the console, `stonks halts resume` and `GET /api/halts/{id}/resume-checks` show the resume checks for each covered portfolio at a real broker: the gateway answers, the last reconcile was clean, the account reads, and net liquidation is at least `[production.live.resume] min_equity_multiple` (1.5) times the largest position. A failed check refuses the resume unless you override it (`override_checks`, `--override-checks`). The audit row keeps the checks and the override. An unknown answer is shown and never blocks.

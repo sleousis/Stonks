@@ -650,16 +650,29 @@ def _as_order(state: SqliteState, result: ManualResult) -> ManualOrder:
 
 class OrderRefusedError(ConflictError):
     """A manual order failed a check (409 ``order_refused``). The problem
-    body lists what the risk rules would have done (``risk_adjustments``)."""
+    body lists what the risk rules would have done (``risk_adjustments``),
+    and names the halt that refused it (``halt``: id, kind, scope, target,
+    REQ-API-WRITE-7)."""
 
     code = "order_refused"
 
-    def __init__(self, message: str, adjustments: tuple[dict[str, Any], ...] = ()) -> None:
+    def __init__(
+        self,
+        message: str,
+        adjustments: tuple[dict[str, Any], ...] = (),
+        halt: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
         self.adjustments = [dict(a) for a in adjustments]
+        self.halt = dict(halt) if halt else None
 
     def problem_extensions(self) -> dict[str, Any]:
-        return {"risk_adjustments": self.adjustments} if self.adjustments else {}
+        out: dict[str, Any] = {}
+        if self.adjustments:
+            out["risk_adjustments"] = self.adjustments
+        if self.halt:
+            out["halt"] = self.halt
+        return out
 
 
 class LargeOrderUnconfirmedError(ConflictError):
@@ -696,4 +709,4 @@ def _large(exc: LargeOrderUnconfirmed, currency: str) -> LargeOrderUnconfirmedEr
 
 
 def _conflict(exc: ManualOrderRefused) -> OrderRefusedError:
-    return OrderRefusedError(str(exc), exc.adjustments)
+    return OrderRefusedError(str(exc), exc.adjustments, exc.halt)

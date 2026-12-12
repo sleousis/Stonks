@@ -6962,6 +6962,10 @@ export type HaltView = {
      */
     active: boolean;
     /**
+     * Cancels Pending
+     */
+    cancels_pending?: Array<string>;
+    /**
      * Clear Reason
      */
     clear_reason: string | null;
@@ -14566,9 +14570,21 @@ export type ParentOrderView = {
      */
     state: string;
     /**
+     * State Reason
+     *
+     * Why it stopped: a cancel, or 'stopped by halt: ...' (REQ-EXEC-ALGO-10).
+     */
+    state_reason?: string | null;
+    /**
      * Ticker
      */
     ticker: string;
+    /**
+     * Unfilled
+     *
+     * What it did not fill: still to work, or never once stopped.
+     */
+    unfilled?: number;
     /**
      * Window End
      */
@@ -17017,6 +17033,7 @@ export type ProblemDetails = {
      * Failing Checks
      */
     failing_checks?: Array<FailingCheck> | null;
+    halt?: ProblemHalt | null;
     /**
      * Instance
      */
@@ -17054,6 +17071,38 @@ export type ProblemDetails = {
      */
     type?: string;
     [key: string]: unknown;
+};
+
+/**
+ * ProblemHalt
+ *
+ * The halt that refused a write: what to resume or clear.
+ */
+export type ProblemHalt = {
+    /**
+     * Halt
+     */
+    halt: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * User Id
+     */
+    user_id?: string | null;
 };
 
 /**

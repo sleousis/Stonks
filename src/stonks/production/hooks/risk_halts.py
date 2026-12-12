@@ -23,6 +23,7 @@ from stonks.logging import get_logger
 from stonks.production.halts import (
     Halt,
     active_halts,
+    halt_ref,
     halts_enabled,
     notify_trip,
     trip_halt,
@@ -106,7 +107,13 @@ class RiskHaltGate(TradeGate):
         if not reasons:
             return None
         mode = "all" if any(h.halt == "all" for h in halts) else "buys"
-        return GateVerdict(halt=mode, reason="; ".join(reasons), gate=self.name)
+        strictest = sorted(halts, key=lambda h: h.halt != "all")
+        return GateVerdict(
+            halt=mode,
+            reason="; ".join(reasons),
+            gate=self.name,
+            halts=tuple(halt_ref(h) for h in strictest),
+        )
 
     def _breaker(self, ctx: GateContext) -> list[BreakerTrip]:
         """Trips not persisted yet: in a dry run all of them, otherwise

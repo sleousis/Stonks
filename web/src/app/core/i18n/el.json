@@ -7462,6 +7462,8 @@
   "{n} failed": "{n} απέτυχαν",
   "{n} fill(s) with no fee": "{n} εκτελέσεις χωρίς προμήθεια",
   "{n} filled": "{n} εκτελέστηκαν",
+  "stopped by halt": "σταμάτησε λόγω διακοπής συναλλαγών",
+  "{n} not filled": "{n} δεν εκτελέστηκαν",
   "{n} fills": "{n} εκτελέσεις",
   "{n} follows here use Approve each trade or Automatic. Orders go out at this portfolio's stage.": "{n} στρατηγικές εδώ χρησιμοποιούν Έγκριση κάθε συναλλαγής ή Αυτόματα. Οι εντολές στέλνονται στο στάδιο αυτού του χαρτοφυλακίου.",
   "{n} h ago": "πριν από {n} ώρες",

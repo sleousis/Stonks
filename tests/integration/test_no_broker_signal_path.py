@@ -95,6 +95,7 @@ BROKER_JOBS = (
     "live_gate_days",
     "live_margin",
     "algo_slices",
+    "halt_cancels",
     "ingest_borrow",
     "connections_sync",
     "price_check",
