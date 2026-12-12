@@ -66,6 +66,9 @@ class ProblemDetails(BaseModel):
     #: A refused manual order (409 ``order_refused``): what each risk rule
     #: would have done to it.
     risk_adjustments: list[dict[str, Any]] | None = None
+    #: A refused manual order (409 ``order_refused``) one ticket field is to
+    #: blame for: ``ticker``, ``quantity`` or ``limit_price`` (REQ-EXEC-MAN-15).
+    field: str | None = None
     #: A large manual order without its amount typed (409
     #: ``large_order_unconfirmed``, REQ-PORT-PRE-14): ``notional``,
     #: ``currency``, ``equity``, ``median`` and ``reasons``.

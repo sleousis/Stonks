@@ -37,9 +37,44 @@ import { costsLine } from '../../shared/ui/order-costs';
 type Side = 'buy' | 'sell';
 type OrderType = 'market' | 'limit';
 type RiskMode = 'percent' | 'amount';
-type TicketErrors = Partial<
-  Record<'ticker' | 'quantity' | 'limit' | 'reason' | 'stop' | 'target' | 'risk', string>
->;
+type TicketField = 'ticker' | 'quantity' | 'limit' | 'reason' | 'stop' | 'target' | 'risk';
+type TicketErrors = Partial<Record<TicketField, string>>;
+
+/** The request's field names as the server names them, to the ticket's fields. */
+const SERVER_FIELDS: Readonly<Record<string, TicketField>> = {
+  ticker: 'ticker',
+  quantity: 'quantity',
+  limit_price: 'limit',
+  reason: 'reason',
+  stop_price: 'stop',
+  target_price: 'target',
+};
+
+/**
+ * A server answer that one ticket field is to blame for (REQ-EXEC-MAN-15):
+ * a refusal that names its field (a ticker with no recent price, a
+ * fraction at a whole-share broker) or a 422 on a field. Null otherwise.
+ */
+export function serverFieldErrors(err: unknown): TicketErrors | null {
+  if (!(err instanceof ApiError)) return null;
+  const out: TicketErrors = {};
+  const named = err.problem['field'];
+  if (err.code === 'order_refused' && typeof named === 'string' && SERVER_FIELDS[named]) {
+    out[SERVER_FIELDS[named]] = tidyMessage(err.message);
+  }
+  if (err.status === 422) {
+    for (const f of err.fieldErrors) {
+      const field = SERVER_FIELDS[f.field];
+      if (field && !out[field]) out[field] = tidyMessage(f.message);
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Crypto trades in fractions at every broker (EODHD crypto ids end in .CC). */
+function tradesInFractions(ticker: string): boolean {
+  return ticker.trim().toUpperCase().endsWith('.CC');
+}
 
 const SIDES: SegmentOption<Side>[] = [
   { value: 'buy', label: msg('Buy') },
@@ -467,7 +502,24 @@ export function orderLines(
                 <span class="num">{{ num(r.quantity) }} {{ r.ticker }}</span>
                 <app-order-status [status]="r.status" [reason]="r.reason ?? null" />
               </p>
-              @if (r.fill_price !== null && r.fill_price !== undefined) {
+              @if (
+                r.status === 'partially_filled' &&
+                r.fill_price !== null &&
+                r.fill_price !== undefined
+              ) {
+                <p class="num-text">
+                  {{
+                    'Filled {filled} of {quantity} at {price} on average. {rest} still working.'
+                      | t
+                        : {
+                            filled: num(r.filled_quantity ?? 0),
+                            quantity: num(r.quantity),
+                            price: money(r.fill_price),
+                            rest: num(r.quantity - (r.filled_quantity ?? 0)),
+                          }
+                  }}
+                </p>
+              } @else if (r.fill_price !== null && r.fill_price !== undefined) {
                 <p class="num-text">
                   {{ 'Filled at {price}' | t: { price: money(r.fill_price) } }}
                 </p>
@@ -780,13 +832,19 @@ export class ManualTicketPage implements OnInit {
   private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
 
+  /** What the server said about a field, until the ticket changes. */
+  private readonly serverErrors = signal<TicketErrors>({});
+
   protected readonly errors = computed(() => {
-    const out: TicketErrors = {};
+    const out: TicketErrors = { ...this.serverErrors() };
     if (this.triedPlan()) this.planErrors(out);
     if (!this.tried()) return out;
     if (!this.tickerField().trim()) out.ticker = t('Enter a ticker, like AAPL.US.');
     const qty = Number(this.quantity());
     if (!(qty > 0)) out.quantity = t('Enter a quantity above zero.');
+    else if (this.wholeShares() && !Number.isInteger(qty)) {
+      out.quantity = t('Enter a whole number. Your broker trades whole shares only.');
+    }
     if (this.orderType() === 'limit' && !(Number(this.limit()) > 0)) {
       out.limit = t('Enter a limit price above zero.');
     }
@@ -796,6 +854,11 @@ export class ManualTicketPage implements OnInit {
     this.planErrors(out);
     return out;
   });
+
+  /** A book at a broker takes whole shares of anything but crypto. */
+  private wholeShares(): boolean {
+    return this.ctx.current()?.kind === 'broker' && !tradesInFractions(this.tickerField());
+  }
 
   /** The tax preview's question: a real-money order once it has been checked. */
   protected readonly taxQuestion = computed<TaxQuestion | null>(() => {
@@ -927,6 +990,7 @@ export class ManualTicketPage implements OnInit {
   protected edit<T>(field: { set(v: T): void }, value: T): void {
     field.set(value);
     this.key = newKey();
+    this.serverErrors.set({});
     this.preview.set(null);
     this.refusal.set(null);
     this.failure.set(null);
@@ -1113,6 +1177,14 @@ export class ManualTicketPage implements OnInit {
 
   private showFailure(err: unknown): void {
     this.preview.set(null);
+    const onField = serverFieldErrors(err);
+    if (onField) {
+      this.refusal.set(null);
+      this.failure.set(null);
+      this.serverErrors.set(onField);
+      this.focusFirstError();
+      return;
+    }
     const refused = refusalOf(err, {
       portfolio: this.portfolioName(),
       currency: this.currency(),
@@ -1135,14 +1207,18 @@ export class ManualTicketPage implements OnInit {
     this.failure.set(errorMessage(err));
   }
 
+  /** The errors may sit far above the button on a phone: go to the first. */
+  private focusFirstError(): void {
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      { injector: this.injector },
+    );
+  }
+
   private request(): ManualOrderRequest | null {
     this.tried.set(true);
     if (Object.keys(this.errors()).length) {
-      // The errors may sit far above the button on a phone: go to the first.
-      afterNextRender(
-        () => this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-        { injector: this.injector },
-      );
+      this.focusFirstError();
       return null;
     }
     const limit = this.orderType() === 'limit' ? Number(this.limit()) : null;

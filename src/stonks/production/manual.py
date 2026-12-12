@@ -69,6 +69,7 @@ from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
 from stonks.fx import load_fx_rates
 from stonks.logging import get_logger
+from stonks.portfolio.lots import LotRule
 from stonks.production.fat_finger import (
     FatFingerSettings,
     LargeOrder,
@@ -117,6 +118,10 @@ _QTY_EPS = 1e-9
 _REPLACED = re.compile(r"\.r\d+$")
 
 
+#: A ticket field a refusal can name, so the console shows it there.
+RefusedField = Literal["ticker", "quantity", "limit_price"]
+
+
 class ManualOrderRefused(Exception):
     """The order was not placed. ``adjustments`` lists what the risk rules
     would have done (each ``RiskAdjustment.as_dict``)."""
@@ -127,11 +132,14 @@ class ManualOrderRefused(Exception):
         *,
         adjustments: tuple[dict[str, Any], ...] = (),
         halt: dict[str, Any] | None = None,
+        field: RefusedField | None = None,
     ) -> None:
         super().__init__(message)
         self.adjustments = adjustments
         #: The stored halt that refused it (``halts.halt_ref``), if one did.
         self.halt = halt
+        #: The ticket field to fix, when one is to blame (REQ-EXEC-MAN-15).
+        self.field = field
 
 
 class LargeOrderUnconfirmed(ManualOrderRefused):
@@ -299,10 +307,8 @@ def place_manual_order(
     )
     price = priced.prices.get(order.ticker)
     if price is None or order.ticker not in priced.fresh or price <= 0:
-        raise ManualOrderRefused(
-            f"no recent close for {order.ticker} in the lake "
-            f"(within {tick.max_price_staleness_days} days)"
-        )
+        raise _no_price(order.ticker, priced.last_dates.get(order.ticker), tick)
+    _check_lots(order, tick.lot_rule(external=external), _asset_classes(lake, [order.ticker]))
 
     plan = _check_plan(order, book, portfolio, float(price))
 
@@ -445,6 +451,35 @@ def place_manual_order(
     return _fill_simulated(
         state, book, order, decided, result, portfolio, priced, asset_classes, tick, now, marker
     )
+
+
+def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrderRefused:
+    """No close fresh enough to trade at (REQ-EXEC-MAN-16): the refusal
+    names the date of the last close, or says there is none."""
+    window = tick.max_price_staleness_days
+    if last is None:
+        return ManualOrderRefused(
+            f"no price for {ticker} in the lake: check the ticker", field="ticker"
+        )
+    return ManualOrderRefused(
+        f"no recent close for {ticker} in the lake: the last close is from "
+        f"{last.isoformat()}, older than {window} days",
+        field="ticker",
+    )
+
+
+def _check_lots(order: ManualOrder, rule: LotRule, asset_classes: Mapping[str, str]) -> None:
+    """A broker that trades whole shares takes whole lots only, the same
+    rule the tick sizes its orders with (REQ-EXEC-MAN-15)."""
+    lot = rule.lot(order.ticker, asset_classes.get(order.ticker))
+    if lot is None:
+        return
+    lots = order.quantity / lot
+    if abs(lots - round(lots)) > 1e-9:
+        unit = "whole shares" if lot == 1.0 else f"whole lots of {lot:g}"
+        raise ManualOrderRefused(
+            f"{order.ticker} trades in {unit} here: enter a whole number", field="quantity"
+        )
 
 
 def _blocking_halt(verdict: Any, proposed: Order, portfolio: Any) -> dict[str, Any] | None:

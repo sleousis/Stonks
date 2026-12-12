@@ -127,6 +127,52 @@ def test_an_approved_ticket_is_sent_in_the_window(world):
     assert again.sent == 0 and len(world.book.orders) == 1
 
 
+def test_two_sessions_approving_at_once_send_the_ticket_once(world, tmp_path):
+    # REQ-EXEC-TKT-16: two sessions press approve on the same ticket at the
+    # same moment, each on its own connection. One wins. The other is told who
+    # approved it and when. The broker gets the order once.
+    import threading
+
+    from stonks.production.tickets import TicketRefused
+    from stonks.store.state import SqliteState
+
+    _approve(world)
+    _tick(world, DAY1)
+    [ticket] = list_tickets(world.state, portfolio_ids=[world.live])
+    gate = threading.Barrier(2)
+    outcomes: dict[str, object] = {}
+
+    def press(actor: str) -> None:
+        with SqliteState(tmp_path / "state.sqlite") as session:
+            gate.wait()
+            try:
+                outcomes[actor] = decide_tickets(
+                    session, [ticket.id], approve=True, actor=actor, now=IN_WINDOW
+                )
+            except TicketRefused as exc:
+                outcomes[actor] = exc
+
+    threads = [threading.Thread(target=press, args=(a,)) for a in ("user:bob", "user:bob2")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    won = [a for a, o in outcomes.items() if isinstance(o, list)]
+    lost = [a for a, o in outcomes.items() if isinstance(o, TicketRefused)]
+    assert len(won) == 1 and len(lost) == 1, outcomes
+    message = str(outcomes[lost[0]])
+    assert f"already approved by {won[0]} at" in message
+    assert IN_WINDOW.strftime("%Y-%m-%d %H:%M UTC") in message
+    audit = world.state.sql("SELECT actor FROM audit_log WHERE action = 'ticket.approve'")
+    assert [r["actor"] for r in audit] == won
+
+    first = _submit(world, IN_WINDOW)
+    second = _submit(world, IN_WINDOW + timedelta(minutes=1))
+    assert (first.sent, second.sent) == (1, 0)
+    assert list(world.book.orders) == [ticket.client_id]
+    assert world.book.calls.count("place_order") == 1
+
+
 def test_rejected_and_undecided_tickets_are_never_sent(world):
     _approve(world)
     _tick(world, DAY1)

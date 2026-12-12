@@ -10812,8 +10812,16 @@ export type ManualOrderResult = {
     estimated_costs?: OrderCostEstimate | null;
     /**
      * Fill Price
+     *
+     * The average fill price so far.
      */
     fill_price?: number | null;
+    /**
+     * Filled Quantity
+     *
+     * What has filled so far. A partly filled order shows the rest as working (REQ-EXEC-ORD-10).
+     */
+    filled_quantity?: number;
     /**
      * Halt
      *
@@ -12964,6 +12972,10 @@ export type OrderDraftView = {
  */
 export type OrderView = {
     /**
+     * Avg Fill Price
+     */
+    avg_fill_price?: number | null;
+    /**
      * Broker Order Id
      */
     broker_order_id: string | null;
@@ -12975,6 +12987,10 @@ export type OrderView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Filled Quantity
+     */
+    filled_quantity?: number;
     /**
      * Limit Price
      */
@@ -13019,6 +13035,10 @@ export type OrderView = {
      * Quantity
      */
     quantity: number;
+    /**
+     * Remaining Quantity
+     */
+    remaining_quantity?: number;
     /**
      * Replaces Client Id
      */
@@ -17097,6 +17117,10 @@ export type ProblemDetails = {
      * Failing Checks
      */
     failing_checks?: Array<FailingCheck> | null;
+    /**
+     * Field
+     */
+    field?: string | null;
     halt?: ProblemHalt | null;
     /**
      * Instance

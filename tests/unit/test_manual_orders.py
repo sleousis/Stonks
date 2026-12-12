@@ -271,7 +271,7 @@ def test_sell_beyond_holding_is_clipped_by_risk(state, lake, tick, portfolio_id,
 
 
 def test_unpriced_ticker_is_refused(state, lake, tick, portfolio_id, owner):
-    with pytest.raises(ManualOrderRefused, match="no recent close"):
+    with pytest.raises(ManualOrderRefused, match=r"no price for NOPE\.US"):
         place_manual_order(
             state,
             lake,

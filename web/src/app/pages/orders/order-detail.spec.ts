@@ -48,4 +48,29 @@ describe('order detail', () => {
     const stop = orderDetail(order({ stop_price: 90.5 }), undefined);
     expect(stop[0].items[0].text).toBe('Stop at $90.50');
   });
+
+  it('shows what filled, at what average, and what was left (REQ-EXEC-ORD-10)', () => {
+    const items = (o: OrderView) =>
+      Object.fromEntries(
+        orderDetail(o, null).flatMap((g) => g.items.map((i) => [i.label, i.text])),
+      );
+    const working = items(
+      order({
+        status: 'partially_filled',
+        filled_quantity: 4,
+        remaining_quantity: 6,
+        avg_fill_price: 25,
+      }),
+    );
+    expect(working['Filled']).toBe('4 of 10');
+    expect(working['Average fill price']).toBe('$25.00');
+    expect(working['Still working']).toBe('6');
+    const ended = items(
+      order({ status: 'cancelled', filled_quantity: 4, remaining_quantity: 6, avg_fill_price: 25 }),
+    );
+    expect(ended['Cancelled, not filled']).toBe('6');
+    expect(ended['Still working']).toBeUndefined();
+    const none = items(order({ status: 'pending', filled_quantity: 0, remaining_quantity: 10 }));
+    expect(none['Filled']).toBeUndefined();
+  });
 });
