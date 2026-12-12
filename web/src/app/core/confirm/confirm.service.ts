@@ -49,6 +49,8 @@ export interface ConfirmOptions {
    * one is typed. Use `confirmWithReason()` to read it back.
    */
   reason?: { label?: string; hint?: string };
+  /** A link under the message that opens in a new tab (the current risk notice). */
+  link?: { label: string; href: string };
 }
 
 export interface ConfirmRequest extends ConfirmOptions {

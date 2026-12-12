@@ -576,6 +576,7 @@
                 <app-follow-panel
                   [strategyId]="s.id"
                   [strategyName]="displayName()"
+                  [author]="s.author ?? null"
                   [status]="s.status"
                   [trialDaysNeeded]="trialDaysNeeded()"
                 />

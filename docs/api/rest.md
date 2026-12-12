@@ -8834,6 +8834,7 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `applicable_asset_classes` | list[string] | yes |  |
+| `author` | string \| null | no |  |
 | `class_path` | string | yes |  |
 | `created_at` | string | yes |  |
 | `draft_id` | string \| null | no |  |
@@ -9010,6 +9011,7 @@ What this server lets the Studio do.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `confirm_portfolio_name` | string \| null | no |  |
 | `enabled` | boolean \| null | no |  |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" \| null | no |  |
 | `reason` | string \| null | no |  |
@@ -9028,6 +9030,7 @@ What this server lets the Studio do.
 | `paper_days_required` | integer | yes |  |
 | `paused_reason` | string \| null | yes |  |
 | `portfolio_id` | string \| null | yes |  |
+| `strategy_author` | string \| null | no |  |
 | `strategy_id` | string | yes |  |
 | `strategy_name` | string | yes |  |
 | `strategy_status` | string \| null | yes |  |

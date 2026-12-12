@@ -56,6 +56,13 @@ import { SideTag } from './side-tag';
             </div>
           }
           <p id="confirm-message" class="sheet-message">{{ req.message | t }}</p>
+          @if (req.link; as l) {
+            <p class="sheet-link">
+              <a class="text-link" [href]="l.href" target="_blank" rel="noopener">{{
+                l.label | t
+              }}</a>
+            </p>
+          }
           @if (req.reason; as r) {
             <div class="field">
               <label for="confirm-reason">{{ r.label ?? 'Reason' | t }}</label>

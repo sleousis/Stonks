@@ -23,6 +23,10 @@ Mode rules (design section 4, decision 2026-09-26):
   Switching to it passes the same checklist as auto. From approve, auto
   passes the same checklist again, which approve already met.
 - Every mode change writes an ``audit_log`` row in the same transaction.
+  The read of the current mode, the auto checklist and the write all run
+  under one write lock, so two changes at once apply one after the other:
+  the second starts from the mode the first left (REQ-ACCT-SUB-15). A
+  switch to approve or auto records the checklist result that allowed it.
 """
 
 from __future__ import annotations
@@ -197,22 +201,50 @@ class SubscriptionRepository:
         return self._auto_blockers(scope, sub)
 
     def set_mode(
-        self, scope: Scope, subscription_id: str, mode: Mode, *, reason: str | None = None
+        self,
+        scope: Scope,
+        subscription_id: str,
+        mode: Mode,
+        *,
+        reason: str | None = None,
+        typed_portfolio_name: str | None = None,
     ) -> Subscription:
         mode = Mode(mode)
-        sub = self.get(scope, subscription_id)
-        if mode is sub.mode and not sub.auto_paused:
-            return sub
+        # One write lock from the read to the audit row (REQ-ACCT-SUB-15).
+        with self._state.transaction():
+            sub = self.get(scope, subscription_id)
+            if mode is sub.mode and not sub.auto_paused:
+                return sub
+            details = self._mode_change_checks(scope, sub, mode)
+            if reason:
+                details["reason"] = reason
+            if typed_portfolio_name:
+                details["typed_portfolio_name"] = typed_portfolio_name
+            self._write_mode(scope, sub, mode, details)
+        return self.get(scope, sub.id)
+
+    def _mode_change_checks(self, scope: Scope, sub: Subscription, mode: Mode) -> dict[str, Any]:
+        """Refuse a change the rules forbid; return the audit details."""
+        details: dict[str, Any] = {"from": sub.mode.value, "to": mode.value}
         if mode.trades_live:
             # The gate reports every failure at once (strategy status included).
             blockers = self._auto_blockers(scope, sub, mode)
             if blockers:
                 raise AutoGateRefused(blockers)
+            details["checklist"] = {
+                "blockers": blockers,
+                "paper_days_completed": sub.paper_days_completed,
+                "paper_days_required": MIN_PAPER_DAYS_FOR_AUTO,
+            }
         else:
             self._check_mode_allowed(self._strategy_status(sub.strategy_id), mode, sub.strategy_id)
             if mode.needs_portfolio and sub.portfolio_id is None:
                 raise AccountsError(f"{mode.value} mode needs a portfolio")
+        return details
 
+    def _write_mode(
+        self, scope: Scope, sub: Subscription, mode: Mode, details: Mapping[str, Any]
+    ) -> None:
         sets: dict[str, Any] = {"mode": mode.value, "updated_at": iso_now()}
         if mode.trades_live:
             sets |= {
@@ -225,23 +257,18 @@ class SubscriptionRepository:
         if mode is Mode.NOTIFY:
             sets |= {"paper_since": sets["updated_at"]}
         assignments = ", ".join(f"{col} = ?" for col in sets)
-        with self._state.transaction():
-            self._state.execute(
-                f"UPDATE subscriptions SET {assignments} WHERE id = ?",
-                [*sets.values(), sub.id],
-            )
-            details: dict[str, Any] = {"from": sub.mode.value, "to": mode.value}
-            if reason:
-                details["reason"] = reason
-            self._audit.record(
-                scope.actor,
-                "subscription.mode",
-                "subscription",
-                sub.id,
-                portfolio_id=sub.portfolio_id,
-                details=details,
-            )
-        return self.get(scope, sub.id)
+        self._state.execute(
+            f"UPDATE subscriptions SET {assignments} WHERE id = ?",
+            [*sets.values(), sub.id],
+        )
+        self._audit.record(
+            scope.actor,
+            "subscription.mode",
+            "subscription",
+            sub.id,
+            portfolio_id=sub.portfolio_id,
+            details=details,
+        )
 
     def enable(
         self, scope: Scope, subscription_id: str, *, reason: str | None = None

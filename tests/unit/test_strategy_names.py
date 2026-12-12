@@ -188,3 +188,44 @@ def test_names_come_from_the_draft_a_strategy_was_registered_from(tmp_path) -> N
         }
         views = name_views(state, [_order("admin_trend_rule_e3001234"), _order(None)])
     assert [v.strategy_name for v in views] == ["Admin trend rule", None]
+
+
+def test_authors_name_who_made_each_strategy(tmp_path) -> None:
+    """REQ-QUAL-COMP-6: the follow dialog names the author. A Studio
+    draft's owner, the starter set, the first person to change its status,
+    or nobody on record."""
+    from stonks.accounts import Role, UserRepository
+    from stonks.app.strategy_names import STARTER_AUTHOR, strategy_authors
+    from stonks.store.state import SqliteState
+
+    with SqliteState(tmp_path / "state.sqlite") as state:
+        state.migrate()
+        users = UserRepository(state)
+        dora = users.create(display_name="Dora", role=Role.TRADER, actor="t")
+        lab = users.create(display_name="Lab Larry", role=Role.TRADER, actor="t")
+        state.execute(
+            "INSERT INTO strategy_drafts (id, name, kind, spec_json, status,"
+            " registered_strategy_id, owner_id, created_at, updated_at)"
+            " VALUES ('d1', 'Dora rule', 'rule', '{}', 'registered', 'dora_rule_e3001234', ?,"
+            " '2026-01-01', '2026-01-01')",
+            [dora.id],
+        )
+        for sid in ("momo", "orphan"):
+            state.execute(
+                "INSERT INTO strategies (id, class_path, params_json, status, created_at,"
+                " updated_at) VALUES (?, 'm:C', '{}', 'shadow', '2026-01-01', '2026-01-01')",
+                [sid],
+            )
+        state.execute(
+            "INSERT INTO status_changes (strategy_id, from_status, to_status, actor, reason,"
+            " override, created_at) VALUES ('momo', 'shadow', 'active', ?, 'ok', 0,"
+            " '2026-01-02')",
+            [f"user:{lab.id}"],
+        )
+        authors = strategy_authors(state, ["dora_rule_e3001234", "starter_trend", "momo", "orphan"])
+    assert authors == {
+        "dora_rule_e3001234": "Dora",
+        "starter_trend": STARTER_AUTHOR,
+        "momo": "Lab Larry",
+        "orphan": None,
+    }
