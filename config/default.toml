@@ -49,6 +49,10 @@ slippage_bps = 0.0
 fee_per_trade = 0.0
 # Ignore closes older than this many calendar days before the tick's as_of.
 max_price_staleness_days = 7
+# A real tick inside the app holds the lake_write lane so no ingest commits
+# while it reads (one consistent lake view). It waits this many seconds for
+# the lane, then ends with a plain refusal.
+lake_wait_seconds = 600.0
 # Evaluate shadow strategies each tick against their own virtual portfolios
 # (written to shadow_decisions / shadow_portfolio_snapshots; never traded).
 shadow_enabled = true

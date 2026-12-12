@@ -368,6 +368,34 @@ def test_tick_job(services):
     assert done.result["dry_run"] is True
 
 
+def test_a_real_tick_job_waits_while_a_lake_writer_runs(services):
+    """REQ-PORT-TICK-22: the tick holds the lake_write lane, so an ingest
+    never commits between its reads; it starts once the writer ends."""
+    import threading
+
+    gate, started = threading.Event(), threading.Event()
+
+    def write() -> None:
+        started.set()
+        gate.wait(10)
+
+    writer = threading.Thread(
+        target=lambda: services.runner.run_in_lane("lake_write", write, timeout=10)
+    )
+    writer.start()
+    try:
+        assert started.wait(5)
+        job = services.ticks.submit(TickRequest(as_of=date(2026, 3, 26), tickers=["UP.US"]))
+        time.sleep(0.5)
+        assert services.ticks.list(OWNER, limit=10, offset=0).total == 1  # not started yet
+    finally:
+        gate.set()
+        writer.join(10)
+    done = services.jobs.wait(job.id, timeout=60)
+    assert done.status == "succeeded", done.error
+    assert services.ticks.list(OWNER, limit=10, offset=0).total == 2
+
+
 # ---- ingest -----------------------------------------------------------------
 
 

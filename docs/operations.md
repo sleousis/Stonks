@@ -66,6 +66,15 @@ flowchart LR
 
 Run `uv run stonks db init` after every upgrade, before the first tick. It applies new migrations to both stores.
 
+### One tick at a time
+
+- Only one real tick runs per install. The API, both schedulers and `stonks tick` share a lock file next to `state.sqlite` (`state.sqlite.tick.lock`). The system drops it when the process ends, so a crashed tick never leaves it stuck. A second start is refused with a sentence that names the running tick. The local scheduler records that as a skip with reason `tick_running`. Dry runs never take the lock.
+- A model swap takes the same lock without waiting. While a real tick runs, or while the intraday engine runs a session that trades the strategy, the swap is refused (409) and the next tick or session trades the new version.
+- Inside the app a real tick holds the `lake_write` lane while it runs, so no ingest commits between its reads. It waits for the lane at most `[production] lake_wait_seconds` (600 by default), then ends with a plain refusal. The in-app backfill gives way between chunks.
+- Each book's tick summary lists the session of the bar every price came from (`bar_sessions`). When the scheduler's `ingest_prices` run for the tick's session did not succeed, the tick summary says so in one sentence (`prices_job`).
+- A book with nothing to trade, such as a first-time user's portfolio with no follows, ends with the decision "nothing to trade", never an error.
+- A portfolio can be archived only with no working orders, no waiting tickets and no live stage above `sim_paper`.
+
 ### First run: the starter set
 
 A fresh install has no strategy, so new traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (admins). It is safe to run again.

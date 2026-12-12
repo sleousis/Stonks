@@ -402,6 +402,10 @@ class ProductionConfig(BaseModel):
     slippage_bps: float = 0.0
     fee_per_trade: float = 0.0
     max_price_staleness_days: int = 7
+    # REQ-PORT-TICK-22: a real tick in the app holds the lake_write lane, so
+    # no ingest commits while it reads. It waits this long for the lane,
+    # then ends with a plain refusal instead of reading a lake in motion.
+    lake_wait_seconds: float = Field(default=600.0, gt=0)
     # Evaluate shadow strategies each tick against virtual portfolios.
     shadow_enabled: bool = True
     # Fraction of each cash dividend withheld as tax in the tick and shadow

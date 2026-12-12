@@ -58,6 +58,11 @@ class SwapRefused(GovernanceError):
     """A swap without a passing check for this version and without an override."""
 
 
+class SwapBusy(GovernanceError):
+    """A real tick is running: a swap waits for it to end, so a tick never
+    trades two versions of one strategy (REQ-STRAT-XA-6)."""
+
+
 @dataclass(frozen=True)
 class ModelVersion:
     strategy_id: str
@@ -312,10 +317,28 @@ class ModelVersionRegistry:
         """Make candidate ``version`` live; the only writer of a live
         version and of ``strategies.artifact_path``. Raises ``KeyError``
         for an unknown strategy or version, :class:`SwapRefused` without a
-        passing check (or an override with a reason), and
-        :class:`GovernanceError` for other broken rules."""
+        passing check (or an override with a reason), :class:`SwapBusy`
+        while a real tick holds the tick lock, and :class:`GovernanceError`
+        for other broken rules."""
         actor_ = _require(actor, "an actor")
         self.ensure_baseline(strategy_id)
+        from stonks.production.tick_lock import TickRunningError, tick_lock
+
+        try:
+            with tick_lock(self._state, wait=0.0, action="a model swap"):
+                return self._swap(strategy_id, version, actor_, reason, check_report, override)
+        except TickRunningError as exc:
+            raise SwapBusy(str(exc)) from None
+
+    def _swap(
+        self,
+        strategy_id: str,
+        version: int,
+        actor_: str,
+        reason: str | None,
+        check_report: Any,
+        override: bool,
+    ) -> VersionEvent:
         with self._state.transaction():
             self._require_strategy(strategy_id, allow_retired=False)
             target = self.get(strategy_id, version)

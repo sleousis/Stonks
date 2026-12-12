@@ -1189,13 +1189,7 @@ class JobRunner:
         backfill) lets it in between chunks."""
         if self._stopping.is_set():
             raise ConflictError("job runner is shutting down")
-        with self._guard:
-            executor = self._lanes.get(lane)
-            if executor is None:
-                executor = self._lanes[lane] = ThreadPoolExecutor(
-                    max_workers=1, thread_name_prefix=f"stonks-job-{lane}"
-                )
-        future = executor.submit(fn)
+        future = self._lane_executor(lane).submit(fn)
         self._track_lane(lane, future)
         try:
             return future.result(timeout=timeout)
@@ -1205,6 +1199,46 @@ class JobRunner:
                     f"the {lane} lane is busy with a running job; try again shortly"
                 ) from None
             return future.result()  # it started just now: let it finish
+
+    @contextmanager
+    def hold_lane(self, lane: str, *, timeout: float) -> Iterator[None]:
+        """Keep ``lane`` to the block: nothing else on it runs until the
+        block ends (a tick holds ``lake_write`` so its reads see one lake,
+        REQ-PORT-TICK-22). Work already on the lane goes first, and a long
+        holder that asks (the in-app backfill) lets it in between chunks.
+        ``ConflictError`` when the lane stays busy for ``timeout`` seconds;
+        the hold is then dropped, never taken later."""
+        if self._stopping.is_set():
+            raise ConflictError("job runner is shutting down")
+        acquired = threading.Event()
+        release = threading.Event()
+
+        def hold() -> None:
+            acquired.set()
+            release.wait()
+
+        future = self._lane_executor(lane).submit(hold)
+        self._track_lane(lane, future)
+        if not acquired.wait(timeout):
+            if future.cancel():
+                raise ConflictError(
+                    f"the {lane} lane stayed busy for {timeout:.0f} s with a running job;"
+                    " try again when it ends"
+                )
+            acquired.wait()  # it started just now: keep it
+        try:
+            yield
+        finally:
+            release.set()
+
+    def _lane_executor(self, lane: str) -> ThreadPoolExecutor:
+        with self._guard:
+            executor = self._lanes.get(lane)
+            if executor is None:
+                executor = self._lanes[lane] = ThreadPoolExecutor(
+                    max_workers=1, thread_name_prefix=f"stonks-job-{lane}"
+                )
+            return executor
 
     def lane_waiting(self, lane: str) -> int:
         """Work queued on ``lane`` that has not started yet: lane jobs and

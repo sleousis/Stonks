@@ -92,7 +92,9 @@ def swap_version(
 ) -> ModelVersionView:
     """Make the candidate live: the next tick trades it. Needs a passing
     swap check (409 with the failing checks otherwise), or ``override``
-    with a ``reason`` of at least 20 characters (422 when shorter). Needs
+    with a ``reason`` of at least 20 characters (422 when shorter). A real
+    tick or an engine session that trades the strategy blocks it (409),
+    so the swap never lands inside one. Needs
     a second factor from the last few minutes (step-up), so API tokens get
     403."""
     body = body or VersionChangeRequest()

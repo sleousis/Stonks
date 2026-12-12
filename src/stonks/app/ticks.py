@@ -18,6 +18,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.orders import OrdersService, OrderView
 from stonks.app.pagination import Page
 from stonks.app.strategy_names import strategy_title
+from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
@@ -26,6 +27,7 @@ from stonks.execution.brokers.base import BrokerMode
 from stonks.production.settings_builder import build_tick_runtime
 from stonks.production.tick import BackdatedTickError, TickResult, run_tick
 from stonks.production.tick_failures import PreTickError, tick_row_added, tick_row_count
+from stonks.production.tick_lock import TickRunningError
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.scheduling.calendar import bars_due
 
@@ -215,7 +217,13 @@ class TickService:
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> TickResultView:
         request = TickRequest.model_validate(params)
         with step("tick", "Trading run", detail=str(request.as_of or "today")):
-            return self.run(request)
+            if request.dry_run:
+                return self.run(request)
+            # REQ-PORT-TICK-22: every in-app lake writer runs on the
+            # lake_write lane, so holding it gives the tick one lake view
+            wait = self._ctx.settings.production.lake_wait_seconds
+            with self._runner.hold_lane(LAKE_WRITE_LANE, timeout=wait):
+                return self.run(request)
 
 
 def request_universe(settings: Any, lake: Any, request: TickRequest) -> list[str]:
@@ -278,7 +286,7 @@ def _execute_tick(
             broker_factory=runtime.broker_factory,
             plan=runtime.plan_for(state, dry_run=request.dry_run),
         )
-    except BackdatedTickError as exc:
+    except (BackdatedTickError, TickRunningError) as exc:
         raise ConflictError(str(exc)) from None
 
 
@@ -351,6 +359,8 @@ GLOBAL_SUMMARY_KEYS = frozenset(
         "quit_rule",
         "dry_run",
         "broker_mode",
+        "decision",
+        "prices_job",
     }
 )
 
