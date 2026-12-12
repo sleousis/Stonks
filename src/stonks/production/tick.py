@@ -63,6 +63,7 @@ import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
+from time import perf_counter
 from typing import Any, Literal, cast, get_args
 
 from stonks.accounts.book import BookSpec
@@ -72,6 +73,8 @@ from stonks.accounts.paper import ensure_paper_account
 from stonks.backtest.costs import CostModel, CostModelSettings, FixedCostModel
 from stonks.backtest.fills import ExecutionSettings
 from stonks.backtest.simulated_broker import FinancingEvent, SimulatedBroker
+from stonks.config_overrides.fingerprint import settings_fingerprint
+from stonks.config_overrides.store import OverrideStore
 from stonks.core.interval import Interval
 from stonks.core.protocols import Broker, Strategy
 from stonks.core.types import Fill, Order, OrderStatus, Portfolio
@@ -353,6 +356,13 @@ class TickSettings:
     #: sleeve, owner decision ADV10). The daily trading run leaves them
     #: alone in that portfolio: it never decides on, buys or sells them.
     engine_sleeves: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    #: ``[production] tick_budget_minutes`` in seconds: a tick that runs
+    #: longer sends one admin alert (REQ-PORT-TICK-21). It never stops it.
+    budget_seconds: float = 600.0
+    #: The fingerprint of the full effective settings this tick was built
+    #: from (REQ-ACCT-SET-7). ``None`` (a direct construction): the tick
+    #: fingerprints these tick settings instead.
+    settings_hash: str | None = None
 
     def __post_init__(self) -> None:
         self.simulated_costs  # noqa: B018 - validates costs vs legacy (not both)
@@ -554,10 +564,7 @@ def _run_tick(
             )
         _refuse_backdated(state, as_of, log, [b.portfolio_id for b in plan.books])
 
-    state.execute(
-        "INSERT INTO tick_runs (id, started_at, status, summary_json) VALUES (?, ?, 'running', ?)",
-        [tick_id, started, json.dumps({OWNER_KEY: tick_owner()})],
-    )
+    _insert_tick_row(state, tick_id, started, settings)
     _RUNNING.add(tick_id)
 
     # Any failure past this point closes the tick as 'error' so the ledger
@@ -625,6 +632,36 @@ def _run_tick(
                 log,
             )
     return result
+
+
+def _insert_tick_row(
+    state: SqliteState, tick_id: str, started: str, settings: TickSettings
+) -> None:
+    """The ``running`` row, with the settings the tick runs with: their
+    fingerprint and the console overrides in force (REQ-ACCT-SET-7)."""
+    owner = json.dumps({OWNER_KEY: tick_owner()})
+    if "settings_hash" not in _table_columns(state, "tick_runs"):  # before migration 093
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, status, summary_json)"
+            " VALUES (?, ?, 'running', ?)",
+            [tick_id, started, owner],
+        )
+        return
+    try:
+        digest: str | None = settings.settings_hash or settings_fingerprint(settings)
+        overrides: str | None = json.dumps(OverrideStore(state).values(), sort_keys=True)
+    except Exception as exc:  # the record never stops a tick
+        _log.warning("tick.settings_record_failed", error_type=type(exc).__name__)
+        digest = overrides = None
+    state.execute(
+        "INSERT INTO tick_runs (id, started_at, status, summary_json, settings_hash,"
+        " settings_overrides_json) VALUES (?, ?, 'running', ?, ?, ?)",
+        [tick_id, started, owner, digest, overrides],
+    )
+
+
+def _table_columns(state: SqliteState, table: str) -> set[str]:
+    return {r["name"] for r in state.sql(f"PRAGMA table_info({table})")}
 
 
 def _partial_notification(result: TickResult, as_of: date) -> Notification:
@@ -764,6 +801,7 @@ def _run_tick_body(
     if not scoped and any(not b.legacy for b in plan.books):
         raise ValueError("portfolio books need the accounts schema; run `stonks db init`")
 
+    clock = _PhaseClock()
     # 1. signal phase: every active strategy scored once.
     ranker = Ranker(
         registry=registry,
@@ -800,12 +838,14 @@ def _run_tick_body(
         price_holds=_price_holds(state, as_of),
     )
     _expect_consumers(run)
+    clock.lap("signals")
 
     # 2. portfolio phase: one book at a time, each in its own transactions.
     results: list[BookResult] = []
     single = len(plan.books) == 1
     for book in plan.books:
         started_at = _iso_now()
+        book_clock = perf_counter()
         try:
             outcome = _run_book(run, book)
         except Exception as exc:
@@ -840,11 +880,14 @@ def _run_tick_body(
         )
         results.append(outcome)
         _record_portfolio_run(run, book, outcome, started_at)
+        clock.book(book.portfolio_id, perf_counter() - book_clock)
+    clock.lap("portfolios")
 
     # 3. model books, strictly after the real ledgers committed, then hooks.
     shadow_summary = _shadow_phase(run)
     _record_signal_phase(run)
     notify_signals = _notify_signals(run)
+    clock.lap("models")
     hook_summary = run_tick_hooks(
         TickHookContext(
             state=state,
@@ -878,7 +921,12 @@ def _run_tick_body(
     summary.update(shadow_summary)
     summary.update(hook_summary)
     summary.update(_run_facts(settings, dry_run))
+    clock.lap("hooks")
+    timings = clock.summary(settings.budget_seconds)
+    summary["timings"] = timings
     _close_tick(state, tick_id, status=status, summary=summary)
+    if timings["over_budget"] and not dry_run:
+        _alert_over_budget(notifier, tick_id, as_of, timings, log)
     if status == "noop":
         log.info("tick.noop", reason=summary.get("reason"))
     return TickResult(
@@ -890,6 +938,67 @@ def _run_tick_body(
         portfolios=tuple(results),
         dry_run=dry_run,
         broker_mode=_broker_mode(settings),
+    )
+
+
+class _PhaseClock:
+    """Wall time per tick phase and per book (REQ-PORT-TICK-21)."""
+
+    def __init__(self) -> None:
+        self._start = self._mark = perf_counter()
+        self.phases: dict[str, float] = {}
+        self.books: dict[str, float] = {}
+
+    def lap(self, phase: str) -> None:
+        now = perf_counter()
+        self.phases[phase] = round(now - self._mark, 3)
+        self._mark = now
+
+    def book(self, portfolio_id: str, seconds: float) -> None:
+        self.books[portfolio_id] = round(seconds, 3)
+
+    def summary(self, budget_seconds: float) -> dict[str, Any]:
+        total = round(perf_counter() - self._start, 3)
+        return {
+            "total_seconds": total,
+            "budget_seconds": budget_seconds,
+            "over_budget": total > budget_seconds,
+            "phases": dict(self.phases),
+            "books": dict(self.books),
+        }
+
+
+def _alert_over_budget(
+    notifier: Notifier | None, tick_id: str, as_of: date, timings: Mapping[str, Any], log: Any
+) -> None:
+    """The one admin alert of a tick that ran over its budget, naming the
+    slowest phase and book."""
+    phases: Mapping[str, float] = timings["phases"]
+    books: Mapping[str, float] = timings["books"]
+    slow_phase = max(phases, key=lambda k: phases[k]) if phases else None
+    slow_book = max(books, key=lambda k: books[k]) if books else None
+    minutes = timings["total_seconds"] / 60.0
+    budget = timings["budget_seconds"] / 60.0
+    parts = [f"The trading run took {minutes:.1f} minutes, over its {budget:.0f} minute budget."]
+    if slow_phase is not None:
+        parts.append(f"Slowest phase: {slow_phase} ({phases[slow_phase]:.0f} s).")
+    if slow_book is not None:
+        parts.append(f"Slowest book: {slow_book} ({books[slow_book]:.0f} s).")
+    log.warning("tick.over_budget", total_seconds=timings["total_seconds"], phase=slow_phase)
+    _safe_notify(
+        notifier,
+        Notification(
+            level="warning",
+            title="trading run over its time budget",
+            message=" ".join(parts),
+            fields={
+                "tick_id": tick_id,
+                "as_of": as_of.isoformat(),
+                "total_seconds": timings["total_seconds"],
+                "budget_seconds": timings["budget_seconds"],
+            },
+        ),
+        log,
     )
 
 
@@ -2671,10 +2780,25 @@ def _record_portfolio_run(
                 auto_subscriptions=sorted(
                     book.subscriptions_in(Mode.AUTO) + book.subscriptions_in(Mode.APPROVE)
                 ),
+                construction=_book_construction(run, book),
             ),
         )
     except Exception as exc:
         run.log.error("tick.portfolio_run_failed", portfolio_id=book.portfolio_id, error=str(exc))
+
+
+def _book_construction(run: _TickRun, book: TickBook) -> dict[str, Any] | None:
+    """The book's constructor and every knob value this run (REQ-PORT-CON-16),
+    or ``None`` when its construction does not validate."""
+    try:
+        construction = (
+            run.settings.construction
+            if book.legacy
+            else ConstructionSettings.from_mapping(book.spec.construction)
+        )
+    except Exception:
+        return None
+    return _construction_mapping(construction)
 
 
 def _construction_mapping(construction: ConstructionSettings) -> dict[str, Any]:

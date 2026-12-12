@@ -40,7 +40,7 @@ from stonks.production.live.stages import (
     trades_real_money,
 )
 from stonks.production.live.stamp import BookStamps
-from stonks.production.pnl import day_change, load_pnl
+from stonks.production.pnl import day_change, load_pnl, stale_as_of
 from stonks.store.bars import prices_relation
 
 #: Reporting currency when the held instruments don't agree on one (or the
@@ -152,10 +152,16 @@ class DayChangeView(BaseModel):
     value: float = Field(description="The book's value at the latest snapshot.")
     change: float | None
     change_pct: float | None = Field(description="change / the previous value (0.01 = +1%).")
+    stale: bool = Field(
+        default=False,
+        description="The newest price behind the figure (``day``) is older than one trading "
+        "day (REQ-PORT-PNL-13).",
+    )
 
     @classmethod
-    def of(cls, rows: Sequence[Any]) -> DayChangeView | None:
-        """From ``load_pnl`` rows (``None`` without rows)."""
+    def of(cls, rows: Sequence[Any], *, today: date | None = None) -> DayChangeView | None:
+        """From ``load_pnl`` rows (``None`` without rows). ``today``: the
+        day staleness is judged on (default: today in UTC)."""
         found = day_change(rows)
         if found is None:
             return None
@@ -165,6 +171,7 @@ class DayChangeView(BaseModel):
             value=float(found.value),
             change=finite(found.change),
             change_pct=finite(found.change_pct),
+            stale=stale_as_of(found.day, today or datetime.now(UTC).date()),
         )
 
 
@@ -362,9 +369,60 @@ class PortfolioSummaryView(BookStamped):
     )
 
 
+class ConstructionKnobView(BaseModel):
+    name: str
+    value: Any = None
+    #: The value the run before used (null without a run before).
+    previous: Any = None
+    changed: bool = False
+
+
+class ConstructionView(BaseModel):
+    """How the latest trading run built the portfolio: the constructor, every
+    knob value, and the knobs that changed since the run before with old
+    and new value (REQ-PORT-CON-16). ``recorded`` is false until a run
+    recorded one."""
+
+    portfolio_id: str
+    recorded: bool
+    tick_id: str | None = None
+    as_of: date | None = None
+    method: str | None = None
+    knobs: list[ConstructionKnobView] = []
+    previous_tick_id: str | None = None
+    previous_as_of: date | None = None
+    method_changed: bool = False
+
+
 class PortfolioService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
+
+    def construction(self, portfolio_id: str) -> ConstructionView:
+        """The latest run's construction of ``portfolio_id`` against the run
+        before. Callers resolve ``portfolio_id`` first."""
+        from stonks.production.portfolio_runs import construction_record
+
+        with self._ctx.state() as state:
+            found = construction_record(state, portfolio_id)
+        if found is None:
+            return ConstructionView(portfolio_id=portfolio_id, recorded=False)
+        return ConstructionView(
+            portfolio_id=portfolio_id,
+            recorded=True,
+            tick_id=found.tick_id,
+            as_of=found.as_of,
+            method=found.method,
+            knobs=[
+                ConstructionKnobView(
+                    name=k.name, value=k.value, previous=k.previous, changed=k.changed
+                )
+                for k in found.knobs
+            ],
+            previous_tick_id=found.previous_tick_id,
+            previous_as_of=found.previous_as_of,
+            method_changed=found.method_changed,
+        )
 
     def resolve(self, principal: Principal, portfolio_id: str | None = None) -> str:
         """The portfolio a read is about. ``portfolio_id`` must be the

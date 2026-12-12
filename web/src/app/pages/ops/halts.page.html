@@ -11,6 +11,14 @@
 </p>
 
 <div class="section-stack">
+  @if (noBook()) {
+    <app-no-book
+      [message]="
+        'When trading on one of your portfolios stops, the stop and the way to resume it show here. Open a paper portfolio first.'
+          | t
+      "
+    />
+  }
   @if (unknown(); as u) {
     <!-- Never shown as clear when the state cannot be read (REQ-PORT-UX-12). -->
     <div class="callout halt-unknown" data-tone="warn" role="status">

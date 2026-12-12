@@ -461,6 +461,29 @@ describe('standfirst', () => {
   });
 });
 
+describe('standfirst: a missed trading run (REQ-PORT-TICK-19)', () => {
+  const base = { mode: 'paper' as const, dayReturn: null, sessionDay: null, lastRun: null };
+
+  it('says the run due did not finish, with the reason, before the last run', () => {
+    expect(
+      standfirst({
+        ...base,
+        nextRun: null,
+        missed: { at: 'Fri 22:15', reason: 'did not run' },
+        lastRun: { at: 'Thu 22:15', word: 'Done' },
+      }),
+    ).toBe(
+      'Your paper portfolio has not moved yet. The trading run due Fri 22:15 has not finished: it did not start. Last trading run Thu 22:15: Done.',
+    );
+    expect(
+      standfirst({ ...base, nextRun: null, missed: { at: '22:15', reason: 'still running' } }),
+    ).toContain('has not finished: it is still running.');
+    expect(
+      standfirst({ ...base, nextRun: null, missed: { at: '22:15', reason: 'odd' } }),
+    ).toContain('has not finished: it did not finish.');
+  });
+});
+
 describe('sessionDayName', () => {
   beforeEach(() => activeFormat.set({ locale: 'en-GB', timeZone: 'UTC', dateStyle: 'iso' }));
   afterEach(() => activeFormat.set(browserFormat()));

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/auth/session.service';
 import { dayChangeFrom } from '../../core/format/day-change';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import {
   activeFormat,
   formatLongDay,
@@ -46,7 +46,16 @@ export interface StandfirstFacts {
   nextRun: string | null;
   /** A run is scheduled but no scheduler is alive, so none will start (F5). */
   stopped?: boolean;
+  /** A trading run not finished 15 minutes after its due time, and why (REQ-PORT-TICK-19). */
+  missed?: { at: string; reason: string } | null;
 }
+
+/** Why a trading run is missed, as the end of a sentence. */
+const MISSED_REASONS: Record<string, string> = {
+  'did not run': msg('it did not start'),
+  'still running': msg('it is still running'),
+  failed: msg('it failed'),
+};
 
 /**
  * The sentences under the title, built from data (flow 1): how the
@@ -91,6 +100,12 @@ export function standfirst(f: StandfirstFacts): string {
   } else {
     parts.push(t('What your strategies signalled, and what runs next.'));
   }
+  if (f.missed) {
+    const reason = t(MISSED_REASONS[f.missed.reason] ?? msg('it did not finish'));
+    parts.push(
+      t('The trading run due {at} has not finished: {reason}.', { at: f.missed.at, reason }),
+    );
+  }
   if (f.lastRun) {
     parts.push(t('Last trading run {at}: {word}.', { at: f.lastRun.at, word: t(f.lastRun.word) }));
   }
@@ -124,6 +139,14 @@ export function sessionDayName(day: string | null | undefined, now = new Date())
     month: 'short',
     timeZone: 'UTC',
   }).format(at);
+}
+
+/** The missed trading run as the standfirst names it, or null. */
+function missedRun(
+  missed: { due_at: string; reason: string } | null,
+  now: number,
+): { at: string; reason: string } | null {
+  return missed ? { at: runTime(missed.due_at, now), reason: missed.reason } : null;
 }
 
 /** "22:15" today, else "Fri 22:15". */
@@ -280,6 +303,7 @@ export class HomePage {
       lastRun: last ? { at: runTime(last.started_at, now), word: runWord(last.status) } : null,
       nextRun: job?.next_run_at ? runTime(job.next_run_at, now) : null,
       stopped: this.day.schedulerStopped(),
+      missed: missedRun(this.day.missedRun(), now),
     });
   });
 

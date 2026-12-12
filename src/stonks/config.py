@@ -436,6 +436,9 @@ class ProductionConfig(BaseModel):
     # pool starts only for at least ``parallel_min_estimates`` estimates.
     scoring_workers: int = Field(default=0, ge=0)
     parallel_min_estimates: int = Field(default=2000, ge=1)
+    # A tick that runs longer than this sends one admin alert
+    # (REQ-PORT-TICK-21). It never stops the tick.
+    tick_budget_minutes: float = Field(default=10.0, gt=0)
     # ``[production.quit_rule]`` (BL-29): alert (and with auto_demote, move
     # to shadow) an active strategy whose attributed drawdown passes
     # quit_multiple x its backtest drawdown.

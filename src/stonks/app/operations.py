@@ -21,7 +21,8 @@ from stonks.config import HealthConfig, RiskPolicy
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.returns import mwr, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
-from stonks.production.pnl import PnlRow, load_pnl
+from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_of
+from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.store.bars import prices_relation
 
@@ -37,6 +38,34 @@ class PnlRowView(BaseModel):
     cumulative_return: float | None
     #: <= 0, relative to the running peak since inception.
     drawdown: float
+
+
+class PnlCostSplitView(BaseModel):
+    """What the book's value change over the rows is made of. Costs are
+    positive: ``market - fees - financing - slippage = total``."""
+
+    #: The value change before costs (null when the rows give no change).
+    market: float | None
+    fees: float
+    financing: float
+    slippage: float
+    #: The value change after costs, deposits and withdrawals taken out.
+    total: float | None
+
+
+class PnlCorrectionView(BaseModel):
+    """A past day whose value changed after it was first recorded: that
+    day and the next were recomputed (REQ-PORT-PNL-19)."""
+
+    day: date
+    previous_value: float
+    new_value: float
+    change: float
+    #: Which writer changed it: ``tick`` (a rerun of that day),
+    #: ``sync`` (a broker sync) or ``import`` (a statement import).
+    source: str
+    tick_id: str | None = None
+    recorded_at: datetime
 
 
 class PnlSeries(BaseModel):
@@ -63,6 +92,15 @@ class PnlSeries(BaseModel):
     #: The headline value and day change (real portfolios), the same one
     #: ``/api/insights`` carries.
     day_change: DayChangeView | None = None
+    #: The day of the newest price behind the figures, and whether it is
+    #: older than one trading day (REQ-PORT-PNL-13).
+    as_of: date | None = None
+    stale: bool = False
+    #: Fees, financing and slippage apart from market P&L over the rows
+    #: (REQ-PORT-PNL-15). Null for shadow books.
+    costs: PnlCostSplitView | None = None
+    #: Changes to past days inside the rows' range (REQ-PORT-PNL-19).
+    corrections: list[PnlCorrectionView] = []
 
 
 class ShadowPnlSummary(StrategyNamed):
@@ -238,11 +276,22 @@ class OperationsService:
             found, flow_missing = flows_or_missing(
                 state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
             )
-        flows = found or []
+            flows = found or []
+            points = [(r.day, r.total_value) for r in rows]
+            # Costs inside the change: those after the first row's value.
+            window = rows[0].day + timedelta(days=1) if rows else since
+            split = cost_split(
+                state,
+                portfolio_id,
+                since=window,
+                value_change=_value_change(points, flows) if not flow_missing else None,
+            )
+            corrections = load_corrections(state, portfolio_id, since=since)
         base_rows, missing = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
-        points = [(r.day, r.total_value) for r in rows]
+        today = datetime.now(UTC).date()
+        as_of = rows[-1].day if rows else None
         return PnlSeries(
             strategy_id=None,
             rows=[_pnl_view(r) for r in rows],
@@ -252,7 +301,28 @@ class OperationsService:
             net_flows=net_flows(points, flows),
             twr=None if flow_missing else twr(points, flows),
             mwr=None if flow_missing else mwr(points, flows),
-            day_change=DayChangeView.of(rows),
+            day_change=DayChangeView.of(rows, today=today),
+            as_of=as_of,
+            stale=as_of is not None and stale_as_of(as_of, today),
+            costs=PnlCostSplitView(
+                market=finite(split.market),
+                fees=split.fees,
+                financing=split.financing,
+                slippage=split.slippage,
+                total=finite(split.total),
+            ),
+            corrections=[
+                PnlCorrectionView(
+                    day=c.day,
+                    previous_value=c.previous_value,
+                    new_value=c.new_value,
+                    change=c.change,
+                    source=c.source,
+                    tick_id=c.tick_id,
+                    recorded_at=datetime.fromisoformat(c.recorded_at),
+                )
+                for c in corrections
+            ],
         )
 
     def _base_rows(
@@ -301,7 +371,13 @@ class OperationsService:
             if not known:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}")
             rows = load_pnl(state, since=since, strategy_id=strategy_id)
-        return PnlSeries(strategy_id=strategy_id, rows=[_pnl_view(r) for r in rows])
+        as_of = rows[-1].day if rows else None
+        return PnlSeries(
+            strategy_id=strategy_id,
+            rows=[_pnl_view(r) for r in rows],
+            as_of=as_of,
+            stale=as_of is not None and stale_as_of(as_of, datetime.now(UTC).date()),
+        )
 
     def shadow_pnl_summaries(
         self, *, since: date | None = None, limit: int, offset: int
@@ -423,6 +499,14 @@ def _snapshot_points(state: Any, portfolio_id: str) -> tuple[list[Any], str]:
     found = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
     base = str(found[0]["base_currency"]).upper() if found else "USD"
     return [by_day[d] for d in sorted(by_day)], base
+
+
+def _value_change(points: Sequence[tuple[date, float]], flows: Sequence[Any]) -> float | None:
+    """The value change over ``points`` less the deposits and withdrawals
+    inside them (0 with one point, ``None`` without points)."""
+    if len(points) < 2:
+        return 0.0 if points else None
+    return points[-1][1] - points[0][1] - net_flows(points, flows)
 
 
 def _pnl_view(row: PnlRow) -> PnlRowView:

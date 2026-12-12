@@ -690,3 +690,73 @@ def test_another_jobs_running_row_does_not_block_run_now(client, settings):
     _running_row(settings, "backup", datetime.now(UTC).isoformat())
     resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
     assert resp.status_code == 202, resp.text
+
+
+# ---- REQ-PORT-TICK-19: a missed trading run shows within 15 minutes ------------------
+
+
+def _tick_schedule(settings, fake_source, tmp_path, now):
+    from datetime import time as clock_time
+
+    from stonks.scheduling.config import DailyTriggerConfig
+
+    config = SchedulerConfig(
+        backend="local",
+        lock_path=tmp_path / "scheduler.lock",
+        jobs=[
+            JobConfig(
+                name="tick",
+                action="tick",
+                trigger=DailyTriggerConfig(at=clock_time(21, 0)),
+            ),
+        ],
+    )
+    svc = _services(settings, fake_source, config)
+    svc.schedule = ScheduleService(svc.context, config=config, clock=lambda: now)
+    svc.schedule.bind(svc)
+    return svc.schedule
+
+
+def test_a_trading_run_that_did_not_run_shows_15_minutes_after_it_was_due(
+    settings, seeded, fake_source, tmp_path
+):
+    from datetime import UTC, datetime
+
+    early = _tick_schedule(
+        settings, fake_source, tmp_path, datetime(2026, 9, 25, 21, 10, tzinfo=UTC)
+    )
+    store = early._store()
+    store.register_instance("inst1", host="h", pid=1, now=datetime(2026, 9, 1, tzinfo=UTC))
+    assert early.overview().missed_trading_run is None  # only 10 minutes late
+
+    late = _tick_schedule(
+        settings, fake_source, tmp_path, datetime(2026, 9, 25, 21, 16, tzinfo=UTC)
+    )
+    missed = late.overview().missed_trading_run
+    assert missed is not None
+    assert missed.job == "tick" and missed.reason == "did not run"
+    assert missed.due_at == datetime(2026, 9, 25, 21, 0, tzinfo=UTC)
+    assert missed.as_of.isoformat() == "2026-09-25"
+
+
+def test_a_finished_trading_run_is_not_missed(settings, seeded, fake_source, tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime(2026, 9, 25, 21, 30, tzinfo=UTC)
+    schedule = _tick_schedule(settings, fake_source, tmp_path, now)
+    store = schedule._store()
+    store.register_instance("inst1", host="h", pid=1, now=datetime(2026, 9, 1, tzinfo=UTC))
+    spec = next(s for s in schedule._specs() if s.action == "tick")
+    fire = spec.trigger.last_fire_at_or_before(now, timedelta(days=2))
+    run_id = store.claim(spec, fire, instance_id="inst1", now=now, catch_up=False)
+    store.finish(run_id, "succeeded", now=now)
+    assert schedule.overview().missed_trading_run is None
+
+
+def test_no_missed_run_before_any_scheduler_ever_ran(settings, seeded, fake_source, tmp_path):
+    from datetime import UTC, datetime
+
+    schedule = _tick_schedule(
+        settings, fake_source, tmp_path, datetime(2026, 9, 25, 22, tzinfo=UTC)
+    )
+    assert schedule.overview().missed_trading_run is None

@@ -25,11 +25,69 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
+import numpy as np
+
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.production.ledger import ledger_filter
 from stonks.store.state import SqliteState
 
 DEFAULT_MAX_GAP_DAYS = 4
+
+#: A P&L figure is stale when more trading days than this (Monday to
+#: Friday) separate its newest price from today (REQ-PORT-PNL-13).
+STALE_AFTER_TRADING_DAYS = 1
+
+
+def stale_as_of(day: date, today: date) -> bool:
+    """True when the newest price behind a P&L figure, dated ``day``, is
+    older than one trading day on ``today``. Weekends and a Saturday
+    crypto day never count, so Friday's figure read on Monday is fresh."""
+    return int(np.busday_count(day, today)) > STALE_AFTER_TRADING_DAYS
+
+
+@dataclass(frozen=True)
+class PnlCorrection:
+    """One change to a past day's snapshot value (REQ-PORT-PNL-19): the
+    newer snapshot now counts, so that day and the day after recompute."""
+
+    day: date
+    previous_value: float
+    new_value: float
+    #: ``tick``, ``sync`` or ``import``: which writer changed the day.
+    source: str
+    tick_id: str | None
+    recorded_at: str
+
+    @property
+    def change(self) -> float:
+        return self.new_value - self.previous_value
+
+
+def load_corrections(
+    state: SqliteState, portfolio_id: str, *, since: date | None = None
+) -> list[PnlCorrection]:
+    """The portfolio's recorded corrections, oldest first (none before
+    migration 093)."""
+    if not state.sql(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pnl_corrections'"
+    ):
+        return []
+    rows = state.sql(
+        "SELECT as_of, previous_value, new_value, source, tick_id, recorded_at"
+        " FROM pnl_corrections WHERE portfolio_id = ? AND as_of >= ? ORDER BY id",
+        [portfolio_id, since.isoformat() if since else ""],
+    )
+    return [
+        PnlCorrection(
+            day=date.fromisoformat(r["as_of"]),
+            previous_value=float(r["previous_value"]),
+            new_value=float(r["new_value"]),
+            source=r["source"],
+            tick_id=r["tick_id"],
+            recorded_at=r["recorded_at"],
+        )
+        for r in rows
+    ]
 
 
 @dataclass(frozen=True)

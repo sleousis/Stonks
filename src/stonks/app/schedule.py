@@ -253,6 +253,22 @@ class MarketSessionsView(BaseModel):
     time_zone: str = "UTC"
 
 
+class MissedRunView(BaseModel):
+    """A scheduled trading run that did not finish within
+    :data:`MISSED_RUN_GRACE` of its due time (REQ-PORT-TICK-19)."""
+
+    job: str
+    due_at: datetime
+    as_of: date
+    #: ``did not run``, ``still running``, ``failed`` or another run status.
+    reason: str
+
+
+#: How soon after its due time a trading run that has not finished shows
+#: as missed on Today (REQ-PORT-TICK-19). A job's own shorter deadline wins.
+MISSED_RUN_GRACE = timedelta(minutes=15)
+
+
 class ScheduleView(BaseModel):
     #: The backend ``[scheduler].backend`` resolves to.
     backend: str
@@ -265,6 +281,9 @@ class ScheduleView(BaseModel):
     recent: list[ScheduledRunView]
     #: Market session times from the calendar (null if it cannot be read).
     market: MarketSessionsView | None = None
+    #: The newest trading run that has not finished 15 minutes after it was
+    #: due, with the reason when known (null when none is missed).
+    missed_trading_run: MissedRunView | None = None
 
 
 class ProbeView(BaseModel):
@@ -463,6 +482,50 @@ class ScheduleService:
             jobs=jobs,
             recent=recent,
             market=self.market_sessions(now),
+            missed_trading_run=self._missed_trading_run(specs, jobs, store, now),
+        )
+
+    def _missed_trading_run(
+        self, specs: list[JobSpec], jobs: list[ScheduledJobView], store: RunStore, now: datetime
+    ) -> MissedRunView | None:
+        """The newest trading run due more than 15 minutes ago without a
+        finished run. A job that is off here never counts, and a read that
+        fails shows nothing rather than a false alarm."""
+        from dataclasses import replace
+
+        from stonks.scheduling.deadman import missed_deadlines
+
+        off = {j.name for j in jobs if j.off_reason}
+        ticks = [
+            replace(s, deadline=min(s.deadline or MISSED_RUN_GRACE, MISSED_RUN_GRACE))
+            for s in specs
+            if s.action == "tick" and s.name not in off
+        ]
+        if not ticks:
+            return None
+        try:
+            first = store.first_started_at()
+            if first is None:  # no scheduler ever ran: the stopped notice says so
+                return None
+            latest = store.latest_instance()
+            misses = missed_deadlines(
+                ticks,
+                store,
+                now,
+                not_before=first,
+                new_jobs_since=latest["started_at"] if latest else None,
+            )
+        except Exception as exc:
+            _log.warning("schedule.missed_run_failed", error_type=type(exc).__name__)
+            return None
+        if not misses:
+            return None
+        miss = max(misses, key=lambda m: m.fire.scheduled_for)
+        return MissedRunView(
+            job=miss.job_name,
+            due_at=miss.fire.scheduled_for,
+            as_of=miss.fire.as_of,
+            reason=miss.reason,
         )
 
     def _live_portfolios(self) -> list[LivePortfolioRef]:

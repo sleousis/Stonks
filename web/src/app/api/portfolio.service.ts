@@ -6,6 +6,7 @@ import { unwrap } from './api-call';
 import {
   getPnl,
   getPortfolio,
+  getPortfolioConstruction,
   getPortfolioTotals,
   listPortfolioSnapshots,
 } from './generated/sdk.gen';
@@ -31,6 +32,11 @@ export class PortfolioService {
   /** Daily P&L rows (value, returns, drawdown) of the real simulated portfolio. */
   pnl(query?: GetPnlData['query']) {
     return unwrap(getPnl({ query: { ...this.ctx.query(), ...query } }));
+  }
+
+  /** How the latest trading run built the book, and the knobs that changed since the run before. */
+  construction() {
+    return unwrap(getPortfolioConstruction({ query: this.ctx.query() }));
   }
 
   /** Admins: cash and value summed across every trader. No holdings, no names. */

@@ -25,6 +25,32 @@ describe('InsightsPage', () => {
   const live = signal(false);
   let base = 'USD';
   const seen: string[] = [];
+  const PNL = {
+    strategy_id: null,
+    rows: [
+      {
+        day: '2026-12-03',
+        total_value: 100_000,
+        daily_change: null,
+        daily_return: null,
+        cumulative_return: 0,
+        drawdown: 0,
+      },
+      {
+        day: '2026-12-04',
+        total_value: 101_000,
+        daily_change: 1_000,
+        daily_return: 0.01,
+        cumulative_return: 0.01,
+        drawdown: 0,
+      },
+    ],
+    as_of: '2026-12-04',
+    stale: false,
+    costs: { market: 1_020, fees: 12, financing: 3, slippage: 5, total: 1_000 },
+    corrections: [] as object[],
+  };
+  let pnlBody: typeof PNL = PNL;
 
   function setup(): void {
     TestBed.configureTestingModule({
@@ -59,6 +85,7 @@ describe('InsightsPage', () => {
     live.set(false);
     base = 'USD';
     seen.length = 0;
+    pnlBody = PNL;
   });
 
   afterEach(() => http.verify());
@@ -77,6 +104,8 @@ describe('InsightsPage', () => {
         return req.flush(totalsBody);
       case '/api/portfolio/snapshots':
         return req.flush(SNAPSHOTS);
+      case '/api/pnl':
+        return req.flush(pnlBody);
       default:
         throw new Error(`unexpected request ${url.pathname}`);
     }
@@ -342,5 +371,47 @@ describe('InsightsPage', () => {
     expect(agreementLine({ ...AGREEMENT.holdings[0], agree: 2, disagree: 0 })).toBe(
       '2 agree, 0 disagree',
     );
+  });
+  it('splits the change into market moves, fees, financing and slippage (REQ-PORT-PNL-15)', async () => {
+    setup();
+    await flushAll();
+    const split = el.querySelector('section[aria-labelledby="costs-title"]')!;
+    expect(split).not.toBeNull();
+    const text = split.textContent ?? '';
+    expect(text).toContain('Market moves');
+    expect(text).toContain('+$1,020.00');
+    expect(text).toContain('-$12.00');
+    expect(text).toContain('-$3.00');
+    expect(text).toContain('-$5.00');
+    expect(text).toContain('+$1,000.00');
+    expect(text).not.toContain('Corrected days');
+  });
+
+  it('lists corrected days with what changed and who changed it (REQ-PORT-PNL-19)', async () => {
+    pnlBody = {
+      ...PNL,
+      corrections: [
+        {
+          day: '2026-12-03',
+          previous_value: 100_000,
+          new_value: 99_500,
+          change: -500,
+          source: 'sync',
+          tick_id: null,
+          recorded_at: '2026-12-04T09:00:00Z',
+        },
+      ],
+    };
+    setup();
+    await flushAll();
+    const text = el.querySelector('.corrections')?.textContent ?? '';
+    expect(text).toContain('$100,000.00 became $99,500.00 (a broker sync)');
+  });
+
+  it('marks the figures stale with the day of their prices (REQ-PORT-PNL-13)', async () => {
+    pnlBody = { ...PNL, stale: true };
+    setup();
+    await flushAll();
+    expect(el.querySelector('.stale-note')?.textContent).toContain('more than one trading day ago');
   });
 });

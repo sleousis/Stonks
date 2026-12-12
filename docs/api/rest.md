@@ -596,6 +596,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/decisions` | List Trade Decisions | `data.read` |  | [Page_TradeDecisionView_](#page_tradedecisionview_) |
 | GET | `/api/portfolio` | Get Portfolio | sign-in |  | [PortfolioView](#portfolioview) |
+| GET | `/api/portfolio/construction` | Get Construction | sign-in |  | [ConstructionView](#constructionview) |
 | GET | `/api/portfolio/snapshots` | List Snapshots | sign-in |  | [Page_SnapshotView_](#page_snapshotview_) |
 | GET | `/api/portfolio/totals` | Get Totals | `portfolio.totals` |  | [PortfolioTotalsView](#portfoliototalsview) |
 | GET | `/api/portfolios` | List Portfolios | `data.read` |  | [Page_PortfolioSummaryView_](#page_portfoliosummaryview_) |
@@ -2020,6 +2021,31 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | `kind` | "terms" \| "privacy" \| "risk" | yes |  |
 | `version` | integer | yes |  |
 
+### ConstructionKnobView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changed` | boolean | no |  |
+| `name` | string | yes |  |
+| `previous` | any | no |  |
+| `value` | any | no |  |
+
+### ConstructionView
+
+How the latest trading run built the portfolio: the constructor, every knob value, and the knobs that changed since the run before with old and new value (REQ-PORT-CON-16). ``recorded`` is false until a run recorded one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+| `knobs` | list[[ConstructionKnobView](#constructionknobview)] | no |  |
+| `method` | string \| null | no |  |
+| `method_changed` | boolean | no |  |
+| `portfolio_id` | string | yes |  |
+| `previous_as_of` | date \| null | no |  |
+| `previous_tick_id` | string \| null | no |  |
+| `recorded` | boolean | yes |  |
+| `tick_id` | string \| null | no |  |
+
 ### ContextRef
 
 | Field | Type | Required | Description |
@@ -2247,6 +2273,7 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 | `change_pct` | number \| null | yes | change / the previous value (0.01 = +1%). |
 | `day` | date | yes | The trading day of the latest snapshot. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
+| `stale` | boolean | no | The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13). |
 | `value` | number | yes | The book's value at the latest snapshot. |
 
 ### DayNoteRequest
@@ -5049,6 +5076,17 @@ Migrations by store: file stems (``"068_drain"``) or the version numbers the sto
 | `lake` | list[string] | no |  |
 | `state` | list[string] | no |  |
 
+### MissedRunView
+
+A scheduled trading run that did not finish within :data:`MISSED_RUN_GRACE` of its due time (REQ-PORT-TICK-19).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `due_at` | date-time | yes |  |
+| `job` | string | yes |  |
+| `reason` | string | yes |  |
+
 ### ModelAdminAction
 
 | Field | Type | Required | Description |
@@ -6653,6 +6691,32 @@ Realised P&L of closed legs by exit day, ISO week and month.
 | `weeks` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `worst_day` | string \| null | yes |  |
 
+### PnlCorrectionView
+
+A past day whose value changed after it was first recorded: that day and the next were recomputed (REQ-PORT-PNL-19).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `change` | number | yes |  |
+| `day` | date | yes |  |
+| `new_value` | number | yes |  |
+| `previous_value` | number | yes |  |
+| `recorded_at` | date-time | yes |  |
+| `source` | string | yes |  |
+| `tick_id` | string \| null | no |  |
+
+### PnlCostSplitView
+
+What the book's value change over the rows is made of. Costs are positive: ``market - fees - financing - slippage = total``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fees` | number | yes |  |
+| `financing` | number | yes |  |
+| `market` | number \| null | yes |  |
+| `slippage` | number | yes |  |
+| `total` | number \| null | yes |  |
+
 ### PnlRowView
 
 | Field | Type | Required | Description |
@@ -6671,13 +6735,17 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
 | `base_currency` | string \| null | no |  |
 | `base_rows` | list[[PnlRowView](#pnlrowview)] \| null | no |  |
+| `corrections` | list[[PnlCorrectionView](#pnlcorrectionview)] | no |  |
+| `costs` | [PnlCostSplitView](#pnlcostsplitview) \| null | no |  |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `mwr` | number \| null | no |  |
 | `net_flows` | number | no |  |
 | `rows` | list[[PnlRowView](#pnlrowview)] | yes |  |
+| `stale` | boolean | no |  |
 | `strategy_id` | string \| null | yes |  |
 | `twr` | number \| null | no |  |
 
@@ -8108,6 +8176,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `hosted` | boolean | yes |  |
 | `jobs` | list[[ScheduledJobView](#scheduledjobview)] | yes |  |
 | `market` | [MarketSessionsView](#marketsessionsview) \| null | no |  |
+| `missed_trading_run` | [MissedRunView](#missedrunview) \| null | no |  |
 | `recent` | list[[ScheduledRunView](#scheduledrunview)] | yes |  |
 | `running` | boolean \| null | no |  |
 
@@ -9578,6 +9647,8 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `as_of` | date \| null | no | The trading date the tick ran for (null for rows that predate it). |
 | `finished_at` | date-time \| null | yes |  |
 | `id` | string | yes |  |
+| `settings_hash` | string \| null | no | SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it. |
+| `settings_overrides` | object \| null | no | The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else. |
 | `started_at` | date-time | yes |  |
 | `status` | "running" \| "ok" \| "partial" \| "error" | yes |  |
 | `summary` | [TickSummary](#ticksummary) \| null | yes |  |
@@ -9590,6 +9661,8 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `finished_at` | date-time \| null | yes |  |
 | `id` | string | yes |  |
 | `orders` | list[[OrderView](#orderview)] | yes |  |
+| `settings_hash` | string \| null | no | SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it. |
+| `settings_overrides` | object \| null | no | The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else. |
 | `started_at` | date-time | yes |  |
 | `status` | "running" \| "ok" \| "partial" \| "error" | yes |  |
 | `summary` | [TickSummary](#ticksummary) \| null | yes |  |

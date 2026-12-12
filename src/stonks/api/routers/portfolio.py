@@ -10,7 +10,12 @@ from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, 
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
-from stonks.app.portfolio import PortfolioTotalsView, PortfolioView, SnapshotView
+from stonks.app.portfolio import (
+    ConstructionView,
+    PortfolioTotalsView,
+    PortfolioView,
+    SnapshotView,
+)
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -34,6 +39,16 @@ def list_snapshots(
     return services.portfolio.snapshots(
         limit=page.limit, offset=page.offset, portfolio_id=portfolio_id
     )
+
+
+@router.get(
+    "/construction", response_model=ConstructionView, operation_id="getPortfolioConstruction"
+)
+def get_construction(services: ServicesDep, portfolio_id: PortfolioIdDep) -> ConstructionView:
+    """How the latest trading run built one of your portfolios: the
+    constructor, every knob value and the knobs that changed since the run
+    before, with old and new value."""
+    return services.portfolio.construction(portfolio_id)
 
 
 @router.get(

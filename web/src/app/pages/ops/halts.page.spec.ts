@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, computed, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
@@ -111,12 +112,14 @@ describe('HaltsPage', () => {
     me: MeView = ADMIN,
     portfolios: PortfolioRef[] = [],
     halts: HaltView[] = [KILL, BREAKER, OLD],
+    noBook = false,
   ): Promise<void> {
     confirm = vi.fn().mockResolvedValue(true);
     stepUp = vi.fn().mockResolvedValue(true);
     const options = signal(portfolios);
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
         { provide: ConfirmService, useValue: { confirm } },
@@ -127,6 +130,8 @@ describe('HaltsPage', () => {
             options,
             current: computed(() => options().find((p) => p.is_default) ?? options()[0] ?? null),
             load: () => Promise.resolve(),
+            state: () => 'ready',
+            noBook: () => noBook,
           },
         },
       ],
@@ -494,6 +499,18 @@ describe('HaltsPage', () => {
       expect(button('Refresh')).toBeUndefined();
       expect(el.textContent).not.toContain('None active');
       expect(el.textContent).not.toContain('No past halts');
+    });
+  });
+
+  describe('as a first-time trader with no portfolio (REQ-PORT-UX-14)', () => {
+    beforeEach(() => setup(TRADER, [], [], true));
+
+    it('says what shows here and offers one way to open a paper portfolio', () => {
+      const empty = el.querySelector('app-no-book')!;
+      expect(empty).not.toBeNull();
+      expect(empty.textContent).toContain('the stop and the way to resume it show here');
+      const links = [...empty.querySelectorAll('a')];
+      expect(links.map((a) => a.textContent?.trim())).toEqual(['Open a paper portfolio']);
     });
   });
 

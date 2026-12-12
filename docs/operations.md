@@ -66,6 +66,13 @@ flowchart LR
 
 Run `uv run stonks db init` after every upgrade, before the first tick. It applies new migrations to both stores.
 
+### What each tick records
+
+- **Timings.** The tick summary holds `timings`: seconds per phase (signals, portfolios, models, hooks) and per book. A real tick that runs longer than `[production] tick_budget_minutes` (10) sends one warning to the admin alerts. It never stops the tick.
+- **Settings.** Each `tick_runs` row stores `settings_hash`, the SHA-256 of the effective settings (TOML plus console overrides, secrets masked), and `settings_overrides_json`, the overrides in force. Two ticks with the same hash ran with the same settings.
+- **Construction.** Each `portfolio_runs` row stores the book's constructor and knob values. Portfolio > Portfolios shows the latest run's knobs and the ones that changed since the run before.
+- **P&L corrections.** When a later snapshot changes a past day's value (such as a rerun of that day), a `pnl_corrections` row records the old and new value, the writer and the time. The P&L reads the newest snapshot per day, so that day and the next recompute. Portfolio overview lists the corrected days. A fill that arrives late does not restate the days before it was booked yet: it shows on the day it is booked.
+
 ### First run: the starter set
 
 A fresh install has no strategy, so new traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (admins). It is safe to run again.
@@ -227,6 +234,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 ### Dead-man checks
 
 - **Deadlines.** A watchdog checks every `watchdog_seconds` that each job with `deadline_minutes` succeeded (or was skipped) in time. A miss sends one error alert, recorded in `scheduler_deadline_alerts` so restarts don't repeat it. A job that has never run (just added or switched on) is only watched from the scheduler's start.
+- **Missed trading run on Today.** A trading run that has not finished 15 minutes after its due time shows on Today with the reason (did not start, still running or failed). `GET /api/schedule` carries it as `missed_trading_run`.
 - **Pings.** With `ping_url_env`, a job POSTs `<url>/start`, then `<url>` or `<url>/fail`. The external monitor alerts when pings stop, which also covers a dead scheduler or server. Logs show only `scheme://host/***`.
 - **Engine dead-man.** The same watchdog checks each live intraday engine. When no bar close was dispatched for `[streaming.monitor] deadman_minutes` (5) while the engine's market is open, it sends one error alert per silent stretch. Silence counts from the last bar close, the engine's start or today's open, whichever is latest. A stopped engine or a closed market never alerts. The alert is recorded in `scheduler_deadline_alerts` as job `engine:<id>`, so restarts don't repeat it. `python -m stonks.scheduling check` runs it once too.
 
