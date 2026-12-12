@@ -19,6 +19,8 @@ from stonks.app.manual_orders import (
     ManualOrderResult,
     OrderCancelRequest,
     OrderCancelResult,
+    OrderOverrideRequest,
+    OrderOverrideView,
     TradePlanRequest,
     TradePlanView,
 )
@@ -61,6 +63,23 @@ def preview_manual_order(
     """Run every check of an order and say what would be placed. Nothing is
     recorded or sent."""
     return services.manual_orders.preview(principal, body)
+
+
+@router.post(
+    "/manual/overrides",
+    response_model=OrderOverrideView,
+    operation_id="grantOrderOverride",
+    dependencies=needs(Permission.RISK_OVERRIDE),
+)
+def grant_order_override(
+    services: ServicesDep, principal: PrincipalDep, body: OrderOverrideRequest
+) -> OrderOverrideView:
+    """Let one blocked manual order through once (REQ-PORT-PRE-11). Admins
+    only, in a signed-in browser with a fresh second factor. The order is
+    then placed with ``override_id``: the named rule is left out for it
+    alone, every other check still runs, and the limit never changes. The
+    grant and the use are audited."""
+    return services.manual_orders.grant_override(principal, body)
 
 
 @router.post(

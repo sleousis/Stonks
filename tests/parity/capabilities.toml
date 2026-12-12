@@ -2098,6 +2098,15 @@ cli = { limited = "sizing is a step of the console ticket; the CLI takes a quant
 mcp = { limited = "the assistant proposes quantities in drafts; a person sizes on the ticket" }
 
 [[capability]]
+id = "orders.manual_override"
+domain = "trading"
+title = "Let one blocked manual order through once (admin)"
+routes = ["POST /api/orders/manual/overrides"]
+console = "grantOrderOverride"
+cli = { limited = "needs a fresh second factor in a signed-in browser, which the shell has not" }
+mcp = { limited = "needs a fresh second factor in a signed-in browser, never a token" }
+
+[[capability]]
 id = "orders.cancel"
 domain = "trading"
 title = "Cancel a working order of your portfolio"

@@ -96,19 +96,28 @@ def _request(
     portfolio: str | None,
     client_id: str | None,
     allow_reduce: bool,
+    stop: float | None = None,
+    tif: str | None = None,
 ) -> Any:
     from stonks.app.manual_orders import ManualOrderRequest
 
     if side not in ("buy", "sell"):
         raise typer.BadParameter("buy or sell", param_hint="--side")
+    if tif not in (None, "day", "gtc"):
+        raise typer.BadParameter("day or gtc", param_hint="--tif")
+    # REQ-EXEC-MAN-13: --stop makes a stop order, with --limit a stop-limit.
+    kinds = {(False, False): "market", (True, False): "limit"}
+    kinds |= {(False, True): "stop", (True, True): "stop_limit"}
     try:
         return ManualOrderRequest(
             portfolio_id=portfolio,
             ticker=ticker,
             side=side,  # type: ignore[arg-type]
             quantity=quantity,
-            order_type="limit" if limit is not None else "market",
+            order_type=kinds[(limit is not None, stop is not None)],  # type: ignore[arg-type]
             limit_price=limit,
+            trigger_price=stop,
+            time_in_force=tif,  # type: ignore[arg-type]
             reason=reason,
             client_id=client_id,
             allow_reduce=allow_reduce,
@@ -121,6 +130,10 @@ _TICKER = typer.Option(..., "--ticker", help="instrument id, e.g. AAPL.US")
 _SIDE = typer.Option(..., "--side", help="buy | sell")
 _QTY = typer.Option(..., "--quantity", help="shares or units")
 _LIMIT = typer.Option(None, "--limit", help="limit price (a limit order); default: market")
+_STOP = typer.Option(
+    None, "--stop", help="trigger price: a stop order, or a stop-limit with --limit (at a broker)"
+)
+_TIF = typer.Option(None, "--tif", help="time in force: day, or gtc for a stop")
 _KEY = typer.Option(None, "--client-id", help="your idempotency key")
 _REDUCE = typer.Option(False, "--allow-reduce", help="accept a smaller order from the risk rules")
 
@@ -131,6 +144,8 @@ def place(
     side: str = _SIDE,
     quantity: float = _QTY,
     limit: float | None = _LIMIT,
+    stop: float | None = _STOP,
+    tif: str | None = _TIF,
     reason: str = _REASON,
     portfolio: str | None = _PORTFOLIO,
     client_id: str | None = _KEY,
@@ -140,7 +155,9 @@ def place(
     """Place an order through the kill switch, every halt and every risk rule."""
     context, service = _service()
     who = _who(context, user)
-    body = _request(ticker, side, quantity, limit, reason, portfolio, client_id, allow_reduce)
+    body = _request(
+        ticker, side, quantity, limit, reason, portfolio, client_id, allow_reduce, stop, tif
+    )
     out = _call(
         lambda: service.place(who, body),
         live_retry=lambda: service.place(who, body, confirm_live=True),
@@ -154,6 +171,8 @@ def preview(
     side: str = _SIDE,
     quantity: float = _QTY,
     limit: float | None = _LIMIT,
+    stop: float | None = _STOP,
+    tif: str | None = _TIF,
     reason: str = typer.Option("preview", "--reason", help="why (not recorded for a preview)"),
     portfolio: str | None = _PORTFOLIO,
     allow_reduce: bool = _REDUCE,
@@ -162,7 +181,7 @@ def preview(
     """Run every check of an order and show what would be placed."""
     context, service = _service()
     who = _who(context, user)
-    body = _request(ticker, side, quantity, limit, reason, portfolio, None, allow_reduce)
+    body = _request(ticker, side, quantity, limit, reason, portfolio, None, allow_reduce, stop, tif)
     _print_result(_call(lambda: service.preview(who, body)))
 
 

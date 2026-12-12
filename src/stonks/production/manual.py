@@ -76,12 +76,19 @@ from stonks.production.fat_finger import (
     confirms,
     large_order,
     manual_order_history,
+    manual_quantity_history,
 )
 from stonks.production.financing import short_account
 from stonks.production.hooks import GateContext, run_gates
 from stonks.production.live.context import LiveContext
 from stonks.production.manual_history import manual_context
 from stonks.production.manual_stops import sync_manual_stops, working_manual_stop
+from stonks.production.order_overrides import (
+    OrderOverride,
+    OverrideRefused,
+    usable_override,
+    use_override,
+)
 from stonks.production.prices import load_prices
 from stonks.production.risk import (
     RiskResult,
@@ -112,14 +119,20 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.production.manual")
 
 MANUAL_ORIGIN = "manual"
-ManualOrderType = Literal["market", "limit"]
+ManualOrderType = Literal["market", "limit", "stop", "stop_limit"]
+#: How long a manual order works at the broker (REQ-EXEC-MAN-13): the
+#: session, or until cancelled (stops only).
+ManualTimeInForce = Literal["day", "gtc"]
+_STOPS = ("stop", "stop_limit")
 _QTY_EPS = 1e-9
 #: The suffix a replacement order's client id carries (``.r1``, ``.r2``, ...).
 _REPLACED = re.compile(r"\.r\d+$")
 
 
 #: A ticket field a refusal can name, so the console shows it there.
-RefusedField = Literal["ticker", "quantity", "limit_price"]
+RefusedField = Literal[
+    "ticker", "quantity", "limit_price", "order_type", "trigger_price", "time_in_force"
+]
 
 
 class ManualOrderRefused(Exception):
@@ -182,6 +195,13 @@ class ManualOrder:
     target_price: float | None = None
     #: The amount the person typed to confirm a large order (REQ-PORT-PRE-14).
     confirm_amount: float | None = None
+    #: The trigger of a stop or stop-limit order (REQ-EXEC-MAN-13). Not the
+    #: trade plan's protective ``stop_price``.
+    trigger_price: float | None = None
+    #: ``day`` or ``gtc`` (stops only). ``None``: the broker's default.
+    time_in_force: ManualTimeInForce | None = None
+    #: A one-time admin override that waives one rule (REQ-PORT-PRE-11).
+    override_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -275,8 +295,15 @@ def place_manual_order(
         raise ManualOrderRefused("the quantity must be positive")
     if order.order_type == "limit" and (order.limit_price is None or order.limit_price <= 0):
         raise ManualOrderRefused("a limit order needs a positive limit price")
+    _check_ticket(order)
 
     external = book.broker is not None
+    if order.order_type in _STOPS and not external:
+        raise ManualOrderRefused(
+            "a stop order rests at a broker until it triggers, and a simulated book fills at "
+            "once or not at all, so place a market or limit order here",
+            field="order_type",
+        )
     marker = 0
     if external:
         assert book.broker is not None
@@ -309,6 +336,7 @@ def place_manual_order(
     if price is None or order.ticker not in priced.fresh or price <= 0:
         raise _no_price(order.ticker, priced.last_dates.get(order.ticker), tick)
     _check_lots(order, tick.lot_rule(external=external), _asset_classes(lake, [order.ticker]))
+    _check_trigger(order, float(price))
 
     plan = _check_plan(order, book, portfolio, float(price))
 
@@ -318,7 +346,9 @@ def place_manual_order(
         side=order.side,
         quantity=float(order.quantity),
         order_type=order.order_type,
-        limit_price=order.limit_price if order.order_type == "limit" else None,
+        limit_price=order.limit_price if order.order_type in ("limit", "stop_limit") else None,
+        stop_price=order.trigger_price if order.order_type in _STOPS else None,
+        time_in_force=order.time_in_force,
         portfolio_id=book.portfolio_id,
     )
     if book.allow_short:
@@ -390,6 +420,21 @@ def place_manual_order(
         [proposed], book, tick, portfolio, prices, asset_classes, priced.volumes, context
     )
     adjustments = tuple(a.as_dict() for a in risk.adjustments)
+    override = None
+    if order.override_id is not None:
+        override = _override_for(state, order, book, now)
+        if any(a["rule"] == override.rule for a in adjustments):
+            # REQ-PORT-PRE-11: the named rule sits out this one run. Every
+            # other rule still applies, and what it would have done is kept
+            waived = tuple(a for a in adjustments if a["rule"] == override.rule)
+            risk = apply_book_risk(
+                [proposed], book, tick, portfolio, prices, asset_classes, priced.volumes,
+                context, waive=(override.rule,),
+            )  # fmt: skip
+            adjustments = tuple(a.as_dict() for a in risk.adjustments)
+            plan = {**plan, "override": {**override.as_dict(), "waived": list(waived)}}
+        else:
+            override = None  # not needed: it stays unused
     if not risk.orders:
         raise ManualOrderRefused(
             "the risk rules refuse this order: " + _explain(adjustments), adjustments=adjustments
@@ -439,6 +484,11 @@ def place_manual_order(
     )
     if preview:
         return result
+    if override is not None:
+        try:
+            use_override(state, override, client_id, order.actor, now)
+        except OverrideRefused as exc:
+            raise ManualOrderRefused(str(exc)) from None
     if external:
         assert book.broker is not None
         decided = _join_stop_group(state, book.portfolio_id, decided, portfolio)
@@ -451,6 +501,83 @@ def place_manual_order(
     return _fill_simulated(
         state, book, order, decided, result, portfolio, priced, asset_classes, tick, now, marker
     )
+
+
+def _override_for(
+    state: SqliteState, order: ManualOrder, book: ManualBook, now: datetime
+) -> OrderOverride:
+    assert order.override_id is not None
+    try:
+        return usable_override(
+            state,
+            order.override_id,
+            portfolio_id=book.portfolio_id,
+            ticker=order.ticker,
+            side=order.side,
+            quantity=order.quantity,
+            now=now,
+        )
+    except OverrideRefused as exc:
+        raise ManualOrderRefused(str(exc)) from None
+
+
+def _check_ticket(order: ManualOrder) -> None:
+    """The order type's prices and time in force fit together (REQ-EXEC-MAN-13)."""
+    kind = order.order_type
+    if kind in _STOPS and order.trigger_price is None:
+        raise ManualOrderRefused(
+            f"a {_kind(kind)} order needs a trigger price", field="trigger_price"
+        )
+    if kind not in _STOPS and order.trigger_price is not None:
+        raise ManualOrderRefused(
+            f"a {_kind(kind)} order takes no trigger price", field="trigger_price"
+        )
+    if kind == "stop" and order.limit_price is not None:
+        raise ManualOrderRefused(
+            "a stop order takes no limit price, so use a stop-limit order", field="limit_price"
+        )
+    if kind == "stop_limit" and order.limit_price is None:
+        raise ManualOrderRefused("a stop-limit order needs a limit price", field="limit_price")
+    if order.time_in_force == "gtc" and kind not in _STOPS:
+        raise ManualOrderRefused(
+            "good till cancelled is only for stop orders, and a market or limit order is a day order",
+            field="time_in_force",
+        )
+    if kind == "stop_limit" and order.limit_price is not None and order.trigger_price is not None:
+        buy = order.side == "buy"
+        if (
+            (order.limit_price < order.trigger_price)
+            if buy
+            else (order.limit_price > order.trigger_price)
+        ):
+            where = "at or above" if buy else "at or below"
+            raise ManualOrderRefused(
+                f"the limit of a stop-limit {order.side} goes {where} the trigger"
+                f" {order.trigger_price:g}",
+                field="limit_price",
+            )
+
+
+def _check_trigger(order: ManualOrder, price: float) -> None:
+    """A stop that would trigger at once is refused: a buy stop triggers
+    above the latest close, a sell stop below it."""
+    trigger = order.trigger_price
+    if order.order_type not in _STOPS or trigger is None:
+        return
+    if order.side == "buy" and trigger <= price:
+        raise ManualOrderRefused(
+            f"the trigger of a buy stop goes above the latest close {price:g}",
+            field="trigger_price",
+        )
+    if order.side == "sell" and trigger >= price:
+        raise ManualOrderRefused(
+            f"the trigger of a sell stop goes below the latest close {price:g}",
+            field="trigger_price",
+        )
+
+
+def _kind(order_type: str) -> str:
+    return order_type.replace("_", "-")
 
 
 def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrderRefused:
@@ -549,9 +676,11 @@ def apply_book_risk(
     asset_classes: Mapping[str, str],
     volumes: Mapping[str, float] | None,
     context: RiskContext | None,
+    waive: Sequence[str] = (),
 ) -> RiskResult:
     """Every risk rule of ``book``'s policy over ``orders``, with the tick's
-    cost model (``apply_risk``)."""
+    cost model (``apply_risk``). ``waive``: rules an admin override leaves
+    out of this one run (REQ-PORT-PRE-11)."""
     costs: dict[str, Any] = (
         {"cost_model": tick.costs}
         if tick.costs is not None
@@ -566,6 +695,7 @@ def apply_book_risk(
         volumes=dict(volumes) if volumes is not None else None,
         context=context,
         allow_short=book.allow_short,
+        waive=waive,
         **costs,
     )
 
@@ -876,8 +1006,8 @@ def change_manual_order(
         raise ManualOrderRefused(f"order {client_id} is {row['status']}; only a working order")
     if quantity is None and limit_price is None:
         raise ManualOrderRefused("give a new quantity or a new limit price")
-    if limit_price is not None and row["order_type"] != "limit":
-        raise ManualOrderRefused("only a limit order has a limit price to change")
+    if limit_price is not None and row["order_type"] not in ("limit", "stop_limit"):
+        raise ManualOrderRefused("only a limit or stop-limit order has a limit price to change")
     filled = _filled_quantity(state, client_id)
     new_qty = float(quantity if quantity is not None else row["quantity"]) - filled
     if new_qty <= _QTY_EPS:
@@ -896,6 +1026,8 @@ def change_manual_order(
             allow_reduce=allow_reduce,
             replaces=client_id,
             confirm_amount=confirm_amount,
+            trigger_price=row["stop_price"] if row["order_type"] in _STOPS else None,
+            time_in_force=row["time_in_force"] if row["time_in_force"] in ("day", "gtc") else None,
         )
 
     # Every check runs on the replacement before anything is cancelled: a
@@ -938,10 +1070,17 @@ def _large_order(
     settings = book.fat_finger
     if settings is None or _reduces(allowed, portfolio):
         return None
-    value = allowed.quantity * (allowed.limit_price or price)
+    value = allowed.quantity * (allowed.limit_price or allowed.stop_price or price)
     equity = portfolio.total_value(dict(prices))
     history = manual_order_history(state, order.actor, settings.history_orders)
-    return large_order(value, equity=equity, history=history, settings=settings)
+    return large_order(
+        value,
+        equity=equity,
+        history=history,
+        settings=settings,
+        quantity=allowed.quantity,
+        quantity_history=manual_quantity_history(state, order.actor, settings.history_orders),
+    )
 
 
 def _discipline_on(policy: RiskPolicy) -> bool:
@@ -966,7 +1105,11 @@ def _check_plan(
         raise ManualOrderRefused(
             "a stop and a target go with an entry; this order closes a position"
         )
-    entry = order.limit_price if order.order_type == "limit" and order.limit_price else price
+    entry = (
+        order.limit_price
+        if order.order_type in ("limit", "stop_limit") and order.limit_price
+        else order.trigger_price or price
+    )
     try:
         check_plan(order.side, entry, stop=order.stop_price, target=order.target_price)
     except PlanError as exc:
