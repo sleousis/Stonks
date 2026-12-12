@@ -528,14 +528,20 @@ class MentionsMixin:
                 if needle in f.id.lower() or needle in f.description.lower()
             ][:limit]
         if kind == "universe":
+            from stonks.app.universe_access import UniverseAccess
             from stonks.universes.store import UniverseStore
 
             needle = text.lower()
             with self._ctx.lake() as lake:
-                found = [
-                    (d.id, d.name or d.id)
-                    for d in UniverseStore(lake).list()
-                    if needle in d.id.lower() or needle in (d.name or "").lower()
-                ]
+                defs = UniverseStore(lake).list()
+            # Another person's private universe is never named (REQ-UNIV-SET-23).
+            access = UniverseAccess(self._ctx)
+            rows = access.rows()
+            found = [
+                (d.id, d.name or d.id)
+                for d in defs
+                if (needle in d.id.lower() or needle in (d.name or "").lower())
+                and access.can_read(principal, d.id, rows)
+            ]
             return found[:limit]
         return []

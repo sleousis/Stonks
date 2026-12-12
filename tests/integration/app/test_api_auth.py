@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from stonks.accounts import DEFAULT_OWNER_ID, Role
 from stonks.accounts.users import UserRepository
 from stonks.api import create_app
-from stonks.app.connections import ConnectionsAppService, ConnectWithKeysRequest
+from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.auth import AuthService
@@ -421,12 +421,15 @@ def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, sett
     with _client(app) as c:
         # Bob's private things: a connection, a push device, a notification, a token.
         # Connecting needs a step-up (a session), so Bob's link is made in-process.
-        conn = app.state.services.connections.connect_with_keys(
-            session_principal(bob_id, Role.TRADER).scope,
-            ConnectWithKeysRequest(
-                provider="fake", fields={"token": "bob-secret-xyz"}, label="Bob"
-            ),
-        )
+        # A self-registered trader holds no real-money grant (REQ-ACCT-REG-20),
+        # so the row goes straight to the connection store.
+        with app.state.services.connections._service() as svc:
+            conn = svc.connect_with_keys(
+                session_principal(bob_id, Role.TRADER).scope,
+                "fake",
+                {"token": "bob-secret-xyz"},
+                label="Bob",
+            )
         bob_conn = conn.id
         with SqliteState(path) as state:
             state.execute(
@@ -669,7 +672,7 @@ def test_no_write_route_reads_or_changes_another_users_data(app, settings, auth,
     markers, ids = _seed_bob(app, path, bob_id)
     keys = [*markers, *ids.values()]
     routes = _every_write_route()
-    assert ("DELETE", "/api/portfolios/{portfolio_id}") in {(m, r.path) for m, r in routes}
+    assert ("DELETE", "/api/connections/{connection_id}") in {(m, r.path) for m, r in routes}
     allow_step_up(app)
     app.state.services.runner.set_start_gate(lambda kind, owner: False)  # nothing runs
     before = rows_naming(path, keys)

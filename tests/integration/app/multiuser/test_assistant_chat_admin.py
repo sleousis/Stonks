@@ -129,6 +129,19 @@ def test_mentions_find_your_things_only(client, people, model):
     assert set(every) == {"items", "skipped"}
 
 
+def test_mentions_never_name_another_persons_private_universe(client, people, model):
+    """A private universe (REQ-UNIV-SET-23) is its owner's alone, in the
+    mention search too (REQ-QUAL-OPEN-18)."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    body = {"id": "u_bobs", "kind": "list", "name": "Bobs picks", "spec": {"tickers": ["UP.US"]}}
+    made = client.post("/api/universes", json=body, headers=bob)
+    assert made.status_code in (200, 201), made.text
+    mine = client.get(f"{API}/mentions?q=picks&kinds=universe", headers=bob).json()
+    assert [i["label"] for i in mine["items"]] == ["Bobs picks"]
+    theirs = client.get(f"{API}/mentions?q=picks&kinds=universe", headers=alice).json()
+    assert theirs["items"] == []
+
+
 def test_the_purge_removes_old_deleted_chats_with_a_tombstone(app, client, people, model, settings):
     alice = people["alice"]["headers"]
     cid = _answered(app, client, alice, model)
