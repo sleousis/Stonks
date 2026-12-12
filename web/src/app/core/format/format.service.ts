@@ -1,5 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 
+import { jsonCodec, readStored, writeStored } from '../storage/stored';
 import { type ActiveFormat, type DateStyle, activeFormat, browserFormat } from './format';
 
 export const FORMAT_STORAGE_KEY = 'stonks.format';
@@ -55,12 +56,8 @@ export class FormatService {
     const next = sanitize({ ...this.state(), ...change });
     this.state.set(next);
     activeFormat.set(resolve(next));
-    try {
-      if (isDefault(next)) localStorage.removeItem(FORMAT_STORAGE_KEY);
-      else localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Storage blocked: the choice still applies for this page view.
-    }
+    // Storage blocked: the choice still applies for this page view.
+    writeStored(FORMAT_STORAGE_KEY, next, CODEC, 'local', { removeWhen: isDefault });
   }
 
   reset(): void {
@@ -90,13 +87,10 @@ function isDefault(p: FormatPrefs): boolean {
   return p.locale === null && p.timeZone === null && p.dateStyle === 'iso';
 }
 
+const CODEC = jsonCodec((v) => sanitize(v as Partial<FormatPrefs>));
+
 function readPrefs(): FormatPrefs {
-  try {
-    const raw = localStorage.getItem(FORMAT_STORAGE_KEY);
-    return raw ? sanitize(JSON.parse(raw) as Partial<FormatPrefs>) : DEFAULT_PREFS;
-  } catch {
-    return DEFAULT_PREFS;
-  }
+  return readStored(FORMAT_STORAGE_KEY, CODEC, DEFAULT_PREFS);
 }
 
 function sanitize(p: Partial<FormatPrefs>): FormatPrefs {

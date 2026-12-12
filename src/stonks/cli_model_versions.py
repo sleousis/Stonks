@@ -10,12 +10,14 @@ at least 20 characters. Every change is logged under ``cli:<os user>``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
+
+from stonks import cli_common
+from stonks.cli_common import parse_day, split_csv
 
 
 class _LazyConsole:
@@ -27,14 +29,9 @@ console = _LazyConsole()
 
 
 def _service() -> Any:
-    from stonks.app.context import AppContext
     from stonks.app.model_versions import ModelVersionService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return ModelVersionService(context)
+    return cli_common.service(ModelVersionService)[1]
 
 
 def _actor() -> str:
@@ -145,9 +142,9 @@ def register(app: typer.Typer) -> None:
 
         request = RetrainRequest(
             strategy_ids=list(strategy_ids) if strategy_ids else None,
-            as_of=date.fromisoformat(as_of) if as_of else None,
+            as_of=parse_day(as_of or None, "--as-of"),
             force=force,
-            tickers=[t.strip() for t in tickers.split(",") if t.strip()] if tickers else None,
+            tickers=split_csv(tickers) if tickers else None,
         )
         result = _run(lambda: _service().retrain(request, actor=_actor()))
         table = Table(title=f"retrain up to {result.as_of}")

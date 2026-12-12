@@ -7,16 +7,12 @@ list. :func:`build_stream_source` builds a registered source from settings.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
-import threading
 from collections.abc import Callable
 
+from stonks.core.discovery import import_once, register_into
 from stonks.streaming.base import StreamConfigError, StreamContext, StreamingSource
 
 _SOURCES: dict[str, type[StreamingSource]] = {}
-_LOCK = threading.Lock()
-_DISCOVERED = False
 
 
 def register_stream_source[S: type[StreamingSource]](source_id: str) -> Callable[[S], S]:
@@ -24,27 +20,15 @@ def register_stream_source[S: type[StreamingSource]](source_id: str) -> Callable
         raise ValueError(f"bad streaming source id {source_id!r}")
 
     def decorate(cls: S) -> S:
-        existing = _SOURCES.get(source_id)
-        if existing is not None and existing.__qualname__ != cls.__qualname__:
-            raise ValueError(f"streaming source {source_id!r} is registered twice")
+        register_into(_SOURCES, source_id, cls, what="streaming source")
         cls.source_id = source_id
-        _SOURCES[source_id] = cls
         return cls
 
     return decorate
 
 
 def _discover() -> None:
-    global _DISCOVERED
-    with _LOCK:
-        if _DISCOVERED:
-            return
-        import stonks.streaming.sources as package
-
-        for info in pkgutil.iter_modules(package.__path__):
-            if not info.name.startswith("_"):
-                importlib.import_module(f"{package.__name__}.{info.name}")
-        _DISCOVERED = True
+    import_once("stonks.streaming.sources", skip=())
 
 
 def stream_source_classes() -> dict[str, type[StreamingSource]]:

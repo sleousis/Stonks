@@ -1,6 +1,6 @@
 # Runbook: disk full
 
-Use this when `check-host.sh` alerts "disk ... % used", a backup fails, or a tick, ingest or backfill fails with `database or disk is full`, `No space left on device` or a DuckDB IO error.
+Use this when the `disk_space` health check fails (under 15% or under 20 GB free on the data disk), `check-host.sh` alerts "disk ... % used", a backup fails with "not enough free space for a backup", or a tick, ingest or backfill fails with `database or disk is full`, `No space left on device` or a DuckDB IO error.
 
 ```mermaid
 flowchart TD

@@ -44,7 +44,12 @@ from stonks.scheduling.metrics import (
     readiness,
     scheduler_liveness,
 )
-from stonks.scheduling.runs import MANUAL_PREFIX, RunRecord, RunStore
+from stonks.scheduling.runs import (
+    MANUAL_PREFIX,
+    RunRecord,
+    RunStore,
+    already_running_message,
+)
 from stonks.scheduling.triggers import Fire
 
 _log = get_logger("stonks.app.schedule")
@@ -600,8 +605,8 @@ class ScheduleService:
 
     def run_now(self, scope: Scope, job: str, request: RunNowRequest) -> RunNowView:
         """Start ``job`` now on a background thread (the tick and ingest
-        wait for their lanes in the job runner). Audited; one manual run of a
-        job at a time."""
+        wait for their lanes in the job runner). Audited; refused while the
+        job has a running row (REQ-OPS-SCHED-22)."""
         spec = next((s for s in self._specs(runnable=True) if s.name == job), None)
         if spec is None:
             raise NotFoundError(f"no scheduled job {job!r}")
@@ -624,6 +629,11 @@ class ScheduleService:
                 raise ConflictError(f"a manual run of {job!r} is already in progress")
             self._inflight.add(job)
         try:
+            # REQ-OPS-SCHED-22: never a second run beside a running one
+            # (the scheduler's, another process's, or a manual one).
+            current = self._store().running(job, now=now)
+            if current is not None:
+                raise ConflictError(already_running_message(current))
             with self._ctx.state() as state:
                 AuditLog(state).record(
                     scope.actor,

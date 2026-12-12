@@ -13018,6 +13018,19 @@
             "title": "Max Bar Age Days",
             "type": "integer"
           },
+          "min_free_disk_gb": {
+            "default": 20.0,
+            "minimum": 0.0,
+            "title": "Min Free Disk Gb",
+            "type": "number"
+          },
+          "min_free_disk_pct": {
+            "default": 15.0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Min Free Disk Pct",
+            "type": "number"
+          },
           "slow_query_window_minutes": {
             "default": 15,
             "minimum": 1.0,
@@ -32892,6 +32905,45 @@
           "accepted"
         ],
         "title": "RemoteModelView",
+        "type": "object"
+      },
+      "RequestOutcome": {
+        "description": "What became of one POST, looked up by its ``Idempotency-Key``.",
+        "properties": {
+          "body": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "running",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "RequestOutcome",
         "type": "object"
       },
       "ResearchProposalView": {
@@ -61777,7 +61829,7 @@
     },
     "/api/backups/{backup_id}/verify": {
       "post": {
-        "description": "Re-check a backup's checksums, schema versions and row counts. Takes a\nwhile for a large lake.",
+        "description": "Re-check a backup's checksums, schema versions and row counts. Takes a\nwhile for a large lake. Audited.",
         "operationId": "verifyBackup",
         "parameters": [
           {
@@ -86018,6 +86070,95 @@
         "summary": "Get Reconcile Report",
         "tags": [
           "reconcile"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/requests/{key}": {
+      "get": {
+        "description": "The kept answer of your POST that carried this ``Idempotency-Key``\n(``done`` with its ``status`` and JSON ``body``), ``running`` while it\nstill runs, or ``unknown`` when Stonks never got it or it changed\nnothing. Only your own requests are found. Answers are kept for\n``[api] idempotency_hours``.",
+        "operationId": "getRequestOutcome",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "What became of a POST, by its Idempotency-Key",
+        "tags": [
+          "requests"
         ],
         "x-permission": "data.read"
       }

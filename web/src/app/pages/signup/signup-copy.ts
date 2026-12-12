@@ -1,4 +1,4 @@
-import { ApiError } from '../../core/http/api-error';
+import { ApiError, UNREACHABLE_MESSAGE } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 
 /**
@@ -68,7 +68,7 @@ export const COPY = {
     done: msg('Password changed. Sign in with your new password.'),
   },
   D19: msg('Live trading needs the Trader role. Ask an admin.'),
-  D20: msg("We couldn't reach Stonks. Check your connection and try again."),
+  D20: UNREACHABLE_MESSAGE,
   D22: msg('You are the only admin. Make someone else an admin first.'),
   D24: msg('No new sign-ups. New accounts show here.'),
   C1: { action: msg('Accept and continue'), signOut: msg('Sign out') },

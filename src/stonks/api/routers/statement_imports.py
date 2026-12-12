@@ -11,6 +11,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.statement_imports import (
     StatementImportRequest,
@@ -22,7 +23,10 @@ from stonks.app.statement_imports import (
 from stonks.auth import Permission
 
 router = APIRouter(
-    prefix="/api/statement-imports", tags=["statement-imports"], responses=PROBLEM_RESPONSES
+    route_class=SafeJSONRoute,
+    prefix="/api/statement-imports",
+    tags=["statement-imports"],
+    responses=PROBLEM_RESPONSES,
 )
 
 ImportId = Annotated[str, Path(max_length=64)]

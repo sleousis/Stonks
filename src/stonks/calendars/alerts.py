@@ -18,9 +18,6 @@ price rules and route the hits through its own delivery.
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -30,6 +27,7 @@ from stonks.calendars import alert_kinds as _package
 from stonks.calendars.alert_kinds.base import AlertAudience, EventAlertKind, EventHit
 from stonks.calendars.store import CalendarStore
 from stonks.calendars.tracking import active_people, tracked_tickers
+from stonks.core.discovery import discover_instances
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.notify.prefs import EconomicAlertPrefStore, EventAlertPrefStore
@@ -41,21 +39,7 @@ _log = get_logger("stonks.calendars.alerts")
 
 @cache
 def _kinds() -> dict[str, EventAlertKind]:
-    found: dict[str, EventAlertKind] = {}
-    for info in pkgutil.iter_modules(_package.__path__):
-        if info.name.startswith("_") or info.name == "base":
-            continue
-        module = importlib.import_module(f"{_package.__name__}.{info.name}")
-        for _, obj in inspect.getmembers(module, inspect.isclass):
-            if (
-                obj.__module__ == module.__name__
-                and issubclass(obj, EventAlertKind)
-                and not inspect.isabstract(obj)
-            ):
-                if obj.kind in found:
-                    raise RuntimeError(f"duplicate event alert kind {obj.kind!r}")
-                found[obj.kind] = obj()
-    return found
+    return discover_instances(_package, EventAlertKind, "kind", what="event alert kind")
 
 
 def alert_kinds() -> list[EventAlertKind]:

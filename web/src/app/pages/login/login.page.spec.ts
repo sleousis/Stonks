@@ -1,4 +1,8 @@
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  type TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { WritableSignal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
@@ -225,6 +229,50 @@ describe('LoginPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
       'Forgot your password? Use the link below to reset it.',
     );
+  });
+
+  describe('when sign-in cannot reach Stonks', () => {
+    const UNREACHABLE = "Can't reach Stonks. Check your connection or Tailscale, then try again.";
+
+    async function failSignIn(el: HTMLElement, fail: (req: TestRequest) => void) {
+      type(el, '#login-email', 'ann@example.com');
+      type(el, '#login-password', 'secret');
+      submit(el);
+      fail(await nextRequest(controller, '/api/auth/login', 'POST'));
+      await settle();
+      return el.querySelector('[role="alert"]')?.textContent?.trim();
+    }
+
+    it('says so when the request never got out (offline, DNS, TLS)', async () => {
+      const el = render();
+      const alert = await failSignIn(el, (req) =>
+        req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' }),
+      );
+      expect(alert).toBe(UNREACHABLE);
+      expect(heading(el)).toBe('Sign in');
+    });
+
+    for (const status of [502, 503, 504]) {
+      it(`says so for a proxy ${status}, never "Nothing was changed"`, async () => {
+        const el = render();
+        const alert = await failSignIn(el, (req) =>
+          req.flush('<html><body>Bad gateway</body></html>', { status, statusText: 'Gateway' }),
+        );
+        expect(alert).toBe(UNREACHABLE);
+        expect(alert).not.toContain('Nothing was changed');
+        expect(alert).not.toContain('tell your admin');
+      });
+    }
+
+    it('never counts a lost connection as a wrong password', async () => {
+      const el = render();
+      for (let i = 0; i < 2; i++) {
+        const alert = await failSignIn(el, (req) =>
+          req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' }),
+        );
+        expect(alert).toBe(UNREACHABLE);
+      }
+    });
   });
 
   it('asks for both fields before sending anything', async () => {

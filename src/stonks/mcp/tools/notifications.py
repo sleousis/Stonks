@@ -14,7 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none
 
 #: Marks your own rows read: harmless, and marking twice changes nothing.
@@ -110,26 +110,21 @@ def register(t: ToolContext) -> None:
             )
         if not confirm:
             current = await t.get("/api/notifications/preferences")
-            return {
-                "preview": True,
-                "applied": False,
-                "event_alerts": current["event_alerts"],
-                "economic_alerts": _economic_view(current),
-                "would_set": {**wanted, **({"economic_alerts": econ} if econ else {})},
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(
+                event_alerts=current["event_alerts"],
+                economic_alerts=_economic_view(current),
+                would_set={**wanted, **({"economic_alerts": econ} if econ else {})},
+            )
         body: dict[str, Any] = {
             "event_alerts": [{"topic": k, "enabled": v} for k, v in wanted.items()]
         }
         if econ:
             body["economic_alerts"] = econ
         updated = await t.put("/api/notifications/preferences", body)
-        return {
-            "preview": False,
-            "applied": True,
-            "event_alerts": updated["event_alerts"],
-            "economic_alerts": _economic_view(updated),
-        }
+        return applied(
+            event_alerts=updated["event_alerts"],
+            economic_alerts=_economic_view(updated),
+        )
 
 
 def _economic_view(prefs: dict[str, Any]) -> dict[str, Any] | None:

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -9,7 +10,8 @@ import { ToastService } from '../../core/notify/toast.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { book } from '../../../testing/portfolio-fixtures';
-import { KillSheet } from './kill-sheet';
+import { toApiError } from '../../core/http/api-error';
+import { BROKER_RUNBOOK_URL, KillSheet } from './kill-sheet';
 
 describe('KillSheet', () => {
   function render(books = [book({ id: 'pf_1', name: 'Main', is_default: true })]) {
@@ -172,6 +174,53 @@ describe('KillSheet', () => {
       await fixture.whenStable();
       expect(kill).toHaveBeenCalled();
       expect(success).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the press cannot reach Stonks (REQ-PORT-UX-13)', () => {
+    it('says so, keeps the sheet open, and points to stopping at the broker', async () => {
+      const fixture = render();
+      const kill = TestBed.inject(HaltsService).kill as ReturnType<typeof vi.fn>;
+      kill.mockRejectedValue(
+        toApiError(new HttpErrorResponse({ status: 0, error: { code: 'write_unknown' } })),
+      );
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(kill).toHaveBeenCalledTimes(1);
+      const alert = el.querySelector('.unreachable[role="alert"]')!;
+      expect(alert.textContent).toContain('not known whether this went through');
+      expect(alert.textContent).toContain('stop it at your broker');
+      const link = alert.querySelector('a')!;
+      expect(link.getAttribute('href')).toBe(BROKER_RUNBOOK_URL);
+      expect(link.getAttribute('href')).toContain('broker-outage.md#when-stonks-itself-is-down');
+      expect(fixture.componentInstance.open()).toBe(true);
+      // The button is back, so the person can press again once connected.
+      expect(el.querySelector<HTMLButtonElement>('.btn-danger')!.disabled).toBe(false);
+    });
+
+    it('shows nothing extra for a refusal Stonks answered', async () => {
+      const fixture = render();
+      const kill = TestBed.inject(HaltsService).kill as ReturnType<typeof vi.fn>;
+      kill.mockRejectedValue(
+        toApiError(
+          new HttpErrorResponse({
+            status: 409,
+            error: { title: 'Conflict', status: 409, detail: 'already stopped' },
+          }),
+        ),
+      );
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(el.querySelector('.unreachable')).toBeNull();
     });
   });
 });

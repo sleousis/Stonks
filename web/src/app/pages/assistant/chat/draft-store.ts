@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 
 import { SessionService } from '../../../core/auth/session.service';
+import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
 
 export interface Draft {
   text: string;
@@ -9,6 +10,17 @@ export interface Draft {
 }
 
 export const DRAFT_DEBOUNCE_MS = 300;
+
+const DRAFT = jsonCodec<Draft>((v) => {
+  if (!v || typeof v !== 'object') return undefined;
+  const d = v as Partial<Draft>;
+  return {
+    text: typeof d.text === 'string' ? d.text : '',
+    attachmentIds: Array.isArray(d.attachmentIds)
+      ? d.attachmentIds.filter((x) => typeof x === 'string')
+      : [],
+  };
+});
 
 /**
  * Unsent text and chips per chat (CHAT-CONV-4), in localStorage under
@@ -26,19 +38,7 @@ export class DraftStore {
   }
 
   load(conversationKey: string): Draft {
-    try {
-      const raw = localStorage.getItem(this.key(conversationKey));
-      if (!raw) return { text: '', attachmentIds: [] };
-      const d = JSON.parse(raw) as Partial<Draft>;
-      return {
-        text: typeof d.text === 'string' ? d.text : '',
-        attachmentIds: Array.isArray(d.attachmentIds)
-          ? d.attachmentIds.filter((x) => typeof x === 'string')
-          : [],
-      };
-    } catch {
-      return { text: '', attachmentIds: [] };
-    }
+    return readStored(this.key(conversationKey), DRAFT, { text: '', attachmentIds: [] });
   }
 
   save(conversationKey: string, draft: Draft): void {
@@ -75,11 +75,9 @@ export class DraftStore {
   }
 
   private write(key: string, draft: Draft): void {
-    try {
-      if (!draft.text && !draft.attachmentIds.length) localStorage.removeItem(key);
-      else localStorage.setItem(key, JSON.stringify(draft));
-    } catch {
-      // Storage full or blocked: the draft lives on in memory for this view.
-    }
+    // Storage full or blocked: the draft lives on in memory for this view.
+    writeStored(key, draft, DRAFT, 'local', {
+      removeWhen: (d) => !d.text && !d.attachmentIds.length,
+    });
   }
 }

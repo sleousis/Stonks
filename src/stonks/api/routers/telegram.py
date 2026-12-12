@@ -7,10 +7,16 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.telegram import TelegramLinkCodeView, TelegramLinkView
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/telegram", tags=["telegram"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/telegram",
+    tags=["telegram"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("/link", response_model=TelegramLinkView, operation_id="getTelegramLink")

@@ -1,5 +1,7 @@
 import { signal } from '@angular/core';
 
+import { readStored, stringCodec, writeStored } from '../../core/storage/stored';
+
 /**
  * When the owner last ran the dry-run preview of a portfolio, on this
  * browser only. The Going live checklist shows the preview step as done
@@ -11,20 +13,13 @@ const KEY = 'stonks.preview.';
 const version = signal(0);
 
 export function rememberPreview(portfolioId: string, at: string = new Date().toISOString()): void {
-  try {
-    localStorage.setItem(KEY + portfolioId, at);
-  } catch {
-    // Storage blocked: the checklist shows the step as not done.
-  }
+  // Storage blocked: the checklist shows the step as not done.
+  writeStored(KEY + portfolioId, at, stringCodec);
   version.update((v) => v + 1);
 }
 
 /** Reactive inside a `computed`: it reads again after `rememberPreview`. */
 export function lastPreview(portfolioId: string): string | null {
   version();
-  try {
-    return localStorage.getItem(KEY + portfolioId);
-  } catch {
-    return null;
-  }
+  return readStored(KEY + portfolioId, stringCodec, null);
 }

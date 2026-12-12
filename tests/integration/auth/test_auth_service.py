@@ -596,3 +596,23 @@ def test_demoting_to_viewer_pauses_their_trading_follows(svc, db):
     assert paused == {"s_auto": "user_viewer", "s_approve": "user_viewer", "s_paper": None}
     [row] = _audit(db, "subscriptions.paused")
     assert json.loads(row["details_json"])["count"] == 2
+
+
+@pytest.mark.parametrize("bad", ["passwordpassword", "Alice2026!!!!!", "stonks123456789"])
+def test_every_password_path_refuses_breached_and_context_passwords(svc, db, clock, bad):
+    """REQ-QUAL-SEC-3, REQ-ACCT-AUTH-4: a change, an admin reset and a shell
+    reset run the same screen (bundled list offline, context words)."""
+    uid = add_user(db, "alice@example.com")
+    session, _, _ = enrol(svc, "alice@example.com", clock)
+    me = svc.principal_for_session(session.token, unsafe=False)
+    admin = session_principal(DEFAULT_OWNER_ID, Role.ADMIN)
+    attempts = (
+        lambda: svc.change_password(me, PASSWORD, bad),
+        lambda: svc.reset_password(admin, uid, bad),
+        lambda: svc.set_password_by_email("alice@example.com", bad),
+    )
+    for attempt in attempts:
+        with pytest.raises(ValidationError) as caught:
+            attempt()
+        assert "data leak" in str(caught.value)
+    assert svc.login("alice@example.com", PASSWORD)

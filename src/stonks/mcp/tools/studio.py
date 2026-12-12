@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT, draft_preview
+from stonks.mcp.guards import applied, draft_preview, preview
 from stonks.mcp.tools.common import (
     EDIT,
     GUARDED_CREATE,
@@ -271,15 +271,9 @@ def register(t: ToolContext) -> None:
                 warnings.append(
                     f"strategy {draft['registered_strategy_id']} registered from it stays"
                 )
-            return {
-                "preview": True,
-                "applied": False,
-                "draft": summary,
-                "warnings": warnings,
-                "next_step": CONFIRM_HINT,
-            }
+            return preview(draft=summary, warnings=warnings)
         await t.delete(draft_path(draft_id), hints=HINTS)
-        return {"preview": False, "applied": True, "deleted": summary}
+        return applied(deleted=summary)
 
     async def guarded(
         draft_id: str,
@@ -295,16 +289,14 @@ def register(t: ToolContext) -> None:
             sid = draft.get("registered_strategy_id")
             if action != "register" and sid:
                 strategy = await t.get(f"/api/strategies/{seg(sid)}")
-            preview = draft_preview(draft, action, strategy)
-            return preview | {k: v for k, v in (body or {}).items() if k != "actor"}
+            extra = {k: v for k, v in (body or {}).items() if k != "actor"}
+            return draft_preview(draft, action, strategy) | extra
         updated = await t.post(draft_path(draft_id, action), body, hints=HINTS | STATUS_HINTS)
-        return {
-            "preview": False,
-            "applied": True,
-            "action": action,
-            "previous_strategy_status": draft.get("strategy_status"),
-            "draft": updated,
-        }
+        return applied(
+            action=action,
+            previous_strategy_status=draft.get("strategy_status"),
+            draft=updated,
+        )
 
     @server.tool(annotations=GUARDED_CREATE)
     async def register_draft(draft_id: str, confirm: Confirm = False) -> dict[str, Any]:

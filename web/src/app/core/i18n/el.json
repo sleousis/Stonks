@@ -1242,7 +1242,6 @@
   "Cannot load your chats.": "Δεν είναι δυνατή η φόρτωση των συνομιλιών σας.",
   "Cannot reach Stonks": "Δεν υπάρχει σύνδεση με το Stonks",
   "Cannot reach the model.": "Δεν υπάρχει πρόσβαση στο μοντέλο.",
-  "Cannot reach the Stonks server. Check your connection and try again. If it keeps failing, tell your admin.": "Δεν υπάρχει σύνδεση με τον διακομιστή του Stonks. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά. Αν συνεχίσει να αποτυγχάνει, ενημερώστε τον διαχειριστή σας.",
   "Cannot save": "Δεν είναι δυνατή η αποθήκευση",
   "Cannot suggest orders now.": "Δεν μπορεί να προτείνει εντολές τώρα.",
   "Capital and costs": "Κεφάλαιο και κόστη",
@@ -2425,6 +2424,7 @@
   "Follow it": "Ακολούθησέ τη",
   "Follow it on the Trading runs page.": "Παρακολουθήστε τη στη σελίδα Κύκλοι συναλλαγών.",
   "Follow my portfolio currencies": "Ακολουθώ τα νομίσματα των χαρτοφυλακίων μου",
+  "Follow {kind} of {id}": "Ακολουθώ: {kind} {id}",
   "Follow {name}": "Ακολουθώ: {name}",
   "Followed": "Το τήρησα",
   "Followed the plan": "Τήρησε το σχέδιο",
@@ -6909,7 +6909,6 @@
   "We can't accept this email provider. Use another address.": "Δεν δεχόμαστε αυτόν τον πάροχο email. Χρησιμοποιήστε άλλη διεύθυνση.",
   "We could not find this order": "Δεν βρήκαμε αυτή την εντολή",
   "We couldn't check that you are a person. Try the check again.": "Δεν μπορέσαμε να επιβεβαιώσουμε ότι είστε άνθρωπος. Δοκιμάστε ξανά τον έλεγχο.",
-  "We couldn't reach Stonks. Check your connection and try again.": "Δεν μπορέσαμε να συνδεθούμε στο Stonks. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
   "We send a link to confirm it.": "Στέλνουμε σύνδεσμο για επιβεβαίωση.",
   "We sent a link to the email you entered. It works for 24 hours.": "Στείλαμε σύνδεσμο στο email που δώσατε. Ισχύει για 24 ώρες.",
   "We sent a link to {email}. It works for 24 hours.": "Στείλαμε σύνδεσμο στο {email}. Ισχύει για 24 ώρες.",
@@ -8264,5 +8263,13 @@
   "The earnings calendar has {reports} reports of these companies between {start} and {end}, and {ranked} of them could be ranked. A report needs {prior} earlier reports of its company and {peers} peer reports in the {peer_days} days before it.": "Το ημερολόγιο αποτελεσμάτων έχει {reports} ανακοινώσεις αυτών των εταιρειών από {start} έως {end}, και {ranked} από αυτές μπόρεσαν να καταταχθούν. Μια ανακοίνωση χρειάζεται {prior} προηγούμενες ανακοινώσεις της εταιρείας της και {peers} ανακοινώσεις άλλων εταιρειών στις {peer_days} ημέρες πριν από αυτήν.",
   "{strategy} gave no buy signal on any of the {days} days for the {names} names it was asked about.": "Το {strategy} δεν έδωσε σήμα αγοράς σε καμία από τις {days} ημέρες για τα {names} σύμβολα που εξέτασε.",
   "{strategy} gave signals on {signal_days} days, but its rules placed no order.": "Το {strategy} έδωσε σήματα σε {signal_days} ημέρες, αλλά οι κανόνες του δεν έδωσαν καμία εντολή.",
-  "{strategy} placed {orders} orders, and none of them filled. The bar after the order may have been missing or had no volume.": "Το {strategy} έδωσε {orders} εντολές, και καμία δεν εκτελέστηκε. Η μπάρα μετά την εντολή μπορεί να έλειπε ή να μην είχε όγκο."
+  "{strategy} placed {orders} orders, and none of them filled. The bar after the order may have been missing or had no volume.": "Το {strategy} έδωσε {orders} εντολές, και καμία δεν εκτελέστηκε. Η μπάρα μετά την εντολή μπορεί να έλειπε ή να μην είχε όγκο.",
+  "Can't reach Stonks. Check your connection or Tailscale, then try again.": "Δεν υπάρχει σύνδεση με το Stonks. Ελέγξτε τη σύνδεσή σας ή το Tailscale και δοκιμάστε ξανά.",
+  "Stonks did not answer in time. Try again.": "Το Stonks δεν απάντησε εγκαίρως. Δοκιμάστε ξανά.",
+  "This did not reach Stonks, so nothing was changed. Check your connection or Tailscale, then try again.": "Αυτό δεν έφτασε στο Stonks, οπότε δεν άλλαξε τίποτα. Ελέγξτε τη σύνδεσή σας ή το Tailscale και δοκιμάστε ξανά.",
+  "Stonks got this and is still working on it. Wait a moment and reload to see the result before you try again.": "Το Stonks το έλαβε και το επεξεργάζεται ακόμη. Περιμένετε λίγο και φορτώστε ξανά τη σελίδα για να δείτε το αποτέλεσμα πριν δοκιμάσετε ξανά.",
+  "Can't reach Stonks, so it is not known whether this went through. Reload once you are connected and check before you try again.": "Δεν υπάρχει σύνδεση με το Stonks, οπότε δεν είναι γνωστό αν αυτό ολοκληρώθηκε. Φορτώστε ξανά τη σελίδα μόλις συνδεθείτε και ελέγξτε πριν δοκιμάσετε ξανά.",
+  "Trading may not have stopped. If it must stop now, stop it at your broker.": "Οι συναλλαγές ίσως δεν σταμάτησαν. Αν πρέπει να σταματήσουν τώρα, σταματήστε τες στον μεσίτη σας.",
+  "How to stop at your broker": "Πώς να σταματήσετε στον μεσίτη σας",
+  "Still loading": "Φορτώνει ακόμη"
 }

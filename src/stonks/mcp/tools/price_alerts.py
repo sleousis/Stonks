@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     EDIT,
     READ,
@@ -134,6 +134,6 @@ def register(t: ToolContext) -> None:
         aid = seg(alert_id)
         if not confirm:
             rule = await t.get(f"/api/price-alerts/{aid}")
-            return {"preview": True, "applied": False, "rule": rule, "next_step": CONFIRM_HINT}
+            return preview(rule=rule)
         await t.delete(f"/api/price-alerts/{aid}")
-        return {"preview": False, "applied": True, "deleted": aid}
+        return applied(deleted=aid)

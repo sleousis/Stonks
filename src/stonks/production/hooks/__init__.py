@@ -26,14 +26,13 @@ switch or a risk halt (W3.2, S6). None is registered by default.
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
+from stonks.core.discovery import import_once, register_into
 from stonks.logging import get_logger
 
 if TYPE_CHECKING:
@@ -173,37 +172,18 @@ _HOOKS: dict[str, type[PostTickHook]] = {}
 _GATES: dict[str, type[TradeGate]] = {}
 
 
-def _add(target: MutableMapping[str, type], cls: type) -> type:
-    existing = target.get(cls.name)
-    same = existing is not None and (existing.__module__, existing.__qualname__) == (
-        cls.__module__,
-        cls.__qualname__,
-    )
-    if existing is not None and not same:
-        raise ValueError(
-            f"{cls.name!r} is registered by both {existing.__module__}.{existing.__qualname__}"
-            f" and {cls.__module__}.{cls.__qualname__}"
-        )
-    target[cls.name] = cls
-    return cls
-
-
 def register_hook(cls: type[PostTickHook]) -> type[PostTickHook]:
     """Class decorator adding a hook to the registry (names are unique)."""
-    return _add(_HOOKS, cls)
+    return register_into(_HOOKS, cls.name, cls, what="tick hook")
 
 
 def register_gate(cls: type[TradeGate]) -> type[TradeGate]:
     """Class decorator adding a trade gate to the registry."""
-    return _add(_GATES, cls)
+    return register_into(_GATES, cls.name, cls, what="trade gate")
 
 
 def _discover() -> None:
-    import stonks.production.hooks as package
-
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package.__name__}.{info.name}")
+    import_once("stonks.production.hooks", skip=())
 
 
 def registered_hooks(stage: HookStage) -> list[PostTickHook]:

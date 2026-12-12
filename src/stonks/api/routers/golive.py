@@ -6,9 +6,15 @@ from fastapi import APIRouter
 
 from stonks.api.deps import OptionalPrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.golive import GoLiveReport, golive_service
 
-router = APIRouter(prefix="/api/strategies", tags=["strategies"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/strategies",
+    tags=["strategies"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("/{strategy_id}/golive", response_model=GoLiveReport, operation_id="getGoLiveReport")

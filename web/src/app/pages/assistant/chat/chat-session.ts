@@ -46,6 +46,7 @@ import { COPY } from './copy';
 import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
 import { t } from '../../../core/i18n/translate';
+import { jsonCodec, writeStored } from '../../../core/storage/stored';
 
 /** Frame scheduler for the event batcher (tests pass a synchronous one). */
 export const CHAT_FRAME_SCHEDULER = new InjectionToken<FrameScheduler>('CHAT_FRAME_SCHEDULER', {
@@ -128,6 +129,11 @@ interface Pending {
   heldAt: number;
   kind: 'uploads' | 'offline' | 'model';
 }
+
+/** Sends held while offline, kept in sessionStorage per chat (write only). */
+const HELD = jsonCodec<readonly Pending[]>((v) =>
+  Array.isArray(v) ? (v as Pending[]) : undefined,
+);
 
 function isUnauthorized(e: unknown): boolean {
   return e instanceof ApiError && e.status === 401;
@@ -894,14 +900,14 @@ export class ChatSession {
   }
 
   private persistOffline(): void {
-    try {
-      const held = this.pending().filter((p) => p.kind === 'offline');
-      const key = `stonks.assistant.held.${this.draftKey}`;
-      if (held.length) sessionStorage.setItem(key, JSON.stringify(held));
-      else sessionStorage.removeItem(key);
-    } catch {
-      // Storage full or blocked: the in-memory hold still works.
-    }
+    const held = this.pending().filter((p) => p.kind === 'offline');
+    // Storage full or blocked: the in-memory hold still works.
+    writeStored(
+      `stonks.assistant.held.${this.draftKey}`,
+      held.length ? held : null,
+      HELD,
+      'session',
+    );
   }
 
   private giveBack(r: Returned): void {
@@ -1019,7 +1025,8 @@ export class ChatSession {
       }
       if (result.queueItem) {
         // Another turn of yours runs (here or in another chat): it waits in the queue.
-        const back = this.returning.has(clientMessageId);
+        const removed = this.pendingRemovals.delete(clientMessageId);
+        const back = this.returning.has(clientMessageId) || removed;
         const edited = this.pendingEdits.get(clientMessageId);
         this.pendingEdits.delete(clientMessageId);
         this._state.update((s) => {
@@ -1034,10 +1041,16 @@ export class ChatSession {
           };
         });
         const item = result.queueItem as QueueItem;
-        if (edited !== undefined && !back && edited !== item.text) {
+        if (removed) {
+          // Removed while it was still local: the server has it now, so remove it there too.
+          const id = this.conversationId;
+          if (id)
+            void withTimeout(this.api.removeQueueItem(id, item.id)).catch(() => this.refetch());
+        } else if (edited !== undefined && !back && edited !== item.text) {
           void this.editQueueItem(item.id, edited);
         }
       } else {
+        this.pendingRemovals.delete(clientMessageId);
         // The turn shows at once, before its first stream event (CHAT-STREAM-4).
         this._state.update((s) =>
           startSentRun(
@@ -1076,6 +1089,8 @@ export class ChatSession {
             items: s.queue.items.filter((q) => q.clientMessageId !== clientMessageId),
           },
         }));
+        // A row the person removed while it was sent does not come back.
+        if (this.pendingRemovals.delete(clientMessageId)) return;
         this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
         const reason = e instanceof ApiError ? e.message : t('the server did not answer');
         this.announcer.announce(COPY['C-QUEUE-bounced'](reason));
@@ -1248,8 +1263,17 @@ export class ChatSession {
     }
   }
 
+  /** Rows removed while still local, by client id: removed on the server once it has them. */
+  private readonly pendingRemovals = new Set<string>();
+
   async removeQueueItem(itemId: string): Promise<void> {
     const id = this.conversationId;
+    if (itemId.startsWith('local:')) {
+      // The server does not have the row yet: it is removed there once it does.
+      const clientMessageId = itemId.slice('local:'.length);
+      this.pendingEdits.delete(clientMessageId);
+      if (this.inflight.has(clientMessageId)) this.pendingRemovals.add(clientMessageId);
+    }
     this._state.update((s) => ({
       ...s,
       queue: { ...s.queue, items: s.queue.items.filter((q) => q.id !== itemId) },

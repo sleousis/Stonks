@@ -14,6 +14,7 @@ from stonks.api.deps import (
 )
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import NotFoundError
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
@@ -36,7 +37,12 @@ from stonks.auth import Permission, require
 from stonks.auth.principal import Principal
 from stonks.ingest.ensure import EnsureReport
 
-router = APIRouter(prefix="/api/universes", tags=["universes"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/universes",
+    tags=["universes"],
+    responses=PROBLEM_RESPONSES,
+)
 
 #: Creating, refreshing and filling universes is research work.
 _lab = [Depends(require_permission(Permission.LAB_RUN))]

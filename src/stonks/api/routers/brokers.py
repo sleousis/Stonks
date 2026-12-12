@@ -4,11 +4,17 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.broker_gateways import GatewayHealthService, GatewayHealthView
 from stonks.app.brokers import AlpacaStatus, BrokerInfo
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/brokers", tags=["brokers"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/brokers",
+    tags=["brokers"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("", response_model=BrokerInfo, operation_id="getBrokerInfo")

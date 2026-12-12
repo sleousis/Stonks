@@ -24,7 +24,7 @@ import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
 import { passkeyErrorText } from '../../core/auth/webauthn';
-import { errorMessage } from '../../core/http/api-error';
+import { ApiError, errorMessage } from '../../core/http/api-error';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -225,6 +225,8 @@ export class LoginPage implements OnInit {
           this.notReady.set({ code, email: email.trim() });
           return;
         }
+        // A lost connection is not a wrong password: no "Forgot" hint for it.
+        if (err instanceof ApiError && err.isNetwork) throw err;
         this.failedTries += 1;
         if (this.failedTries < 2) throw err;
         throw new Error(`${errorMessage(err)} ${t(FORGOT)}`, { cause: err });

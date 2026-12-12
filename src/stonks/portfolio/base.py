@@ -31,9 +31,7 @@ step only shrinks weights. A long-only book is finalised exactly as before.
 
 from __future__ import annotations
 
-import importlib
 import math
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -44,6 +42,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from stonks.core.discovery import import_once, register_into
 from stonks.core.types import AssetClass, Portfolio
 
 StrategyId = str
@@ -353,7 +352,6 @@ def combine_signals(
 # --- registry -----------------------------------------------------------------
 
 _REGISTRY: dict[str, type[PortfolioConstructor]] = {}
-_DISCOVERED: set[str] = set()
 
 
 def register_constructor(
@@ -362,11 +360,8 @@ def register_constructor(
     """Class decorator: register a :class:`PortfolioConstructor` under ``name``."""
 
     def decorate(cls: type[PortfolioConstructor]) -> type[PortfolioConstructor]:
-        existing = _REGISTRY.get(name)
-        if existing is not None and existing.__qualname__ != cls.__qualname__:
-            raise ValueError(f"constructor {name!r} is already registered by {existing!r}")
+        register_into(_REGISTRY, name, cls, what="constructor")
         cls.name = name
-        _REGISTRY[name] = cls
         return cls
 
     return decorate
@@ -375,13 +370,7 @@ def register_constructor(
 def discover_constructors(package: str = __package__ or "stonks.portfolio") -> None:
     """Import every public module of ``package`` so its
     ``@register_constructor`` decorators run. Idempotent."""
-    if package in _DISCOVERED:
-        return
-    pkg = importlib.import_module(package)
-    for info in pkgutil.iter_modules(pkg.__path__):
-        if not info.name.startswith("_"):
-            importlib.import_module(f"{package}.{info.name}")
-    _DISCOVERED.add(package)
+    import_once(package, skip=())
 
 
 def constructor_names() -> list[str]:

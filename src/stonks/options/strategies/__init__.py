@@ -8,28 +8,14 @@ they are research strategies for the options backtest and its validation.
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
-
+from stonks.core.discovery import discover_classes
 from stonks.options.strategy import OptionStrategy
 
 
 def option_strategy_catalog() -> dict[str, type[OptionStrategy]]:
     import stonks.options.strategies as package
 
-    found: dict[str, type[OptionStrategy]] = {}
-    for info in pkgutil.iter_modules(package.__path__):
-        if info.name.startswith("_"):
-            continue
-        module = importlib.import_module(f"{package.__name__}.{info.name}")
-        for _, cls in inspect.getmembers(module, inspect.isclass):
-            if (
-                issubclass(cls, OptionStrategy)
-                and cls.__module__ == module.__name__
-                and not inspect.isabstract(cls)
-            ):
-                found[cls.id] = cls
+    found = discover_classes(package, OptionStrategy, "id", skip=(), what="options strategy")
     return dict(sorted(found.items()))
 
 

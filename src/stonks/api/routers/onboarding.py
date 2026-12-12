@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.onboarding import (
     OnboardingService,
     OnboardingUpdate,
@@ -19,7 +20,12 @@ from stonks.app.onboarding import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/onboarding", tags=["onboarding"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/onboarding",
+    tags=["onboarding"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 def _service(services: ServicesDep) -> OnboardingService:

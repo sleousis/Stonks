@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.lab_workers import (
     ClaimResult,
@@ -28,7 +29,12 @@ from stonks.app.lab_workers import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/lab/worker", tags=["lab-worker"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/lab/worker",
+    tags=["lab-worker"],
+    responses=PROBLEM_RESPONSES,
+)
 
 _WORKER = needs(Permission.LAB_WORKER)
 JobId = Annotated[str, Path(max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]

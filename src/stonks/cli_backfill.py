@@ -20,16 +20,14 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks.cli_common import split_csv
+
 app = typer.Typer(help="Resumable full backfill from EODHD", no_args_is_help=True)
 console = Console()
 
 _PHASES = typer.Option(
     None, "--phases", help="comma-separated phase ids (default: all, see `status`)"
 )
-
-
-def _split(value: str | None) -> list[str]:
-    return [t.strip() for t in (value or "").split(",") if t.strip()]
 
 
 def _settings() -> Any:
@@ -172,8 +170,8 @@ def run(
                 make_pipeline=make_pipeline_factory(
                     lake, settings.ingest.quality, settings.ensure.adjustment_tolerance
                 ),
-                phases=_split(phases) or None,
-                exchanges=_split(exchanges) or None,
+                phases=split_csv(phases) or None,
+                exchanges=split_csv(exchanges) or None,
                 max_calls=max_calls,
                 until_budget=until_budget,
                 daily_budget=budget,
@@ -209,10 +207,10 @@ def start(
     """Start the backfill inside the running app (needs \\[ingest.backfill]
     run_in_app = true). It resumes where the last run stopped."""
     body: dict[str, Any] = {}
-    if _split(phases):
-        body["phases"] = _split(phases)
-    if _split(exchanges):
-        body["exchanges"] = _split(exchanges)
+    if split_csv(phases):
+        body["phases"] = split_csv(phases)
+    if split_csv(exchanges):
+        body["exchanges"] = split_csv(exchanges)
     if budget is not None:
         body["budget"] = budget
     _print_job(_ask_app(server, "POST", "/api/ingest/backfill/start", body))
@@ -250,7 +248,7 @@ def status(
     url = server or _configured_server(settings)
     if url:
         view = _ask_app(url, "GET", "/api/ingest/backfill/status")
-        wanted = set(_split(phases))
+        wanted = set(split_csv(phases))
         if wanted:
             view["phases"] = [p for p in view["phases"] if p["phase"] in wanted]
         if as_json:
@@ -261,7 +259,7 @@ def status(
         return
     sqlite, state = _state(settings)
     try:
-        report = backfill_status(state, settings.ingest.backfill, phases=_split(phases) or None)
+        report = backfill_status(state, settings.ingest.backfill, phases=split_csv(phases) or None)
     except ValueError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2) from exc
@@ -344,7 +342,7 @@ def retry(phases: str | None = _PHASES) -> None:
     settings = _settings()
     sqlite, state = _state(settings)
     try:
-        count = state.retry_failed(_split(phases) or None)
+        count = state.retry_failed(split_csv(phases) or None)
     finally:
         sqlite.close()
     console.print(f"{count} failed units will be tried again")

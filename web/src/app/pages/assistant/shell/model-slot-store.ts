@@ -9,6 +9,7 @@ import {
 import type { ModelSlotView, SwitchView } from '../../../api/generated/types.gen';
 import { ApiError } from '../../../core/http/api-error';
 import { t } from '../../../core/i18n/translate';
+import { readStored, stringCodec, writeStored } from '../../../core/storage/stored';
 import {
   type ModelChoice,
   type ModelPort,
@@ -212,12 +213,7 @@ export class ModelSlotStore implements ModelPort {
   }
 
   private async readAway(): Promise<void> {
-    let seen: string | null;
-    try {
-      seen = localStorage.getItem(SEEN_KEY);
-    } catch {
-      seen = null;
-    }
+    const seen = readStored(SEEN_KEY, stringCodec, null);
     this.markSeen();
     if (!seen) return;
     try {
@@ -231,11 +227,8 @@ export class ModelSlotStore implements ModelPort {
   }
 
   private markSeen(): void {
-    try {
-      localStorage.setItem(SEEN_KEY, new Date().toISOString());
-    } catch {
-      // Storage blocked: no away line next time.
-    }
+    // Storage blocked: no away line next time.
+    writeStored(SEEN_KEY, new Date().toISOString(), stringCodec);
   }
 
   setAfterAnswer(chatKey: string, modelId: string | null): void {

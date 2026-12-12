@@ -1,4 +1,5 @@
 import { t } from '../../core/i18n/translate';
+import { flagCodec, jsonCodec, readStored, writeStored } from '../../core/storage/stored';
 import type { SuiteChoice, SuitePreset, WindowForm } from './lab-requests';
 import { fallbackLockboxStart, labWindow } from './lockbox';
 
@@ -105,13 +106,11 @@ function clean(raw: unknown): LabMemory {
   return out;
 }
 
+const MEMORY = jsonCodec(clean);
+const ADVANCED = flagCodec('open', 'closed');
+
 export function readLabMemory(): LabMemory {
-  try {
-    const raw = globalThis.localStorage?.getItem(LAST_KEY);
-    return raw ? clean(JSON.parse(raw)) : {};
-  } catch {
-    return {};
-  }
+  return readStored(LAST_KEY, MEMORY, {});
 }
 
 /** The inputs of a run just started; a custom suite keeps the last named one. */
@@ -137,29 +136,18 @@ export function rememberLabInputs(f: RememberedInputs, today = new Date()): void
     delete next.end;
     Object.assign(next, memoryWindow(f.start, f.end, today));
   }
-  try {
-    globalThis.localStorage?.setItem(LAST_KEY, JSON.stringify(next));
-  } catch {
-    // Storage blocked: nothing is remembered, the defaults stay.
-  }
+  // Storage blocked: nothing is remembered, the defaults stay.
+  writeStored(LAST_KEY, next, MEMORY);
 }
 
 /** Advanced open in this browser; the old "advanced" view choice counts as open. */
 export function readAdvancedOpen(): boolean {
-  try {
-    const store = globalThis.localStorage;
-    const kept = store?.getItem(ADVANCED_KEY);
-    if (kept !== null && kept !== undefined) return kept === 'open';
-    return store?.getItem(OLD_VIEW_KEY) === 'advanced';
-  } catch {
-    return false;
-  }
+  // Any kept value but "open" reads as closed.
+  const kept = readStored(ADVANCED_KEY, flagCodec('open'), null);
+  return kept ?? readStored(OLD_VIEW_KEY, flagCodec('advanced'), false);
 }
 
 export function writeAdvancedOpen(open: boolean): void {
-  try {
-    globalThis.localStorage?.setItem(ADVANCED_KEY, open ? 'open' : 'closed');
-  } catch {
-    // Storage blocked: the choice lasts for this visit only.
-  }
+  // Storage blocked: the choice lasts for this visit only.
+  writeStored(ADVANCED_KEY, open, ADVANCED);
 }

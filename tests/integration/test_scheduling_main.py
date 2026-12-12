@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -101,3 +101,24 @@ def test_a_running_scheduler_uses_console_overrides_written_after_it_started(con
     now = datetime.now(UTC)
     scheduler.run_one(ld.specs[0], Fire(now, now.date(), "k1"))
     assert seen_universes == [["NEW.US"]]
+
+
+def test_run_now_refuses_a_job_with_a_running_row(config, tmp_path, capsys):
+    """REQ-OPS-SCHED-22 from the CLI: refused, with the start time."""
+    from stonks.scheduling.runs import RunStore
+
+    store = RunStore(tmp_path / "data" / "state.sqlite")
+    store.migrate()
+    started = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(hours=1)
+    with store._state() as s:
+        s.execute(
+            "INSERT INTO scheduled_runs (id, job_name, action, run_key, scheduled_for, as_of,"
+            " status, catch_up, actor, instance_id, started_at)"
+            " VALUES ('r1', 'hourly', 'cli_test', 'fire:1', ?, '2026-12-12', 'running', 0,"
+            " 'service:scheduler', 'i1', ?)",
+            [started.isoformat(), started.isoformat()],
+        )
+    code = main(["--config", str(config), "run-now", "hourly"])
+    err = capsys.readouterr().err
+    assert code == EXIT_ALREADY_RUNNING
+    assert "already running" in err and started.strftime("%Y-%m-%d %H:%M UTC") in err

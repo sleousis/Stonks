@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.journal import (
     AnnotationRequest,
     AnnotationView,
@@ -41,7 +42,12 @@ from stonks.app.journal import (
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/journal", tags=["journal"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/journal",
+    tags=["journal"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 def get_journal(services: ServicesDep) -> JournalService:
