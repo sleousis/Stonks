@@ -271,7 +271,8 @@ def test_unoffered_tool_and_bad_arguments_get_a_tool_error(tmp_path):
     run(go)
     assert h.bridge.calls == []
     tools = [json.loads(m.content) for m in h.store.all_messages(cid) if m.role == "tool"]
-    assert "not available" in tools[0]["error"]
+    # the refusal names the category that turns the tool on
+    assert "risk category, which is off" in tools[0]["error"]
     assert "do not fit" in tools[1]["error"]
     assert _ending(h.wire(cid)) == ("success", "answered")
 
