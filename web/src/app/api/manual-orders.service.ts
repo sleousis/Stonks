@@ -7,6 +7,7 @@ import { unwrap } from './api-call';
 import {
   cancelOrder,
   changeManualOrder,
+  grantOrderOverride,
   placeManualOrder,
   planManualOrder,
   previewManualOrder,
@@ -15,6 +16,7 @@ import type {
   ManualOrderChange,
   ManualOrderRequest,
   OrderCancelRequest,
+  OrderOverrideRequest,
   TradePlanRequest,
 } from './generated/types.gen';
 
@@ -53,6 +55,14 @@ export class ManualOrdersService {
         headers: SILENT_HEADERS,
       }),
     );
+  }
+
+  /**
+   * Let one blocked order through once (REQ-PORT-PRE-11): admins with a
+   * fresh second factor. The named rule sits out that order only.
+   */
+  grantOverride(body: OrderOverrideRequest) {
+    return unwrap(grantOrderOverride({ body, headers: SILENT_HEADERS }));
   }
 
   cancel(clientId: string, body: OrderCancelRequest) {

@@ -91,3 +91,55 @@ def test_the_parser_names_every_section():
     assert benchmark._ints(args.strategies) == [1, 2]
     assert benchmark._mb(None) is None
     assert benchmark._mb(3 * benchmark.MB) == 3.0
+
+
+# ---- throughput sections (REQ-DATA-STORE-16, REQ-PORT-RULE-23, REQ-EXEC-TKT-17,
+# REQ-STRAT-LIM-10) -------------------------------------------------------------------
+
+
+def test_the_risk_benchmark_switches_every_registered_rule_on():
+    """REQ-PORT-RULE-23: "every optional rule on". A new rule must be added
+    to ALL_RULES_POLICY, or this fails."""
+    assert benchmark.rules_left_off(benchmark.all_rules_policy()) == []
+
+
+def test_the_risk_section_runs_every_rule_without_a_failure():
+    out = benchmark.bench_risk(10, repeats=1)
+    assert out["positions"] == 10
+    assert out["rules_failed"] == []
+    assert out["rules_run"] >= 30
+    assert out["slowest_rule"] is not None
+    assert out["seconds"] > 0
+
+
+def test_the_ingest_section_stores_one_bar_per_ticker_and_day(tmp_path):
+    out = benchmark.bench_ingest(4, history_days=30, runs=2, keep=tmp_path)
+    assert out["bars_stored"] == 8
+    assert out["tickers_failed"] == 0
+    assert out["seconds"] > 0
+    assert out["seconds_per_1000_tickers"] == pytest.approx(out["seconds"] / 4 * 1000, rel=0.01)
+
+
+def test_the_tickets_section_approves_every_batch(tmp_path):
+    out = benchmark.bench_tickets(5, batches=3, backlog=10, keep=tmp_path)
+    assert out["batch"] == 5
+    assert 0 < out["seconds"] <= out["p95_seconds"] <= out["max_seconds"]
+
+
+def test_the_registry_section_reads_the_right_rows(tmp_path):
+    out = benchmark.bench_registry(30, 4, samples=5, keep=tmp_path)
+    assert set(out["reads"]) == {
+        "list_all",
+        "list_active",
+        "status_history",
+        "versions",
+        "version",
+        "version_history",
+        "candidates",
+    }
+    assert out["seconds"] == max(out["reads"].values())
+
+
+def test_the_parser_knows_the_throughput_sections():
+    for section in ("ingest", "risk", "tickets", "registry"):
+        assert benchmark.build_parser().parse_args([section]).section == section

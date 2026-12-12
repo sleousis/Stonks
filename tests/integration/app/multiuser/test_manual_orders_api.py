@@ -416,3 +416,78 @@ def test_another_owners_orders_read_as_missing_everywhere(client, people, settin
     with SqliteState(settings.state.path) as state:
         [row] = state.sql("SELECT status, quantity FROM orders WHERE client_id = ?", [cid])
     assert row["status"] == placed.json()["status"] and row["quantity"] == 5
+
+
+def test_pre11_an_admin_lets_one_blocked_order_through_once(app, client, people, settings):
+    """REQ-PORT-PRE-11: a trader, a token or an admin without a fresh second
+    factor cannot grant an override. An admin in a stepped-up session can,
+    for one order, and the limit stays as it was."""
+    alice, ada = people["alice"], people["ada"]
+    with SqliteState(settings.state.path) as state:
+        pid = (
+            PortfolioRepository(state)
+            .create(
+                Scope(user_id=alice["id"], role=Role.TRADER),
+                name="Capped",
+                initial_cash=10_000.0,
+                risk_policy={"max_weight_per_ticker": 0.01},
+            )
+            .id
+        )
+    grant = {
+        "portfolio_id": pid,
+        "ticker": "UP.US",
+        "side": "buy",
+        "max_quantity": 5,
+        "rule": "max_weight_per_ticker",
+        "reason": "known rebalance",
+    }
+    url = "/api/orders/manual/overrides"
+    assert client.post(url, json=grant, headers=alice["headers"]).status_code == 403
+    assert client.post(url, json=grant, headers=ada["headers"]).status_code == 403
+    allow_step_up(app)
+    assert client.post(url, json=grant, headers=alice["headers"]).status_code == 403
+    bad = client.post(url, json=grant | {"rule": "cash_buffer"}, headers=ada["headers"])
+    assert bad.status_code == 422 and "cannot be overridden" in bad.text
+    r = client.post(url, json=grant, headers=ada["headers"])
+    assert r.status_code == 200, r.text
+    override = r.json()
+    assert override["granted_by"] == f"user:{ada['id']}" and override["used_at"] is None
+
+    placed = client.post(
+        "/api/orders/manual",
+        json=_body(pid, override_id=override["id"]),
+        headers=alice["headers"],
+    )
+    assert placed.status_code == 200, placed.text
+    assert placed.json()["quantity"] == 5
+    again = client.post(
+        "/api/orders/manual",
+        json=_body(pid, override_id=override["id"]),
+        headers=alice["headers"],
+    )
+    assert again.status_code == 409 and "already used" in again.text
+    with SqliteState(settings.state.path) as state:
+        policy = state.sql("SELECT risk_policy_json FROM portfolios WHERE id = ?", [pid])
+        audit = state.sql(
+            "SELECT action FROM audit_log WHERE target_id = ? ORDER BY id", [override["id"]]
+        )
+    assert '"max_weight_per_ticker": 0.01' in policy[0]["risk_policy_json"]
+    assert [a["action"] for a in audit] == ["order.override.grant", "order.override.use"]
+
+
+def test_man13_a_stop_order_through_the_api(app, client, people, settings, brokers):
+    """REQ-EXEC-MAN-13: a stop at a broker book, with its trigger and gtc."""
+    alice = people["alice"]
+    pid = _book(settings, alice["id"], name="Live", kind="broker")
+    brokers[pid] = WorkingBroker()
+    allow_step_up(app)
+    body = _body(pid, order_type="stop", trigger_price=210.0, time_in_force="gtc")
+    r = client.post("/api/orders/manual", json=body, headers=alice["headers"])
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert (out["order_type"], out["trigger_price"], out["time_in_force"]) == ("stop", 210, "gtc")
+    wrong = client.post(
+        "/api/orders/manual", json=_body(pid, order_type="stop"), headers=alice["headers"]
+    )
+    assert wrong.status_code == 409 and wrong.json()["field"] == "trigger_price"
