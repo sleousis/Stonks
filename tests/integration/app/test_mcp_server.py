@@ -220,6 +220,7 @@ READ_TOOLS = {
     "get_live_allocation",
     "get_live_rules",
     "get_live_margin",
+    "get_live_capabilities",
     "get_options_live",
     "get_broker_gateways",
     "list_execution_algos",

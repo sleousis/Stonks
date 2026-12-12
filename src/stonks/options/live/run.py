@@ -38,6 +38,7 @@ from stonks.core.combos import ComboOrder
 from stonks.core.options import OptionContract, is_option_id, parse_contract_id
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import QuoteSource
+from stonks.execution.brokers.capability_checks import OPTION_QUOTES, record_check
 from stonks.logging import get_logger
 from stonks.options.chain import OptionQuote
 from stonks.options.live.approval import approvals_enabled, get_approval
@@ -50,7 +51,7 @@ from stonks.options.live.expiry import (
     expiry_watch,
     plan_expiry,
 )
-from stonks.options.live.gate import options_live_state
+from stonks.options.live.gate import NO_OPTION_QUOTES, options_live_state
 from stonks.options.live.orders import to_leg_orders
 from stonks.options.live.pricing import price_combo
 from stonks.options.live.risk import (
@@ -261,14 +262,37 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         | {k for k in positions if is_option_id(k)}
     )
     quotes = dict(broker.option_quotes(wanted, run.as_of))
+    # REQ-ADV-OPTLIVE-12: none at all means the account has no options
+    # market data. Kept, so the gate and the Going live card say so.
+    quotes_ok = bool(quotes) if wanted else None
+    if quotes_ok is not None:
+        record_check(
+            state,
+            pid,
+            OPTION_QUOTES,
+            quotes_ok,
+            None if quotes_ok else NO_OPTION_QUOTES,
+            clock=run.clock,
+        )
     underlyings = {parse_contract_id(k).underlying for k in wanted}
     spots = _spots(broker, underlyings, quotes)
 
+    gate = options_live_state(
+        s.live,
+        get_stage(state, pid) if stages_enabled(state) else None,
+        get_approval(state, pid).level,
+        quotes=quotes_ok,
+    )
     dropped: dict[str, str] = {}
     warnings: list[str] = []
     priced: list[ComboOrder] = []
     leg_limits: dict[str, dict[str, float]] = {}
     for combo in combos:
+        if quotes_ok is False and combo.effect != "close":
+            dropped[combo.client_id] = gate.refusal or NO_OPTION_QUOTES
+            if combo.structure == "expiry_roll":
+                warnings.append(f"cannot roll {combo.legs[0].instrument}: {NO_OPTION_QUOTES}")
+            continue
         got = price_combo(
             combo, quotes, collar_share=s.collar_share, max_spread_pct=s.max_spread_pct
         )
@@ -280,11 +304,6 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         priced.append(got.combo)
         leg_limits[combo.client_id] = dict(got.leg_limits or {})
 
-    gate = options_live_state(
-        s.live,
-        get_stage(state, pid) if stages_enabled(state) else None,
-        get_approval(state, pid).level,
-    )
     halted = _halt_refusal(state, pid, run.as_of)
     allowed: list[ComboOrder] = []
     for combo in priced:

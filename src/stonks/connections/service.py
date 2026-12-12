@@ -51,6 +51,7 @@ from stonks.connections.base import (
     BrokerConnection,
     Capability,
     CapabilityMissing,
+    ConnectionInUse,
     ConnectionsError,
     Credentials,
     ExternalAccount,
@@ -509,8 +510,13 @@ class ConnectionService:
         """Remove the connection, its credentials, accounts and activities.
         Linked portfolios are unlinked and archived (their snapshots stay);
         their auto subscriptions pause. A hosted-login provider's remote user
-        is removed first, best effort."""
+        is removed first, best effort.
+
+        Refused (:class:`ConnectionInUse`) while a linked portfolio has
+        working orders, waiting tickets or a live stage above ``sim_paper``
+        (REQ-EXEC-CONN-11): the message names each one and what to do first."""
         record = owned_connection(self._state, scope, connection_id)
+        self._check_unlinkable(connection_id)
         remote_removed: bool | None = None
         remote_error: str | None = None
         cls = provider_classes().get(record.provider)
@@ -564,6 +570,22 @@ class ConnectionService:
             remote_removed=remote_removed,
             remote_error=remote_error,
         )
+
+    def _check_unlinkable(self, connection_id: str) -> None:
+        from stonks.connections.unlink_guard import unlink_blockers
+
+        linked = [
+            r[0]
+            for r in self._state.sql(
+                "SELECT id FROM portfolios WHERE broker_connection_id = ? ORDER BY id",
+                [connection_id],
+            )
+        ]
+        blockers = unlink_blockers(self._state, linked)
+        if blockers:
+            raise ConnectionInUse(
+                "this connection cannot be removed yet: " + ". Also, ".join(blockers) + "."
+            )
 
     # ---- sync ------------------------------------------------------------------------------
 

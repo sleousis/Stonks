@@ -465,6 +465,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PUT | `/api/portfolios/{portfolio_id}/live/account-profile` | Set Account Profile | `live.manage` | [AccountProfileBody](#accountprofilebody) | [AccountProfileView](#accountprofileview) |
 | GET | `/api/portfolios/{portfolio_id}/live/allocation` | Get Live Allocation | sign-in |  | [LiveAllocationView](#liveallocationview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/allocation` | Set Live Allocation | `live.manage` | [LiveAllocationUpdate](#liveallocationupdate) | [LiveAllocationView](#liveallocationview) |
+| GET | `/api/portfolios/{portfolio_id}/live/capabilities` | Get Live Capabilities | `data.read` |  | [BrokerCapabilitiesView](#brokercapabilitiesview) |
 | GET | `/api/portfolios/{portfolio_id}/live/gate-report` | Get Live Gate Report | `data.read` |  | [GateReportView](#gatereportview) |
 | GET | `/api/portfolios/{portfolio_id}/live/margin` | Get Live Margin | `data.read` |  | [MarginView](#marginview) |
 | GET | `/api/portfolios/{portfolio_id}/live/options` | Get Options Live | `data.read` |  | [OptionsLiveView](#optionsliveview) |
@@ -1591,6 +1592,28 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `people` | integer | no |  |
 | `sent` | integer | no |  |
 | `skipped` | string \| null | no |  |
+
+### BrokerCapabilitiesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `capabilities` | list[[BrokerCapabilityView](#brokercapabilityview)] | yes |  |
+| `has_broker` | boolean | yes |  |
+| `portfolio_id` | string | yes |  |
+| `read_error` | string \| null | yes |  |
+
+### BrokerCapabilityView
+
+One broker capability the portfolio needs (REQ-EXEC-BRK-18).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `label` | string | yes |  |
+| `name` | "account" \| "what_if" \| "quotes" \| "borrow" \| "executions" | yes |  |
+| `needed_for` | string | yes |  |
+| `status` | string | yes |  |
+| `when_missing` | string | yes |  |
 
 ### BrokerInfo
 

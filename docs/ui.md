@@ -1138,6 +1138,13 @@ flowchart LR
   is `goingLiveSteps()` in `going-live-steps.ts`; the preview date is kept in
   the browser (`preview-memory.ts`). Real-money settings and Broker
   connections link to it.
+- **What your broker offers** (`live-capabilities-card.ts`,
+  `GET /api/portfolios/{id}/live/capabilities`). The real-money settings
+  list each broker capability the portfolio needs by its account profile:
+  account balances, the what-if margin preview (margin accounts), live
+  quotes, borrow (books that may short) and executions. One the broker
+  lacks reads "Not available at this broker" with what happens to opening
+  orders (REQ-EXEC-BRK-18).
 - **Stage words** (`shared/live-stages.ts`, docs/design/vocabulary.md):
   Simulated, Broker paper, Real money, small, Real money, full. The typed
   confirmation to move up is the next stage's name ("Broker paper"). Server

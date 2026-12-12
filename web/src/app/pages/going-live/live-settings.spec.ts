@@ -229,6 +229,12 @@ describe('LiveSettings', () => {
       (await nextRequest(http, '/api/portfolios/pf_live/live/stage')).flush(stage);
       (await nextRequest(http, '/api/portfolios/pf_live/live/gate-report')).flush(REPORT);
       (await nextRequest(http, '/api/portfolios/pf_live/live/margin')).flush(MARGIN_CASH);
+      (await nextRequest(http, '/api/portfolios/pf_live/live/capabilities')).flush({
+        portfolio_id: 'pf_live',
+        has_broker: false,
+        read_error: null,
+        capabilities: [],
+      });
       await tick();
       fixture.detectChanges();
       (await nextRequest(http, '/api/portfolios/pf_live/live/options')).flush(OPTIONS_OFF);

@@ -38,6 +38,7 @@ import { Segmented } from '../../shared/ui/segmented';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { currencyChoices } from '../insights/currencies';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { LiveCapabilitiesCard } from './live-capabilities-card';
 import { LiveMarginPanel } from './live-margin-panel';
 import { LiveOptionsCard } from './live-options-card';
 import { LivePreviewPanel } from './live-preview-panel';
@@ -148,6 +149,7 @@ export function profileText(p: {
     LoadingState,
     LiveStageCard,
     LiveMarginPanel,
+    LiveCapabilitiesCard,
     LivePreviewPanel,
     LiveOptionsCard,
     TranslatePipe,

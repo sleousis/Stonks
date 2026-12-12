@@ -87,3 +87,12 @@ def test_the_default_settings_keep_options_off():
     from stonks.config import load_settings
 
     assert load_settings().production.options.live is False
+
+
+def test_no_option_quotes_closes_the_gate_with_that_reason():
+    """REQ-ADV-OPTLIVE-12: unknown (never asked) leaves the gate open."""
+    assert options_live_state(True, "live_small", "covered", quotes=None).allowed
+    shut = options_live_state(True, "live_small", "covered", quotes=False)
+    assert not shut.allowed
+    assert shut.reasons[0].startswith("no option quotes")
+    assert "no option quotes" in (shut.refusal or "")

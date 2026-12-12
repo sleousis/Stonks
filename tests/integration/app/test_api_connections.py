@@ -309,3 +309,22 @@ def test_connect_and_delete_need_a_step_up(settings, services):
         )
         assert resp.status_code == 403 and "step_up_required" in resp.json()["detail"]
         assert c.delete("/api/connections/c", headers=AUTH).status_code == 403
+
+
+def test_delete_is_409_while_a_linked_portfolio_is_above_sim_paper(client, settings):
+    """REQ-EXEC-CONN-11: the refusal names the portfolio and the step."""
+    from stonks.production.live.stages import change_stage
+
+    conn = _connect(client)
+    [acc] = client.get(f"/api/connections/{conn['id']}/accounts", headers=AUTH).json()["items"]
+    pid = acc["portfolio_id"]
+    with SqliteState(settings.state.path) as state:
+        change_stage(
+            state, pid, "gateway_readonly", actor="t", reason="test",
+            gate_report={"target": "gateway_readonly", "passed": True},
+        )  # fmt: skip
+        name = state.sql("SELECT name FROM portfolios WHERE id = ?", [pid])[0]["name"]
+    resp = client.delete(f"/api/connections/{conn['id']}", headers=AUTH)
+    assert resp.status_code == 409, resp.text
+    assert name in resp.text and "demote it to sim_paper" in resp.text
+    assert client.get(f"/api/connections/{conn['id']}", headers=AUTH).status_code == 200
