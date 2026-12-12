@@ -87,6 +87,8 @@ def create_app(
             # The full backfill when [ingest.backfill] run_in_app (and
             # auto_start, or it was running when the app stopped).
             svc.backfill.start_hosted()
+            # The stream when [streaming] enabled and run_in_app.
+            svc.stream_host.start_hosted()
             # Held, parked and queued jobs start after the app serves (CD-57).
             svc.drain.resume_after_start()
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).

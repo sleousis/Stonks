@@ -572,6 +572,17 @@ delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leav
 stale_after_seconds = 60
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
+max_symbols = 50          # subscribe at most this many, refuse and log the rest
+quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
+future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
+run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
+
+[streaming.record]
+# Save every stream event to Parquet, one folder per UTC day. A full disk
+# stops the recording with an alert while the stream goes on.
+enabled = false
+dir = "data/streams"
+retain_days = 30          # remove day folders older than this (0 keeps all)
 
 [engine]
 # The intraday engine process (roadmap 21.2.5, docs/design/intraday.md).

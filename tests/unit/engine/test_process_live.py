@@ -42,7 +42,8 @@ def live_process(lake, state, recording, *, stop_at=None, bar_store=None) -> Eng
     clock = FakeClock(datetime(2026, 9, 24, 13, 0, tzinfo=UTC))
     runner = StreamRunner(
         ReplaySource(recording),
-        StreamingSettings(backfill=False),
+        # the replay does not drive this clock, so its ticks sit ahead of it
+        StreamingSettings(backfill=False, future_tolerance_seconds=None),
         tickers=list(TICKERS),
         clock=clock,
     )

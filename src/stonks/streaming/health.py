@@ -32,6 +32,8 @@ STREAM_STATES: tuple[StreamState, ...] = (
 )
 GapReason = Literal["startup", "disconnect", "stale", "delayed"]
 GAP_REASONS: tuple[GapReason, ...] = ("startup", "disconnect", "stale", "delayed")
+RecordingState = Literal["off", "on", "stopped"]
+RECORDING_STATES: tuple[RecordingState, ...] = ("off", "on", "stopped")
 _KINDS = ("trade", "quote", "bar", "heartbeat")
 
 
@@ -80,6 +82,19 @@ class StreamHealth:
     delayed_events: int = 0
     #: Trades, live quotes and live bars received.
     live_events: int = 0
+    #: The tickers subscribed (after the symbol cap) and the cap itself.
+    tickers: list[str] = field(default_factory=list)
+    symbol_limit: int | None = None
+    #: Tickers refused because the cap was reached (REQ-ADV-STREAM-17).
+    symbols_refused: list[str] = field(default_factory=list)
+    #: Ticks stamped too far ahead of the clock, dropped (REQ-ADV-STREAM-20).
+    future_ticks: int = 0
+    #: Bars the quality checks sent to quarantine (REQ-ADV-STREAM-12).
+    bars_quarantined: int = 0
+    #: The recorder: ``off``, ``on`` or ``stopped`` after a write failed
+    #: (a full disk), with the reason (REQ-ADV-STREAM-18).
+    recording: RecordingState = "off"
+    recording_error: str | None = None
 
     def count(self, event: StreamEvent, now: datetime) -> None:
         self.events[event.kind] = self.events.get(event.kind, 0) + 1
@@ -126,6 +141,16 @@ class StreamHealth:
             "delayed_events": self.delayed_events,
             "live_events": self.live_events,
             "delayed_only": self.delayed_only,
+            "tickers": list(self.tickers),
+            "symbols": {
+                "subscribed": len(self.tickers),
+                "limit": self.symbol_limit,
+                "refused": len(self.symbols_refused),
+            },
+            "symbols_refused": list(self.symbols_refused),
+            "future_ticks": self.future_ticks,
+            "bars_quarantined": self.bars_quarantined,
+            "recording": {"state": self.recording, "error": self.recording_error},
         }
 
     @classmethod
@@ -139,6 +164,10 @@ class StreamHealth:
 
         state = data.get("state")
         backfills = data.get("backfills") or {}
+        symbols = data.get("symbols") or {}
+        recording = data.get("recording") or {}
+        rec_state = recording.get("state")
+        limit = symbols.get("limit")
         health = cls(
             source=str(data.get("source") or "unknown"),
             state=state if state in STREAM_STATES else "idle",
@@ -157,6 +186,13 @@ class StreamHealth:
             last_error=data.get("last_error"),
             delayed_events=int(data.get("delayed_events") or 0),
             live_events=int(data.get("live_events") or 0),
+            tickers=[str(t) for t in data.get("tickers") or []],
+            symbol_limit=int(limit) if limit is not None else None,
+            symbols_refused=[str(t) for t in data.get("symbols_refused") or []],
+            future_ticks=int(data.get("future_ticks") or 0),
+            bars_quarantined=int(data.get("bars_quarantined") or 0),
+            recording=rec_state if rec_state in RECORDING_STATES else "off",
+            recording_error=recording.get("error"),
         )
         health.events.update({str(k): int(v) for k, v in (data.get("events") or {}).items()})
         health.gaps_total.update(
@@ -245,6 +281,37 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
             "Failed bar writes (kept for retry).",
             "counter",
             health.write_errors,
+        ),
+        one(
+            "stonks_stream_bars_quarantined_total",
+            "Streamed bars the quality checks sent to quarantine.",
+            "counter",
+            health.bars_quarantined,
+        ),
+        one(
+            "stonks_stream_future_ticks_total",
+            "Ticks dropped for a timestamp too far ahead of the clock.",
+            "counter",
+            health.future_ticks,
+        ),
+        one("stonks_stream_symbols", "Symbols subscribed.", "gauge", len(health.tickers)),
+        one(
+            "stonks_stream_symbol_limit",
+            "The most symbols the stream subscribes (0 for no limit).",
+            "gauge",
+            health.symbol_limit or 0,
+        ),
+        one(
+            "stonks_stream_symbols_refused",
+            "Symbols refused because the limit was reached.",
+            "gauge",
+            len(health.symbols_refused),
+        ),
+        one(
+            "stonks_stream_recording_stopped",
+            "1 when the recording stopped after a write failed (a full disk).",
+            "gauge",
+            1 if health.recording == "stopped" else 0,
         ),
         MetricFamily(
             "stonks_stream_gaps_total",

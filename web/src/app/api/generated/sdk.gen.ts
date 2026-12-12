@@ -6006,6 +6006,9 @@ export const stopEngineBook = <ThrowOnError extends boolean = false>(options: Op
  * (connected, last event age, bars built, late ticks), dispatch lag and
  * event to order latency. ``engines`` is empty until an engine runs.
  * ``intraday_pnl`` says whether per-book intraday P&L is available.
+ * ``app_stream`` is the stream running inside the app, if any. Everyone
+ * sees states and counts. Only an admin sees the subscribed ``tickers``,
+ * which can reveal other people's holdings.
  */
 export const getStreamStatus = <ThrowOnError extends boolean = false>(options?: Options<GetStreamStatusData, ThrowOnError>): RequestResult<GetStreamStatusResponses, GetStreamStatusErrors, ThrowOnError> => (options?.client ?? client).get<GetStreamStatusResponses, GetStreamStatusErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

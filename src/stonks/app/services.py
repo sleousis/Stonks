@@ -63,6 +63,7 @@ from stonks.app.screener import ScreenerService
 from stonks.app.signals import SignalService
 from stonks.app.status_board import StatusBoardService
 from stonks.app.strategies import StrategyService
+from stonks.app.stream_host import StreamHostService
 from stonks.app.stream_tokens import IssuedStreamToken, StreamTokenSigner
 from stonks.app.studio import RuleStrategySource, StudioService
 from stonks.app.subscriptions import SubscriptionService
@@ -336,6 +337,9 @@ class Services:
     #: Prepare for restart: the graceful drain every restart uses
     #: (docs/design/auto-deploy.md section 12).
     drain: DrainController = field(init=False)
+    #: The stream inside the app (``[streaming] run_in_app``), writing
+    #: through the lake-writer lane (REQ-ADV-STREAM-13).
+    stream_host: StreamHostService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -493,6 +497,7 @@ class Services:
         # The console's Platform tab reads the native monitor (platform.read).
         services.platform = build_platform_service(lambda: context.base_settings.platform)
         services.manual_orders.order_gate = services.order_gate
+        services.stream_host = StreamHostService(context, runner)
         return services
 
     def start(self) -> None:
@@ -536,7 +541,9 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
-        # the backfill stores its batch in flight first, through the lane
+        # the stream writes its finished bars and the backfill its batch in
+        # flight first, both through the lane
+        self.stream_host.stop_hosted()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next
         # start; nothing is cancelled by a stop (section 12).

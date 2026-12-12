@@ -19,6 +19,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from stonks.accounts import Role
 from stonks.app.context import AppContext
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -27,6 +28,7 @@ from stonks.engine.monitor import LatencyHistogram
 from stonks.engine.status import EngineStatus, EngineStatusStore
 from stonks.notify.store import redact_text
 from stonks.scheduling.calendar import get_calendar
+from stonks.streaming.health import StreamHealth
 
 DeadmanState = Literal["ok", "silent", "closed", "stopped"]
 
@@ -65,6 +67,20 @@ class StreamHealthView(BaseModel):
     delayed_events: int = 0
     #: The source sent delayed data and nothing live.
     delayed_only: bool = False
+    #: Symbols subscribed, the configured cap and how many were refused
+    #: for it (REQ-ADV-STREAM-17).
+    symbols: int = 0
+    symbol_limit: int | None = None
+    symbols_refused: int = 0
+    #: The subscribed tickers, for admins only: the list can reveal other
+    #: users' holdings (REQ-ADV-STREAM-21). ``null`` for everyone else.
+    tickers: list[str] | None = None
+    #: Ticks dropped for a timestamp too far ahead of the clock.
+    future_ticks: int = 0
+    #: Streamed bars the quality checks sent to quarantine.
+    bars_quarantined: int = 0
+    #: The recorder: ``off``, ``on`` or ``stopped`` (a full disk).
+    recording: str = "off"
 
 
 class EngineView(BaseModel):
@@ -111,6 +127,9 @@ class StreamStatusView(BaseModel):
     stale_after_seconds: float
     engines: list[EngineView]
     intraday_pnl: IntradayPnlView
+    #: The stream running inside the app (``[streaming] run_in_app``),
+    #: ``null`` when there is none.
+    app_stream: StreamHealthView | None = None
 
 
 INTRADAY_PNL_ON = (
@@ -142,10 +161,19 @@ def _secrets() -> list[str]:
     return [v for v in (os.environ.get(k) for k in _SECRET_ENV) if v]
 
 
-def _stream_view(status: EngineStatus, now: datetime, live: bool) -> StreamHealthView | None:
+def _stream_view(
+    status: EngineStatus, now: datetime, live: bool, *, admin: bool
+) -> StreamHealthView | None:
     h = status.stream
     if h is None:
         return None
+    return stream_health_view(h, now, live, admin=admin)
+
+
+def stream_health_view(
+    h: StreamHealth, now: datetime, live: bool, *, admin: bool
+) -> StreamHealthView:
+    """``h`` for the console. ``admin`` decides whether the ticker list shows."""
     age = (now - h.last_event_at).total_seconds() if h.last_event_at else None
     return StreamHealthView(
         source=h.source,
@@ -165,6 +193,13 @@ def _stream_view(status: EngineStatus, now: datetime, live: bool) -> StreamHealt
         last_error=redact_text(h.last_error, _secrets()) if h.last_error else None,
         delayed_events=h.delayed_events,
         delayed_only=h.delayed_only,
+        symbols=len(h.tickers),
+        symbol_limit=h.symbol_limit,
+        symbols_refused=len(h.symbols_refused),
+        tickers=list(h.tickers) if admin else None,
+        future_ticks=h.future_ticks,
+        bars_quarantined=h.bars_quarantined,
+        recording=h.recording,
     )
 
 
@@ -183,6 +218,7 @@ def engine_view(
     stale_after: timedelta,
     calendar_for: CalendarFor = get_calendar,
     fallback_calendar: str = "XNYS",
+    admin: bool = False,
 ) -> EngineView:
     live = status.is_live(now, stale_after=stale_after)
     market_open = _market_open(status, now, calendar_for)
@@ -224,7 +260,7 @@ def engine_view(
         handler_errors={
             k: v for k, v in status.handler_errors().items() if not k.startswith("monitor.")
         },
-        stream=_stream_view(status, now, live),
+        stream=_stream_view(status, now, live, admin=admin),
         dispatch_lag=latency_view(status.latency("dispatch_lag")),
         event_to_order=latency_view(status.latency("event_to_order")),
         delayed_data=bool(status.snapshot.get("delayed_data")),
@@ -238,10 +274,13 @@ class StreamService:
         *,
         clock: Callable[[], datetime] | None = None,
         calendar_for: CalendarFor = get_calendar,
+        hosted: Callable[[], tuple[StreamHealth | None, bool]] | None = None,
     ) -> None:
         self._ctx = ctx
         self._clock = clock or (lambda: datetime.now(UTC))
         self._calendar_for = calendar_for
+        #: The in-app stream's health and whether it runs (``StreamHostService``).
+        self._hosted = hosted
 
     def status(self, principal: Principal) -> StreamStatusView:
         require(principal, Permission.READ)
@@ -249,6 +288,7 @@ class StreamService:
         monitor = settings.monitor
         stale = timedelta(seconds=monitor.stale_after_seconds)
         now = self._clock()
+        admin = principal.role == Role.ADMIN
         engines = [
             engine_view(
                 s,
@@ -257,6 +297,7 @@ class StreamService:
                 stale_after=stale,
                 calendar_for=self._calendar_for,
                 fallback_calendar=settings.calendar,
+                admin=admin,
             )
             for s in EngineStatusStore(self._ctx.settings.state.path).read_all()
         ]
@@ -268,7 +309,16 @@ class StreamService:
             stale_after_seconds=monitor.stale_after_seconds,
             engines=engines,
             intraday_pnl=self._pnl_view(),
+            app_stream=self._app_stream(now, admin),
         )
+
+    def _app_stream(self, now: datetime, admin: bool) -> StreamHealthView | None:
+        if self._hosted is None:
+            return None
+        health, running = self._hosted()
+        if health is None:
+            return None
+        return stream_health_view(health, now, running, admin=admin)
 
     def _pnl_view(self) -> IntradayPnlView:
         from stonks.production.intraday_pnl import intraday_snapshots_enabled

@@ -38,8 +38,14 @@ def get_stream_status(services: ServicesDep, principal: PrincipalDep) -> StreamS
     """Each live engine: live or not, its market, the dead-man, the stream
     (connected, last event age, bars built, late ticks), dispatch lag and
     event to order latency. ``engines`` is empty until an engine runs.
-    ``intraday_pnl`` says whether per-book intraday P&L is available."""
-    return StreamService(services.context).status(principal)
+    ``intraday_pnl`` says whether per-book intraday P&L is available.
+    ``app_stream`` is the stream running inside the app, if any. Everyone
+    sees states and counts. Only an admin sees the subscribed ``tickers``,
+    which can reveal other people's holdings."""
+    host = services.stream_host
+    return StreamService(services.context, hosted=lambda: (host.health(), host.running())).status(
+        principal
+    )
 
 
 BookId = Annotated[str, Path(max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")]

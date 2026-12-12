@@ -27,6 +27,14 @@ flowing into the bar store:
    ``backfill_delay_seconds`` to the next round), so the engine's signals,
    which read the lake, keep moving.
 
+6. Limits: the runner subscribes at most ``max_symbols`` tickers and logs
+   the rest as refused (REQ-ADV-STREAM-17). A tick stamped more than
+   ``future_tolerance_seconds`` ahead of the clock is dropped and counted
+   (REQ-ADV-STREAM-20). With a quality gate, closed bars pass the ingest's
+   quality checks before the store (REQ-ADV-STREAM-12). A recording that
+   cannot write (a full disk) stops with an alert while the stream goes on
+   (REQ-ADV-STREAM-18).
+
 A subscriber that raises is counted and logged, never allowed to stop the
 stream. A failed bar write keeps its bars for the next flush. On stop the
 runner writes every bar whose minute has ended (the minute in progress is
@@ -58,14 +66,15 @@ from stonks.streaming.base import (
     StreamingSource,
 )
 from stonks.streaming.health import Gap, GapReason, StreamHealth
+from stonks.streaming.quality import StreamQualityGate
 from stonks.streaming.recorder import StreamRecorder
 from stonks.streaming.settings import StreamBackoffSettings, StreamingSettings
-from stonks.streaming.writer import BarWriter
+from stonks.streaming.writer import BarSink, BarWriter
 
 if TYPE_CHECKING:
     from stonks.config import Settings
     from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
-    from stonks.store.bars import BarStore
+    from stonks.notify import Notification
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
@@ -73,6 +82,14 @@ _log = get_logger("stonks.streaming.runner")
 
 EventSubscriber = Callable[[StreamEvent], object]
 BarSubscriber = Callable[[StreamBar], object]
+#: Sends an operator alert (``Notifier.notify``).
+AlertSink = Callable[["Notification"], object]
+
+
+def cap_symbols(tickers: Sequence[str], limit: int) -> tuple[list[str], list[str]]:
+    """``tickers`` without repeats, split into the first ``limit`` and the rest."""
+    unique = list(dict.fromkeys(tickers))
+    return unique[:limit], unique[limit:]
 
 
 class _SessionLike(Protocol):
@@ -147,7 +164,7 @@ class StreamRunner:
         settings: StreamingSettings,
         *,
         tickers: Sequence[str] | None = None,
-        store: BarStore | None = None,
+        store: BarSink | None = None,
         recorder: StreamRecorder | None = None,
         backfiller: Backfiller | None = None,
         hours: MarketHours | None = None,
@@ -157,6 +174,8 @@ class StreamRunner:
         subscribers: Sequence[EventSubscriber] = (),
         bar_subscribers: Sequence[BarSubscriber] = (),
         max_reconnects: int | None = None,
+        quality: StreamQualityGate | None = None,
+        alert: AlertSink | None = None,
     ) -> None:
         self.source = source
         self.settings = settings
@@ -171,11 +190,13 @@ class StreamRunner:
                 store,
                 flush_bars=settings.flush_bars,
                 flush_every=timedelta(seconds=settings.flush_seconds),
+                quality=quality,
             )
             if store is not None
             else None
         )
         self.recorder = recorder
+        self.alert = alert
         self.backfiller = backfiller if settings.backfill else None
         self.hours = hours
         self.clock = clock
@@ -183,7 +204,16 @@ class StreamRunner:
         self.subscribers = list(subscribers)
         self.bar_subscribers = list(bar_subscribers)
         self.max_reconnects = max_reconnects
-        self.health = StreamHealth(source=source.source_id or type(source).__name__)
+        self.health = StreamHealth(
+            source=source.source_id or type(source).__name__,
+            symbol_limit=settings.max_symbols,
+        )
+        tolerance = settings.future_tolerance_seconds
+        self._future = timedelta(seconds=tolerance) if tolerance is not None else None
+        if recorder is not None:
+            self.health.recording = "on"
+            if recorder.on_stop is None:
+                recorder.on_stop = self._recording_stopped
         self._stop = threading.Event()
         self._sleep: Callable[[float], object] = sleep or self._stop.wait
         self._stale_after = timedelta(seconds=settings.stale_after_seconds)
@@ -205,6 +235,7 @@ class StreamRunner:
         """Stream until :meth:`stop`, the end of a finite source, a refused
         login (raised) or too many reconnects (raised)."""
         self._stop.clear()
+        self._apply_symbol_cap()
         self.health.started_at = self.clock.now()
         self._startup_gap(self.health.started_at)
         finite_end = False
@@ -231,6 +262,73 @@ class StreamRunner:
             return self.health
         finally:
             self._shutdown(drain=finite_end)
+
+    def _apply_symbol_cap(self) -> None:
+        limit = self.settings.max_symbols
+        kept, refused = cap_symbols(self.tickers, limit)
+        self.tickers = kept
+        self.health.tickers = list(kept)
+        self.health.symbol_limit = limit
+        self.health.symbols_refused = refused
+        if refused:
+            _log.warning(
+                "stream.symbols_refused",
+                source=self.health.source,
+                limit=limit,
+                refused=len(refused),
+                tickers=refused[:20],
+                reason=f"the stream subscribes at most {limit} symbols ([streaming] max_symbols)",
+            )
+
+    def _recording_stopped(self, reason: str) -> None:
+        self.health.recording = "stopped"
+        self.health.recording_error = reason
+        if self.alert is None:
+            return
+        from stonks.notify import Notification
+
+        try:
+            self.alert(
+                Notification(
+                    level="error",
+                    title=f"stream recording stopped ({self.health.source})",
+                    message=(
+                        f"The stream recording could not write and has stopped: {reason}. "
+                        "The stream and its bars go on. Free disk space and restart the "
+                        "stream to record again."
+                    ),
+                    fields={"source": self.health.source},
+                )
+            )
+        except Exception as exc:  # an alert never stops the stream
+            _log.warning("stream.alert_failed", error=str(exc))
+
+    def _record(self, event: StreamEvent) -> None:
+        recorder = self.recorder
+        if recorder is None or recorder.stopped is not None:
+            return
+        try:
+            recorder.write(event)
+        except Exception as exc:  # the stream goes on without the recording
+            recorder.stopped = f"recording stopped: {exc}"
+            self._recording_stopped(recorder.stopped)
+
+    def _from_the_future(self, event: StreamEvent, now: datetime) -> bool:
+        if (
+            self._future is None
+            or isinstance(event, Heartbeat)
+            or event.timestamp - now <= self._future
+        ):
+            return False
+        self.health.future_ticks += 1
+        if self.health.future_ticks == 1 or self.health.future_ticks % 1000 == 0:
+            _log.warning(
+                "stream.future_tick_dropped",
+                source=self.health.source,
+                ahead_seconds=round((event.timestamp - now).total_seconds(), 3),
+                dropped=self.health.future_ticks,
+            )
+        return True
 
     # ---- the loop -------------------------------------------------------------------
 
@@ -286,6 +384,8 @@ class StreamRunner:
         self._sleep(self.backoff.next_delay())
 
     def _handle(self, event: StreamEvent, now: datetime) -> None:
+        if self._from_the_future(event, now):
+            return
         self.health.count(event, now)
         if self.health.delayed_only and not self._warned_delayed:
             self._warned_delayed = True
@@ -294,8 +394,7 @@ class StreamRunner:
                 source=self.health.source,
                 accepted=self.settings.accept_delayed_quotes,
             )
-        if self.recorder is not None:
-            self.recorder.write(event)
+        self._record(event)
         for subscriber in self.subscribers:
             self._notify(subscriber, event)
         bars = self.builder.on_event(event)
@@ -308,6 +407,8 @@ class StreamRunner:
                 self.writer.maybe_flush(now)
             except Exception as exc:  # the buffer stays for the next flush
                 self._write_failed(exc)
+            self.health.bars_written = self.writer.bars_written
+            self.health.bars_quarantined = self.writer.bars_quarantined
 
     def _emit(self, bars: list[StreamBar]) -> None:
         if not bars:
@@ -432,28 +533,87 @@ class StreamRunner:
             except Exception as exc:
                 self._write_failed(exc)
             self.health.bars_written = self.writer.bars_written
+            self.health.bars_quarantined = self.writer.bars_quarantined
         if self.recorder is not None:
-            self.recorder.close()
+            try:
+                self.recorder.close()
+            except Exception as exc:
+                self._recording_stopped(f"recording stopped: {exc}")
         self.source.close()
         if self.health.state != "failed":
             self.health.state = "stopped"
         _log.info("stream.stopped", **self.health.snapshot()["backfills"])
 
 
+def asset_class_lookup(lake: DuckDBLake) -> Callable[[str], str | None]:
+    """A cached ``ticker -> asset class`` from the lake's instruments."""
+    cache: dict[str, str | None] = {}
+
+    def of(ticker: str) -> str | None:
+        if ticker not in cache:
+            try:
+                cache[ticker] = lake.get_asset_classes([ticker]).get(ticker)
+            except Exception:  # unknown counts as equity, like the ingest
+                cache[ticker] = None
+        return cache[ticker]
+
+    return of
+
+
+def build_quality_gate(
+    settings: Settings,
+    lake: DuckDBLake,
+    *,
+    source: str,
+    quarantine: Callable[..., object] | None = None,
+) -> StreamQualityGate | None:
+    """The ingest's quality checks (``[ingest.quality]``) for streamed bars,
+    quarantining into ``lake`` (or through ``quarantine``). ``None`` when
+    ``[streaming] quality`` is off."""
+    from stonks.ingest.quality import BarQualityChecker
+    from stonks.streaming.quality import lake_quarantine
+
+    if not settings.streaming.quality:
+        return None
+    return StreamQualityGate(
+        BarQualityChecker(settings.ingest.quality),
+        quarantine=quarantine or lake_quarantine(lake),
+        asset_class=asset_class_lookup(lake),
+        source=f"stream:{source}",
+    )
+
+
+def operator_alert(settings: Settings) -> AlertSink:
+    """Operator alerts through ``[notify]``, built on first use."""
+    built: list[Callable[[Notification], object]] = []
+
+    def send(notification: Notification) -> None:
+        if not built:
+            from stonks.notify import notifier_from_settings
+
+            built.append(notifier_from_settings(settings).notify)
+        built[0](notification)
+
+    return send
+
+
 def build_runner(
     settings: Settings,
     *,
     lake: DuckDBLake | None = None,
-    store: BarStore | None = None,
+    store: BarSink | None = None,
     state: SqliteState | None = None,
     clock: Clock = SYSTEM_CLOCK,
     source_id: str | None = None,
     record: bool | None = None,
+    backfiller: Backfiller | None = None,
+    quality: StreamQualityGate | None = None,
 ) -> StreamRunner:
     """A runner from ``[streaming]``: the source from the registry, the bar
-    store of ``lake`` (or ``store``), the recorder when ``[streaming.record]``
-    is on, the REST backfill when ``backfill`` is on and its source builds,
-    and the market hours of ``calendar``."""
+    store of ``lake`` (or ``store``), the quality checks on its bars, the
+    recorder when ``[streaming.record]`` is on, the REST backfill when
+    ``backfill`` is on and its source builds (or ``backfiller``), operator
+    alerts, and the market hours of ``calendar``."""
     from stonks.ingest.sources.registry import SourceConfigError, build_source
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.scheduling.calendar import get_calendar
@@ -461,7 +621,9 @@ def build_runner(
 
     cfg = settings.streaming
     source = build_stream_source(StreamContext(settings, clock=clock, state=state), source_id)
-    bar_store = store if store is not None else (lake.bar_store if lake is not None else None)
+    bar_store: BarSink | None = (
+        store if store is not None else (lake.bar_store if lake is not None else None)
+    )
     recorder = None
     if cfg.record.enabled if record is None else record:
         recorder = StreamRecorder(
@@ -469,14 +631,16 @@ def build_runner(
             chunk_events=cfg.record.chunk_events,
             chunk_every=timedelta(seconds=cfg.record.chunk_seconds),
             clock=clock,
+            retain_days=cfg.record.retain_days,
         )
-    backfiller: Backfiller | None = None
-    if cfg.backfill and lake is not None:
+    if backfiller is None and cfg.backfill and lake is not None:
         try:
             rest = build_source(cfg.backfill_source, settings.sources)
             backfiller = PipelineBackfiller(build_ingest_pipeline(settings, rest, lake))
         except SourceConfigError as exc:
             _log.warning("stream.backfill_off", error=str(exc))
+    if quality is None and lake is not None and bar_store is not None:
+        quality = build_quality_gate(settings, lake, source=source.source_id or "stream")
     return StreamRunner(
         source,
         cfg,
@@ -485,4 +649,6 @@ def build_runner(
         backfiller=backfiller,
         hours=get_calendar(cfg.calendar),
         clock=clock,
+        quality=quality,
+        alert=operator_alert(settings),
     )
