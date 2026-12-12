@@ -9,11 +9,11 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import CursorPageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -89,21 +89,28 @@ def _view(row: AuditRow) -> AuditEntryView:
 
 @router.get(
     "",
-    response_model=Page[AuditEntryView],
+    response_model=CursorPage[AuditEntryView],
     operation_id="listAuditLog",
     dependencies=needs(Permission.AUDIT_READ),
 )
 def list_audit_log(
     principal: PrincipalDep,
     services: ServicesDep,
-    page: PageDep,
+    page: CursorPageDep,
     query: AuditQueryDep,
-) -> Page[AuditEntryView]:
+) -> CursorPage[AuditEntryView]:
     """Recorded actions, newest first, filtered by person, action, object
-    and date."""
-    rows, total = _service(services).search(principal, query, limit=page.limit, offset=page.offset)
-    return Page[AuditEntryView](
-        items=[_view(r) for r in rows], total=total, limit=page.limit, offset=page.offset
+    and date. Page with ``limit`` and ``offset``, or with ``cursor``
+    (stable while new actions are recorded)."""
+    rows, total, next_cursor = _service(services).search(
+        principal, query, limit=page.limit, offset=page.offset, cursor=page.cursor
+    )
+    return CursorPage[AuditEntryView](
+        items=[_view(r) for r in rows],
+        total=total,
+        limit=page.limit,
+        offset=page.offset,
+        next_cursor=next_cursor,
     )
 
 

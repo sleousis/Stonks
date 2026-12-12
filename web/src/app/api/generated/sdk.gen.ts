@@ -1184,7 +1184,8 @@ export const warmAssistantModel = <ThrowOnError extends boolean = false>(options
  * List Audit Log
  *
  * Recorded actions, newest first, filtered by person, action, object
- * and date.
+ * and date. Page with ``limit`` and ``offset``, or with ``cursor``
+ * (stable while new actions are recorded).
  */
 export const listAuditLog = <ThrowOnError extends boolean = false>(options?: Options<ListAuditLogData, ThrowOnError>): RequestResult<ListAuditLogResponses, ListAuditLogErrors, ThrowOnError> => (options?.client ?? client).get<ListAuditLogResponses, ListAuditLogErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -3182,7 +3183,8 @@ export const getInsightsTotals = <ThrowOnError extends boolean = false>(options?
 /**
  * List Jobs
  *
- * Your jobs, newest first. Admins see every job.
+ * Your jobs, newest first. Admins see every job. Page with ``limit``
+ * and ``offset``, or with ``cursor`` (stable while new jobs arrive).
  */
 export const listJobs = <ThrowOnError extends boolean = false>(options?: Options<ListJobsData, ThrowOnError>): RequestResult<ListJobsResponses, ListJobsErrors, ThrowOnError> => (options?.client ?? client).get<ListJobsResponses, ListJobsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -3509,7 +3511,9 @@ export const getLabEnsureResult = <ThrowOnError extends boolean = false>(options
  *
  * Recorded lab runs, newest first: the strategy class, hypothesis,
  * tuner and budget, how many trials ran and the verdict. Shared across
- * users, like the strategy list, because trial counts are.
+ * users, like the strategy list, because trial counts are. Page with
+ * ``limit`` and ``offset``, or with ``cursor`` (stable while new runs
+ * are recorded).
  */
 export const listLedgerRuns = <ThrowOnError extends boolean = false>(options?: Options<ListLedgerRunsData, ThrowOnError>): RequestResult<ListLedgerRunsResponses, ListLedgerRunsErrors, ThrowOnError> => (options?.client ?? client).get<ListLedgerRunsResponses, ListLedgerRunsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -3829,6 +3833,8 @@ export const stopLabWorker = <ThrowOnError extends boolean = false>(options: Opt
  * Get Bars
  *
  * Bars in ``[start, end]``; the most recent ``limit`` when truncated.
+ * Prices are split- and dividend-adjusted unless ``adjusted=false``, and
+ * ``adjusted`` in the answer says which (P13).
  */
 export const getBars = <ThrowOnError extends boolean = false>(options: Options<GetBarsData, ThrowOnError>): RequestResult<GetBarsResponses, GetBarsErrors, ThrowOnError> => (options.client ?? client).get<GetBarsResponses, GetBarsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -4369,6 +4375,11 @@ export const listOptionUnderlyings = <ThrowOnError extends boolean = false>(opti
 
 /**
  * List Orders
+ *
+ * One portfolio's orders, newest first. Page with ``limit`` and
+ * ``offset``, or with ``cursor`` (the last page's ``next_cursor``), which
+ * stays stable while new orders arrive. ``status`` may name several,
+ * comma separated (``pending,submitted``).
  */
 export const listOrders = <ThrowOnError extends boolean = false>(options?: Options<ListOrdersData, ThrowOnError>): RequestResult<ListOrdersResponses, ListOrdersErrors, ThrowOnError> => (options?.client ?? client).get<ListOrdersResponses, ListOrdersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -4431,6 +4442,9 @@ export const rejectOrderDraft = <ThrowOnError extends boolean = false>(options: 
 
 /**
  * List Fills
+ *
+ * One portfolio's fills, newest first. Page with ``limit`` and
+ * ``offset`` or with ``cursor``, like the orders.
  */
 export const listFills = <ThrowOnError extends boolean = false>(options?: Options<ListFillsData, ThrowOnError>): RequestResult<ListFillsResponses, ListFillsErrors, ThrowOnError> => (options?.client ?? client).get<ListFillsResponses, ListFillsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

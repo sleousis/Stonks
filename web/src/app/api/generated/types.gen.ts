@@ -1406,6 +1406,12 @@ export type BannerView = {
  */
 export type BarSeries = {
     /**
+     * Adjusted
+     *
+     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.
+     */
+    adjusted?: boolean;
+    /**
      * Bars
      */
     bars: Array<BarView>;
@@ -2636,6 +2642,12 @@ export type ChartSignalView = {
  */
 export type ChartView = {
     /**
+     * Adjusted
+     *
+     * Always false: chart bars are prices as traded, so fills and signals line up with them. adj_close on each bar is adjusted.
+     */
+    adjusted?: boolean;
+    /**
      * Bars
      */
     bars: Array<BarView>;
@@ -3683,6 +3695,146 @@ export type CoverageRow = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * CursorPage[AuditEntryView]
+ */
+export type CursorPageAuditEntryView = {
+    /**
+     * Items
+     */
+    items: Array<AuditEntryView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.
+     */
+    next_cursor?: string | null;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * CursorPage[FillView]
+ */
+export type CursorPageFillView = {
+    /**
+     * Items
+     */
+    items: Array<FillView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.
+     */
+    next_cursor?: string | null;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * CursorPage[Job]
+ */
+export type CursorPageJob = {
+    /**
+     * Items
+     */
+    items: Array<Job>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.
+     */
+    next_cursor?: string | null;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * CursorPage[LedgerRunView]
+ */
+export type CursorPageLedgerRunView = {
+    /**
+     * Items
+     */
+    items: Array<LedgerRunView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.
+     */
+    next_cursor?: string | null;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * CursorPage[OrderView]
+ */
+export type CursorPageOrderView = {
+    /**
+     * Items
+     */
+    items: Array<OrderView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.
+     */
+    next_cursor?: string | null;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -13384,28 +13536,6 @@ export type PageAlertView = {
 };
 
 /**
- * Page[AuditEntryView]
- */
-export type PageAuditEntryView = {
-    /**
-     * Items
-     */
-    items: Array<AuditEntryView>;
-    /**
-     * Limit
-     */
-    limit: number;
-    /**
-     * Offset
-     */
-    offset: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
  * Page[BackupView]
  */
 export type PageBackupView = {
@@ -13604,28 +13734,6 @@ export type PageExportView = {
 };
 
 /**
- * Page[FillView]
- */
-export type PageFillView = {
-    /**
-     * Items
-     */
-    items: Array<FillView>;
-    /**
-     * Limit
-     */
-    limit: number;
-    /**
-     * Offset
-     */
-    offset: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
  * Page[HaltView]
  */
 export type PageHaltView = {
@@ -13714,28 +13822,6 @@ export type PageIntradaySnapshotView = {
 };
 
 /**
- * Page[Job]
- */
-export type PageJob = {
-    /**
-     * Items
-     */
-    items: Array<Job>;
-    /**
-     * Limit
-     */
-    limit: number;
-    /**
-     * Offset
-     */
-    offset: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
  * Page[JournalEntryView]
  */
 export type PageJournalEntryView = {
@@ -13765,28 +13851,6 @@ export type PageJournalTradeView = {
      * Items
      */
     items: Array<JournalTradeView>;
-    /**
-     * Limit
-     */
-    limit: number;
-    /**
-     * Offset
-     */
-    offset: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
- * Page[LedgerRunView]
- */
-export type PageLedgerRunView = {
-    /**
-     * Items
-     */
-    items: Array<LedgerRunView>;
     /**
      * Limit
      */
@@ -13897,28 +13961,6 @@ export type PageOrderDraftView = {
      * Items
      */
     items: Array<OrderDraftView>;
-    /**
-     * Limit
-     */
-    limit: number;
-    /**
-     * Offset
-     */
-    offset: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
- * Page[OrderView]
- */
-export type PageOrderView = {
-    /**
-     * Items
-     */
-    items: Array<OrderView>;
     /**
      * Limit
      */
@@ -30707,6 +30749,12 @@ export type ListAuditLogData = {
     path?: never;
     query?: {
         /**
+         * Cursor
+         *
+         * the next_cursor of the page before; stable while new rows arrive
+         */
+        cursor?: string | null;
+        /**
          * Limit
          *
          * page size
@@ -30781,7 +30829,7 @@ export type ListAuditLogResponses = {
     /**
      * Successful Response
      */
-    200: PageAuditEntryView;
+    200: CursorPageAuditEntryView;
 };
 
 export type ListAuditLogResponse = ListAuditLogResponses[keyof ListAuditLogResponses];
@@ -38170,6 +38218,12 @@ export type ListJobsData = {
          */
         kind?: string | null;
         /**
+         * Cursor
+         *
+         * the next_cursor of the page before; stable while new rows arrive
+         */
+        cursor?: string | null;
+        /**
          * Limit
          *
          * page size
@@ -38212,7 +38266,7 @@ export type ListJobsResponses = {
     /**
      * Successful Response
      */
-    200: PageJob;
+    200: CursorPageJob;
 };
 
 export type ListJobsResponse = ListJobsResponses[keyof ListJobsResponses];
@@ -39565,6 +39619,12 @@ export type ListLedgerRunsData = {
          */
         strategy_class?: string | null;
         /**
+         * Cursor
+         *
+         * the next_cursor of the page before; stable while new rows arrive
+         */
+        cursor?: string | null;
+        /**
          * Limit
          *
          * page size
@@ -39607,7 +39667,7 @@ export type ListLedgerRunsResponses = {
     /**
      * Successful Response
      */
-    200: PageLedgerRunView;
+    200: CursorPageLedgerRunView;
 };
 
 export type ListLedgerRunsResponse = ListLedgerRunsResponses[keyof ListLedgerRunsResponses];
@@ -40599,6 +40659,12 @@ export type GetBarsData = {
          * Limit
          */
         limit?: number;
+        /**
+         * Adjusted
+         *
+         * split- and dividend-adjusted prices (default) or as traded
+         */
+        adjusted?: boolean;
     };
     url: '/api/market/bars';
 };
@@ -42460,6 +42526,12 @@ export type ListOrdersData = {
          */
         origin?: 'strategy' | 'manual' | null;
         /**
+         * Cursor
+         *
+         * the next_cursor of the page before; stable while new rows arrive
+         */
+        cursor?: string | null;
+        /**
          * Limit
          *
          * page size
@@ -42508,7 +42580,7 @@ export type ListOrdersResponses = {
     /**
      * Successful Response
      */
-    200: PageOrderView;
+    200: CursorPageOrderView;
 };
 
 export type ListOrdersResponse = ListOrdersResponses[keyof ListOrdersResponses];
@@ -42719,6 +42791,12 @@ export type ListFillsData = {
          */
         order_client_id?: string | null;
         /**
+         * Cursor
+         *
+         * the next_cursor of the page before; stable while new rows arrive
+         */
+        cursor?: string | null;
+        /**
          * Limit
          *
          * page size
@@ -42767,7 +42845,7 @@ export type ListFillsResponses = {
     /**
      * Successful Response
      */
-    200: PageFillView;
+    200: CursorPageFillView;
 };
 
 export type ListFillsResponse = ListFillsResponses[keyof ListFillsResponses];

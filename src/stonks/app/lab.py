@@ -23,6 +23,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchem
 
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
+from stonks.app.deprecation import NotesDeprecatedFields
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -477,7 +478,7 @@ class BacktestResult(BaseModel):
     no_trades: NoTradesView | None = None
 
 
-class LabRunOptions(BaseModel):
+class LabRunOptions(NotesDeprecatedFields):
     """Everything about a lab run except the strategy and window; shared by
     :class:`LabRunRequest` and the Studio's draft lab runs."""
 

@@ -51,7 +51,7 @@ from stonks.app.options import OptionsService
 from stonks.app.order_drafts import OrderDraftService
 from stonks.app.orders import OrdersService
 from stonks.app.ownership import check_owner, owner_filter, owner_of, sees_all
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage
 from stonks.app.planner import ExecutionService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.price_alerts import PriceAlertService
@@ -178,7 +178,8 @@ class JobService:
         kind: str | None = None,
         limit: int,
         offset: int,
-    ) -> Page[Job]:
+        cursor: str | None = None,
+    ) -> CursorPage[Job]:
         """Jobs the caller may see: their own, or every job for admins."""
         page = self._store.list(
             status=status,
@@ -186,6 +187,7 @@ class JobService:
             owner_id=owner_filter(principal),
             limit=limit,
             offset=offset,
+            cursor=cursor,
         )
         if sees_all(principal):
             return page

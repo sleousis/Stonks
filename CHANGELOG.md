@@ -11,6 +11,10 @@ Each release section is written by hand from the merge commits and pull request 
 - Open sign-up: anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed). Email confirmation, admin approval when the server has no email, abuse limits per IP and address, an optional captcha, a bundled leaked-password check, terms and risk consent with versions, per-person quotas, password reset by link, data export and account deletion. Viewers can now paper trade (the new `paper` scope). See `docs/signup.md`.
 - Upgrading: sign-up is open by default and has no captcha until you set `accounts.signup.captcha`; health warns about it. Set `mode = "closed"` to keep the old admin-only behaviour. New quotas limit paper portfolios (5) and strategy follows (20) per person.
 
+### Breaking API changes
+
+- The assistant chat routes (`/api/assistant/...`) now speak camelCase, like the AG-UI events on their stream: `created_at` is `createdAt`, `research_only` is `researchOnly` and so on. `AssistantStatusView` no longer returns `enabled`, `frozen_until`, `max_steps`, `max_tokens`, `order_tools`, `prompt_version`, `reason`, `research_only` or `timeout_seconds` in snake_case, and `MessageView` no longer returns `tool_calls`, `tool_call_id` or `tool_name`. Sending a chat message needs `clientMessageId`. Only the console uses these routes. `uv run python -m tools.openapi_diff` lists every change against the last release.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.

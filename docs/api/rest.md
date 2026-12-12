@@ -127,7 +127,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/audit` | List Audit Log | `audit.read` |  | [Page_AuditEntryView_](#page_auditentryview_) |
+| GET | `/api/audit` | List Audit Log | `audit.read` |  | [CursorPage_AuditEntryView_](#cursorpage_auditentryview_) |
 | GET | `/api/audit/export` | Audit log as CSV | `audit.read` |  | `text/csv` |
 | GET | `/api/audit/facets` | Audit Facets | `audit.read` |  | [AuditFacetsView](#auditfacetsview) |
 
@@ -394,7 +394,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/jobs` | List Jobs | sign-in |  | [Page_Job_](#page_job_) |
+| GET | `/api/jobs` | List Jobs | sign-in |  | [CursorPage_Job_](#cursorpage_job_) |
 | GET | `/api/jobs/{job_id}` | Get Job | sign-in |  | [Job](#job) |
 | POST | `/api/jobs/{job_id}/cancel` | Cancel Job | `lab.run` |  | [Job](#job) |
 | GET | `/api/jobs/{job_id}/events` | Stream Job Events | sign-in |  | SSE of [JobEvent](#jobevent) |
@@ -429,7 +429,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
 | GET | `/api/lab/ensure/{job_id}/result` | Get Lab Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
-| GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [Page_LedgerRunView_](#page_ledgerrunview_) |
+| GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [CursorPage_LedgerRunView_](#cursorpage_ledgerrunview_) |
 | GET | `/api/lab/ledger/{run_id}` | Get Ledger Run | `lab.run` |  | [LedgerRunDetail](#ledgerrundetail) |
 | GET | `/api/lab/lockbox` | Get Lockbox | `data.read` |  | [LockboxView](#lockboxview) |
 | GET | `/api/lab/objectives` | List Lab Objectives | sign-in |  | list[[ObjectiveInfo](#objectiveinfo)] |
@@ -555,12 +555,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/orders` | List Orders | sign-in |  | [Page_OrderView_](#page_orderview_) |
+| GET | `/api/orders` | List Orders | sign-in |  | [CursorPage_OrderView_](#cursorpage_orderview_) |
 | GET | `/api/orders/drafts` | List Order Drafts | sign-in |  | [Page_OrderDraftView_](#page_orderdraftview_) |
 | POST | `/api/orders/drafts` | Create Order Draft | `portfolio.trade` | [OrderDraftCreate](#orderdraftcreate) | [OrderDraftView](#orderdraftview) |
 | POST | `/api/orders/drafts/{draft_id}/approve` | Approve Order Draft | `orders.approve` |  | [OrderDraftApproval](#orderdraftapproval) |
 | POST | `/api/orders/drafts/{draft_id}/reject` | Reject Order Draft | `portfolio.trade` | [OrderDraftDecision](#orderdraftdecision) | [OrderDraftView](#orderdraftview) |
-| GET | `/api/orders/fills` | List Fills | sign-in |  | [Page_FillView_](#page_fillview_) |
+| GET | `/api/orders/fills` | List Fills | sign-in |  | [CursorPage_FillView_](#cursorpage_fillview_) |
 | POST | `/api/orders/manual` | Place Manual Order | `portfolio.trade` | [ManualOrderRequest](#manualorderrequest) | [ManualOrderResult](#manualorderresult) |
 | POST | `/api/orders/manual/overrides` | Grant Order Override | `risk.override` | [OrderOverrideRequest](#orderoverriderequest) | [OrderOverrideView](#orderoverrideview) |
 | POST | `/api/orders/manual/plan` | Plan Manual Order | `portfolio.trade` | [TradePlanRequest](#tradeplanrequest) | [TradePlanView](#tradeplanview) |
@@ -1380,6 +1380,7 @@ A short notice for every signed-in user, until ``until``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded. |
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `interval` | string | yes |  |
@@ -1829,6 +1830,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adjusted` | boolean | no | Always false: chart bars are prices as traded, so fills and signals line up with them. adj_close on each bar is adjusted. |
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `fills` | list[[ChartFillView](#chartfillview)] | yes |  |
 | `interval` | string | yes |  |
@@ -2213,6 +2215,56 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `last_bar` | date-time | yes |  |
 | `rows` | integer | yes |  |
 | `ticker` | string | yes |  |
+
+### CursorPage_AuditEntryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[AuditEntryView](#auditentryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_FillView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FillView](#fillview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_Job_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[Job](#job)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_LedgerRunView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[LedgerRunView](#ledgerrunview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_OrderView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[OrderView](#orderview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
 
 ### DataCoverage
 
@@ -5619,15 +5671,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
-### Page_AuditEntryView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[AuditEntryView](#auditentryview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
 ### Page_BackupView_
 
 | Field | Type | Required | Description |
@@ -5709,15 +5752,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
-### Page_FillView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[FillView](#fillview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
 ### Page_HaltView_
 
 | Field | Type | Required | Description |
@@ -5754,15 +5788,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
-### Page_Job_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[Job](#job)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
 ### Page_JournalEntryView_
 
 | Field | Type | Required | Description |
@@ -5777,15 +5802,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[JournalTradeView](#journaltradeview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
-### Page_LedgerRunView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[LedgerRunView](#ledgerrunview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -5831,15 +5847,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[OrderDraftView](#orderdraftview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
-### Page_OrderView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[OrderView](#orderview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

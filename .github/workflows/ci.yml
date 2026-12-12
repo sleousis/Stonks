@@ -180,6 +180,12 @@ jobs:
       # [tool.pyright] (core, execution) may have no errors at all (BL-49).
       - name: Type check (new pyright errors only)
         run: uv run python -m tools.pyright_gate
+      # REQ-API-CONTRACT-5: no breaking change to web/openapi.json against
+      # the last release tag without an owner note in CHANGELOG.md.
+      - name: API contract has no unannounced breaking change
+        run: |
+          git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          uv run python -m tools.openapi_diff
 
   # The whole suite (tests == all) over CI_SHARDS shards with coverage, or a
   # pull request's selection (tests == some) over as many shards as it

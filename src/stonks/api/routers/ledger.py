@@ -7,10 +7,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import CursorPageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage
 from stonks.app.trial_ledger import LedgerRunDetail, LedgerRunView
 from stonks.auth import Permission
 
@@ -24,23 +24,29 @@ router = APIRouter(
 
 @router.get(
     "",
-    response_model=Page[LedgerRunView],
+    response_model=CursorPage[LedgerRunView],
     operation_id="listLedgerRuns",
     dependencies=needs(Permission.LAB_RUN),
 )
 def list_ledger_runs(
     services: ServicesDep,
     principal: PrincipalDep,
-    page: PageDep,
+    page: CursorPageDep,
     strategy_class: Annotated[
         str | None, Query(max_length=200, description="only runs of this module:Class")
     ] = None,
-) -> Page[LedgerRunView]:
+) -> CursorPage[LedgerRunView]:
     """Recorded lab runs, newest first: the strategy class, hypothesis,
     tuner and budget, how many trials ran and the verdict. Shared across
-    users, like the strategy list, because trial counts are."""
+    users, like the strategy list, because trial counts are. Page with
+    ``limit`` and ``offset``, or with ``cursor`` (stable while new runs
+    are recorded)."""
     return services.ledger.runs(
-        principal, strategy_class=strategy_class, limit=page.limit, offset=page.offset
+        principal,
+        strategy_class=strategy_class,
+        limit=page.limit,
+        offset=page.offset,
+        cursor=page.cursor,
     )
 
 

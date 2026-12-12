@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
@@ -77,6 +77,11 @@ class ChartView(BaseModel):
     portfolio_id: str | None
     fills: list[ChartFillView]
     signals: list[ChartSignalView]
+    adjusted: bool = Field(
+        default=False,
+        description="Always false: chart bars are prices as traded, so fills and "
+        "signals line up with them. adj_close on each bar is adjusted.",
+    )
 
 
 class ComparePoint(BaseModel):

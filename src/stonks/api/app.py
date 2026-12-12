@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from stonks.api.csp import SecurityHeadersMiddleware
+from stonks.api.deprecation import DeprecationMiddleware
 from stonks.api.deps import (
     CSRF_HEADER,
     LEGACY_CREDENTIAL_FLAG,
@@ -150,7 +151,9 @@ def create_app(
     # Middleware: last added runs first. Security headers wrap everything,
     # then the host check (DNS-rebinding guard for the open-on-loopback
     # reads), then CORS, then logging, then the body cap, then the
-    # Idempotency-Key replay closest to the routes.
+    # Idempotency-Key replay, then the deprecation headers closest to the
+    # routes (they read the matched route from the scope).
+    app.add_middleware(DeprecationMiddleware)
     app.add_middleware(IdempotencyMiddleware)
 
     def body_limits() -> tuple[int, int]:

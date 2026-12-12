@@ -480,7 +480,7 @@ def list_snapshots(
     total = state.sql(f"SELECT COUNT(*) FROM risk_snapshots WHERE {clause}", params)[0][0]
     rows = state.sql(
         f"SELECT * FROM risk_snapshots WHERE {clause}"
-        " ORDER BY as_of DESC, strategy_id LIMIT ? OFFSET ?",
+        " ORDER BY as_of DESC, strategy_id, id LIMIT ? OFFSET ?",
         [*params, limit, offset],
     )
     return [_row_snapshot(r) for r in rows], int(total)
