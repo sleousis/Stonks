@@ -309,6 +309,15 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 
 Job errors, API errors and log lines are scrubbed of every configured secret: each `SecretStr` in the settings, the EODHD key, the global webhook URL, and the env-only secrets (`STONKS_SECRET_KEYS` and each of its keys, `STONKS_METRICS_TOKEN`, `STONKS_SMTP_PASSWORD`, `STONKS_VAPID_PRIVATE_KEY`, `STONKS_SNAPTRADE_CONSUMER_KEY`, `STONKS_TELEGRAM_BOT_TOKEN`, `STONKS_ASSISTANT_API_KEY`).
 
+Log lines carry ids and counts only. Every line, from Stonks or from a library such as uvicorn, passes one scrub in `src/stonks/logging.py`:
+
+- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `notes`, `csv` and names ending in `_token`, `_password`, `_email`) become `***`.
+- Broker accounts under `account` or `account_id` are masked to their letters and last two characters (`U***67`).
+- In any text: emails, bearer headers, `stk_` tokens, `api_token=` style parameters, Telegram bot tokens, IBANs and Interactive Brokers account numbers are replaced.
+- The websocket and HTTP client libraries log at WARNING and above, so the URLs they open (with a vendor key) never reach a line.
+
+`tests/integration/app/multiuser/test_logs_no_secrets.py` captures a sign-in, a failed sign-in, a token create, a password change, a manual order, a CSV import and a keyed vendor stream, and finds none of those values in a line or a recording. Log files are deleted after 90 days ([retention.md](retention.md)).
+
 ## Audit
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.

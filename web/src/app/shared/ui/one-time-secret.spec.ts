@@ -60,4 +60,31 @@ describe('OneTimeSecret', () => {
     const fixture = render(['stk_abc_123']);
     expect(fixture.nativeElement.querySelector('.single').textContent).toBe('stk_abc_123');
   });
+
+  it('never writes the secret to the console, a status line or the URL (UX-SEC-2)', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => undefined),
+    );
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    const secret = 'stk_tok1_S3CRETVALUE';
+    const fixture = TestBed.createComponent(OneTimeSecret);
+    fixture.componentRef.setInput('values', [secret]);
+    fixture.componentRef.setInput('filename', 'stonks-token.txt');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    for (const b of [...el.querySelectorAll('button')] as HTMLButtonElement[]) b.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const logged = spies.flatMap((s) => s.mock.calls.flat().map(String)).join('\n');
+    expect(logged).not.toContain('S3CRETVALUE');
+    expect(el.querySelector('[role="status"]')?.textContent ?? '').not.toContain('S3CRETVALUE');
+    expect(location.href).not.toContain('S3CRETVALUE');
+    for (const s of [...spies, create, revoke, click]) s.mockRestore();
+  });
 });
