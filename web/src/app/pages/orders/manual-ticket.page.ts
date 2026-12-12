@@ -29,15 +29,23 @@ import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EarningsWarningLine } from './earnings-warning';
-import { OrderRefusalPanel, type OrderRefusal, refusalOf, tidyMessage } from './order-refusal';
+import {
+  OrderRefusalPanel,
+  type OrderRefusal,
+  refusalOf,
+  ruleLabel,
+  tidyMessage,
+} from './order-refusal';
 import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
 import { costsLine } from '../../shared/ui/order-costs';
 
 type Side = 'buy' | 'sell';
-type OrderType = 'market' | 'limit';
+type OrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
+type Tif = 'day' | 'gtc';
 type RiskMode = 'percent' | 'amount';
-type TicketField = 'ticker' | 'quantity' | 'limit' | 'reason' | 'stop' | 'target' | 'risk';
+type TicketField =
+  'ticker' | 'quantity' | 'limit' | 'reason' | 'stop' | 'target' | 'risk' | 'trigger' | 'type';
 type TicketErrors = Partial<Record<TicketField, string>>;
 
 /** The request's field names as the server names them, to the ticket's fields. */
@@ -48,6 +56,9 @@ const SERVER_FIELDS: Readonly<Record<string, TicketField>> = {
   reason: 'reason',
   stop_price: 'stop',
   target_price: 'target',
+  trigger_price: 'trigger',
+  order_type: 'type',
+  time_in_force: 'type',
 };
 
 /**
@@ -84,6 +95,40 @@ const TYPES: SegmentOption<OrderType>[] = [
   { value: 'market', label: msg('Market') },
   { value: 'limit', label: msg('Limit') },
 ];
+/** A book at a broker also takes stop orders (REQ-EXEC-MAN-13). */
+const BROKER_TYPES: SegmentOption<OrderType>[] = [
+  ...TYPES,
+  { value: 'stop', label: msg('Stop') },
+  { value: 'stop_limit', label: msg('Stop limit') },
+];
+const TIFS: SegmentOption<Tif>[] = [
+  { value: 'day', label: msg('Today only') },
+  { value: 'gtc', label: msg('Until cancelled') },
+];
+
+/** The order type takes a limit price. */
+export function usesLimit(type: string): boolean {
+  return type === 'limit' || type === 'stop_limit';
+}
+
+/** The order type waits for a trigger price. */
+export function isStop(type: string): boolean {
+  return type === 'stop' || type === 'stop_limit';
+}
+
+/** "Limit at 95.00", "Stop at 110.00" or "Stop at 110.00, limit 111.00". */
+export function typeText(r: ManualOrderResult, currency: string): string {
+  const money = (v: number | null | undefined) => formatMoney(v ?? 0, { currency });
+  if (r.order_type === 'stop_limit') {
+    return t('Stop at {trigger}, limit {price}', {
+      trigger: money(r.trigger_price),
+      price: money(r.limit_price),
+    });
+  }
+  if (r.order_type === 'stop') return t('Stop at {trigger}', { trigger: money(r.trigger_price) });
+  if (r.order_type === 'limit') return t('Limit at {price}', { price: money(r.limit_price) });
+  return r.live ? t('Market, at the next price') : t('Market, fills at the last close');
+}
 const RISK_MODES: SegmentOption<RiskMode>[] = [
   { value: 'percent', label: msg('Percent of portfolio') },
   { value: 'amount', label: msg('Amount') },
@@ -152,15 +197,13 @@ export function orderLines(
   if (r.quantity !== r.requested_quantity) {
     lines.push({ label: t('Asked for'), value: formatNumber(r.requested_quantity) });
   }
-  lines.push({
-    label: t('Type'),
-    value:
-      r.order_type === 'limit'
-        ? t('Limit at {price}', { price: formatMoney(r.limit_price, { currency }) })
-        : r.live
-          ? t('Market, at the next price')
-          : t('Market, fills at the last close'),
-  });
+  lines.push({ label: t('Type'), value: typeText(r, currency) });
+  if (r.time_in_force) {
+    lines.push({
+      label: t('Works'),
+      value: r.time_in_force === 'gtc' ? t('Until cancelled') : t('Today only'),
+    });
+  }
   lines.push({ label: t('Last close'), value: formatMoney(r.reference_price, { currency }) });
   if (r.stop_price !== null && r.stop_price !== undefined) {
     lines.push({ label: t('Stop'), value: formatMoney(r.stop_price, { currency }) });
@@ -176,7 +219,9 @@ export function orderLines(
   }
   lines.push({
     label: t('About'),
-    value: formatMoney(r.quantity * (r.limit_price ?? r.reference_price), { currency }),
+    value: formatMoney(r.quantity * (r.limit_price ?? r.trigger_price ?? r.reference_price), {
+      currency,
+    }),
   });
   // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
   lines.push(costsLine(r.estimated_costs?.total ?? null, currency));
@@ -283,13 +328,57 @@ export function orderLines(
             <span class="label">{{ 'Order type' | t }}</span>
             <app-segmented
               [label]="'Order type' | t"
-              [options]="types"
+              [options]="types()"
               [value]="orderType()"
               (valueChange)="edit(orderType, $any($event))"
             />
+            @if (errors().type; as e) {
+              <span class="hint error" role="alert">{{ e }}</span>
+            }
           </div>
 
-          @if (orderType() === 'limit') {
+          @if (stopType()) {
+            <div class="pair">
+              <div class="field">
+                <label for="mo-trigger">{{ 'Trigger price' | t }}</label>
+                <input
+                  id="mo-trigger"
+                  class="input num"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  step="any"
+                  [value]="trigger()"
+                  [attr.aria-invalid]="!!errors().trigger"
+                  [attr.aria-describedby]="
+                    errors().trigger ? 'mo-trigger-error' : 'mo-trigger-hint'
+                  "
+                  (input)="edit(trigger, $any($event.target).value)"
+                />
+                @if (errors().trigger; as e) {
+                  <span id="mo-trigger-error" class="hint error">{{ e }}</span>
+                } @else {
+                  <span id="mo-trigger-hint" class="hint">
+                    {{
+                      'The order waits at your broker until the price reaches this. A buy triggers above the last close, a sale below it.'
+                        | t
+                    }}
+                  </span>
+                }
+              </div>
+              <div class="field">
+                <span class="label">{{ 'Works' | t }}</span>
+                <app-segmented
+                  [label]="'Works' | t"
+                  [options]="tifs"
+                  [value]="tif()"
+                  (valueChange)="edit(tif, $any($event))"
+                />
+              </div>
+            </div>
+          }
+
+          @if (limitType()) {
             <div class="field">
               <label for="mo-limit">{{ 'Limit price' | t }}</label>
               <input
@@ -306,6 +395,12 @@ export function orderLines(
               />
               @if (errors().limit; as e) {
                 <span id="mo-limit-error" class="hint error">{{ e }}</span>
+              } @else if (stopType()) {
+                <span id="mo-limit-hint" class="hint">
+                  {{
+                    'Once triggered, the order fills at this price or better, or not at all.' | t
+                  }}
+                </span>
               } @else {
                 <span id="mo-limit-hint" class="hint">
                   {{
@@ -456,7 +551,7 @@ export function orderLines(
             </div>
             <div>
               <dt>{{ 'Price' | t }}</dt>
-              <dd [class.num]="orderType() === 'limit'">{{ previewPrice() }}</dd>
+              <dd [class.num]="orderType() !== 'market'">{{ previewPrice() }}</dd>
             </div>
             @if (previewValue(); as v) {
               <div>
@@ -490,6 +585,11 @@ export function orderLines(
               [allowReduce]="allowReduce()"
               (allowReduceChange)="setAllowReduce($event)"
             />
+            @if (canOverride() && r.adjustments.length) {
+              <button type="button" class="btn" [disabled]="busy()" (click)="overrideOnce()">
+                {{ 'Let it through once' | t }}
+              </button>
+            }
           }
           @if (failure(); as f) {
             <p class="failure callout" data-tone="loss" role="alert">{{ f }}</p>
@@ -796,7 +896,7 @@ export class ManualTicketPage implements OnInit {
   readonly side = input<string>();
 
   protected readonly sides = SIDES;
-  protected readonly types = TYPES;
+  protected readonly tifs = TIFS;
   protected readonly riskModes = RISK_MODES;
 
   protected readonly tickerField = signal('');
@@ -804,6 +904,10 @@ export class ManualTicketPage implements OnInit {
   protected readonly quantity = signal('');
   protected readonly orderType = signal<OrderType>('market');
   protected readonly limit = signal('');
+  protected readonly trigger = signal('');
+  protected readonly tif = signal<Tif>('day');
+  /** An admin's one-time override for the order as it stands (REQ-PORT-PRE-11). */
+  private readonly overrideId = signal<string | null>(null);
   protected readonly reason = signal('');
   protected readonly allowReduce = signal(false);
   protected readonly stop = signal('');
@@ -831,6 +935,13 @@ export class ManualTicketPage implements OnInit {
   );
   private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
+  protected readonly canOverride = computed(() => this.session.can('risk.override'));
+  /** Stop orders rest at a broker, so only a broker book offers them. */
+  protected readonly types = computed(() =>
+    this.ctx.current()?.kind === 'broker' ? BROKER_TYPES : TYPES,
+  );
+  protected readonly limitType = computed(() => usesLimit(this.orderType()));
+  protected readonly stopType = computed(() => isStop(this.orderType()));
 
   /** What the server said about a field, until the ticket changes. */
   private readonly serverErrors = signal<TicketErrors>({});
@@ -845,8 +956,11 @@ export class ManualTicketPage implements OnInit {
     else if (this.wholeShares() && !Number.isInteger(qty)) {
       out.quantity = t('Enter a whole number. Your broker trades whole shares only.');
     }
-    if (this.orderType() === 'limit' && !(Number(this.limit()) > 0)) {
+    if (usesLimit(this.orderType()) && !(Number(this.limit()) > 0)) {
       out.limit = t('Enter a limit price above zero.');
+    }
+    if (isStop(this.orderType()) && !(Number(this.trigger()) > 0)) {
+      out.trigger = t('Enter a trigger price above zero.');
     }
     if (this.reason().trim().length < 3) {
       out.reason = t('Say why in a few words (3 letters or more).');
@@ -885,6 +999,12 @@ export class ManualTicketPage implements OnInit {
     return qty > 0 ? formatNumber(qty) : '0';
   });
   protected readonly previewPrice = computed(() => {
+    if (isStop(this.orderType())) {
+      const trigger = Number(this.trigger());
+      return trigger > 0
+        ? t('Stop at {trigger}', { trigger: this.money(trigger) })
+        : t('Stop, no trigger yet');
+    }
     if (this.orderType() === 'limit') {
       const limit = Number(this.limit());
       return limit > 0
@@ -929,9 +1049,13 @@ export class ManualTicketPage implements OnInit {
 
   /** The entry the stop is measured from: the limit, else the last close read. */
   private entryPrice(): number | null {
-    if (this.orderType() === 'limit') {
+    if (usesLimit(this.orderType())) {
       const limit = Number(this.limit());
       return limit > 0 ? limit : null;
+    }
+    if (isStop(this.orderType())) {
+      const trigger = Number(this.trigger());
+      return trigger > 0 ? trigger : null;
     }
     const close = this.lastClose();
     return close && close.ticker === this.tickerField().trim().toUpperCase() ? close.price : null;
@@ -970,7 +1094,7 @@ export class ManualTicketPage implements OnInit {
   /** The sizing request for the fields as they stand now. */
   private sizingBody() {
     const value = Number(this.risk());
-    const limit = this.orderType() === 'limit' ? Number(this.limit()) : NaN;
+    const limit = usesLimit(this.orderType()) ? Number(this.limit()) : NaN;
     return {
       ticker: this.tickerField().trim().toUpperCase(),
       side: this.sideField(),
@@ -990,6 +1114,7 @@ export class ManualTicketPage implements OnInit {
   protected edit<T>(field: { set(v: T): void }, value: T): void {
     field.set(value);
     this.key = newKey();
+    this.overrideId.set(null);
     this.serverErrors.set({});
     this.preview.set(null);
     this.refusal.set(null);
@@ -1101,6 +1226,8 @@ export class ManualTicketPage implements OnInit {
       this.quantity.set('');
       this.reason.set('');
       this.limit.set('');
+      this.trigger.set('');
+      this.overrideId.set(null);
       this.stop.set('');
       this.target.set('');
       this.plan.set(null);
@@ -1124,16 +1251,68 @@ export class ManualTicketPage implements OnInit {
     const large = r.large_order;
     if (!large) return null;
     const whole = largeAmountText(large.notional);
+    const value = formatMoney(large.notional, { currency: large.currency });
     const ok = await this.confirm.confirm({
-      title: t('This order is worth {value}', {
-        value: formatMoney(large.notional, { currency: large.currency }),
-      }),
+      // REQ-EXEC-MAN-14: the size in shares is named too.
+      title: large.quantity
+        ? t('This order is for {quantity} shares, worth {value}', {
+            quantity: formatNumber(large.quantity),
+            value,
+          })
+        : t('This order is worth {value}', { value }),
       message: `${largeReasonText(large.reasons)} ${t('Type {amount} to place it.', { amount: whole })}`,
       confirmLabel: t('Place this large order'),
       tone: 'danger',
       typedConfirmation: whole,
     });
     return ok ? Math.round(large.notional) : false;
+  }
+
+  /**
+   * An admin lets the refused order through once (REQ-PORT-PRE-11): a fresh
+   * code, a reason, then the order is checked again with the override. Only
+   * the rule that cut the order most sits out, for this order alone.
+   */
+  async overrideOnce(): Promise<void> {
+    const refused = this.refusal();
+    const body = this.request();
+    if (!refused || !body || !refused.adjustments.length) return;
+    const rule = [...refused.adjustments].sort(
+      (a, b) => a.adjusted_quantity - b.adjusted_quantity,
+    )[0].rule;
+    if (!(await this.stepUp.ensure(t('Let one order through once.')))) return;
+    const why = await this.confirm.confirmWithReason({
+      title: t('Let this order through once?'),
+      message: t(
+        'The {rule} limit is left out for this one order. Every other check still runs and the limit stays as it is. Your reason is recorded.',
+        { rule: ruleLabel(rule) },
+      ),
+      confirmLabel: t('Let it through once'),
+      tone: 'danger',
+      reason: { label: msg('Why') },
+    });
+    if (why === null) return;
+    const portfolio = this.ctx.query().portfolio_id;
+    if (!portfolio) return;
+    this.busy.set(true);
+    try {
+      const granted = await this.api.grantOverride({
+        portfolio_id: portfolio,
+        ticker: body.ticker,
+        side: body.side,
+        max_quantity: body.quantity,
+        rule,
+        reason: why,
+      });
+      this.overrideId.set(granted.id);
+      this.refusal.set(null);
+    } catch (err) {
+      this.failure.set(errorMessage(err));
+      return;
+    } finally {
+      this.busy.set(false);
+    }
+    await this.place();
   }
 
   /** What placing does, plus a cut by the risk limits or a halt that lets it through. */
@@ -1221,13 +1400,16 @@ export class ManualTicketPage implements OnInit {
       this.focusFirstError();
       return null;
     }
-    const limit = this.orderType() === 'limit' ? Number(this.limit()) : null;
+    const type = this.orderType();
     return {
       ticker: this.tickerField().trim().toUpperCase(),
       side: this.sideField(),
       quantity: Number(this.quantity()),
-      order_type: this.orderType(),
-      limit_price: limit,
+      order_type: type,
+      limit_price: usesLimit(type) ? Number(this.limit()) : null,
+      trigger_price: isStop(type) ? Number(this.trigger()) : null,
+      time_in_force: isStop(type) ? this.tif() : null,
+      override_id: this.overrideId(),
       reason: this.reason().trim(),
       allow_reduce: this.allowReduce(),
       client_id: this.key,

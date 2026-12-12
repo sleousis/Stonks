@@ -679,6 +679,135 @@ describe('ManualTicketPage', () => {
     expect(text).toContain('6 still working');
   });
 
+  it('offers stop orders at a broker only, with a trigger and how long it works (REQ-EXEC-MAN-13)', async () => {
+    setup(false, 'simulated');
+    let el = await render();
+    const labels = () =>
+      [...el.querySelectorAll('[role="radiogroup"][aria-label="Order type"] [role="radio"]')].map(
+        (r) => r.textContent?.trim(),
+      );
+    expect(labels()).toEqual(['Market', 'Limit']);
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    setup(false, 'broker');
+    el = await render();
+    expect(labels()).toEqual(['Market', 'Limit', 'Stop', 'Stop limit']);
+    fill(el);
+    pick(el, 'Order type', 'Stop limit');
+    button(el, 'Review order').click();
+    fixture.detectChanges();
+    expect(el.querySelector('#mo-trigger-error')?.textContent).toContain('trigger price');
+    expect(el.querySelector('#mo-limit-error')?.textContent).toContain('limit price');
+    type(el, '#mo-trigger', '30');
+    type(el, '#mo-limit', '30.5');
+    pick(el, 'Works', 'Until cancelled');
+    button(el, 'Review order').click();
+    const checked = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    expect(checked.request.body).toMatchObject({
+      order_type: 'stop_limit',
+      trigger_price: 30,
+      limit_price: 30.5,
+      time_in_force: 'gtc',
+    });
+    confirm.mockResolvedValueOnce(false);
+    checked.flush(
+      result({
+        order_type: 'stop_limit',
+        trigger_price: 30,
+        limit_price: 30.5,
+        time_in_force: 'gtc',
+      }),
+    );
+    await settle();
+    const lines = confirm.mock.calls[0][0].ticket!.lines;
+    expect(lines.find((l) => l.label === 'Type')?.value).toBe('Stop at $30.00, limit $30.50');
+    expect(lines.find((l) => l.label === 'Works')?.value).toBe('Until cancelled');
+  });
+
+  it('names the size in shares when a large order asks again (REQ-EXEC-MAN-14)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    confirm.mockImplementation(async (o) => o.typedConfirmation === undefined);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+      result({
+        large_order: {
+          notional: 250,
+          quantity: 600,
+          currency: 'USD',
+          equity: 10000,
+          median: null,
+          reasons: ['it is 600 shares, above the 500 share confirmation level'],
+        },
+      }),
+    );
+    await settle();
+    expect(confirm.mock.lastCall![0].title).toBe('This order is for 600 shares, worth $250.00');
+    expect(confirm.mock.lastCall![0].message).toContain('600 shares');
+    http.expectNone('/api/orders/manual');
+  });
+
+  it('lets an admin let a refused order through once, with a fresh code and a reason (REQ-PORT-PRE-11)', async () => {
+    setup();
+    const withReason = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue('known rebalance');
+    const el = await render();
+    fill(el);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+      {
+        title: 'Conflict',
+        status: 409,
+        code: 'order_refused',
+        detail: 'the risk rules refuse this order',
+        risk_adjustments: [
+          {
+            rule: 'max_weight_per_ticker',
+            ticker: 'AAA.US',
+            side: 'buy',
+            original_quantity: 10,
+            adjusted_quantity: 0,
+            reason: 'caps the holding',
+          },
+        ],
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    button(el, 'Let it through once').click();
+    const granted = await nextRequest(http, '/api/orders/manual/overrides', 'POST');
+    expect(ensure).toHaveBeenCalledWith('Let one order through once.');
+    expect(withReason.mock.calls[0][0].message).toContain('Max weight per ticker');
+    expect(granted.request.body).toMatchObject({
+      portfolio_id: 'pf_1',
+      ticker: 'AAA.US',
+      side: 'buy',
+      max_quantity: 10,
+      rule: 'max_weight_per_ticker',
+      reason: 'known rebalance',
+    });
+    confirm.mockResolvedValueOnce(false);
+    granted.flush({
+      id: 'ovr_1',
+      portfolio_id: 'pf_1',
+      ticker: 'AAA.US',
+      side: 'buy',
+      max_quantity: 10,
+      rule: 'max_weight_per_ticker',
+      reason: 'known rebalance',
+      granted_by: 'user:u1',
+      granted_at: '2026-12-12T10:00:00Z',
+      expires_at: '2026-12-12T11:00:00Z',
+    });
+    const again = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    expect(again.request.body.override_id).toBe('ovr_1');
+    again.flush(result());
+    await settle();
+  });
+
   it('starts from the ticker and side in the address', async () => {
     setup();
     const el = await render({ ticker: 'bbb.us', side: 'sell' });

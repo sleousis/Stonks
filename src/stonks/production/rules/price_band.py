@@ -10,7 +10,10 @@ Every order of a live book leaves with a collared limit price:
   ``delayed_band_pct`` (never looser than ``band_pct``).
 
 A market order becomes a limit at the collar. An existing limit is only
-ever tightened. Stop orders (protective stops) pass untouched.
+ever tightened. Stop orders (protective stops) pass untouched. A
+stop-limit order fills only after its trigger, so its limit is banded
+around the trigger instead: a buy pays at most the trigger plus
+``band_pct``, a sell takes at least the trigger minus it (REQ-EXEC-MAN-13).
 
 An opening order whose reference moved more than ``max_gap_pct`` from its
 decision price is dropped. An opening order with no reference at all is
@@ -92,6 +95,20 @@ class PriceBand(RiskRule):
             if order.order_type == "stop":
                 kept.append(order)
                 continue
+            if order.order_type == "stop_limit" and order.stop_price is not None:
+                banded = _band_stop_limit(order, settings.band_pct)
+                if banded is not order:
+                    adjustments.append(
+                        adjustment(
+                            order,
+                            self.name,
+                            order.quantity,
+                            f"limit set to {banded.limit_price:.4f} "
+                            f"(trigger {order.stop_price:.4f})",
+                        )
+                    )
+                kept.append(banded)
+                continue
             opening = is_opening_order(order, ctx)
             ref = reference_price(ctx, order.ticker)
             if ref is None:
@@ -162,3 +179,18 @@ def _banded(order: Order, limit: float) -> Order:
         return replace(order, limit_price=limit)
     tighter = min(current, limit) if order.side == "buy" else max(current, limit)
     return order if tighter == current else replace(order, limit_price=tighter)
+
+
+def _band_stop_limit(order: Order, band_pct: float | None) -> Order:
+    """A stop-limit's limit within ``band_pct`` of its trigger (only ever
+    tightened)."""
+    assert order.stop_price is not None and order.limit_price is not None
+    if band_pct is None:
+        return order
+    if order.side == "buy":
+        bound = order.stop_price * (1.0 + band_pct)
+        tighter = min(order.limit_price, bound)
+    else:
+        bound = order.stop_price * (1.0 - band_pct)
+        tighter = max(order.limit_price, bound)
+    return order if tighter == order.limit_price else replace(order, limit_price=tighter)
