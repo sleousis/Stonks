@@ -14539,7 +14539,7 @@
         "type": "object"
       },
       "InsightsTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26). Money is\nconverted to ``currency`` (EUR), with paper and real-money books apart\n(REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26). Money is\nconverted to ``currency`` (EUR), with paper and real-money books apart\nand never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).",
         "properties": {
           "asset_class": {
             "items": {
@@ -14547,11 +14547,6 @@
             },
             "title": "Asset Class",
             "type": "array"
-          },
-          "cash": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Cash",
-            "type": "number"
           },
           "currency": {
             "default": "EUR",
@@ -14598,18 +14593,11 @@
             "default": false,
             "title": "Suppressed",
             "type": "boolean"
-          },
-          "total_value": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Total Value",
-            "type": "number"
           }
         },
         "required": [
           "portfolios",
           "owners",
-          "cash",
-          "total_value",
           "asset_class",
           "exposure"
         ],
@@ -14641,6 +14629,12 @@
             ],
             "description": "The headline value and day change, the same one /api/pnl carries."
           },
+          "enough_history": {
+            "default": true,
+            "description": "False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14).",
+            "title": "Enough History",
+            "type": "boolean"
+          },
           "exposure": {
             "$ref": "#/components/schemas/Exposure"
           },
@@ -14669,8 +14663,20 @@
                 "type": "null"
               }
             ],
-            "description": "Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).",
+            "description": "Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8).",
             "title": "Mwr"
+          },
+          "mwr_annualized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return.",
+            "title": "Mwr Annualized"
           },
           "net_flows": {
             "default": 0.0,
@@ -28932,6 +28938,17 @@
             ],
             "title": "Mwr"
           },
+          "mwr_annualized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mwr Annualized"
+          },
           "net_flows": {
             "default": 0.0,
             "title": "Net Flows",
@@ -29407,13 +29424,8 @@
         "type": "object"
       },
       "PortfolioTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26). Every book is\nconverted to ``currency`` (EUR) at the latest FX rate, and paper and\nreal-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26). Every book is\nconverted to ``currency`` (EUR) at the latest FX rate, and paper and\nreal-money books are summed apart and never added together: each sum\nnames its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).",
         "properties": {
-          "cash": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Cash",
-            "type": "number"
-          },
           "currency": {
             "default": "EUR",
             "description": "The currency of every sum.",
@@ -29472,21 +29484,14 @@
           },
           "suppressed": {
             "default": false,
-            "description": "True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0.",
+            "description": "True when too few other people own books for the sums to hide anyone's numbers: the paper and live sums then read 0.",
             "title": "Suppressed",
             "type": "boolean"
-          },
-          "total_value": {
-            "description": "Paper and real money together: each book's value at its latest snapshot, in the totals currency.",
-            "title": "Total Value",
-            "type": "number"
           }
         },
         "required": [
           "portfolios",
-          "owners",
-          "cash",
-          "total_value"
+          "owners"
         ],
         "title": "PortfolioTotalsView",
         "type": "object"

@@ -742,6 +742,33 @@ def strategy_reviews_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"due": due})
 
 
+@register_action("pnl_agreement")
+def pnl_agreement_action(ctx: RunContext) -> JobOutcome:
+    """Compare each book's realised P&L of the year so far in the journal
+    and in tax (before wash sales) and tell the admins about any difference
+    (REQ-BOOKS-PNL-16). Nothing changes."""
+    from stonks.app.context import AppContext
+    from stonks.app.pnl_agreement import PnlAgreementService, report_differences
+    from stonks.notify.router import configured_router
+    from stonks.store.state import SqliteState
+
+    today = ctx.now.date()
+    results = PnlAgreementService(AppContext(ctx.settings)).check_all(today)
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        alerted = report_differences(results, today, configured_router(state).publish)
+    finally:
+        state.close()
+    return JobOutcome(
+        "succeeded",
+        {
+            "checked": len(results),
+            "differing": [r.detail() for r in results if not r.result.agrees],
+            "alerted": alerted,
+        },
+    )
+
+
 @register_action("live_submit")
 def live_submit_action(ctx: RunContext) -> JobOutcome:
     """Send the approved order tickets due now (roadmap 19.8). It reads the

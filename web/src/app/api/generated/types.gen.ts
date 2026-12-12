@@ -7865,19 +7865,13 @@ export type IngestRunView = {
  * Sums over every active portfolio's latest snapshot, for admins. No
  * tickers, sectors or per-person numbers (decision 2026-09-26). Money is
  * converted to ``currency`` (EUR), with paper and real-money books apart
- * (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+ * and never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
  */
 export type InsightsTotalsView = {
     /**
      * Asset Class
      */
     asset_class: Array<AllocationSlice>;
-    /**
-     * Cash
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    cash: number;
     /**
      * Currency
      */
@@ -7905,12 +7899,6 @@ export type InsightsTotalsView = {
      * Suppressed
      */
     suppressed?: boolean;
-    /**
-     * Total Value
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    total_value: number;
 };
 
 /**
@@ -7932,6 +7920,12 @@ export type InsightsView = {
      * The headline value and day change, the same one /api/pnl carries.
      */
     day_change?: DayChangeView | null;
+    /**
+     * Enough History
+     *
+     * False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14).
+     */
+    enough_history?: boolean;
     exposure: Exposure;
     /**
      * Fx Missing
@@ -7948,9 +7942,15 @@ export type InsightsView = {
     /**
      * Mwr
      *
-     * Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).
+     * Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8).
      */
     mwr?: number | null;
+    /**
+     * Mwr Annualized
+     *
+     * True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return.
+     */
+    mwr_annualized?: boolean | null;
     /**
      * Net Flows
      *
@@ -15804,6 +15804,10 @@ export type PnlSeries = {
      */
     mwr?: number | null;
     /**
+     * Mwr Annualized
+     */
+    mwr_annualized?: boolean | null;
+    /**
      * Net Flows
      */
     net_flows?: number;
@@ -16084,15 +16088,10 @@ export type PortfolioSyncView = {
  * Sums over every active portfolio's latest snapshot, for admins. No
  * tickers and no per-person numbers (decision 2026-09-26). Every book is
  * converted to ``currency`` (EUR) at the latest FX rate, and paper and
- * real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+ * real-money books are summed apart and never added together: each sum
+ * names its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
  */
 export type PortfolioTotalsView = {
-    /**
-     * Cash
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    cash: number;
     /**
      * Currency
      *
@@ -16138,15 +16137,9 @@ export type PortfolioTotalsView = {
     /**
      * Suppressed
      *
-     * True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0.
+     * True when too few other people own books for the sums to hide anyone's numbers: the paper and live sums then read 0.
      */
     suppressed?: boolean;
-    /**
-     * Total Value
-     *
-     * Paper and real money together: each book's value at its latest snapshot, in the totals currency.
-     */
-    total_value: number;
 };
 
 /**

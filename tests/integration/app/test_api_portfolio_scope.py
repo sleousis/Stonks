@@ -128,7 +128,8 @@ def test_admins_see_aggregate_totals_only(app, people, settings):
         assert body["portfolios"] >= 3 and body["owners"] >= 3
         assert body["suppressed"] is False
         # Every book is in USD: the sums are in EUR at the latest rate.
-        assert body["cash"] >= (111.0 + 222.0 + 333.0) / 1.25 - 1e-9
+        # paper and real money are never added into one figure (REQ-PORT-PNL-14)
+        assert body["paper"]["cash"] + body["live"]["cash"] >= (111.0 + 222.0 + 333.0) / 1.25 - 1e-9
         assert "UP.US" not in totals.text and "DOWN.US" not in totals.text
         assert c.get("/api/portfolio/totals", headers=people["alice"]).status_code == 403
 
@@ -175,7 +176,8 @@ def test_totals_hide_money_below_three_other_owners(app, people):
         for url in ("/api/portfolio/totals", "/api/insights/totals"):
             body = c.get(url, headers=AUTH).json()
             assert body["suppressed"] is True, url
-            assert body["cash"] == 0.0 and body["total_value"] == 0.0, url
+            for kind in ("paper", "live"):
+                assert body[kind]["cash"] == 0.0 and body[kind]["total_value"] == 0.0, url
 
 
 def test_a_paper_account_does_not_count_as_another_portfolio(app, people, settings):
@@ -262,7 +264,7 @@ def test_admin_totals_are_in_eur_with_paper_and_live_apart(app, people, settings
     assert body["fx_missing"] == ["CHF"]
     paper = body["paper"]
     assert paper["cash"] >= 111.0 / 1.25 + 333.0 - 1e-9
-    assert body["cash"] == pytest.approx(paper["cash"] + body["live"]["cash"])
+    assert "cash" not in body and "total_value" not in body  # never one mixed figure
     assert insights["currency"] == "EUR"
     assert insights["live"]["portfolios"] == 1
     assert insights["live"]["cash"] == pytest.approx(222.0 / 1.25)

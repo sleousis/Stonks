@@ -58,7 +58,7 @@ from stonks.insights import (
 from stonks.insights.behaviour import BehaviourFill, behaviour_report
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.models import MonthlyReturn
-from stonks.insights.returns import Flow, monthly_twr, mwr, net_flows, twr
+from stonks.insights.returns import Flow, monthly_twr, mwr, mwr_is_annualized, net_flows, twr
 from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
@@ -135,8 +135,19 @@ class InsightsView(BaseModel):
     )
     mwr: float | None = Field(
         default=None,
-        description="Money-weighted return since inception, annualized (XIRR of the start "
-        "value, deposits, withdrawals and the latest value).",
+        description="Money-weighted return since inception (XIRR of the start value, deposits, "
+        "withdrawals and the latest value). Per year over a year or more, else the plain rate "
+        "over the range (REQ-BOOKS-PNL-8).",
+    )
+    mwr_annualized: bool | None = Field(
+        default=None,
+        description="True when mwr is a rate per year (a range of 365 days or more), false when "
+        "it is the plain rate over a shorter range, null without a return.",
+    )
+    enough_history: bool = Field(
+        default=True,
+        description="False with fewer than two snapshots: every return and drawdown is then "
+        "empty, never 0 (REQ-BOOKS-PNL-14).",
     )
     net_flows: float = Field(default=0.0, description="Deposits less withdrawals since inception.")
     monthly_returns: list[MonthlyReturn] = Field(
@@ -186,13 +197,11 @@ class InsightsTotalsView(BaseModel):
     """Sums over every active portfolio's latest snapshot, for admins. No
     tickers, sectors or per-person numbers (decision 2026-09-26). Money is
     converted to ``currency`` (EUR), with paper and real-money books apart
-    (REQ-ACCT-TEN-6, REQ-BOOKS-X-11)."""
+    and never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14)."""
 
     portfolios: int
     owners: int
     currency: str = "EUR"
-    cash: float = Field(description="Paper and real money together, in the totals currency.")
-    total_value: float = Field(description="Paper and real money together, in the totals currency.")
     paper: TotalsSplitView = Field(
         default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0)
     )
@@ -322,6 +331,7 @@ class InsightsService:
             ]
         if flow_missing:
             pnl_rows = [r.model_copy(update={"twr": None}) for r in pnl_rows]
+        money_weighted = None if flow_missing else finite(mwr(points, flows))
         if book.uncovered:
             notes.append(
                 f"{_count(len(book.uncovered), 'holding has', 'holdings have')} no matching "
@@ -354,7 +364,9 @@ class InsightsService:
             notes=notes,
             total_value_base=total_base,
             fx_missing=fx_missing,
-            mwr=None if flow_missing else mwr(points, flows),
+            mwr=money_weighted,
+            mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
+            enough_history=len(points) >= 2,
             net_flows=net_flows(points, flows),
             monthly_returns=[]
             if flow_missing
@@ -644,8 +656,6 @@ class InsightsService:
             portfolios=len(rows),
             owners=len(owners),
             currency=split.currency,
-            cash=split.paper.cash + split.live.cash,
-            total_value=split.paper.total_value + split.live.total_value,
             paper=split.paper,
             live=split.live,
             fx_missing=split.fx_missing,

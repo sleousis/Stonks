@@ -356,7 +356,9 @@
                     [class.gain]="(p.change ?? 0) > 0"
                     [class.loss]="(p.change ?? 0) < 0"
                   >
-                    @if (p.change === null) {
+                    @if (iv.enough_history === false) {
+                      <span class="muted no-history">{{ 'Not enough history' | t }}</span>
+                    } @else if (p.change === null) {
                       <span class="muted" aria-hidden="true">–</span
                       ><span class="visually-hidden">{{ 'Not available' | t }}</span>
                     } @else {
@@ -371,8 +373,14 @@
             </dl>
             <dl class="figures fact-rows">
               <div>
-                <dt>{{ 'Money-weighted, per year' | t }} <app-help-tip term="mwr" /></dt>
-                <dd class="num">{{ mwrText(iv.mwr) }}</dd>
+                <dt>{{ mwrLabel(iv) | t }} <app-help-tip term="mwr" /></dt>
+                <dd class="num">
+                  @if (iv.enough_history === false) {
+                    <span class="muted no-history">{{ 'Not enough history' | t }}</span>
+                  } @else {
+                    {{ mwrText(iv.mwr) }}
+                  }
+                </dd>
               </div>
               <div>
                 <dt>{{ 'Net deposits' | t }}</dt>

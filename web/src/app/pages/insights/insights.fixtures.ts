@@ -20,6 +20,8 @@ export const INSIGHTS: InsightsView = {
   total_value_base: 92_000,
   fx_missing: [],
   mwr: 0.085,
+  mwr_annualized: true,
+  enough_history: true,
   net_flows: 5_000,
   monthly_returns: [
     { month: '2026-07', value: 0.012 },
@@ -138,8 +140,6 @@ export const AGREEMENT: AgreementView = {
 export const TOTALS: InsightsTotalsView = {
   portfolios: 4,
   owners: 3,
-  cash: 50_000,
-  total_value: 400_000,
   currency: 'EUR',
   paper: { portfolios: 3, cash: 20_000, total_value: 150_000 },
   live: { portfolios: 1, cash: 30_000, total_value: 250_000 },

@@ -14,6 +14,7 @@ import { LookThroughPanel } from './look-through';
 import type {
   AllocationSlice,
   HoldingAgreement,
+  InsightsView,
   Opinion,
   PeriodPnl,
   SnapshotView,
@@ -289,9 +290,15 @@ export class InsightsPage {
   protected readonly periodLabel = (p: PeriodPnl) => t(PERIOD_LABELS[p.period]);
   /** The time-weighted return of a period: deposits and withdrawals left out. */
   protected readonly twrText = (p: PeriodPnl) => (p.twr == null ? '–' : this.pct(p.twr, true));
-  /** The money-weighted return since the start, per year. */
+  /** The money-weighted return since the start: per year over a year or
+   * more, the plain rate over a shorter range (REQ-BOOKS-PNL-8). */
   protected readonly mwrText = (mwr: number | null | undefined) =>
     mwr == null ? '–' : this.pct(mwr, true);
+  /** Names whether the money-weighted figure is per year or since the start. */
+  protected readonly mwrLabel = (iv: InsightsView) =>
+    iv.mwr_annualized === false
+      ? msg('Money-weighted, since the start')
+      : msg('Money-weighted, per year');
 
   /** The value in the portfolio's base currency, when it differs (or why it is missing). */
   protected readonly baseLine = computed(() => {
