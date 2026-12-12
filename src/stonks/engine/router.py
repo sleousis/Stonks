@@ -50,7 +50,7 @@ previous close before anything new is decided on it.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, timedelta
 from typing import Literal, Protocol, runtime_checkable
@@ -60,6 +60,7 @@ from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.protocols import Broker
 from stonks.core.types import Order, TimeInForce
 from stonks.engine.driver import BarClose
+from stonks.engine.recovery import record_owner
 from stonks.execution.brokers.base import (
     ExecutionSource,
     OrderRejectedError,
@@ -181,7 +182,13 @@ class IntradayRouter:
 
     # ---- the interface ---------------------------------------------------------------
 
-    def route(self, orders: Sequence[Order]) -> tuple[RouteAck, ...]:
+    def route(
+        self, orders: Sequence[Order], *, owners: Mapping[str, str] | None = None
+    ) -> tuple[RouteAck, ...]:
+        """Route ``orders``. ``owners``: the strategy behind a client id
+        whose ``strategy_id`` is not in the registry (a catalog strategy, a
+        flatten order). It is stored in ``orders.strategy_owner`` with the
+        order row, so a restart reads it from the ledger (REQ-ADV-PROC-8)."""
         if not orders:
             return ()
         if not self.ready:
@@ -191,7 +198,7 @@ class IntradayRouter:
         working = self._working_tickers() if self.hold_working else set()
         acks: list[RouteAck] = []
         for order in orders:
-            ack = self._route_one(order, held, working)
+            ack = self._route_one(order, held, working, (owners or {}).get(order.client_id))
             if ack.status == "unknown":
                 held.add(order.ticker)
             acks.append(ack)
@@ -214,7 +221,9 @@ class IntradayRouter:
 
     # ---- internals -------------------------------------------------------------------
 
-    def _route_one(self, order: Order, held: set[str], working: set[str]) -> RouteAck:
+    def _route_one(
+        self, order: Order, held: set[str], working: set[str], owner: str | None = None
+    ) -> RouteAck:
         from stonks.production.tick import _record_order
 
         cid = order.client_id
@@ -235,6 +244,7 @@ class IntradayRouter:
             order = replace(order, decided_at=self.clock.now())
         with self.state.transaction():
             _record_order(self.state, order, status="pending", portfolio_id=self.portfolio_id)
+            record_owner(self.state, cid, order.strategy_id or owner)
         try:
             self.broker.place_order(order)
         except OrderRejectedError as exc:

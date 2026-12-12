@@ -85,6 +85,15 @@ class EngineSettings(BaseModel):
     control_dir: Path | None = None
     #: How long ``engine_stop`` waits for the process to exit.
     stop_timeout_seconds: float = Field(default=60.0, gt=0)
+    #: All books should finish their decision step for one bar close
+    #: within this many seconds. A breach is logged and counted
+    #: (REQ-ADV-ENGINE-13). It never stops the engine.
+    decision_budget_seconds: float = Field(default=5.0, gt=0)
+    #: This many crashed or failed runs within ``crash_window_minutes``
+    #: stop every further start, halt the engine books and alert the
+    #: admins (REQ-ADV-PROC-9).
+    crash_limit: int = Field(default=3, ge=1)
+    crash_window_minutes: float = Field(default=10.0, gt=0)
 
     @model_validator(mode="after")
     def _unique_books(self) -> EngineSettings:

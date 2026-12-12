@@ -22,7 +22,14 @@ A restore never rewrites a lake row: ``known_at`` and every ``_versions``
 row come back exactly as they were backed up (P12, REQ-OPS-BAK-19).
 
 Stop every Stonks process (server, scheduler, CLI) before restoring: the
-restore replaces files underneath them.
+restore replaces files underneath them. A restore refuses to start while
+the intraday engine runs, on the live data or on the target
+(REQ-ADV-PROC-11): its ledger and runs would change under it.
+
+The backup copies the whole state DB and lake, so the engine's state
+(``engine_runs``, ``engine_status``, ``engine_events``, the orders and
+fills) and the option tables come back with it. :data:`ENGINE_TABLES` and
+:data:`OPTION_TABLES` name them for the checks.
 """
 
 from __future__ import annotations
@@ -54,6 +61,15 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.ops.restore")
 
 
+#: The engine's state in the state DB. A backup carries them all.
+ENGINE_TABLES: tuple[str, ...] = ("engine_runs", "engine_status", "engine_events")
+#: Option research tables in the lake, and live option events in state.
+OPTION_TABLES: dict[str, tuple[str, ...]] = {
+    "lake": ("option_contracts", "option_quotes"),
+    "state": ("option_approvals", "option_events"),
+}
+
+
 class RestoreError(RuntimeError):
     """The restore was refused or failed; the target is left as it was
     unless the message says otherwise."""
@@ -80,6 +96,7 @@ def restore_backup(
     settings: Any | None = None,
 ) -> RestoreResult:
     backup = Path(backup)
+    _refuse_while_engine_runs(settings, target)
     report = verify_backup(backup)
     if not report.ok:
         raise RestoreError("backup failed verification: " + "; ".join(report.problems[:5]))
@@ -135,6 +152,36 @@ def restore_backup(
         halted=[h.portfolio_id for h in result.secured.halted],
     )
     return result
+
+
+def engine_running(settings: Any | None, target: DataPaths) -> list[Path]:
+    """Control folders whose engine holds its lock now: the live one from
+    ``settings`` and the target's own (``engine`` beside its state DB)."""
+    from stonks.engine.control import EngineControl
+    from stonks.engine.settings import control_dir_for
+
+    folders: list[Path] = [Path(target.state).parent / "engine"]
+    if settings is not None:
+        folders.insert(0, control_dir_for(settings.engine, settings.state.path))
+    running: list[Path] = []
+    for folder in dict.fromkeys(f.resolve() for f in folders):
+        try:
+            if EngineControl(folder).running():
+                running.append(folder)
+        except OSError as exc:  # unreadable: refuse rather than guess
+            _log.warning("restore.engine_check_failed", folder=str(folder), error=str(exc))
+            running.append(folder)
+    return running
+
+
+def _refuse_while_engine_runs(settings: Any | None, target: DataPaths) -> None:
+    running = engine_running(settings, target)
+    if running:
+        raise RestoreError(
+            "the intraday engine runs ("
+            + ", ".join(str(p) for p in running)
+            + "). Stop it first: python -m stonks.engine stop, or Stop engine in the console."
+        )
 
 
 def _deletions_source(

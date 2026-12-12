@@ -749,8 +749,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/stream/engine` | Get Engine Control | `operations.run` |  | [EngineControlView](#enginecontrolview) |
 | GET | `/api/stream/engine-books` | List Engine Books | `data.read` |  | [EngineBooksView](#enginebooksview) |
 | POST | `/api/stream/engine-books/{book_id}/stop` | Stop Engine Book | `killswitch.user` | [StopEngineBookRequest](#stopenginebookrequest) | [EngineBookView](#enginebookview) |
+| GET | `/api/stream/engine/history` | List Engine History | `operations.run` |  | [EngineHistoryView](#enginehistoryview) |
+| POST | `/api/stream/engine/start` | Start Engine | `operations.run` | [EngineControlRequest](#enginecontrolrequest) | [EngineControlView](#enginecontrolview) |
+| POST | `/api/stream/engine/stop` | Stop Engine | `operations.run` | [EngineControlRequest](#enginecontrolrequest) | [EngineControlView](#enginecontrolview) |
 | GET | `/api/stream/status` | Get Stream Status | `data.read` |  | [StreamStatusView](#streamstatusview) |
 
 ## studio endpoints
@@ -2819,6 +2823,39 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `engine_enabled` | boolean | yes |  |
 | `items` | list[[EngineBookView](#enginebookview)] | yes |  |
 
+### EngineControlRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes |  |
+
+### EngineControlView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `books` | integer | yes |  |
+| `crash_limit` | integer | yes |  |
+| `crash_limit_reached` | boolean | yes |  |
+| `crash_window_minutes` | number | yes |  |
+| `enabled` | boolean | yes |  |
+| `latest_run` | [EngineRunView](#enginerunview) \| null | no |  |
+| `recent_crashes` | integer | yes |  |
+| `running` | boolean | yes |  |
+
+### EngineEventView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `actor` | string | yes |  |
+| `at` | string | yes |  |
+| `book_id` | string \| null | no |  |
+| `details` | object | no |  |
+| `id` | integer | yes |  |
+| `kind` | string | yes |  |
+| `portfolio_id` | string \| null | no |  |
+| `reason` | string | yes |  |
+| `run_id` | string \| null | no |  |
+
 ### EngineHaltView
 
 | Field | Type | Required | Description |
@@ -2828,6 +2865,13 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `kind` | string | yes |  |
 | `reason` | string | yes |  |
 | `scope` | string | yes |  |
+
+### EngineHistoryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[EngineEventView](#engineeventview)] | yes |  |
+| `next_before_id` | integer \| null | no |  |
 
 ### EngineOrderView
 
@@ -2840,6 +2884,18 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `status` | string | yes |  |
 | `ticker` | string | yes |  |
 
+### EngineRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `error` | string \| null | no |  |
+| `finished_at` | string \| null | no |  |
+| `id` | string | yes |  |
+| `mode` | string | yes |  |
+| `session_date` | date | yes |  |
+| `started_at` | string | yes |  |
+| `status` | string | yes |  |
+
 ### EngineView
 
 | Field | Type | Required | Description |
@@ -2848,6 +2904,9 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `bars` | integer | yes |  |
 | `calendar` | string | yes |  |
 | `deadman` | "ok" \| "silent" \| "closed" \| "stopped" | yes |  |
+| `decision_budget_breaches` | integer | no |  |
+| `decision_budget_seconds` | number \| null | no |  |
+| `decision_step` | [LatencyView](#latencyview) \| null | no |  |
 | `delayed_data` | boolean | no |  |
 | `dispatch_lag` | [LatencyView](#latencyview) | yes |  |
 | `engine_id` | string | yes |  |

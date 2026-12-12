@@ -1853,6 +1853,15 @@ cli = { limited = "stonks halts kill --scope portfolio stops the same book's por
 mcp = { limited = "stopping a book stays with a person in the console; get_stream_status reads the engine" }
 
 [[capability]]
+id = "health.engine_control"
+domain = "health"
+title = "Start and stop the intraday engine with a reason, and read its history (PROC-7, IMON-12)"
+routes = ["GET /api/stream/engine", "POST /api/stream/engine/start", "POST /api/stream/engine/stop", "GET /api/stream/engine/history"]
+console = ["getEngineControl", "startEngine", "stopEngine", "listEngineHistory"]
+cli = ["python -m stonks.engine run", "python -m stonks.engine stop", "python -m stonks.engine status"]
+mcp = { limited = "starting or stopping the engine stays with an admin in the console" }
+
+[[capability]]
 id = "health.api"
 domain = "health"
 title = "API up and version"

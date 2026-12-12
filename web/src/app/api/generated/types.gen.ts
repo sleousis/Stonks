@@ -5323,6 +5323,95 @@ export type EngineBooksView = {
 };
 
 /**
+ * EngineControlRequest
+ */
+export type EngineControlRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * EngineControlView
+ */
+export type EngineControlView = {
+    /**
+     * Books
+     */
+    books: number;
+    /**
+     * Crash Limit
+     */
+    crash_limit: number;
+    /**
+     * Crash Limit Reached
+     */
+    crash_limit_reached: boolean;
+    /**
+     * Crash Window Minutes
+     */
+    crash_window_minutes: number;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    latest_run?: EngineRunView | null;
+    /**
+     * Recent Crashes
+     */
+    recent_crashes: number;
+    /**
+     * Running
+     */
+    running: boolean;
+};
+
+/**
+ * EngineEventView
+ */
+export type EngineEventView = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Book Id
+     */
+    book_id?: string | null;
+    /**
+     * Details
+     */
+    details?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+};
+
+/**
  * EngineHaltView
  */
 export type EngineHaltView = {
@@ -5346,6 +5435,20 @@ export type EngineHaltView = {
      * Scope
      */
     scope: string;
+};
+
+/**
+ * EngineHistoryView
+ */
+export type EngineHistoryView = {
+    /**
+     * Items
+     */
+    items: Array<EngineEventView>;
+    /**
+     * Next Before Id
+     */
+    next_before_id?: number | null;
 };
 
 /**
@@ -5379,6 +5482,40 @@ export type EngineOrderView = {
 };
 
 /**
+ * EngineRunView
+ */
+export type EngineRunView = {
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Mode
+     */
+    mode: string;
+    /**
+     * Session Date
+     */
+    session_date: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
  * EngineView
  */
 export type EngineView = {
@@ -5398,6 +5535,15 @@ export type EngineView = {
      * Deadman
      */
     deadman: 'ok' | 'silent' | 'closed' | 'stopped';
+    /**
+     * Decision Budget Breaches
+     */
+    decision_budget_breaches?: number;
+    /**
+     * Decision Budget Seconds
+     */
+    decision_budget_seconds?: number | null;
+    decision_step?: LatencyView | null;
     /**
      * Delayed Data
      */
@@ -48135,6 +48281,47 @@ export type SwapModelVersionResponses = {
 
 export type SwapModelVersionResponse = SwapModelVersionResponses[keyof SwapModelVersionResponses];
 
+export type GetEngineControlData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/stream/engine';
+};
+
+export type GetEngineControlErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetEngineControlError = GetEngineControlErrors[keyof GetEngineControlErrors];
+
+export type GetEngineControlResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineControlView;
+};
+
+export type GetEngineControlResponse = GetEngineControlResponses[keyof GetEngineControlResponses];
+
 export type ListEngineBooksData = {
     body?: never;
     path?: never;
@@ -48226,6 +48413,138 @@ export type StopEngineBookResponses = {
 };
 
 export type StopEngineBookResponse = StopEngineBookResponses[keyof StopEngineBookResponses];
+
+export type ListEngineHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Before Id
+         */
+        before_id?: number | null;
+    };
+    url: '/api/stream/engine/history';
+};
+
+export type ListEngineHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListEngineHistoryError = ListEngineHistoryErrors[keyof ListEngineHistoryErrors];
+
+export type ListEngineHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineHistoryView;
+};
+
+export type ListEngineHistoryResponse = ListEngineHistoryResponses[keyof ListEngineHistoryResponses];
+
+export type StartEngineData = {
+    body: EngineControlRequest;
+    path?: never;
+    query?: never;
+    url: '/api/stream/engine/start';
+};
+
+export type StartEngineErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartEngineError = StartEngineErrors[keyof StartEngineErrors];
+
+export type StartEngineResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineControlView;
+};
+
+export type StartEngineResponse = StartEngineResponses[keyof StartEngineResponses];
+
+export type StopEngineData = {
+    body: EngineControlRequest;
+    path?: never;
+    query?: never;
+    url: '/api/stream/engine/stop';
+};
+
+export type StopEngineErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopEngineError = StopEngineErrors[keyof StopEngineErrors];
+
+export type StopEngineResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineControlView;
+};
+
+export type StopEngineResponse = StopEngineResponses[keyof StopEngineResponses];
 
 export type GetStreamStatusData = {
     body?: never;

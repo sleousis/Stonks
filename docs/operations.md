@@ -298,6 +298,16 @@ The intraday engine runs in its own process. Its monitor writes one `engine_stat
 
 Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_seconds` and `publish_seconds`.
 
+Two more families measure the decision step: `stonks_engine_decision_step_seconds` (histogram), the wall time all books took on one bar close, and `stonks_engine_decision_budget_breaches_total`, the closes past `[engine] decision_budget_seconds` (5). A breach is logged as `engine.decision_budget_breached` and never stops the engine.
+
+### Starting, stopping and the engine history
+
+An admin starts and stops the engine on Intraday engine (`/live`) under Engine control, or with `POST /api/stream/engine/start` and `POST /api/stream/engine/stop`. Each needs a reason, which goes to the audit log and the engine history. The same page lists the history: every start, stop, crash, flatten and halt with the time, who and why (`GET /api/stream/engine/history`). `python -m stonks.engine run` and `stop` still work and write the history too.
+
+**Crash limit.** Three crashed or failed runs within 10 minutes (`[engine] crash_limit`, `crash_window_minutes`) stop every further start, open an operational halt on each engine book and alert the admins. Find the cause in `engine.log`, clear the halts in Stop and resume, and start the engine again once the window has passed.
+
+**Restores.** A restore refuses to run while the engine runs. Stop it first.
+
 ### Replaying a session
 
 `python -m stonks.engine replay PATH --session D` plays a recording through the engine on a fake clock, with simulated books only. It never touches the live ledger: it runs on a copy of the state DB under `engine_replays/` beside it, with its own lock, so it can run while the live engine trades. The summary prints the copy's path as `state`. Read the replayed orders there, and delete the folder when done. `--state F` resumes a replay on its earlier copy.

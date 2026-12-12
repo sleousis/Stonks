@@ -35,7 +35,7 @@ TABLE = "engine_status"
 #: A row not updated for this long belongs to an engine that is not live.
 DEFAULT_STALE_AFTER = timedelta(minutes=2)
 
-LatencyKind = Literal["dispatch_lag", "event_to_order"]
+LatencyKind = Literal["dispatch_lag", "event_to_order", "decision_step"]
 
 
 def _iso(when: datetime) -> str:
@@ -73,6 +73,19 @@ class EngineStatus:
     def latency(self, kind: LatencyKind) -> LatencyHistogram:
         data = self.snapshot.get("latency")
         return LatencyHistogram.from_dict(data.get(kind) if isinstance(data, Mapping) else None)
+
+    def decision_budget(self) -> tuple[float | None, int]:
+        """The decision step budget in seconds and its breaches so far."""
+        data = self.snapshot.get("decision_budget")
+        if not isinstance(data, Mapping):
+            return None, 0
+        seconds = data.get("seconds")
+        try:
+            budget = float(seconds) if seconds is not None else None
+            breaches = int(data.get("breaches") or 0)
+        except (TypeError, ValueError):
+            return None, 0
+        return budget, breaches
 
     def handler_errors(self) -> dict[str, int]:
         raw = self.driver.get("handler_errors")
@@ -269,6 +282,21 @@ def _one_engine(status: EngineStatus, now: datetime, stale_after: timedelta) -> 
             "stonks_engine_event_to_order_seconds",
             "Time from a bar close dispatch to the order it caused.",
             eng,
+        )
+    )
+    fams.append(
+        status.latency("decision_step").family(
+            "stonks_engine_decision_step_seconds",
+            "Wall time of every book's decision step on one bar close.",
+            eng,
+        )
+    )
+    fams.append(
+        MetricFamily(
+            "stonks_engine_decision_budget_breaches_total",
+            "Bar closes whose decision step took longer than the budget.",
+            "counter",
+            [Sample(float(status.decision_budget()[1]), eng)],
         )
     )
     return fams

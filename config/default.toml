@@ -592,6 +592,9 @@ start_before_open_minutes = 15     # engine_start fires at open minus this
 stop_after_close_minutes = 10      # engine_stop fires, and the process stops, at close plus this
 stale_after_seconds = 180          # no new entries on a ticker with no bar for this long
 stop_timeout_seconds = 60
+decision_budget_seconds = 5        # every book's decision step for one bar close; a breach is logged and counted
+crash_limit = 3                    # this many crashes within crash_window_minutes stop every start
+crash_window_minutes = 10          # and halt the engine books until an admin clears them
 [streaming.monitor]
 # Engine monitoring (roadmap 21.3.4): stream and engine metrics on /metrics,
 # the live panel, and the engine dead-man in the scheduler's watchdog.

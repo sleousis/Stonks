@@ -874,10 +874,18 @@ class HaltService:
         try:
             owned_portfolio(state, scope, halt.portfolio_id or "")
         except NotFound:
+            if not _is_admin(scope):
+                return False
+            # An admin sees and stops every engine book (ADV4), so the
+            # halts on an engine book's portfolio are theirs to clear too
+            # (REQ-ADV-IRISK-10).
+            engine_books = {b.portfolio_id for b in self._context.settings.engine.books}
+            if halt.portfolio_id in engine_books:
+                return True
             # A halt a restore opened is the admins' to clear (REQ-OPS-BAK-18).
             from stonks.production.restore_halts import restored_at
 
-            return _is_admin(scope) and restored_at(state, halt) is not None
+            return restored_at(state, halt) is not None
         return True
 
     def _load(self, state: SqliteState, scope: Scope, halt_id: int) -> Halt:

@@ -345,7 +345,8 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Startup.** Before the first order the process:
 
-- marks any run row left `running` as `crashed`. The engine lock proves no other engine is up.
+- marks any run row left `running` as `crashed`. The engine lock proves no other engine is up. Each one gets a `crash` row in the engine history.
+- refuses to start after the crash limit (see **Crash limit** below).
 - rebuilds each simulated book from its starting cash and the ledger's fills, and ends its open orders, because they died with the old process.
 - runs `startup_reconcile` and `require_reconciled` on every router. An order still `unknown` stops the start. Nothing is sent.
 
@@ -355,7 +356,18 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Stop.** A stop file in the control directory, a signal, the end of a replay, or the close plus `stop_after_close_minutes` ends the loop. Simulated day orders still working expire, and every book is reconciled once more.
 
-**Control files** live in `[engine] control_dir` (default `engine` next to the state DB): `engine.lock` (an OS lock the running process holds, dropped by the OS if it dies), `stop` (a stop request) and `engine.log`.
+**Control files** live in `[engine] control_dir` (default `engine` next to the state DB): `engine.lock` (an OS lock the running process holds, dropped by the OS if it dies), `stop` (a stop request with who asked and why), `start` (who asked for the next start and why, read and removed by the process) and `engine.log`.
+
+**Crash limit** (`engine/crash_guard.py`, REQ-ADV-PROC-9). When `crash_limit` runs (3) of the same mode crashed or failed within `crash_window_minutes` (10), a start:
+
+- refuses to run (exit code 5), so the scheduler or a supervisor cannot bring it back in a loop. `engine_start` skips with `crash_limit` too;
+- opens a portfolio `operational` halt (all new orders) on every engine book. It stays until a person clears it;
+- alerts the admins once, when the halts are new;
+- writes a `crash_limit` row to the engine history.
+
+**Console and API control** (`app/engine_control.py`, REQ-ADV-PROC-7). An admin (`operations.run`) starts and stops the engine from Intraday engine > Engine control or the API: `GET /api/stream/engine`, `POST /api/stream/engine/start`, `POST /api/stream/engine/stop`. Each needs a reason. A start goes through the same launcher as `engine_start` and is refused while the engine is off, has no books, already runs, on a closed day, or after the crash limit. Both write the audit log and the engine history with the person.
+
+**History** (`engine/history.py`, SQLite migration 091, REQ-ADV-IMON-12). `engine_events` is append-only. It holds one row per `start`, `stop`, `start_request`, `stop_request`, `crash`, `crash_limit`, `flatten` and `halt`, each with the time, the actor and the reason. The process writes the start (with the person from the `start` file), the stop (with the person from the `stop` file, or the engine for the close), each flatten and each halt it trips. The API, the CLI and the scheduler write the requests. Stopping one engine book writes a `halt` row with the person. Admins read it with `GET /api/stream/engine/history` and in the console.
 
 **Scheduler jobs.** `engine_start` (open minus 15 minutes) starts a detached `python -m stonks.engine run`. `engine_stop` (close plus 10 minutes) writes the stop file and waits `stop_timeout_seconds`. Both work the same on the `api`, `in_process` and `local` backends, since they only touch the control files. Both skip while the engine is off, `engine_start` also on closed days and while an engine runs.
 
@@ -365,14 +377,16 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Settings** (`engine/settings.py`, `[engine]`): `enabled`, `interval`, `calendar`, `source`, `universe`, `stale_after_seconds`, `threshold`, `control_dir`, the job times, and `[[engine.books]]` with `id`, `portfolio_id`, `strategies` (registry ids or catalog names), `broker` (`simulated` or `ibkr`), `initial_cash`, `construction` and `sessions`.
 
-**Migration.** SQLite 041 adds `engine_runs` (status, heartbeat, checkpoint, counts, the run it recovered from).
+**Migrations.** SQLite 041 adds `engine_runs` (status, heartbeat, checkpoint, counts, the run it recovered from). SQLite 091 adds `engine_events` and `orders.strategy_owner`.
+
+**Backups and restores** (REQ-ADV-PROC-11). A backup copies the whole state DB and lake, so the engine's runs, status, history, orders and fills and the option tables come back with it (`ops/restore.py` names them in `ENGINE_TABLES` and `OPTION_TABLES`). A restore refuses to start while the engine runs on the live data or on the target.
 
 **Parity.** `tests/unit/engine/test_process_parity.py` plays one recorded minute stream through the replay path and checks it gives the same orders and fills as the intraday backtest, with and without flatten.
 
 **Limits.**
 
 - The process opens the lake itself, like `python -m stonks.streaming run`. It cannot run beside `stonks serve` on a DuckDB lake bar table. Use the Parquet bar store to run both.
-- Orders keep a strategy id in the ledger only for registered strategies. A catalog strategy or a flatten order is stored without one (`orders.strategy_id` references the registry). The process keeps the owner in memory.
+- `orders.strategy_id` references the registry, so a catalog strategy or a flatten order is stored without one. Its owner goes to `orders.strategy_owner` in the same transaction as the order row (REQ-ADV-PROC-8), and `ledger_fills` reads either. A restart learns who holds each position from the ledger alone.
 - A replay trades simulated books only.
 
 ## 14. Live marks and P&L (21.3.3)
@@ -419,6 +433,7 @@ flowchart LR
 - **Metrics**: `engine_metric_families` renders the stream families of 21.1 plus the last event age, and the engine families (up, last dispatch age, bar closes, late bars, handler errors, both histograms), merged so each name appears once. `GET /metrics` appends them.
 - **Dead-man** (`engine/deadman.py`): no bar close for `deadman_minutes` while the engine's market is open alerts the operator. It runs inside the scheduler's `DeadlineWatchdog` as an extra check and deduplicates in `scheduler_deadline_alerts`, like a missed deadline.
 - **Status route**: `GET /api/stream/status` (`data.read`) adds live or not, market open, the dead-man state and scrubbed stream errors. Its `intraday_pnl` part says whether intraday P&L rows are kept (21.3.3). The console's Intraday engine page then reads each of your portfolios' latest row from `GET /api/risk/intraday`.
+- **Decision budget** (REQ-ADV-ENGINE-13): the process times every book's decision step on each bar close with a wall clock and hands it to `EngineMonitor.record_decision`. Past `[engine] decision_budget_seconds` (5 s) the breach is logged (`engine.decision_budget_breached`) and counted. The histogram and the count go to the status row, the status route (`decision_step`, `decision_budget_breaches`) and `/metrics` (`stonks_engine_decision_step_seconds`, `stonks_engine_decision_budget_breaches_total`). A breach never stops the engine. The owner accepted the home PC as the target, so the budget warns and never blocks (2026-12-06).
 - **Settings**: `[streaming.monitor]` with `deadman_minutes` (5), `stale_after_seconds` (120) and `publish_seconds` (15).
 
 ## 16. Intraday TCA (21.3.5)

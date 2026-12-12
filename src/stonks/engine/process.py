@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -64,7 +65,9 @@ from stonks.core.protocols import Broker, Strategy
 from stonks.core.stream import StreamEvent
 from stonks.core.types import Order, Portfolio
 from stonks.engine.control import EngineControl
+from stonks.engine.crash_guard import CrashLimit, check_crash_limit
 from stonks.engine.driver import BarClose, EventDriver
+from stonks.engine.history import ENGINE_ACTOR, EngineHistory
 from stonks.engine.monitor import EngineMonitor
 from stonks.engine.recovery import (
     EngineMode,
@@ -223,6 +226,9 @@ class EngineProcess:
         accept_delayed: bool = False,
         delayed_lag: timedelta = timedelta(minutes=15),
         halt_feed: HaltFeed | None = None,
+        crash_limit: CrashLimit | None = None,
+        decision_budget: float | None = 5.0,
+        perf: Callable[[], float] = time.perf_counter,
     ) -> None:
         if (source is None) == (runner is None):
             raise ValueError("give the engine either a source (replay) or a runner (live)")
@@ -245,6 +251,15 @@ class EngineProcess:
         self.bar_store = bar_store
         self.stats = EngineStats()
         self.runs = EngineRuns(state, clock=clock)
+        #: The engine history (REQ-ADV-IMON-12).
+        self.history = EngineHistory(state, clock=clock)
+        #: Crashes that stop every further start (REQ-ADV-PROC-9).
+        self.crash_limit = crash_limit if crash_limit is not None else CrashLimit()
+        self._perf = perf
+        #: Who asked for the stop (a person, a job, the CLI).
+        self._stop_actor: str | None = None
+        #: Halts already in the history, so each is written once.
+        self._halts_recorded: set[int] = set()
         self.run_id: str | None = None
         self.resume_after: datetime | None = None
         self._source = source
@@ -281,6 +296,7 @@ class EngineProcess:
             store=status,
             publish_seconds=publish_seconds,
             delayed_data=accept_delayed,
+            decision_budget=decision_budget,
             books=[
                 {
                     "id": b.id,
@@ -348,6 +364,24 @@ class EngineProcess:
         """Recover, reconcile, then open the routers. Raises
         ``ReconciliationPendingError`` while an order stays ``unknown``."""
         crashed = self.runs.mark_crashed()
+        for run in crashed:
+            self.history.record(
+                "crash",
+                actor=ENGINE_ACTOR,
+                reason="the run was still marked running at the next start: its process ended"
+                " without stopping",
+                run_id=run.id,
+                details={"last_close_at": run.last_close_at, "heartbeat_at": run.heartbeat_at},
+            )
+        # three crashes in ten minutes: no start, halts, admins alerted
+        check_crash_limit(
+            self.state,
+            [b.portfolio_id for b in self.books],
+            now=self.clock.now(),
+            limit=self.crash_limit,
+            mode=self.mode,
+            notify=self._notify_halts,
+        )
         recovered = next(
             (
                 r
@@ -405,6 +439,7 @@ class EngineProcess:
         )
         report.run_id = self.run_id
         self._last_heartbeat = self.clock.now()
+        self._record_start(report)
         self.monitor.start()
         _log.info(
             "engine.started",
@@ -434,11 +469,12 @@ class EngineProcess:
             self._shutdown(status, error)
         return self.stats
 
-    def stop(self, reason: str = "requested") -> None:
+    def stop(self, reason: str = "requested", *, actor: str | None = None) -> None:
         """End :meth:`run` soon. Safe from another thread or a handler."""
         if self._stop.is_set():
             return
         self._stop_reason = reason
+        self._stop_actor = actor
         self._stop.set()
         _log.info("engine.stopping", reason=reason)
         if self._runner is not None:
@@ -470,12 +506,15 @@ class EngineProcess:
             self._learn_fills(book)
         self._after_marks(event)
         self._poll_halt_feed(event)
+        began = self._perf()
         try:
             decisions = self.step.on_bar_close(event)
         except Exception as exc:
             self.stats.step_errors += 1
             _log.warning("engine.step_failed", close=event.at.isoformat(), error=str(exc))
             decisions = self._flatten_only(event)
+        # every book's decision step against the budget (REQ-ADV-ENGINE-13)
+        self.monitor.record_decision(self._perf() - began, close_at=event.at)
         routed: list[RoutedDecision] = []
         for decision in decisions:
             try:
@@ -535,7 +574,11 @@ class EngineProcess:
     def _check_control(self) -> None:
         now = self.clock.now()
         if self.control is not None and self.control.stop_requested():
-            self.stop("stop requested")
+            request = self.control.stop_request()
+            self.stop(
+                (request.reason if request and request.reason else "stop requested"),
+                actor=request.actor if request is not None else None,
+            )
         elif self.stop_at is not None and now >= self.stop_at:
             self.stop("session over")
         if (
@@ -609,6 +652,7 @@ class EngineProcess:
                     )
                     if halt is not None:
                         self.stats.halts_tripped += 1
+                        self._record_halt(book, halt)
                 verdict = event_verdict(self.state, book.portfolio_id, now=at)
                 self._verdicts[book.id] = verdict
                 if verdict.cancel_working:
@@ -666,6 +710,7 @@ class EngineProcess:
             )
             if halt is not None:
                 self.stats.halts_tripped += 1
+                self._record_halt(book, halt)
                 verdict = event_verdict(self.state, book.portfolio_id, now=at)
                 self._verdicts[book.id] = verdict
         orders = list(decision.orders)
@@ -727,14 +772,19 @@ class EngineProcess:
     def _route(self, decision: StepDecision, event: BarClose | None = None) -> RoutedDecision:
         router = self._routers[decision.book_id]
         orders = []
+        owners: dict[str, str] = {}
         for order in self._gate_halts(decision):
             self._owner[order.client_id] = order.strategy_id
             if order.strategy_id is not None and order.strategy_id not in self._registered:
                 # orders.strategy_id references the registry: a catalog
-                # strategy or a flatten order is stored without one
+                # strategy or a flatten order is stored without one, and
+                # its owner goes to orders.strategy_owner (REQ-ADV-PROC-8)
+                owners[order.client_id] = order.strategy_id
                 order = replace(order, strategy_id=None)
             orders.append(order)
-        acks = router.route(orders)
+        acks = router.route(orders, owners=owners)
+        if decision.flattened:
+            self._record_flatten(decision, sent=[a.client_id for a in acks if a.status == "sent"])
         s = self.stats
         s.decisions += 1
         s.orders_routed += len(acks)
@@ -755,6 +805,61 @@ class EngineProcess:
         if self._on_decision is not None:
             self._on_decision(routed)
         return routed
+
+    # ---- history (REQ-ADV-IMON-12) -------------------------------------------------
+
+    def _record_start(self, report: StartReport) -> None:
+        request = self.control.take_start_request() if self.control is not None else None
+        if request is not None:
+            actor, reason = request.actor, request.reason or "start requested"
+        elif self.mode == "replay":
+            actor, reason = ENGINE_ACTOR, "replay of a recording"
+        else:
+            actor, reason = ENGINE_ACTOR, "started without a request (python -m stonks.engine run)"
+        self.history.record(
+            "start",
+            actor=actor,
+            reason=reason,
+            run_id=self.run_id,
+            details={
+                "mode": self.mode,
+                "session": self.session.isoformat(),
+                "books": [b.id for b in self.books],
+                "recovered_from": report.recovered_from,
+                "crashed_runs": [r.id for r in report.crashed],
+            },
+        )
+        for row in self.history.list(kinds=("halt",), limit=500):
+            halt_id = row.details.get("halt_id")
+            if isinstance(halt_id, int):
+                self._halts_recorded.add(halt_id)
+
+    def _record_halt(self, book: EngineBook, halt: Any) -> None:
+        if halt.id in self._halts_recorded:
+            return
+        self._halts_recorded.add(halt.id)
+        self.history.record(
+            "halt",
+            actor=str(getattr(halt, "tripped_by", "") or ENGINE_ACTOR),
+            reason=str(halt.reason),
+            run_id=self.run_id,
+            book_id=book.id,
+            portfolio_id=book.portfolio_id,
+            details={"halt_id": halt.id, "kind": halt.kind, "halt": halt.halt},
+        )
+
+    def _record_flatten(self, decision: StepDecision, *, sent: list[str]) -> None:
+        book = next(b for b in self.books if b.id == decision.book_id)
+        self.history.record(
+            "flatten",
+            actor=ENGINE_ACTOR,
+            reason="the book's flatten window before the close",
+            run_id=self.run_id,
+            book_id=book.id,
+            portfolio_id=book.portfolio_id,
+            at=decision.at,
+            details={"tickers": list(decision.flattened), "orders": sent},
+        )
 
     def _shutdown(self, status: str, error: str | None) -> None:
         if self.pnl is not None:
@@ -785,6 +890,16 @@ class EngineProcess:
                     "stop_reason": self._stop_reason,
                     "handler_errors": dict(self.driver.stats.handler_errors),
                 },
+            )
+        if self.run_id is not None:
+            self.history.record(
+                "stop",
+                actor=self._stop_actor or ENGINE_ACTOR,
+                reason=(f"failed: {error}" if status == "failed" else None)
+                or self._stop_reason
+                or "the source ended",
+                run_id=self.run_id,
+                details={"status": status, **self.stats.snapshot()},
             )
         self.monitor.stop()
         _log.info("engine.stopped", run_id=self.run_id, status=status, **self.stats.snapshot())
@@ -960,6 +1075,8 @@ def build_engine(
         accept_delayed=delayed,
         delayed_lag=timedelta(seconds=settings.streaming.delayed_lag_seconds),
         halt_feed=broker_halt_feed(books) if live and cfg.halt_feed else None,
+        crash_limit=CrashLimit(cfg.crash_limit, timedelta(minutes=cfg.crash_window_minutes)),
+        decision_budget=cfg.decision_budget_seconds,
     )
 
 
