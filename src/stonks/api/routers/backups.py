@@ -18,6 +18,7 @@ from stonks.api.deps import (
 )
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backups import (
     BACKUP_JOB,
     RESTORE_JOB,
@@ -31,7 +32,12 @@ from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/backups", tags=["backups"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/backups",
+    tags=["backups"],
+    responses=PROBLEM_RESPONSES,
+)
 
 #: A backup is an operation (``operations.run``: admins with the admin scope).
 ADMIN_ONLY = [Depends(require_permission(Permission.OPERATIONS_RUN))]
@@ -41,7 +47,9 @@ ADMIN_ONLY = [Depends(require_permission(Permission.OPERATIONS_RUN))]
 def start_backup(services: ServicesDep, principal: PrincipalDep, response: Response) -> Job:
     """Queue a backup of the lake, state DB and artifacts to ``[backup]``'s
     target, pruned by its retention. Runs beside no ingest (lake lock)."""
-    return accepted(services.backups.submit(owner_id=principal.user_id), response)
+    return accepted(
+        services.backups.submit(owner_id=principal.user_id, actor=principal.actor), response
+    )
 
 
 @router.get(
@@ -74,10 +82,12 @@ def list_backups(services: ServicesDep, page: PageDep) -> Page[BackupView]:
     operation_id="verifyBackup",
     dependencies=ADMIN_ONLY,
 )
-def verify_backup(backup_id: BackupId, services: ServicesDep) -> VerifyView:
+def verify_backup(
+    backup_id: BackupId, services: ServicesDep, principal: PrincipalDep
+) -> VerifyView:
     """Re-check a backup's checksums, schema versions and row counts. Takes a
-    while for a large lake."""
-    return services.backups.verify(backup_id)
+    while for a large lake. Audited."""
+    return services.backups.verify(backup_id, actor=principal.actor)
 
 
 @router.post(

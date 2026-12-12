@@ -20,6 +20,7 @@ from fastapi import APIRouter, Body, HTTPException, Response
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page
 from stonks.app.strategies import StatusChangeRequest
@@ -41,6 +42,7 @@ from stonks.app.studio import (
 from stonks.auth import Permission, Principal, require
 
 router = APIRouter(
+    route_class=SafeJSONRoute,
     prefix="/api/studio",
     tags=["studio"],
     responses={

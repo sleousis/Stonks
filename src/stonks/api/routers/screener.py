@@ -12,6 +12,7 @@ from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.routers.universes import guard_trading_universe
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.app.screener import (
@@ -28,7 +29,12 @@ from stonks.app.screener import (
 from stonks.auth import Permission
 from stonks.screener import ScreenResult
 
-router = APIRouter(prefix="/api/screener", tags=["screener"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/screener",
+    tags=["screener"],
+    responses=PROBLEM_RESPONSES,
+)
 
 ScreenId = Annotated[str, Path(max_length=64)]
 JobId = Annotated[str, Path(max_length=64)]

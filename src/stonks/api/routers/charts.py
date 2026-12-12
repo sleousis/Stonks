@@ -11,6 +11,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.charts import (
     DEFAULT_CHART_BARS,
     DEFAULT_ROLLING_WINDOW,
@@ -31,7 +32,12 @@ from stonks.app.forecast_fan import (
     ForecastModelView,
 )
 
-router = APIRouter(prefix="/api/charts", tags=["charts"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/charts",
+    tags=["charts"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 # Declared before ``/{ticker}`` so "compare" is never read as a ticker.

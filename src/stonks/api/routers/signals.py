@@ -8,11 +8,14 @@ from fastapi import APIRouter, Response
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.signals import SIGNAL_IC_JOB, SignalICRequest, SignalICView
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/lab", tags=["lab"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/lab", tags=["lab"], responses=PROBLEM_RESPONSES
+)
 
 
 @router.post(

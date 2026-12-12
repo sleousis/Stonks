@@ -18,12 +18,10 @@ a plugin never replaces a built-in id.
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
 from typing import TYPE_CHECKING, cast
 
 import stonks.strategies.examples as _examples
+from stonks.core.discovery import discover_classes
 from stonks.lab import plugins
 from stonks.logging import get_logger
 from stonks.strategies.base import BaseStrategy
@@ -52,17 +50,16 @@ _WRAPPERS: tuple[type[BaseStrategy], ...] = (
 def strategy_catalog() -> dict[str, type[BaseStrategy]]:
     """``id -> class`` for every catalogued strategy, sorted by id."""
     found: dict[str, type[BaseStrategy]] = {cls.id: cls for cls in _WRAPPERS}
-    for info in pkgutil.iter_modules(_examples.__path__):
-        if info.name.startswith("_"):
-            continue
-        module = importlib.import_module(f"{_examples.__name__}.{info.name}")
-        for _, cls in inspect.getmembers(module, inspect.isclass):
-            if (
-                issubclass(cls, BaseStrategy)
-                and cls.__module__ == module.__name__
-                and not cls.__name__.startswith("_")
-            ):
-                found[cls.id] = cls
+    found.update(
+        discover_classes(
+            _examples,
+            BaseStrategy,
+            "id",
+            skip=(),
+            accept=lambda cls: not cls.__name__.startswith("_"),
+            what="strategy id",
+        )
+    )
     for cls in _plugin_strategies():
         if cls.id in found and found[cls.id] is not cls:
             _log.warning("lab.plugin.name_taken", group=plugins.STRATEGIES, name=cls.id)

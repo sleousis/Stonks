@@ -9,11 +9,17 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.reconcile import ReconcileReportView, ReconcileService
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/reconcile", tags=["reconcile"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/reconcile",
+    tags=["reconcile"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 def _service(services: ServicesDep) -> ReconcileService:

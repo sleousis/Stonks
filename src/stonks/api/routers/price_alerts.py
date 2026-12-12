@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.price_alerts import (
     PriceAlertCreate,
@@ -22,7 +23,12 @@ from stonks.app.price_alerts import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/price-alerts", tags=["price-alerts"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/price-alerts",
+    tags=["price-alerts"],
+    responses=PROBLEM_RESPONSES,
+)
 
 AlertId = Annotated[str, Path(max_length=64)]
 

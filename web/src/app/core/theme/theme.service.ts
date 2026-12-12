@@ -1,10 +1,13 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 
+import { enumCodec, readStored, writeStored } from '../storage/stored';
+
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
 const KEY = 'stonks.theme';
+const CODEC = enumCodec<ThemeMode>(['light', 'dark']);
 
 /**
  * Light/dark theme. `system` follows prefers-color-scheme; `light`/`dark`
@@ -31,12 +34,8 @@ export class ThemeService {
       const root = this.doc.documentElement;
       if (mode === 'system') delete root.dataset['theme'];
       else root.dataset['theme'] = mode;
-      try {
-        if (mode === 'system') localStorage.removeItem(KEY);
-        else localStorage.setItem(KEY, mode);
-      } catch {
-        // Storage blocked: the theme still applies for this page view.
-      }
+      // Storage blocked: the theme still applies for this page view.
+      writeStored(KEY, mode, CODEC, 'local', { removeWhen: (m) => m === 'system' });
     });
   }
 
@@ -51,10 +50,5 @@ export class ThemeService {
 }
 
 function readMode(): ThemeMode {
-  try {
-    const v = localStorage.getItem(KEY);
-    return v === 'light' || v === 'dark' ? v : 'system';
-  } catch {
-    return 'system';
-  }
+  return readStored(KEY, CODEC, 'system');
 }

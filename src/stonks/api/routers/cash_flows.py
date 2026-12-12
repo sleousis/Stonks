@@ -10,11 +10,17 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.cash_flows import CashFlowCreate, CashFlowService, CashFlowView
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/portfolios", tags=["portfolio"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/portfolios",
+    tags=["portfolio"],
+    responses=PROBLEM_RESPONSES,
+)
 
 PortfolioId = Annotated[str, Path(max_length=64)]
 

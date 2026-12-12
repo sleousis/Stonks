@@ -14,6 +14,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.planner import (
     AlgoList,
     AlgoSettingList,
@@ -27,7 +28,7 @@ from stonks.app.planner import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(tags=["execution"], responses=PROBLEM_RESPONSES)
+router = APIRouter(route_class=SafeJSONRoute, tags=["execution"], responses=PROBLEM_RESPONSES)
 
 PortfolioId = Annotated[str, Path(max_length=64)]
 

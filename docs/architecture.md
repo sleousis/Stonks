@@ -76,13 +76,13 @@ flowchart LR
   API --> TICK
 ```
 
-The CLI opens the stores itself and reuses the services for lab and registry work. The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
+The CLI opens the stores itself and reuses the services for lab and registry work. Its command modules share one bootstrap in `cli_common.py`: `shell_context` and `service` build the app context and migrate the stores, `call` turns a service refusal into a usage error (exit 2, no traceback), and `parse_day`, `require_day` and `split_csv` parse option values. The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
 
 ## Building blocks
 
 | Package | Job |
 |---|---|
-| `core` | Types (`Bar`, `Order`, `Fill`, `Portfolio`), intervals, parameter specs, protocols, instruments, the `Clock` seam and stream events. No dependencies. |
+| `core` | Types (`Bar`, `Order`, `Fill`, `Portfolio`), intervals, parameter specs, protocols, instruments, the `Clock` seam, stream events and plugin discovery. No dependencies. |
 | `ingest` | `DataSource` adapters (`eodhd`, `yahoo`, `defillama`), IBKR's short stock files (`ibkr_borrow`), bar quality checks and quarantine, idempotent upserts, on-demand fetching of missing bars (`ensure.py`). |
 | `streaming` | Live quotes into 1-minute bars behind the `StreamingSource` seam (EODHD websockets, IBKR quotes, replay), recordings, reconnect and gap backfill. Off by default. See [intraday](design/intraday.md). |
 | `engine` | The intraday event engine: event driver, decision step on each bar close, session rules, intraday router, crash recovery, monitoring. Its own process, off by default. |
@@ -116,6 +116,8 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 ## The seams
 
 New behaviour plugs in behind a seam. Most are registries, so a new one is one new module.
+
+Every registry finds its plugins through `core/discovery.py`. It imports the public modules of a package (names starting with `_` and the ones a registry names, such as `base`, are skipped). A class registry calls `discover_classes(package, Base, "id")` and gets every concrete subclass defined there, keyed by that attribute. A decorator registry calls `import_once(package)` so its decorators run once per process, thread safe, and the decorator stores the plugin with `register_into`. Two different plugins with one key raise `DuplicatePluginError`, which is both a `ValueError` and a `RuntimeError`. Three loaders keep their own loop on purpose: `app/catalog.py` logs and skips a user strategy module that fails to import, `ops/offsite/store.py` belongs to the backup block, and `platform_monitor/sources` ships alone beside the app and may import nothing outside its package.
 
 | Seam | Where | Examples |
 |---|---|---|
@@ -268,6 +270,8 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 - **Soft fails:** a bad ticker, book, hook or channel is logged and skipped; the run records it.
 - **Idempotency:** upserts by primary key, orders by `client_id`, scheduled runs by `(job, run key)`, notifications by dedupe key.
 - **Testing:** TDD, hermetic by default, live tests behind `STONKS_RUN_LIVE_TESTS=1`.
+- **Strict JSON:** every router is built with `route_class=SafeJSONRoute` (`api/safe_json.py`), so a NaN or Infinity in a result is `null`. A guard test fails on a router without it.
+- **CSV exports:** every cell goes through `core/csv_cells.escape_formula`, so a spreadsheet never runs a cell as a formula.
 
 ## More
 

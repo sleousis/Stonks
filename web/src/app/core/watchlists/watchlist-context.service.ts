@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import type { WatchlistView } from '../../api/models';
 import { WatchlistsService } from '../../api/watchlists.service';
+import { readStored, stringCodec, writeStored } from '../storage/stored';
 
 const STORAGE_KEY = 'stonks.watchlist';
 
@@ -16,7 +17,7 @@ export class WatchlistContextService {
   private readonly api = inject(WatchlistsService);
   private readonly listSignal = signal<WatchlistView[]>([]);
   private readonly stateSignal = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
-  private readonly chosen = signal<string | null>(readStored());
+  private readonly chosen = signal<string | null>(readPick());
   private loading: Promise<void> | null = null;
 
   readonly lists = this.listSignal.asReadonly();
@@ -43,7 +44,7 @@ export class WatchlistContextService {
   select(id: string | null): void {
     const value = id || null;
     this.chosen.set(value);
-    writeStored(value);
+    writePick(value);
   }
 
   /** Keep a ticker when no list is picked, or when the list holds it. */
@@ -64,21 +65,13 @@ export class WatchlistContextService {
   }
 }
 
-function readStored(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
+function readPick(): string | null {
+  return readStored(STORAGE_KEY, stringCodec, null);
 }
 
-function writeStored(value: string | null): void {
-  try {
-    if (value) localStorage.setItem(STORAGE_KEY, value);
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Private mode: the pick lasts for this tab only.
-  }
+/** Private mode: the pick lasts for this tab only. */
+function writePick(value: string | null): void {
+  writeStored(STORAGE_KEY, value, stringCodec, 'local', { removeWhen: (v) => !v });
 }
 
 /** A ticker with its exchange: GLD.US, BRK-B.US, BTC-USD.CC. */

@@ -30,6 +30,15 @@ MANUAL_PREFIX = "manual:"
 MANUAL_RUN_STALE_AFTER = timedelta(days=1)
 
 
+def already_running_message(record: RunRecord) -> str:
+    """REQ-OPS-SCHED-22: why a second run of a running job is refused."""
+    started = record.started_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    return (
+        f"{record.job_name} is already running: it started at {started}. "
+        "Wait for it to finish before you run it again."
+    )
+
+
 @dataclass(frozen=True)
 class RunRecord:
     id: str
@@ -154,6 +163,18 @@ class RunStore:
                 [_iso(now), _iso(now - MANUAL_RUN_STALE_AFTER)],
             )
             return cur.rowcount
+
+    def running(self, job_name: str, *, now: datetime) -> RunRecord | None:
+        """The oldest ``running`` row of ``job_name`` started within the last
+        day (older ones were left by a crash; ``recover_interrupted`` closes
+        them), or None when the job is not running."""
+        with self._state() as s:
+            rows = s.sql(
+                "SELECT * FROM scheduled_runs WHERE job_name = ? AND status = 'running' "
+                "AND started_at >= ? ORDER BY started_at LIMIT 1",
+                [job_name, _iso(now - MANUAL_RUN_STALE_AFTER)],
+            )
+        return _record(rows[0]) if rows else None
 
     def keys_with_runs(self, job_name: str, keys: list[str]) -> set[str]:
         if not keys:

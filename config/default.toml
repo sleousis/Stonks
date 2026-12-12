@@ -318,6 +318,10 @@ stuck_lab_queue_minutes = 30
 # long, and slow state queries within this window, are listed on the report.
 stalled_lab_job_minutes = 30
 slow_query_window_minutes = 15
+# Unhealthy when the disk holding the lake has less free space than either
+# limit (REQ-OPS-HLT-9, docs/runbooks/disk-full.md). Never halts trading.
+min_free_disk_pct = 15
+min_free_disk_gb = 20
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills

@@ -8,17 +8,13 @@ Registered is not usable: :func:`enabled_provider` also requires the name in
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
-import threading
 from collections.abc import Callable
 
 from stonks.connections.base import BrokerConnection, ProviderDisabled
 from stonks.connections.settings import ConnectionsConfig
+from stonks.core.discovery import import_once, register_into
 
 _PROVIDERS: dict[str, type[BrokerConnection]] = {}
-_LOCK = threading.Lock()
-_DISCOVERED = False
 
 
 def register_provider(
@@ -27,27 +23,15 @@ def register_provider(
     def decorate(cls: type[BrokerConnection]) -> type[BrokerConnection]:
         if not name or name != name.lower() or not name.replace("_", "").isalnum():
             raise ValueError(f"bad provider name {name!r}")
-        existing = _PROVIDERS.get(name)
-        if existing is not None and existing.__qualname__ != cls.__qualname__:
-            raise ValueError(f"provider {name!r} is registered twice")
+        register_into(_PROVIDERS, name, cls, what="provider")
         cls.provider = name
-        _PROVIDERS[name] = cls
         return cls
 
     return decorate
 
 
 def _discover() -> None:
-    global _DISCOVERED
-    with _LOCK:
-        if _DISCOVERED:
-            return
-        import stonks.connections.providers as package
-
-        for info in pkgutil.iter_modules(package.__path__):
-            if not info.name.startswith("_"):
-                importlib.import_module(f"{package.__name__}.{info.name}")
-        _DISCOVERED = True
+    import_once("stonks.connections.providers", skip=())
 
 
 def provider_classes() -> dict[str, type[BrokerConnection]]:

@@ -7,10 +7,13 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.demo import DemoPortfolioView, DemoService
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/demo", tags=["demo"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/demo", tags=["demo"], responses=PROBLEM_RESPONSES
+)
 
 
 def _service(services: ServicesDep) -> DemoService:

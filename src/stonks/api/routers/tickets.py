@@ -11,6 +11,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.tickets import (
     TicketApproval,
@@ -23,7 +24,12 @@ from stonks.app.tickets import (
 )
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/tickets", tags=["orders"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/tickets",
+    tags=["orders"],
+    responses=PROBLEM_RESPONSES,
+)
 
 TicketId = Annotated[str, Path(max_length=64)]
 

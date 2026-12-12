@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.data_rules import (
     QuarantinedBarView,
     QuarantineReleaseRequest,
@@ -21,7 +22,7 @@ from stonks.app.data_rules import (
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
-router = APIRouter(tags=["data rules"], responses=PROBLEM_RESPONSES)
+router = APIRouter(route_class=SafeJSONRoute, tags=["data rules"], responses=PROBLEM_RESPONSES)
 
 
 def get_retention(services: ServicesDep) -> RetentionService:

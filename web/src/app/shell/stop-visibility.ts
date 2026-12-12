@@ -3,8 +3,10 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { SubscriptionsService } from '../api/subscriptions.service';
 import { SessionService } from '../core/auth/session.service';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
+import { flagCodec, readStored, writeStored } from '../core/storage/stored';
 
 const SHOWN_KEY = 'stonks.stopShown.';
+const SHOWN = flagCodec('1');
 
 /**
  * Whether the Stop trading control and its palette command show (FR-06,
@@ -83,18 +85,11 @@ export class StopTradingVisibility {
 
   private remember(id: string): void {
     this.sticky.set(true);
-    try {
-      localStorage.setItem(SHOWN_KEY + id, '1');
-    } catch {
-      // Storage blocked: it shows for this page view.
-    }
+    // Storage blocked: it shows for this page view.
+    writeStored(SHOWN_KEY + id, true, SHOWN);
   }
 }
 
 function readShown(id: string): boolean {
-  try {
-    return localStorage.getItem(SHOWN_KEY + id) === '1';
-  } catch {
-    return false;
-  }
+  return readStored(SHOWN_KEY + id, SHOWN, false);
 }

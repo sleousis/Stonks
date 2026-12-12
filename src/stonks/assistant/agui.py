@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 from stonks.assistant.events import CUSTOM_KINDS, ChatEvent
+from stonks.core.finite import finite
 
 Wire = dict[str, Any]
 
@@ -171,7 +172,10 @@ def to_agui(event: ChatEvent, thread_id: str) -> list[Wire]:
 def sse_frame(wire: Wire) -> str:
     """One stored event as an SSE frame. No ``event:`` field (AG-UI). An
     event with no ``seq`` (a reset) has no id, so it never moves Last-Event-ID."""
-    data = json.dumps(wire, separators=(",", ":"), default=str)
+    try:
+        data = json.dumps(wire, separators=(",", ":"), default=str, allow_nan=False)
+    except ValueError:  # NaN or Infinity in a tool result: null (REQ-API-CORE-15)
+        data = json.dumps(finite(wire), separators=(",", ":"), default=str, allow_nan=False)
     if "seq" not in wire:
         return f"data: {data}\n\n"
     return f"id: {wire['seq']}\ndata: {data}\n\n"

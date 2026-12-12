@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     EDIT,
     READ,
@@ -70,6 +70,6 @@ def register(t: ToolContext) -> None:
         sid = seg(screen_id)
         if not confirm:
             alert = await t.get(f"/api/screener/screens/{sid}/alert")
-            return {"preview": True, "applied": False, "alert": alert, "next_step": CONFIRM_HINT}
+            return preview(alert=alert)
         await t.delete(f"/api/screener/screens/{sid}/alert")
-        return {"preview": False, "applied": True, "deleted": sid}
+        return applied(deleted=sid)

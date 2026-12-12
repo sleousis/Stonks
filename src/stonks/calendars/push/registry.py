@@ -3,34 +3,25 @@ subclass with a ``name`` in a public module of this package."""
 
 from __future__ import annotations
 
-import importlib
-import inspect
-import pkgutil
 from functools import cache
 
 from stonks.calendars import push as _package
 from stonks.calendars.push.base import CalendarPushProvider
+from stonks.core.discovery import discover_classes
 
 _SKIPPED = frozenset({"base", "registry", "settings"})
 
 
 @cache
 def provider_classes() -> dict[str, type[CalendarPushProvider]]:
-    found: dict[str, type[CalendarPushProvider]] = {}
-    for info in pkgutil.iter_modules(_package.__path__):
-        if info.name.startswith("_") or info.name in _SKIPPED:
-            continue
-        module = importlib.import_module(f"{_package.__name__}.{info.name}")
-        for _, cls in inspect.getmembers(module, inspect.isclass):
-            if (
-                cls.__module__ == module.__name__
-                and issubclass(cls, CalendarPushProvider)
-                and not inspect.isabstract(cls)
-                and cls.name
-            ):
-                if cls.name in found:
-                    raise ValueError(f"two calendar push providers are named {cls.name!r}")
-                found[cls.name] = cls
+    found = discover_classes(
+        _package,
+        CalendarPushProvider,
+        "name",
+        skip=_SKIPPED,
+        require_key=False,
+        what="calendar push provider",
+    )
     return dict(sorted(found.items()))
 
 

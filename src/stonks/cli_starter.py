@@ -8,17 +8,15 @@ from typing import Any
 
 import typer
 
+from stonks import cli_common
+
 app = typer.Typer(help="The starter strategies for a fresh install", no_args_is_help=True)
 
 
 def _service(settings: Any) -> Any:
-    from stonks.app.context import AppContext
     from stonks.app.starter import StarterService
 
-    context = AppContext(settings)
-    with context.state() as state:
-        state.migrate()
-    return StarterService(context)
+    return cli_common.service(StarterService, settings=settings)[1]
 
 
 def install_and_print(settings: Any) -> None:

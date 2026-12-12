@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.portfolio import (
     PortfolioCreate,
@@ -22,9 +23,17 @@ from stonks.app.portfolio import (
 from stonks.app.subscriptions import SubscribeRequest, SubscriptionUpdate, SubscriptionView
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/portfolios", tags=["portfolio"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/portfolios",
+    tags=["portfolio"],
+    responses=PROBLEM_RESPONSES,
+)
 subscriptions_router = APIRouter(
-    prefix="/api/subscriptions", tags=["subscriptions"], responses=PROBLEM_RESPONSES
+    route_class=SafeJSONRoute,
+    prefix="/api/subscriptions",
+    tags=["subscriptions"],
+    responses=PROBLEM_RESPONSES,
 )
 
 SubscriptionId = Annotated[str, Path(max_length=64)]

@@ -3453,6 +3453,8 @@ Thresholds for ``stonks health`` (``[production.health]``).
 |-------|------|----------|-------------|
 | `ingest_failure_lookback_hours` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `min_free_disk_gb` | number | no |  |
+| `min_free_disk_pct` | number | no |  |
 | `slow_query_window_minutes` | integer | no |  |
 | `stalled_lab_job_minutes` | integer | no |  |
 | `stuck_ingest_minutes` | integer | no |  |

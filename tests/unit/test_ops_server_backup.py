@@ -147,16 +147,20 @@ def test_the_backup_job_hands_its_cancel_checkpoint_to_the_backup():
     service = BackupService.__new__(BackupService)
     seen: dict = {}
 
-    def run(*, cancel=None):
-        seen["cancel"] = cancel
+    def run(*, cancel=None, actor=None, job_id=None):
+        seen.update(cancel=cancel, actor=actor, job_id=job_id)
         return "ok"
 
     service.run = run  # type: ignore[method-assign]
 
     class Ctx:
+        job_id = "job-1"
+
         def check_cancelled(self) -> None:
             return None
 
     ctx = Ctx()
-    assert service._handle({}, ctx) == "ok"  # type: ignore[arg-type]
+    assert service._handle({"actor": "user:ada"}, ctx) == "ok"  # type: ignore[arg-type]
     assert seen["cancel"] == ctx.check_cancelled
+    # REQ-OPS-BAK-20: the audit rows name who asked and the job.
+    assert (seen["actor"], seen["job_id"]) == ("user:ada", "job-1")

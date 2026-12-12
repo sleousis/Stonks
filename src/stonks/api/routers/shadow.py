@@ -6,10 +6,16 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PageDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.operations import PnlSeries, ShadowDecisionView, ShadowPnlSummary
 from stonks.app.pagination import Page
 
-router = APIRouter(prefix="/api/shadow", tags=["shadow"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/shadow",
+    tags=["shadow"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get(

@@ -11,19 +11,11 @@ from typing import Any
 import typer
 from rich.console import Console
 
+from stonks import cli_common
+
 app = typer.Typer(help="Telegram bot: link a chat and run the bot", no_args_is_help=True)
 
 _USER = typer.Option(..., "--user", help="the user (email or id)")
-
-
-def _context() -> Any:
-    from stonks.app.context import AppContext
-    from stonks.cli import _settings
-
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return context
 
 
 def _user_id(context: Any, user: str) -> str:
@@ -43,7 +35,7 @@ def link_code(user: str = _USER) -> None:
     from stonks.telegram.links import LinkStore
     from stonks.telegram.settings import bot_configured
 
-    context = _context()
+    context = cli_common.shell_context()
     uid = _user_id(context, user)
     if not bot_configured():
         Console().print("[yellow]note[/yellow]: STONKS_TELEGRAM_BOT_TOKEN is not set here")
@@ -61,7 +53,7 @@ def status(user: str = _USER) -> None:
     from stonks.telegram.links import LinkStore
     from stonks.telegram.settings import bot_configured
 
-    context = _context()
+    context = cli_common.shell_context()
     uid = _user_id(context, user)
     with context.state() as state:
         link = LinkStore(state).for_user(uid)
@@ -79,7 +71,7 @@ def unlink(user: str = _USER) -> None:
     """Unlink the user's chat."""
     from stonks.telegram.links import LinkStore
 
-    context = _context()
+    context = cli_common.shell_context()
     uid = _user_id(context, user)
     with context.state() as state:
         done = LinkStore(state).unlink_user(uid, actor="service:cli")
@@ -92,7 +84,7 @@ def poll(once: bool = typer.Option(False, "--once", help="one round, then exit")
     Don't run it next to a `stonks serve` that has \\[telegram].enabled on."""
     from stonks.telegram.bot import build_bot
 
-    context = _context()
+    context = cli_common.shell_context()
     bot = build_bot(context, context.settings.telegram)
     if bot is None:
         raise typer.BadParameter("set STONKS_TELEGRAM_BOT_TOKEN first")

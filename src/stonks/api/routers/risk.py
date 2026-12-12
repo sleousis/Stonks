@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.intraday_pnl import IntradayPnlService, IntradaySnapshotView
 from stonks.app.pagination import Page
 from stonks.app.risk_limits import RiskLimitsService, RiskLimitsUpdate, RiskLimitsView
@@ -14,7 +15,9 @@ from stonks.app.risk_monitor import RiskMonitorService, RiskSnapshotView, RiskSu
 from stonks.auth import Permission
 from stonks.config import RiskPolicy
 
-router = APIRouter(prefix="/api/risk", tags=["risk"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute, prefix="/api/risk", tags=["risk"], responses=PROBLEM_RESPONSES
+)
 
 
 def get_risk_monitor(services: ServicesDep) -> RiskMonitorService:

@@ -27,6 +27,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
+
 app = typer.Typer(
     help="Going live: stages, gates, the dry-run preview, the paper soak report and reconcile",
     no_args_is_help=True,
@@ -282,14 +284,9 @@ _TO = typer.Option(
 
 
 def _service() -> Any:
-    from stonks.app.context import AppContext
     from stonks.app.live import LiveService
-    from stonks.cli import _settings
 
-    context = AppContext(_settings())
-    with context.state() as state:
-        state.migrate()
-    return LiveService(context)
+    return cli_common.service(LiveService)[1]
 
 
 def _operator() -> Any:

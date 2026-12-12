@@ -387,6 +387,10 @@ class HealthConfig(BaseModel):
     # P49: slow state queries (see store/state.py) in this window are listed
     # as degraded on the health report.
     slow_query_window_minutes: int = Field(default=15, ge=1)
+    # REQ-OPS-HLT-9: the report fails when the disk holding the lake has
+    # less free than either limit. Never trips the operational halt.
+    min_free_disk_pct: float = Field(default=15.0, ge=0, le=100)
+    min_free_disk_gb: float = Field(default=20.0, ge=0)
 
 
 class ProductionConfig(BaseModel):

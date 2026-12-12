@@ -25,9 +25,7 @@ bounds, a stale quote) is ``None``, never a guess.
 
 from __future__ import annotations
 
-import importlib
 import math
-import pkgutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -36,6 +34,7 @@ from typing import Any, ClassVar, Literal
 
 from scipy.optimize import brentq
 
+from stonks.core.discovery import import_once, register_into
 from stonks.core.options import OptionContract, OptionRight
 
 ModelStyle = Literal["european", "american"]
@@ -222,19 +221,11 @@ _MODELS: dict[str, type[PricingModel]] = {}
 
 def register_pricing_model(cls: type[PricingModel]) -> type[PricingModel]:
     """Class decorator adding a model to the registry. Names are unique."""
-    existing = _MODELS.get(cls.name)
-    if existing is not None and existing.__qualname__ != cls.__qualname__:
-        raise ValueError(f"pricing model {cls.name!r} is already registered")
-    _MODELS[cls.name] = cls
-    return cls
+    return register_into(_MODELS, cls.name, cls, what="pricing model")
 
 
 def _discover() -> None:
-    import stonks.options.pricing as package
-
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.name.startswith("_") and info.name != "base":
-            importlib.import_module(f"{package.__name__}.{info.name}")
+    import_once("stonks.options.pricing")
 
 
 def pricing_models() -> dict[str, type[PricingModel]]:

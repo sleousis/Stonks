@@ -26,6 +26,7 @@ import {
   extractFrames,
 } from './video-frames';
 import { t } from '../../../core/i18n/translate';
+import { jsonCodec, readStored, removeStored, writeStored } from '../../../core/storage/stored';
 
 /** Cuts a video into frames (tests swap it). */
 export const FRAME_EXTRACTOR = new InjectionToken<
@@ -61,6 +62,16 @@ export async function heicToJpeg(file: File): Promise<File | null> {
 
 /** sessionStorage list of videos being read, so a reload can say so (C-ATT-18). */
 export const VIDEO_MARKER_KEY = 'stonks.assistant.video-reading';
+
+interface VideoMarker {
+  key: string;
+  name: string;
+  size: number;
+}
+
+const VIDEO_MARKERS = jsonCodec<VideoMarker[]>((v) =>
+  Array.isArray(v) ? (v as VideoMarker[]) : undefined,
+);
 
 interface Entry {
   chip: AttachmentChip;
@@ -370,29 +381,18 @@ export class AttachmentStore implements AttachmentsPort {
     }
   }
 
-  private mark(marker: { key: string; name: string; size: number }, on: boolean): void {
-    try {
-      const list = JSON.parse(
-        sessionStorage.getItem(VIDEO_MARKER_KEY) ?? '[]',
-      ) as (typeof marker)[];
-      const rest = list.filter((m) => !(m.key === marker.key && m.name === marker.name));
-      const next = on ? [...rest, marker] : rest;
-      if (next.length) sessionStorage.setItem(VIDEO_MARKER_KEY, JSON.stringify(next));
-      else sessionStorage.removeItem(VIDEO_MARKER_KEY);
-    } catch {
-      // Storage off (private mode): the reload note is a nicety.
-    }
+  private mark(marker: VideoMarker, on: boolean): void {
+    const list = readStored(VIDEO_MARKER_KEY, VIDEO_MARKERS, [], 'session');
+    const rest = list.filter((m) => !(m?.key === marker.key && m?.name === marker.name));
+    const next = on ? [...rest, marker] : rest;
+    // Storage off (private mode): the reload note is a nicety.
+    writeStored(VIDEO_MARKER_KEY, next.length ? next : null, VIDEO_MARKERS, 'session');
   }
 
   private recoverInterruptedVideos(): void {
-    let list: { key: string; name: string; size: number }[];
-    try {
-      list = JSON.parse(sessionStorage.getItem(VIDEO_MARKER_KEY) ?? '[]');
-      sessionStorage.removeItem(VIDEO_MARKER_KEY);
-    } catch {
-      return;
-    }
-    for (const m of Array.isArray(list) ? list : []) {
+    const list = readStored(VIDEO_MARKER_KEY, VIDEO_MARKERS, [], 'session');
+    removeStored(VIDEO_MARKER_KEY, 'session');
+    for (const m of list) {
       const tray = this.tray(String(m.key));
       tray.set([
         ...tray(),

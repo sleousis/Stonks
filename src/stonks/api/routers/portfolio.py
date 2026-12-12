@@ -8,11 +8,17 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
 from stonks.app.portfolio import PortfolioTotalsView, PortfolioView, SnapshotView
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/portfolio", tags=["portfolio"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/portfolio",
+    tags=["portfolio"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("", response_model=PortfolioView, operation_id="getPortfolio")

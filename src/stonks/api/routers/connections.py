@@ -15,6 +15,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.connections import (
     BrokerAccountView,
     ConnectionView,
@@ -30,7 +31,12 @@ from stonks.app.connections import (
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
-router = APIRouter(prefix="/api/connections", tags=["connections"], responses=PROBLEM_RESPONSES)
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/connections",
+    tags=["connections"],
+    responses=PROBLEM_RESPONSES,
+)
 
 
 @router.get("/providers", response_model=list[ProviderView], operation_id="listProviders")

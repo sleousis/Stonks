@@ -12,13 +12,12 @@ initial breakouts (R-1710-1).
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import cache
 from typing import Any
 
+from stonks.core.discovery import discover_classes
 from stonks.core.params import ParameterSpec
 from stonks.strategies.examples._swing_setups._base import SwingSetup
 from stonks.strategies.examples._swing_setups._discipline import (
@@ -52,23 +51,15 @@ _REVIEW_NEEDS = frozenset({"kdj_k", "kdj_d", "atr:14", "ema:8", "clv"})
 @cache
 def setup_classes() -> tuple[type[SwingSetup], ...]:
     """Every setup class of the package, in priority order."""
-    found: dict[str, type[SwingSetup]] = {}
-    for info in pkgutil.iter_modules(__path__):
-        if info.name.startswith("_"):
-            continue
-        module = importlib.import_module(f"{__name__}.{info.name}")
-        for obj in vars(module).values():
-            if (
-                isinstance(obj, type)
-                and issubclass(obj, SwingSetup)
-                and obj is not SwingSetup
-                and not obj.__name__.startswith("_")
-                and getattr(obj, "id", None)
-                and obj.__module__ == module.__name__
-            ):
-                if obj.id in found:
-                    raise ValueError(f"two swing setups with id {obj.id!r}")
-                found[obj.id] = obj
+    found = discover_classes(
+        __name__,
+        SwingSetup,
+        "id",
+        skip=(),
+        require_key=False,
+        accept=lambda cls: not cls.__name__.startswith("_"),
+        what="swing setup id",
+    )
     return tuple(sorted(found.values(), key=lambda c: (c.priority, c.id)))
 
 
