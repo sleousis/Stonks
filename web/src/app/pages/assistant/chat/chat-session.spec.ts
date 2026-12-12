@@ -455,6 +455,42 @@ describe('ChatSession', () => {
     expect(session.queue().items.map((q) => q.text)).toEqual(['first, better']);
   });
 
+  it('CHAT-QUEUE-2: a row removed before the server has it is removed there too', async () => {
+    // ACHAT-E2E-30 on CI: Remove came while the row was still local, so the
+    // server kept it and ran it after the edited row.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    let answer!: (v: unknown) => void;
+    api['send'].mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const sent = session.send({ text: 'second', attachmentIds: [], contextRefs: [] }, 'cm-r');
+    await new Promise((r) => setTimeout(r, 0));
+    await session.removeQueueItem('local:cm-r');
+    expect(api['removeQueueItem']).not.toHaveBeenCalled();
+    expect(session.queue().items).toEqual([]);
+    answer({
+      message: { id: 9, createdAt: '' },
+      queueItem: {
+        id: 'q2',
+        clientMessageId: 'cm-r',
+        text: 'second',
+        attachmentIds: [],
+        contextRefs: [],
+        state: 'queued',
+        createdAt: T0,
+      },
+    });
+    await sent;
+    await vi.waitFor(() => expect(api['removeQueueItem']).toHaveBeenCalledWith('cnv_1', 'q2'));
+    expect(session.queue().items).toEqual([]);
+  });
+
   it('CHAT-QUEUE-1: a send while a turn runs joins the queue at once', async () => {
     await session.open('cnv_1', 'cnv_1');
     stream.emit(
