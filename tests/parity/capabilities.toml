@@ -2813,6 +2813,15 @@ cli = ["stonks imports preview", "stonks imports commit", "stonks imports list",
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
 
 [[capability]]
+id = "statements.map_symbol"
+domain = "portfolio"
+title = "Map an uncovered instrument of your CSV imports to a ticker by hand, without importing again (REQ-BOOKS-IMP-14)"
+routes = ["POST /api/statement-imports/symbols"]
+console = { limited = "not in the console yet: the API and the CLI map a symbol" }
+cli = ["stonks imports map"]
+mcp = { limited = "a person maps their own imported instruments in the CLI or the API" }
+
+[[capability]]
 id = "strategies.retirement_choices"
 domain = "strategies"
 title = "Decide what happens to a retired strategy's positions in your portfolios: exit or keep"
