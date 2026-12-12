@@ -7,7 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { JournalTradePage } from './journal-trade.page';
-import { detail } from './journal.fixtures';
+import { detail, leg } from './journal.fixtures';
 
 describe('JournalTradePage', () => {
   let fixture: ComponentFixture<JournalTradePage>;
@@ -47,8 +47,8 @@ describe('JournalTradePage', () => {
     fixture.detectChanges();
   }
 
-  async function load(): Promise<void> {
-    (await nextRequest(controller, '/api/journal/trades/7')).flush(detail());
+  async function load(trade = detail()): Promise<void> {
+    (await nextRequest(controller, '/api/journal/trades/7')).flush(trade);
     (await nextRequest(controller, '/api/journal/playbooks')).flush({
       items: [],
       total: 0,
@@ -103,6 +103,35 @@ describe('JournalTradePage', () => {
     expect(text).toContain('75.0%');
     expect(text).toContain('the trade plan on the order');
     expect(el.querySelector<HTMLInputElement>('#tags')!.value).toBe('earnings');
+  });
+
+  it('shows the day of the close an open leg is marked at', async () => {
+    create(true);
+    const open = leg({
+      is_open: true,
+      exit_at: null,
+      exit_price: 117,
+      mark_date: '2026-03-19',
+      exit_trigger: null,
+    });
+    await load(detail({ legs: [open] }));
+    const text = el.textContent ?? '';
+    expect(text).toContain('Last close');
+    expect(text).toMatch(/on .*19.*2026|on .*2026.*19/);
+  });
+
+  it('says why the moves are empty and where an outside trade came from', async () => {
+    create(true);
+    const gap = leg({
+      mae_pct: null,
+      mfe_pct: null,
+      exit_efficiency: null,
+      excursions_missing: 'partial_bars',
+    });
+    await load(detail({ legs: [gap], source: 'broker' }));
+    const text = el.textContent ?? '';
+    expect(text).toContain('Daily prices are missing for part of this trade');
+    expect(text).toContain('Synced from your broker');
   });
 
   it('saves the review with parsed labels and the plan flag', async () => {
