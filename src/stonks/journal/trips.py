@@ -23,6 +23,19 @@ round trip per (lot, closing fill). The journal adds what a person reviews:
   recorded trigger (``signal``, ``exit_no_pick``, ``risk_rule``,
   ``manual``), else ``manual`` for a person's order.
 
+- **Outside trades.** Trades a broker sync or a CSV import brought
+  (:mod:`stonks.connections.outside_trades`) pair with Stonks' fills under
+  the same rules. They are a person's own trades, so their sleeve is
+  ``manual``, and ``source`` says where each came from. Their id is the
+  activity id plus ``ACTIVITY_ID_BASE``, so it never meets a fill id and a
+  review stays on its trade (REQ-BOOKS-JRN-23).
+- **Bar coverage.** Excursions need a daily bar on the entry day, on the
+  last day (the exit day, or the latest close of an open leg, at most
+  ``MAX_BAR_GAP_DAYS`` before now) and no longer gap between. Otherwise MAE,
+  MFE and efficiency stay empty and ``excursions_missing`` says why
+  (REQ-BOOKS-JRN-25). An open leg is marked at the latest close and carries
+  that close's day (REQ-BOOKS-JRN-26).
+
 Option contracts are left out: their P&L needs the contract multiplier.
 Money is in the instrument's own currency; the service converts it.
 """
@@ -32,7 +45,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -40,6 +53,7 @@ import pandas as pd
 
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.trades import Excursions, RoundTrip, TradeSide, build_round_trips
+from stonks.connections.outside_trades import outside_trades
 from stonks.core.options import is_option_id
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
@@ -48,6 +62,13 @@ if TYPE_CHECKING:
     from stonks.store.state import SqliteState
 
 Origin = Literal["strategy", "manual"]
+#: Where a fill came from: Stonks' own order, a broker sync or a CSV import.
+Source = Literal["stonks", "broker", "import"]
+#: Why a leg has no excursions: no daily bars at all, or a hole in them.
+ExcursionsMissing = Literal["no_bars", "partial_bars", "other_currency"]
+#: The longest stretch without a daily bar that is still a market break: a
+#: weekend with a holiday on each side (Thursday to Tuesday at Easter).
+MAX_BAR_GAP_DAYS = 5
 #: The sleeve of a person's own orders.
 MANUAL = "manual"
 #: The sleeve of a strategy order that names no strategy.
@@ -67,6 +88,10 @@ class LedgerFill:
     filled_at: datetime
     strategy_id: str | None
     origin: Origin = "strategy"
+    source: Source = "stonks"
+    #: The currency the source reported price and fee in. ``None`` means
+    #: the instrument's own.
+    currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +155,13 @@ class JournalTrade:
     risk_amount: float | None
     r_multiple: float | None
     mae_r: float | None
+    source: Source = "stonks"
+    #: The opening fill's own currency when its source reported one.
+    currency: str | None = None
+    #: The day of the close an open leg is marked at. ``None`` when closed
+    #: or when no close is stored (then it is marked at the last fill).
+    mark_date: date | None = None
+    excursions_missing: ExcursionsMissing | None = None
 
 
 def build_trades(
@@ -163,10 +195,12 @@ def build_trades(
         core.append(fill)
     excursions = Excursions(bars)
     last_marks = dict(marks or {})
+    mark_dates: dict[str, date] = {}
     for ticker in {f.ticker for f in fills} - set(last_marks):
-        close = excursions.last_close(ticker)
-        if close is not None:
+        close, close_at = excursions.last_close(ticker), excursions.last_ts(ticker)
+        if close is not None and close_at is not None:
             last_marks[ticker] = close
+            mark_dates[ticker] = close_at.date()
     trips = build_round_trips(
         core,
         timeline=[now],
@@ -198,6 +232,7 @@ def build_trades(
                 splits=splits.get(trip.ticker, []),
                 now=now,
                 sources=sources,
+                mark_date=mark_dates.get(trip.ticker) if trip.is_open else None,
             )
         )
     return out
@@ -220,19 +255,20 @@ def _leg(
     splits: Sequence[tuple[datetime, float]],
     now: datetime,
     sources: list[StopSource] | None,
+    mark_date: date | None,
 ) -> JournalTrade:
     direction = 1 if trip.side == "long" else -1
     entry_at = _utc(trip.entry_ts)
     exit_at = None if trip.is_open else _utc(trip.exit_ts)
     until = exit_at or now
-    mae, mfe = excursions.mae_mfe(
-        trip.ticker,
-        datetime.combine(entry_at.date(), time.min, UTC),
-        datetime.combine(until.date(), time.max, UTC),
-        trip.entry_px,
-        splits,
-        direction=direction,
-    )
+    start = datetime.combine(entry_at.date(), time.min, UTC)
+    end = datetime.combine(until.date(), time.max, UTC)
+    missing = _coverage(excursions.days(trip.ticker, start, end), entry_at, exit_at, now)
+    mae, mfe = (None, None)
+    if missing is None:
+        mae, mfe = excursions.mae_mfe(
+            trip.ticker, start, end, trip.entry_px, splits, direction=direction
+        )
     efficiency = None
     if not trip.is_open and mae is not None and mfe is not None and mfe > mae:
         move = direction * (trip.exit_px / trip.entry_px - 1.0)
@@ -276,7 +312,30 @@ def _leg(
         mae_r=(mae * trip.entry_px / risk_per_share)
         if mae is not None and risk_per_share
         else None,
+        source=entry.source,
+        currency=entry.currency,
+        mark_date=mark_date,
+        excursions_missing=missing,
     )
+
+
+def _coverage(
+    days: Sequence[date], entry_at: datetime, exit_at: datetime | None, now: datetime
+) -> ExcursionsMissing | None:
+    """Why the bars from entry to exit (or now) cannot give excursions, or
+    ``None`` when they cover the whole life of the leg."""
+    if not days:
+        return "no_bars"
+    last = exit_at.date() if exit_at is not None else now.date()
+    if days[0] != entry_at.date():
+        return "partial_bars"
+    if exit_at is not None and days[-1] != last:
+        return "partial_bars"
+    limit = timedelta(days=MAX_BAR_GAP_DAYS)
+    points = [*days, last]
+    if any(b - a > limit for a, b in zip(points, points[1:], strict=False)):
+        return "partial_bars"
+    return None
 
 
 def _adjusted(
@@ -356,6 +415,25 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
         )
         for r in fill_rows
     )
+    outside = tuple(
+        LedgerFill(
+            fill_id=t.ledger_id,
+            client_id=f"activity:{t.activity_id}",
+            ticker=t.symbol,
+            side=t.side,
+            quantity=t.quantity,
+            price=t.price,
+            fee=t.fee,
+            filled_at=t.traded_at,
+            strategy_id=None,
+            origin="manual",
+            source=t.source,
+            currency=t.currency,
+        )
+        for t in outside_trades(state, portfolio_id)
+    )
+    if outside:
+        fills = tuple(sorted((*fills, *outside), key=lambda f: (f.filled_at, f.fill_id)))
     order_rows = state.sql(
         "SELECT client_id, ticker, side, order_type, stop_price, protective, origin,"
         " decision_context_json, created_at FROM orders WHERE portfolio_id = ?",

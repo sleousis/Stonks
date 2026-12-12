@@ -8337,5 +8337,16 @@
   "To stop now, send /kill to the Stonks bot in Telegram, or stop at your broker.": "Για να σταματήσετε τώρα, στείλτε /kill στο bot του Stonks στο Telegram ή σταματήστε στον μεσίτη σας.",
   "Halt state unknown": "Άγνωστη κατάσταση παύσης",
   "Halt state unknown. Last read {time}": "Άγνωστη κατάσταση παύσης. Τελευταία ανάγνωση {time}",
-  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση."
+  "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση.",
+  "Synced from your broker": "Συγχρονίστηκε από τον μεσίτη σας",
+  "Imported from a statement": "Εισήχθη από κατάσταση λογαριασμού",
+  "No daily prices are stored for this ticker, so the moves are not shown.": "Δεν υπάρχουν αποθηκευμένες ημερήσιες τιμές για αυτό το σύμβολο, γι' αυτό οι κινήσεις δεν εμφανίζονται.",
+  "Daily prices are missing for part of this trade, so the moves are not shown rather than guessed.": "Λείπουν ημερήσιες τιμές για μέρος αυτής της συναλλαγής, γι' αυτό οι κινήσεις δεν εμφανίζονται αντί να μαντέψουμε.",
+  "The trade is priced in another currency than the stored prices, so the moves are not shown.": "Η συναλλαγή είναι σε άλλο νόμισμα από τις αποθηκευμένες τιμές, γι' αυτό οι κινήσεις δεν εμφανίζονται.",
+  "Entered {day}": "Είσοδος {day}",
+  "Reviews of trades that are gone": "Αξιολογήσεις συναλλαγών που δεν υπάρχουν πια",
+  "The trade these reviews were about is no longer in this portfolio, for example because an import was undone. They are kept here and never move to another trade.": "Η συναλλαγή που αφορούσαν αυτές οι αξιολογήσεις δεν είναι πια σε αυτό το χαρτοφυλάκιο, για παράδειγμα επειδή αναιρέθηκε μια εισαγωγή. Φυλάσσονται εδώ και δεν μεταφέρονται ποτέ σε άλλη συναλλαγή.",
+  "Unknown ticker": "Άγνωστο σύμβολο",
+  "on {day}": "στις {day}",
+  "No close stored, last fill price shown": "Δεν υπάρχει αποθηκευμένο κλείσιμο, εμφανίζεται η τελευταία τιμή εκτέλεσης"
 }
