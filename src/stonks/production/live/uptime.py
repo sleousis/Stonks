@@ -5,7 +5,7 @@ connected, logged in and on the right account. The ``broker_health`` job
 probes every gateway every few minutes. Each probe taken inside a submit
 window (from ``window_minutes`` before the next open up to the open) adds
 one check to that session's row for every portfolio of the gateway, in
-``live_submit_window_checks`` (state migration 090). A window is up when it
+``live_submit_window_checks`` (state migration 091). A window is up when it
 has at least one check and every check found the gateway answering with no
 fault (login refused, wrong account, competing session). A window with no
 check is not counted: the job did not run, so nothing is known.
@@ -42,7 +42,7 @@ class WindowUptime:
 
 
 def recorded(state: SqliteState) -> bool:
-    """The state DB carries the table (migration 090)."""
+    """The state DB carries the table (migration 091)."""
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE])
     return bool(rows)
 

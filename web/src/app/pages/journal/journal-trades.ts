@@ -22,7 +22,15 @@ import {
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { exitLabel, formatHolding, formatR, planLabel, sleeveLabel } from './journal-format';
+import {
+  exitLabel,
+  formatHolding,
+  formatR,
+  planLabel,
+  sleeveLabel,
+  sourceLabel,
+} from './journal-format';
+import { JournalOrphans } from './journal-orphans';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -50,6 +58,7 @@ const STATUSES: readonly SegmentOption<Status>[] = [
     EmptyState,
     ErrorState,
     LoadingState,
+    JournalOrphans,
   ],
   styleUrl: './journal.scss',
   template: `
@@ -105,6 +114,7 @@ const STATUSES: readonly SegmentOption<Status>[] = [
         </app-data-table>
       }
     </section>
+    <app-journal-orphans />
   `,
 })
 export class JournalTrades {
@@ -199,7 +209,12 @@ const COLUMNS: TableColumn<JournalTradeView>[] = [
   {
     key: 'sleeve',
     label: msg('Strategy'),
-    value: (t) => sleeveLabel(t.sleeve, t.sleeve_name),
+    // A synced or imported trade says where it came from (REQ-BOOKS-JRN-14).
+    value: (t) => {
+      const from = sourceLabel(t.source);
+      const sleeve = sleeveLabel(t.sleeve, t.sleeve_name);
+      return from ? `${sleeve}, ${from}` : sleeve;
+    },
   },
   { key: 'entry_at', label: msg('Entered'), format: 'date', mobile: 'hide' },
   {

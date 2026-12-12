@@ -6,6 +6,7 @@ paper and live portfolios alike (roadmap 23.3).
 ```mermaid
 flowchart LR
   F[fills and orders] --> P[FIFO pairing per ticker]
+  O[synced and imported trades] --> P
   B[daily bars] --> X[excursions]
   S[stop sources] --> R[R multiple]
   P --> T[trades and legs]
@@ -19,6 +20,13 @@ flowchart LR
 ## What a trade is
 
 - A trade starts at the fill that opened it. Its id is that fill's id.
+- Trades a broker sync or a CSV import brought in pair the same way and
+  count as your own (`manual` sleeve). Each says where it came from:
+  `source` is `stonks`, `broker` or `import`. Its id is 1000000000000 plus
+  the id of the synced or imported row, so it never meets a fill's id.
+- A synced or imported trade that a Stonks fill already holds (same ticker,
+  side, quantity and day) is not counted twice. Neither is a CSV row that a
+  broker sync also brought.
 - Each closing fill is a leg. A partial exit is its own leg, and what you
   still hold is the last, open, leg.
 - Lots pair first in, first out per ticker, long and short. Splits and
@@ -40,6 +48,18 @@ flowchart LR
 
 With daily bars the entry day's whole range counts.
 
+Worst move, best move and exit efficiency need a daily bar on the entry
+day, on the exit day, and no gap longer than 5 days between (a long
+weekend). Otherwise they stay empty and `excursions_missing` says why:
+`no_bars`, `partial_bars`, or `other_currency` when an imported trade is
+priced in another currency than the bars. They are never worked out from
+part of the bars.
+
+An open leg is marked at the latest close, and `mark_date` is that close's
+day. With no close stored it is marked at its last fill and `mark_date` is
+empty. Open legs stay out of win rate, average R and the calendar until
+they close.
+
 ## Where the stop comes from
 
 Stop sources live in `journal/stops/`. Each is one module, found at start.
@@ -57,6 +77,12 @@ no R.
 On each trade you can set tags, mistakes, a playbook, whether you followed
 the plan, and a short note. A playbook is a setup you trade, with its rules.
 Playbooks are yours alone. Results then split by any of these.
+
+A review stays with its trade id. When the trade goes away, for example
+because the import that brought it was undone, the review is kept as
+orphaned. The Trades tab lists it under "Reviews of trades that are gone"
+with its ticker and dates, and it never shows on another trade.
+`GET /api/journal/orphaned-reviews`.
 
 ## Screenshots
 

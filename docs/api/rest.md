@@ -411,6 +411,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/images/{image_id}` | Get Journal Image | sign-in |  | `image/jpeg` |
 | DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
+| GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
 | PATCH | `/api/journal/playbooks/{playbook_id}` | Update Playbook | `portfolio.manage` | [PlaybookUpdate](#playbookupdate) | [PlaybookView](#playbookview) |
@@ -4072,6 +4073,7 @@ A whole trade: every leg and its review.
 | `side` | "long" \| "short" | yes |  |
 | `sleeve` | string | yes |  |
 | `sleeve_name` | string \| null | no | The sleeve strategy's plain title (a starter's), or null. |
+| `source` | "stonks" \| "broker" \| "import" | no |  |
 | `tags` | list[string] | yes |  |
 | `ticker` | string | yes |  |
 | `trade_id` | integer | yes |  |
@@ -4089,6 +4091,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `entry_at` | date-time | yes |  |
 | `entry_client_id` | string | yes |  |
 | `entry_price` | number | yes |  |
+| `excursions_missing` | "no_bars" \| "partial_bars" \| "other_currency" \| null | no | Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25). |
 | `exit_at` | date-time \| null | yes |  |
 | `exit_client_id` | string \| null | yes |  |
 | `exit_efficiency` | number \| null | yes |  |
@@ -4101,6 +4104,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `leg_id` | string | yes |  |
 | `mae_pct` | number \| null | yes |  |
 | `mae_r` | number \| null | yes |  |
+| `mark_date` | date \| null | no | An open leg: the day of the close its P&L is marked at. Null when closed, or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26). |
 | `mfe_pct` | number \| null | yes |  |
 | `mistakes` | list[string] | yes |  |
 | `origin` | "strategy" \| "manual" | yes |  |
@@ -4117,6 +4121,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `side` | "long" \| "short" | yes |  |
 | `sleeve` | string | yes |  |
 | `sleeve_name` | string \| null | no | The sleeve strategy's plain title (a starter's), or null. |
+| `source` | "stonks" \| "broker" \| "import" | no | Where the opening trade came from: stonks (an order placed here), broker (a broker sync) or import (a CSV statement) (REQ-BOOKS-JRN-14). |
 | `stop_price` | number \| null | yes |  |
 | `stop_source` | string \| null | yes |  |
 | `tags` | list[string] | yes |  |
@@ -5536,6 +5541,25 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `time_in_force` | string \| null | no |  |
 | `updated_at` | string | yes |  |
 
+### OrphanedReviewView
+
+A review whose trade is gone: its opening fill or imported activity was removed (an import undo), or a new trade changed the pairing. Kept as it was, never shown on another trade (REQ-BOOKS-JRN-24).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `entry_at` | date-time \| null | yes | When the trade was entered. |
+| `exit_at` | date-time \| null | yes | The last exit when reviewed, null while open. |
+| `followed_plan` | boolean \| null | yes |  |
+| `mistakes` | list[string] | yes |  |
+| `playbook_id` | string \| null | yes |  |
+| `playbook_name` | string \| null | yes |  |
+| `review` | string \| null | yes |  |
+| `tags` | list[string] | yes |  |
+| `ticker` | string \| null | yes | The trade's ticker when last reviewed. |
+| `trade_id` | integer | yes |  |
+| `updated_at` | string | yes |  |
+| `updated_by` | string | yes |  |
+
 ### OvertradingView
 
 | Field | Type | Required | Description |
@@ -5777,6 +5801,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[OrderView](#orderview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_OrphanedReviewView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[OrphanedReviewView](#orphanedreviewview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
