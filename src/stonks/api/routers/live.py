@@ -17,6 +17,7 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.live import (
     AccountProfileBody,
     AccountProfileView,
+    BrokerCapabilitiesView,
     GateReportView,
     LiveAllocationUpdate,
     LiveAllocationView,
@@ -136,6 +137,22 @@ def get_live_margin(
     latest margin check. ``account`` is ``null`` when the broker cannot be
     read (``read_error`` says why). Read only."""
     return _service(services).margin(principal, portfolio_id)
+
+
+@router.get(
+    "/{portfolio_id}/live/capabilities",
+    response_model=BrokerCapabilitiesView,
+    operation_id="getLiveCapabilities",
+    dependencies=needs(Permission.READ),
+)
+def get_live_capabilities(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> BrokerCapabilitiesView:
+    """What the portfolio needs from its broker (account, what-if, quotes,
+    borrow, executions) and whether the broker has each, checked now. One
+    it lacks reads "not available at this broker", with what happens to
+    opening orders. Read only."""
+    return _service(services).capabilities(principal, portfolio_id)
 
 
 # ---- stages, gates and the preview (19.9) --------------------------------------------

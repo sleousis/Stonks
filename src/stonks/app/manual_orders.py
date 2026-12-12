@@ -205,7 +205,12 @@ class ManualOrderResult(BaseModel):
     requested_quantity: float
     quantity: float = Field(description="What was placed (smaller when allow_reduce applied).")
     reference_price: float = Field(description="The latest close the order was checked at.")
-    fill_price: float | None = None
+    fill_price: float | None = Field(default=None, description="The average fill price so far.")
+    filled_quantity: float = Field(
+        default=0.0,
+        description="What has filled so far. A partly filled order shows the rest as working "
+        "(REQ-EXEC-ORD-10).",
+    )
     reason: str | None = Field(default=None, description="Why it ended in its status.")
     adjustments: list[RiskAdjustmentView] = Field(default_factory=list)
     duplicate: bool = Field(default=False, description="The client id was placed before.")
@@ -564,6 +569,7 @@ class ManualOrdersService:
             quantity=result.quantity,
             reference_price=result.reference_price,
             fill_price=result.fill_price,
+            filled_quantity=_filled(state, result.client_id) if rows else 0.0,
             reason=result.reason,
             adjustments=[RiskAdjustmentView(**a) for a in result.adjustments],
             duplicate=result.duplicate,
@@ -582,6 +588,15 @@ class ManualOrdersService:
             ),
             large_order=_large_view(result.large_order, currency),
         )
+
+
+def _filled(state: SqliteState, client_id: str) -> float:
+    """What has filled of an order so far."""
+    rows = state.sql(
+        "SELECT COALESCE(SUM(quantity), 0) AS qty FROM fills WHERE order_client_id = ?",
+        [client_id],
+    )
+    return float(rows[0]["qty"])
 
 
 def _strategy_of(state: SqliteState, client_id: str) -> str | None:
@@ -652,7 +667,9 @@ class OrderRefusedError(ConflictError):
     """A manual order failed a check (409 ``order_refused``). The problem
     body lists what the risk rules would have done (``risk_adjustments``),
     and names the halt that refused it (``halt``: id, kind, scope, target,
-    REQ-API-WRITE-7)."""
+    REQ-API-WRITE-7). When one ticket field is to blame (a ticker with no
+    recent price, a fraction at a whole-share broker), ``field`` names it so
+    the console shows the reason next to it (REQ-EXEC-MAN-15)."""
 
     code = "order_refused"
 
@@ -661,10 +678,12 @@ class OrderRefusedError(ConflictError):
         message: str,
         adjustments: tuple[dict[str, Any], ...] = (),
         halt: dict[str, Any] | None = None,
+        field: str | None = None,
     ) -> None:
         super().__init__(message)
         self.adjustments = [dict(a) for a in adjustments]
         self.halt = dict(halt) if halt else None
+        self.field = field
 
     def problem_extensions(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -672,6 +691,8 @@ class OrderRefusedError(ConflictError):
             out["risk_adjustments"] = self.adjustments
         if self.halt:
             out["halt"] = self.halt
+        if self.field:
+            out["field"] = self.field
         return out
 
 
@@ -709,4 +730,4 @@ def _large(exc: LargeOrderUnconfirmed, currency: str) -> LargeOrderUnconfirmedEr
 
 
 def _conflict(exc: ManualOrderRefused) -> OrderRefusedError:
-    return OrderRefusedError(str(exc), exc.adjustments, exc.halt)
+    return OrderRefusedError(str(exc), exc.adjustments, exc.halt, exc.field)

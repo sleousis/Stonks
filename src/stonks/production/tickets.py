@@ -35,7 +35,7 @@ import json
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, fields
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 from stonks.accounts.audit import AuditLog
@@ -404,7 +404,7 @@ def decide_tickets(
     tickets = [_find(state, tid, portfolio_ids) for tid in ids]
     for ticket in tickets:
         if ticket.status != "awaiting_approval":
-            raise TicketRefused(f"ticket {ticket.id} is {ticket.status}, not awaiting approval")
+            raise TicketRefused(_decided_already(ticket))
     late = [t.id for t in tickets if now >= t.expires_at]
     if late:
         expire_due(state, now)
@@ -426,7 +426,7 @@ def decide_tickets(
                 ],
             )
             if not cur.rowcount:  # decided by someone else meanwhile: the batch rolls back
-                raise TicketRefused(f"ticket {ticket.id} was decided meanwhile")
+                raise TicketRefused(_decided_already(get_ticket(state, ticket.id)))
             audit.record(
                 actor,
                 "ticket.approve" if approve else "ticket.reject",
@@ -436,6 +436,18 @@ def decide_tickets(
                 details={"client_id": ticket.client_id, **({"reason": note} if note else {})},
             )
     return [get_ticket(state, tid) for tid in ids]
+
+
+def _decided_already(ticket: Ticket) -> str:
+    """Why a ticket cannot be decided again. A person's decision names who
+    made it and when, so a second session sees it was not lost
+    (REQ-EXEC-TKT-16)."""
+    if ticket.status in ("approved", "rejected") and ticket.decided_by and ticket.decided_at:
+        at = ticket.decided_at
+        at = at.astimezone(UTC) if at.tzinfo else at.replace(tzinfo=UTC)
+        when = at.strftime("%Y-%m-%d %H:%M UTC")
+        return f"ticket {ticket.id} is already {ticket.status} by {ticket.decided_by} at {when}"
+    return f"ticket {ticket.id} is {ticket.status}, not awaiting approval"
 
 
 def expire_due(state: SqliteState, now: datetime) -> list[str]:

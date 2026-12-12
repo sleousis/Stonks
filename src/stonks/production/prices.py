@@ -42,6 +42,9 @@ class PriceBook:
     volumes: dict[str, float] = field(default_factory=dict)
     #: Date of the bar each price comes from.
     bar_dates: dict[str, date] = field(default_factory=dict)
+    #: Date of the latest bar of every ticker the lake has a close for,
+    #: stale ones included (what a refusal names, REQ-EXEC-MAN-16).
+    last_dates: dict[str, date] = field(default_factory=dict)
 
 
 def load_prices(
@@ -72,10 +75,12 @@ def load_prices(
     volumes: dict[str, float] = {}
     fresh: set[str] = set()
     bar_dates: dict[str, date] = {}
+    last_dates: dict[str, date] = {}
     scales = price_scales(lake, tickers)
     for record in df.to_dict("records"):
         ticker = str(record["ticker"])
         bar_date: date = pd.Timestamp(record["date"]).date()  # type: ignore[assignment]
+        last_dates[ticker] = bar_date
         is_fresh = bar_date >= oldest
         if is_fresh:
             fresh.add(ticker)
@@ -84,7 +89,13 @@ def load_prices(
             bar_dates[ticker] = bar_date
             if not pd.isna(record["volume"]):
                 volumes[ticker] = float(record["volume"])
-    return PriceBook(prices=prices, fresh=frozenset(fresh), volumes=volumes, bar_dates=bar_dates)
+    return PriceBook(
+        prices=prices,
+        fresh=frozenset(fresh),
+        volumes=volumes,
+        bar_dates=bar_dates,
+        last_dates=last_dates,
+    )
 
 
 _HISTORY_COLUMNS = ["open", "high", "low", "close", "volume"]

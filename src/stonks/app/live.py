@@ -179,6 +179,28 @@ class MarginView(BaseModel):
     latest_check: MarginCheckView | None
 
 
+class BrokerCapabilityView(BaseModel):
+    """One broker capability the portfolio needs (REQ-EXEC-BRK-18)."""
+
+    name: Literal["account", "what_if", "quotes", "borrow", "executions"]
+    label: str
+    needed_for: str
+    #: What happens while the broker lacks it (opens fail closed).
+    when_missing: str
+    available: bool
+    #: ``available`` or ``not available at this broker``.
+    status: str
+
+
+class BrokerCapabilitiesView(BaseModel):
+    portfolio_id: str
+    #: ``False`` for a paper portfolio: there is no broker to check.
+    has_broker: bool
+    #: Why the broker could not be opened, or ``None``.
+    read_error: str | None
+    capabilities: list[BrokerCapabilityView]
+
+
 #: The live safeguards and protections, in the order the tick runs them.
 LIVE_RULES: tuple[str, ...] = (
     "capital_ramp",
@@ -543,6 +565,61 @@ class LiveService:
             if callable(close):
                 with contextlib.suppress(Exception):  # a close that fails is ignored
                     close()
+
+    def capabilities(self, principal: Principal, portfolio_id: str) -> BrokerCapabilitiesView:
+        """What the portfolio needs from its broker (by its account
+        profile) and whether the broker has each, checked on the broker now
+        (REQ-EXEC-BRK-18). Read only. The broker is closed after."""
+        from stonks.execution.brokers.capability_report import (
+            capability_report,
+            needed_capabilities,
+        )
+
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            profile = get_profile(state, portfolio_id)
+        needs = needed_capabilities(
+            margin=profile is not None and profile.account_type == "margin",
+            allow_short=profile is not None and profile.allow_short,
+        )
+        try:
+            broker = (
+                self._brokers(portfolio)
+                if self._brokers is not None
+                else _open_broker(self._ctx, portfolio)
+            )
+        except Exception as exc:
+            return BrokerCapabilitiesView(
+                portfolio_id=portfolio_id, has_broker=True, read_error=str(exc), capabilities=[]
+            )
+        if broker is None:
+            return BrokerCapabilitiesView(
+                portfolio_id=portfolio_id, has_broker=False, read_error=None, capabilities=[]
+            )
+        try:
+            report = capability_report(broker, needs)
+        finally:
+            close = getattr(broker, "close", None)
+            if callable(close):
+                with contextlib.suppress(Exception):  # a close that fails is ignored
+                    close()
+        return BrokerCapabilitiesView(
+            portfolio_id=portfolio_id,
+            has_broker=True,
+            read_error=None,
+            capabilities=[
+                BrokerCapabilityView(
+                    name=c.name,
+                    label=c.label,
+                    needed_for=c.needed_for,
+                    when_missing=c.when_missing,
+                    available=c.available,
+                    status=c.status,
+                )
+                for c in report
+            ],
+        )
 
     def margin(self, principal: Principal, portfolio_id: str) -> MarginView:
         """Buying power and margin use, read from the broker now (roadmap

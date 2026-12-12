@@ -254,6 +254,48 @@ def test_a_roll_needs_the_gate_open(live_book, gw):
     assert pf.tickets == 0 and "approval level is none" in next(iter(pf.dropped.values()))
 
 
+def _run_without_option_quotes(state, gw, settings):
+    """A run whose broker finds the chain but sends no option quotes, as
+    IBKR does without the options data add-on (answer 354)."""
+
+    def no_quotes(pid):
+        broker = broker_for(state, gw)
+        broker.option_quotes = lambda ids, as_of: {}  # type: ignore[method-assign]
+        return broker
+
+    return run_options_live(
+        state,
+        no_quotes,
+        settings=settings,
+        as_of=AS_OF,
+        phase="plan",
+        publish=[].append,
+        sessions_left=weekday_sessions,
+        portfolio_ids=[PID],
+    )
+
+
+def test_with_no_option_quotes_at_all_opens_are_refused_as_no_option_quotes(live_book, gw):
+    """REQ-ADV-OPTLIVE-12: without the data add-on IBKR sends no option
+    quotes. The roll's open is refused with that reason, the answer is kept
+    for the gate and the Going live card, and nothing raises."""
+    gw.set_position(P190, -1)
+    [pf] = _run_without_option_quotes(live_book, gw, ROLL).portfolios
+    assert pf.status == "ok" and pf.tickets == 0
+    assert any("no option quotes" in why for why in pf.dropped.values()), pf.dropped
+    assert any("no option quotes" in w for w in pf.warnings)
+    gate = gate_lookup(live_book, PID, live=lambda: True)()
+    assert not gate.allowed and any("no option quotes" in r for r in gate.reasons)
+
+
+def test_quotes_coming_back_clear_the_no_option_quotes_reason(live_book, gw):
+    gw.set_position(P190, -1)
+    _run_without_option_quotes(live_book, gw, ROLL)
+    [pf] = run(live_book, gw, settings=ROLL).portfolios
+    assert pf.tickets == 2, pf
+    assert gate_lookup(live_book, PID, live=lambda: True)().allowed
+
+
 # ---- assignments and the expiry-day watch -------------------------------------------------
 
 

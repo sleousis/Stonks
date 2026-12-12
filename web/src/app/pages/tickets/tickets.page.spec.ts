@@ -189,6 +189,15 @@ describe('TicketsPage', () => {
     );
   });
 
+  it('shows a viewer the tickets with no approve or reject control (REQ-EXEC-TKT-18)', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(false);
+    const el = await render([ticket(), MSFT]);
+    expect(el.textContent).toContain('MSFT.US');
+    expect(button(el, 'Approve')).toBeUndefined();
+    expect(button(el, 'Reject')).toBeUndefined();
+    expect(el.querySelector('app-permission-note')).not.toBeNull();
+  });
+
   it('says so when nothing waits', async () => {
     const el = await render([ticket({ status: 'filled', hold: null })]);
     expect(el.textContent).toContain('Nothing waits for you');

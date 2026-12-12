@@ -102,6 +102,7 @@ _BEFORE_144 = {
     "086_cyprus_tax_and_journal_days": 0,
     "087_assistant_chat_mode": 0,
     "088_dormant_accounts": 0,
+    "089_broker_capability_checks": 0,
 }
 
 

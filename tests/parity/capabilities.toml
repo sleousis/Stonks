@@ -2545,11 +2545,11 @@ mcp = ["start_research", "list_research_sessions", "get_research_session"]
 [[capability]]
 id = "live.settings.read"
 domain = "trading"
-title = "Read a live portfolio's allocation, account profile, live rules, buying power and margin use"
-routes = ["GET /api/portfolios/{portfolio_id}/live/allocation", "GET /api/portfolios/{portfolio_id}/live/account-profile", "GET /api/portfolios/{portfolio_id}/live/rules", "GET /api/portfolios/{portfolio_id}/live/margin"]
-console = ["getLiveAllocation", "getAccountProfile", "getLiveRules", "getLiveMargin"]
+title = "Read a live portfolio's allocation, account profile, live rules, buying power, margin use and broker capabilities"
+routes = ["GET /api/portfolios/{portfolio_id}/live/allocation", "GET /api/portfolios/{portfolio_id}/live/account-profile", "GET /api/portfolios/{portfolio_id}/live/rules", "GET /api/portfolios/{portfolio_id}/live/margin", "GET /api/portfolios/{portfolio_id}/live/capabilities"]
+console = ["getLiveAllocation", "getAccountProfile", "getLiveRules", "getLiveMargin", "getLiveCapabilities"]
 cli = { limited = "owner settings live in the console, the API has them now" }
-mcp = ["get_live_allocation", "get_live_rules", "get_live_margin"]
+mcp = ["get_live_allocation", "get_live_rules", "get_live_margin", "get_live_capabilities"]
 
 [[capability]]
 id = "live.settings.write"

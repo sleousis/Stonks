@@ -49,6 +49,7 @@ def test_has_every_live_capability():
         "executions",
         "quotes",
         "open_orders",
+        "borrow",
     }
 
 

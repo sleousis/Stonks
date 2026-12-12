@@ -2515,6 +2515,31 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "What a live portfolio needs from its broker (account balances,\nwhat-if margin, quotes, borrow, executions) and whether the broker\nhas each, checked now. One it lacks reads \"not available at this\nbroker\", with what happens to opening orders.",
+      "input_schema": {
+        "properties": {
+          "portfolio_id": {
+            "description": "a portfolio id of yours (pf_...)",
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id"
+        ],
+        "title": "get_live_capabilitiesArguments",
+        "type": "object"
+      },
+      "name": "get_live_capabilities",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "What a promotion to the next stage needs, checked now. A check\nwith passed = null has no data yet and does not block. Promoting is\ndone in the web app with a fresh second factor, never here.",
       "input_schema": {
         "properties": {

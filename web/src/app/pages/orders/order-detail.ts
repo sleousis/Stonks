@@ -1,5 +1,5 @@
 import type { OrderView } from '../../api/models';
-import { formatDateTime, formatMoney } from '../../core/format/format';
+import { formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import type { DetailGroup, DetailItem } from '../../shared/ui/data-table/row-detail';
 
@@ -29,6 +29,7 @@ export function orderDetail(o: OrderView, cost: number | null | undefined): Deta
     { label: t('Created'), text: formatDateTime(o.created_at), figure: true },
     { label: t('Updated'), text: formatDateTime(o.updated_at), figure: true },
   ];
+  order.push(...fillItems(o));
   const groups: DetailGroup[] = [{ title: t('Order'), items: order }];
   if (cost != null) {
     groups.push({
@@ -42,4 +43,40 @@ export function orderDetail(o: OrderView, cost: number | null | undefined): Deta
     items: [{ label: t('Placed by'), text: manual ? t('By hand') : t('A trading run') }],
   });
   return groups;
+}
+
+/**
+ * A partly filled order (REQ-EXEC-ORD-10): what filled, at what average,
+ * and the rest, still working while the order is open, else cancelled.
+ */
+function fillItems(o: OrderView): DetailItem[] {
+  const filled = o.filled_quantity ?? 0;
+  if (!(filled > 0)) return [];
+  const items: DetailItem[] = [
+    {
+      label: t('Filled'),
+      text: t('{filled} of {quantity}', {
+        filled: formatNumber(filled),
+        quantity: formatNumber(o.quantity),
+      }),
+      figure: true,
+    },
+  ];
+  if (o.avg_fill_price != null) {
+    items.push({
+      label: t('Average fill price'),
+      text: formatMoney(o.avg_fill_price),
+      figure: true,
+    });
+  }
+  const rest = o.remaining_quantity ?? 0;
+  if (rest > 0) {
+    const open = o.status === 'pending' || o.status === 'partially_filled';
+    items.push({
+      label: open ? t('Still working') : t('Cancelled, not filled'),
+      text: formatNumber(rest),
+      figure: true,
+    });
+  }
+  return items;
 }

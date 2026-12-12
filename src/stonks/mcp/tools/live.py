@@ -62,6 +62,14 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/margin")
 
     @server.tool(annotations=READ)
+    async def get_live_capabilities(portfolio_id: LivePortfolio) -> dict[str, Any]:
+        """What a live portfolio needs from its broker (account balances,
+        what-if margin, quotes, borrow, executions) and whether the broker
+        has each, checked now. One it lacks reads "not available at this
+        broker", with what happens to opening orders."""
+        return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/capabilities")
+
+    @server.tool(annotations=READ)
     async def get_options_live(portfolio_id: LivePortfolio) -> dict[str, Any]:
         """Whether an option order may open in a live portfolio (off by
         default), with every reason it may not: the admin's switch, the

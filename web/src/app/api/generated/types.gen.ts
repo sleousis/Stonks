@@ -2026,6 +2026,60 @@ export type BriefingRunView = {
 };
 
 /**
+ * BrokerCapabilitiesView
+ */
+export type BrokerCapabilitiesView = {
+    /**
+     * Capabilities
+     */
+    capabilities: Array<BrokerCapabilityView>;
+    /**
+     * Has Broker
+     */
+    has_broker: boolean;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Read Error
+     */
+    read_error: string | null;
+};
+
+/**
+ * BrokerCapabilityView
+ *
+ * One broker capability the portfolio needs (REQ-EXEC-BRK-18).
+ */
+export type BrokerCapabilityView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Name
+     */
+    name: 'account' | 'what_if' | 'quotes' | 'borrow' | 'executions';
+    /**
+     * Needed For
+     */
+    needed_for: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * When Missing
+     */
+    when_missing: string;
+};
+
+/**
  * BrokerInfo
  */
 export type BrokerInfo = {
@@ -10758,8 +10812,16 @@ export type ManualOrderResult = {
     estimated_costs?: OrderCostEstimate | null;
     /**
      * Fill Price
+     *
+     * The average fill price so far.
      */
     fill_price?: number | null;
+    /**
+     * Filled Quantity
+     *
+     * What has filled so far. A partly filled order shows the rest as working (REQ-EXEC-ORD-10).
+     */
+    filled_quantity?: number;
     /**
      * Halt
      *
@@ -12910,6 +12972,10 @@ export type OrderDraftView = {
  */
 export type OrderView = {
     /**
+     * Avg Fill Price
+     */
+    avg_fill_price?: number | null;
+    /**
      * Broker Order Id
      */
     broker_order_id: string | null;
@@ -12921,6 +12987,10 @@ export type OrderView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Filled Quantity
+     */
+    filled_quantity?: number;
     /**
      * Limit Price
      */
@@ -12965,6 +13035,10 @@ export type OrderView = {
      * Quantity
      */
     quantity: number;
+    /**
+     * Remaining Quantity
+     */
+    remaining_quantity?: number;
     /**
      * Replaces Client Id
      */
@@ -17043,6 +17117,10 @@ export type ProblemDetails = {
      * Failing Checks
      */
     failing_checks?: Array<FailingCheck> | null;
+    /**
+     * Field
+     */
+    field?: string | null;
     halt?: ProblemHalt | null;
     /**
      * Instance
@@ -43686,6 +43764,52 @@ export type SetLiveAllocationResponses = {
 };
 
 export type SetLiveAllocationResponse = SetLiveAllocationResponses[keyof SetLiveAllocationResponses];
+
+export type GetLiveCapabilitiesData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/capabilities';
+};
+
+export type GetLiveCapabilitiesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLiveCapabilitiesError = GetLiveCapabilitiesErrors[keyof GetLiveCapabilitiesErrors];
+
+export type GetLiveCapabilitiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: BrokerCapabilitiesView;
+};
+
+export type GetLiveCapabilitiesResponse = GetLiveCapabilitiesResponses[keyof GetLiveCapabilitiesResponses];
 
 export type GetLiveGateReportData = {
     body?: never;
