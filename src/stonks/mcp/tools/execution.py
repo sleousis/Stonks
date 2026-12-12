@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     READ,
     STATUS_CHANGE,
@@ -82,10 +82,9 @@ def register(t: ToolContext) -> None:
         body = drop_none({"algo": algo, "params": params or {}, "strategy_id": strategy_id})
         if not confirm:
             current = await t.get(f"/api/portfolios/{pid}/execution-algos")
-            return {"preview": True, "applied": False, "current": current, "change": body,
-                    "next_step": CONFIRM_HINT}  # fmt: skip
+            return preview(current=current, change=body)
         done = await t.put(f"/api/portfolios/{pid}/execution-algos", body)
-        return {"preview": False, "applied": True, "setting": done}
+        return applied(setting=done)
 
     @server.tool(annotations=READ)
     async def list_algo_parents(portfolio_id: str) -> dict[str, Any]:
@@ -126,11 +125,9 @@ def register(t: ToolContext) -> None:
         body = _plan_body(portfolio_id, source, strategy_id, targets, min_trade_value, None, None)
         if not confirm:
             plan = await t.post("/api/planner/plan", body, hints=PLAN_HINTS)
-            return {"preview": True, "applied": False, "plan": plan, "next_step": CONFIRM_HINT}
+            return preview(plan=plan)
         done = await t.post("/api/planner/confirm", {**body, "reason": reason}, hints=PLAN_HINTS)
-        return {
-            "preview": False,
-            "applied": True,
-            "result": done,
-            "next_step": "Approve the tickets in the web app (Approvals) with a fresh second factor.",
-        }
+        return applied(
+            result=done,
+            next_step="Approve the tickets in the web app (Approvals) with a fresh second factor.",
+        )

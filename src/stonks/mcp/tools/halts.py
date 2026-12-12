@@ -13,7 +13,7 @@ from urllib.parse import quote
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.guards import CONFIRM_HINT
+from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none, items
 
 #: Stops new orders; engaging again returns the open switch.
@@ -97,16 +97,13 @@ def register(t: ToolContext) -> None:
                 "user": "all of your portfolios",
                 "portfolio": f"portfolio {portfolio_id}",
             }[scope]
-            return {
-                "preview": True,
-                "applied": False,
-                "request": body,
-                "warnings": [
+            return preview(
+                request=body,
+                warnings=[
                     f"stops {what} for {target} until resumed",
                     "resuming needs the console or the CLI, the typed confirmation "
                     "and a fresh 2FA code",
                 ],
-                "next_step": CONFIRM_HINT,
-            }
+            )
         halt = await t.post("/api/halts/kill", body)
-        return {"preview": False, "applied": True, "halt": halt}
+        return applied(halt=halt)
