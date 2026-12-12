@@ -28,6 +28,7 @@ from stonks.app.journal import (
     JournalTradeDetailView,
     JournalTradeView,
     Origin,
+    OrphanedReviewView,
     PlanFilter,
     PlaybookCreate,
     PlaybookUpdate,
@@ -55,7 +56,14 @@ def get_journal(services: ServicesDep) -> JournalService:
 
 
 JournalDep = Annotated[JournalService, Depends(get_journal)]
-TradeId = Annotated[int, Path(ge=1, description="the id of the fill that opened the trade")]
+TradeId = Annotated[
+    int,
+    Path(
+        ge=1,
+        description="the id of the fill that opened the trade, or 1000000000000 plus the id of "
+        "the synced or imported trade that opened it",
+    ),
+]
 PlaybookId = Annotated[str, Path(max_length=64)]
 ImageId = Annotated[str, Path(pattern=r"^img_[0-9a-f]{16}$")]
 Since = Annotated[date | None, Query(description="closed on or after this day (open: entered)")]
@@ -282,6 +290,20 @@ def get_journal_breakdown(
     return journal.breakdown(
         portfolio_id, by=by, since=since, until=until, sleeve=sleeve, origin=origin
     )
+
+
+@router.get(
+    "/orphaned-reviews",
+    response_model=Page[OrphanedReviewView],
+    operation_id="listOrphanedJournalReviews",
+)
+def list_orphaned_journal_reviews(
+    journal: JournalDep, page: PageDep, portfolio_id: PortfolioIdDep
+) -> Page[OrphanedReviewView]:
+    """Reviews whose trade is gone, newest first: an import undo removed the
+    trade that opened it. Each keeps its ticker and dates and never shows on
+    another trade."""
+    return page_of(journal.orphaned_reviews(portfolio_id), page)
 
 
 @router.get("/labels", response_model=JournalLabelsView, operation_id="listJournalLabels")
