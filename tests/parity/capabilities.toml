@@ -968,6 +968,15 @@ cli = ["stonks journal review", "stonks journal labels"]
 mcp = { limited = "reviewing a trade is a person's own judgement, done in the console" }
 
 [[capability]]
+id = "journal.review_history"
+domain = "journal"
+title = "Earlier versions of a trade's review, with who saved each and when"
+routes = ["GET /api/journal/trades/{trade_id}/review-history"]
+console = "listJournalReviewHistory"
+cli = { limited = "a review's history is a person's own writing, shown on the trade page" }
+mcp = { limited = "a review's history is a person's own writing, shown on the trade page" }
+
+[[capability]]
 id = "journal.orphaned_reviews"
 domain = "journal"
 title = "Reviews whose trade was removed by an import undo or a fill correction"
@@ -2017,16 +2026,17 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, snapshots, P&L and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L and lab trials"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
   "GET /api/exports/journal",
+  "GET /api/exports/round-trips",
   "GET /api/exports/snapshots",
   "GET /api/exports/pnl",
   "GET /api/exports/lab-trials",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportSnapshots", "exportPnl", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportLabTrials"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 

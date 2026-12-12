@@ -471,3 +471,101 @@
   display: block;
   padding-top: var(--space-4);
 }
+
+// The trades and calendar filters (REQ-BOOKS-JRN-21): fields wrap, and on a
+// phone each takes the full width with a 44px touch target.
+.journal-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 var(--space-4);
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 9rem;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+
+  .input {
+    min-height: 36px;
+  }
+
+  @include bp.phone {
+    flex: 1 1 100%;
+  }
+
+  @include bp.coarse {
+    .input {
+      min-height: 44px;
+    }
+  }
+}
+
+.more-filters summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.more-filters .filter-row {
+  padding-top: var(--space-2);
+}
+
+.filter-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.clear-filters {
+  align-self: flex-start;
+}
+
+// A trade's price chart and its review history on the trade page.
+.trade-chart {
+  margin-top: var(--section-gap);
+}
+
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+}
+
+.review-history {
+  margin-top: var(--space-5);
+
+  summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--ink-2);
+  }
+}
+
+.history-text {
+  white-space: pre-wrap;
+  color: var(--ink-2);
+}

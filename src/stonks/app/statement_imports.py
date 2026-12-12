@@ -211,7 +211,7 @@ class StatementImportView(BaseModel):
     last_date: date | None
     created_at: datetime
     undone_at: datetime | None
-    #: SHA-256 of the file; the file itself is not kept (null before 092).
+    #: SHA-256 of the file; the file itself is not kept (null before 093).
     content_sha256: str | None = None
 
 

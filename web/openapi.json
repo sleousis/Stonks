@@ -2663,6 +2663,12 @@
           "disposition": {
             "$ref": "#/components/schemas/DispositionView"
           },
+          "min_rate_trades": {
+            "default": 5,
+            "description": "The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13).",
+            "title": "Min Rate Trades",
+            "type": "integer"
+          },
           "open_positions": {
             "title": "Open Positions",
             "type": "integer"
@@ -2703,7 +2709,7 @@
             "type": "number"
           },
           "trades": {
-            "description": "Closed round trips.",
+            "description": "Closed round trips: what the report is based on.",
             "title": "Trades",
             "type": "integer"
           },
@@ -2724,6 +2730,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null for fewer than min_rate_trades closed trades, as in every group.",
             "title": "Win Rate"
           }
         },
@@ -12861,9 +12868,45 @@
             ],
             "title": "Avg Win"
           },
+          "expectancy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean P&L per closed trade in the base currency (REQ-BOOKS-JRN-18).",
+            "title": "Expectancy"
+          },
           "key": {
             "title": "Key",
             "type": "string"
+          },
+          "largest_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst closed trade.",
+            "title": "Largest Loss"
+          },
+          "largest_win": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The best closed trade.",
+            "title": "Largest Win"
           },
           "losses": {
             "title": "Losses",
@@ -26136,6 +26179,37 @@
         "title": "Page[RetirementChoiceView]",
         "type": "object"
       },
+      "Page_ReviewVersionView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewVersionView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ReviewVersionView]",
+        "type": "object"
+      },
       "Page_RiskSnapshotView_": {
         "properties": {
           "items": {
@@ -35251,6 +35325,96 @@
           }
         },
         "title": "ReviewRequest",
+        "type": "object"
+      },
+      "ReviewVersionView": {
+        "description": "One saved version of a trade's review, as it was saved\n(REQ-BOOKS-JRN-22).",
+        "properties": {
+          "followed_plan": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followed Plan"
+          },
+          "mistakes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mistakes",
+            "type": "array"
+          },
+          "playbook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook Id"
+          },
+          "playbook_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook Name"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review"
+          },
+          "saved_at": {
+            "title": "Saved At",
+            "type": "string"
+          },
+          "saved_by": {
+            "description": "Who saved it: \"user:<id>\" or \"service:<name>\".",
+            "title": "Saved By",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "version": {
+            "description": "1 for the first save, then one more per save.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "tags",
+          "mistakes",
+          "playbook_id",
+          "playbook_name",
+          "followed_plan",
+          "review",
+          "saved_by",
+          "saved_at"
+        ],
+        "title": "ReviewVersionView",
         "type": "object"
       },
       "RiskAdjustmentView": {
@@ -69142,6 +69306,105 @@
         ]
       }
     },
+    "/api/exports/round-trips": {
+      "get": {
+        "description": "Every leg of your journal trades: entry, exit, P&L, R, excursions,\nexit trigger and your review, open trades first.",
+        "operationId": "exportRoundTrips",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Journal round trips as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/exports/snapshots": {
       "get": {
         "description": "Every stored snapshot: cash, total value and positions, newest first.",
@@ -73146,7 +73409,7 @@
     },
     "/api/journal/breakdown": {
       "get": {
-        "description": "Win rate, P&L, profit factor, average R and exit efficiency per\ngroup of trades.",
+        "description": "Win rate, expectancy, P&L, profit factor, the largest win and loss,\naverage R and exit efficiency per group of trades. Takes the trades\nlist's filters.",
         "operationId": "getJournalBreakdown",
         "parameters": [
           {
@@ -73174,41 +73437,22 @@
             }
           },
           {
-            "description": "closed on or after this day (open: entered)",
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
-            "name": "since",
+            "name": "portfolio_id",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "format": "date",
+                  "maxLength": 64,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "closed on or after this day (open: entered)",
-              "title": "Since"
-            }
-          },
-          {
-            "description": "closed on or before this day (open: entered)",
-            "in": "query",
-            "name": "until",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "closed on or before this day (open: entered)",
-              "title": "Until"
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
             }
           },
           {
@@ -73253,9 +73497,8 @@
             }
           },
           {
-            "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
-            "name": "portfolio_id",
+            "name": "ticker",
             "required": false,
             "schema": {
               "anyOf": [
@@ -73267,8 +73510,185 @@
                   "type": "null"
                 }
               ],
-              "description": "One of your portfolios (404 otherwise). Default: your own book.",
-              "title": "Portfolio Id"
+              "title": "Ticker"
+            }
+          },
+          {
+            "description": "closed on or after this day (open: entered)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "closed on or after this day (open: entered)",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "closed on or before this day (open: entered)",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "closed on or before this day (open: entered)",
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mistake",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mistake"
+            }
+          },
+          {
+            "in": "query",
+            "name": "playbook_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Playbook Id"
+            }
+          },
+          {
+            "description": "followed, broke or not_said",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "followed",
+                    "broke",
+                    "not_said"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "followed, broke or not_said",
+              "title": "Plan"
+            }
+          },
+          {
+            "description": "paper or live: trades entered in that return series",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "paper",
+                    "live"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "paper or live: trades entered in that return series",
+              "title": "Series"
+            }
+          },
+          {
+            "description": "long or short",
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "long",
+                    "short"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "long or short",
+              "title": "Side"
+            }
+          },
+          {
+            "description": "win or loss: closed trades that made money or did not",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "win",
+                    "loss"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "win or loss: closed trades that made money or did not",
+              "title": "Outcome"
             }
           }
         ],
@@ -73347,45 +73767,26 @@
     },
     "/api/journal/calendar": {
       "get": {
-        "description": "Realised P&L by exit day with weekly and monthly totals, in the\nportfolio's base currency.",
+        "description": "Realised P&L by exit day with weekly and monthly totals, in the\nportfolio's base currency. Takes the trades list's filters.",
         "operationId": "getPnlCalendar",
         "parameters": [
           {
-            "description": "closed on or after this day (open: entered)",
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
-            "name": "since",
+            "name": "portfolio_id",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "format": "date",
+                  "maxLength": 64,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "closed on or after this day (open: entered)",
-              "title": "Since"
-            }
-          },
-          {
-            "description": "closed on or before this day (open: entered)",
-            "in": "query",
-            "name": "until",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "closed on or before this day (open: entered)",
-              "title": "Until"
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
             }
           },
           {
@@ -73430,9 +73831,8 @@
             }
           },
           {
-            "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
-            "name": "portfolio_id",
+            "name": "ticker",
             "required": false,
             "schema": {
               "anyOf": [
@@ -73444,8 +73844,185 @@
                   "type": "null"
                 }
               ],
-              "description": "One of your portfolios (404 otherwise). Default: your own book.",
-              "title": "Portfolio Id"
+              "title": "Ticker"
+            }
+          },
+          {
+            "description": "closed on or after this day (open: entered)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "closed on or after this day (open: entered)",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "closed on or before this day (open: entered)",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "closed on or before this day (open: entered)",
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mistake",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mistake"
+            }
+          },
+          {
+            "in": "query",
+            "name": "playbook_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Playbook Id"
+            }
+          },
+          {
+            "description": "followed, broke or not_said",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "followed",
+                    "broke",
+                    "not_said"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "followed, broke or not_said",
+              "title": "Plan"
+            }
+          },
+          {
+            "description": "paper or live: trades entered in that return series",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "paper",
+                    "live"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "paper or live: trades entered in that return series",
+              "title": "Series"
+            }
+          },
+          {
+            "description": "long or short",
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "long",
+                    "short"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "long or short",
+              "title": "Side"
+            }
+          },
+          {
+            "description": "win or loss: closed trades that made money or did not",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "win",
+                    "loss"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "win or loss: closed trades that made money or did not",
+              "title": "Outcome"
             }
           }
         ],
@@ -74564,6 +75141,95 @@
             }
           },
           {
+            "description": "pnl, held, entered or r; default: open first, then newest exit",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pnl",
+                    "held",
+                    "entered",
+                    "r"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pnl, held, entered or r; default: open first, then newest exit",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "description": "asc or desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          },
+          {
             "description": "one strategy id, or manual",
             "in": "query",
             "name": "sleeve",
@@ -74756,18 +75422,16 @@
             }
           },
           {
-            "description": "pnl, held, entered or r; default: open first, then newest exit",
+            "description": "long or short",
             "in": "query",
-            "name": "sort",
+            "name": "side",
             "required": false,
             "schema": {
               "anyOf": [
                 {
                   "enum": [
-                    "pnl",
-                    "held",
-                    "entered",
-                    "r"
+                    "long",
+                    "short"
                   ],
                   "type": "string"
                 },
@@ -74775,73 +75439,30 @@
                   "type": "null"
                 }
               ],
-              "description": "pnl, held, entered or r; default: open first, then newest exit",
-              "title": "Sort"
+              "description": "long or short",
+              "title": "Side"
             }
           },
           {
-            "description": "asc or desc",
+            "description": "win or loss: closed trades that made money or did not",
             "in": "query",
-            "name": "dir",
-            "required": false,
-            "schema": {
-              "default": "desc",
-              "description": "asc or desc",
-              "enum": [
-                "asc",
-                "desc"
-              ],
-              "title": "Dir",
-              "type": "string"
-            }
-          },
-          {
-            "description": "page size",
-            "in": "query",
-            "name": "limit",
+            "name": "outcome",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "page size",
-              "title": "Limit"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "One of your portfolios (404 otherwise). Default: your own book.",
-            "in": "query",
-            "name": "portfolio_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
+                  "enum": [
+                    "win",
+                    "loss"
+                  ],
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "One of your portfolios (404 otherwise). Default: your own book.",
-              "title": "Portfolio Id"
+              "description": "win or loss: closed trades that made money or did not",
+              "title": "Outcome"
             }
           }
         ],
@@ -75380,6 +76001,146 @@
           "journal"
         ],
         "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/journal/trades/{trade_id}/review-history": {
+      "get": {
+        "description": "Every saved version of a trade's review, newest first, with who\nsaved it and when. A save never overwrites an earlier version.",
+        "operationId": "listJournalReviewHistory",
+        "parameters": [
+          {
+            "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
+            "in": "path",
+            "name": "trade_id",
+            "required": true,
+            "schema": {
+              "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
+              "minimum": 1,
+              "title": "Trade Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReviewVersionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Journal Review History",
+        "tags": [
+          "journal"
+        ]
       }
     },
     "/api/lab/backtests": {

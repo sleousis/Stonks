@@ -330,3 +330,37 @@ def test_an_open_leg_without_a_close_has_no_mark_date():
     fills = [_fill(1, "b1", "buy", 10, 100.0, 0)]
     [t] = build_trades(_ledger(fills), bars=None, now=NOW)
     assert t.is_open and t.mark_date is None
+
+
+@pytest.mark.parametrize(
+    ("exit_cid", "context", "trigger"),
+    [
+        # the tick's risk rules record their trigger on the order
+        ("2026-03-03:none:X.US:sell", {"trigger": "risk_rule"}, "risk_rule"),
+        # a rule's own order with no recorded trigger (an intraday loss flatten)
+        ("2026-03-03:risk.intraday_loss:X.US:sell:1530", None, "risk_rule"),
+        # the intraday engine's flatten order under a halt
+        ("2026-03-03:flatten:X.US:sell", None, "halt"),
+        # an order a halt records as its trigger
+        ("2026-03-03:x:X.US:sell", {"trigger": "halt"}, "halt"),
+    ],
+)
+def test_risk_rule_and_halt_exits_never_read_as_by_hand(exit_cid, context, trigger):
+    """REQ-BOOKS-INT-3: kill switch, circuit breaker, halt and risk rule
+    exits are named risk_rule or halt, never manual."""
+    fills = [
+        _fill(1, "b1", "buy", 10, 100.0, 0),
+        _fill(2, exit_cid, "sell", 10, 95.0, 1, strategy=None),
+    ]
+    orders = [_order(exit_cid, "sell", context=context, day=1)]
+    [t] = build_trades(_ledger(fills, orders), bars=None, now=NOW)
+    assert t.exit_trigger == trigger
+
+
+def test_an_exit_with_no_strategy_and_no_person_is_a_risk_rule():
+    fills = [
+        _fill(1, "b1", "buy", 10, 100.0, 0),
+        _fill(2, "rule-exit", "sell", 10, 95.0, 1, strategy=None),
+    ]
+    [t] = build_trades(_ledger(fills), bars=None, now=NOW)
+    assert t.exit_trigger == "risk_rule"
