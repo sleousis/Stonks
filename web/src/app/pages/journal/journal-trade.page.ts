@@ -19,18 +19,20 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, toneClass } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { DateTimePipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
+import { DateTimePipe, DayPipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import {
+  excursionsNote,
   exitLabel,
   formatHolding,
   formatR,
   formatShare,
   parseLabels,
   sleeveLabel,
+  sourceLabel,
 } from './journal-format';
 import { ValueText } from '../../shared/ui/value-text';
 import { JournalScreenshots } from './journal-screenshots';
@@ -72,6 +74,7 @@ const STOP_SOURCES: Record<string, string> = {
     MoneyPipe,
     NumPipe,
     DateTimePipe,
+    DayPipe,
   ],
   styleUrl: './journal.scss',
   template: `
@@ -113,6 +116,9 @@ const STOP_SOURCES: Record<string, string> = {
                     ><span class="num">{{ l.quantity | num }}</span> {{ t.ticker }}</strong
                   >
                   <span class="muted">{{ sleeve(t.sleeve, t.sleeve_name) }}, {{ t.side | t }}</span>
+                  @if (source(t.source); as from) {
+                    <span class="muted">{{ from }}</span>
+                  }
                 </p>
                 <dl class="facts">
                   <div>
@@ -128,6 +134,10 @@ const STOP_SOURCES: Record<string, string> = {
                       {{ l.exit_price | money: { currency: l.currency } }}
                       @if (!l.is_open) {
                         <span class="when">{{ l.exit_at | dateTime }}</span>
+                      } @else if (l.mark_date) {
+                        <span class="when">{{ 'on {day}' | t: { day: (l.mark_date | day) } }}</span>
+                      } @else {
+                        <span class="when">{{ 'No close stored, last fill price shown' | t }}</span>
                       }
                     </dd>
                   </div>
@@ -160,6 +170,9 @@ const STOP_SOURCES: Record<string, string> = {
                     <dd>{{ exit(l) }}</dd>
                   </div>
                 </dl>
+                @if (noMoves(l.excursions_missing); as why) {
+                  <p class="muted">{{ why }}</p>
+                }
                 @if (l.stop_price !== null && l.stop_price !== undefined) {
                   <p class="muted">
                     {{
@@ -397,6 +410,14 @@ export class JournalTradePage {
 
   protected sleeve(s: string, name?: string | null): string {
     return sleeveLabel(s, name);
+  }
+
+  protected source(source: string | null | undefined): string | null {
+    return sourceLabel(source);
+  }
+
+  protected noMoves(reason: string | null | undefined): string | null {
+    return excursionsNote(reason);
   }
 
   protected stopSource(source: string | null | undefined): string {
