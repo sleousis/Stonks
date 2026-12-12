@@ -218,3 +218,59 @@ def test_offsite_backup_check_only_when_turned_on(state, lake_trending, tmp_path
     check = _by_name(report)["offsite_backup"]
     assert not check.ok and "50.0h old" in check.detail
     assert "offsite_backup" not in OPERATIONAL_CHECKS
+
+
+# ---- free disk space (REQ-OPS-HLT-9) ------------------------------------------------
+
+
+def _disk(monkeypatch, *, total: int, free: int) -> list:
+    from stonks.ops import disk
+
+    seen: list = []
+
+    def fake(path):
+        seen.append(path)
+        return disk.DiskSpace(total=total, free=free)
+
+    monkeypatch.setattr(disk, "disk_space", fake)
+    return seen
+
+
+def test_plenty_of_free_disk_space_is_healthy(state, lake_trending, monkeypatch):
+    seen = _disk(monkeypatch, total=1000 * 10**9, free=400 * 10**9)
+    report = check_health(state, lake_trending, UNIVERSE, HealthConfig(), now=NOW)
+    check = _by_name(report)["disk_space"]
+    assert check.ok, check.detail
+    assert "400.0 GB free" in check.detail
+    assert seen and str(seen[0]) == str(lake_trending.path.parent)
+
+
+def test_under_15_percent_free_fails_the_report(state, lake_trending, monkeypatch):
+    # 140 GB free is plenty of gigabytes, but only 14% of a 1 TB disk.
+    _disk(monkeypatch, total=1000 * 10**9, free=140 * 10**9)
+    report = check_health(state, lake_trending, UNIVERSE, HealthConfig(), now=NOW)
+    check = _by_name(report)["disk_space"]
+    assert not check.ok and not report.healthy
+    assert "140.0 GB free of 1.0 TB (14%)" in check.detail
+    assert "at least 15% and 20.0 GB" in check.detail
+
+
+def test_under_20_gb_free_fails_the_report(state, lake_trending, monkeypatch):
+    # 19 GB is 19% of a 100 GB disk: the percentage passes, the floor does not.
+    _disk(monkeypatch, total=100 * 10**9, free=19 * 10**9)
+    report = check_health(state, lake_trending, UNIVERSE, HealthConfig(), now=NOW)
+    assert not _by_name(report)["disk_space"].ok
+
+
+def test_disk_space_limits_are_configurable(state, lake_trending, monkeypatch):
+    _disk(monkeypatch, total=100 * 10**9, free=19 * 10**9)
+    config = HealthConfig(min_free_disk_pct=10, min_free_disk_gb=5)
+    report = check_health(state, lake_trending, UNIVERSE, config, now=NOW)
+    assert _by_name(report)["disk_space"].ok
+
+
+def test_disk_space_never_opens_the_trading_halt():
+    from stonks.production.halts import OPERATIONAL_CHECKS
+
+    # A full disk fails the writes themselves; buys are not stopped for it.
+    assert "disk_space" not in OPERATIONAL_CHECKS

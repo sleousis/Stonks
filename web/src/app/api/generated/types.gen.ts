@@ -7045,6 +7045,14 @@ export type HealthConfig = {
      */
     max_bar_age_days?: number;
     /**
+     * Min Free Disk Gb
+     */
+    min_free_disk_gb?: number;
+    /**
+     * Min Free Disk Pct
+     */
+    min_free_disk_pct?: number;
+    /**
      * Slow Query Window Minutes
      */
     slow_query_window_minutes?: number;

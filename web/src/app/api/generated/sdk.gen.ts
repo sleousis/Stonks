@@ -1871,7 +1871,7 @@ export const restoreBackup = <ThrowOnError extends boolean = false>(options: Opt
  * Verify Backup
  *
  * Re-check a backup's checksums, schema versions and row counts. Takes a
- * while for a large lake.
+ * while for a large lake. Audited.
  */
 export const verifyBackup = <ThrowOnError extends boolean = false>(options: Options<VerifyBackupData, ThrowOnError>): RequestResult<VerifyBackupResponses, VerifyBackupErrors, ThrowOnError> => (options.client ?? client).post<VerifyBackupResponses, VerifyBackupErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

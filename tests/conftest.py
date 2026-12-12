@@ -26,6 +26,7 @@ from pathlib import Path
 import dotenv
 import pytest
 
+from stonks.ops.disk import DiskSpace
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies._wrapping import TRUSTED_INNER_PREFIXES
@@ -124,6 +125,14 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # is marked ``lockbox``.
     if request.node.get_closest_marker("lockbox") is None:
         monkeypatch.setattr("stonks.app.lab_lockbox.LabLockbox.start", lambda self: None)
+    # Free disk space is the machine's, not the test's: the health report
+    # (REQ-OPS-HLT-9) and the backup's space check (REQ-OPS-BAK-21) see a
+    # roomy disk unless a test sets its own.
+    monkeypatch.setattr("stonks.ops.disk.disk_space", _roomy_disk)
+
+
+def _roomy_disk(path: object) -> DiskSpace:
+    return DiskSpace(total=4 * 10**12, free=2 * 10**12)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

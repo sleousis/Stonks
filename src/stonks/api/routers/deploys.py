@@ -176,7 +176,7 @@ class DeployBackupView(BaseModel):
 def start_deploy_backup(services: ServicesDep, principal: PrincipalDep) -> DeployBackupView:
     """The backup an update takes before the swap: the one job a drained
     app still starts."""
-    job = services.backups.submit(owner_id=None, during_drain=True)
+    job = services.backups.submit(owner_id=None, during_drain=True, actor=principal.actor)
     return DeployBackupView(id=job.id, status=job.status)
 
 
@@ -203,11 +203,11 @@ def get_deploy_backup(job_id: str, services: ServicesDep) -> DeployBackupView:
     operation_id="verifyDeployBackup",
     dependencies=needs(Permission.APP_RESTART),
 )
-def verify_deploy_backup(job_id: str, services: ServicesDep) -> VerifyView:
+def verify_deploy_backup(job_id: str, services: ServicesDep, principal: PrincipalDep) -> VerifyView:
     """Verify the update's backup (checksums, schema versions, row counts)."""
     services.drain.renew()
     job = services.runner.store.get(job_id)
     backup_id = (job.result or {}).get("backup_id") if job.status == "succeeded" else None
     if job.kind != "backup" or not backup_id:
         raise ValidationError(f"{job_id} is not a finished backup job")
-    return services.backups.verify(str(backup_id))
+    return services.backups.verify(str(backup_id), actor=principal.actor)

@@ -14,6 +14,9 @@ Checks:
 - ``price_check`` and ``price_gap``: the newest second-source price check
   (roadmap 23.6). A systematic gap fails ``price_check`` and keeps the
   operational halt open; held tickers fail ``price_gap``.
+- ``disk_space``: the disk holding the lake has at least
+  ``min_free_disk_pct`` percent and ``min_free_disk_gb`` GB free
+  (REQ-OPS-HLT-9). It never opens the operational halt.
 
 A check that itself crashes (missing table, locked file) is reported as
 failed rather than raised: a health command that dies is not a healthy one.
@@ -91,6 +94,7 @@ def check_health(
     checks.extend(_guard("lab_queue", lambda: [_lab_queue(state, config, now)]))
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))
     checks.extend(_guard("price_check", lambda: _price_check(state)))
+    checks.extend(_guard("disk_space", lambda: _disk_space(lake, config)))
     if settings is not None and settings.backup.offsite.enabled:
         checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
     report = HealthReport(checks=checks, checked_at=now)
@@ -226,6 +230,28 @@ def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
 
     result = offsite_health(settings, now=now)
     return HealthCheck(name="offsite_backup", ok=result.ok, detail=result.detail)
+
+
+def _disk_space(lake: DuckDBLake, config: HealthConfig) -> list[HealthCheck]:
+    """``disk_space``: free space on the disk holding the lake, against both
+    limits. The detail names sizes only, never the path."""
+    from stonks.ops import disk
+
+    if str(lake.path) == ":memory:":
+        return []
+    space = disk.disk_space(lake.path.parent)
+    floor = config.min_free_disk_gb * disk.GB
+    ok = space.free_pct >= config.min_free_disk_pct and space.free >= floor
+    detail = (
+        f"{disk.format_bytes(space.free)} free of {disk.format_bytes(space.total)} "
+        f"({int(space.free_pct)}%) on the data disk"
+    )
+    if not ok:
+        detail += (
+            f"; it needs at least {config.min_free_disk_pct:g}% and "
+            f"{disk.format_bytes(floor)} free. See docs/runbooks/disk-full.md"
+        )
+    return [HealthCheck(name="disk_space", ok=ok, detail=detail)]
 
 
 def _guard(name: str, fn: Callable[[], list[HealthCheck]]) -> list[HealthCheck]:
