@@ -77,10 +77,13 @@ export function megabytes(bytes: number): string {
   styles: `
     :host {
       display: block;
+      min-width: 0;
+      max-width: 100%;
       margin-top: 1.5rem;
     }
     .scroll {
       overflow-x: auto;
+      max-width: 100%;
     }
     table {
       border-collapse: collapse;

@@ -68,6 +68,11 @@ export function shiftLabel(shift: number): string {
     </figure>
   `,
   styles: `
+    :host {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+    }
     .stress {
       margin: 0;
     }
@@ -77,6 +82,7 @@ export function shiftLabel(shift: number): string {
     }
     .scroll {
       overflow-x: auto;
+      max-width: 100%;
     }
     table {
       border-collapse: collapse;

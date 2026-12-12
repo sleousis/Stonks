@@ -1,10 +1,19 @@
-import { ChangeDetectionStrategy, Component, inject, resource, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  resource,
+  signal,
+} from '@angular/core';
 
 import type { CoveredCallRowView } from '../../api/models';
 import { OptionsService } from '../../api/options.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { formatDate, formatMoney, formatNumber, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { NoBook, bookState } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
 export const DELTAS: readonly number[] = [0.2, 0.3, 0.4];
@@ -34,7 +43,7 @@ export function callText(row: CoveredCallRowView): string {
 @Component({
   selector: 'app-covered-calls-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, EmptyState, ErrorState, LoadingState],
+  imports: [TranslatePipe, EmptyState, ErrorState, LoadingState, NoBook],
   template: `
     <div class="pickers">
       <div class="field">
@@ -54,7 +63,11 @@ export function callText(row: CoveredCallRowView): string {
         </select>
       </div>
     </div>
-    @if (view.error(); as err) {
+    @if (book() === 'none') {
+      <app-no-book
+        [message]="'Covered call yields show here for the stocks your book holds.' | t"
+      />
+    } @else if (view.error(); as err) {
       <app-error-state
         [title]="'Could not load covered call yields' | t"
         [error]="err"
@@ -113,6 +126,11 @@ export function callText(row: CoveredCallRowView): string {
     }
   `,
   styles: `
+    :host {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+    }
     .pickers {
       display: flex;
       flex-wrap: wrap;
@@ -121,6 +139,7 @@ export function callText(row: CoveredCallRowView): string {
     }
     .scroll {
       overflow-x: auto;
+      max-width: 100%;
     }
     table {
       border-collapse: collapse;
@@ -145,6 +164,8 @@ export function callText(row: CoveredCallRowView): string {
 })
 export class CoveredCallsCard {
   private readonly api = inject(OptionsService);
+  private readonly ctx = inject(PortfolioContextService);
+  protected readonly book = computed(() => bookState(this.ctx));
 
   protected readonly deltas = DELTAS;
   protected readonly days = DAYS;
@@ -152,7 +173,10 @@ export class CoveredCallsCard {
   protected readonly dte = signal(30);
 
   protected readonly view = resource({
-    params: () => ({ delta: this.delta(), dte: this.dte() }),
+    params: () =>
+      this.book() === 'ready'
+        ? { delta: this.delta(), dte: this.dte(), portfolio: this.ctx.selectedId() }
+        : undefined,
     loader: ({ params }) => this.api.coveredCalls(params.delta, params.dte),
   });
 

@@ -1,7 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import type { CoveredCallRowView, CoveredCallsView } from '../../api/models';
 import { OptionsService } from '../../api/options.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { CoveredCallsCard, callText } from './covered-calls-card';
 
 const OK: CoveredCallRowView = {
@@ -46,6 +49,10 @@ describe('CoveredCallsCard', () => {
       imports: [CoveredCallsCard],
       providers: [
         {
+          provide: PortfolioContextService,
+          useValue: { state: signal('ready'), noBook: () => false, selectedId: () => 'pf_default' },
+        },
+        {
           provide: OptionsService,
           useValue: {
             coveredCalls: (d: number, n: number) => {
@@ -74,5 +81,29 @@ describe('CoveredCallsCard', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(calls.at(-1)).toEqual([0.4, 30]);
+  });
+
+  it('asks nothing for a trader with no portfolio', async () => {
+    let asked = 0;
+    TestBed.configureTestingModule({
+      imports: [CoveredCallsCard],
+      providers: [
+        provideRouter([]),
+        {
+          provide: PortfolioContextService,
+          useValue: { state: signal('ready'), noBook: () => true, selectedId: () => null },
+        },
+        {
+          provide: OptionsService,
+          useValue: { coveredCalls: () => (asked++, Promise.resolve(VIEW)) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(CoveredCallsCard);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(asked).toBe(0);
+    expect(fixture.nativeElement.querySelector('app-no-book')).not.toBeNull();
   });
 });
