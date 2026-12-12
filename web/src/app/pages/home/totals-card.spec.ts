@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../api/provide-api';
+import { formatDate } from '../../core/format/format';
 
 import { nextRequest, tick } from '../../../testing/http';
 
@@ -52,6 +53,8 @@ describe('TotalsCard', () => {
       live: { portfolios: 1, cash: 10_000, total_value: 200_000 },
 
       fx_missing: ['CHF'],
+
+      fx_date: '2026-12-11',
     });
 
     await settle(fixture);
@@ -59,6 +62,9 @@ describe('TotalsCard', () => {
     const text = el.textContent ?? '';
 
     expect(el.querySelector('h2')?.textContent).toContain('All traders');
+
+    // REQ-PORT-PNL-18: the sums name the day of the rates they used
+    expect(text).toContain(`exchange rates known on ${formatDate('2026-12-11')}`);
 
     expect(text).toMatch(/Real money\s*€200,000\.00/);
 

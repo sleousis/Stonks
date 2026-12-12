@@ -10,7 +10,11 @@ Opening orders are clipped, in the order given, so that:
 What was already sent today comes from ``ctx.live`` (read from ``orders``).
 An order is valued at its limit price when it has one, else at the
 reference price (``production.live.quotes``). An opening order with no
-price at all is dropped. Closing orders are never touched (P28). Acts only
+price at all is dropped. Every cap is in the portfolio's currency: with
+the book's FX view (``ctx.fx``, REQ-PORT-PRE-15) prices and limits are
+already converted at the rate known at the decision, a live quote is
+converted by :func:`~stonks.production.live.quotes.reference_price`, and an
+opening order whose currency has no rate is dropped. Closing orders are never touched (P28). Acts only
 on live books. The per-order (5,000) and per-day (25,000) caps are finite
 by default (REQ-PORT-PRE-4, owner decision PORT1); the owner and global
 caps are off (``None``). Portfolio and owner overrides can only tighten
@@ -57,7 +61,8 @@ class LiveNotionalCapsSettings(BaseModel):
 
 
 def order_price(order: Order, ctx: RiskContext) -> float | None:
-    """The price an order is valued at: its limit, else the reference."""
+    """The price an order is valued at, in the book's currency: its limit,
+    else the reference."""
     if order.limit_price is not None:
         return order.limit_price
     ref = reference_price(ctx, order.ticker)
@@ -90,6 +95,10 @@ class LiveNotionalCaps(RiskRule):
         for order in orders:
             if not is_opening_order(order, ctx):
                 kept.append(order)
+                continue
+            if ctx.fx is not None and ctx.fx.rate(order.ticker) is None:
+                # REQ-PORT-PRE-15: no rate, no value in the portfolio currency
+                adjustments.append(adjustment(order, self.name, 0.0, ctx.fx.reason(order.ticker)))
                 continue
             px = order_price(order, ctx)
             if px is None:

@@ -246,3 +246,26 @@ def test_a_flow_in_another_currency_without_a_rate_counts_its_day_as_flat(lake, 
     assert values[-1] == pytest.approx(1_500.0)
     assert values[-1] / values[-2] == pytest.approx(1.0)
     assert values[1] / values[0] == pytest.approx(1.1)
+
+
+def test_sectors_are_the_ones_known_on_the_decision_date(lake, tmp_path):
+    """REQ-PORT-RULE-14, P12: a reclassification seen after the decision
+    never reaches the sector cap of an earlier day."""
+    from stonks.store.state import SqliteState
+
+    lake.con.execute("DELETE FROM instrument_sector_versions")
+    lake.con.execute(
+        "INSERT INTO instrument_sector_versions (ticker, sector, gic_sector, known_at) VALUES"
+        " ('A.US', 'Energy', NULL, '2026-01-05 00:00:00'),"
+        " ('A.US', 'Technology', NULL, '2026-04-02 09:00:00')"
+    )
+    state = SqliteState(tmp_path / "state.sqlite")
+    state.migrate()
+    try:
+        portfolio = Portfolio(cash=100.0, positions={"A.US": 5.0})
+        before = build_risk_context(lake, state, portfolio, {"A.US": 12.0}, AS_OF)
+        after = build_risk_context(lake, state, portfolio, {"A.US": 12.0}, date(2026, 4, 3))
+    finally:
+        state.close()
+    assert before.sectors == {"A.US": "Energy"}
+    assert after.sectors == {"A.US": "Technology"}

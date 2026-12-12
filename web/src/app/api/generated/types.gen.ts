@@ -7802,6 +7802,10 @@ export type InsightsTotalsView = {
     currency?: string;
     exposure: Exposure;
     /**
+     * Fx Date
+     */
+    fx_date?: string | null;
+    /**
      * Fx Missing
      */
     fx_missing?: Array<string>;
@@ -15911,6 +15915,12 @@ export type PortfolioTotalsView = {
      * The currency of every sum.
      */
     currency?: string;
+    /**
+     * Fx Date
+     *
+     * The day the FX rates were read for: each book is converted at the latest rate on or before it (REQ-PORT-PNL-18).
+     */
+    fx_date?: string | null;
     /**
      * Fx Missing
      *

@@ -14428,6 +14428,18 @@
           "exposure": {
             "$ref": "#/components/schemas/Exposure"
           },
+          "fx_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Date"
+          },
           "fx_missing": {
             "items": {
               "type": "string"
@@ -29114,6 +29126,19 @@
             "description": "The currency of every sum.",
             "title": "Currency",
             "type": "string"
+          },
+          "fx_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the FX rates were read for: each book is converted at the latest rate on or before it (REQ-PORT-PNL-18).",
+            "title": "Fx Date"
           },
           "fx_missing": {
             "description": "Book currencies with no FX rate to the totals currency: left out.",

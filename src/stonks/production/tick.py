@@ -95,7 +95,7 @@ from stonks.execution.reconcile import (
     startup_reconcile,
 )
 from stonks.factors.style import safe_style_exposures, uses_style_model
-from stonks.fx import load_fx_rates
+from stonks.fx import FxRates, load_fx_rates
 from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
@@ -1239,6 +1239,17 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         held = held_tickers(portfolio.positions)
         log.info("tick.engine_sleeve", tickers=sorted(engine_sleeve))
 
+    #: REQ-PORT-CON-19, PNL-18: a book at a real broker holds its cash in
+    #: its own currency, so it is sized and valued in it. The simulated
+    #: ledger settles fills in the instrument's currency (one unit).
+    book_currency = book.spec.currency if external else None
+
+    def snapshot_marks(marks: Mapping[str, float]) -> dict[str, float]:
+        """The marks a snapshot values the book at, in its own currency."""
+        if not book_currency:
+            return dict(marks)
+        return _book_marks(run, book_currency, marks)
+
     def own_view(held_now: Portfolio) -> dict[str, float]:
         """The positions of an account at a real broker that are the book's
         own (its fills explain them), never the owner's manual ones."""
@@ -1329,7 +1340,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                         portfolio.positions, _ledger_fills(stop_fills), verdict
                     )
                 if persist_corporate_actions() or applied or stop_fills or paper.outcomes:
-                    _snapshot_portfolio(state, tick_id, account, prices, as_of, portfolio_id=scope)
+                    _snapshot_portfolio(
+                        state, tick_id, account, snapshot_marks(prices), as_of, portfolio_id=scope
+                    )
         log.info("tick.portfolio_noop", reason=reason)
         return result(
             "noop",
@@ -1369,6 +1382,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         asset_classes=asset_classes,
         vols_annual=({} if construction.is_single_winner else run.vols([*universe, *held])),
     )
+    if book_currency:
+        # REQ-PORT-CON-19: a book at a real broker holds its cash in its own
+        # currency, so it sizes in it at the rates known at as_of (prices
+        # are in each instrument's major unit). The simulated ledger settles
+        # fills in the instrument's currency, so a paper book keeps one unit.
+        market = _with_fx(run, market, book_currency, [*universe, *account.positions])
     lookback = portfolio_returns.returns_lookback(construction)
     if lookback is not None:
         # 9.5.1: the covariance constructors read daily returns up to as_of
@@ -1445,6 +1464,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         risk_context=risk_context,
         allow_short=book.spec.allow_short,
         lots=settings.lot_rule(external=external),
+        currency=book_currency,
     )
     candidates = None if book.legacy else set(strategy_ids)
 
@@ -1796,7 +1816,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             persist_corporate_actions()
             if financing is not None:
                 record_accrual(state, portfolio_id, as_of, financing, tick_id=tick_id)
-            _snapshot_portfolio(state, tick_id, after, marks, as_of, portfolio_id=scope)
+            _snapshot_portfolio(
+                state, tick_id, after, snapshot_marks(marks), as_of, portfolio_id=scope
+            )
             # attribution counts the book's own shares, never the owner's
             if connection:
                 own_after = Portfolio(cash=after.cash, positions=own_view(after))
@@ -1882,6 +1904,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 else {}
             ),
             "stale_buys_dropped": pipeline.stale_buys,
+            **({"fx_missing": pipeline.fx_missing} if pipeline.fx_missing else {}),
             **(pipeline.lots.summary() if pipeline.lots is not None else {}),
             **({"price_check_held": sorted(run.price_holds)} if run.price_holds else {}),
             **({"outside_universe_skipped": outside} if outside else {}),
@@ -1930,6 +1953,7 @@ def _live_context(
             lake=run.lake,
             account_settings=settings_of(book.spec.risk, "account_rules"),
             external_positions=external_positions,
+            currency=book.spec.currency,
         )
     except Exception as exc:
         run.log.error("tick.live_context_failed", portfolio_id=book.portfolio_id, error=str(exc))
@@ -2946,6 +2970,42 @@ def _safe_notify(notifier: Notifier | None, notification: Notification, log: Any
         notifier.notify(notification)
     except Exception as exc:
         log.error("tick.notify_failed", error=str(exc), error_type=type(exc).__name__)
+
+
+def _with_fx(
+    run: _TickRun, market: MarketView, currency: str, tickers: Sequence[str]
+) -> MarketView:
+    """``market`` with each ticker's currency and the FX rates known at the
+    tick's ``as_of`` (REQ-PORT-CON-19, P12). Only when some ticker is in
+    another currency; a lake that cannot be read leaves no rates, so opening
+    orders in another currency are dropped rather than sized at par."""
+    from stonks.fx.units import instrument_currencies
+
+    target = currency.upper()
+    try:
+        currencies = instrument_currencies(run.lake, tickers)
+        foreign = {c for c in currencies.values() if c != target}
+        if not foreign:
+            return market
+        rates = load_fx_rates(run.lake, {*foreign, target}, end=run.as_of)
+    except Exception as exc:
+        run.log.warning("tick.fx_unreadable", currency=target, error=str(exc))
+        currencies, rates = dict.fromkeys(tickers, "unknown"), FxRates([])
+    return replace(market, currencies=currencies, fx=rates)
+
+
+def _book_marks(run: _TickRun, currency: str, marks: Mapping[str, float]) -> dict[str, float]:
+    """``marks`` in ``currency`` at the rates known at ``as_of`` (PNL-18).
+    A ticker with no rate keeps its own price, and the log names it."""
+    from stonks.fx.book import book_fx
+
+    market = _with_fx(run, MarketView(as_of=run.as_of, prices=marks), currency, list(marks))
+    fx = book_fx(market.currencies, marks, currency, market.fx, run.as_of)
+    if fx is None:
+        return dict(marks)
+    if fx.missing:
+        run.log.warning("tick.snapshot_fx_missing", currency=fx.currency, missing=dict(fx.missing))
+    return fx.convert_prices(marks)
 
 
 def _asset_classes(lake: DuckDBLake, tickers: Sequence[str]) -> dict[str, str]:
