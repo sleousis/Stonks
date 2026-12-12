@@ -46,9 +46,9 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from typing import Any, cast
@@ -107,8 +107,18 @@ _KNOWN_LIMITS: dict[tuple[str, str], VendorLimits] = {
 }
 
 
-def vendor_limits(source_id: str, plan: str | None) -> VendorLimits:
-    return _KNOWN_LIMITS.get((source_id, plan or ""), VendorLimits())
+def vendor_limits(
+    source_id: str,
+    plan: str | None,
+    history_days: Mapping[str, Mapping[str, int]] | None = None,
+) -> VendorLimits:
+    """The plan's limits. ``history_days`` (``[ensure] history_days``) sets
+    the history window per source and plan, ``0`` for no limit."""
+    limits = _KNOWN_LIMITS.get((source_id, plan or ""), VendorLimits())
+    days = (history_days or {}).get(source_id, {}).get(plan or "")
+    if days is None:
+        return limits
+    return replace(limits, max_history_days=days or None)
 
 
 # ---- rate limiting -----------------------------------------------------------------------
@@ -273,7 +283,9 @@ class DataEnsurer:
         self._clock = clock
         self._sessions = sessions if sessions is not None else default_sessions()
         sid = source.source_id
-        self._limits = vendor_limits(sid, self._settings.plans.get(sid))
+        self._limits = vendor_limits(
+            sid, self._settings.plans.get(sid), self._settings.history_days
+        )
         rate = self._settings.requests_per_second.get(
             sid, self._settings.default_requests_per_second
         )

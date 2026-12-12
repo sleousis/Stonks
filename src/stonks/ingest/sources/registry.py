@@ -40,6 +40,7 @@ def build_eodhd(cfg: SourcesConfig, **options: Any) -> DataSource:
         timeout_seconds=eodhd.timeout_seconds,
         max_retries=eodhd.max_retries,
         retry_backoff_seconds=eodhd.retry_backoff_seconds,
+        call_costs=eodhd.call_costs,
         **options,
     )
 

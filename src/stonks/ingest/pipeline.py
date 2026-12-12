@@ -26,6 +26,7 @@ import requests
 from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
+from stonks.ingest.key_refusals import forget_refusal, record_refusal
 from stonks.ingest.metadata_bundle import CompanyPart, MetadataBundle
 from stonks.ingest.minimal_profile import minimal_profile
 from stonks.ingest.quality import (
@@ -39,6 +40,7 @@ from stonks.ingest.quality import (
 )
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.ingest.reference_schemas import TreasuryCurve
+from stonks.ingest.run_errors import ABORTED_MESSAGE, plain_run_error
 from stonks.ingest.schemas import (
     DefiTvlRow,
     FinancialStatementsBundle,
@@ -47,7 +49,7 @@ from stonks.ingest.schemas import (
     RawPriceBar,
 )
 from stonks.ingest.sessions import SessionCloses, default_sessions, drop_open_sessions
-from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.ingest.sources.base import DataSource, DataSourceError, KeyRefusedError
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
 from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
@@ -765,6 +767,8 @@ class IngestPipeline:
         fail, one :class:`DataSourceError` carries both errors."""
         try:
             return list(fetch(self._source, ticker)), self._source.source_id
+        except KeyRefusedError:
+            raise  # the run ends on a refused key (REQ-DATA-SRC-13)
         except _SOFT_FAIL_EXCEPTIONS as exc:
             if self._fallback is None:
                 raise
@@ -940,6 +944,8 @@ class IngestPipeline:
         unexpected: list[tuple[str, str]] = []
         unexpected_detail: str | None = None
         last_error: str | None = None
+        last_exc: BaseException | None = None
+        refused = False
         tag = getattr(self._lake, "revision_tag", None)
         beat = time.monotonic()
         try:
@@ -955,10 +961,26 @@ class IngestPipeline:
                     fetching.detail(_unit_detail(context, failed))
                     try:
                         fields = work()
+                    except KeyRefusedError as exc:
+                        # REQ-DATA-SRC-13: every later request fails the same
+                        # way, so the run stops here and ends ``error``.
+                        # this unit and every one not tried yet failed
+                        rest = units[ok + failed :]
+                        left = len(rest)
+                        failed += left
+                        failed_units.extend(str(c.get("ticker", c)) for c, _ in rest)
+                        last_error = format_exception(exc)
+                        last_exc = exc
+                        refused = True
+                        record_refusal(exc.source_id, exc.key_fingerprint)
+                        log.error(f"{event}.key_refused", **context, error=last_error)
+                        fetching.advance(left)
+                        break
                     except _SOFT_FAIL_EXCEPTIONS as exc:
                         failed += 1
                         failed_units.append(str(context.get("ticker", context)))
                         last_error = format_exception(exc)
+                        last_exc = exc
                         log.warning(f"{event}.failed", **context, error=last_error)
                         fetching.advance()
                         continue
@@ -971,6 +993,7 @@ class IngestPipeline:
                         name = str(context.get("ticker", context))
                         failed_units.append(name)
                         last_error = format_exception(exc)
+                        last_exc = exc
                         unexpected.append((name, last_error))
                         if unexpected_detail is None:
                             unexpected_detail = _traceback_text(exc)
@@ -981,7 +1004,7 @@ class IngestPipeline:
                     log.info(f"{event}.ingested", **context, **fields)
                     fetching.advance()
                 fetching.detail(_unit_detail({}, failed))
-            status = _status(ok, failed)
+            status = "error" if refused else _status(ok, failed)
         except BaseException as exc:
             # BaseException on purpose: SystemExit / KeyboardInterrupt must
             # also close the row to a terminal status before propagating.
@@ -991,20 +1014,31 @@ class IngestPipeline:
                 tickers_ok=ok,
                 tickers_failed=failed,
                 status="error",
-                error=last_error,
+                error=ABORTED_MESSAGE,
                 error_detail=_traceback_text(exc),
             )
             log.error("run.aborted", status="error", error=last_error)
             raise
 
+        # REQ-DATA-ING-10: a plain sentence for everyone, the raw
+        # (credential-scrubbed) error and any traceback for admins.
+        failing = status in ("error", "partial") and last_exc is not None
         self._lake.close_ingest_run(
             run_id,
             tickers_ok=ok,
             tickers_failed=failed,
             status=status,
-            error=last_error if status in ("error", "partial") else None,
-            error_detail=unexpected_detail,
+            error=(
+                plain_run_error(last_exc, failed=failed, total=len(units))
+                if failing and last_exc is not None
+                else None
+            ),
+            error_detail=(
+                "\n\n".join(t for t in (last_error, unexpected_detail) if t) if failing else None
+            ),
         )
+        if ok and not refused:
+            forget_refusal(self._source.source_id)
         log.info("run.finished", status=status, tickers_ok=ok, tickers_failed=failed)
         if unexpected:
             self._alert_unexpected(run_id, kind, unexpected)

@@ -642,6 +642,11 @@ reserve_fraction = 0.1             # part of the daily limit kept back
 # All-in-one set "all_in_one" in your own config or STONKS_EODHD_PLAN.
 eodhd = "free"
 
+[ensure.history_days.eodhd]
+# Days of daily history each EODHD plan serves (0: no limit).
+free = 365
+all_in_one = 0
+
 [notify]
 # Backends: "log" (structlog), "webhook" (JSON POST), "store" (the state DB's
 # alerts table, read by GET /api/alerts) and/or "outbox" (every active admin's
@@ -688,6 +693,20 @@ base_url = "https://eodhd.com/api"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 1.0
+
+[sources.eodhd.call_costs]
+# API calls one request costs, as EODHD counts them against the daily
+# allowance (measured on All-in-one). Any other request costs `other`.
+other = 1          # end-of-day prices, splits, dividends, symbol lists, calendars
+intraday = 5
+news = 5
+sentiment = 5
+fundamentals = 10
+market_cap = 10
+insiders = 10
+macro = 10
+bulk_day = 100     # one exchange's bars for one day
+user = 0           # the account's own usage
 
 [sources.yahoo]
 timeout_seconds = 30

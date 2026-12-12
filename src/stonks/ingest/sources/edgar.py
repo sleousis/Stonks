@@ -72,6 +72,8 @@ HOLDINGS_FORMS = ("13F-HR", "13F-HR/A")
 #: 13F values were reported in thousands of dollars before this filing date.
 _DOLLAR_VALUES_FROM = date(2023, 1, 3)
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+#: The shortest gap between two requests (8 a second, under the SEC's 10).
+MIN_REQUEST_INTERVAL_SECONDS = 0.125
 
 Relation = Literal["officer", "director", "officer_and_director", "ten_percent_owner", "other"]
 
@@ -364,7 +366,8 @@ class EdgarDataSource(DataSource):
         self._timeout = timeout_seconds
         self._retries = max(0, max_retries)
         self._backoff = retry_backoff_seconds
-        self._interval = max(0.1, min_request_interval_seconds)
+        # never faster than 8 a second, under the SEC's 10 (REQ-DATA-SRC-10)
+        self._interval = max(MIN_REQUEST_INTERVAL_SECONDS, min_request_interval_seconds)
         self._session = session if session is not None else requests.Session()
         self._sleep = sleep
         self._clock = clock

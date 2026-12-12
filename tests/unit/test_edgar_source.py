@@ -272,3 +272,63 @@ def test_a_rate_refusal_is_a_rate_limit_not_a_failure(status):
     source = _source(_Session(fail=[status] * 10), clock)
     with pytest.raises(RateLimitedError):
         source.fetch_filings("AAPL.US")
+
+
+# ---- REQ-DATA-SRC-10: name, contact, pace, and the skip message -------------------
+
+
+def test_every_request_carries_the_name_and_contact_and_waits_its_turn():
+    """Each request names the client with a contact, and no two requests
+    leave less than 0.125 s apart (8 a second, under the SEC's 10)."""
+    stamps: list[float] = []
+    clock = _Clock()
+
+    class _Stamped(_Session):
+        def get(self, url, headers, timeout):
+            stamps.append(clock.now)
+            return super().get(url, headers, timeout)
+
+    session = _Stamped()
+    source = _source(session, clock)
+    source.fetch_filings("AAPL.US")
+    source.fetch_filings("AAPL.US")
+    assert len(stamps) >= 3
+    assert all(b - a >= 0.125 - 1e-9 for a, b in zip(stamps, stamps[1:], strict=False))
+    assert all(h["User-Agent"] == AGENT for _, h in session.calls)
+    assert "@" in AGENT and " " in AGENT
+
+
+def test_the_spacing_never_goes_under_the_floor():
+    clock = _Clock()
+    source = EdgarDataSource(
+        user_agent=AGENT,
+        session=_Session(),
+        sleep=clock.sleep,
+        clock=clock.time,
+        min_request_interval_seconds=0.01,
+    )
+    source.fetch_filings("AAPL.US")
+    source.fetch_filings("AAPL.US")
+    assert clock.slept and min(clock.slept) >= 0.125 - 1e-9
+    with pytest.raises(ValueError):
+        EdgarSourceConfig(min_request_interval_seconds=0.1)
+    assert EdgarSourceConfig().min_request_interval_seconds == 0.125
+
+
+def test_the_backfill_phase_skips_with_a_message_until_the_agent_is_set():
+    from stonks.ingest.backfill.phases.edgar import EdgarPhase
+
+    class _Ctx:
+        def __init__(self, agent: str) -> None:
+            self.agent = agent
+
+        def source_for(self, source_id: str):
+            assert source_id == "edgar"
+            return EdgarDataSource(user_agent=self.agent, session=_Session())
+
+    phase = EdgarPhase()
+    message = phase.ready(_Ctx(""))  # type: ignore[arg-type]
+    assert message is not None
+    assert message.startswith("SEC EDGAR is not set up")
+    assert "user_agent" in message and "STONKS_EDGAR_USER_AGENT" in message
+    assert phase.ready(_Ctx(AGENT)) is None  # type: ignore[arg-type]

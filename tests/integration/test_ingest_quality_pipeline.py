@@ -313,7 +313,7 @@ def test_both_sources_failing_counts_the_ticker_failed(lake):
     fallback = _Source("yahoo", fail_on={"AAA.US"})
     result = IngestPipeline(primary, lake, fallback=fallback).run_prices(["AAA.US"])
     assert (result.status, result.tickers_failed) == ("error", 1)
-    err = lake.sql("SELECT error FROM ingest_runs WHERE id = ?", [result.run_id]).iloc[0, 0]
+    err = lake.sql("SELECT error_detail FROM ingest_runs WHERE id = ?", [result.run_id]).iloc[0, 0]
     assert "eodhd down" in err and "yahoo down" in err
 
 

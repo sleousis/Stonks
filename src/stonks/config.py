@@ -31,7 +31,7 @@ from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
-from stonks.ingest.ensure_settings import EnsureSettings
+from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
 from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
@@ -115,6 +115,8 @@ class EodhdSourceConfig(BaseModel):
     retry_backoff_seconds: float = 1.0
     #: From ``EODHD_API_KEY``; a SecretStr so it never shows in a repr.
     api_key: SecretStr | None = None
+    #: API calls per request kind, as EODHD counts them (REQ-DATA-PERF-4).
+    call_costs: EodhdCallCosts = Field(default_factory=EodhdCallCosts)
 
 
 class YahooSourceConfig(BaseModel):
@@ -166,7 +168,7 @@ class EdgarSourceConfig(BaseModel):
     max_retries: int = Field(default=3, ge=0, le=10)
     retry_backoff_seconds: float = Field(default=1.0, ge=0.0)
     #: At least this long between two requests (0.125 s = 8 a second).
-    min_request_interval_seconds: float = Field(default=0.125, ge=0.1)
+    min_request_interval_seconds: float = Field(default=0.125, ge=0.125)
     #: Forms ``stonks ingest edgar --kinds filings`` keeps.
     forms: tuple[str, ...] = ("8-K", "8-K/A", "10-Q", "10-K", "10-K/A")
 

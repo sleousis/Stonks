@@ -3093,6 +3093,10 @@ export const getIngestResult = <ThrowOnError extends boolean = false>(options: O
 
 /**
  * List Runs
+ *
+ * The ingest ledger, newest first, with each bar run's quality summary.
+ * ``error`` is a plain sentence. The raw vendor error (``error_detail``)
+ * is returned to admins only.
  */
 export const listIngestRuns = <ThrowOnError extends boolean = false>(options?: Options<ListIngestRunsData, ThrowOnError>): RequestResult<ListIngestRunsResponses, ListIngestRunsErrors, ThrowOnError> => (options?.client ?? client).get<ListIngestRunsResponses, ListIngestRunsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
