@@ -114,7 +114,7 @@ Measured on the same PC, best of several runs.
 | registry | slowest read with 2,000 strategies and 20 versions each | 1.5x baseline or over 1 s | warning |
 
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
-- **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner and `local-windows` for the owner's PC. A machine without an entry passes with a notice.
+- **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.
 - **Noise.** A case over its limit is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
 - **Warn, never block.** The risk step, tickets and registry only warn, as the owner decided (EXEC11).
 - **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`.
