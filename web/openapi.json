@@ -16404,6 +16404,16 @@
             "description": "The sleeve strategy's plain title (a starter's), or null.",
             "title": "Sleeve Name"
           },
+          "source": {
+            "default": "stonks",
+            "enum": [
+              "stonks",
+              "broker",
+              "import"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -16487,6 +16497,23 @@
           "entry_price": {
             "title": "Entry Price",
             "type": "number"
+          },
+          "excursions_missing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_bars",
+                  "partial_bars",
+                  "other_currency"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25).",
+            "title": "Excursions Missing"
           },
           "exit_at": {
             "anyOf": [
@@ -16585,6 +16612,19 @@
               }
             ],
             "title": "Mae R"
+          },
+          "mark_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An open leg: the day of the close its P&L is marked at. Null when closed, or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26).",
+            "title": "Mark Date"
           },
           "mfe_pct": {
             "anyOf": [
@@ -16723,6 +16763,17 @@
             ],
             "description": "The sleeve strategy's plain title (a starter's), or null.",
             "title": "Sleeve Name"
+          },
+          "source": {
+            "default": "stonks",
+            "description": "Where the opening trade came from: stonks (an order placed here), broker (a broker sync) or import (a CSV statement) (REQ-BOOKS-JRN-14).",
+            "enum": [
+              "stonks",
+              "broker",
+              "import"
+            ],
+            "title": "Source",
+            "type": "string"
           },
           "stop_price": {
             "anyOf": [
@@ -24482,6 +24533,135 @@
         "title": "OrderView",
         "type": "object"
       },
+      "OrphanedReviewView": {
+        "description": "A review whose trade is gone: its opening fill or imported activity\nwas removed (an import undo), or a new trade changed the pairing. Kept\nas it was, never shown on another trade (REQ-BOOKS-JRN-24).",
+        "properties": {
+          "entry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the trade was entered.",
+            "title": "Entry At"
+          },
+          "exit_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last exit when reviewed, null while open.",
+            "title": "Exit At"
+          },
+          "followed_plan": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followed Plan"
+          },
+          "mistakes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mistakes",
+            "type": "array"
+          },
+          "playbook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook Id"
+          },
+          "playbook_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook Name"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The trade's ticker when last reviewed.",
+            "title": "Ticker"
+          },
+          "trade_id": {
+            "title": "Trade Id",
+            "type": "integer"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trade_id",
+          "ticker",
+          "entry_at",
+          "exit_at",
+          "tags",
+          "mistakes",
+          "playbook_id",
+          "playbook_name",
+          "followed_plan",
+          "review",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "OrphanedReviewView",
+        "type": "object"
+      },
       "OvertradingView": {
         "properties": {
           "active_days": {
@@ -25332,6 +25512,37 @@
           "offset"
         ],
         "title": "Page[OrderView]",
+        "type": "object"
+      },
+      "Page_OrphanedReviewView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrphanedReviewView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[OrphanedReviewView]",
         "type": "object"
       },
       "Page_PasskeyView_": {
@@ -73596,6 +73807,134 @@
         ]
       }
     },
+    "/api/journal/orphaned-reviews": {
+      "get": {
+        "description": "Reviews whose trade is gone, newest first: an import undo removed the\ntrade that opened it. Each keeps its ticker and dates and never shows on\nanother trade.",
+        "operationId": "listOrphanedJournalReviews",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_OrphanedReviewView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Orphaned Journal Reviews",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
     "/api/journal/playbooks": {
       "get": {
         "description": "Your playbooks: the setups you trade, with their rules.",
@@ -74284,12 +74623,12 @@
         "operationId": "getJournalTrade",
         "parameters": [
           {
-            "description": "the id of the fill that opened the trade",
+            "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
             "in": "path",
             "name": "trade_id",
             "required": true,
             "schema": {
-              "description": "the id of the fill that opened the trade",
+              "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
               "minimum": 1,
               "title": "Trade Id",
               "type": "integer"
@@ -74394,12 +74733,12 @@
         "operationId": "listJournalTradeImages",
         "parameters": [
           {
-            "description": "the id of the fill that opened the trade",
+            "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
             "in": "path",
             "name": "trade_id",
             "required": true,
             "schema": {
-              "description": "the id of the fill that opened the trade",
+              "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
               "minimum": 1,
               "title": "Trade Id",
               "type": "integer"
@@ -74506,12 +74845,12 @@
         "operationId": "addJournalTradeImage",
         "parameters": [
           {
-            "description": "the id of the fill that opened the trade",
+            "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
             "in": "path",
             "name": "trade_id",
             "required": true,
             "schema": {
-              "description": "the id of the fill that opened the trade",
+              "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
               "minimum": 1,
               "title": "Trade Id",
               "type": "integer"
@@ -74627,12 +74966,12 @@
         "operationId": "reviewJournalTrade",
         "parameters": [
           {
-            "description": "the id of the fill that opened the trade",
+            "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
             "in": "path",
             "name": "trade_id",
             "required": true,
             "schema": {
-              "description": "the id of the fill that opened the trade",
+              "description": "the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it",
               "minimum": 1,
               "title": "Trade Id",
               "type": "integer"

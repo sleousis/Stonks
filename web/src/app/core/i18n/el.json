@@ -8339,5 +8339,16 @@
   "Halts cleared. {scope}: new orders go out again unless another halt still applies.": "Οι παύσεις άρθηκαν. {scope}: οι νέες εντολές φεύγουν ξανά, εκτός αν ισχύει άλλη παύση.",
   "Stonks supports only these four. For anywhere else the estimates do not follow the local rules.": "Το Stonks υποστηρίζει μόνο αυτές τις τέσσερις. Για οπουδήποτε αλλού οι εκτιμήσεις δεν ακολουθούν τους τοπικούς κανόνες.",
   "The file holds only the newest {rows} rows, from {first} to {last}.": "Το αρχείο περιέχει μόνο τις {rows} πιο πρόσφατες γραμμές, από {first} έως {last}.",
-  "File cut short": "Το αρχείο περικόπηκε"
+  "File cut short": "Το αρχείο περικόπηκε",
+  "Synced from your broker": "Συγχρονίστηκε από τον μεσίτη σας",
+  "Imported from a statement": "Εισήχθη από κατάσταση λογαριασμού",
+  "No daily prices are stored for this ticker, so the moves are not shown.": "Δεν υπάρχουν αποθηκευμένες ημερήσιες τιμές για αυτό το σύμβολο, γι' αυτό οι κινήσεις δεν εμφανίζονται.",
+  "Daily prices are missing for part of this trade, so the moves are not shown rather than guessed.": "Λείπουν ημερήσιες τιμές για μέρος αυτής της συναλλαγής, γι' αυτό οι κινήσεις δεν εμφανίζονται αντί να μαντέψουμε.",
+  "The trade is priced in another currency than the stored prices, so the moves are not shown.": "Η συναλλαγή είναι σε άλλο νόμισμα από τις αποθηκευμένες τιμές, γι' αυτό οι κινήσεις δεν εμφανίζονται.",
+  "Entered {day}": "Είσοδος {day}",
+  "Reviews of trades that are gone": "Αξιολογήσεις συναλλαγών που δεν υπάρχουν πια",
+  "The trade these reviews were about is no longer in this portfolio, for example because an import was undone. They are kept here and never move to another trade.": "Η συναλλαγή που αφορούσαν αυτές οι αξιολογήσεις δεν είναι πια σε αυτό το χαρτοφυλάκιο, για παράδειγμα επειδή αναιρέθηκε μια εισαγωγή. Φυλάσσονται εδώ και δεν μεταφέρονται ποτέ σε άλλη συναλλαγή.",
+  "Unknown ticker": "Άγνωστο σύμβολο",
+  "on {day}": "στις {day}",
+  "No close stored, last fill price shown": "Δεν υπάρχει αποθηκευμένο κλείσιμο, εμφανίζεται η τελευταία τιμή εκτέλεσης"
 }

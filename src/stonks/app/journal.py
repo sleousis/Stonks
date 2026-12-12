@@ -4,9 +4,12 @@ scopes it to the caller and converts money to the portfolio's base currency.
 
 Reads take a portfolio the caller already resolved (``PortfolioService.resolve``
 in the API, which makes another user's portfolio a 404). A trade id is the
-id of the fill that opened it; a trade of another portfolio reads as
-missing. Playbooks belong to one person, and a trade can only use a
-playbook of the portfolio's owner.
+id of the fill that opened it, or ``ACTIVITY_ID_BASE`` plus the id of the
+synced or imported activity that opened it (REQ-BOOKS-JRN-23). A trade of
+another portfolio reads as missing. A review whose trade is gone (an import
+undo) is orphaned: kept, listed by :meth:`JournalService.orphaned_reviews`
+and never shown on another trade (REQ-BOOKS-JRN-24). Playbooks belong to
+one person, and a trade can only use a playbook of the portfolio's owner.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from stonks.journal.store import (
     JournalStoreError,
     Playbook,
     ReviewImage,
+    TradeSnapshot,
     add_review_image,
     create_playbook,
     delete_review_image,
@@ -50,7 +54,14 @@ from stonks.journal.store import (
     update_playbook,
     used_labels,
 )
-from stonks.journal.trips import JournalTrade, build_trades, load_ledger
+from stonks.journal.trips import (
+    ExcursionsMissing,
+    JournalTrade,
+    Ledger,
+    Source,
+    build_trades,
+    load_ledger,
+)
 
 if TYPE_CHECKING:
     from stonks.fx import FxRates
@@ -225,13 +236,19 @@ class JournalTradeView(_SleeveNamed):
     ``pnl_base`` in the portfolio's base currency (null with no FX rate)."""
 
     leg_id: str
-    #: The id of the fill that opened the trade; shared by all its legs.
+    #: The id of the fill that opened the trade, or 1e12 plus the id of the
+    #: synced or imported activity that opened it. All its legs share it.
     trade_id: int
     ticker: str
     side: Literal["long", "short"]
     #: The strategy that opened the trade, or ``manual``.
     sleeve: str
     origin: Origin
+    source: Source = Field(
+        default="stonks",
+        description="Where the opening trade came from: stonks (an order placed here), broker "
+        "(a broker sync) or import (a CSV statement) (REQ-BOOKS-JRN-14).",
+    )
     entry_client_id: str
     exit_client_id: str | None
     entry_at: datetime
@@ -241,6 +258,11 @@ class JournalTradeView(_SleeveNamed):
     #: The exit fill's price, or the latest close while open.
     exit_price: float
     is_open: bool
+    mark_date: date | None = Field(
+        default=None,
+        description="An open leg: the day of the close its P&L is marked at. Null when closed, "
+        "or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26).",
+    )
     holding_days: float
     pnl: float
     return_pct: float
@@ -253,6 +275,12 @@ class JournalTradeView(_SleeveNamed):
     mfe_pct: float | None
     #: Where the exit sits in the range the trade saw: 0 worst, 1 best.
     exit_efficiency: float | None
+    excursions_missing: ExcursionsMissing | None = Field(
+        default=None,
+        description="Why worst move, best move and exit efficiency are empty: no_bars (no daily "
+        "bars), partial_bars (a hole in them while held) or other_currency (the trade's price "
+        "is in another currency than the bars) (REQ-BOOKS-JRN-25).",
+    )
     #: stop, signal, exit_no_pick, risk_rule or manual.
     exit_trigger: str | None
     stop_price: float | None
@@ -285,6 +313,7 @@ class JournalTradeDetailView(_SleeveNamed):
     side: Literal["long", "short"]
     sleeve: str
     origin: Origin
+    source: Source = "stonks"
     legs: list[JournalTradeView]
     pnl: float
     pnl_base: float | None
@@ -306,6 +335,25 @@ class AnnotationView(BaseModel):
     tags: list[str]
     mistakes: list[str]
     playbook_id: str | None
+    followed_plan: bool | None
+    review: str | None
+    updated_by: str
+    updated_at: str
+
+
+class OrphanedReviewView(BaseModel):
+    """A review whose trade is gone: its opening fill or imported activity
+    was removed (an import undo), or a new trade changed the pairing. Kept
+    as it was, never shown on another trade (REQ-BOOKS-JRN-24)."""
+
+    trade_id: int
+    ticker: str | None = Field(description="The trade's ticker when last reviewed.")
+    entry_at: datetime | None = Field(description="When the trade was entered.")
+    exit_at: datetime | None = Field(description="The last exit when reviewed, null while open.")
+    tags: list[str]
+    mistakes: list[str]
+    playbook_id: str | None
+    playbook_name: str | None
     followed_plan: bool | None
     review: str | None
     updated_by: str
@@ -488,6 +536,7 @@ class JournalService:
             side=first.side,
             sleeve=first.sleeve,
             origin=first.origin,
+            source=first.source,
             legs=views,
             pnl=sum(t.pnl for t in legs),
             pnl_base=None if any(b is None for b in bases) else sum(b or 0.0 for b in bases),
@@ -657,6 +706,34 @@ class JournalService:
             used = used_labels(state, portfolio_id)
         return JournalLabelsView(tags=used["tag"], mistakes=used["mistake"])
 
+    def orphaned_reviews(self, portfolio_id: str) -> list[OrphanedReviewView]:
+        """Reviews whose trade is no longer in the book, newest save first."""
+        with self._context.state() as state:
+            ledger = load_ledger(state, portfolio_id)
+            annotations = load_annotations(state, portfolio_id)
+            owner = self._portfolio_owner(state, portfolio_id)
+            playbooks = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
+        live = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
+        gone = [a for a in annotations.values() if a.trade_id not in live]
+        gone.sort(key=lambda a: a.updated_at, reverse=True)
+        return [
+            OrphanedReviewView(
+                trade_id=a.trade_id,
+                ticker=a.ticker,
+                entry_at=_when(a.entry_at),
+                exit_at=_when(a.exit_at),
+                tags=list(a.tags),
+                mistakes=list(a.mistakes),
+                playbook_id=a.playbook_id,
+                playbook_name=playbooks.get(a.playbook_id) if a.playbook_id else None,
+                followed_plan=a.followed_plan,
+                review=a.review,
+                updated_by=a.updated_by,
+                updated_at=a.updated_at,
+            )
+            for a in gone
+        ]
+
     def playbooks(self, who: Who, *, include_archived: bool = False) -> list[PlaybookView]:
         """The caller's playbooks, by name."""
         owner = _owner(_scope(who))
@@ -674,8 +751,12 @@ class JournalService:
         _check_write(who)
         with self._context.state() as state:
             ledger = load_ledger(state, portfolio_id)
-            entries = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
-            if trade_id not in entries:
+            legs = [
+                t
+                for t in build_trades(ledger, bars=None, now=self._clock())
+                if t.trade_id == trade_id
+            ]
+            if not legs:
                 raise NotFoundError(f"trade {trade_id} not found")
             if request.playbook_id is not None:
                 owner = self._portfolio_owner(state, portfolio_id)
@@ -693,6 +774,7 @@ class JournalService:
                     tags=request.tags,
                     mistakes=request.mistakes,
                     actor=scope.actor,
+                    snapshot=_snapshot(legs),
                 )
             except JournalStoreError as exc:
                 raise ValidationError(str(exc)) from None
@@ -770,14 +852,20 @@ class JournalService:
         tickers = sorted({f.ticker for f in ledger.fills})
         start = min((f.filled_at for f in ledger.fills), default=now)
         bars, currencies, fx = self._market(tickers, start, now, base)
-        trades = build_trades(ledger, bars=bars, now=now)
+        foreign = _foreign_priced(ledger, currencies)
+        if bars is not None and foreign:
+            bars = pd.DataFrame(bars[~bars["ticker"].isin(sorted(foreign))])
+        trades = [
+            replace(t, excursions_missing="other_currency") if t.ticker in foreign else t
+            for t in build_trades(ledger, bars=bars, now=now)
+        ]
         series: dict[int, Literal["paper", "live"]] = {
             t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
         }
         money: dict[str, tuple[str, float | None]] = {}
         missing: set[str] = set()
         for t in trades:
-            ccy = currencies.get(t.ticker, base)
+            ccy = t.currency or currencies.get(t.ticker, base)
             rate = 1.0 if ccy == base else (fx.rate(ccy, base, _day_of(t)) if fx else None)
             if rate is None:
                 missing.add(ccy)
@@ -895,6 +983,7 @@ class JournalService:
             side=t.side,
             sleeve=t.sleeve,
             origin=t.origin,
+            source=t.source,
             entry_client_id=t.entry_client_id,
             exit_client_id=t.exit_client_id,
             entry_at=t.entry_at,
@@ -903,6 +992,7 @@ class JournalService:
             entry_price=t.entry_price,
             exit_price=t.exit_price,
             is_open=t.is_open,
+            mark_date=t.mark_date,
             holding_days=t.holding_days,
             pnl=t.pnl,
             return_pct=t.return_pct,
@@ -913,6 +1003,7 @@ class JournalService:
             mae_pct=t.mae_pct,
             mfe_pct=t.mfe_pct,
             exit_efficiency=t.exit_efficiency,
+            excursions_missing=t.excursions_missing,
             exit_trigger=t.exit_trigger,
             stop_price=t.stop_price,
             stop_source=t.stop_source,
@@ -953,3 +1044,31 @@ def _sorted_by(trades: Sequence[JournalTrade], sort: str, direction: str) -> lis
 def _in_base(t: JournalTrade, pnl_base: float) -> JournalTrade:
     """``t`` with its P&L in the base currency, for group results."""
     return replace(t, pnl=pnl_base)
+
+
+def _foreign_priced(ledger: Ledger, currencies: dict[str, str]) -> set[str]:
+    """Tickers with an outside fill priced in another currency than the
+    instrument's bars: their excursions would mix currencies."""
+    return {
+        f.ticker
+        for f in ledger.fills
+        if f.currency and f.ticker in currencies and f.currency != currencies[f.ticker]
+    }
+
+
+def _snapshot(legs: Sequence[JournalTrade]) -> TradeSnapshot:
+    """What a review keeps of its trade, in case the trade goes away."""
+    exits = [t.exit_at for t in legs if t.exit_at is not None]
+    still_open = any(t.is_open for t in legs)
+    return TradeSnapshot(
+        ticker=legs[0].ticker,
+        entry_at=min(t.entry_at for t in legs).isoformat(),
+        exit_at=None if still_open or not exits else max(exits).isoformat(),
+    )
+
+
+def _when(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    ts = datetime.fromisoformat(value)
+    return ts if ts.tzinfo is not None else ts.replace(tzinfo=UTC)

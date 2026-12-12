@@ -237,3 +237,96 @@ def test_a_split_rescales_the_lot_and_its_excursions():
 def test_option_contracts_are_left_out():
     fills = [_fill(1, "o1", "buy", 1, 3.0, 0, ticker="AAPL.US:2026-06-19:C:150")]
     assert build_trades(_ledger(fills), bars=None, now=NOW) == []
+
+
+# ---- outside trades, coverage of bars and the open-leg mark -----------------------
+
+
+def _outside(activity_id, side, qty, price, day, *, source="import", currency=None):
+    from stonks.connections.outside_trades import ACTIVITY_ID_BASE
+
+    return LedgerFill(
+        fill_id=ACTIVITY_ID_BASE + activity_id,
+        client_id=f"activity:{activity_id}",
+        ticker="X.US",
+        side=side,
+        quantity=qty,
+        price=price,
+        fee=0.0,
+        filled_at=_day(day),
+        strategy_id=None,
+        origin="manual",
+        source=source,
+        currency=currency,
+    )
+
+
+def test_outside_trades_pair_with_stonks_fills_under_their_own_ids():
+    """REQ-BOOKS-JRN-14, JRN-23: an imported sell closes a lot a Stonks fill
+    opened, an imported buy opens its own trade, and an activity whose row
+    id equals a fill id still gets an id of its own."""
+    fills = [
+        _fill(1, "b1", "buy", 10, 100.0, 0),
+        _outside(1, "sell", 10, 110.0, 2),
+        _outside(2, "buy", 5, 50.0, 3, source="broker"),
+        _outside(3, "sell", 5, 55.0, 4, source="broker"),
+    ]
+    trades = build_trades(_ledger(fills), bars=None, now=NOW)
+    by_id = {t.trade_id: t for t in trades}
+    assert set(by_id) == {1, 1_000_000_000_002}
+    stonks, broker = by_id[1], by_id[1_000_000_000_002]
+    assert (stonks.source, stonks.sleeve, stonks.pnl) == ("stonks", "mom", pytest.approx(100.0))
+    assert stonks.exit_client_id == "activity:1"
+    assert (broker.source, broker.sleeve, broker.origin) == ("broker", "manual", "manual")
+    assert broker.pnl == pytest.approx(25.0)
+    assert broker.leg_id == "1000000000002.1"
+
+
+def test_a_leg_with_a_missing_bar_has_no_excursions_and_says_why():
+    """REQ-BOOKS-JRN-25: a week without bars inside the holding period."""
+    fills = [_fill(1, "b1", "buy", 10, 100.0, 0), _fill(2, "s1", "sell", 10, 110.0, 12)]
+    bars = _bars([(0, 101, 95, 100), (1, 104, 97, 103), (11, 115, 102, 112), (12, 112, 108, 110)])
+    [t] = build_trades(_ledger(fills), bars=bars, now=NOW)
+    assert (t.mae_pct, t.mfe_pct, t.exit_efficiency) == (None, None, None)
+    assert t.excursions_missing == "partial_bars"
+    assert t.pnl == pytest.approx(100.0)
+
+
+def test_a_leg_without_bars_on_its_exit_day_has_no_excursions():
+    fills = [_fill(1, "b1", "buy", 10, 100.0, 0), _fill(2, "s1", "sell", 10, 110.0, 3)]
+    bars = _bars([(0, 101, 95, 100), (1, 104, 97, 103), (2, 115, 102, 112)])
+    [t] = build_trades(_ledger(fills), bars=bars, now=NOW)
+    assert t.mae_pct is None and t.excursions_missing == "partial_bars"
+
+
+def test_a_leg_with_no_bars_at_all_says_so():
+    fills = [_fill(1, "b1", "buy", 10, 100.0, 0), _fill(2, "s1", "sell", 10, 110.0, 3)]
+    [t] = build_trades(_ledger(fills), bars=None, now=NOW)
+    assert t.mae_pct is None and t.excursions_missing == "no_bars"
+
+
+def test_a_weekend_is_not_a_gap():
+    """2026-03-06 is a Friday and 03-09 a Monday."""
+    fills = [_fill(1, "b1", "buy", 10, 100.0, 4), _fill(2, "s1", "sell", 10, 110.0, 7)]
+    bars = _bars([(4, 101, 95, 100), (7, 112, 108, 110)])
+    [t] = build_trades(_ledger(fills), bars=bars, now=NOW)
+    assert t.excursions_missing is None
+    assert t.mae_pct == pytest.approx(-0.05)
+
+
+def test_an_open_leg_is_marked_at_the_latest_close_with_its_date():
+    """REQ-BOOKS-JRN-26."""
+    fills = [_fill(1, "b1", "buy", 10, 100.0, 0)]
+    days = [(d, 101 + d, 99, 100 + d) for d in range(18)]
+    [t] = build_trades(_ledger(fills), bars=_bars(days), now=NOW)
+    assert t.is_open
+    assert t.exit_price == pytest.approx(117.0)
+    assert t.mark_date == _day(17).date()
+    assert t.pnl == pytest.approx(170.0)
+    assert t.excursions_missing is None
+
+
+def test_an_open_leg_without_a_close_has_no_mark_date():
+    fills = [_fill(1, "b1", "buy", 10, 100.0, 0)]
+    [t] = build_trades(_ledger(fills), bars=None, now=NOW)
+    assert t.is_open and t.mark_date is None
