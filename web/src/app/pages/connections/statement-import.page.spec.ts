@@ -256,6 +256,26 @@ describe('StatementImportPage', () => {
     expect(root.querySelector('[role="alert"]')?.textContent).toContain("no column named 'When'");
   });
 
+  it('says a failed import wrote nothing and keeps Import as the retry', async () => {
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    await pick(fixture);
+    button(root, 'Preview').click();
+    (await nextRequest(http, '/api/statement-imports/preview', 'POST')).flush(PREVIEW);
+    await tick();
+    fixture.detectChanges();
+    button(root, 'Import 1 new row').click();
+    (await nextRequest(http, '/api/statement-imports', 'POST')).flush(
+      problem(500, 'Something went wrong on our side.'),
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+    await tick();
+    fixture.detectChanges();
+    const alert = root.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert).toContain('Nothing was imported, so you can import again.');
+    expect(button(root, 'Import 1 new row').disabled).toBe(false);
+  });
+
   it('undoes an import after asking', async () => {
     confirm.mockResolvedValue(true);
     const fixture = await render([

@@ -110,7 +110,7 @@ uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into b
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
 uv run stonks cash-flows record|list --user E --portfolio ID   # deposits and withdrawals (TWR, MWR)
-uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID | presets   # CSV statements (23.17), DEGIRO presets
+uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID | map SYMBOL TICKER | presets   # CSV statements (23.17), DEGIRO presets
 uv run stonks assistant eval [--base-url URL --model M] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
 
 # Servers

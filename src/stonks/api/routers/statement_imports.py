@@ -19,6 +19,8 @@ from stonks.app.statement_imports import (
     StatementImportView,
     StatementPresetView,
     StatementPreview,
+    SymbolMappingRequest,
+    SymbolMappingView,
 )
 from stonks.auth import Permission
 
@@ -100,3 +102,19 @@ def undo_statement_import(
 ) -> StatementImportView:
     """Remove exactly the rows this import added and rebuild the holdings."""
     return _service(services).undo(principal, import_id)
+
+
+@router.post(
+    "/symbols",
+    response_model=SymbolMappingView,
+    operation_id="mapStatementSymbol",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def map_statement_symbol(
+    body: SymbolMappingRequest, services: ServicesDep, principal: PrincipalDep
+) -> SymbolMappingView:
+    """Give an instrument no ticker was found for (an uncovered holding) a
+    ticker by hand. Every imported row of yours with that ISIN or symbol
+    and no ticker gets it, and the holdings are worked out again, without
+    importing the file again (404 when no row of yours has it)."""
+    return _service(services).map_symbol(principal, body)

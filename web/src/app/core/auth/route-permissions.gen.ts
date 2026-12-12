@@ -296,6 +296,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports': 'portfolio.manage',
   'POST /api/statement-imports/{import_id}/undo': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
+  'POST /api/statement-imports/symbols': 'portfolio.manage',
   'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/review': 'strategy.promote',
