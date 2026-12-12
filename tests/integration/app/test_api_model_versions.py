@@ -99,3 +99,33 @@ def test_reject_and_unknown_ids(client, ml_id):
 def test_writes_need_permission(remote, ml_id):
     assert remote.post(f"/api/strategies/{ml_id}/versions/2/swap").status_code == 401
     assert remote.post("/api/model-versions/retrain").status_code == 401
+
+
+def test_a_swap_is_refused_while_a_tick_or_an_engine_session_runs(app, client, ml_id, settings):
+    """REQ-STRAT-XA-6: a swap takes effect at the next tick or session."""
+    from stonks.engine.control import EngineControl
+    from stonks.engine.settings import EngineBookSettings, control_dir_for
+    from stonks.production.tick_lock import tick_lock
+
+    allow_step_up(app)
+    _retrain(client, ml_id)
+    body = {"override": True, "reason": LONG_REASON}
+    url = f"/api/strategies/{ml_id}/versions/2/swap"
+    with SqliteState(settings.state.path) as state, tick_lock(state):
+        busy = client.post(url, json=body, headers=AUTH)
+    assert busy.status_code == 409, busy.text
+    assert "a model swap cannot start" in busy.text
+
+    services = app.state.services
+    book = EngineBookSettings(id="b1", portfolio_id="pf_default", strategies=[ml_id])
+    engine = settings.engine.model_copy(update={"books": [book]})
+    services.context.settings = settings.model_copy(update={"engine": engine})
+    control = EngineControl(control_dir_for(engine, settings.state.path))
+    held = control.acquire()
+    try:
+        in_session = client.post(url, json=body, headers=AUTH)
+    finally:
+        held.release()
+    assert in_session.status_code == 409, in_session.text
+    assert "intraday engine is running a session" in in_session.text
+    assert client.post(url, json=body, headers=AUTH).status_code == 200

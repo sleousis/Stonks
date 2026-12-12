@@ -61,6 +61,7 @@ import os
 import socket
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, cast, get_args
@@ -193,6 +194,7 @@ from stonks.production.paper_fills import (
 )
 from stonks.production.portfolio_runs import PortfolioRun, record_run, runs_recorded
 from stonks.production.prices import PriceBook, held_tickers, load_history, load_prices
+from stonks.production.prices_job import prices_job_note
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.ranker import Ranker, SignalSet, StrategyPool
 from stonks.production.risk import RiskPolicy, build_risk_context, needs_risk_context
@@ -206,6 +208,7 @@ from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
 from stonks.production.tca import annotate_orders, decision_values, tca_recorded
+from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
     hard_to_borrow_orders,
     submit_window,
@@ -521,7 +524,10 @@ def run_tick(
     (REQ-PORT-CC-5)."""
     as_of = as_of or utc_today()
     tick_id = _new_tick_id(as_of)
-    with log_context(tick_id=tick_id):
+    # REQ-PORT-TICK-9: one real tick at a time per install, whichever
+    # process starts it (API, schedulers, CLI). A dry run writes no orders.
+    guard = nullcontext() if dry_run else tick_lock(state)
+    with guard, log_context(tick_id=tick_id):
         return _run_tick(
             state, lake, registry, settings, as_of, dry_run, notifier, broker_factory, plan,
             order_sink, tick_id=tick_id,
@@ -878,6 +884,13 @@ def _run_tick_body(
     summary.update(shadow_summary)
     summary.update(hook_summary)
     summary.update(_run_facts(settings, dry_run))
+    if status == "noop":
+        # REQ-PORT-CON-18: a first-time user's empty book is a calm day
+        summary.setdefault("decision", NOTHING_TO_TRADE)
+    note = prices_job_note(state, as_of)
+    if note is not None:
+        summary["prices_job"] = note
+        log.warning("tick.prices_job_late", note=note)
     _close_tick(state, tick_id, status=status, summary=summary)
     if status == "noop":
         log.info("tick.noop", reason=summary.get("reason"))
@@ -1377,6 +1390,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             len(stop_fills) + paper.fills if not dry_run else 0,
             {
                 "reason": reason,
+                "decision": NOTHING_TO_TRADE,
+                **_bar_sessions(book_prices),
                 **halt_summary,
                 **corporate_summary,
                 **paper_summary,
@@ -1930,6 +1945,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 else {}
             ),
             "stale_buys_dropped": pipeline.stale_buys,
+            **_bar_sessions(book_prices),
             **({"fx_missing": pipeline.fx_missing} if pipeline.fx_missing else {}),
             **(pipeline.lots.summary() if pipeline.lots is not None else {}),
             **({"price_check_held": sorted(run.price_holds)} if run.price_holds else {}),
@@ -2763,6 +2779,19 @@ def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:
     if held:
         _log.warning("tick.price_check_holds", tickers=sorted(held))
     return held
+
+
+#: ``summary.decision`` of a book (or a tick) that had nothing to trade.
+NOTHING_TO_TRADE = "nothing to trade"
+
+
+def _bar_sessions(book: PriceBook) -> dict[str, Any]:
+    """REQ-DATA-ING-13: the session date of the bar each price came from,
+    as ``{"bar_sessions": {date: [tickers]}}`` (empty when no price)."""
+    by_day: dict[str, list[str]] = {}
+    for ticker, day in sorted(book.bar_dates.items()):
+        by_day.setdefault(day.isoformat(), []).append(ticker)
+    return {"bar_sessions": by_day} if by_day else {}
 
 
 def _buyable(book: PriceBook, due: Mapping[str, date] | None) -> frozenset[str]:

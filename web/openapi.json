@@ -93094,7 +93094,7 @@
     },
     "/api/strategies/{strategy_id}/versions/{version}/swap": {
       "post": {
-        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
+        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). A real\ntick or an engine session that trades the strategy blocks it (409),\nso the swap never lands inside one. Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
         "operationId": "swapModelVersion",
         "parameters": [
           {

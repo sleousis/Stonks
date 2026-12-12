@@ -23,6 +23,10 @@ from stonks.accounts.scope import Scope, owned_portfolio
 from stonks.store.state import SqliteState
 
 
+class ArchiveRefused(AccountsError):
+    """A portfolio with business still open at the broker cannot be archived."""
+
+
 class PortfolioRepository:
     def __init__(self, state: SqliteState) -> None:
         self._state = state
@@ -142,7 +146,16 @@ class PortfolioRepository:
         return self.get(scope, portfolio_id)
 
     def set_status(self, scope: Scope, portfolio_id: str, status: PortfolioStatus) -> Portfolio:
+        """Archiving needs a quiet book first (REQ-EXEC-X-11, P28): no
+        working orders, no waiting tickets and no live stage, so nothing is
+        left at the broker with no page to see or cancel it."""
         before = self._editable(scope, portfolio_id)
+        if status == "archived" and before.status != "archived":
+            from stonks.connections.unlink_guard import unlink_blockers
+
+            blockers = unlink_blockers(self._state, [portfolio_id])
+            if blockers:
+                raise ArchiveRefused(f"cannot archive yet: {blockers[0]}")
         with self._state.transaction():
             self._state.execute(
                 "UPDATE portfolios SET status = ? WHERE id = ?", [status, portfolio_id]

@@ -105,6 +105,24 @@ def test_tick_runs_on_a_trading_day_for_the_fire_date(settings):
     assert len(_tick_rows(settings)) == 1
 
 
+def test_a_scheduled_tick_while_another_process_ticks_is_skipped_with_the_reason(
+    settings, monkeypatch
+):
+    """REQ-PORT-TICK-9: the local scheduler shares the install's tick lock
+    with the API and the CLI; a refused start is a skip, never an error."""
+    from stonks.production.tick_lock import tick_lock
+
+    monkeypatch.setattr("stonks.production.tick_lock.TICK_LOCK_WAIT_SECONDS", 0.0)
+    ctx, _ = _ctx(settings, "tick", date(2026, 9, 25))
+    with SqliteState(settings.state.path) as state:
+        state.migrate()
+        with tick_lock(state):
+            out = get_action("tick")(ctx)
+    assert out.status == "skipped" and out.detail["reason"] == "tick_running"
+    assert "try again when it ends" in out.detail["error"]
+    assert _tick_rows(settings) == []
+
+
 def test_tick_with_crypto_in_the_universe_runs_on_weekends(settings):
     ctx, _ = _ctx(settings, "tick", date(2026, 9, 26), tickers=["AAPL.US", "BTC-USD.CC"])
     assert get_action("tick")(ctx).status == "succeeded"
