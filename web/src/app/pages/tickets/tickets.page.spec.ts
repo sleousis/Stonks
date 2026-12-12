@@ -9,6 +9,8 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import type { HaltView } from '../../api/models';
 import { ToastService } from '../../core/notify/toast.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { TRADER } from '../../../testing/auth-fixtures';
@@ -289,6 +291,89 @@ describe('TicketsPage', () => {
     expect(el.textContent).toContain('Filled');
     expect(el.textContent).toContain('Expired');
     expect(el.textContent).toContain('Auto');
+  });
+
+  it('says what became of each ticket in words (REQ-EXEC-TKT-15)', async () => {
+    const el = await render([
+      ticket({ status: 'expired', hold: null }),
+      {
+        ...MSFT,
+        status: 'rejected',
+        decided_by: 'user:usr_t',
+        decision_reason: 'too big today',
+      },
+    ]);
+    el.querySelector<HTMLButtonElement>('#approvals-tab-history')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('without approval. Nothing was sent.');
+    expect(el.textContent).toContain('Rejected by you: too big today. Nothing was sent.');
+  });
+
+  it('shows an approved ticket a halt holds as Held, naming the halt (REQ-EXEC-TKT-15)', async () => {
+    TestBed.inject(HaltStateService).add({
+      id: 4,
+      kind: 'kill',
+      scope: 'portfolio',
+      portfolio_id: 'pf_live',
+      user_id: null,
+      halt: 'all',
+      active: true,
+    } as HaltView);
+    const el = await render([ticket({ status: 'approved', decided_by: 'user:usr_t' })]);
+    el.querySelector<HTMLButtonElement>('#approvals-tab-history')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-status-pill')!.textContent).toContain('Held');
+    expect(el.textContent).toContain('Held by Stop trading. Nothing is sent until it ends.');
+  });
+
+  it('answers a stale approve with "This was not done" and reads the list again (REQ-UX-MONEY-11)', async () => {
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    const el = await render([ticket()]);
+    button(el, 'Approve').click();
+    (await nextRequest(controller, '/api/tickets/approve', 'POST')).flush(
+      {
+        title: 'Conflict',
+        status: 409,
+        detail: 'ticket tkt_0000000000000001 is rejected, not awaiting approval',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    // Rejected elsewhere: the list is read again and the ticket leaves the inbox.
+    (await nextRequest(controller, '/api/tickets')).flush(
+      page([ticket({ status: 'rejected', decided_by: 'user:usr_t' })]),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(error).toHaveBeenCalled();
+    const [message, title] = error.mock.calls[0];
+    expect(`${title ?? ''} ${message}`).toContain('This was not done');
+    expect(el.querySelectorAll('article.ticket').length).toBe(0);
+  });
+
+  it('sends one rejection for a double tap on the sheet (REQ-UX-MONEY-12)', async () => {
+    const el = await render([ticket()]);
+    button(el, 'Reject').click();
+    await tick();
+    fixture.detectChanges();
+    const dialog = el.querySelector('dialog')!;
+    const area = dialog.querySelector<HTMLTextAreaElement>('textarea')!;
+    area.value = 'not today';
+    area.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const submit = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent!.trim() === 'Reject',
+    )!;
+    submit.click();
+    submit.click();
+    await tick();
+    fixture.detectChanges();
+    // The row's Reject is off until the answer.
+    expect(button(el, 'Reject').disabled).toBe(true);
+    const reqs = controller.match('/api/tickets/tkt_0000000000000001/reject');
+    expect(reqs.length).toBe(1);
+    reqs[0].flush(ticket({ status: 'rejected', decision_reason: 'not today' }));
+    await tick();
   });
 
   it('holds suggested orders in the same inbox, with one count (F9)', async () => {

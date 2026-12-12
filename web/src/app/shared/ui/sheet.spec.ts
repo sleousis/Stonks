@@ -86,6 +86,56 @@ describe('Sheet', () => {
     expect(fixture.componentInstance.dismissed).toBe(1);
   });
 
+  describe('focus (REQ-UX-A11Y-11, REQ-PORT-UX-11)', () => {
+    function mount() {
+      const opener = document.createElement('button');
+      opener.textContent = 'Opener';
+      document.body.append(opener);
+      opener.focus();
+      const fixture = TestBed.createComponent(Host);
+      document.body.append(fixture.nativeElement);
+      const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
+      const showModal = vi.fn(() => dialog.setAttribute('open', ''));
+      const close = vi.fn(() => dialog.removeAttribute('open'));
+      Object.assign(dialog, { showModal, close });
+      return { fixture, dialog, opener };
+    }
+
+    it('keeps Tab inside the open sheet, both ways round', async () => {
+      const { fixture, dialog, opener } = mount();
+      fixture.componentInstance.open.set(true);
+      await fixture.whenStable();
+      const input = dialog.querySelector<HTMLInputElement>('#typed')!;
+      input.focus();
+      // The only control is both first and last: Tab and Shift+Tab stay on it.
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      input.dispatchEvent(tab);
+      expect(tab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input);
+      const back = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      input.dispatchEvent(back);
+      expect(back.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input);
+      opener.remove();
+    });
+
+    it('gives focus back to the control that opened it when it closes', async () => {
+      const { fixture, dialog, opener } = mount();
+      fixture.componentInstance.open.set(true);
+      await fixture.whenStable();
+      dialog.querySelector<HTMLInputElement>('#typed')!.focus();
+      fixture.componentInstance.open.set(false);
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(opener);
+      opener.remove();
+    });
+  });
+
   it('binds the typed confirmation both ways and labels it with the phrase', async () => {
     const fixture = TestBed.createComponent(Host);
     await fixture.whenStable();

@@ -3,7 +3,23 @@
   <app-updated-ago [at]="auto.updatedAt()" />
 </app-page-header>
 
+<!-- Halt changes are read out as they happen (REQ-PORT-UX-11). -->
+<p class="visually-hidden halt-announce" aria-live="polite">
+  @if (halts.hasValue()) {
+    {{ standfirst() }}
+  }
+</p>
+
 <div class="section-stack">
+  @if (unknown(); as u) {
+    <!-- Never shown as clear when the state cannot be read (REQ-PORT-UX-12). -->
+    <div class="callout halt-unknown" data-tone="warn" role="status">
+      <p>
+        <strong>{{ u }}</strong>
+        {{ 'Do not assume trading is running or stopped. The page reads again by itself.' | t }}
+      </p>
+    </div>
+  }
   <!-- Active: each halt in the halt colour, with its way out -------------->
   <section class="page-section" aria-labelledby="active-title">
     <div class="section-head">

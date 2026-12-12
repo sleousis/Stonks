@@ -384,6 +384,27 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('');
   });
 
+  it('sends one order for a double tap, the button off until the answer (REQ-UX-MONEY-12)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    button(el, 'Review order').click();
+    button(el, 'Review order').click();
+    fixture.detectChanges();
+    expect(button(el, 'Review order').disabled).toBe(true);
+    await tick();
+    const previews = http.match((r) => r.url === '/api/orders/manual/preview');
+    expect(previews.length).toBe(1);
+    previews[0].flush(result({}));
+    const placed = await nextRequest(http, '/api/orders/manual', 'POST');
+    fixture.detectChanges();
+    expect(button(el, 'Review order').disabled).toBe(true);
+    placed.flush(result({ status: 'filled', fill_price: 25 }));
+    await settle();
+    http.expectNone('/api/orders/manual');
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for the amount typed back before a large order (REQ-PORT-PRE-14)', async () => {
     setup();
     const el = await render();

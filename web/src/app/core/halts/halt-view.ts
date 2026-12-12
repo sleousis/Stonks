@@ -13,6 +13,33 @@ const KIND_TEXT: Record<HaltView['kind'], string> = {
   intraday_loss: msg('intraday loss halt'),
 };
 
+/** "Stop trading", "drawdown breaker": a halt's kind in trader words. */
+export function haltKindText(kind: HaltView['kind']): string {
+  return t(KIND_TEXT[kind] ?? kind);
+}
+
+/**
+ * The active halt that holds an order of `side` in `portfolioId`, or null:
+ * a global halt, the owner's own user halt, or a halt on that portfolio.
+ * A buys-only halt never holds a sell.
+ */
+export function haltHolding(
+  halts: readonly HaltView[],
+  order: { portfolio_id: string; side: string },
+  meId: string | null = null,
+): HaltView | null {
+  return (
+    halts.find(
+      (h) =>
+        h.active &&
+        (h.halt === 'all' || order.side === 'buy') &&
+        (h.scope === 'global' ||
+          (h.scope === 'user' && (!h.user_id || h.user_id === meId)) ||
+          (h.scope === 'portfolio' && h.portfolio_id === order.portfolio_id)),
+    ) ?? null
+  );
+}
+
 type HaltSource = NonNullable<HaltView['source']>;
 
 /** Where a halt was turned on, after "Trading stopped" (REQ-UX-XAREA-3). */
