@@ -83,6 +83,12 @@ class RestoreResultView(BaseModel):
     data_dir: str
     lake_migrations_applied: list[int]
     state_migrations_applied: list[int]
+    #: Sessions ended in the restored data: everyone signs in again.
+    sessions_ended: int = 0
+    #: Account deletions from the live data replayed into the restored data.
+    deletions_replayed: int = 0
+    #: Books at a broker halted until a reconcile passes.
+    halted_portfolios: list[str] = Field(default_factory=list)
     #: How to switch the install to the restored data.
     next_steps: list[str]
 
@@ -181,7 +187,12 @@ class BackupService:
             root = configured_target(self._ctx.settings).root
             data_dir = root / "restores" / f"{backup_id}-{stamp}"
             try:
-                result = restore_backup(source, DataPaths.under(data_dir))
+                result = restore_backup(
+                    source,
+                    DataPaths.under(data_dir),
+                    deletions_from=Path(self._ctx.settings.state.path),
+                    settings=self._ctx.settings,
+                )
             except RestoreError as exc:
                 raise ValidationError(str(exc)) from None
         except Exception as exc:
@@ -193,10 +204,18 @@ class BackupService:
             data_dir=str(data_dir),
             lake_migrations_applied=result.lake_migrations_applied,
             state_migrations_applied=result.state_migrations_applied,
+            sessions_ended=result.secured.sessions_ended,
+            deletions_replayed=len(result.secured.deletions_replayed),
+            halted_portfolios=[h.portfolio_id for h in result.secured.halted],
             next_steps=[
                 "Stop every Stonks process (server, scheduler, CLI).",
                 f"Point STONKS_DATA_DIR at {data_dir}, or move its files over the live data.",
-                "Start Stonks again.",
+                "Start Stonks again. Everyone signs in again.",
+                *(
+                    ["Run a reconcile on each halted book, then an admin clears its halt."]
+                    if result.secured.halted
+                    else []
+                ),
             ],
         )
 

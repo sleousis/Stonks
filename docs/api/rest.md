@@ -7514,8 +7514,11 @@ A research session: what to look for, on which universe, and budgets that may on
 |-------|------|----------|-------------|
 | `backup_id` | string | yes |  |
 | `data_dir` | string | yes |  |
+| `deletions_replayed` | integer | no |  |
+| `halted_portfolios` | list[string] | no |  |
 | `lake_migrations_applied` | list[integer] | yes |  |
 | `next_steps` | list[string] | yes |  |
+| `sessions_ended` | integer | no |  |
 | `state_migrations_applied` | list[integer] | yes |  |
 
 ### ResumeCheckView
