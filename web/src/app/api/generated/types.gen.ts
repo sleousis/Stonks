@@ -9427,6 +9427,12 @@ export type LargeOrderView = {
      */
     notional: number;
     /**
+     * Quantity
+     *
+     * The order's size in shares (REQ-EXEC-MAN-14).
+     */
+    quantity?: number | null;
+    /**
      * Reasons
      */
     reasons: Array<string>;
@@ -10231,6 +10237,22 @@ export type LiveRulesView = {
 };
 
 /**
+ * LiveShareCapsSettings
+ */
+export type LiveShareCapsSettings = {
+    /**
+     * Max Order Shares
+     */
+    max_order_shares?: number;
+    /**
+     * Per Instrument
+     */
+    per_instrument?: {
+        [key: string]: number;
+    };
+};
+
+/**
  * LiveStageView
  */
 export type LiveStageView = {
@@ -10763,13 +10785,21 @@ export type ManualOrderRequest = {
     /**
      * Limit Price
      *
-     * Needed for a limit order.
+     * Needed for a limit or stop-limit order.
      */
     limit_price?: number | null;
     /**
      * Order Type
+     *
+     * market, limit, stop or stop_limit. A stop rests at the broker until the price reaches its trigger (REQ-EXEC-MAN-13).
      */
-    order_type?: 'market' | 'limit';
+    order_type?: 'market' | 'limit' | 'stop' | 'stop_limit';
+    /**
+     * Override Id
+     *
+     * A one-time admin override that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed.
+     */
+    override_id?: string | null;
     /**
      * Portfolio Id
      *
@@ -10808,6 +10838,18 @@ export type ManualOrderRequest = {
      * Instrument id, e.g. AAPL.US
      */
     ticker: string;
+    /**
+     * Time In Force
+     *
+     * day (the session) or gtc (until cancelled, stops only). Default: the broker's own.
+     */
+    time_in_force?: 'day' | 'gtc' | null;
+    /**
+     * Trigger Price
+     *
+     * The price that triggers a stop or stop-limit order: above the latest close for a buy, below it for a sell.
+     */
+    trigger_price?: number | null;
 };
 
 /**
@@ -10873,7 +10915,7 @@ export type ManualOrderResult = {
     /**
      * Order Type
      */
-    order_type: 'market' | 'limit';
+    order_type: 'market' | 'limit' | 'stop' | 'stop_limit';
     /**
      * Portfolio Id
      */
@@ -10934,6 +10976,16 @@ export type ManualOrderResult = {
      * Ticker
      */
     ticker: string;
+    /**
+     * Time In Force
+     */
+    time_in_force?: 'day' | 'gtc' | null;
+    /**
+     * Trigger Price
+     *
+     * A stop order's trigger.
+     */
+    trigger_price?: number | null;
 };
 
 /**
@@ -12987,6 +13039,106 @@ export type OrderDraftView = {
      * Void Reason
      */
     void_reason?: string | null;
+};
+
+/**
+ * OrderOverrideRequest
+ *
+ * Let one blocked manual order through once (REQ-PORT-PRE-11). The
+ * named rule is left out for that order only and the limit never
+ * changes. Every other rule, halt and the kill switch still apply.
+ */
+export type OrderOverrideRequest = {
+    /**
+     * Max Quantity
+     *
+     * The largest order it covers.
+     */
+    max_quantity: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Reason
+     *
+     * Why (audited).
+     */
+    reason: string;
+    /**
+     * Rule
+     *
+     * The one rule to leave out: liquidity, live_notional_caps, live_share_caps, max_open_positions, max_orders_per_run, max_weight_per_asset_class, max_weight_per_ticker, price_band, risk_per_position, sector_cap.
+     */
+    rule: string;
+    /**
+     * Side
+     */
+    side: 'buy' | 'sell';
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Ttl Minutes
+     *
+     * How long it can be used.
+     */
+    ttl_minutes?: number;
+};
+
+/**
+ * OrderOverrideView
+ */
+export type OrderOverrideView = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Granted At
+     */
+    granted_at: string;
+    /**
+     * Granted By
+     */
+    granted_by: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Max Quantity
+     */
+    max_quantity: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Rule
+     */
+    rule: string;
+    /**
+     * Side
+     */
+    side: 'buy' | 'sell';
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Used At
+     */
+    used_at?: string | null;
+    /**
+     * Used By Order
+     */
+    used_by_order?: string | null;
 };
 
 /**
@@ -19544,6 +19696,7 @@ export type RuleSettings = {
     intraday_stale_data?: IntradayStaleDataSettings;
     liquidity?: LiquiditySettings;
     live_notional_caps?: LiveNotionalCapsSettings;
+    live_share_caps?: LiveShareCapsSettings;
     losing_lock?: LosingLockSettings;
     manual_discipline?: ManualDisciplineSettings;
     margin_call?: MarginCallSettings;
@@ -42659,6 +42812,47 @@ export type PlaceManualOrderResponses = {
 };
 
 export type PlaceManualOrderResponse = PlaceManualOrderResponses[keyof PlaceManualOrderResponses];
+
+export type GrantOrderOverrideData = {
+    body: OrderOverrideRequest;
+    path?: never;
+    query?: never;
+    url: '/api/orders/manual/overrides';
+};
+
+export type GrantOrderOverrideErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GrantOrderOverrideError = GrantOrderOverrideErrors[keyof GrantOrderOverrideErrors];
+
+export type GrantOrderOverrideResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrderOverrideView;
+};
+
+export type GrantOrderOverrideResponse = GrantOrderOverrideResponses[keyof GrantOrderOverrideResponses];
 
 export type PlanManualOrderData = {
     body: TradePlanRequest;
