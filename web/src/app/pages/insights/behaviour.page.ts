@@ -126,6 +126,13 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
             <dd class="num">{{ money(r.avg_win) }} / {{ money(r.avg_loss) }}</dd>
           </div>
         </dl>
+        <!-- No rate from a handful of trades (REQ-BOOKS-INS-13). -->
+        <p class="muted rate-note">
+          {{
+            'Based on {n} closed trades. A win rate shows for a group of {min} trades or more.'
+              | t: { n: num(r.trades), min: r.min_rate_trades ?? 5 }
+          }}
+        </p>
         @if (notes().length) {
           <div class="callout findings-box">
             <p class="callout-title">{{ 'What stands out' | t }}</p>

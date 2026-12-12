@@ -21,7 +21,9 @@ round trip per (lot, closing fill). The journal adds what a person reviews:
   0 (the worst price) to 1 (the best): ``(move - MAE) / (MFE - MAE)``.
 - **Exit trigger.** ``stop`` for a stop order, else the exit order's
   recorded trigger (``signal``, ``exit_no_pick``, ``risk_rule``,
-  ``manual``), else ``manual`` for a person's order.
+  ``manual``), else ``manual`` for a person's order, else ``halt`` for a
+  flatten order or ``risk_rule`` for a rule's own order or one with no
+  strategy. A halt or rule exit never reads as by hand (REQ-BOOKS-INT-3).
 
 - **Outside trades.** Trades a broker sync or a CSV import brought
   (:mod:`stonks.connections.outside_trades`) pair with Stonks' fills under
@@ -356,6 +358,9 @@ def _adjusted(
 
 
 def _exit_trigger(ledger: Ledger, exit_row: LedgerFill | None) -> str | None:
+    """Why a leg closed. Only a person's own order reads ``manual``: an
+    exit a risk rule or a halt made is ``risk_rule`` or ``halt`` even when
+    its order carries no recorded trigger (REQ-BOOKS-INT-3)."""
     if exit_row is None:
         return None
     order = ledger.orders.get(exit_row.client_id)
@@ -365,7 +370,30 @@ def _exit_trigger(ledger: Ledger, exit_row: LedgerFill | None) -> str | None:
         trigger = order.context.get("trigger")
         if isinstance(trigger, str) and trigger:
             return trigger
-    return MANUAL if exit_row.origin == "manual" else None
+    if exit_row.origin == "manual":
+        return MANUAL
+    return _rule_trigger(exit_row)
+
+
+#: The client id part a rule's own order carries (``risk.<rule>``, see
+#: :func:`stonks.execution.orders.make_client_id`), and the intraday
+#: engine's flatten orders.
+_RULE_SOURCE_PREFIX = "risk."
+_HALT_SOURCES = frozenset({"flatten", "halt", "kill_switch", "circuit_breaker"})
+
+
+def _rule_trigger(row: LedgerFill) -> str | None:
+    """``risk_rule`` or ``halt`` for an exit no strategy and no person
+    sent: a risk rule's order (``risk.<rule>`` in its client id, or no
+    strategy at all) or a halt's flatten order."""
+    parts = row.client_id.split(":")
+    if any(p in _HALT_SOURCES for p in parts):
+        return "halt"
+    if any(p.startswith(_RULE_SOURCE_PREFIX) for p in parts):
+        return "risk_rule"
+    if row.source == "stonks" and row.strategy_id is None:
+        return "risk_rule"
+    return None
 
 
 def _utc(value: datetime) -> datetime:
