@@ -1,7 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Type } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
@@ -272,6 +272,11 @@ describe('JournalResults', () => {
     expect(text).not.toContain('2.8466');
     const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent?.trim() ?? '');
     expect(heads.some((h) => h.startsWith('Open'))).toBe(false);
+    // expectancy and the largest win and loss (REQ-BOOKS-JRN-18)
+    expect(heads.some((h) => h.startsWith('Per trade'))).toBe(true);
+    expect(text).toContain('+$10.00');
+    // the largest win and loss sit in the row detail
+    expect(text).toContain('Details');
     controller.verify();
   });
 
@@ -306,6 +311,64 @@ describe('JournalResults', () => {
       unconverted: 0,
       fx_missing: [],
     });
+    controller.verify();
+  });
+});
+
+describe('JournalTrades filters (REQ-BOOKS-JRN-21)', () => {
+  it('asks for the side and result picked and keeps them in the URL', async () => {
+    const { controller, fixture, el } = setup(JournalTrades);
+    (await nextRequest(controller, '/api/journal/trades')).flush({
+      items: [leg()],
+      total: 1,
+      limit: 25,
+      offset: 0,
+    });
+    await flushOrphans(controller);
+    await settle(fixture);
+    const [side, result] = [...el.querySelectorAll<HTMLSelectElement>('.journal-filters select')];
+    side.value = 'short';
+    side.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const first = await nextRequest(controller, '/api/journal/trades');
+    expect(first.request.urlWithParams).toContain('side=short');
+    first.flush({ items: [], total: 0, limit: 25, offset: 0 });
+    await settle(fixture);
+    expect(el.textContent).toContain('No trades match these filters');
+    result.value = 'loss';
+    result.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const second = await nextRequest(controller, '/api/journal/trades');
+    expect(second.request.urlWithParams).toContain('side=short');
+    expect(second.request.urlWithParams).toContain('outcome=loss');
+    second.flush({ items: [], total: 0, limit: 25, offset: 0 });
+    await settle(fixture);
+    const url = TestBed.inject(Router).url;
+    expect(url).toContain('side=short');
+    expect(url).toContain('outcome=loss');
+    controller.verify();
+  });
+
+  it('reads the filters from a shared link', async () => {
+    TestBed.configureTestingModule({
+      imports: [JournalTrades],
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    await TestBed.inject(Router).navigateByUrl('/?tag=earnings&plan=broke&status=closed');
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(JournalTrades);
+    fixture.detectChanges();
+    const req = await nextRequest(controller, '/api/journal/trades');
+    expect(req.request.urlWithParams).toContain('tag=earnings');
+    expect(req.request.urlWithParams).toContain('plan=broke');
+    expect(req.request.urlWithParams).toContain('status=closed');
+    req.flush({ items: [], total: 0, limit: 25, offset: 0 });
+    await flushOrphans(controller);
+    await settle(fixture);
+    // "More filters" says two of its filters are on
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.more-filters .count')?.textContent,
+    ).toContain('2');
     controller.verify();
   });
 });

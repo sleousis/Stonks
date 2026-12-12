@@ -48,6 +48,8 @@ const EXITS: Record<string, string> = {
   signal: msg('Strategy signal'),
   exit_no_pick: msg('No new pick'),
   risk_rule: msg('Risk rule'),
+  // A halt's flatten order, never "By hand" (REQ-BOOKS-INT-3).
+  halt: msg('Halt'),
   manual: msg('By hand'),
 };
 
