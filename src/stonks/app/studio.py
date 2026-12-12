@@ -51,7 +51,7 @@ import math
 import re
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -63,6 +63,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import (
+    LAB_ACTOR,
     BacktestOptions,
     BacktestRequest,
     BacktestResult,
@@ -525,8 +526,10 @@ class StudioService:
             **request.model_dump(),
         )
 
-        def register(strategy: Any, reports: list[Any]) -> str:
-            return self._register(draft_id, self._draft_name(draft_id), strategy, reports)
+        def register(strategy: Any, reports: list[Any], **registration: Any) -> str:
+            return self._register(
+                draft_id, self._draft_name(draft_id), strategy, reports, **registration
+            )
 
         return self._lab.run_lab_class(cls, lab_request, progress=ctx, register=register)
 
@@ -576,7 +579,19 @@ class StudioService:
             rows = state.sql("SELECT name FROM strategy_drafts WHERE id = ?", [draft_id])
         return rows[0]["name"] if rows else draft_id
 
-    def _register(self, draft_id: str, name: str, strategy: Any, reports: list[Any]) -> str:
+    def _register(
+        self,
+        draft_id: str,
+        name: str,
+        strategy: Any,
+        reports: list[Any],
+        *,
+        meta: Mapping[str, Any] | None = None,
+        reason: str | None = None,
+    ) -> str:
+        """Claim the draft and register its strategy. A lab run passes its
+        provenance (``meta``) and a ``reason`` naming the run, logged as the
+        registration's ``status_changes`` row (REQ-LAB-XAREA-1)."""
         sid = f"{_slug(name)}_{uuid.uuid4().hex[:8]}"
         with self._ctx.state() as state:
             # Claim the draft first (a guarded single UPDATE), so two
@@ -590,7 +605,14 @@ class StudioService:
             if claimed.rowcount != 1:
                 raise ConflictError(f"draft {draft_id} is already registered (or was deleted)")
             try:
-                self._ctx.registry_on(state).register(strategy, reports, strategy_id=sid)
+                self._ctx.registry_on(state).register(
+                    strategy,
+                    reports,
+                    strategy_id=sid,
+                    meta=meta,
+                    actor=LAB_ACTOR if reason is not None else None,
+                    reason=reason,
+                )
             except BaseException:
                 state.execute(
                     "UPDATE strategy_drafts SET status = 'draft', registered_strategy_id = NULL "

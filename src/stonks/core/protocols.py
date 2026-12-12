@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
@@ -163,6 +163,10 @@ class SurvivalReport:
     passed: bool
     metrics: Mapping[str, float]
     notes: str = ""
+    #: The threshold and options the test really ran with (REQ-LAB-SURV-16),
+    #: JSON-safe. ``SurvivalSuite`` fills it from the built test when the
+    #: test leaves it empty.
+    options: Mapping[str, Any] = field(default_factory=dict[str, Any])
 
 
 @runtime_checkable

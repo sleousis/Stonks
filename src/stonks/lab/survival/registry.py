@@ -29,6 +29,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 from pydantic import ValidationError as PydanticValidationError
+from pydantic_core import to_jsonable_python
 
 from stonks.core.discovery import discover_classes
 from stonks.core.protocols import SurvivalTest
@@ -187,12 +188,40 @@ def build_survival_test(
                 raise TypeError(f"unexpected options {unknown}")
             parsed = options_model.model_validate(raw)
             build = getattr(cls, "build", None)
-            if callable(build):
-                return build(parsed)
-            return cls(**parsed.model_dump())
-        return cls(**raw)
+            test = build(parsed) if callable(build) else cls(**parsed.model_dump())
+            return _note_used_options(test, parsed.model_dump())
+        return _note_used_options(cls(**raw), {**_init_defaults(cls), **raw})
     except (TypeError, PydanticValidationError) as exc:
         raise ValueError(f"invalid options for survival test {name!r}: {exc}") from None
+
+
+def _init_defaults(cls: type) -> dict[str, Any]:
+    """The constructor's keyword defaults, without the objects the lab
+    builds (:data:`LAB_BUILT_PARAMS`)."""
+    out: dict[str, Any] = {}
+    for param in list(inspect.signature(cls.__init__).parameters.values())[1:]:
+        if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            continue
+        if param.default is not param.empty:
+            out[param.name] = param.default
+    return out
+
+
+def _note_used_options(test: Any, options: Mapping[str, Any]) -> Any:
+    """Record on ``test`` the options it was built with, JSON-safe
+    (``used_options``), so its report can show the threshold it really used
+    (REQ-LAB-SURV-16). ``tuning`` is left out (the lab binds it later), and
+    a value with no JSON form is shown as its text."""
+    used = {
+        key: to_jsonable_python(value, fallback=repr)
+        for key, value in options.items()
+        if key != "tuning"
+    }
+    try:
+        test.used_options = used
+    except AttributeError:  # a test with slots keeps its report as it is
+        _log.debug("lab.survival.options_not_recorded", test=type(test).__name__)
+    return test
 
 
 #: Constructor parameters that are objects the lab builds, never options.

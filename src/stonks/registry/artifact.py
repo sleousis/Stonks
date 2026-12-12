@@ -81,6 +81,7 @@ class ArtifactBundle:
                         "passed": bool(report.passed),
                         "metrics": dict(report.metrics),
                         "notes": report.notes,
+                        "options": dict(report.options),
                     },
                     indent=2,
                     sort_keys=True,
@@ -103,6 +104,7 @@ class ArtifactBundle:
                         passed=bool(doc["passed"]),
                         metrics=doc.get("metrics", {}),
                         notes=doc.get("notes", ""),
+                        options=doc.get("options") or {},
                     )
                 )
         return cls(

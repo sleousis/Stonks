@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.code_identity import source_hash
+from stonks.features.price_adjustment import ADJUSTMENT_POLICY
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 
@@ -101,6 +102,7 @@ def build_manifest(
         "costs": _costs(settings, dataset),
         "dataset": dataset_summary(dataset),
         "seeds": _jsonable(dict(seeds)),
+        "price_adjustment": dict(ADJUSTMENT_POLICY),
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         **_shorting(dataset),
         **_lots(dataset),

@@ -41911,6 +41911,11 @@
             "title": "Notes",
             "type": "string"
           },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
           "passed": {
             "title": "Passed",
             "type": "boolean"

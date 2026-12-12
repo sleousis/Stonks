@@ -134,3 +134,20 @@ def test_build_manifest_records_lots_only_when_they_round():
     whole = LotSettings(profile="whole_shares")
     m = build_manifest(None, LabDataset(lake=None, lots=whole, **window), {})
     assert m["lots"]["profile"] == "whole_shares"
+
+
+def test_build_manifest_names_the_price_adjustment():
+    """REQ-LAB-DATA-14: the manifest records how prices were adjusted, and
+    that record is the policy the strategy bar readers really apply, in
+    the lab and the tick alike."""
+    import inspect
+
+    from stonks.features.price_adjustment import ADJUSTMENT_POLICY
+    from stonks.strategies._common import BarCache, get_last_n_bars
+
+    m = build_manifest(None, None, {})
+    assert m["price_adjustment"] == ADJUSTMENT_POLICY
+    assert ADJUSTMENT_POLICY["signals"] == "adjusted" and ADJUSTMENT_POLICY["fills"] == "raw"
+    for reader in (get_last_n_bars, BarCache.last_n_bars, BarCache.last_n_closes):
+        default = inspect.signature(reader).parameters["basis"].default
+        assert default == ADJUSTMENT_POLICY["signals"]

@@ -22750,6 +22750,12 @@ export type SurvivalReportView = {
      */
     notes: string;
     /**
+     * Options
+     */
+    options?: {
+        [key: string]: unknown;
+    };
+    /**
      * Passed
      */
     passed: boolean;
