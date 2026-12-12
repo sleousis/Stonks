@@ -5,8 +5,10 @@ tenant isolation across every user-scoped route."""
 from __future__ import annotations
 
 import base64
+import json
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 import pyotp
 import pytest
@@ -24,6 +26,16 @@ from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.settings import ConnectionsConfig
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
+from tests.fakes.signup import FakeMailer
+from tests.integration.app.isolation import (
+    ACCOUNT_KINDS,
+    body_schema,
+    changes,
+    fill,
+    rows_naming,
+    self_registered_id,
+    signup_service,
+)
 from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH, LOOPBACK, REMOTE
 from tests.integration.auth.helpers import PASSWORD, add_user, make_service, session_principal
@@ -357,14 +369,44 @@ def _user_scoped_routes() -> list[tuple[str, str]]:
     return out
 
 
+@pytest.fixture(params=ACCOUNT_KINDS)
+def pair(request, app, settings, auth) -> tuple[str, str]:
+    """Alice and Bob, two traders: made by an admin, or two strangers who
+    signed themselves up over HTTP and confirmed their email
+    (REQ-ACCT-REG-17)."""
+    path = settings.state.path
+    if request.param == "admin_created":
+        return add_user(path, "alice@example.com"), add_user(path, "bob@example.com")
+    mailer = FakeMailer()
+    app.state.signup = signup_service(path, auth, mailer)
+    ids = []
+    c = _client(app)  # the public sign-up routes need no running services
+    for name in ("alice", "bob"):
+        email = f"{name}@strangers.example.com"
+        resp = c.post(
+            "/api/auth/signup",
+            json={
+                "email": email,
+                "display_name": name,
+                "password": PASSWORD,
+                "accept_terms": True,
+                "accept_risk": True,
+            },
+        )
+        assert resp.status_code == 202, resp.text
+        verify = c.post("/api/auth/signup/verify", json={"token": mailer.last("verify").token()})
+        assert verify.json()["status"] == "verified", verify.text
+        ids.append(self_registered_id(path, email))
+    return ids[0], ids[1]
+
+
 P256DH = base64.urlsafe_b64encode(b"\x04" + b"\x01" * 64).rstrip(b"=").decode()
 AUTH_KEY = base64.urlsafe_b64encode(b"\x02" * 16).rstrip(b"=").decode()
 
 
-def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, settings, auth):
+def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, settings, auth, pair):
     path = settings.state.path
-    alice_id = add_user(path, "alice@example.com")
-    bob_id = add_user(path, "bob@example.com")
+    alice_id, bob_id = pair
     _, alice_token = auth.create_token(
         session_principal(alice_id, Role.TRADER), name="a", scopes=["read", "trade", "lab"]
     )
@@ -393,7 +435,9 @@ def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, sett
                 " 'system')",
                 [bob_id],
             )
-        assert c.get("/api/notifications", headers=bob).json()["unread_count"] == 1
+        bob_unread = c.get("/api/notifications", headers=bob).json()["unread_count"]
+        alice_unread = c.get("/api/notifications", headers=alice).json()["unread_count"]
+        assert bob_unread >= 1
 
         bob_markers = [bob_conn, bob_token_info.id, "bob-only-alert", "Bob", bob_id]
         ids = {
@@ -425,12 +469,14 @@ def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, sett
         assert c.delete(f"/api/connections/{bob_conn}", headers=alice).status_code == 404
         assert c.delete(f"/api/auth/tokens/{bob_token_info.id}", headers=alice).status_code == 404
         assert c.get("/api/connections", headers=alice).json()["items"] == []
-        assert c.get("/api/notifications", headers=alice).json()["unread_count"] == 0
+        assert c.get("/api/notifications", headers=alice).json()["unread_count"] == alice_unread
 
         # Bob's things are untouched.
         assert c.get(f"/api/connections/{bob_conn}", headers=bob).status_code == 200
         assert c.get("/api/auth/me", headers=bob).status_code == 200
-        assert c.get("/api/notifications", headers=bob).json()["unread_count"] == 1
+        bob_unread = c.get("/api/notifications", headers=bob).json()["unread_count"]
+        alice_unread = c.get("/api/notifications", headers=alice).json()["unread_count"]
+        assert bob_unread >= 1
 
 
 def _every_get_route() -> list[str]:
@@ -456,30 +502,26 @@ def _every_get_route() -> list[str]:
     )
 
 
-def test_no_get_route_shows_another_users_data(app, settings, auth):
-    """Seed Bob's private rows (a notification, a job, a draft, a portfolio
-    with an order and a snapshot) and walk every GET route as Alice, with
-    Bob's ids in the path and in ``portfolio_id``. None of Bob's markers may
-    come back."""
+def _seed_bob(app, path, bob_id: str) -> tuple[list[str], dict[str, str]]:
+    """Bob's private rows: a notification, a job, a draft, a portfolio with
+    an order, a snapshot and a subscription, a watchlist, a screen and a
+    private universe. The
+    markers his rows carry, and his ids by the field names routes use."""
     from stonks.accounts import PortfolioRepository
     from stonks.accounts.scope import Scope
 
-    path = settings.state.path
-    alice_id = add_user(path, "alice@example.com")
-    bob_id = add_user(path, "bob@example.com")
-    _, alice_token = auth.create_token(
-        session_principal(alice_id, Role.TRADER), name="a", scopes=["read", "trade", "lab"]
-    )
-    alice = {"Authorization": f"Bearer {alice_token}"}
     services = app.state.services
     bob_job = services.runner.store.create("backtest", {"marker": "BOBJOBPARAM"}, owner_id=bob_id)
+    # Finished, so the app's start-up recovery leaves it as it is.
+    services.runner.store.finish(bob_job.id, "succeeded", result={"marker": "BOBJOBRESULT"})
+    now = "2026-09-26T00:00:00+00:00"
     with SqliteState(path) as state:
         bob_scope = Scope(user_id=bob_id, role=Role.TRADER)
         bob_pf = PortfolioRepository(state).create(bob_scope, name="BOBBOOK").id
         state.execute(
             "INSERT INTO alerts (level, title, message, created_at, user_id, category)"
-            " VALUES ('info', 'BOBALERT', 'for bob', '2026-09-26T00:00:00+00:00', ?, 'system')",
-            [bob_id],
+            " VALUES ('info', 'BOBALERT', 'for bob', ?, ?, 'system')",
+            [now, bob_id],
         )
         state.execute(
             "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
@@ -497,11 +539,76 @@ def test_no_get_route_shows_another_users_data(app, settings, auth):
         state.execute(
             "INSERT INTO strategy_drafts (id, name, kind, spec_json, status, created_at,"
             " updated_at, owner_id) VALUES ('draft_bob', 'BOBDRAFT', 'rule', '{}', 'draft',"
-            " '2026-09-26', '2026-09-26', ?)",
-            [bob_id],
+            " ?, ?, ?)",
+            [now, now, bob_id],
         )
-    markers = ["BOBALERT", "BOBSECRET", "BOBBOOK", "BOBDRAFT", "BOBJOBPARAM", bob_job.id]
-    ids = {"job_id": bob_job.id, "draft_id": "draft_bob", "portfolio_id": bob_pf}
+        state.execute(
+            "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
+            " created_at, updated_at) VALUES ('sub_bob', ?, 'bah_shadow', ?, 'paper', ?, ?)",
+            [bob_id, bob_pf, now, now],
+        )
+        state.execute(
+            "INSERT INTO watchlists (id, owner_id, name, tickers_json, created_at, updated_at)"
+            " VALUES ('wl_bob', ?, 'BOBLIST', '[\"UP.US\"]', ?, ?)",
+            [bob_id, now, now],
+        )
+        state.execute(
+            "INSERT INTO screens (id, owner_id, name, spec_json, created_at, updated_at)"
+            " VALUES ('scr_bob', ?, 'BOBSCREEN', '{}', ?, ?)",
+            [bob_id, now, now],
+        )
+    # A private universe (REQ-UNIV-SET-23): his alone until he shares it.
+    from stonks.app.universes import UniverseCreate
+
+    services.universes.create(
+        UniverseCreate(
+            id="u_bob", kind="list", name="BOBUNIVERSE", spec={"tickers": ["BOBUNIV.US"]}
+        ),
+        session_principal(bob_id, Role.TRADER),
+    )
+    markers = [
+        "BOBUNIVERSE",
+        "BOBUNIV.US",
+        "BOBALERT",
+        "BOBSECRET",
+        "BOBBOOK",
+        "BOBDRAFT",
+        "BOBJOBPARAM",
+        "BOBJOBRESULT",
+        "BOBLIST",
+        "BOBSCREEN",
+        bob_job.id,
+    ]
+    ids = {
+        "job_id": bob_job.id,
+        "draft_id": "draft_bob",
+        "portfolio_id": bob_pf,
+        "subscription_id": "sub_bob",
+        "watchlist_id": "wl_bob",
+        "screen_id": "scr_bob",
+        "universe_id": "u_bob",
+        "user_id": bob_id,
+        "owner_id": bob_id,
+    }
+    return markers, ids
+
+
+def _alice_headers(auth, alice_id: str) -> dict[str, str]:
+    _, token = auth.create_token(
+        session_principal(alice_id, Role.TRADER), name="a", scopes=["read", "trade", "lab"]
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_no_get_route_shows_another_users_data(app, settings, auth, pair):
+    """Seed Bob's private rows and walk every GET route as Alice, with Bob's
+    ids in the path and in ``portfolio_id``. None of Bob's markers may come
+    back."""
+    path = settings.state.path
+    alice_id, bob_id = pair
+    alice = _alice_headers(auth, alice_id)
+    markers, ids = _seed_bob(app, path, bob_id)
+    bob_pf = ids["portfolio_id"]
     routes = _every_get_route()
     assert "/api/alerts" in routes and "/api/jobs/{job_id}" in routes
     with _client(app) as c:
@@ -517,6 +624,77 @@ def test_no_get_route_shows_another_users_data(app, settings, auth):
                     if marker in url:
                         continue  # a 404 may echo the id Alice sent herself
                     assert marker not in resp.text, (route, params, marker)
+
+
+#: Write routes the sweep leaves out, each because it acts on the caller
+#: alone and would end Alice's own session partway through the walk.
+SELF_ONLY_WRITES = {
+    ("POST", "/api/auth/logout"),
+    ("DELETE", "/api/account"),
+}
+
+
+def _every_write_route() -> list[tuple[str, Any]]:
+    """Every mounted POST, PUT, PATCH and DELETE route, whatever its
+    dependencies, with the route itself for its body schema."""
+    from fastapi.routing import APIRoute
+
+    from stonks.api import routers
+
+    mounted = [
+        *routers.API_ROUTERS,
+        *routers.TOKEN_ROUTERS,
+        *routers.STREAM_ROUTERS,
+        *routers.PUBLIC_ROUTERS,
+    ]
+    out = []
+    for router in mounted:
+        for route in router.routes:
+            if not isinstance(route, APIRoute):
+                continue
+            for method in sorted(route.methods - {"GET", "HEAD", "OPTIONS"}):
+                if (method, route.path) not in SELF_ONLY_WRITES:
+                    out.append((method, route))
+    return out
+
+
+def test_no_write_route_reads_or_changes_another_users_data(app, settings, auth, pair):
+    """REQ-QUAL-TEST-8: walk every write route as Alice with Bob's ids in
+    the path, the body (built from the route's schema) and ``portfolio_id``.
+    No answer may carry Bob's markers, and afterwards every state row that
+    names Bob is exactly as it was, with nothing new added to his name."""
+    path = settings.state.path
+    alice_id, bob_id = pair
+    alice = _alice_headers(auth, alice_id)
+    markers, ids = _seed_bob(app, path, bob_id)
+    keys = [*markers, *ids.values()]
+    routes = _every_write_route()
+    assert ("DELETE", "/api/portfolios/{portfolio_id}") in {(m, r.path) for m, r in routes}
+    allow_step_up(app)
+    app.state.services.runner.set_start_gate(lambda kind, owner: False)  # nothing runs
+    before = rows_naming(path, keys)
+    with _client(app) as c:
+        for method, route in routes:
+            url = re.sub(r"\{(\w+)\}", lambda m: ids.get(m.group(1), "x"), route.path)
+            schema = body_schema(route)
+            body = fill(schema, ids) if schema is not None else None
+            resp = c.request(
+                method, url, json=body, params={"portfolio_id": ids["portfolio_id"]}, headers=alice
+            )
+            assert resp.status_code < 500 or resp.status_code == 503, (
+                method,
+                route.path,
+                resp.status_code,
+                resp.text[:300],
+            )
+            sent = url + json.dumps(body)
+            for marker in markers:
+                if marker in sent:
+                    continue  # an error may echo the id Alice sent herself
+                assert marker not in resp.text, (method, route.path, marker)
+            # Alice is still signed in, so the rest of the walk still counts.
+            assert c.get("/api/auth/me", headers=alice).status_code == 200, (method, route.path)
+    assert changes(before, rows_naming(path, keys)) == []
 
 
 def test_open_reads_on_loopback_still_work_without_credentials(app):

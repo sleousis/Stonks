@@ -54,7 +54,9 @@ from stonks.mcp.client import ApiClient
 from stonks.mcp.server import build_server
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
+from tests.fakes.signup import FakeMailer
 from tests.integration.app.conftest import make_fake_source, make_settings, seed_workspace
+from tests.integration.app.isolation import self_register, signup_service
 from tests.integration.app.test_api import REMOTE
 from tests.integration.app.test_mcp_server import (
     EDIT_TOOLS,
@@ -228,6 +230,8 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             [f"scr_{tag.lower()}", user_id, f"{tag}SCREEN", now, now],
         )
     job = services.runner.store.create("backtest", {"marker": f"{tag}JOB"}, owner_id=user_id)
+    # Finished, so the app's start-up recovery never changes it mid-case.
+    services.runner.store.finish(job.id, "succeeded", result={"marker": f"{tag}JOB"})
     # Straight to the connection store: the viewer holds no real-money grant
     # (REQ-ACCT-REG-20), but every person needs a row others must not see.
     with services.connections._service() as svc:
@@ -263,6 +267,19 @@ def _make_people(services: Services, settings: Settings, auth: AuthService) -> d
         uid = users[owner]
         _, token = auth.create_token(session_principal(uid, role), name=name, scopes=scopes)
         out[name] = Person(name, uid, role, scopes, token, {})
+    # Two strangers who signed themselves up (REQ-ACCT-REG-17): the
+    # isolation sweep runs between them as well as between Alice and Bob.
+    mailer = FakeMailer()
+    signup = signup_service(path, auth, mailer)
+    for n, name in enumerate(("sam", "sue")):
+        uid = self_register(
+            signup, mailer, path, f"{name}@strangers.example.com", f"10.9.0.{n + 1}"
+        )
+        users[name] = uid
+        _, token = auth.create_token(
+            session_principal(uid, Role.TRADER), name=name, scopes=["read", "trade", "lab"]
+        )
+        out[name] = Person(name, uid, Role.TRADER, ["read", "trade", "lab"], token, {})
     for owner, uid in users.items():
         ids = _seed_own_rows(services, path, uid, out[owner].role, owner.upper())
         for p in out.values():

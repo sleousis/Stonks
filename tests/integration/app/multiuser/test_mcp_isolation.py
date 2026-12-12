@@ -14,6 +14,7 @@ import re
 
 import pytest
 
+from tests.integration.app.isolation import changes, rows_naming
 from tests.integration.app.multiuser import test_mcp_permissions as parity
 
 CASES, TOOLS, _call = parity.CASES, parity.TOOLS, parity._call
@@ -30,27 +31,48 @@ tc = parity.tc
 servers = parity.servers
 
 
+#: Who calls and whose rows they aim at: two traders an admin made, and two
+#: strangers who signed themselves up (REQ-ACCT-REG-17).
+PAIRS = [("alice", "bob"), ("sam", "sue")]
+
+
 @pytest.mark.anyio
+@pytest.mark.parametrize(("caller", "victim"), PAIRS, ids=["admin_created", "self_registered"])
 @pytest.mark.parametrize("name", TOOLS)
-async def test_mcp_tools_never_show_another_users_rows(name, tc, bridge, servers, people, seeded):
-    """Alice's MCP server, given Bob's ids everywhere, shows none of Bob's rows."""
+async def test_mcp_tools_never_show_or_change_another_users_rows(
+    name, caller, victim, settings, tc, bridge, servers, people, seeded
+):
+    """The caller's MCP server, given the victim's ids everywhere (writes
+    confirmed), shows none of the victim's rows and changes none of them
+    (REQ-QUAL-TEST-8)."""
     case = CASES[name]
-    bob = people["bob"]
-    bob_ids = bob.ids | {"tick": seeded["tick_id"]}
-    markers = ["BOBBOOK", "BOBDRAFT", "BOBJOB", "BOB-secret", *bob_ids.values()]
-    markers.remove(seeded["tick_id"])  # ticks are global
-    args = case.args(bob_ids)
-    result, _ = await _call(servers, bridge, "alice", name, args)
+    other = people[victim]
+    other_ids = other.ids | {"tick": seeded["tick_id"]}
+    tag = victim.upper()
+    markers = [
+        f"{tag}BOOK",
+        f"{tag}DRAFT",
+        f"{tag}JOB",
+        f"{tag}LIST",
+        f"{tag}SCREEN",
+        f"{tag}-secret",
+        *other.ids.values(),
+    ]
+    before = rows_naming(settings.state.path, [*markers, other.user_id])
+    args = case.args(other_ids)
+    result, _ = await _call(servers, bridge, caller, name, args)
     text = " ".join(c.text for c in result.content if hasattr(c, "text"))
     sent = " ".join(str(v) for v in args.values())
     for marker in markers:
         if marker in sent:
-            continue  # an error may echo the id Alice sent herself
+            continue  # an error may echo the id the caller sent
         assert marker not in text, (name, marker)
-    if any(v in sent for v in bob.ids.values()) and case.route[0] == "GET":
+    if any(v in sent for v in other.ids.values()) and case.route[0] == "GET":
         assert result.is_error and "not found" in text.lower(), (name, text)
-    # Bob's rows are untouched and still his.
-    result, _ = await _call(servers, bridge, "bob", "get_draft", {"draft_id": bob.ids["draft"]})
+    # The victim's rows are untouched and still theirs.
+    after = rows_naming(settings.state.path, [*markers, other.user_id])
+    assert changes(before, after) == [], name
+    result, _ = await _call(servers, bridge, victim, "get_draft", {"draft_id": other.ids["draft"]})
     assert not result.is_error
 
 
