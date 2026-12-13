@@ -34,7 +34,7 @@ describe('LivePage', () => {
   }
 
   it('shows a running engine with its stream and speed', async () => {
-    const el = await render(status());
+    const el = await render(status({ engines: [engine({ real_money: true })] }));
     const card = el.querySelector('.engine')!;
     // It leads with what it serves, its id on a quiet line (F123).
     expect(card.querySelector('h2')!.textContent).toContain('Real-money books, US market');
@@ -94,24 +94,63 @@ describe('LivePage', () => {
     expect(el.querySelector('.problem[role="note"]')!.textContent).toContain('Delayed prices only');
   });
 
-  it('says when no engine runs and when intraday is off', async () => {
-    const el = await render(status({ engines: [], streaming_enabled: false }));
-    expect(el.textContent).toContain('No intraday engine running');
-    expect(el.textContent).toContain('Intraday trading is off');
-    // Inside a panel like every other empty state, and never called live.
+  it('says the engine is turned off and how an admin turns it on', async () => {
+    const el = await render(status({ engines: [], engine_enabled: false, engine_state: 'off' }));
+    expect(el.textContent).toContain('The intraday engine is turned off');
+    expect(el.querySelector('.standfirst')!.textContent).toContain('Intraday trading is off');
+    const steps = el.querySelector('ol.first-steps')!;
+    expect(steps.querySelectorAll('li').length).toBe(3);
+    expect(steps.querySelector('a[href="/ops/settings"]')!.textContent).toContain(
+      'System settings',
+    );
+    // Inside a panel like every other empty state, and never called live or an error.
     expect(el.querySelector('section.panel app-empty-state')).not.toBeNull();
     expect(el.querySelector('h1')!.textContent).toContain('Intraday engine');
     expect(el.textContent).not.toMatch(/live engine/i);
+    expect(el.querySelector('app-error-state')).toBeNull();
     // One empty state while it is off: no P&L panel, no alarm footnote.
     expect(el.querySelectorAll('section.panel').length).toBe(1);
     expect(el.querySelector('.pnl')).toBeNull();
-    expect(el.textContent).not.toContain('closed bar');
   });
 
-  it('points to the schedule when minute prices are on but no engine reported', async () => {
-    const el = await render(status({ engines: [], streaming_enabled: true }));
+  it('points to the schedule while it waits for the open', async () => {
+    const el = await render(status({ engines: [], engine_state: 'not_started' }));
     const link = el.querySelector<HTMLAnchorElement>('a[href="/ops/schedule"]')!;
     expect(link.textContent).toContain('Open schedule');
+    expect(el.querySelector('.first-steps')).toBeNull();
+  });
+
+  it('keeps the stopped engine on the page while it is turned off', async () => {
+    const stopped = engine({ stage: 'stopped', deadman: 'stopped', live: false });
+    const el = await render(status({ engine_state: 'off', engines: [stopped] }));
+    expect(el.textContent).toContain('The intraday engine is turned off');
+    expect(el.querySelector('.engine')!.textContent).toContain('Stopped');
+  });
+
+  it('never shows a paper engine that runs as real money', async () => {
+    const el = await render(status());
+    const card = el.querySelector('.engine')!;
+    expect(card.querySelector('h2')!.textContent).toContain('Paper books');
+    expect(card.querySelector('app-mode-stamp')!.textContent).toContain('PAPER');
+    expect(card.classList).not.toContain('live-frame');
+  });
+
+  it('announces a change of state politely, and nothing on the first load', async () => {
+    const el = await render(status());
+    const region = el.querySelector('[role="status"][aria-live="polite"]')!;
+    expect(region.textContent!.trim()).toBe('');
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.includes('Refresh'))!
+      .click();
+    fixture.detectChanges();
+    const crashed = engine({ stage: 'crashed', live: false });
+    (await nextRequest(http, '/api/stream/status')).flush(
+      status({ engine_state: 'crashed', engines: [crashed] }),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(region.textContent).toContain('Crashed');
+    expect(el.querySelector('.banner')!.textContent).toContain('1 engine needs');
   });
 
   it('says when intraday P&L is not kept, and reads no rows', async () => {
@@ -199,10 +238,12 @@ describe('LivePage', () => {
     )!;
     button.click();
     fixture.detectChanges();
-    (await nextRequest(http, '/api/stream/status')).flush(status({ engines: [] }));
+    (await nextRequest(http, '/api/stream/status')).flush(
+      status({ engines: [], engine_state: 'not_started' }),
+    );
     await tick();
     fixture.detectChanges();
-    expect(el.textContent).toContain('No intraday engine running');
+    expect(el.textContent).toContain('The engine is not running');
   });
 
   it('shows an error with a retry', async () => {

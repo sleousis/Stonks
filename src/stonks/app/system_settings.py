@@ -55,6 +55,8 @@ Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, m
 
 #: The switch of the whole risk layer: never turned off from the API.
 RISK_MASTER = "production.risk.enabled"
+#: The switch of the intraday engine.
+ENGINE_SWITCH = "engine.enabled"
 #: The circuit breaker limits a loosening of which needs the typed words.
 BREAKER_PREFIX = "production.risk.rules.circuit_breaker."
 #: What an admin types to loosen a circuit breaker through the API.
@@ -179,6 +181,7 @@ class SystemSettingsService:
                 raise ValidationError(f"{key}: {_first_error(exc)}") from None
             before = self._effective(store)
             loosened = _guard(principal, key, before, after, body.confirmation)
+            _check_engine_books(state, key, after)
             store.set(
                 key,
                 body.value,
@@ -252,6 +255,18 @@ def _guard(who: Who, key: str, before: Any, after: Any, confirmation: str | None
     if loosened and api and (confirmation or "").strip() != LOOSEN_PHRASE:
         raise ValidationError(f"this loosens the circuit breaker: type {LOOSEN_PHRASE!r}")
     return loosened
+
+
+def _check_engine_books(state: Any, key: str, after: Any) -> None:
+    """Turning the intraday engine on is refused while it would refuse its
+    own books, such as a margin account under the pattern day trader
+    threshold (REQ-ADV-ENGINE-12)."""
+    if key != ENGINE_SWITCH or not after.engine.enabled:
+        return
+    from stonks.engine.book_checks import config_problem
+
+    if problem := config_problem(after, state):
+        raise ValidationError(f"The intraday engine stays off. {problem}")
 
 
 def _looser(old: Any, new: Any) -> bool:

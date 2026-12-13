@@ -8,7 +8,7 @@ export const OPTIONS_OFF: OptionsLiveView = {
   level: 'none',
   allowed: false,
   reasons: [
-    'options live is off: the admin has not turned it on',
+    'real-money options are turned off: an admin turns them on in System settings',
     'the portfolio is at stage broker_paper, not live_small or higher',
     'the options approval level is none',
   ],

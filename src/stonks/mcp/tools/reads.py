@@ -470,5 +470,8 @@ def register(t: ToolContext) -> None:
         """The live intraday engine: live or not, its market, the dead-man
         (`silent` after no bar close for `deadman_minutes` in market hours), the
         stream (connected, last event age, bars built, late ticks), dispatch lag
-        and event to order latency. `engines` is empty until an engine runs."""
+        and event to order latency. `engine_state` is `off`, `not_started`,
+        `starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`
+        and `streaming_note` say in one sentence what that means. `engines` is
+        empty until an engine runs."""
         return await t.get("/api/stream/status")

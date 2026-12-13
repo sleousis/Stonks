@@ -12,6 +12,9 @@
   </button>
 </app-page-header>
 
+<!-- Read out when the engine's state changes, never on the first load. -->
+<p class="visually-hidden" role="status" aria-live="polite">{{ announcement() }}</p>
+
 @if (status.error(); as err) {
   <app-error-state
     [title]="'Could not load the intraday engine' | t"
@@ -22,32 +25,44 @@
   <app-loading-state [label]="'Loading the intraday engine' | t" [rows]="3" />
 } @else {
   <div class="section-stack">
-    @if (engines().length === 0) {
+    @if (idle(); as none) {
       <section class="panel page-section no-engine" aria-labelledby="no-engine-title">
         <header class="section-head">
-          <h2 id="no-engine-title">{{ 'Engines' | t }} <span class="count num">0</span></h2>
+          <h2 id="no-engine-title">{{ 'Engine' | t }}</h2>
         </header>
         <div class="section-body">
-          <app-empty-state
-            compact
-            [title]="'No intraday engine running' | t"
-            [message]="
-              status.value().streaming_enabled
-                ? ('Minute prices are on, but no engine has reported yet. The scheduler starts it 15 minutes before the market opens. Check Schedule if it does not appear.'
-                  | t)
-                : ('Intraday trading is off, which is the default. Daily trading runs do not need it. To trade during the day, an admin sets up intraday portfolios and minute prices on the server (Intraday trading in the docs). Its price stream, speed and alarms then show here.'
-                  | t)
-            "
-          >
-            @if (status.value().streaming_enabled) {
+          <app-empty-state compact [title]="none.title" [message]="none.message">
+            @if (none.kind === 'waiting') {
               <a class="btn" routerLink="/ops/schedule">{{ 'Open schedule' | t }}</a>
             }
           </app-empty-state>
+          @if (none.kind === 'off' || none.kind === 'no-books') {
+            <!-- First time: what an admin does, in order (REQ-ADV-IMON-10). -->
+            <ol class="first-steps">
+              <li>
+                {{
+                  'On the server, add an intraday portfolio and its strategies to the configuration. The Intraday trading page of the docs shows how.'
+                    | t
+                }}
+              </li>
+              <li>
+                {{ 'In System settings, turn on Price streams on, then Intraday engine on.' | t }}
+                <a routerLink="/ops/settings">{{ 'Open System settings' | t }}</a>
+              </li>
+              <li>
+                {{
+                  'The scheduler starts the engine 15 minutes before the market opens. Its price stream, speed and alarms then show here.'
+                    | t
+                }}
+              </li>
+            </ol>
+          }
         </div>
       </section>
-    } @else {
+    }
+    @if (engines().length) {
       @if (troubled(); as n) {
-        <p class="banner callout" data-tone="loss" role="status">
+        <p class="banner callout" data-tone="loss">
           <strong class="num">{{ n }}</strong>
           {{ n === 1 ? ('engine needs' | t) : ('engines need' | t) }}
           {{ 'a look. New entries wait while an engine is silent.' | t }}
@@ -55,12 +70,12 @@
       }
       <ul class="engines" [attr.aria-label]="'Intraday engines' | t">
         @for (e of engines(); track e.engine_id) {
-          <li class="engine" [attr.data-tone]="state(e).tone" [class.live-frame]="e.live">
+          <li class="engine" [attr.data-tone]="state(e).tone" [class.live-frame]="e.real_money">
             <section [attr.aria-labelledby]="'engine-' + e.engine_id + ' engine-id-' + e.engine_id">
               <header class="section-head">
                 <!-- What the engine serves first, its id as a quiet line (F123). -->
                 <h2 [id]="'engine-' + e.engine_id">{{ serves(e) }}</h2>
-                <app-mode-stamp [live]="e.live" />
+                <app-mode-stamp [live]="e.real_money" />
                 <app-status-pill
                   [status]="state(e).status"
                   [label]="state(e).label"

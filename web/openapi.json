@@ -10107,6 +10107,17 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           }
         },
         "required": [
@@ -10272,6 +10283,10 @@
             "title": "Pending Closes",
             "type": "integer"
           },
+          "real_money": {
+            "title": "Real Money",
+            "type": "boolean"
+          },
           "silent_seconds": {
             "anyOf": [
               {
@@ -10282,6 +10297,18 @@
               }
             ],
             "title": "Silent Seconds"
+          },
+          "stage": {
+            "enum": [
+              "starting",
+              "live",
+              "stale",
+              "crashed",
+              "closed",
+              "stopped"
+            ],
+            "title": "Stage",
+            "type": "string"
           },
           "started_at": {
             "format": "date-time",
@@ -10325,6 +10352,8 @@
           "calendar",
           "state",
           "live",
+          "stage",
+          "real_money",
           "started_at",
           "updated_at",
           "stopped_at",
@@ -15435,6 +15464,48 @@
           "note"
         ],
         "title": "IntradayPnlView",
+        "type": "object"
+      },
+      "IntradaySnapshotPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IntradaySnapshotView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "IntradaySnapshotPage",
         "type": "object"
       },
       "IntradaySnapshotView": {
@@ -25664,37 +25735,6 @@
           "offset"
         ],
         "title": "Page[InstrumentView]",
-        "type": "object"
-      },
-      "Page_IntradaySnapshotView_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/IntradaySnapshotView"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[IntradaySnapshotView]",
         "type": "object"
       },
       "Page_Job_": {
@@ -41938,6 +41978,42 @@
             "title": "Deadman Minutes",
             "type": "integer"
           },
+          "engine_books": {
+            "title": "Engine Books",
+            "type": "integer"
+          },
+          "engine_enabled": {
+            "title": "Engine Enabled",
+            "type": "boolean"
+          },
+          "engine_note": {
+            "title": "Engine Note",
+            "type": "string"
+          },
+          "engine_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Problem"
+          },
+          "engine_state": {
+            "enum": [
+              "off",
+              "not_started",
+              "starting",
+              "live",
+              "stale",
+              "crashed",
+              "closed"
+            ],
+            "title": "Engine State",
+            "type": "string"
+          },
           "engines": {
             "items": {
               "$ref": "#/components/schemas/EngineView"
@@ -41959,11 +42035,20 @@
           "streaming_enabled": {
             "title": "Streaming Enabled",
             "type": "boolean"
+          },
+          "streaming_note": {
+            "title": "Streaming Note",
+            "type": "string"
           }
         },
         "required": [
           "as_of",
+          "engine_enabled",
+          "engine_books",
+          "engine_state",
+          "engine_note",
           "streaming_enabled",
+          "streaming_note",
           "source",
           "deadman_minutes",
           "stale_after_seconds",
@@ -89238,7 +89323,7 @@
     },
     "/api/risk/intraday": {
       "get": {
-        "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first: realised and unrealised P&L from live marks, fees,\nthe drawdown from the day's high, exposure and mark freshness.",
+        "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first: realised and unrealised P&L from live marks, fees,\nthe drawdown from the day's high, exposure and mark freshness. While\nintraday P&L is turned off, ``note`` says so in one sentence.",
         "operationId": "listIntradaySnapshots",
         "parameters": [
           {
@@ -89346,7 +89431,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_IntradaySnapshotView_"
+                  "$ref": "#/components/schemas/IntradaySnapshotPage"
                 }
               }
             },

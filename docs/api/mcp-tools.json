@@ -3624,7 +3624,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "The live intraday engine: live or not, its market, the dead-man\n(`silent` after no bar close for `deadman_minutes` in market hours), the\nstream (connected, last event age, bars built, late ticks), dispatch lag\nand event to order latency. `engines` is empty until an engine runs.",
+      "description": "The live intraday engine: live or not, its market, the dead-man\n(`silent` after no bar close for `deadman_minutes` in market hours), the\nstream (connected, last event age, bars built, late ticks), dispatch lag\nand event to order latency. `engine_state` is `off`, `not_started`,\n`starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`\nand `streaming_note` say in one sentence what that means. `engines` is\nempty until an engine runs.",
       "input_schema": {
         "properties": {},
         "title": "get_stream_statusArguments",
@@ -4790,7 +4790,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first, one every few minutes of the session: realised\nand unrealised P&L from live marks, fees, the day's return, the\ndrawdown from the day's high, gross and net exposure, and how many\nheld names had a stale or missing mark.",
+      "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first, one every few minutes of the session: realised\nand unrealised P&L from live marks, fees, the day's return, the\ndrawdown from the day's high, gross and net exposure, and how many\nheld names had a stale or missing mark. `note` says so in one\nsentence while intraday P&L is turned off.",
       "input_schema": {
         "properties": {
           "all_books": {

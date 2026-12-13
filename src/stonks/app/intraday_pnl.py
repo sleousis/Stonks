@@ -62,6 +62,11 @@ class IntradaySnapshotView(BaseModel):
         return cls(**snap.as_dict())
 
 
+class IntradaySnapshotPage(Page[IntradaySnapshotView]):
+    #: One plain sentence while intraday P&L is turned off, else null.
+    note: str | None = None
+
+
 class IntradayPnlService:
     def __init__(self, context: AppContext) -> None:
         self._context = context
@@ -75,11 +80,15 @@ class IntradayPnlService:
         all_books: bool = False,
         limit: int = 50,
         offset: int = 0,
-    ) -> Page[IntradaySnapshotView]:
+    ) -> IntradaySnapshotPage:
         """``portfolio_id``'s rows on ``day`` (default its latest day with
         rows), newest first: the whole portfolio (default), one strategy's
         sleeve, or every book with ``all_books``."""
-        empty = Page[IntradaySnapshotView](items=[], total=0, limit=limit, offset=offset)
+        from stonks.app.stream import INTRADAY_PNL_OFF
+
+        kept = self._context.settings.production.intraday_pnl.enabled
+        note = None if kept else INTRADAY_PNL_OFF
+        empty = IntradaySnapshotPage(items=[], total=0, limit=limit, offset=offset, note=note)
         book = None if all_books else (strategy_id or PORTFOLIO_BOOK)
         with self._context.state() as state:
             if not intraday_snapshots_enabled(state):
@@ -90,9 +99,10 @@ class IntradayPnlService:
             snaps, total = list_intraday_snapshots(
                 state, portfolio_id, on, strategy_id=book, limit=limit, offset=offset
             )
-        return Page[IntradaySnapshotView](
+        return IntradaySnapshotPage(
             items=[IntradaySnapshotView.of(s) for s in snaps],
             total=total,
             limit=limit,
             offset=offset,
+            note=note,
         )

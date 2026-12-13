@@ -10,7 +10,8 @@ operator talk to it the same way:
   crash never leaves a stale "running" flag. Nothing else is needed to
   know whether the engine is up.
 - ``stop``: a stop request. The process checks it on every event (sources
-  send heartbeats while idle) and stops cleanly.
+  send heartbeats while idle) and stops cleanly. The file names who asked
+  and why (JSON), for the run row and the log.
 - ``engine.log``: the output of a process the scheduler started.
 
 :class:`EngineLauncher` is the seam that starts a process.
@@ -21,7 +22,7 @@ Tests pass a fake launcher.
 
 from __future__ import annotations
 
-import os
+import json
 import subprocess
 import sys
 import time
@@ -39,6 +40,43 @@ _log = get_logger("stonks.engine.control")
 LOCK_NAME = "engine.lock"
 STOP_NAME = "stop"
 LOG_NAME = "engine.log"
+
+#: ``subprocess`` defines these on Windows only.
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_NO_WINDOW = 0x08000000
+
+#: How long a start waits for the lock. A status read probes it for an
+#: instant (:meth:`EngineControl.running`), and that must not fail a start.
+LOCK_WAIT_SECONDS = 1.0
+
+
+@dataclass(frozen=True)
+class ControlRequest:
+    """Who asked for a stop, and why (REQ-ADV-PROC-10)."""
+
+    actor: str
+    reason: str
+
+
+def _write_request(path: Path, actor: str, reason: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"actor": actor, "reason": reason}), encoding="utf-8")
+
+
+def _read_request(path: Path, default_actor: str) -> ControlRequest | None:
+    """The request in ``path``. Plain text (an older stop file) is a reason."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        actor = str(data.get("actor") or "").strip() or default_actor
+        return ControlRequest(actor=actor, reason=str(data.get("reason") or "").strip())
+    return ControlRequest(actor=default_actor, reason=raw.strip())
 
 
 class EngineAlreadyRunningError(RuntimeError):
@@ -69,7 +107,7 @@ class EngineControl:
         """Take the engine lock for this process. Raises
         :class:`EngineAlreadyRunningError` when another process holds it.
         Clears an old stop request, so a new start is not stopped at once."""
-        lock = FileLock(self.lock_path, timeout=0.0)
+        lock = FileLock(self.lock_path, timeout=LOCK_WAIT_SECONDS)
         try:
             lock.acquire()
         except TimeoutError:
@@ -85,6 +123,10 @@ class EngineControl:
     def clear_stop(self) -> None:
         self.stop_path.unlink(missing_ok=True)
 
+    def stop_request(self) -> ControlRequest | None:
+        """Who asked to stop, and why (``None``: no stop request)."""
+        return _read_request(self.stop_path, "unknown")
+
     # ---- the operator side ---------------------------------------------------------
 
     def running(self) -> bool:
@@ -99,9 +141,8 @@ class EngineControl:
         probe.release()
         return False
 
-    def request_stop(self, reason: str = "requested") -> None:
-        self.dir.mkdir(parents=True, exist_ok=True)
-        self.stop_path.write_text(reason, encoding="utf-8")
+    def request_stop(self, reason: str = "requested", *, actor: str = "unknown") -> None:
+        _write_request(self.stop_path, actor, reason)
 
     def wait_stopped(
         self,
@@ -144,9 +185,21 @@ def engine_command(session: date, *, python: str | None = None) -> list[str]:
     ]
 
 
+def background_flags(platform: str = sys.platform) -> dict[str, object]:
+    """Popen options that detach the engine from its starter and show no
+    window (REQ-ADV-PROC-5). On Windows that is ``CREATE_NO_WINDOW``, never
+    ``DETACHED_PROCESS``: a virtual environment's ``python.exe`` starts the
+    real interpreter as a child, and a child of a process with no console
+    opens a visible one. With ``CREATE_NO_WINDOW`` it inherits the hidden
+    console."""
+    if platform == "win32":
+        return {"creationflags": CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW}
+    return {"start_new_session": True}
+
+
 class SubprocessLauncher(EngineLauncher):
-    """``python -m stonks.engine run`` in its own process group, output to
-    ``engine.log``. The environment (``STONKS_CONFIG`` and the secrets) is
+    """``python -m stonks.engine run`` in its own process group with no
+    window, output to ``engine.log``. The environment (``STONKS_CONFIG`` and the secrets) is
     passed on as is."""
 
     def __init__(
@@ -163,13 +216,6 @@ class SubprocessLauncher(EngineLauncher):
     def launch(self, control: EngineControl, session: date) -> LaunchResult:
         control.dir.mkdir(parents=True, exist_ok=True)
         command = [*engine_command(session, python=self.python), *self.extra_args]
-        flags: dict[str, object] = {}
-        if os.name == "nt":  # pragma: no cover - platform branch
-            flags["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
-                subprocess, "DETACHED_PROCESS", 0
-            )
-        else:  # pragma: no cover - platform branch
-            flags["start_new_session"] = True
         with open(control.log_path, "ab") as log:
             proc = self._popen(
                 command,
@@ -177,7 +223,7 @@ class SubprocessLauncher(EngineLauncher):
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 close_fds=True,
-                **flags,
+                **background_flags(),  # type: ignore[arg-type]
             )
         _log.info("engine.launched", pid=proc.pid, session=session.isoformat())
         return LaunchResult(pid=proc.pid, command=tuple(command))

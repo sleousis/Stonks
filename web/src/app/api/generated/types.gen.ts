@@ -5356,6 +5356,10 @@ export type EngineBooksView = {
      * Items
      */
     items: Array<EngineBookView>;
+    /**
+     * Note
+     */
+    note?: string | null;
 };
 
 /**
@@ -5475,9 +5479,17 @@ export type EngineView = {
      */
     pending_closes: number;
     /**
+     * Real Money
+     */
+    real_money: boolean;
+    /**
      * Silent Seconds
      */
     silent_seconds: number | null;
+    /**
+     * Stage
+     */
+    stage: 'starting' | 'live' | 'stale' | 'crashed' | 'closed' | 'stopped';
     /**
      * Started At
      */
@@ -8327,6 +8339,32 @@ export type IntradayPnlView = {
      * Snapshot Minutes
      */
     snapshot_minutes: number;
+};
+
+/**
+ * IntradaySnapshotPage
+ */
+export type IntradaySnapshotPage = {
+    /**
+     * Items
+     */
+    items: Array<IntradaySnapshotView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -13839,28 +13877,6 @@ export type PageInstrumentView = {
      * Items
      */
     items: Array<InstrumentView>;
-    /**
-     * Limit
-     */
-    limit: number;
-    /**
-     * Offset
-     */
-    offset: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
- * Page[IntradaySnapshotView]
- */
-export type PageIntradaySnapshotView = {
-    /**
-     * Items
-     */
-    items: Array<IntradaySnapshotView>;
     /**
      * Limit
      */
@@ -22782,6 +22798,26 @@ export type StreamStatusView = {
      */
     deadman_minutes: number;
     /**
+     * Engine Books
+     */
+    engine_books: number;
+    /**
+     * Engine Enabled
+     */
+    engine_enabled: boolean;
+    /**
+     * Engine Note
+     */
+    engine_note: string;
+    /**
+     * Engine Problem
+     */
+    engine_problem?: string | null;
+    /**
+     * Engine State
+     */
+    engine_state: 'off' | 'not_started' | 'starting' | 'live' | 'stale' | 'crashed' | 'closed';
+    /**
      * Engines
      */
     engines: Array<EngineView>;
@@ -22798,6 +22834,10 @@ export type StreamStatusView = {
      * Streaming Enabled
      */
     streaming_enabled: boolean;
+    /**
+     * Streaming Note
+     */
+    streaming_note: string;
 };
 
 /**
@@ -46129,7 +46169,7 @@ export type ListIntradaySnapshotsResponses = {
     /**
      * Successful Response
      */
-    200: PageIntradaySnapshotView;
+    200: IntradaySnapshotPage;
 };
 
 export type ListIntradaySnapshotsResponse = ListIntradaySnapshotsResponses[keyof ListIntradaySnapshotsResponses];

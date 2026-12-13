@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  resource,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { t } from '../../core/i18n/translate';
@@ -22,9 +30,11 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import {
   type PnlLine,
+  announcementFor,
   engineServes,
   engineState,
   errorLines,
+  idleState,
   latencySummary,
   latencyText,
   secondsText,
@@ -84,6 +94,24 @@ export class LivePage {
     () => this.engines().filter((e) => engineState(e).tone === 'negative').length,
   );
 
+  /** Why no engine runs: turned off, nothing to trade, refused or waiting. */
+  protected readonly idle = computed(() =>
+    this.status.hasValue() ? idleState(this.status.value()) : null,
+  );
+
+  /** The new state in words, set only when it changed since the last read. */
+  protected readonly announcement = signal('');
+  private announced: string | null = null;
+
+  constructor() {
+    effect(() => {
+      if (!this.status.hasValue()) return;
+      const now = announcementFor(this.status.value());
+      if (this.announced !== null && this.announced !== now) this.announcement.set(now);
+      this.announced = now;
+    });
+  }
+
   protected readonly state = engineState;
   protected readonly streamWords = streamWords;
   protected readonly seconds = secondsText;
@@ -115,11 +143,10 @@ export class LivePage {
   protected readonly standfirst = computed(() => {
     if (!this.status.hasValue()) return t('Its price stream and how fast it decides.');
     const list = this.engines();
-    if (!list.length) {
-      return this.status.value().streaming_enabled
-        ? t('Minute prices are on. No engine has reported yet.')
-        : t('No engine runs. Intraday trading is off.');
+    if (this.status.value().engine_state === 'off') {
+      return t('No engine runs. Intraday trading is off.');
     }
+    if (this.idle()) return t('No engine runs.');
     const trouble = this.troubled();
     const lead =
       list.length === 1

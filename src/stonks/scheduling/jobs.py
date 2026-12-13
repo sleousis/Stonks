@@ -30,6 +30,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.logging import get_logger
@@ -337,6 +338,22 @@ def _engine_control(ctx: RunContext) -> Any:
     return EngineControl(control_dir_for(ctx.settings.engine, ctx.settings.state.path))
 
 
+def _engine_config_problem(ctx: RunContext) -> str | None:
+    """Why the engine would refuse its books (REQ-ADV-ENGINE-12), so the
+    job fails with the reason instead of starting a process that exits."""
+    from stonks.engine.book_checks import config_problem
+    from stonks.store.state import SqliteState
+
+    if not Path(ctx.settings.state.path).exists():
+        return None
+    try:
+        with SqliteState(ctx.settings.state.path) as state:
+            return config_problem(ctx.settings, state)
+    except Exception as exc:  # a busy state DB: the engine checks again itself
+        _log.warning("engine.config_check_failed", error=str(exc))
+        return None
+
+
 def engine_start_job(ctx: RunContext) -> JobOutcome:
     """Start the engine process for the fire's session, before the open.
     Skips while ``[engine]`` is off or has no books, on a closed day, and
@@ -356,6 +373,8 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     control = _engine_control(ctx)
     if control.running():
         return JobOutcome("skipped", {"reason": "already_running"})
+    if problem := _engine_config_problem(ctx):
+        return JobOutcome("failed", {"reason": "books_refused", "problem": problem})
     result = engine_launcher().launch(control, session)
     return JobOutcome("succeeded", {"pid": result.pid, "session": session.isoformat()})
 
@@ -369,7 +388,7 @@ def engine_stop_job(ctx: RunContext) -> JobOutcome:
     if not control.running():
         reason = "not_running" if ctx.settings.engine.enabled else "engine_off"
         return JobOutcome("skipped", {"reason": reason})
-    control.request_stop(f"scheduler job {ctx.spec.name}")
+    control.request_stop(f"scheduler job {ctx.spec.name}", actor="service:scheduler")
     timeout = ctx.settings.engine.stop_timeout_seconds
     if control.wait_stopped(timeout):
         return JobOutcome("succeeded", {"stopped": True})

@@ -42,8 +42,10 @@ the driver, so it measures every dispatch and publishes the
   and sent.
 - **Stop.** A stop request in the control directory, :meth:`stop`, the end
   of a finite source or the ``stop_at`` time (the close plus a margin) ends
-  the loop. Simulated day orders still working then expire, and every book
-  is reconciled one last time.
+  the loop, and the run row keeps who asked and why. Every book is then
+  reconciled one last time and its working orders end: all of them after
+  the close, what ``[engine] on_stop_orders`` says before it
+  (:mod:`stonks.engine.session_end`).
 
 :func:`build_engine` builds a process from ``[engine]``. The entry point is
 ``python -m stonks.engine run|replay``.
@@ -75,12 +77,19 @@ from stonks.engine.recovery import (
     ledger_portfolio,
 )
 from stonks.engine.router import ROUTER_PRIORITY, IntradayRouter, RouteAck
+from stonks.engine.session_end import (
+    EngineOrder,
+    end_working_orders,
+    explain_ended,
+    open_engine_orders,
+)
 from stonks.engine.sessions import (
     NO_HALTS,
     HaltTable,
     SessionRulebook,
     flatten_orders,
 )
+from stonks.engine.settings import StopOrdersPolicy
 from stonks.engine.sim_broker import IntradaySimBroker, SessionKey, calendar_session_key
 from stonks.engine.step import DecisionStep, StepBook, StepDecision
 from stonks.execution.reconcile import reconcile_orders
@@ -94,6 +103,7 @@ if TYPE_CHECKING:
     from stonks.backtest.fills import MinuteFillSettings
     from stonks.config import Settings
     from stonks.engine.halt_feed import HaltFeed
+    from stonks.engine.order_words import RejectedOrder
     from stonks.engine.status import EngineStatusStore
     from stonks.production.intraday_halts import EventVerdict
     from stonks.production.intraday_pnl import IntradayPnlTracker
@@ -103,6 +113,8 @@ if TYPE_CHECKING:
 
 _log = get_logger("stonks.engine.process")
 
+#: The actor of a stop the engine decides itself.
+ENGINE_ACTOR = "service:engine"
 #: How often an idle engine writes its heartbeat.
 HEARTBEAT_EVERY = timedelta(seconds=30)
 
@@ -156,6 +168,8 @@ class StartReport:
     recovered_from: str | None = None
     resume_after: datetime | None = None
     lost_orders: dict[str, list[str]] = field(default_factory=dict)
+    #: Orders of an earlier session ended at this start, per broker book.
+    swept_orders: dict[str, list[str]] = field(default_factory=dict)
     reconciled: dict[str, int] = field(default_factory=dict)
 
 
@@ -179,6 +193,8 @@ class EngineStats:
     halts_tripped: int = 0
     #: Working orders a stop-all kill switch cancelled.
     orders_cancelled: int = 0
+    #: Working orders ended by the end of the session or the stop.
+    orders_ended: int = 0
     last_close_at: datetime | None = None
 
     def snapshot(self) -> dict[str, Any]:
@@ -223,6 +239,8 @@ class EngineProcess:
         accept_delayed: bool = False,
         delayed_lag: timedelta = timedelta(minutes=15),
         halt_feed: HaltFeed | None = None,
+        session_window: tuple[datetime, datetime] | None = None,
+        on_stop_orders: StopOrdersPolicy = "cancel_openings",
     ) -> None:
         if (source is None) == (runner is None):
             raise ValueError("give the engine either a source (replay) or a runner (live)")
@@ -238,6 +256,10 @@ class EngineProcess:
         self.interval = interval
         self.control = control
         self.stop_at = stop_at
+        #: The session's open and close. Past the close no day order can
+        #: work, and one decided before the open belongs to an earlier session.
+        self.session_window = session_window
+        self.on_stop_orders: StopOrdersPolicy = on_stop_orders
         self.halts = halts
         #: Exchange halts from the broker (ADV8). ``None``: the stale-data
         #: gate is the only guard.
@@ -252,6 +274,8 @@ class EngineProcess:
         self._on_decision = on_decision
         self._stop = threading.Event()
         self._stop_reason: str | None = None
+        #: Who asked for the stop (a person, a job, the engine itself).
+        self._stop_actor: str | None = None
         self._brokers: dict[str, Broker] = {}
         self._routers: dict[str, IntradayRouter] = {}
         self._last_fill: dict[str, int] = {b.id: 0 for b in self.books}
@@ -393,6 +417,7 @@ class EngineProcess:
                 portfolio_id=book.portfolio_id,
                 clock=self.clock,
                 hold_working=not book.simulated,
+                on_reject=self._on_reject(book),
             )
             for fill in ledger_fills(self.state, book.portfolio_id):
                 self.step.record_fill(book.id, fill.ticker, fill.strategy_id)
@@ -400,6 +425,18 @@ class EngineProcess:
         for book in self.books:
             startup = self._routers[book.id].start()
             report.reconciled[book.id] = startup.summary.orders_checked
+            if not book.simulated and self.session_window is not None:
+                # the engine died before it could end them at the close
+                swept = end_working_orders(
+                    self._brokers[book.id],
+                    self.state,
+                    book.portfolio_id,
+                    session_over=True,
+                    before=self.session_window[0],
+                    clock=self.clock,
+                )
+                if swept.ended:
+                    report.swept_orders[book.id] = list(swept.ended)
         self.run_id = self.runs.start(
             self.session, self.mode, pid=os.getpid(), recovered_from=recovered
         )
@@ -434,13 +471,14 @@ class EngineProcess:
             self._shutdown(status, error)
         return self.stats
 
-    def stop(self, reason: str = "requested") -> None:
+    def stop(self, reason: str = "requested", *, actor: str | None = None) -> None:
         """End :meth:`run` soon. Safe from another thread or a handler."""
         if self._stop.is_set():
             return
         self._stop_reason = reason
+        self._stop_actor = actor
         self._stop.set()
-        _log.info("engine.stopping", reason=reason)
+        _log.info("engine.stopping", reason=reason, actor=actor)
         if self._runner is not None:
             self._runner.stop()
         elif self._source is not None:
@@ -535,9 +573,13 @@ class EngineProcess:
     def _check_control(self) -> None:
         now = self.clock.now()
         if self.control is not None and self.control.stop_requested():
-            self.stop("stop requested")
+            request = self.control.stop_request()
+            self.stop(
+                (request.reason if request and request.reason else "stop requested"),
+                actor=request.actor if request is not None else None,
+            )
         elif self.stop_at is not None and now >= self.stop_at:
-            self.stop("session over")
+            self.stop("session over", actor=ENGINE_ACTOR)
         if (
             self.run_id is not None
             and self._last_heartbeat is not None
@@ -772,16 +814,18 @@ class EngineProcess:
             broker = self._brokers.get(book.id)
             if broker is None:
                 continue
-            expire = getattr(broker, "expire_open", None)
-            if callable(expire):
-                expire("session_end")
             try:
-                reconcile_orders(
-                    broker, self.state, now=self.clock.now(), portfolio_id=book.portfolio_id
-                )
+                self._end_orders(book, broker)
             except Exception as exc:
                 _log.warning("engine.final_reconcile_failed", book=book.id, error=str(exc))
         if self.run_id is not None:
+            # the checkpoint: the last bar close this run handled
+            self.runs.heartbeat(
+                self.run_id,
+                last_close_at=self.stats.last_close_at,
+                bar_closes=self.stats.bar_closes,
+                orders_routed=self.stats.orders_routed,
+            )
             self.runs.finish(
                 self.run_id,
                 "failed" if status == "failed" else "stopped",
@@ -789,11 +833,68 @@ class EngineProcess:
                 summary={
                     **self.stats.snapshot(),
                     "stop_reason": self._stop_reason,
+                    "stopped_by": self._stop_actor,
+                    "on_stop_orders": self.on_stop_orders,
                     "handler_errors": dict(self.driver.stats.handler_errors),
                 },
             )
         self.monitor.stop()
-        _log.info("engine.stopped", run_id=self.run_id, status=status, **self.stats.snapshot())
+        _log.info(
+            "engine.stopped",
+            run_id=self.run_id,
+            status=status,
+            reason=self._stop_reason,
+            actor=self._stop_actor,
+            **self.stats.snapshot(),
+        )
+
+    def _session_over(self) -> bool:
+        """Whether no day order can work any more: past the close, or (with
+        no session window) the source ended by itself."""
+        if self.session_window is not None:
+            return self.clock.now() >= self.session_window[1]
+        return not self._stop.is_set()
+
+    def _end_orders(self, book: EngineBook, broker: Broker) -> None:
+        """Reconcile ``book`` one last time and end its working orders: all
+        of them after the close, what ``on_stop_orders`` says before it.
+        A simulated book's orders always end with the process."""
+        over = self._session_over()
+        pending: list[EngineOrder] = open_engine_orders(self.state, book.portfolio_id)
+        if book.simulated:
+            expire = getattr(broker, "expire_open", None)
+            if callable(expire):
+                expire("session_end")
+        reconcile_orders(broker, self.state, now=self.clock.now(), portfolio_id=book.portfolio_id)
+        if book.simulated:
+            self.stats.orders_ended += len(explain_ended(self.state, pending, session_over=over))
+            return
+        if not over and self.on_stop_orders == "keep":
+            if pending:
+                _log.info("engine.orders_kept", book=book.id, orders=[o.client_id for o in pending])
+            return
+        out = end_working_orders(
+            broker,
+            self.state,
+            book.portfolio_id,
+            session_over=over,
+            openings_only=not over and self.on_stop_orders == "cancel_openings",
+            clock=self.clock,
+        )
+        self.stats.orders_ended += len(out.ended)
+
+    def _on_reject(self, book: EngineBook) -> Callable[[RejectedOrder], None] | None:
+        """Tells the book's owner about a refused order (live runs only: a
+        replay trades the real portfolio ids on a copy of the state)."""
+        if self.mode != "live" or not self._notify_halts:
+            return None
+        from stonks.engine.order_words import notify_engine_reject
+
+        def tell(order: RejectedOrder) -> None:
+            on = self.clock.now().astimezone(UTC).date()
+            notify_engine_reject(self.state, book.portfolio_id, order, on=on)
+
+        return tell
 
 
 def _marked_value(
@@ -878,7 +979,12 @@ def build_engine(
 ) -> EngineProcess:
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
     shared by every book (each book trades its own listed strategies)."""
-    from stonks.engine.book_checks import check_delayed_quotes, check_sleeves
+    from stonks.engine.book_checks import (
+        check_day_trading,
+        check_delayed_quotes,
+        check_sleeves,
+        reported_equity,
+    )
 
     cfg = settings.engine
     if not cfg.books:
@@ -910,6 +1016,13 @@ def build_engine(
         )
         broker = None if b.broker == "simulated" else factories[b.broker](settings, b.portfolio_id)
         books.append(EngineBook(spec=spec, broker=broker, initial_cash=b.initial_cash))
+    # a margin account under the pattern day trader threshold (ENGINE-12)
+    check_day_trading(
+        state,
+        cfg.books,
+        settings.production.risk.rules.account_rules,
+        equity={b.id: reported_equity(b.broker) for b in books if b.broker is not None},
+    )
     # delayed quotes never reach a real-money book (ADV5)
     delayed = check_delayed_quotes(
         settings.streaming.accept_delayed_quotes,
@@ -966,6 +1079,8 @@ def build_engine(
         accept_delayed=delayed,
         delayed_lag=timedelta(seconds=settings.streaming.delayed_lag_seconds),
         halt_feed=broker_halt_feed(books) if live and cfg.halt_feed else None,
+        session_window=window,
+        on_stop_orders=cfg.on_stop_orders,
     )
 
 

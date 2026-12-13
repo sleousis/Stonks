@@ -69,7 +69,7 @@ def _replay_settings(settings: Settings, session: date, state_path: str | None) 
 
 def _on_signals(process: EngineProcess) -> None:
     def handler(signum: int, _frame: Any) -> None:
-        process.stop(f"signal {signum}")
+        process.stop(f"signal {signum}", actor="service:system")
 
     for name in ("SIGTERM", "SIGINT", "SIGBREAK"):
         sig = getattr(signal, name, None)
@@ -91,6 +91,7 @@ def _serve(
     strategies: Mapping[str, Strategy] | None = None,
 ) -> int:
     from stonks.core.clock import SYSTEM_CLOCK, FakeClock
+    from stonks.engine.book_checks import EngineBookError
     from stonks.engine.control import EngineAlreadyRunningError
     from stonks.engine.process import build_engine, session_window
     from stonks.engine.replay_state import ReplayStateError
@@ -169,6 +170,9 @@ def _serve(
             if replay is not None:
                 out["state"] = str(settings.state.path)
             print(json.dumps(out, indent=2))
+    except EngineBookError as exc:
+        print(f"the engine did not start: {exc}", file=sys.stderr)
+        return 2
     finally:
         lock.release()
     return 0
@@ -196,6 +200,8 @@ def _status(settings: Settings) -> int:
             "bar_closes": latest.bar_closes,
             "orders_routed": latest.orders_routed,
             "heartbeat_at": latest.heartbeat_at,
+            "stop_reason": latest.stop_reason,
+            "stopped_by": latest.stopped_by,
         }
     print(json.dumps(out, indent=2))
     return 0
@@ -206,7 +212,7 @@ def _stop(settings: Settings, timeout: float | None) -> int:
     if not control.running():
         print("no engine is running")
         return 0
-    control.request_stop("python -m stonks.engine stop")
+    control.request_stop("python -m stonks.engine stop", actor="service:cli")
     wait = settings.engine.stop_timeout_seconds if timeout is None else timeout
     if control.wait_stopped(wait):
         print("the engine stopped")

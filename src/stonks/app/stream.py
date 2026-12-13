@@ -13,22 +13,36 @@ come from ``GET /api/risk/intraday``, scoped to the caller's portfolios.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
 
+from stonks.accounts.models import Role
 from stonks.app.context import AppContext
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.engine.deadman import CalendarFor, silence_of
 from stonks.engine.monitor import LatencyHistogram
 from stonks.engine.status import EngineStatus, EngineStatusStore
+from stonks.logging import get_logger
 from stonks.notify.store import redact_text
 from stonks.scheduling.calendar import get_calendar
 
+_log = get_logger("stonks.app.stream")
+
 DeadmanState = Literal["ok", "silent", "closed", "stopped"]
+
+#: What one engine that has reported is doing (REQ-ADV-IMON-10).
+#: ``stale``: its process holds the engine lock but stopped reporting.
+#: ``crashed``: the process is gone without a clean stop.
+EngineStage = Literal["starting", "live", "stale", "crashed", "closed", "stopped"]
+#: The whole engine: one of those, or turned off, or on and not started.
+EngineState = Literal["off", "not_started", "starting", "live", "stale", "crashed", "closed"]
+
+#: Worst first: with several engines the one that needs a look decides.
+_WORST: tuple[EngineStage, ...] = ("crashed", "stale", "starting", "live", "closed")
 
 #: Stream error text can carry a vendor URL. Keys named here are scrubbed too.
 _SECRET_ENV = ("EODHD_API_KEY",)
@@ -71,8 +85,14 @@ class EngineView(BaseModel):
     engine_id: str
     calendar: str
     state: str
-    #: Running and reporting within ``stale_after_seconds``.
+    #: Running and reporting within ``stale_after_seconds``. Not whether it
+    #: trades real money: that is ``real_money``.
     live: bool
+    #: ``starting``, ``live``, ``stale``, ``crashed``, ``closed`` (it waits
+    #: for the open) or ``stopped``.
+    stage: EngineStage
+    #: One of its books trades real money at a broker.
+    real_money: bool
     started_at: datetime
     updated_at: datetime
     stopped_at: datetime | None
@@ -105,7 +125,18 @@ class IntradayPnlView(BaseModel):
 
 class StreamStatusView(BaseModel):
     as_of: datetime
+    #: ``[engine] enabled``, and how many books it has.
+    engine_enabled: bool
+    engine_books: int
+    #: ``off``, ``not_started``, ``starting``, ``live``, ``stale``,
+    #: ``crashed`` or ``closed``, with one plain sentence on what it means
+    #: and what to do.
+    engine_state: EngineState
+    engine_note: str
+    #: Why the engine would refuse its books, else null.
+    engine_problem: str | None = None
     streaming_enabled: bool
+    streaming_note: str
     source: str
     deadman_minutes: int
     stale_after_seconds: float
@@ -121,6 +152,84 @@ INTRADAY_PNL_OFF = (
     "Intraday P&L is not kept on this server, so there is nothing to show here. "
     "Daily P&L stays on the portfolio pages."
 )
+
+
+STREAMING_OFF = (
+    "Price streams are turned off, which is the default. Prices come from the daily and "
+    "intraday ingest."
+)
+STREAMING_ON = "Price streams are turned on. They run inside the intraday engine."
+
+ENGINE_OFF = (
+    "The intraday engine is turned off, which is the default, so nothing trades during the day. "
+    "The daily trading run does not need it. An admin turns it on with Intraday engine on in "
+    "System settings."
+)
+_NOTES: dict[str, str] = {
+    "off": ENGINE_OFF,
+    "not_started": "The engine is on and not running. It starts 15 minutes before the open.",
+    "starting": "The engine is starting. It decides on the first minute that closes.",
+    "live": "Minutes close on time and decisions go out.",
+    "stale": (
+        "The engine stopped reporting but its process is still there. New entries wait until it "
+        "reports again. If it stays like this, stop it and start it again."
+    ),
+    "crashed": (
+        "The engine ended without a clean stop. Nothing new is sent. The next start settles its "
+        "open orders with the broker and carries on from the last finished minute."
+    ),
+    "closed": "The market is closed. The engine waits for the open.",
+    "stopped": "The engine was stopped. It makes no decisions until it starts again.",
+}
+
+
+def engine_note(state: str, *, books: int, problem: str | None = None) -> str:
+    """One plain line on ``state``: what it means and what to do next."""
+    if state == "not_started":
+        if problem:
+            return f"The engine will not start. {problem}"
+        if books == 0:
+            return (
+                "The engine is on but has no intraday portfolio to trade. Add one to the server "
+                "configuration ([[engine.books]])."
+            )
+    return _NOTES[state]
+
+
+def engine_stage(
+    status: EngineStatus,
+    now: datetime,
+    *,
+    stale_after: timedelta,
+    market_open: bool,
+    process_up: Callable[[], bool],
+    last_run: str | None = None,
+) -> EngineStage:
+    """What the engine behind ``status`` is doing. ``process_up`` says
+    whether the engine lock is held. It is asked only for an engine that
+    stopped reporting. ``last_run``: the latest run row's status, which
+    tells a failed run from a clean stop."""
+    if status.stopped_at is not None:
+        return "crashed" if last_run in ("failed", "crashed") else "stopped"
+    if not status.is_live(now, stale_after=stale_after):
+        return "stale" if process_up() else "crashed"
+    stream = status.stream
+    connected = stream is None or stream.state == "streaming"
+    if status.last_dispatch_at is None and (not connected or market_open):
+        return "starting"
+    return "live" if market_open else "closed"
+
+
+def overall_stage(enabled: bool, stages: Sequence[EngineStage | str]) -> EngineState:
+    """The whole engine in one state. Turned off wins over an engine that
+    ended, never over one whose process still runs."""
+    running = [s for s in stages if s not in ("stopped", "crashed")]
+    if not enabled and not running:
+        return "off"
+    for stage in _WORST:
+        if stage in stages and stage != "stopped":
+            return stage
+    return "not_started"
 
 
 def _round(value: float | None) -> float | None:
@@ -183,6 +292,9 @@ def engine_view(
     stale_after: timedelta,
     calendar_for: CalendarFor = get_calendar,
     fallback_calendar: str = "XNYS",
+    process_up: Callable[[], bool] = lambda: False,
+    last_run: str | None = None,
+    real_money: Collection[str] = (),
 ) -> EngineView:
     live = status.is_live(now, stale_after=stale_after)
     market_open = _market_open(status, now, calendar_for)
@@ -209,6 +321,15 @@ def engine_view(
         calendar=status.calendar,
         state=status.state if live or status.stopped_at else "no heartbeat",
         live=live,
+        stage=engine_stage(
+            status,
+            now,
+            stale_after=stale_after,
+            market_open=market_open,
+            process_up=process_up,
+            last_run=last_run,
+        ),
+        real_money=any(pid in real_money for pid in broker_portfolios(status)),
         started_at=status.started_at,
         updated_at=status.updated_at,
         stopped_at=status.stopped_at,
@@ -231,6 +352,16 @@ def engine_view(
     )
 
 
+def broker_portfolios(status: EngineStatus) -> list[str]:
+    """The portfolios ``status``'s engine trades at a broker."""
+    books = status.snapshot.get("books")
+    return [
+        str(b.get("portfolio_id"))
+        for b in (books if isinstance(books, list) else [])
+        if isinstance(b, dict) and not b.get("simulated", True)
+    ]
+
+
 class StreamService:
     def __init__(
         self,
@@ -245,10 +376,13 @@ class StreamService:
 
     def status(self, principal: Principal) -> StreamStatusView:
         require(principal, Permission.READ)
+        engine = self._ctx.settings.engine
         settings = self._ctx.settings.streaming
         monitor = settings.monitor
         stale = timedelta(seconds=monitor.stale_after_seconds)
         now = self._clock()
+        rows = EngineStatusStore(self._ctx.settings.state.path).read_all()
+        last_run, real_money, problem = self._engine_facts(rows)
         engines = [
             engine_view(
                 s,
@@ -257,18 +391,59 @@ class StreamService:
                 stale_after=stale,
                 calendar_for=self._calendar_for,
                 fallback_calendar=settings.calendar,
+                process_up=self._process_up,
+                last_run=last_run,
+                real_money=real_money,
             )
-            for s in EngineStatusStore(self._ctx.settings.state.path).read_all()
+            for s in rows
         ]
+        state = overall_stage(engine.enabled, [e.stage for e in engines])
+        if problem and not principal.scope.is_service and principal.role != Role.ADMIN:
+            # it names a book and what its account holds
+            problem = "An admin has to fix its setup first."
         return StreamStatusView(
             as_of=now,
+            engine_enabled=engine.enabled,
+            engine_books=len(engine.books),
+            engine_state=state,
+            engine_note=engine_note(state, books=len(engine.books), problem=problem),
+            engine_problem=problem,
             streaming_enabled=settings.enabled,
+            streaming_note=STREAMING_ON if settings.enabled else STREAMING_OFF,
             source=settings.source,
             deadman_minutes=monitor.deadman_minutes,
             stale_after_seconds=monitor.stale_after_seconds,
             engines=engines,
             intraday_pnl=self._pnl_view(),
         )
+
+    def _engine_facts(
+        self, rows: Sequence[EngineStatus]
+    ) -> tuple[str | None, set[str], str | None]:
+        """The latest live run's status, the engine portfolios that trade
+        real money, and why the books would be refused."""
+        from stonks.engine.book_checks import config_problem, real_money_portfolios
+        from stonks.engine.recovery import EngineRuns
+
+        with self._ctx.state() as state:
+            run = EngineRuns(state).latest()
+            pids = {pid for s in rows for pid in broker_portfolios(s)}
+            return (
+                run.status if run is not None else None,
+                set(real_money_portfolios(state, pids)),
+                config_problem(self._ctx.settings, state),
+            )
+
+    def _process_up(self) -> bool:
+        from stonks.engine.control import EngineControl
+        from stonks.engine.settings import control_dir_for
+
+        settings = self._ctx.settings
+        try:
+            return EngineControl(control_dir_for(settings.engine, settings.state.path)).running()
+        except OSError as exc:  # an unreadable control folder never breaks the page
+            _log.warning("stream.engine_lock_unreadable", error=str(exc))
+            return False
 
     def _pnl_view(self) -> IntradayPnlView:
         from stonks.production.intraday_pnl import intraday_snapshots_enabled

@@ -9,17 +9,24 @@ from types import SimpleNamespace
 
 import pytest
 
+from stonks.accounts.rules import AccountProfile
+from stonks.accounts.rules.profiles import set_profile
 from stonks.config import Settings
+from stonks.core.types import Order
 from stonks.engine import __main__ as cli
 from stonks.engine.book_checks import (
     EngineBookError,
+    check_day_trading,
     check_delayed_quotes,
     check_sleeves,
+    config_problem,
     engine_sleeves,
 )
 from stonks.engine.settings import EngineSettings
 from stonks.production.live.stages import change_stage
 from stonks.production.ownership import without_sleeve
+from stonks.production.rules._account_settings import AccountRulesSettings
+from stonks.production.tick import _record_order
 from stonks.store.state import SqliteState
 from tests.unit.engine.engine_fixtures import day_frame, record
 from tests.unit.engine.minute_lake import DAYS, TICKERS, MinuteMomentum, minute_lake
@@ -130,6 +137,77 @@ def test_the_tick_settings_carry_the_engine_sleeves():
     assert build_tick_settings(s, ["A.US", "B.US"]).engine_sleeves == {PF: frozenset({"A.US"})}
 
 
+# ---- pattern day trader (REQ-ADV-ENGINE-12) ------------------------------------------------
+
+
+RULES = AccountRulesSettings()
+
+
+def account(state, *, kind="margin", jurisdiction="us", pid=PF):
+    set_profile(state, AccountProfile(pid, jurisdiction, kind), actor="u")
+
+
+def cash_book(cash=10_000.0, broker="simulated"):
+    return SimpleNamespace(
+        id="b1", portfolio_id=PF, tickers=[], broker=broker, initial_cash=cash, strategies=["x"]
+    )
+
+
+def test_a_margin_book_under_the_threshold_is_refused(state):
+    account(state)
+    with pytest.raises(EngineBookError, match=r"b1 .*10,000.* 25,000"):
+        check_day_trading(state, [cash_book()], RULES)
+
+
+def test_a_margin_book_at_the_threshold_is_allowed(state):
+    account(state)
+    check_day_trading(state, [cash_book(25_000.0)], RULES)
+
+
+def test_cash_accounts_other_countries_and_no_profile_are_not_subject(state):
+    check_day_trading(state, [cash_book()], RULES)
+    account(state, kind="cash")
+    check_day_trading(state, [cash_book()], RULES)
+    account(state, jurisdiction="eu")
+    check_day_trading(state, [cash_book()], RULES)
+
+
+def test_the_brokers_equity_decides_for_a_broker_book(state):
+    account(state)
+    broker_book = [cash_book(broker="ibkr")]
+    check_day_trading(state, broker_book, RULES, equity={"b1": 30_000.0})
+    with pytest.raises(EngineBookError):
+        check_day_trading(state, broker_book, RULES, equity={"b1": 24_999.0})
+    with pytest.raises(EngineBookError, match="did not report"):
+        check_day_trading(state, broker_book, RULES, equity={"b1": None})
+    # before the broker is asked there is nothing to judge
+    check_day_trading(state, broker_book, RULES)
+
+
+def test_losses_in_the_ledger_count_for_a_simulated_book(state):
+    account(state)
+    order = Order("o1", "A.US", "buy", 100.0)
+    _record_order(state, order, status="filled", portfolio_id=PF)
+    state.execute(
+        "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at, portfolio_id)"
+        " VALUES ('o1', 'A.US', 100, 10, 50, '2026-09-24T14:00:00+00:00', ?)",
+        [PF],
+    )
+    with pytest.raises(EngineBookError, match="24,950"):
+        check_day_trading(state, [cash_book(25_000.0)], RULES)
+
+
+def test_config_problem_is_one_sentence_or_none(state):
+    s = Settings()
+    assert config_problem(s, state) is None
+    s.engine = EngineSettings.model_validate(
+        {"books": [{"id": "b1", "portfolio_id": PF, "strategies": ["x"], "initial_cash": 5000}]}
+    )
+    assert config_problem(s, state) is None
+    account(state)
+    assert "pattern day trader" in (config_problem(s, state) or "")
+
+
 # ---- through the engine ---------------------------------------------------------------------
 
 
@@ -177,6 +255,24 @@ def test_the_engine_refuses_delayed_quotes_for_a_real_money_book(settings, tmp_p
         to_real_money(st)
     with pytest.raises(EngineBookError):
         _build(settings, tmp_path)
+
+
+def test_the_engine_refuses_a_margin_book_under_the_day_trader_threshold(
+    settings, tmp_path, capsys
+):
+    """REQ-ADV-ENGINE-12: refused before the first order, in plain words."""
+    settings.engine.books[0].initial_cash = 10_000.0
+    with SqliteState(settings.state.path) as st:
+        account(st)
+    with pytest.raises(EngineBookError, match="pattern day trader"):
+        _build(settings, tmp_path)
+    code = cli.main(
+        ["replay", str(tmp_path / "rec"), "--session", DAYS[0].isoformat()],
+        settings=settings,
+        strategies={"mm": MinuteMomentum({"lookback": 10})},
+    )
+    assert code == 2
+    assert "pattern day trader" in capsys.readouterr().err
 
 
 def test_the_engine_labels_a_paper_book_on_delayed_data(settings, tmp_path):

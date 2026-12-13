@@ -221,7 +221,7 @@ def test_a_stop_request_ends_the_run_cleanly(lake, state, recording, tmp_path) -
     process._on_decision = _StopAfter(control, 30)
     stats = process.run()
     assert stats.bar_closes < 40
-    assert process.stop_reason == "stop requested"
+    assert process.stop_reason == "test"
     assert run_row(state, process.run_id or "")["status"] == "stopped"
     # working simulated day orders expire at the stop, nothing stays open
     open_rows = state.sql(

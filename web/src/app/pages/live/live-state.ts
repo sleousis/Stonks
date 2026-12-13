@@ -3,6 +3,7 @@ import type {
   IntradaySnapshotView,
   LatencyView,
   StreamHealthView,
+  StreamStatusView,
 } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
@@ -17,7 +18,17 @@ export interface EngineState {
 }
 
 export function engineState(e: EngineView): EngineState {
-  if (e.deadman === 'stopped') {
+  if (e.stage === 'crashed') {
+    return {
+      status: 'failed',
+      label: t('Crashed'),
+      tone: 'negative',
+      advice: t(
+        'The engine ended without a clean stop and sends nothing new. The next start settles its open orders with the broker first. Its log on the server says what went wrong.',
+      ),
+    };
+  }
+  if (e.stage === 'stopped') {
     return {
       status: 'stopped',
       label: t('Stopped'),
@@ -25,13 +36,13 @@ export function engineState(e: EngineView): EngineState {
       advice: t('The engine was stopped. It makes no decisions until it starts again.'),
     };
   }
-  if (!e.live) {
+  if (e.stage === 'stale') {
     return {
       status: 'unhealthy',
       label: t('Not reporting'),
       tone: 'negative',
       advice: t(
-        'The engine has not reported for a while. Its process may have stopped. New entries wait until it reports again.',
+        'The engine stopped reporting but its process still runs. New entries wait until it reports again. If it stays like this, stop it and start it again.',
       ),
     };
   }
@@ -45,6 +56,14 @@ export function engineState(e: EngineView): EngineState {
       ),
     };
   }
+  if (e.stage === 'starting') {
+    return {
+      status: 'running',
+      label: t('Starting'),
+      tone: 'neutral',
+      advice: t('The engine is starting. It decides on the first minute that closes.'),
+    };
+  }
   if (e.stream && !e.stream.connected) {
     return {
       status: 'warn',
@@ -53,7 +72,7 @@ export function engineState(e: EngineView): EngineState {
       advice: t('The price stream is reconnecting. New entries wait until prices flow again.'),
     };
   }
-  if (e.deadman === 'closed') {
+  if (e.stage === 'closed') {
     return {
       status: 'ok',
       label: t('Market closed'),
@@ -67,6 +86,59 @@ export function engineState(e: EngineView): EngineState {
     tone: 'positive',
     advice: t('Bars close on time and decisions go out.'),
   };
+}
+
+/** Why no engine runs, and what to do. `null` while one does or has crashed. */
+export interface IdleState {
+  kind: 'off' | 'no-books' | 'refused' | 'waiting';
+  title: string;
+  message: string;
+}
+
+export function idleState(
+  s: Pick<StreamStatusView, 'engine_state' | 'engine_books' | 'engine_problem'>,
+): IdleState | null {
+  if (s.engine_state === 'off') {
+    return {
+      kind: 'off',
+      title: t('The intraday engine is turned off'),
+      message: t(
+        'This is the default, and nothing is wrong. Daily trading runs do not need it. The steps below turn it on.',
+      ),
+    };
+  }
+  if (s.engine_state !== 'not_started') return null;
+  if (s.engine_problem) {
+    return {
+      kind: 'refused',
+      title: t('The engine will not start'),
+      message: s.engine_problem,
+    };
+  }
+  if (!s.engine_books) {
+    return {
+      kind: 'no-books',
+      title: t('No intraday portfolio yet'),
+      message: t('The engine is on but has nothing to trade. Finish the first step below.'),
+    };
+  }
+  return {
+    kind: 'waiting',
+    title: t('The engine is not running'),
+    message: t(
+      'The engine is on. The scheduler starts it 15 minutes before the market opens. Check Schedule if it does not appear.',
+    ),
+  };
+}
+
+/** The whole page in one sentence or two, for a screen reader when it changes. */
+export function announcementFor(s: StreamStatusView): string {
+  const idle = idleState(s);
+  const lines = s.engines.map((e) => {
+    const now = engineState(e);
+    return `${engineServes(e)}: ${now.label}. ${now.advice}`;
+  });
+  return idle ? `${idle.title}. ${idle.message}` : lines.join(' ');
 }
 
 const STREAM_WORDS: Record<string, string> = {
@@ -131,8 +203,8 @@ const MARKETS: Record<string, string> = {
 };
 
 /** "Real-money books, US market": what an engine serves, for its heading. */
-export function engineServes(e: Pick<EngineView, 'live' | 'calendar'>): string {
-  const books = e.live ? t('Real-money books') : t('Paper books');
+export function engineServes(e: Pick<EngineView, 'real_money' | 'calendar'>): string {
+  const books = e.real_money ? t('Real-money books') : t('Paper books');
   const known = MARKETS[e.calendar.toUpperCase()] ?? MARKETS[e.calendar];
   const market = known ? t(known) : e.calendar;
   return market ? `${books}, ${market}` : books;

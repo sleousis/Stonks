@@ -5277,7 +5277,8 @@ export const answerRetirementChoice = <ThrowOnError extends boolean = false>(opt
  *
  * Intraday P&L and risk snapshots of one of your portfolios for one
  * day, newest first: realised and unrealised P&L from live marks, fees,
- * the drawdown from the day's high, exposure and mark freshness.
+ * the drawdown from the day's high, exposure and mark freshness. While
+ * intraday P&L is turned off, ``note`` says so in one sentence.
  */
 export const listIntradaySnapshots = <ThrowOnError extends boolean = false>(options?: Options<ListIntradaySnapshotsData, ThrowOnError>): RequestResult<ListIntradaySnapshotsResponses, ListIntradaySnapshotsErrors, ThrowOnError> => (options?.client ?? client).get<ListIntradaySnapshotsResponses, ListIntradaySnapshotsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

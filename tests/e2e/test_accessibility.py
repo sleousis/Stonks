@@ -64,6 +64,7 @@ ADMIN_PAGES = (
     "/notifications/price-alerts",
     "/notifications/settings",
     "/live",
+    "/options",
     f"/strategies/{ACTIVE_IDS['AAA.US']}?tab=versions",
     # merged since: calendars, the screener, factors and the research loop
     "/calendar",
