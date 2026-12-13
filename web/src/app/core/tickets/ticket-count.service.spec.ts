@@ -117,6 +117,7 @@ describe('TicketCountService', () => {
     count.watch(ref);
     await answer(2);
     events.connected.set(true);
+    http.match((r) => r.url === SUMMARY); // a poll that fired before the stream came up
     await tick(30);
     expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
     destroy();
