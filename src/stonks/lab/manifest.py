@@ -50,6 +50,7 @@ from stonks.code_identity import source_hash
 from stonks.features.price_adjustment import ADJUSTMENT_POLICY
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
+from stonks.store.restore_marks import restore_of
 
 _log = get_logger("stonks.lab.manifest")
 
@@ -101,6 +102,7 @@ def build_manifest(
         "data_fingerprint": _safe_fingerprint(dataset, tables),
         "costs": _costs(settings, dataset),
         "dataset": dataset_summary(dataset),
+        "lake_restore": _lake_restore(dataset),
         "seeds": _jsonable(dict(seeds)),
         "price_adjustment": dict(ADJUSTMENT_POLICY),
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -111,6 +113,16 @@ def build_manifest(
     if recipe is not None:
         manifest["recipe"] = _jsonable(dict(recipe))
     return manifest
+
+
+def _lake_restore(dataset: Any) -> dict[str, Any] | None:
+    """The last restore of the lake the run read (REQ-DATA-GOV-7), so a
+    later drift is explained. ``None``: never restored."""
+    try:
+        return restore_of(getattr(dataset, "lake", None))
+    except Exception as exc:  # never block a lab run on the manifest
+        _log.warning("lab.manifest.lake_restore_failed", error=str(exc))
+        return None
 
 
 def _backtest(dataset: Any) -> dict[str, Any]:

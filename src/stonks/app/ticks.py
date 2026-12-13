@@ -351,6 +351,7 @@ GLOBAL_SUMMARY_KEYS = frozenset(
         "quit_rule",
         "dry_run",
         "broker_mode",
+        "lake_restore",
     }
 )
 

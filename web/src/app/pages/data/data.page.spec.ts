@@ -30,7 +30,15 @@ const INSTRUMENTS = page<InstrumentView>([
 ]);
 
 const COVERAGE = page<CoverageRow>([
-  { ticker: 'AAPL.US', interval: '1d', first_bar: daysAgo(400), last_bar: daysAgo(1), rows: 280 },
+  {
+    ticker: 'AAPL.US',
+    interval: '1d',
+    first_bar: daysAgo(400),
+    last_bar: daysAgo(1),
+    rows: 280,
+    source: 'yahoo',
+    run_id: 7,
+  },
   { ticker: 'MSFT.US', interval: '1d', first_bar: daysAgo(400), last_bar: daysAgo(40), rows: 250 },
 ]);
 
@@ -164,6 +172,11 @@ describe('DataPage', () => {
     );
     expect(open?.getAttribute('href')).toBe('/charts/AAPL.US');
     expect(auditTable(coverage)).toEqual([]);
+    // The row's detail names the source and the update that last wrote it.
+    coverage.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+    fixture.detectChanges();
+    const detail = coverage.textContent!.replace(/\s+/g, ' ');
+    expect(detail).toContain('Last written by Yahoo Finance (update 7)');
   });
 
   it('shows data updates with status and error text in trader words', () => {
