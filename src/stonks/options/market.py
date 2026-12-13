@@ -48,6 +48,17 @@ class PricingMarket:
             if time > 0
             else 0.0
         )
+        cash = (
+            tuple(
+                ((ex - as_of).days / 365.0, amount)
+                for ex, amount in self.dividends.cash_dividends(
+                    contract.underlying, as_of, contract.expiry
+                )
+                if 0 < (ex - as_of).days / 365.0 <= time
+            )
+            if time > 0
+            else ()
+        )
         return PricingInputs(
             right=contract.right,
             spot=spot,
@@ -56,6 +67,7 @@ class PricingMarket:
             rate=rate,
             dividend_yield=q,
             vol=vol,
+            cash_dividends=cash,
         )
 
 
