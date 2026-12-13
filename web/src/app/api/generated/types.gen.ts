@@ -6767,6 +6767,7 @@ export type GatewayView = {
      * Mode
      */
     mode: 'paper' | 'live';
+    order_efficiency: OrderEfficiencyView;
     /**
      * Paused At
      */
@@ -13068,6 +13069,47 @@ export type OrderDraftView = {
 };
 
 /**
+ * OrderEfficiencyView
+ *
+ * Today's order messages against IBKR's Order Efficiency Ratio limit
+ * (REQ-EXEC-BRK-16): counts only, never an account or an order.
+ */
+export type OrderEfficiencyView = {
+    /**
+     * Cancelled
+     */
+    cancelled: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Executed
+     */
+    executed: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Ratio
+     */
+    ratio: number;
+    /**
+     * Status
+     */
+    status: 'ok' | 'near' | 'over';
+    /**
+     * Submitted
+     */
+    submitted: number;
+    /**
+     * Warn Ratio
+     */
+    warn_ratio: number;
+};
+
+/**
  * OrderOverrideRequest
  *
  * Let one blocked manual order through once (REQ-PORT-PRE-11). The
@@ -17731,6 +17773,28 @@ export type PromotionChecklistView = {
 };
 
 /**
+ * PromotionPreviewView
+ *
+ * The order preview taken when a portfolio moved up a stage
+ * (REQ-EXEC-STAGE-9), kept with the gate report of that move.
+ */
+export type PromotionPreviewView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    preview?: LivePreviewView | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Taken At
+     */
+    taken_at: string;
+};
+
+/**
  * PromptHistoryItem
  *
  * One prompt you sent, for Up and the history search.
@@ -21534,6 +21598,7 @@ export type StageChangeView = {
      * Id
      */
     id: number;
+    preview?: PromotionPreviewView | null;
     /**
      * Reason
      */

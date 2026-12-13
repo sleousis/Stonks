@@ -120,8 +120,12 @@ def reconcile_orders(
         # A push per filled order on a real-money portfolio (REQ-EXEC-OPS-7);
         # paper sends nothing. Never raises.
         from stonks.production.fill_alerts import notify_live_fills
+        from stonks.production.new_strategy_watch import notify_watched_fills
 
-        notify_live_fills(state, portfolio_id, since=now - EXECUTIONS_LOOKBACK)
+        since = now - EXECUTIONS_LOOKBACK
+        notify_live_fills(state, portfolio_id, since=since)
+        # and the admin who approved a new strategy (REQ-STRAT-MON-6)
+        notify_watched_fills(state, portfolio_id, since=since, on=now.date())
     return summary
 
 
