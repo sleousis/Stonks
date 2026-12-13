@@ -38,6 +38,7 @@ from stonks.ingest.sources.base import (
     DataSourceError,
     UnknownSymbolError,
     UnsupportedCapabilityError,
+    read_json_capped,
 )
 from stonks.logging import get_logger
 
@@ -248,7 +249,9 @@ class DefiLlamaDataSource(DataSource):
             raise DefiLlamaUnknownChainError(f"DefiLlama does not track chain {chain!r}")
         response.raise_for_status()
         try:
-            return response.json()
+            return read_json_capped(
+                response, self.answer_guard.max_answer_bytes, what=f"TVL of {chain}"
+            )
         except ValueError:
             snippet = response.text.strip()[:200]
             raise DefiLlamaResponseError(
