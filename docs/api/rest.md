@@ -3354,6 +3354,7 @@ How a conversion before a buy is sized and costed.
 | `last_ok_at` | string \| null | yes |  |
 | `latency_ms` | number \| null | yes |  |
 | `mode` | "paper" \| "live" | yes |  |
+| `order_efficiency` | [OrderEfficiencyView](#orderefficiencyview) | yes |  |
 | `paused_at` | string \| null | yes |  |
 | `paused_books` | list[[PausedBookView](#pausedbookview)] | yes |  |
 | `paused_elsewhere` | integer | yes |  |
@@ -5522,6 +5523,21 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `user_quote` | string \| null | no |  |
 | `void_reason` | string \| null | no |  |
 
+### OrderEfficiencyView
+
+Today's order messages against IBKR's Order Efficiency Ratio limit (REQ-EXEC-BRK-16): counts only, never an account or an order.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cancelled` | integer | yes |  |
+| `day` | date | yes |  |
+| `executed` | integer | yes |  |
+| `limit` | number | yes |  |
+| `ratio` | number | yes |  |
+| `status` | "ok" \| "near" \| "over" | yes |  |
+| `submitted` | integer | yes |  |
+| `warn_ratio` | number | yes |  |
+
 ### OrderOverrideRequest
 
 Let one blocked manual order through once (REQ-PORT-PRE-11). The named rule is left out for that order only and the limit never changes. Every other rule, halt and the kill switch still apply.
@@ -7212,6 +7228,17 @@ What a reviewer reads before promoting; it doesn't change the verdict. ``None`` 
 | `pbo` | number \| null | no |  |
 | `premortem` | string \| null | no |  |
 
+### PromotionPreviewView
+
+The order preview taken when a portfolio moved up a stage (REQ-EXEC-STAGE-9), kept with the gate report of that move.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `preview` | [LivePreviewView](#livepreviewview) \| null | no |  |
+| `reason` | string \| null | no |  |
+| `taken_at` | date-time | yes |  |
+
 ### PromptHistoryItem
 
 One prompt you sent, for Up and the history search.
@@ -8683,6 +8710,7 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `gate_report` | object \| null | yes |  |
 | `id` | integer | yes |  |
+| `preview` | [PromotionPreviewView](#promotionpreviewview) \| null | no |  |
 | `reason` | string | yes |  |
 | `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 

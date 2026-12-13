@@ -4,6 +4,8 @@ and are audited."""
 
 from __future__ import annotations
 
+import json
+
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.store.state import SqliteState
 from tests.integration.app.stepup import allow_step_up
@@ -328,3 +330,92 @@ def test_a_portfolio_without_a_live_book_has_nothing_to_preview(client, settings
     assert got.status_code == 422 and "no live book" in got.json()["detail"]
     viewer = client.post(f"/api/portfolios/{pid}/live/preview", headers=people["vic"]["headers"])
     assert viewer.status_code == 403
+
+
+# ---- the preview kept with a promotion (REQ-EXEC-STAGE-9) -----------------------------
+
+
+def _promote(client, pid: str, headers) -> dict:
+    body = {"to_stage": "gateway_readonly", "reason": "soak", "confirm": "gateway_readonly"}
+    done = client.post(f"/api/portfolios/{pid}/live/stage/promote", json=body, headers=headers)
+    assert done.status_code == 200, done.text
+    [change] = done.json()["history"]
+    return change
+
+
+def _preview_view(pid: str):
+    from stonks.app.live import LivePreviewView
+
+    return LivePreviewView.model_validate(
+        {
+            "portfolio_id": pid, "as_of": "2026-09-28", "stage": "sim_paper", "status": "ok",
+            "reason": None, "adjustments": [], "account": None, "allocation": 1000.0,
+            "what_if_available": False, "transmitted": False, "notes": [],
+            "live": False, "stamp": "PAPER",
+            "orders": [
+                {
+                    "client_id": "c1", "ticker": "UP.US", "side": "buy", "quantity": 2.0,
+                    "order_type": "market", "limit_price": None, "time_in_force": None,
+                    "position_effect": "open", "strategy_id": "bah_active", "notional": 300.0,
+                    "what_if": None, "what_if_error": None, "adjustments": [],
+                }
+            ],
+        }
+    )  # fmt: skip
+
+
+def test_a_promotion_keeps_the_order_preview_of_that_moment(
+    app, client, settings, people, monkeypatch
+):
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    _ready_for_broker_paper(settings, pid)
+    allow_step_up(app)
+    monkeypatch.setattr(
+        "stonks.app.live.LiveService.preview", lambda self, principal, p: _preview_view(p)
+    )
+    change = _promote(client, pid, alice)
+    kept = change["preview"]
+    assert kept["available"] is True and kept["taken_at"]
+    assert [o["ticker"] for o in kept["preview"]["orders"]] == ["UP.US"]
+    # the stored, append-only gate report embeds it
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql("SELECT gate_report_json FROM live_stage_changes")
+    stored = json.loads(row["gate_report_json"])
+    assert stored["passed"] is True and stored["preview"]["preview"]["portfolio_id"] == pid
+
+
+def test_a_preview_that_cannot_run_never_blocks_a_promotion(
+    app, client, settings, people, monkeypatch
+):
+    alice = people["alice"]["headers"]
+    allow_step_up(app)
+    pid = _portfolio(settings, people["alice"], "Live")
+    _ready_for_broker_paper(settings, pid)
+    change = _promote(client, pid, alice)  # a paper follow: no live book yet
+    assert change["preview"]["available"] is False
+    assert "no live book" in change["preview"]["reason"]
+
+    def down(self, principal, portfolio_id):
+        raise ConnectionError("10.0.0.7 refused")
+
+    client.post(
+        f"/api/portfolios/{pid}/live/stage/demote",
+        json={"to_stage": "sim_paper", "reason": "again"},
+        headers=alice,
+    )
+    monkeypatch.setattr("stonks.app.live.LiveService.preview", down)
+    body = {"to_stage": "gateway_readonly", "reason": "soak", "confirm": "gateway_readonly"}
+    done = client.post(f"/api/portfolios/{pid}/live/stage/promote", json=body, headers=alice)
+    assert done.status_code == 200, done.text
+    newest, demoted, _ = done.json()["history"]
+    assert newest["preview"]["reason"] == "the order preview could not run"
+    assert demoted["preview"] is None
+
+
+def test_a_kept_preview_of_another_shape_reads_as_none():
+    from stonks.app.live import _kept_preview
+
+    assert _kept_preview(None) is None
+    assert _kept_preview({"passed": True}) is None
+    assert _kept_preview({"preview": {"orders": 3}}) is None
