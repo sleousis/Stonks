@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import statistics
 import uuid
 from collections.abc import Callable, Iterable
@@ -69,8 +70,10 @@ __all__ = [
     "DeployHome",
     "DeployService",
     "DeploysView",
+    "DoraMonth",
     "VersionView",
     "dora",
+    "dora_by_month",
     "notice_event",
     "read_version",
     "rollback_option",
@@ -86,6 +89,10 @@ _FAILED = frozenset({"rolled_back", "failed_down"})
 HISTORY_LIMIT = 50
 COMMANDS_LIMIT = 20
 DORA_DAYS = 30
+#: A release counts as hot-fixed when the next deploy is a fix that lands
+#: within this many hours (REQ-OPS-CI-13).
+HOTFIX_HOURS = 24
+_FIX_TITLE = re.compile(r"^\s*(hot\s*-?\s*fix|fix)\b", re.IGNORECASE)
 
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
 
@@ -133,6 +140,23 @@ class DoraView(BaseModel):
     )
     time_to_restore_median_s: float | None = Field(
         description="Median time from a failed deploy to the next good one."
+    )
+
+
+class DoraMonth(BaseModel):
+    """The four DORA figures for one calendar month, UTC (REQ-OPS-CI-13)."""
+
+    month: str = Field(description="YYYY-MM, by when each release finished.")
+    releases: int = Field(description="Deploys that reached the app, failed ones included.")
+    lead_time_median_s: float | None = Field(
+        description="Median time from merge to running, when the history has it."
+    )
+    failed_releases: int = Field(
+        description="Releases rolled back (by the gate or by hand), failed down, or hot-fixed."
+    )
+    change_failure_rate: float | None = Field(description="failed_releases over releases, 0 to 1.")
+    time_to_restore_median_s: float | None = Field(
+        description="Median time from a failed release to the deploy or rollback that fixed it."
     )
 
 
@@ -388,6 +412,93 @@ def dora(records: Iterable[HistoryRecord], *, now: datetime, days: int = DORA_DA
         change_failure_rate=(len(real) - len(deployed)) / len(real) if real else None,
         time_to_restore_median_s=statistics.median(restores) if restores else None,
     )
+
+
+def _month(at: datetime) -> str:
+    return at.strftime("%Y-%m")
+
+
+def _months_between(first: str, last: str) -> list[str]:
+    year, month = (int(x) for x in first.split("-"))
+    out: list[str] = []
+    while (key := f"{year:04d}-{month:02d}") <= last:
+        out.append(key)
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out
+
+
+def dora_by_month(
+    records: Iterable[HistoryRecord], *, months: int | None = None
+) -> list[DoraMonth]:
+    """The DORA figures per calendar month, oldest first (REQ-OPS-CI-13).
+
+    A release is a deploy that reached the app, as in :func:`dora`. It
+    failed when the gate rolled it back or it failed down, when someone
+    rolled it back by hand later, or when a fix (a title starting "Fix" or
+    "Hotfix") replaced it within ``HOTFIX_HOURS``. Its time to restore runs
+    from when it finished to the deploy or rollback that ended the failure.
+    A failure counts in the month the release finished. Months with no
+    release in between show as zero. ``months`` keeps the newest ones."""
+    every = list(records)
+    releases = sorted(
+        (
+            (ended, r)
+            for r in every
+            if _is_deploy(r)
+            and (r.result == "deployed" or r.result in _FAILED)
+            and (ended := _aware(r.ended_at)) is not None
+        ),
+        key=lambda pair: pair[0],
+    )
+    if not releases:
+        return []
+    manual: dict[str, datetime] = {}
+    for r in every:
+        ended = _aware(r.ended_at)
+        if r.kind == "rollback" and r.result == "rolled_back" and r.from_sha and ended:
+            manual.setdefault(r.from_sha, ended)
+    by_month: dict[str, dict[str, list[float]]] = {}
+    for i, (ended, r) in enumerate(releases):
+        bucket = by_month.setdefault(_month(ended), {"n": [], "lead": [], "failed": [], "ttr": []})
+        bucket["n"].append(1)
+        merged = _aware(r.merged_at)
+        if r.result == "deployed" and merged is not None:
+            bucket["lead"].append((ended - merged).total_seconds())
+        restored: datetime | None = None
+        failed = r.result in _FAILED
+        if failed:
+            # Restored by the next release that ran.
+            restored = next((e for e, n in releases[i + 1 :] if n.result == "deployed"), None)
+        elif (back := manual.get(r.sha)) is not None and back >= ended:
+            failed, restored = True, back
+        elif i + 1 < len(releases):
+            nxt_at, nxt = releases[i + 1]
+            if _FIX_TITLE.match(nxt.title or "") and nxt_at - ended <= timedelta(
+                hours=HOTFIX_HOURS
+            ):
+                failed, restored = True, nxt_at
+        if failed:
+            bucket["failed"].append(1)
+            if restored is not None:
+                bucket["ttr"].append((restored - ended).total_seconds())
+    keys = _months_between(min(by_month), max(by_month))
+    if months is not None:
+        keys = keys[-months:] if months > 0 else []
+    out: list[DoraMonth] = []
+    for key in keys:
+        b = by_month.get(key, {"n": [], "lead": [], "failed": [], "ttr": []})
+        n, failed_n = len(b["n"]), len(b["failed"])
+        out.append(
+            DoraMonth(
+                month=key,
+                releases=n,
+                lead_time_median_s=statistics.median(b["lead"]) if b["lead"] else None,
+                failed_releases=failed_n,
+                change_failure_rate=failed_n / n if n else None,
+                time_to_restore_median_s=statistics.median(b["ttr"]) if b["ttr"] else None,
+            )
+        )
+    return out
 
 
 def _migration_numbers(pointer: ReleasePointer) -> set[str]:
