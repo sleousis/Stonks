@@ -2,8 +2,8 @@
 
 Orders, fills, the trade journal (orders and their costs), the round trips
 of the journal with their legs, R, excursions and reviews, portfolio
-snapshots and daily P&L of one of the caller's portfolios, and the lab's
-trial results. The portfolio is
+snapshots, daily P&L, positions and cash flows of one of the caller's
+portfolios, and the lab's trial results. The portfolio is
 resolved against the caller by the route (``PortfolioService.resolve``), so
 another person's book is a 404. Trial results need ``lab.run``, like the
 trial ledger.
@@ -32,7 +32,17 @@ from stonks.auth.principal import Principal
 from stonks.core.csv_cells import escape_formula
 from stonks.production.pnl import load_pnl
 
-ExportKind = Literal["orders", "fills", "journal", "round-trips", "snapshots", "pnl", "lab-trials"]
+ExportKind = Literal[
+    "orders",
+    "fills",
+    "journal",
+    "round-trips",
+    "snapshots",
+    "pnl",
+    "positions",
+    "cash-flows",
+    "lab-trials",
+]
 
 #: Rows in one file at most; a longer history is cut to the newest rows.
 MAX_EXPORT_ROWS = 100_000
@@ -271,7 +281,9 @@ class ExportService:
             "cumulative_return",
             "drawdown",
             "days_elapsed",
+            "currency",
         ]
+        currency = self._portfolio.base_currency(portfolio_id)
         with self._ctx.state() as state:
             rows = load_pnl(state, since=since, portfolio_id=portfolio_id)
         return to_csv(
@@ -285,8 +297,89 @@ class ExportService:
                     r.cumulative_return,
                     r.drawdown,
                     r.days_elapsed,
+                    currency,
                 ]
                 for r in rows[-MAX_EXPORT_ROWS:]
+            ),
+        )
+
+    def positions(self, portfolio_id: str) -> str:
+        """What the book holds at its latest snapshot, one row per position at
+        the latest close and a last row for the cash, each with its
+        currency (REQ-PORT-PNL-20)."""
+        header = [
+            "as_of",
+            "kind",
+            "ticker",
+            "quantity",
+            "currency",
+            "price",
+            "price_date",
+            "market_value",
+            "avg_cost",
+            "cost_basis",
+            "unrealized_pnl",
+            "base_currency",
+            "market_value_base",
+        ]
+        view = self._portfolio.current(portfolio_id)
+        base = self._portfolio.base_currency(portfolio_id)
+        as_of = view.taken_at.date().isoformat() if view.taken_at else None
+        rows: list[list[Any]] = [
+            [
+                as_of,
+                "position",
+                p.ticker,
+                p.quantity,
+                # an instrument with no stored currency trades in the base one
+                p.currency or base,
+                p.price,
+                p.price_date.isoformat() if p.price_date else None,
+                p.market_value,
+                p.avg_cost,
+                p.cost_basis,
+                p.unrealized_pnl,
+                base,
+                p.market_value_base,
+            ]
+            for p in view.positions
+        ]
+        cash = [as_of, "cash", None, view.cash, base, None, None, view.cash]
+        rows.append([*cash, None, None, None, base, view.cash])
+        return to_csv(header, rows)
+
+    def cash_flows(self, principal: Principal, portfolio_id: str) -> str:
+        """Every deposit and withdrawal, oldest first (REQ-PORT-PNL-20). One
+        made in another currency shows what was paid and the rate used."""
+        from stonks.app.cash_flows import CashFlowService
+
+        header = [
+            "flow_date",
+            "kind",
+            "amount",
+            "currency",
+            "original_amount",
+            "original_currency",
+            "fx_rate",
+            "source",
+            "note",
+        ]
+        flows = CashFlowService(self._ctx).list(principal, portfolio_id)
+        return to_csv(
+            header,
+            (
+                [
+                    f.flow_date.isoformat(),
+                    f.kind,
+                    f.amount,
+                    f.currency,
+                    f.original_amount,
+                    f.original_currency,
+                    f.fx_rate,
+                    f.source,
+                    f.note,
+                ]
+                for f in flows[-MAX_EXPORT_ROWS:]
             ),
         )
 

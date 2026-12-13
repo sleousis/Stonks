@@ -9,6 +9,7 @@ import {
   exportTaxDividends,
   exportTaxGains,
   exportTaxLots,
+  exportTaxPack,
   getFxRate,
   getTaxDividendYear,
   getTaxSettings,
@@ -89,6 +90,11 @@ export class TaxService {
         ? exportTaxGains({ query, ...AS_BLOB })
         : exportTaxDividends({ query, ...AS_BLOB }),
     );
+  }
+
+  /** The year's gains, dividends, open lots, fees and interest as one ZIP. */
+  pack(year: number): Promise<Blob> {
+    return csvBlob(exportTaxPack({ query: { ...this.ctx.query(), year }, ...AS_BLOB }));
   }
 
   /** The lots still open at the end of `asOf` (YYYY-MM-DD, default today) as CSV. */

@@ -338,7 +338,7 @@ Two parts use OAuth: the remote MCP is a small authorization server, and the Goo
 | 16.2.4 | L2 | Logs share one format | met | JSON lines. `tests/unit/test_logging_json.py` |
 | 16.2.5 | L2 | Secrets never reach the log | met | `tests/unit/test_config_secrets.py`, `tests/unit/test_logging_http_clients.py` |
 | 16.3.1 | L2 | Every sign-in try is logged | gap | Good tries and failed ones on known accounts are. Tries on unknown accounts are not |
-| 16.3.2 | L2 | Refused actions are logged | gap | The request line shows a 403, without the person or the permission |
+| 16.3.2 | L2 | Refused actions are logged | gap | A refused write leaves a `request.refused` row in the audit log with the person, route and code (`src/stonks/api/errors.py`). A refused read shows only as a 403 in the request log, without the person |
 | 16.3.3 | L2 | Tries to get around a control are logged | gap | Changes to controls are logged. Refused input and rate limits are not told apart |
 | 16.3.4 | L2 | Unexpected errors are logged | met | `src/stonks/api/errors.py` |
 | 16.4.1 | L2 | No log injection | met | JSON escapes every value. `tests/unit/test_logging_json.py` |
