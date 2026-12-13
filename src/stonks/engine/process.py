@@ -650,6 +650,7 @@ class EngineProcess:
             gate_event_orders,
             trip_intraday_runaway,
         )
+        from stonks.production.new_strategy_watch import notify_rule_hits
         from stonks.production.strategy_stops import gate_stopped, stopped_strategies
 
         book = next(b for b in self.books if b.id == decision.book_id)
@@ -664,6 +665,11 @@ class EngineProcess:
                 on=at.date(),
                 notify=self._notify_halts,
             )
+            # REQ-STRAT-MON-6: the admin who approved a new strategy hears of it
+            if self._notify_halts:
+                notify_rule_hits(
+                    self.state, book.portfolio_id, adjustments, decision.result, on=at.date()
+                )
             if halt is not None:
                 self.stats.halts_tripped += 1
                 verdict = event_verdict(self.state, book.portfolio_id, now=at)

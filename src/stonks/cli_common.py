@@ -13,12 +13,15 @@ logic lives here, and heavy imports stay inside the functions so
   error (exit code 2, no traceback).
 - :func:`parse_day`, :func:`require_day` and :func:`split_csv` parse
   option values.
+- :class:`ExitCode` is the one table of exit codes (REQ-API-CLI-18). The
+  same table is in docs/operations.md "Exit codes".
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+from enum import IntEnum
 from typing import TYPE_CHECKING, Any
 
 import typer
@@ -27,6 +30,29 @@ if TYPE_CHECKING:
     from stonks.app.context import AppContext
 
 DAY_FORMAT_ERROR = "expected YYYY-MM-DD"
+
+
+class ExitCode(IntEnum):
+    """Every exit code a ``stonks`` command uses (REQ-API-CLI-18).
+
+    docs/operations.md "Exit codes" lists the same table, and a unit test
+    keeps the two and the command modules in step."""
+
+    #: The command did what it was asked.
+    OK = 0
+    #: A check failed or the work did not finish (a failed health check,
+    #: drift over tolerance, a refused job).
+    FAILED = 1
+    #: The command line was wrong, or the service refused the input.
+    USAGE = 2
+    #: Another process holds what the command needs: the running app holds
+    #: the lake, or ``stonks serve`` could not start.
+    BUSY = 3
+    #: ``stonks serve`` stopped so the launcher starts it again (the
+    #: deployer's restart contract, ``autodeploy/contract.py``).
+    RESTART = 75
+    #: Stopped with Ctrl+C.
+    INTERRUPTED = 130
 
 
 def shell_context(

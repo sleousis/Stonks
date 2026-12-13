@@ -32,7 +32,7 @@ from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
-from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
+from stonks.ingest.quality_config import AnswerGuardConfig, DataQualityConfig, FallbackConfig
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
@@ -53,6 +53,7 @@ from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.intraday_pnl_settings import IntradayPnlSettings
 from stonks.production.live.settings import LiveSettings
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.new_strategy_watch_settings import NewStrategyWatchSettings
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
@@ -177,6 +178,9 @@ class SourcesConfig(BaseModel):
     defillama: DefiLlamaSourceConfig = DefiLlamaSourceConfig()
     ibkr_borrow: IbkrBorrowSourceConfig = IbkrBorrowSourceConfig()
     edgar: EdgarSourceConfig = EdgarSourceConfig()
+    #: ``[sources.guard]``: size limits every source applies to vendor
+    #: answers (REQ-DATA-SRC-14).
+    guard: AnswerGuardConfig = AnswerGuardConfig()
 
 
 def _env_secret(name: str) -> SecretStr | None:
@@ -451,6 +455,9 @@ class ProductionConfig(BaseModel):
     # ``[production.feature_drift]`` (roadmap 23.10): PSI of model
     # strategies' live features against their training profile, warn only.
     feature_drift: FeatureDriftSettings = FeatureDriftSettings()
+    # ``[production.new_strategy_watch]`` (REQ-STRAT-MON-6): the approving
+    # admin hears of a new strategy's live fills and rule hits.
+    new_strategy_watch: NewStrategyWatchSettings = NewStrategyWatchSettings()
 
     # ``[production.decisions]``: why a ticker did or did not trade, per
     # tick and book (roadmap 23.7).

@@ -48,6 +48,39 @@ flowchart LR
 - The drain shows with origin `signal`. Once drained the app leaves as a stopped process, never with the restart code 75, so Compose does not start the old image again.
 - `stonks serve --reload` (development) keeps the old behaviour.
 
+### Exit codes
+
+Every `stonks` command ends with one of these codes, so a script or a scheduled task can tell what happened. `ExitCode` in `src/stonks/cli_common.py` is the same table, and a test keeps the two in step.
+
+<!-- exit-codes:start -->
+| Code | Meaning | What to do |
+|---|---|---|
+| `0` | It worked. | Nothing. |
+| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
+| `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
+| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Send the command through the app (`--server`, the console or the API), or free the port. |
+| `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
+| `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
+<!-- exit-codes:end -->
+
+### Delivery numbers (DORA)
+
+The Deploys view shows the four DORA numbers for the last 30 days. For a month by month view, run this on the PC:
+
+```bash
+uv run python -m tools.dora_report              # the last 12 months, as a table
+uv run python -m tools.dora_report --months 6 --json
+```
+
+It reads `history.jsonl` in the deploy home (`--home` picks another one) and never writes. Each row is a calendar month in UTC:
+
+| Column | Meaning |
+|---|---|
+| Releases | Deploys that reached the app, failed ones included. Skipped, superseded, docs-only deploys and restarts do not count. |
+| Lead time | Median time from the merge to main to the release running. |
+| Failed and change failure rate | Releases the gate rolled back, that failed down, that someone rolled back by hand, or that a fix replaced within 24 hours. A fix is a deploy whose title starts with "Fix" or "Hotfix". |
+| Time to restore | Median time from a failed release to the deploy or rollback that ended the failure. |
+
 ## The daily loop
 
 ```mermaid
@@ -1055,6 +1088,7 @@ List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`
 - After `alert_after_failures` failed checks in a row (2), the owners of its portfolios and the admins get one high-urgency push a day.
 - A gateway down for `pause_after_sessions` trading sessions (2), or with a real fault (login refused, wrong account), pauses the auto subscriptions of its portfolios. Resume needs a fresh second factor.
 - A short outage only skips the day. Yesterday's decisions are never sent late.
+- The same job watches IBKR's Order Efficiency Ratio: the day's order messages (orders and cancels) divided by the orders that filled plus one. IBKR calls more than 20 excessive. From 15 on, on a day with at least 100 messages, the owners of the gateway's portfolios get one push a day, and one more when the ratio passes 20. Set it under `[brokers.ibkr.efficiency]`. The gateway card on Health shows today's ratio. A changed order counts as two messages, because Stonks cancels and sends a new one. The count is Stonks' own, kept in `broker_order_messages` with a hashed account id, and covers only orders Stonks sent.
 - `ibkr_reauth_reminder` pushes on Sunday evening: approve the IBKR login on your phone.
 
 ### Tickets and the submit window
@@ -1136,9 +1170,10 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 - The IBKR adapter only sends an opening order to a live gateway when the portfolio is at `live_small` or up. Closes and cancels still go out, so a book moved down can wind down.
 - `live_gate_days` records, for every portfolio past `sim_paper`: orders sent, filled, rejected, refused by our own rules and stuck, fills with no commission, the TCA gap, the book's and its model book's return, and drift. A session is clean with no drift, no stuck order, every commission booked and under 2% rejected. A week that is not clean sends the owner an alert. It never changes the stage or the allocation.
 - Thresholds sit under `[production.live.stages]`: 20 paper days for gate 1, 20 clean sessions in `broker_paper` for gate 2, 40 sessions with the last 30 clean and 30 filled orders for gate 3, whose TCA gap interval must include zero or sit below it.
-- Every promotion also replays the book's strategies over the last `[production.live.replay] sessions` (5) sessions, point in time (`recent_replay`). It blocks when a strategy made no decision at all, failed on every call or did not load. It never looks at profit or loss. Switching a subscription to approve or auto, or turning a paused or disabled one back on, runs the same replay first. With no universe or no bars it shows as unavailable and does not block.
+- Every promotion also replays the book's strategies over the last `[production.live.replay] sessions` (5) sessions, point in time (`recent_replay`). It blocks when a strategy made no decision at all, failed on every call or did not load. It never looks at profit or loss. Switching a subscription to approve or auto, or turning a paused or disabled one back on, runs the same replay first. With no universe or no bars it shows as unavailable and does not block. The replay stops after `[production.live.replay] time_limit_seconds` (30). Past it the switch or promotion is refused with "replay took too long, try again" and nothing changes.
 - Checks with no data yet (drift before reconciliation lands, tracking error without model books) show as "no data yet" and do not block. The kill switch drill blocks when there is none, or when the latest one failed. Tracking error needs `[production] model_books = "all"`.
 - The preview runs the live book's decision as a dry run through every rule and the broker's what-if. It never sends an order and needs trade rights only.
+- Moving up also runs that preview once and keeps it with the gate report of the move, so the stage changes list shows what would have gone out at that moment. A preview that cannot run is kept as its reason and never blocks the move.
 
 ```
 uv run stonks live stage show|report PORTFOLIO
@@ -1396,6 +1431,15 @@ The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are 
 `production.risk.enabled` turns the whole risk layer on or off. The console and the API can only turn it on. Turning it off is refused there (403); set it in the TOML file or with `uv run stonks settings set production.risk.enabled false --reason "..."` in the shell.
 
 Loosening a circuit breaker from the console or the API (a higher `max_month_loss`, `max_week_loss` or `max_drawdown_halt`, a limit turned off, or a shorter `cooldown`) needs the typed words `LOOSEN THE BREAKER` in the `confirmation` field, and sends a high `risk` alert to every admin. Tightening needs neither.
+
+### Closer watch on a new strategy
+
+For the first 10 trading days after an approval, the admin who approved the strategy also hears about:
+
+- each of its orders that fills on a real-money portfolio (the Fills category). Paper fills tell nobody.
+- each risk rule that changed or dropped one of its orders, on paper and real-money portfolios (the Risk category), once per rule and set of orders a day.
+
+A notice names the strategy, the rule and how many orders. It never names a portfolio, a person, a ticker or an amount. When the approval came from the shell, or that person is no longer an active admin, every admin gets the notices. Set it under `[production.new_strategy_watch]` (`enabled`, `sessions`, `calendar`).
 
 ### Quit rule
 

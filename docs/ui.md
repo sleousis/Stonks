@@ -764,8 +764,11 @@ top of Settings, System. It reads `GET /api/settings/system` through
 
 - **Approve each trade** is the optional mode between Paper and
   Automatic in the follow control (Today and the strategy page). Turning it
-  on asks for a fresh code, then a ticket (no typed name, since each order
-  still waits for you). While they are locked, both modes stay hidden
+  or Automatic on asks for a fresh code, then a ticket that names the
+  strategy's author and links the risk notice. You give a reason and type
+  the portfolio's name, and the server keeps both in the audit row
+  (REQ-ACCT-SUB-7, REQ-QUAL-COMP-6). The Follow form on the strategy page
+  also names the author and links the risk notice. While they are locked, both modes stay hidden
   behind one line that says what unlocks them (`lockedModesLine()`), such
   as "More modes unlock with a broker portfolio after 20 paper days."
 - **A ticket** shows the side, ticker, quantity, the price (a limit, or at
@@ -1101,7 +1104,7 @@ flowchart LR
 |---|---|---|
 | Going live | `/going-live?portfolio=` | The checklist of every step from paper to real money for one portfolio, in order, each done or not with a link (F52) |
 | Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Options live: off" by default) with the options approval level |
-| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, and the auto strategies it paused |
+| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, today's order messages per filled order against the broker's limit, and the auto strategies it paused |
 
 ```mermaid
 flowchart LR
