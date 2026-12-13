@@ -19,6 +19,7 @@ import type {
 } from '../../api/models';
 import { StatementImportsService } from '../../api/statement-imports.service';
 import { SessionService } from '../../core/auth/session.service';
+import { ApiError } from '../../core/http/api-error';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
@@ -1047,7 +1048,14 @@ export class StatementImportPage {
       this.result.set(null);
       this.imports.reload();
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : t('Could not import the statement.'));
+      const why = e instanceof Error ? e.message : t('Could not import the statement.');
+      // An import is all or nothing (REQ-BOOKS-FAIL-5): when Stonks answered,
+      // nothing was written, so Import again is safe. When the answer was
+      // lost, the write-outcome interceptor already said what is known.
+      const answered = e instanceof ApiError && e.status >= 400;
+      this.error.set(
+        answered ? `${why} ${t('Nothing was imported, so you can import again.')}` : why,
+      );
     } finally {
       this.busy.set(null);
     }
