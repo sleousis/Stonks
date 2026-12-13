@@ -68,6 +68,8 @@ export class ExportButton {
   readonly kind = input.required<ExportKind>();
   readonly label = input(msg('Download CSV'));
   readonly runId = input<string | null>(null);
+  /** The month, quarter or year of a period report. */
+  readonly period = input<string | null>(null);
   readonly ghost = input(false);
 
   private readonly exports = inject(ExportsService);
@@ -78,7 +80,10 @@ export class ExportButton {
   protected async download(): Promise<void> {
     this.busy.set(true);
     try {
-      const file = await this.exports.download(this.kind(), { runId: this.runId() ?? undefined });
+      const file = await this.exports.download(this.kind(), {
+        runId: this.runId() ?? undefined,
+        period: this.period() ?? undefined,
+      });
       saveFile(this.doc, file);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : t('The file could not be made.');

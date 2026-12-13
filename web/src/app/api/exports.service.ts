@@ -7,13 +7,21 @@ import {
   exportJournal,
   exportLabTrials,
   exportOrders,
+  exportPeriodReport,
   exportPnl,
   exportRoundTrips,
   exportSnapshots,
 } from './generated/sdk.gen';
 
 export type ExportKind =
-  'orders' | 'fills' | 'journal' | 'round-trips' | 'snapshots' | 'pnl' | 'lab-trials';
+  | 'orders'
+  | 'fills'
+  | 'journal'
+  | 'round-trips'
+  | 'snapshots'
+  | 'pnl'
+  | 'period-report'
+  | 'lab-trials';
 
 /**
  * The generated client asks Angular for JSON by default. CSV routes need the
@@ -30,14 +38,17 @@ export interface CsvFile {
 
 /**
  * CSV downloads of the picked portfolio (orders, fills, journal, round
- * trips, snapshots, P&L) and of the lab's trial results. They ride on the session like any
+ * trips, snapshots, P&L, period reports) and of the lab's trial results. They ride on the session like any
  * other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
 export class ExportsService {
   private readonly ctx = inject(PortfolioContextService);
 
-  async download(kind: ExportKind, options: { runId?: string; since?: string } = {}) {
+  async download(
+    kind: ExportKind,
+    options: { runId?: string; since?: string; period?: string } = {},
+  ) {
     const portfolio = this.ctx.query();
     let data: unknown;
     switch (kind) {
@@ -61,14 +72,27 @@ export class ExportsService {
           exportPnl({ query: { ...portfolio, since: options.since ?? null }, ...AS_BLOB }),
         );
         break;
+      case 'period-report':
+        data = await unwrapBlob(
+          exportPeriodReport({
+            query: { ...portfolio, period: options.period ?? '' },
+            ...AS_BLOB,
+          }),
+        );
+        break;
       case 'lab-trials':
         data = await unwrapBlob(
           exportLabTrials({ query: { run_id: options.runId ?? null }, ...AS_BLOB }),
         );
         break;
     }
+    const book = portfolio.portfolio_id ?? 'mine';
     const scope =
-      kind === 'lab-trials' ? (options.runId ?? 'all') : (portfolio.portfolio_id ?? 'mine');
+      kind === 'lab-trials'
+        ? (options.runId ?? 'all')
+        : options.period
+          ? `${book}-${options.period}`
+          : book;
     return { blob: asBlob(data), filename: csvName(kind, scope) } satisfies CsvFile;
   }
 }

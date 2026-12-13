@@ -6,6 +6,7 @@ from bisect import bisect_right
 from collections.abc import Sequence
 from datetime import date, timedelta
 
+from stonks.insights.labels import return_label
 from stonks.insights.models import Period, PeriodPnl
 from stonks.insights.returns import Flow, twr
 
@@ -34,6 +35,7 @@ def _row(
     change = end[1] - start[1]
     window = [p for p in points if start[0] <= p[0] <= end[0]] or [start, end]
     inside = sum(f.amount for f in flows if start[0] < f.day <= end[0])
+    value = twr(window, flows)
     return PeriodPnl(
         period=period,
         start_day=start[0],
@@ -43,7 +45,8 @@ def _row(
         change=change,
         change_pct=change / start[1] if start[1] else None,
         net_flows=inside,
-        twr=twr(window, flows),
+        twr=value,
+        twr_label=None if value is None else return_label("TWR", start[0], end[0]),
     )
 
 

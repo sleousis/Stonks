@@ -2244,7 +2244,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Insights for one of your portfolios (a synced broker account too):\nallocation by asset class, sector, currency and ticker; exposure\n(gross, net, beta); P&L over 1d, 1w, 1m, 3m, ytd, 1y and since\ninception; risk (volatility, drawdown, VaR, concentration).",
+      "description": "Insights for one of your portfolios (a synced broker account too):\nallocation by asset class, sector, currency and ticker; exposure\n(gross, net, beta); P&L over 1d, 1w, 1m, 3m, ytd, 1y and since\ninception, each beside the benchmark over the same dates; risk\n(volatility, drawdown, VaR, concentration). ``returns`` and every\n``twr_label`` name the method (TWR or MWR), the dates and\n\"annualized\" when the figure is per year: quote them with it.",
       "input_schema": {
         "properties": {
           "benchmark": {
@@ -2674,7 +2674,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Look-through exposure of one of your portfolios: each held fund\n(an ETF) split into what it holds, then summed by sector, country\nand single name. Your real Apple weight counts AAPL plus its share\nof SPY and QQQ. Funds without a holdings list stay whole.",
+      "description": "Look-through exposure of one of your portfolios: each held fund\n(an ETF) split into what it holds, then summed by sector, country\nand single name. Your real Apple weight counts AAPL plus its share\nof SPY and QQQ. Funds without a holdings list stay whole, and a\nlist older than 120 days is marked ``stale``.",
       "input_schema": {
         "properties": {
           "portfolio_id": {
@@ -3145,7 +3145,62 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Daily P&L of one of your portfolios (last snapshot per UTC day). Returns\nand drawdown are measured from inception even when since trims the rows.",
+      "description": "One of your portfolios over a month, quarter or year: TWR and MWR\nwith their dates, the benchmark over the same dates, net flows,\nrealised and unrealised P&L, fees, dividends, largest drawdown.",
+      "input_schema": {
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9_.\\-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "ticker beta is measured against; default SPY.US",
+            "title": "Benchmark"
+          },
+          "period": {
+            "description": "a month (2026-03), a quarter (2026-Q1) or a year (2026)",
+            "pattern": "^(19|20|21)\\d{2}(-(0[1-9]|1[0-2]|Q[1-4]))?$",
+            "title": "Period",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "one of your portfolios (not found otherwise); default: your own book",
+            "title": "Portfolio Id"
+          }
+        },
+        "required": [
+          "period"
+        ],
+        "title": "get_period_reportArguments",
+        "type": "object"
+      },
+      "name": "get_period_report",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Daily P&L of one of your portfolios (last snapshot per UTC day). Returns\nand drawdown are measured from inception even when since trims the rows.\n``returns`` holds the TWR and MWR, each with the dates it covers and\n\"annualized\" when it is per year. The rows' changes are plain changes\nin value, deposits and withdrawals in them.",
       "input_schema": {
         "properties": {
           "portfolio_id": {
@@ -4411,6 +4466,45 @@
         "type": "object"
       },
       "name": "list_algo_parents",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "What changed in one of your portfolios' books, newest first:\ndeposits, withdrawals, corrections, tax settings, lot picks,\nstatement imports and undos, with who, when, old and new values.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "description": "page size",
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "rows to skip",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id"
+        ],
+        "title": "list_books_historyArguments",
+        "type": "object"
+      },
+      "name": "list_books_history",
       "needs_confirm": false
     },
     {

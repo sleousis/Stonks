@@ -79,6 +79,7 @@ def test_default_jobs_build():
         "platform_alerts",
         "strategy_reviews",
         "pnl_agreement",
+        "ingest_funds",
         "api_housekeeping",
         "offsite_backup",
         "restore_drill",
@@ -302,6 +303,7 @@ def test_idempotent_data_jobs_retry_three_times_by_default():
     retrying = {name for name, spec in by_name.items() if spec.retries}
     assert retrying == {
         "ingest_prices",
+        "ingest_funds",
         "ingest_metadata",
         "calendars_refresh",
         "universes_refresh",

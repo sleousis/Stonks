@@ -30,9 +30,20 @@ from stonks.app.tca import TcaService
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.csv_cells import escape_formula
+from stonks.insights.flows import flows_or_missing, lake_fx_loader
+from stonks.insights.returns import twr_index
 from stonks.production.pnl import load_pnl
 
-ExportKind = Literal["orders", "fills", "journal", "round-trips", "snapshots", "pnl", "lab-trials"]
+ExportKind = Literal[
+    "orders",
+    "fills",
+    "journal",
+    "round-trips",
+    "snapshots",
+    "pnl",
+    "period-report",
+    "lab-trials",
+]
 
 #: Rows in one file at most; a longer history is cut to the newest rows.
 MAX_EXPORT_ROWS = 100_000
@@ -180,9 +191,11 @@ class ExportService:
             "quantity",
             "entry_price",
             "exit_price",
+            "price_date",
             "currency",
             "pnl",
             "pnl_base",
+            "fx_date",
             "return_pct",
             "fees",
             "dividends",
@@ -220,9 +233,11 @@ class ExportService:
                     t.quantity,
                     t.entry_price,
                     t.exit_price,
+                    t.mark_date,
                     t.currency,
                     t.pnl,
                     t.pnl_base,
+                    t.fx_date,
                     t.return_pct,
                     t.fees,
                     t.dividends,
@@ -263,17 +278,30 @@ class ExportService:
         )
 
     def pnl(self, portfolio_id: str, since: date | None = None) -> str:
+        """One row per day. The changes are plain changes in value, deposits
+        and withdrawals in them. The one return is the TWR, from the first
+        row to its own, and its dates stand beside it (REQ-BOOKS-PNL-10)."""
         header = [
             "day",
             "total_value",
             "daily_change",
-            "daily_return",
-            "cumulative_return",
+            "daily_change_pct",
+            "change_since_start_pct",
             "drawdown",
             "days_elapsed",
+            "twr_not_annualized",
+            "twr_from",
+            "twr_to",
         ]
         with self._ctx.state() as state:
             rows = load_pnl(state, since=since, portfolio_id=portfolio_id)
+            flows, missing = flows_or_missing(
+                state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
+            )
+        # without a rate for a flow there is no TWR, never a guessed one
+        index = None if missing else twr_index([(r.day, r.total_value) for r in rows], flows or [])
+        growth = {day: value - 1.0 for day, value in (index or [])[1:]}
+        first = rows[0].day.isoformat() if rows else None
         return to_csv(
             header,
             (
@@ -285,10 +313,19 @@ class ExportService:
                     r.cumulative_return,
                     r.drawdown,
                     r.days_elapsed,
+                    growth.get(r.day),
+                    first if r.day in growth else None,
+                    r.day.isoformat() if r.day in growth else None,
                 ]
                 for r in rows[-MAX_EXPORT_ROWS:]
             ),
         )
+
+    def period_report(self, portfolio_id: str, period: str, benchmark: str | None = None) -> str:
+        """One month, quarter or year of one portfolio (REQ-BOOKS-PNL-13)."""
+        from stonks.app.period_report import PeriodReportService
+
+        return PeriodReportService(self._ctx).csv(portfolio_id, period, benchmark=benchmark)
 
     def lab_trials(self, principal: Principal, run_id: str | None = None) -> str:
         require(principal, Permission.LAB_RUN)

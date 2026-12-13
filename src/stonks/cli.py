@@ -1265,7 +1265,8 @@ def pnl(
     change since the previous row (blank when more than 4 days apart, see
     ``days``), cumulative return and drawdown from the running peak."""
     from stonks.insights.flows import flows_or_missing, lake_fx_loader
-    from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
+    from stonks.insights.labels import return_figures
+    from stonks.insights.returns import net_flows
     from stonks.production.pnl import load_pnl
 
     settings = _settings()
@@ -1311,11 +1312,9 @@ def pnl(
             " TWR and MWR are left out[/yellow]"
         )
         return
-    basis = "annual" if mwr_is_annualized(points) else "over the range"
-    console.print(
-        f"time-weighted {pct(twr(points, flows))}, money-weighted ({basis})"
-        f" {pct(mwr(points, flows))}, net deposits {net_flows(points, flows):+,.2f}"
-    )
+    for figure in return_figures(points, flows):
+        console.print(f"{figure.label}: {pct(figure.value)}", soft_wrap=True)
+    console.print(f"net deposits {net_flows(points, flows):+,.2f}")
 
 
 # Re-export bound logger so tests / users can discover it easily

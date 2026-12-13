@@ -25,6 +25,11 @@ uv run stonks ingest funds --tickers SPY.US,QQQ.US
 - Weights are stored as fractions (0.07 is 7%). Countries are ISO codes
   (`US`, `NL`).
 
+Once a week, on Saturday, the `ingest_funds` job fetches the list of every
+fund held in any portfolio. It needs a paid EODHD plan, because the free one
+has no lists (`[ensure.plans] eodhd`). To run it now:
+`uv run stonks schedule run-now ingest_funds`.
+
 ## Point in time
 
 The `fund_holdings` table keeps every list with two dates:
@@ -52,6 +57,8 @@ sectors or countries, each with the part held directly and the part held
 through funds. It reads `GET /api/insights/look-through`, and the MCP tool
 is `get_look_through`.
 
+- Each list shows its own date. A list more than 120 days old is marked
+  stale, because the fund has published a newer one since.
 - A fund with no list stays whole, so the numbers match the plain
   allocation.
 - Fund lists often leave out small holdings. That rest shows as "Not in the

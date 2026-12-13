@@ -320,6 +320,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/exports/journal` | Trade journal as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/lab-trials` | Lab trial results as CSV | `lab.run` |  | `text/csv` |
 | GET | `/api/exports/orders` | Orders as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/period-report` | Period report as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/pnl` | Daily P&L as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/round-trips` | Journal round trips as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/snapshots` | Portfolio snapshots as CSV | sign-in |  | `text/csv` |
@@ -389,6 +390,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/insights/agreement` | Get Agreement | sign-in |  | [AgreementView](#agreementview) |
 | GET | `/api/insights/behaviour` | Get Behaviour | sign-in |  | [BehaviourView](#behaviourview) |
 | GET | `/api/insights/look-through` | Get Look Through | `data.read` |  | [LookThroughView](#lookthroughview) |
+| GET | `/api/insights/period-report` | Get Period Report | `data.read` |  | [PeriodReportView](#periodreportview) |
 | GET | `/api/insights/totals` | Get Totals | `portfolio.totals` |  | [InsightsTotalsView](#insightstotalsview) |
 
 ## jobs endpoints
@@ -602,8 +604,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/portfolios` | Create Portfolio | `paper.manage` | [PortfolioCreate](#portfoliocreate) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/trading-modes` | List Trading Modes | `data.read` |  | [Page_TradingModeView_](#page_tradingmodeview_) |
 | PATCH | `/api/portfolios/{portfolio_id}` | Rename Portfolio | `paper.manage` | [PortfolioRename](#portfoliorename) | [PortfolioSummaryView](#portfoliosummaryview) |
+| GET | `/api/portfolios/{portfolio_id}/books-history` | List Books History | `data.read` |  | [Page_BooksEntryView_](#page_booksentryview_) |
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
+| POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
 
 ## price-alerts endpoints
 
@@ -1484,6 +1488,27 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `frames` | list[binary] | yes |  |
 | `meta` | string | yes |  |
 
+### BookChange
+
+One value of an entry.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `field` | string | yes |  |
+| `new` | string \| null | yes | The value after; null when it was removed. |
+| `old` | string \| null | yes | The value before; null when there was none, or the entry predates the recording of old values. |
+
+### BooksEntryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes | For example cash_flow.reversal or tax_settings.update. |
+| `actor_name` | string | yes | Who did it, or the part of Stonks that did. |
+| `at` | string | yes | When it happened, UTC. |
+| `changes` | list[[BookChange](#bookchange)] | yes |  |
+| `id` | integer | yes |  |
+| `target_id` | string \| null | no |  |
+
 ### BorrowCheckSettings
 
 | Field | Type | Required | Description |
@@ -1559,6 +1584,8 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
 | `by` | "all" \| "sleeve" \| "origin" \| "ticker" \| "side" \| "exit_trigger" \| "tag" \| "mistake" \| "playbook" \| "plan" | yes |  |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
 | `groups` | list[[GroupStatsView](#groupstatsview)] | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -1785,6 +1812,12 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `kind` | "deposit" \| "withdrawal" | yes |  |
 | `note` | string \| null | no |  |
 
+### CashFlowReverse
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `note` | string \| null | no | Why it was a mistake, kept with the new row. |
+
 ### CashFlowView
 
 | Field | Type | Required | Description |
@@ -1795,6 +1828,8 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `kind` | "deposit" \| "withdrawal" | yes |  |
 | `note` | string \| null | no |  |
 | `portfolio_id` | string | yes |  |
+| `reversed_by` | integer \| null | no | The entry that took this one back, when it was a mistake. |
+| `reverses_id` | integer \| null | no | The mistaken flow this entry takes back. |
 | `source` | "manual" \| "broker" | yes |  |
 
 ### ChannelDefaultView
@@ -2493,6 +2528,8 @@ Dividends with an ex-date in ``year`` and what they owe beyond the withholding, 
 | `contribution_rate` | number | yes | The SDC rate of this year (0 when none). |
 | `dividends` | list[[DividendLineView](#dividendlineview)] | yes |  |
 | `domicile` | "domiciled" \| "non_domiciled" | yes |  |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `gross` | number | yes |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `net` | number | yes |  |
@@ -3262,11 +3299,13 @@ A current report (8-K) a company filed (roadmap 23.13).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `age_days` | integer | no | Days from the list's date to the day read. |
 | `as_of` | date | yes | The day the fund's holdings list describes. |
 | `covered` | number | yes | Share of the fund the listed holdings explain (0 to 1). |
 | `fund` | string | yes |  |
 | `holdings` | integer | yes | Holdings listed for the fund. |
 | `source` | string | yes |  |
+| `stale` | boolean | no | True for a list older than 120 days: the fund may hold other names now (REQ-BOOKS-LT-7). |
 | `value` | number | yes | Market value of the fund in the book. |
 
 ### FxConversionSettings
@@ -3726,7 +3765,7 @@ One index the picker can offer.
 |-------|------|----------|-------------|
 | `exchange` | string \| null | no |  |
 | `interval` | string \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" | yes |  |
 | `markets` | list[string] | no |  |
 | `since` | date \| null | no |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" | no |  |
@@ -3779,11 +3818,14 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `allocation` | [AllocationView](#allocationview) | yes |  |
+| `benchmark` | string \| null | no | The ticker behind each period's benchmark_return, null when it has no prices. |
+| `benchmark_currency` | string \| null | no | The currency of the benchmark's return. It is not converted. |
 | `cash` | number | yes |  |
 | `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no | The headline value and day change, the same one /api/pnl carries. |
 | `enough_history` | boolean | no | False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14). |
 | `exposure` | [Exposure](#exposure) | yes |  |
+| `fx_as_of` | date \| null | no | The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
 | `mwr` | number \| null | no | Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8). |
@@ -3793,6 +3835,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `past_series` | list[[PastSeriesView](#pastseriesview)] | no | Earlier series, oldest first: the paper history before real money. |
 | `pnl` | list[[PeriodPnl](#periodpnl)] | yes |  |
 | `portfolio_id` | string | yes |  |
+| `returns` | list[[ReturnFigure](#returnfigure)] | no | The returns since the start, each with its method (TWR or MWR), the first and last date it covers and whether it is per year (REQ-BOOKS-PNL-10). |
 | `risk` | [RiskView](#riskview) | yes |  |
 | `series` | "paper" \| "live" | no | The return series the P&L, TWR, MWR and monthly returns read: paper, or live from the day the portfolio moved to real money. |
 | `series_start` | date \| null | no | First day of the current series; null from the start. |
@@ -4105,6 +4148,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `exit_trigger` | string \| null | yes |  |
 | `fees` | number | yes |  |
 | `followed_plan` | boolean \| null | yes |  |
+| `fx_date` | date \| null | no | The day of the exchange rate behind pnl_base; null in the base currency or with no rate (REQ-BOOKS-X-12). |
 | `holding_days` | number | yes |  |
 | `is_open` | boolean | yes |  |
 | `leg_id` | string | yes |  |
@@ -5141,7 +5185,10 @@ The admin's model block (CHAT-MODEL-33).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `end_day` | date \| null | no | The last date it covers. |
+| `method` | "TWR" | no | Every month is time weighted. |
 | `month` | string | yes | YYYY-MM |
+| `start_day` | date \| null | no | The first date the return covers; null without a return. |
 | `value` | number \| null | yes |  |
 
 ### NetExposureSettings
@@ -5656,6 +5703,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[BackupView](#backupview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_BooksEntryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[BooksEntryView](#booksentryview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -6346,6 +6402,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `start` | date \| null | yes | First day; null from the start of the history. |
 | `start_value` | number \| null | yes |  |
 | `twr` | number \| null | yes | Time-weighted return over the series. |
+| `twr_label` | string \| null | no | What twr is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02'. |
 
 ### PauseInfo
 
@@ -6394,6 +6451,15 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `max_day_trades` | integer | yes |  |
 | `window_days` | integer | yes |  |
 
+### PeriodBenchmarkView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end_day` | date | yes | The close day behind the end. |
+| `start_day` | date | yes | The close day behind the start. |
+| `ticker` | string | yes |  |
+| `value` | number | yes | Its return, dividends in (adjusted closes). |
+
 ### PeriodICView
 
 | Field | Type | Required | Description |
@@ -6410,6 +6476,9 @@ An earlier return series of the portfolio, kept readable after a move between pa
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `benchmark_end_day` | date \| null | no | The benchmark's close day behind the end. |
+| `benchmark_return` | number \| null | no | The benchmark's return over the same dates, dividends in (adjusted closes), in its own currency. Null without a close near both dates (REQ-BOOKS-PNL-11). |
+| `benchmark_start_day` | date \| null | no | The benchmark's close day behind the start. |
 | `change` | number \| null | yes | Value change, deposits and withdrawals included. |
 | `change_pct` | number \| null | yes | change / start_value (0.05 = +5%). |
 | `end_day` | date | yes |  |
@@ -6419,6 +6488,40 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `start_day` | date \| null | yes | Day of the start value; null without history. |
 | `start_value` | number \| null | yes |  |
 | `twr` | number \| null | no | Time-weighted return over the period: deposits and withdrawals taken out, so a deposit is never profit. Null without a start value. |
+| `twr_label` | string \| null | no | What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10). |
+
+### PeriodReportView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | [PeriodBenchmarkView](#periodbenchmarkview) \| null | yes | The benchmark over the same dates, null without prices for them. |
+| `complete` | boolean | yes | False while the period is still running. |
+| `currency` | string | yes | The base currency every amount is in. |
+| `dividends` | number \| null | yes | Dividends received, net of withholding. |
+| `drawdown_low_day` | date \| null | no |  |
+| `drawdown_peak_day` | date \| null | no |  |
+| `end` | date | yes | The period's last calendar day. |
+| `end_value` | number \| null | yes |  |
+| `fees` | number \| null | yes | Commissions and other fees paid, a positive number. |
+| `first_day` | date \| null | yes | The day of the opening value: the last one before the period, or the first one inside it. Null without values. |
+| `fx_first_day` | date \| null | yes | The oldest exchange rate day used, null when none was needed. |
+| `fx_last_day` | date \| null | yes | The newest one. |
+| `fx_missing` | list[string] | no |  |
+| `kind` | "month" \| "quarter" \| "year" | yes |  |
+| `largest_drawdown` | number \| null | yes | The worst fall from a peak inside the period, <= 0, deposits and withdrawals taken out. |
+| `last_day` | date \| null | yes | The day of the closing value. |
+| `net_flows` | number \| null | yes | Deposits less withdrawals between those days. |
+| `notes` | list[string] | no |  |
+| `period` | string | yes | 2026-03, 2026-Q1 or 2026. |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string | yes |  |
+| `prices_as_of` | date \| null | yes | The oldest close behind the unrealised figure (REQ-BOOKS-X-12). |
+| `realised` | number \| null | yes | P&L of trades closed in the period, fees in and dividends left out. Null when a currency has no rate (see fx_missing). |
+| `returns` | list[[ReturnFigure](#returnfigure)] | yes | TWR and MWR with their dates. A figure that cannot be measured is left out. |
+| `series` | "paper" \| "live" | yes | paper, or live (real money). |
+| `start` | date | yes | The period's first calendar day. |
+| `start_value` | number \| null | yes |  |
+| `unrealised` | number \| null | yes | P&L of the positions open at the period's end, at the latest close. |
 
 ### PlanConfirm
 
@@ -6659,6 +6762,8 @@ Realised P&L of closed legs by exit day, ISO week and month.
 | `best_day` | string \| null | yes |  |
 | `day_notes` | list[[DayNoteView](#daynoteview)] | no | Your notes on the days in range, oldest first. |
 | `days` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
 | `months` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -6691,10 +6796,12 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `base_currency` | string \| null | no |  |
 | `base_rows` | list[[PnlRowView](#pnlrowview)] \| null | no |  |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
+| `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
+| `returns` | list[[ReturnFigure](#returnfigure)] | no |  |
 | `rows` | list[[PnlRowView](#pnlrowview)] | yes |  |
 | `strategy_id` | string \| null | yes |  |
 | `twr` | number \| null | no |  |
@@ -6772,6 +6879,7 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
 | `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
+| `total_return_label` | string \| null | no | What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10). |
 | `trading` | "paper" \| "live" | yes |  |
 | `value` | number \| null | no | The book's value at its latest snapshot, in base_currency; null before the first snapshot. |
 
@@ -7828,6 +7936,19 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
+
+### ReturnFigure
+
+One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `annualized` | boolean | yes | True only for a rate per year (an MWR over 365 days or more). |
+| `end_day` | date | yes | The last date it covers. |
+| `label` | string | yes | The same in words: 'MWR 2025-01-02 to 2026-07-02, annualized'. |
+| `method` | "TWR" \| "MWR" | yes | TWR (time weighted, deposits and withdrawals taken out) or MWR (money weighted, their timing included). |
+| `start_day` | date | yes | The first date it covers. |
+| `value` | number | yes | The return, 0.05 = +5%. |
 
 ### ReviewImageView
 
@@ -9445,6 +9566,7 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `lots` | list[[PreviewLotView](#previewlotview)] | yes | The lots the trade closes, in order. |
 | `portfolio_id` | string | yes |  |
 | `price` | number | yes | The price used: yours, else the latest close. |
+| `price_as_of` | date \| null | no | The day of the close used as the price; null when the price is yours (REQ-BOOKS-X-12). |
 | `proceeds` | number | yes |  |
 | `quantity` | number | yes |  |
 | `rates` | [TaxRatesView](#taxratesview) | yes |  |
@@ -9500,6 +9622,8 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 | `estimated_tax` | number | yes |  |
 | `exempt` | boolean | no | The jurisdiction exempts these gains: the estimate is 0. |
 | `exemption` | string \| null | no | The rule behind the exemption. |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
 | `portfolio_id` | string | yes |  |

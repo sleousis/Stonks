@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../api/provide-api';
+import { formatDate } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { LOOK_THROUGH } from './insights.fixtures';
@@ -68,6 +69,26 @@ describe('LookThroughPanel', () => {
     });
     await settle(fixture);
     expect(el.classList).toContain('is-hidden');
+  });
+
+  it('dates each list and marks an old one as stale (REQ-BOOKS-LT-7)', async () => {
+    const [spy] = LOOK_THROUGH.look_through.funds;
+    const funds = [
+      { ...spy, age_days: 20, stale: false },
+      { ...spy, fund: 'OLD.US', as_of: '2026-04-01', age_days: 177, stale: true },
+    ];
+    const { fixture, el } = await render();
+    (await nextRequest(http, '/api/insights/look-through')).flush({
+      ...LOOK_THROUGH,
+      look_through: { ...LOOK_THROUGH.look_through, funds },
+    });
+    await settle(fixture);
+    const lines = [...el.querySelectorAll('p.hint')].map((p) => p.textContent ?? '');
+    const fresh = lines.find((l) => l.includes('SPY.US:'))!;
+    const old = lines.find((l) => l.includes('OLD.US:'))!;
+    expect(fresh).not.toContain('Stale');
+    expect(old).toContain(formatDate('2026-04-01'));
+    expect(old).toContain('Stale: the list is 177 days old');
   });
 
   it('tags a fund that has no list', () => {

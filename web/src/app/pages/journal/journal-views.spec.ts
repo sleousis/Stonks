@@ -262,8 +262,12 @@ describe('JournalResults', () => {
       groups: [group({ profit_factor: 2.8466 })],
       unconverted: 0,
       fx_missing: [],
+      fx_first_day: '2026-03-02',
+      fx_last_day: '2026-03-31',
     });
     await settle(fixture);
+    // the days of the rates behind the base amounts (REQ-BOOKS-X-12)
+    expect(el.textContent).toContain('Exchange rates from');
     const text = el.querySelector('table')?.textContent ?? '';
     expect(text).toContain('Broke the plan');
     expect(text).toContain('+1.5R');

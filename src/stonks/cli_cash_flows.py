@@ -67,6 +67,25 @@ def record(
     Console().print(f"recorded {view.kind} of {view.amount:,.2f} on {view.flow_date} ({pid})")
 
 
+@app.command("reverse")
+def reverse(
+    flow_id: int = typer.Argument(..., help="the id `stonks cash-flows list` shows"),
+    note: str | None = typer.Option(None, "--note", help="why it was a mistake"),
+    portfolio: str | None = _PORTFOLIO,
+    user: str | None = _USER,
+) -> None:
+    """Correct a deposit or withdrawal recorded by mistake: a linked entry of
+    today takes it back, and the first entry stays."""
+    from stonks.app.cash_flows import CashFlowReverse
+
+    context, service = _service()
+    scope, pid = _target(context, user, portfolio)
+    view = call(lambda: service.reverse(scope, pid, flow_id, CashFlowReverse(note=note)))
+    Console().print(
+        f"entry {flow_id} corrected by a {view.kind} of {view.amount:,.2f} on {view.flow_date} ({pid})"
+    )
+
+
 @app.command("list")
 def list_flows(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> None:
     """Every deposit and withdrawal of a portfolio, oldest first."""
@@ -77,8 +96,17 @@ def list_flows(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> 
         Console().print("no deposits or withdrawals")
         return
     table = Table(title=f"cash flows ({pid})")
-    for col in ("date", "kind", "amount", "source", "note"):
+    for col in ("id", "date", "kind", "amount", "source", "corrects", "corrected by", "note"):
         table.add_column(col)
     for f in flows:
-        table.add_row(f.flow_date.isoformat(), f.kind, f"{f.amount:,.2f}", f.source, f.note or "")
+        table.add_row(
+            str(f.id or ""),
+            f.flow_date.isoformat(),
+            f.kind,
+            f"{f.amount:,.2f}",
+            f.source,
+            str(f.reverses_id or ""),
+            str(f.reversed_by or ""),
+            f.note or "",
+        )
     Console().print(table)

@@ -56,9 +56,11 @@ from stonks.insights import (
     weighted_returns,
 )
 from stonks.insights.behaviour import BehaviourFill, behaviour_report
+from stonks.insights.benchmark import MAX_AGE_DAYS, with_benchmark
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
-from stonks.insights.models import MonthlyReturn
-from stonks.insights.returns import Flow, monthly_twr, mwr, mwr_is_annualized, net_flows, twr
+from stonks.insights.labels import monthly_returns, return_figures, return_label
+from stonks.insights.models import MonthlyReturn, ReturnFigure
+from stonks.insights.returns import Flow, mwr, mwr_is_annualized, net_flows, twr
 from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
@@ -104,6 +106,10 @@ class PastSeriesView(BaseModel):
     start_value: float | None
     end_value: float | None
     twr: float | None = Field(description="Time-weighted return over the series.")
+    twr_label: str | None = Field(
+        default=None,
+        description="What twr is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02'.",
+    )
     monthly_returns: list[MonthlyReturn] = Field(default_factory=list)
 
 
@@ -133,6 +139,11 @@ class InsightsView(BaseModel):
     fx_missing: list[str] = Field(
         default_factory=list, description="Held currencies with no FX rate to the base currency."
     )
+    fx_as_of: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind total_value_base; null when no rate was "
+        "needed (REQ-BOOKS-X-12).",
+    )
     mwr: float | None = Field(
         default=None,
         description="Money-weighted return since inception (XIRR of the start value, deposits, "
@@ -148,6 +159,18 @@ class InsightsView(BaseModel):
         default=True,
         description="False with fewer than two snapshots: every return and drawdown is then "
         "empty, never 0 (REQ-BOOKS-PNL-14).",
+    )
+    returns: list[ReturnFigure] = Field(
+        default_factory=list,
+        description="The returns since the start, each with its method (TWR or MWR), the first and "
+        "last date it covers and whether it is per year (REQ-BOOKS-PNL-10).",
+    )
+    benchmark: str | None = Field(
+        default=None,
+        description="The ticker behind each period's benchmark_return, null when it has no prices.",
+    )
+    benchmark_currency: str | None = Field(
+        default=None, description="The currency of the benchmark's return. It is not converted."
     )
     net_flows: float = Field(default=0.0, description="Deposits less withdrawals since inception.")
     monthly_returns: list[MonthlyReturn] = Field(
@@ -313,7 +336,7 @@ class InsightsService:
         points = current.points(history)
         flows = _flows_in(current, all_flows)
         past = [_past_series(s, history, all_flows, bool(flow_missing)) for s in segments[:-1]]
-        total_base, fx_missing = self._total_in_base(book)
+        total_base, fx_missing, fx_as_of = self._total_in_base(book)
         if fx_missing:
             notes.append(
                 f"{', '.join(fx_missing)} holdings are left out of the {book.base_currency} "
@@ -336,7 +359,9 @@ class InsightsService:
                 for r in pnl_rows
             ]
         if flow_missing:
-            pnl_rows = [r.model_copy(update={"twr": None}) for r in pnl_rows]
+            pnl_rows = [r.model_copy(update={"twr": None, "twr_label": None}) for r in pnl_rows]
+        bench_closes, bench_currency = self._benchmark(bench, points)
+        pnl_rows = with_benchmark(pnl_rows, bench_closes)
         money_weighted = None if flow_missing else finite(mwr(points, flows))
         if book.uncovered:
             notes.append(
@@ -370,21 +395,38 @@ class InsightsService:
             notes=notes,
             total_value_base=total_base,
             fx_missing=fx_missing,
+            fx_as_of=fx_as_of,
+            returns=[] if flow_missing else return_figures(points, flows),
+            benchmark=bench if bench_closes else None,
+            benchmark_currency=bench_currency,
             mwr=money_weighted,
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
             enough_history=len(points) >= 2,
             net_flows=net_flows(points, flows),
-            monthly_returns=[]
-            if flow_missing
-            else [MonthlyReturn(month=m, value=finite(r)) for m, r in monthly_twr(points, flows)],
+            monthly_returns=[] if flow_missing else monthly_returns(points, flows),
             series=current.kind,
             series_start=current.start,
             past_series=past,
         )
 
-    def _total_in_base(self, book: Book) -> tuple[float | None, list[str]]:
+    def _benchmark(
+        self, ticker: str, points: Sequence[tuple[date, float]]
+    ) -> tuple[list[tuple[date, float]], str | None]:
+        """The benchmark's closes over the portfolio's own dates, and its
+        currency (none without closes)."""
+        if len(points) < 2:
+            return [], None
+        with self._ctx.lake() as lake:
+            closes = benchmark_closes(lake, ticker, points[0][0], points[-1][0])
+            if not closes:
+                return [], None
+            df = lake.sql("SELECT currency FROM instruments WHERE id = ?", [ticker])
+        return closes, _text(df["currency"].iloc[0]) if not df.empty else None
+
+    def _total_in_base(self, book: Book) -> tuple[float | None, list[str], date | None]:
         """The book's value in its base currency (roadmap 20.5): cash as is,
-        holdings converted at the latest stored FX rate."""
+        holdings converted at the latest stored FX rate, whose day (the
+        oldest, with several currencies) comes last."""
         from stonks.fx import load_fx_rates, sum_in_base
 
         base = book.base_currency
@@ -395,8 +437,11 @@ class InsightsService:
         if any(c and c != base for _, c in amounts):
             with self._ctx.lake() as lake:
                 fx = load_fx_rates(lake, {c for _, c in amounts if c} | {base})
-        total, missing = sum_in_base(amounts, base, fx, datetime.now(UTC).date())
-        return (None if total is None else book.cash + total), missing
+        today = datetime.now(UTC).date()
+        total, missing = sum_in_base(amounts, base, fx, today)
+        used = [fx.rate_day(c, base, today) for _, c in amounts if c and c != base] if fx else []
+        oldest = min((d for d in used if d is not None), default=None)
+        return (None if total is None else book.cash + total), missing, oldest
 
     def look_through(
         self, portfolio_id: str, *, top: int = 20, as_of: date | None = None
@@ -404,7 +449,7 @@ class InsightsService:
         """Sector, country and single-name exposure of one portfolio with
         its funds split by their latest holdings known on ``as_of``
         (default today)."""
-        from stonks.funds import load_fund_snapshots
+        from stonks.funds import STALE_LIST_DAYS, load_fund_snapshots
 
         day = as_of or datetime.now(UTC).date()
         book = self._load(portfolio_id).book
@@ -428,8 +473,14 @@ class InsightsService:
         without_list = sorted({h.symbol for h in book.priced if h.ticker in plain_funds})
         countries = {str(r["id"]): (_text(r["country_iso"]) or "").upper() or None for r in rows}
         names = {str(r["id"]): _text(r["name"]) for r in rows}
-        result = look_through(book, funds, countries=countries, names=names, top=top)
+        result = look_through(book, funds, countries=countries, names=names, top=top, as_of=day)
         notes: list[str] = []
+        stale = [f.fund for f in result.funds if f.stale]
+        if stale:
+            notes.append(
+                f"The holdings list of {', '.join(stale)} is more than {STALE_LIST_DAYS} days old, "
+                "so it may hold other names now."
+            )
         if not funds:
             notes.append(
                 "No fund in this portfolio has a holdings list yet, so this matches the "
@@ -830,6 +881,23 @@ def return_segments(state: Any, portfolio_id: str) -> list[Segment]:
     return stage_segments(events)
 
 
+def benchmark_closes(lake: Any, ticker: str, start: date, end: date) -> list[tuple[date, float]]:
+    """``ticker``'s adjusted closes that can stand for any day of
+    ``[start, end]``, oldest first. Empty for a ticker with no prices."""
+    df = lake.sql(
+        f"SELECT date, COALESCE(adj_close, close) AS px FROM {prices_relation(lake, [ticker])}"
+        " WHERE ticker = ? AND date >= ? AND date <= ? AND COALESCE(adj_close, close) IS NOT NULL"
+        " ORDER BY date",
+        [ticker, start - timedelta(days=MAX_AGE_DAYS), end],
+    )
+    out: list[tuple[date, float]] = []
+    for when, px in zip(df["date"], df["px"], strict=True):
+        day = _day(when)
+        if day is not None:
+            out.append((day, float(px)))
+    return out
+
+
 def _flows_in(segment: Segment, flows: Sequence[Flow]) -> list[Flow]:
     return [
         f
@@ -848,16 +916,16 @@ def _past_series(
     points = segment.points(history)
     seg_flows = _flows_in(segment, flows)
     assert segment.end is not None
+    value = None if flow_missing else finite(twr(points, seg_flows))
     return PastSeriesView(
         kind=segment.kind,
         start=segment.start,
         end=segment.end,
         start_value=points[0][1] if points else None,
         end_value=points[-1][1] if points else None,
-        twr=None if flow_missing else finite(twr(points, seg_flows)),
-        monthly_returns=[]
-        if flow_missing
-        else [MonthlyReturn(month=m, value=finite(r)) for m, r in monthly_twr(points, seg_flows)],
+        twr=value,
+        twr_label=None if value is None else return_label("TWR", points[0][0], points[-1][0]),
+        monthly_returns=[] if flow_missing else monthly_returns(points, seg_flows),
     )
 
 

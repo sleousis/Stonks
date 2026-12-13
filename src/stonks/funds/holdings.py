@@ -14,6 +14,11 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.funds")
 
 
+#: Days after which a fund's list is marked stale (REQ-BOOKS-LT-7). Most
+#: funds publish at least every quarter, so an older list missed one.
+STALE_LIST_DAYS = 120
+
+
 @dataclass(frozen=True)
 class Constituent:
     """One holding of a fund. ``weight`` is its share of the fund (0.07 = 7 %)."""
@@ -38,6 +43,13 @@ class FundSnapshot:
     def covered(self) -> float:
         """Share of the fund the listed holdings explain (at most 1)."""
         return min(sum(c.weight for c in self.constituents), 1.0)
+
+    def age_days(self, day: date) -> int:
+        """Days from the list's own date to ``day`` (never negative)."""
+        return max((day - self.as_of).days, 0)
+
+    def is_stale(self, day: date) -> bool:
+        return self.age_days(day) > STALE_LIST_DAYS
 
     def sector_weights(self) -> dict[str, float]:
         """Each known sector's share of the fund. Holdings without a sector

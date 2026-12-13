@@ -40,6 +40,8 @@ GAINS_COLUMNS = (
     "gain_base",
     "open_fill_id",
     "close_fill_id",
+    "proceeds_fx_date",
+    "cost_fx_date",
 )
 
 DIVIDEND_COLUMNS = (
@@ -55,6 +57,7 @@ DIVIDEND_COLUMNS = (
     "gross_base",
     "withholding_base",
     "net_base",
+    "fx_date",
 )
 
 
@@ -78,6 +81,9 @@ OPEN_LOT_COLUMNS = (
     "market_value_base",
     "unrealized_gain_base",
     "open_fill_id",
+    "price_date",
+    "cost_fx_date",
+    "value_fx_date",
 )
 
 
@@ -102,6 +108,12 @@ class DividendEvent:
 
 def _money(value: float | None) -> str:
     return "" if value is None else f"{value:.2f}"
+
+
+def _rate_day(fx: FxRates, ccy: str, base: str, day: date) -> str:
+    """The day of the exchange rate used, empty when none was (REQ-BOOKS-X-12)."""
+    used = fx.rate_day(ccy, base, day)
+    return used.isoformat() if used else ""
 
 
 def _qty(value: float) -> str:
@@ -145,6 +157,8 @@ def gains_rows(
                 "gain_base": _money(gain_base),
                 "open_fill_id": d.open_fill_id,
                 "close_fill_id": d.close_fill_id,
+                "proceeds_fx_date": _rate_day(fx, ccy, base, d.sale_day),
+                "cost_fx_date": _rate_day(fx, ccy, base, d.purchase_day),
             }
         )
     return rows
@@ -155,15 +169,16 @@ def open_lot_rows(
     as_of: date,
     base: str,
     fx: FxRates,
-    prices: Mapping[str, float] | None = None,
+    prices: Mapping[str, tuple[date, float]] | None = None,
 ) -> list[dict[str, Any]]:
     """One row per open lot. A short lot's basis is its sale proceeds and
     its unrealized gain is the proceeds less today's cost to cover. Price
-    columns stay empty for a ticker with no price in ``prices``."""
+    columns stay empty for a ticker with no close (its day and value) in
+    ``prices``."""
     rows: list[dict[str, Any]] = []
     for lot in lots:
         ccy = lot.currency or base
-        price = (prices or {}).get(lot.ticker)
+        price_day, price = (prices or {}).get(lot.ticker, (None, None))
         value = None if price is None else price * lot.quantity
         gain = None
         if value is not None:
@@ -196,6 +211,9 @@ def open_lot_rows(
                 "market_value_base": _money(value_base),
                 "unrealized_gain_base": _money(gain_base),
                 "open_fill_id": lot.open_fill_id,
+                "price_date": price_day.isoformat() if price_day else "",
+                "cost_fx_date": _rate_day(fx, ccy, base, lot.acquired),
+                "value_fx_date": "" if value is None else _rate_day(fx, ccy, base, as_of),
             }
         )
     return rows
@@ -228,6 +246,7 @@ def dividend_rows(
                 "gross_base": _money(conv(e.gross)),
                 "withholding_base": _money(conv(e.withholding)),
                 "net_base": _money(conv(e.net)),
+                "fx_date": _rate_day(fx, ccy, base, e.ex_date),
             }
         )
     return rows

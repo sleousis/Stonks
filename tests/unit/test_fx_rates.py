@@ -120,3 +120,22 @@ def test_values_in_base_revalues_foreign_holdings_per_day():
     assert [v for _, v in same or []] == [999.0, 999.0]
     none, missing = values_in_base(snaps, closes, {"A.XETRA": "CHF"}, "USD", rates())
     assert none is None and missing == ["CHF"]
+
+
+def test_the_day_of_the_rate_used_is_known():
+    # REQ-BOOKS-X-12: a converted figure can name the date of its rate
+    from stonks.fx import RatesUsed
+
+    fx = rates()
+    assert fx.rate_day("EUR", "USD", D2) is not None
+    assert fx.rate_day("USD", "USD", D2) is None  # no rate was needed
+    assert fx.rate_day("CHF", "USD", D2) is None  # none stored
+    used = RatesUsed(fx)
+    assert used.convert(5.0, "USD", "USD", D1) == 5.0 and used.first is None
+    used.convert(1.0, "EUR", "USD", D3)
+    used.convert(1.0, "EUR", "USD", D1)
+    assert (used.first, used.last) == (
+        fx.rate_day("EUR", "USD", D1),
+        fx.rate_day("EUR", "USD", D3),
+    )
+    assert used.first is not None and used.last is not None and used.first < used.last

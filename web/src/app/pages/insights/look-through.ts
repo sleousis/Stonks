@@ -173,6 +173,11 @@ export function lookThroughRows(
                   | t: { fund: f.fund, share: share(f.covered) }
               }}
               <span class="num">{{ day(f.as_of) }}</span>.
+              @if (f.stale) {
+                <span class="stale">{{
+                  'Stale: the list is {n} days old' | t: { n: f.age_days ?? 0 }
+                }}</span>
+              }
             </p>
           }
           @for (note of notes(); track note) {
@@ -207,6 +212,10 @@ export function lookThroughRows(
       color: var(--muted);
       font-size: var(--text-sm);
       font-weight: var(--weight-regular);
+    }
+    .stale {
+      color: var(--warn);
+      font-weight: var(--weight-semibold);
     }
     .hint {
       max-width: 68ch;

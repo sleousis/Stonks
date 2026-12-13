@@ -42,8 +42,10 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     closed_day_outcome,
     ensure_window,
+    fund_lists_body,
     job_is_scoped,
     job_universe,
+    no_fund_lists,
     no_gateways,
     options_snapshot_body,
     price_source,
@@ -294,6 +296,22 @@ def api_ingest_borrow(ctx: RunContext) -> JobOutcome:
         _executor(ctx),
         "/api/ingest/runs",
         {"kind": "borrow", "markets": markets},
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("ingest_funds")
+def api_ingest_funds(ctx: RunContext) -> JobOutcome:
+    """The holdings list of every held fund through the API (a lake writer,
+    REQ-BOOKS-LT-8). The API finds the funds, this process never asks."""
+    body = fund_lists_body(ctx)
+    if body is None:
+        return no_fund_lists()
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        body,
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)

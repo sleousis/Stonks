@@ -9,8 +9,10 @@ export const INSIGHTS_SECTIONS = [
   { path: '/insights', label: msg('Overview'), exact: true },
   { path: '/insights/risk', label: msg('Risk'), exact: false },
   { path: '/insights/cash-flows', label: msg('Cash flows'), exact: false },
+  { path: '/insights/report', label: msg('Period report'), exact: false },
   { path: '/insights/tax', label: msg('Tax'), exact: false },
   { path: '/insights/behaviour', label: msg('Behaviour'), exact: false },
+  { path: '/insights/history', label: msg('Books history'), exact: false },
 ] as const;
 
 /** The Insights screens in the console's one tab style (`<app-page-tabs>`, M4). */

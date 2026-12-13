@@ -1710,6 +1710,66 @@ export type BodyUploadAssistantVideoFrames = {
 };
 
 /**
+ * BookChange
+ *
+ * One value of an entry.
+ */
+export type BookChange = {
+    /**
+     * Field
+     */
+    field: string;
+    /**
+     * New
+     *
+     * The value after; null when it was removed.
+     */
+    new: string | null;
+    /**
+     * Old
+     *
+     * The value before; null when there was none, or the entry predates the recording of old values.
+     */
+    old: string | null;
+};
+
+/**
+ * BooksEntryView
+ */
+export type BooksEntryView = {
+    /**
+     * Action
+     *
+     * For example cash_flow.reversal or tax_settings.update.
+     */
+    action: string;
+    /**
+     * Actor Name
+     *
+     * Who did it, or the part of Stonks that did.
+     */
+    actor_name: string;
+    /**
+     * At
+     *
+     * When it happened, UTC.
+     */
+    at: string;
+    /**
+     * Changes
+     */
+    changes: Array<BookChange>;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Target Id
+     */
+    target_id?: string | null;
+};
+
+/**
  * BorrowCheckSettings
  */
 export type BorrowCheckSettings = {
@@ -1931,6 +1991,18 @@ export type BreakdownView = {
      * By
      */
     by: 'all' | 'sleeve' | 'origin' | 'ticker' | 'side' | 'exit_trigger' | 'tag' | 'mistake' | 'playbook' | 'plan';
+    /**
+     * Fx First Day
+     *
+     * The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).
+     */
+    fx_first_day?: string | null;
+    /**
+     * Fx Last Day
+     *
+     * The newest one.
+     */
+    fx_last_day?: string | null;
     /**
      * Fx Missing
      */
@@ -2514,6 +2586,18 @@ export type CashFlowCreate = {
 };
 
 /**
+ * CashFlowReverse
+ */
+export type CashFlowReverse = {
+    /**
+     * Note
+     *
+     * Why it was a mistake, kept with the new row.
+     */
+    note?: string | null;
+};
+
+/**
  * CashFlowView
  */
 export type CashFlowView = {
@@ -2543,6 +2627,18 @@ export type CashFlowView = {
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Reversed By
+     *
+     * The entry that took this one back, when it was a mistake.
+     */
+    reversed_by?: number | null;
+    /**
+     * Reverses Id
+     *
+     * The mistaken flow this entry takes back.
+     */
+    reverses_id?: number | null;
     /**
      * Source
      */
@@ -4409,6 +4505,18 @@ export type DividendYearView = {
      * Domicile
      */
     domicile: 'domiciled' | 'non_domiciled';
+    /**
+     * Fx First Day
+     *
+     * The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).
+     */
+    fx_first_day?: string | null;
+    /**
+     * Fx Last Day
+     *
+     * The newest one.
+     */
+    fx_last_day?: string | null;
     /**
      * Gross
      */
@@ -6490,6 +6598,12 @@ export type ForecastModelView = {
  */
 export type FundCoverage = {
     /**
+     * Age Days
+     *
+     * Days from the list's date to the day read.
+     */
+    age_days?: number;
+    /**
      * As Of
      *
      * The day the fund's holdings list describes.
@@ -6515,6 +6629,12 @@ export type FundCoverage = {
      * Source
      */
     source: string;
+    /**
+     * Stale
+     *
+     * True for a list older than 120 days: the fund may hold other names now (REQ-BOOKS-LT-7).
+     */
+    stale?: boolean;
     /**
      * Value
      *
@@ -7795,7 +7915,7 @@ export type IngestRequest = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds';
     /**
      * Markets
      */
@@ -7934,6 +8054,18 @@ export type InsightsTotalsView = {
 export type InsightsView = {
     allocation: AllocationView;
     /**
+     * Benchmark
+     *
+     * The ticker behind each period's benchmark_return, null when it has no prices.
+     */
+    benchmark?: string | null;
+    /**
+     * Benchmark Currency
+     *
+     * The currency of the benchmark's return. It is not converted.
+     */
+    benchmark_currency?: string | null;
+    /**
      * Cash
      */
     cash: number;
@@ -7954,6 +8086,12 @@ export type InsightsView = {
      */
     enough_history?: boolean;
     exposure: Exposure;
+    /**
+     * Fx As Of
+     *
+     * The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).
+     */
+    fx_as_of?: string | null;
     /**
      * Fx Missing
      *
@@ -8002,6 +8140,12 @@ export type InsightsView = {
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Returns
+     *
+     * The returns since the start, each with its method (TWR or MWR), the first and last date it covers and whether it is per year (REQ-BOOKS-PNL-10).
+     */
+    returns?: Array<ReturnFigure>;
     risk: RiskView;
     /**
      * Series
@@ -8927,6 +9071,12 @@ export type JournalTradeView = {
      * Followed Plan
      */
     followed_plan: boolean | null;
+    /**
+     * Fx Date
+     *
+     * The day of the exchange rate behind pnl_base; null in the base currency or with no rate (REQ-BOOKS-X-12).
+     */
+    fx_date?: string | null;
     /**
      * Holding Days
      */
@@ -12030,11 +12180,29 @@ export type MonthlyIcView = {
  */
 export type MonthlyReturn = {
     /**
+     * End Day
+     *
+     * The last date it covers.
+     */
+    end_day?: string | null;
+    /**
+     * Method
+     *
+     * Every month is time weighted.
+     */
+    method?: 'TWR';
+    /**
      * Month
      *
      * YYYY-MM
      */
     month: string;
+    /**
+     * Start Day
+     *
+     * The first date the return covers; null without a return.
+     */
+    start_day?: string | null;
     /**
      * Value
      */
@@ -13481,6 +13649,28 @@ export type PageBackupView = {
      * Items
      */
     items: Array<BackupView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[BooksEntryView]
+ */
+export type PageBooksEntryView = {
+    /**
+     * Items
+     */
+    items: Array<BooksEntryView>;
     /**
      * Limit
      */
@@ -15187,6 +15377,12 @@ export type PastSeriesView = {
      * Time-weighted return over the series.
      */
     twr: number | null;
+    /**
+     * Twr Label
+     *
+     * What twr is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02'.
+     */
+    twr_label?: string | null;
 };
 
 /**
@@ -15308,6 +15504,34 @@ export type PdtView = {
 };
 
 /**
+ * PeriodBenchmarkView
+ */
+export type PeriodBenchmarkView = {
+    /**
+     * End Day
+     *
+     * The close day behind the end.
+     */
+    end_day: string;
+    /**
+     * Start Day
+     *
+     * The close day behind the start.
+     */
+    start_day: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Value
+     *
+     * Its return, dividends in (adjusted closes).
+     */
+    value: number;
+};
+
+/**
  * PeriodICView
  */
 export type PeriodIcView = {
@@ -15345,6 +15569,24 @@ export type PeriodIcView = {
  * PeriodPnl
  */
 export type PeriodPnl = {
+    /**
+     * Benchmark End Day
+     *
+     * The benchmark's close day behind the end.
+     */
+    benchmark_end_day?: string | null;
+    /**
+     * Benchmark Return
+     *
+     * The benchmark's return over the same dates, dividends in (adjusted closes), in its own currency. Null without a close near both dates (REQ-BOOKS-PNL-11).
+     */
+    benchmark_return?: number | null;
+    /**
+     * Benchmark Start Day
+     *
+     * The benchmark's close day behind the start.
+     */
+    benchmark_start_day?: string | null;
     /**
      * Change
      *
@@ -15391,6 +15633,166 @@ export type PeriodPnl = {
      * Time-weighted return over the period: deposits and withdrawals taken out, so a deposit is never profit. Null without a start value.
      */
     twr?: number | null;
+    /**
+     * Twr Label
+     *
+     * What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10).
+     */
+    twr_label?: string | null;
+};
+
+/**
+ * PeriodReportView
+ */
+export type PeriodReportView = {
+    /**
+     * The benchmark over the same dates, null without prices for them.
+     */
+    benchmark: PeriodBenchmarkView | null;
+    /**
+     * Complete
+     *
+     * False while the period is still running.
+     */
+    complete: boolean;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Dividends
+     *
+     * Dividends received, net of withholding.
+     */
+    dividends: number | null;
+    /**
+     * Drawdown Low Day
+     */
+    drawdown_low_day?: string | null;
+    /**
+     * Drawdown Peak Day
+     */
+    drawdown_peak_day?: string | null;
+    /**
+     * End
+     *
+     * The period's last calendar day.
+     */
+    end: string;
+    /**
+     * End Value
+     */
+    end_value: number | null;
+    /**
+     * Fees
+     *
+     * Commissions and other fees paid, a positive number.
+     */
+    fees: number | null;
+    /**
+     * First Day
+     *
+     * The day of the opening value: the last one before the period, or the first one inside it. Null without values.
+     */
+    first_day: string | null;
+    /**
+     * Fx First Day
+     *
+     * The oldest exchange rate day used, null when none was needed.
+     */
+    fx_first_day: string | null;
+    /**
+     * Fx Last Day
+     *
+     * The newest one.
+     */
+    fx_last_day: string | null;
+    /**
+     * Fx Missing
+     */
+    fx_missing?: Array<string>;
+    /**
+     * Kind
+     */
+    kind: 'month' | 'quarter' | 'year';
+    /**
+     * Largest Drawdown
+     *
+     * The worst fall from a peak inside the period, <= 0, deposits and withdrawals taken out.
+     */
+    largest_drawdown: number | null;
+    /**
+     * Last Day
+     *
+     * The day of the closing value.
+     */
+    last_day: string | null;
+    /**
+     * Net Flows
+     *
+     * Deposits less withdrawals between those days.
+     */
+    net_flows: number | null;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    /**
+     * Period
+     *
+     * 2026-03, 2026-Q1 or 2026.
+     */
+    period: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Prices As Of
+     *
+     * The oldest close behind the unrealised figure (REQ-BOOKS-X-12).
+     */
+    prices_as_of: string | null;
+    /**
+     * Realised
+     *
+     * P&L of trades closed in the period, fees in and dividends left out. Null when a currency has no rate (see fx_missing).
+     */
+    realised: number | null;
+    /**
+     * Returns
+     *
+     * TWR and MWR with their dates. A figure that cannot be measured is left out.
+     */
+    returns: Array<ReturnFigure>;
+    /**
+     * Series
+     *
+     * paper, or live (real money).
+     */
+    series: 'paper' | 'live';
+    /**
+     * Start
+     *
+     * The period's first calendar day.
+     */
+    start: string;
+    /**
+     * Start Value
+     */
+    start_value: number | null;
+    /**
+     * Unrealised
+     *
+     * P&L of the positions open at the period's end, at the latest close.
+     */
+    unrealised: number | null;
 };
 
 /**
@@ -16054,6 +16456,18 @@ export type PnlCalendarView = {
      */
     days: Array<CalendarBucketView>;
     /**
+     * Fx First Day
+     *
+     * The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).
+     */
+    fx_first_day?: string | null;
+    /**
+     * Fx Last Day
+     *
+     * The newest one.
+     */
+    fx_last_day?: string | null;
+    /**
      * Fx Missing
      */
     fx_missing: Array<string>;
@@ -16146,6 +16560,10 @@ export type PnlSeries = {
     base_rows?: Array<PnlRowView> | null;
     day_change?: DayChangeView | null;
     /**
+     * Fx As Of
+     */
+    fx_as_of?: string | null;
+    /**
      * Fx Missing
      */
     fx_missing?: Array<string>;
@@ -16161,6 +16579,10 @@ export type PnlSeries = {
      * Net Flows
      */
     net_flows?: number;
+    /**
+     * Returns
+     */
+    returns?: Array<ReturnFigure>;
     /**
      * Rows
      */
@@ -16382,6 +16804,12 @@ export type PortfolioSummaryView = {
      * Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.
      */
     total_return?: number | null;
+    /**
+     * Total Return Label
+     *
+     * What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10).
+     */
+    total_return_label?: string | null;
     /**
      * Trading
      */
@@ -19337,6 +19765,50 @@ export type RetryRequest = {
      * Clientmessageid
      */
     clientMessageId: string;
+};
+
+/**
+ * ReturnFigure
+ *
+ * One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
+ */
+export type ReturnFigure = {
+    /**
+     * Annualized
+     *
+     * True only for a rate per year (an MWR over 365 days or more).
+     */
+    annualized: boolean;
+    /**
+     * End Day
+     *
+     * The last date it covers.
+     */
+    end_day: string;
+    /**
+     * Label
+     *
+     * The same in words: 'MWR 2025-01-02 to 2026-07-02, annualized'.
+     */
+    label: string;
+    /**
+     * Method
+     *
+     * TWR (time weighted, deposits and withdrawals taken out) or MWR (money weighted, their timing included).
+     */
+    method: 'TWR' | 'MWR';
+    /**
+     * Start Day
+     *
+     * The first date it covers.
+     */
+    start_day: string;
+    /**
+     * Value
+     *
+     * The return, 0.05 = +5%.
+     */
+    value: number;
 };
 
 /**
@@ -23711,6 +24183,12 @@ export type TaxPreviewView = {
      */
     price: number;
     /**
+     * Price As Of
+     *
+     * The day of the close used as the price; null when the price is yours (REQ-BOOKS-X-12).
+     */
+    price_as_of?: string | null;
+    /**
      * Proceeds
      */
     proceeds: number;
@@ -23892,6 +24370,18 @@ export type TaxYearView = {
      * The rule behind the exemption.
      */
     exemption?: string | null;
+    /**
+     * Fx First Day
+     *
+     * The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).
+     */
+    fx_first_day?: string | null;
+    /**
+     * Fx Last Day
+     *
+     * The newest one.
+     */
+    fx_last_day?: string | null;
     /**
      * Jurisdiction
      */
@@ -36629,6 +37119,66 @@ export type ExportOrdersResponses = {
 
 export type ExportOrdersResponse = ExportOrdersResponses[keyof ExportOrdersResponses];
 
+export type ExportPeriodReportData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Period
+         *
+         * A month (2026-03), a quarter (2026-Q1) or a year (2026).
+         */
+        period: string;
+        /**
+         * Benchmark
+         *
+         * Ticker returns and beta are measured against. Default SPY.US.
+         */
+        benchmark?: string | null;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/exports/period-report';
+};
+
+export type ExportPeriodReportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportPeriodReportError = ExportPeriodReportErrors[keyof ExportPeriodReportErrors];
+
+export type ExportPeriodReportResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportPeriodReportResponse = ExportPeriodReportResponses[keyof ExportPeriodReportResponses];
+
 export type ExportPnlData = {
     body?: never;
     path?: never;
@@ -38174,7 +38724,7 @@ export type GetInsightsData = {
         /**
          * Benchmark
          *
-         * Ticker beta is measured against. Default SPY.US.
+         * Ticker returns and beta are measured against. Default SPY.US.
          */
         benchmark?: string | null;
         /**
@@ -38376,6 +38926,66 @@ export type GetLookThroughResponses = {
 };
 
 export type GetLookThroughResponse = GetLookThroughResponses[keyof GetLookThroughResponses];
+
+export type GetPeriodReportData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Period
+         *
+         * A month (2026-03), a quarter (2026-Q1) or a year (2026).
+         */
+        period: string;
+        /**
+         * Benchmark
+         *
+         * Ticker returns and beta are measured against. Default SPY.US.
+         */
+        benchmark?: string | null;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/insights/period-report';
+};
+
+export type GetPeriodReportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPeriodReportError = GetPeriodReportErrors[keyof GetPeriodReportErrors];
+
+export type GetPeriodReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: PeriodReportView;
+};
+
+export type GetPeriodReportResponse = GetPeriodReportResponses[keyof GetPeriodReportResponses];
 
 export type GetInsightsTotalsData = {
     body?: never;
@@ -44113,6 +44723,63 @@ export type ListAlgoParentsResponses = {
 
 export type ListAlgoParentsResponse = ListAlgoParentsResponses[keyof ListAlgoParentsResponses];
 
+export type ListBooksHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/portfolios/{portfolio_id}/books-history';
+};
+
+export type ListBooksHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListBooksHistoryError = ListBooksHistoryErrors[keyof ListBooksHistoryErrors];
+
+export type ListBooksHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageBooksEntryView;
+};
+
+export type ListBooksHistoryResponse = ListBooksHistoryResponses[keyof ListBooksHistoryResponses];
+
 export type ListCashFlowsData = {
     body?: never;
     path: {
@@ -44215,6 +44882,56 @@ export type RecordCashFlowResponses = {
 };
 
 export type RecordCashFlowResponse = RecordCashFlowResponses[keyof RecordCashFlowResponses];
+
+export type ReverseCashFlowData = {
+    body: CashFlowReverse;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+        /**
+         * Flow Id
+         */
+        flow_id: number;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse';
+};
+
+export type ReverseCashFlowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReverseCashFlowError = ReverseCashFlowErrors[keyof ReverseCashFlowErrors];
+
+export type ReverseCashFlowResponses = {
+    /**
+     * Successful Response
+     */
+    201: CashFlowView;
+};
+
+export type ReverseCashFlowResponse = ReverseCashFlowResponses[keyof ReverseCashFlowResponses];
 
 export type ClearExecutionAlgoData = {
     body?: never;

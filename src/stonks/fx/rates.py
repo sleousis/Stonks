@@ -66,6 +66,18 @@ class FxRates:
         i = bisect.bisect_right(days, day) - 1
         return self._values[(base, quote)][i] if i >= 0 else None
 
+    def _pair_day(self, base: str, quote: str, day: date) -> date | None:
+        """The stored day behind :meth:`_pair` (``day`` itself for a
+        currency into itself, which needs no rate)."""
+        if base == quote:
+            return day
+        for pair in ((base, quote), (quote, base)):
+            days = self._days.get(pair)
+            i = bisect.bisect_right(days, day) - 1 if days else -1
+            if days and i >= 0:
+                return days[i]
+        return None
+
     def _pair(self, base: str, quote: str, day: date) -> float | None:
         if base == quote:
             return 1.0
@@ -88,6 +100,21 @@ class FxRates:
         if core is None:
             return None
         return src_factor * core / dst_factor
+
+    def rate_day(self, source: str, target: str, day: date) -> date | None:
+        """The day of the stored rate :meth:`rate` reads for ``day``, so a
+        converted figure can show how old its rate is (REQ-BOOKS-X-12). A
+        cross through USD gives the older of its two days. ``None`` when no
+        rate is needed (one currency) or none is stored."""
+        src, dst = normalize_currency(source)[0], normalize_currency(target)[0]
+        if src == dst:
+            return None
+        core = self._pair_day(src, dst, day)
+        if core is None and CROSS not in (src, dst):
+            left, right = self._pair_day(src, CROSS, day), self._pair_day(CROSS, dst, day)
+            if left is not None and right is not None:
+                core = min(left, right)
+        return core
 
     def convert(self, amount: float, source: str, target: str, day: date) -> float | None:
         """``amount`` in ``source`` as ``target`` on ``day``, or ``None``."""

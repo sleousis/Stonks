@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from stonks.insights.period_report import PERIOD_PATTERN
 from stonks.mcp.tools.common import READ, PortfolioId, RouteRead, ToolContext, register_route_reads
 
 ROUTE_READS: tuple[RouteRead, ...] = (
@@ -39,8 +40,29 @@ def register(t: ToolContext) -> None:
         """Insights for one of your portfolios (a synced broker account too):
         allocation by asset class, sector, currency and ticker; exposure
         (gross, net, beta); P&L over 1d, 1w, 1m, 3m, ytd, 1y and since
-        inception; risk (volatility, drawdown, VaR, concentration)."""
+        inception, each beside the benchmark over the same dates; risk
+        (volatility, drawdown, VaR, concentration). ``returns`` and every
+        ``twr_label`` name the method (TWR or MWR), the dates and
+        "annualized" when the figure is per year: quote them with it."""
         return await t.get("/api/insights", {"portfolio_id": portfolio_id, "benchmark": benchmark})
+
+    @server.tool(annotations=READ)
+    async def get_period_report(
+        period: Annotated[
+            str,
+            Field(
+                pattern=PERIOD_PATTERN,
+                description="a month (2026-03), a quarter (2026-Q1) or a year (2026)",
+            ),
+        ],
+        portfolio_id: PortfolioId = None,
+        benchmark: Benchmark = None,
+    ) -> dict[str, Any]:
+        """One of your portfolios over a month, quarter or year: TWR and MWR
+        with their dates, the benchmark over the same dates, net flows,
+        realised and unrealised P&L, fees, dividends, largest drawdown."""
+        query = {"portfolio_id": portfolio_id, "period": period, "benchmark": benchmark}
+        return await t.get("/api/insights/period-report", query)
 
     @server.tool(annotations=READ)
     async def get_look_through(
@@ -50,7 +72,8 @@ def register(t: ToolContext) -> None:
         """Look-through exposure of one of your portfolios: each held fund
         (an ETF) split into what it holds, then summed by sector, country
         and single name. Your real Apple weight counts AAPL plus its share
-        of SPY and QQQ. Funds without a holdings list stay whole."""
+        of SPY and QQQ. Funds without a holdings list stay whole, and a
+        list older than 120 days is marked ``stale``."""
         return await t.get("/api/insights/look-through", {"portfolio_id": portfolio_id, "top": top})
 
     @server.tool(annotations=READ)

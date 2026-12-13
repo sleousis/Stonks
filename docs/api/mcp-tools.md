@@ -77,6 +77,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_option_payoff`](#get_option_payoff) | read | no |
 | [`get_options_live`](#get_options_live) | read | no |
 | [`get_order_tca`](#get_order_tca) | read | no |
+| [`get_period_report`](#get_period_report) | read | no |
 | [`get_pnl`](#get_pnl) | read | no |
 | [`get_pnl_calendar`](#get_pnl_calendar) | read | no |
 | [`get_portfolio`](#get_portfolio) | read | no |
@@ -110,6 +111,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`lab_run_draft`](#lab_run_draft) | guarded | yes |
 | [`list_alerts`](#list_alerts) | read | no |
 | [`list_algo_parents`](#list_algo_parents) | read | no |
+| [`list_books_history`](#list_books_history) | read | no |
 | [`list_cash_flows`](#list_cash_flows) | read | no |
 | [`list_connections`](#list_connections) | read | no |
 | [`list_cost_models`](#list_cost_models) | read | no |
@@ -507,7 +509,10 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 Insights for one of your portfolios (a synced broker account too):
 allocation by asset class, sector, currency and ticker; exposure
 (gross, net, beta); P&L over 1d, 1w, 1m, 3m, ytd, 1y and since
-inception; risk (volatility, drawdown, VaR, concentration).
+inception, each beside the benchmark over the same dates; risk
+(volatility, drawdown, VaR, concentration). ``returns`` and every
+``twr_label`` name the method (TWR or MWR), the dates and
+"annualized" when the figure is per year: quote them with it.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -672,7 +677,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 Look-through exposure of one of your portfolios: each held fund
 (an ETF) split into what it holds, then summed by sector, country
 and single name. Your real Apple weight counts AAPL plus its share
-of SPY and QQQ. Funds without a holdings list stay whole.
+of SPY and QQQ. Funds without a holdings list stay whole, and a
+list older than 120 days is marked ``stale``.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -822,10 +828,27 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `client_id` | string | yes |  |  |
 
+### `get_period_report`
+
+One of your portfolios over a month, quarter or year: TWR and MWR
+with their dates, the benchmark over the same dates, net flows,
+realised and unrealised P&L, fees, dividends, largest drawdown.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `period` | string | yes |  | a month (2026-03), a quarter (2026-Q1) or a year (2026) |
+| `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
+| `benchmark` | string \| null | no | `null` | ticker beta is measured against; default SPY.US |
+
 ### `get_pnl`
 
 Daily P&L of one of your portfolios (last snapshot per UTC day). Returns
 and drawdown are measured from inception even when since trims the rows.
+``returns`` holds the TWR and MWR, each with the dates it covers and
+"annualized" when it is per year. The rows' changes are plain changes
+in value, deposits and withdrawals in them.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1168,6 +1191,20 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `portfolio_id` | string | yes |  |  |
+
+### `list_books_history`
+
+What changed in one of your portfolios' books, newest first:
+deposits, withdrawals, corrections, tax settings, lot picks,
+statement imports and undos, with who, when, old and new values.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string | yes |  |  |
+| `limit` | integer | no | `50` | page size |
+| `offset` | integer | no | `0` | rows to skip |
 
 ### `list_cash_flows`
 

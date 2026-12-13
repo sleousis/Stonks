@@ -32,7 +32,9 @@ INGEST_JOB = "ingest"
 #: ``source`` or ``tickers``. ``options``: end-of-day option chains of
 #: ``tickers`` (the underlyings) into the lake; with no tickers, of every
 #: held and watched underlying (the ``options_chain_snapshot`` job, ADV3).
-IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options"]
+#: ``funds``: the holdings lists of ``tickers``; with no tickers, of every
+#: fund held in any portfolio (the ``ingest_funds`` job, REQ-BOOKS-LT-8).
+IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options", "funds"]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
 SourceId = Literal["eodhd", "yahoo", "defillama"]
 
@@ -62,7 +64,7 @@ class IngestRequest(BaseModel):
             return self
         if self.markets:
             raise ValueError("markets is only supported for kind='borrow'")
-        if not self.tickers and not self.exchange and self.kind != "options":
+        if not self.tickers and not self.exchange and self.kind not in ("options", "funds"):
             raise ValueError("provide tickers or exchange")
         if self.exchange and self.kind != "prices":
             raise ValueError("exchange discovery is only supported for kind='prices'")
@@ -166,6 +168,8 @@ class IngestService:
             return self._run_borrow(request)
         if request.kind == "options":
             return self._run_options(request)
+        if request.kind == "funds":
+            return self._run_funds(request)
         source = self._ctx.build_source(request.source)
         cursor = _IngestCursor.of(progress.resume if progress is not None else None)
         with self._ctx.lake() as lake:
@@ -214,6 +218,29 @@ class IngestService:
         with self._ctx.lake() as lake:
             result = build_ingest_pipeline(self._ctx.settings, source, lake).run_borrow_rates(
                 markets
+            )
+        return IngestResultView(
+            run_id=result.run_id,
+            kind=result.kind,
+            status=result.status,
+            tickers_ok=result.tickers_ok,
+            tickers_failed=result.tickers_failed,
+        )
+
+    def _run_funds(self, request: IngestRequest) -> IngestResultView:
+        """Holdings lists of the named funds, or of every held fund. The held
+        ones are found here, inside the job, so its parameters never name
+        what people hold."""
+        from stonks.funds.held import held_funds
+
+        source = self._ctx.build_source(request.source)
+        with self._ctx.lake() as lake:
+            funds = list(request.tickers)
+            if not funds:
+                with self._ctx.state() as state:
+                    funds = held_funds(state, lake)
+            result = build_ingest_pipeline(self._ctx.settings, source, lake).run_fund_holdings(
+                funds
             )
         return IngestResultView(
             run_id=result.run_id,

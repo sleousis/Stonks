@@ -228,6 +228,20 @@ def borrow_markets(ctx: RunContext) -> list[str] | None:
     return resolve_markets(wanted, ctx.settings.sources.ibkr_borrow.markets)
 
 
+def fund_lists_body(ctx: RunContext) -> dict[str, Any] | None:
+    """The ``ingest_funds`` job's ingest request (REQ-BOOKS-LT-8). It names no
+    ticker: the funds people hold are found where the ingest runs. ``None``
+    on the free EODHD plan, which serves no holdings lists."""
+    source = str(ctx.params.get("source", "eodhd"))
+    if source == "eodhd" and ctx.settings.ensure.plans.get("eodhd", "free") == "free":
+        return None
+    return {"kind": "funds", "source": source}
+
+
+def no_fund_lists() -> JobOutcome:
+    return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
+
+
 def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:
     """The ``options_chain_snapshot`` job's ingest request: the session's
     chains (forward only, ADV2) of ``params.tickers``, or of every held and

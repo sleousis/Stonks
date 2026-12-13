@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import {
   formatMoney,
   formatNumber,
+  formatDate,
   formatPercent,
   splitMoney,
   toneClass,
@@ -29,10 +30,9 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type EquityPoint, EquityArea } from '../../shared/chart/equity-area';
 import { HomeStore } from './home-store';
 import { msg, t } from '../../core/i18n/translate';
+import { returnFigure } from '../../shared/returns';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
-/** A yearly rate means little before about three months of history (NB-14). */
-const YEARLY_AFTER_DAYS = 90;
 const DAY_MS = 86_400_000;
 /** The meter draws one tick per paper day up to this many. */
 const METER_MAX_TICKS = 30;
@@ -46,11 +46,6 @@ const RANGE_DAYS: Record<Range, number | null> = {
   All: null,
 };
 
-/** Calendar days between the first and last day of a P&L series. */
-export function historyDays(rows: readonly { day: string }[]): number {
-  if (rows.length < 2) return 0;
-  return (Date.parse(rows.at(-1)!.day) - Date.parse(rows[0].day)) / DAY_MS;
-}
 /** Moved to core/format/day-change.ts so every page names the day alike (M2). */
 export { sessionLabel } from '../../core/format/day-change';
 
@@ -444,30 +439,17 @@ export class PortfolioCard {
     );
   });
   /**
-   * Since the start, with deposits and withdrawals taken out. The yearly
-   * figure waits for about three months of history: ten days of +1.6%
-   * would read as +48.5% a year (NB-14).
+   * Since the start, with deposits and withdrawals taken out: each return
+   * with its method and its days. The API makes a figure per year only over
+   * a year or more, so ten days of +1.6% never read as +48.5% a year (NB-14).
    */
   protected readonly returnsLine = computed(() => {
-    const series = this.series();
-    if (!series) return null;
-    const yearly = series.mwr != null && historyDays(series.rows) >= YEARLY_AFTER_DAYS;
-    if (series.twr == null && !yearly) return null;
-    const parts: string[] = [];
-    if (series.twr != null) {
-      parts.push(
-        t('return {pct}', { pct: formatPercent(series.twr, { signed: true, digits: 1 }) }),
-      );
-    }
-    if (yearly && series.mwr != null) {
-      parts.push(
-        t('{pct} a year on your money', {
-          pct: formatPercent(series.mwr, { signed: true, digits: 1 }),
-        }),
-      );
-    }
-    return t('Since the start: {parts}. Deposits and withdrawals left out.', {
-      parts: parts.join(', '),
+    const figures = this.series()?.returns ?? [];
+    if (!figures.length) return null;
+    return t('{start} to {end}: {parts}. Deposits and withdrawals left out.', {
+      start: formatDate(figures[0].start_day),
+      end: formatDate(figures[0].end_day),
+      parts: figures.map(returnFigure).join(', '),
     });
   });
   /** Paper or live, when the portfolio list is known. Brass means live. */

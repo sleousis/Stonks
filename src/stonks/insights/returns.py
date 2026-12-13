@@ -162,5 +162,51 @@ def monthly_twr(
     return out
 
 
+def month_window(points: Sequence[tuple[date, float]], month: str) -> tuple[date, date] | None:
+    """The first and last date :func:`monthly_twr` covers for ``month``:
+    the last value of the month before (or the first value) to the month's
+    last value. ``None`` without two values."""
+    inside = [d for d, _ in points if d.strftime("%Y-%m") == month]
+    before = [d for d, _ in points if d.strftime("%Y-%m") < month]
+    window = [*before[-1:], *inside]
+    return (window[0], window[-1]) if inside and len(window) > 1 else None
+
+
+def twr_index(
+    points: Sequence[tuple[date, float]], flows: Sequence[Flow]
+) -> list[tuple[date, float]] | None:
+    """The growth of 1 over ``points`` with the flows taken out, the series
+    :func:`twr` ends on. ``None`` when a base is not positive."""
+    if not points:
+        return []
+    out = [(points[0][0], 1.0)]
+    for prev, cur in zip(points, points[1:], strict=False):
+        step = twr([prev, cur], flows)
+        if step is None:
+            return None
+        out.append((cur[0], out[-1][1] * (1.0 + step)))
+    return out
+
+
+def largest_drawdown(
+    points: Sequence[tuple[date, float]], flows: Sequence[Flow]
+) -> tuple[float, date, date] | None:
+    """The worst fall from a peak of :func:`twr_index`, with the peak and
+    the low day: a withdrawal is never a loss. ``(0, day, day)`` when it
+    never fell, ``None`` with fewer than two values."""
+    index = twr_index(points, flows)
+    if index is None or len(index) < 2:
+        return None
+    peak_day, peak = index[0]
+    worst = (0.0, peak_day, peak_day)
+    for day, value in index:
+        if value > peak:
+            peak_day, peak = day, value
+        fall = value / peak - 1.0 if peak > 0 else 0.0
+        if fall < worst[0]:
+            worst = (fall, peak_day, day)
+    return worst
+
+
 def as_flows(amounts: Mapping[date, float]) -> list[Flow]:
     return [Flow(d, a) for d, a in sorted(amounts.items())]

@@ -52,6 +52,9 @@ export function worthShowing(p: TaxPreviewView): boolean {
         <p class="head">
           <strong class="title">{{ 'Tax preview' | t }}</strong>
           <span class="muted">{{ 'An estimate, not tax advice.' | t }}</span>
+          @if (p.price_as_of; as at) {
+            <span class="muted">{{ 'At the close of {day}.' | t: { day: day(at) } }}</span>
+          }
         </p>
         @if (p.wash_sale_warning; as w) {
           <p class="warning callout" data-tone="warn" role="status">{{ w }}</p>

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
+import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from stonks.accounts import Role, Scope
@@ -24,7 +25,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.core.jurisdictions import Jurisdiction
-from stonks.fx import FxRates, load_fx_rates
+from stonks.fx import FxRates, RatesUsed, load_fx_rates
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 from stonks.tax import (
@@ -144,6 +145,11 @@ class TaxPreviewView(BaseModel):
     side: Literal["buy", "sell"]
     quantity: float
     price: float = Field(description="The price used: yours, else the latest close.")
+    price_as_of: date | None = Field(
+        default=None,
+        description="The day of the close used as the price; null when the price is yours "
+        "(REQ-BOOKS-X-12).",
+    )
     currency: str = Field(description="The trade's currency; every amount is in it.")
     jurisdiction: Jurisdiction
     lot_method: LotMethod
@@ -183,6 +189,12 @@ class TaxYearView(BaseModel):
     )
     exemption: str | None = Field(default=None, description="The rule behind the exemption.")
     adviser_note: str | None = None
+    fx_first_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts in the base currency; "
+        "null when no rate was needed (REQ-BOOKS-X-12).",
+    )
+    fx_last_day: date | None = Field(default=None, description="The newest one.")
 
 
 class DividendLineView(BaseModel):
@@ -217,6 +229,12 @@ class DividendYearView(BaseModel):
     dividends: list[DividendLineView]
     unconverted: int = Field(description="Dividends left out for want of an FX rate.")
     note: str | None = Field(default=None, description="The contribution rule, when one applies.")
+    fx_first_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts in the base currency; "
+        "null when no rate was needed (REQ-BOOKS-X-12).",
+    )
+    fx_last_day: date | None = Field(default=None, description="The newest one.")
 
 
 def _now() -> str:
@@ -250,6 +268,7 @@ class TaxService:
     ) -> TaxSettingsView:
         _check_write(who)
         with self._ctx.state() as state, state.transaction():
+            asked = body.model_dump(exclude_none=True)
             current = _settings_view(state, portfolio_id)
             merged = current.model_copy(
                 update={k: v for k, v in body.model_dump().items() if v is not None}
@@ -284,7 +303,11 @@ class TaxService:
                 "portfolio",
                 portfolio_id,
                 portfolio_id=portfolio_id,
-                details=body.model_dump(exclude_none=True),
+                # The fields asked for, as they were and as they are now.
+                details={
+                    "old": current.model_dump(include=set(asked)),
+                    "new": merged.model_dump(include=set(asked)),
+                },
                 ip=ip,
             )
             return _settings_view(state, portfolio_id)
@@ -341,6 +364,11 @@ class TaxService:
                 total += pick.quantity
             if total > float(sell["quantity"]) + _EPS:
                 raise ValidationError("the picks add up to more than the sell")
+            before = state.sql(
+                "SELECT buy_fill_id, quantity FROM tax_lot_picks WHERE sell_fill_id = ?"
+                " ORDER BY buy_fill_id",
+                [body.sell_fill_id],
+            )
             state.execute("DELETE FROM tax_lot_picks WHERE sell_fill_id = ?", [body.sell_fill_id])
             now = _now()
             for pick in body.picks:
@@ -362,7 +390,10 @@ class TaxService:
                 "fill",
                 str(body.sell_fill_id),
                 portfolio_id=portfolio_id,
-                details={"picks": [p.model_dump() for p in body.picks]},
+                details={
+                    "old": [dict(r) for r in before],
+                    "new": [p.model_dump() for p in body.picks],
+                },
                 ip=ip,
             )
         return self.picks(portfolio_id, body.sell_fill_id)
@@ -386,10 +417,12 @@ class TaxService:
             raise ValidationError("quantity must be above zero")
         when = now or datetime.now(UTC)
         ticker = ticker.upper()
+        price_day: date | None = None
         if price is None:
-            price = self._closes([ticker], when.date()).get(ticker)
-            if price is None:
+            mark = self._marks([ticker], when.date()).get(ticker)
+            if mark is None:
                 raise ValidationError(f"no close for {ticker} in the lake; give the price")
+            price_day, price = mark
         inputs = self._lot_inputs(portfolio_id)
         currency = self._currencies([ticker]).get(ticker) or inputs.base
         got = preview_trade(
@@ -411,6 +444,7 @@ class TaxService:
             side=side,
             quantity=quantity,
             price=price,
+            price_as_of=price_day,
             currency=currency,
             jurisdiction=inputs.settings.jurisdiction,
             lot_method=inputs.settings.lot_method,
@@ -448,7 +482,7 @@ class TaxService:
         year = year or today.year
         _check_year(year)
         inputs = self._lot_inputs(portfolio_id)
-        fx = self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base)
+        fx = RatesUsed(self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base))
 
         def to_base(amount: float, currency: str | None, day: date) -> float | None:
             return fx.convert(amount, currency or inputs.base, inputs.base, day)
@@ -478,6 +512,8 @@ class TaxService:
             exempt=got.exempt,
             exemption=rules.exemption if got.exempt else None,
             adviser_note=rules.adviser_note,
+            fx_first_day=fx.first,
+            fx_last_day=fx.last,
         )
 
     # ---- exports ----------------------------------------------------------------------
@@ -499,7 +535,7 @@ class TaxService:
             raise ValidationError("as_of must be between 1900 and 2200")
         inputs = self._lot_inputs(portfolio_id)
         lots = open_lots(inputs.fills, day, inputs.settings, inputs.picks, inputs.splits)
-        prices = self._closes(sorted({lot.ticker for lot in lots}), day)
+        prices = self._marks(sorted({lot.ticker for lot in lots}), day)
         currencies = {lot.currency for lot in lots if lot.currency}
         fx = self._fx(currencies, inputs.base)
         return to_csv(OPEN_LOT_COLUMNS, open_lot_rows(lots, day, inputs.base, fx, prices))
@@ -636,7 +672,7 @@ class TaxService:
         _check_year(year)
         view, events = self._dividend_events(portfolio_id, year)
         base = view.base_currency
-        fx = self._fx({e.currency for e in events if e.currency}, base)
+        fx = RatesUsed(self._fx({e.currency for e in events if e.currency}, base))
         rate = dividend_contribution(
             view.jurisdiction, view.domicile, year, self._ctx.settings.tax.sdc_rates
         )
@@ -687,6 +723,8 @@ class TaxService:
             dividends=lines,
             unconverted=missing,
             note=rules.dividend_contribution,
+            fx_first_day=fx.first,
+            fx_last_day=fx.last,
         )
 
     def _dividend_events(
@@ -729,17 +767,21 @@ class TaxService:
             )
         return {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
 
-    def _closes(self, tickers: list[str], day: date) -> dict[str, float]:
-        """The latest daily close on or before ``day`` per ticker."""
+    def _marks(self, tickers: list[str], day: date) -> dict[str, tuple[date, float]]:
+        """The latest daily close on or before ``day`` per ticker, with its day."""
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
             df = lake.sql(
-                f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, tickers)}"
+                "SELECT ticker, max(date) AS day, arg_max(close, date) AS close"
+                f" FROM {prices_relation(lake, tickers)}"
                 " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
                 [tickers, day],
             )
-        return {str(r["ticker"]): float(r["close"]) for r in df.to_dict("records")}
+        return {
+            str(r["ticker"]): (pd.Timestamp(r["day"]).date(), float(r["close"]))
+            for r in df.to_dict("records")
+        }
 
     def _fx(self, currencies: set[str], base: str) -> FxRates:
         if not currencies - {base}:
