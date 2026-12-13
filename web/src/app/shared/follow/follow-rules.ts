@@ -1,4 +1,5 @@
 import type { SubscriptionView } from '../../api/subscriptions.service';
+import type { TicketLine } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
 import { toTraderWords } from '../governance-labels';
 
@@ -73,4 +74,29 @@ function sentence(text: string): string {
   const s = text.trim();
   const capital = s.charAt(0).toUpperCase() + s.slice(1);
   return /[.!?]$/.test(capital) ? capital : `${capital}.`;
+}
+
+/**
+ * The auto gate as ticket lines, each check passed or failed in words
+ * (ACCT-UX-5): the paper days, the broker portfolio and anything else the
+ * server's gate reported.
+ */
+export function gateChecklist(sub: SubscriptionView): TicketLine[] {
+  const days = { done: sub.paper_days_completed, needed: sub.paper_days_required };
+  const lines: TicketLine[] = [
+    {
+      label: t('Paper days'),
+      value: shortOfPaperDays(sub)
+        ? t('Failed, {done} of {needed}', days)
+        : t('Passed, {done} of {needed}', days),
+    },
+    {
+      label: t('Broker portfolio'),
+      value: needsBrokerPortfolio(sub) ? t('Failed, none linked') : t('Passed'),
+    },
+  ];
+  for (const reason of otherBlockers(sub)) {
+    lines.push({ label: t('Other check'), value: t('Failed, {reason}', { reason }), text: true });
+  }
+  return lines;
 }
