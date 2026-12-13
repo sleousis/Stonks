@@ -117,6 +117,9 @@ describe('TicketCountService', () => {
     count.watch(ref);
     await answer(2);
     events.connected.set(true);
+    // A slow run can poll again before the stream is up: those reads are not it.
+    await tick();
+    flushAll(2);
     await tick(30);
     expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
     destroy();
