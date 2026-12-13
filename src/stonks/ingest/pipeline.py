@@ -37,6 +37,7 @@ from stonks.ingest.quality import (
     record_run_quality,
     splits_frame,
 )
+from stonks.ingest.quality_config import DataQualityConfig
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.ingest.reference_schemas import TreasuryCurve
 from stonks.ingest.schemas import (
@@ -155,6 +156,11 @@ class IngestPipeline:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._sessions = sessions if sessions is not None else default_sessions()
         self._log = get_logger("stonks.ingest.pipeline").bind(source=source.source_id)
+
+    @property
+    def quality_config(self) -> DataQualityConfig:
+        """The ``[ingest.quality]`` thresholds this pipeline checks bars with."""
+        return self._quality.config
 
     def run_prices(
         self,
