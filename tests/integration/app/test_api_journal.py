@@ -472,6 +472,18 @@ def test_round_trips_download_as_csv_with_review_fields(app, mixed):
         assert theirs.status_code == 404
 
 
+def test_a_round_trip_file_cut_by_the_row_cap_says_so(app, mixed, monkeypatch):
+    """REQ-BOOKS-X-14: the journal's round trips name the days they hold."""
+    monkeypatch.setattr("stonks.app.exports.MAX_EXPORT_ROWS", 1)
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        r = c.get("/api/exports/round-trips", headers=mixed["alice"])
+    assert r.status_code == 200, r.text
+    assert len(list(csv.DictReader(io.StringIO(r.text)))) == 1
+    assert r.headers["x-export-cut"] == "1"
+    first, last = r.headers["x-export-range"].split("/")
+    assert f"-cut-{first}-to-{last}.csv" in r.headers["content-disposition"]
+
+
 def test_playbook_and_label_totals_are_capped_and_named(app, people, monkeypatch):
     """REQ-BOOKS-LIM-1 at small caps: the refusal names the limit."""
     monkeypatch.setattr(journal_store, "MAX_PLAYBOOKS", 2)

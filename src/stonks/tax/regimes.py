@@ -45,6 +45,11 @@ DOMICILES: tuple[Domicile, ...] = ("domiciled", "non_domiciled")
 @dataclass(frozen=True)
 class TaxRegime:
     jurisdiction: Jurisdiction
+    #: The jurisdiction's name in plain words, e.g. "United States".
+    name: str = ""
+    #: What the estimate covers and leaves out, named in every tax file
+    #: (REQ-QUAL-COMP-8, REQ-QUAL-I18N-7).
+    coverage: str = ""
     #: Gains on listed securities are exempt and left out of the estimate.
     gains_exempt: bool = False
     #: The rule behind the exemption, in plain words, shown on screen.
@@ -84,11 +89,33 @@ def registered_regimes() -> list[TaxRegime]:
     return [_REGIMES[j] for j in JURISDICTIONS if j in _REGIMES]
 
 
-register_regime(TaxRegime("us"))
-register_regime(TaxRegime("eu"))
+register_regime(
+    TaxRegime(
+        "us",
+        name="United States",
+        coverage=(
+            "Federal tax on gains at the short and long term rates in your settings. "
+            "State and local tax are not included."
+        ),
+    )
+)
+register_regime(
+    TaxRegime(
+        "eu",
+        name="European Union",
+        coverage=(
+            "One estimate for the whole EU at the rates in your settings. "
+            "It does not apply any member state's own rules or allowances."
+        ),
+    )
+)
 register_regime(
     TaxRegime(
         "uk",
+        name="United Kingdom",
+        coverage=(
+            "Capital gains at the rate in your settings. The annual exempt amount is not applied."
+        ),
         lot_matching="uk_shares",
         matching_rule=(
             "UK share matching: a sale takes the cost of shares bought the same day, then in "
@@ -99,6 +126,11 @@ register_regime(
 register_regime(
     TaxRegime(
         "cy",
+        name="Cyprus",
+        coverage=(
+            "Gains on listed securities are exempt. Dividends of a domiciled person carry "
+            "the Special Defence Contribution at the rate of the dividend's year."
+        ),
         gains_exempt=True,
         exemption=(
             "Cyprus exempts gains on the disposal of listed securities from income tax, so "
