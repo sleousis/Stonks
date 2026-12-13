@@ -56,6 +56,25 @@ function fieldText(f: FieldSpec, v: number | null, digits: number): string {
   return fixed(v, digits);
 }
 
+/** Why a quote has no implied volatility, in one or two plain sentences. */
+const IV_REASONS: Record<NonNullable<OptionQuoteView['iv_reason']>, string> = {
+  no_two_sided_quote: msg(
+    'Nobody quotes both a bid and an ask, so there is no price to work from.',
+  ),
+  below_intrinsic: msg(
+    'The price is at or below what using the option now is worth, so no volatility fits it. The quote is often stale.',
+  ),
+  no_spot: msg('The stock has no stored price for this day.'),
+  expired: msg('The option has expired, so no time is left to price.'),
+  no_solution: msg('No volatility gives this price. The quote is probably wrong.'),
+};
+
+/** The reason behind a dash in the IV column, or null when there is none to give. */
+export function ivReason(quote: OptionQuoteView | null | undefined): string | null {
+  if (!quote || (quote.iv ?? null) !== null) return null;
+  return t(quote.iv_reason ? IV_REASONS[quote.iv_reason] : IV_REASONS.no_solution);
+}
+
 /** "Call IV", "Put delta": short forms stay in capitals. */
 function sideLabel(prefix: string, label: string): string {
   if (!prefix) return label;
@@ -85,6 +104,8 @@ export interface ChainCell {
   show: (row: OptionChainRow, digits?: number) => string;
   /** The raw number, for sorting by this column. */
   value: (row: OptionChainRow) => number | null;
+  /** Why the cell is a dash, when there is a reason to read (IV only). */
+  why: (row: OptionChainRow) => string | null;
 }
 
 /** One precision per chain column: the fewest decimals that keep its values apart. */
@@ -121,6 +142,7 @@ function chainCells(side: 'call' | 'put', prefix: string): ChainCell[] {
       const q: OptionQuoteView | null | undefined = row[side];
       return q ? (q[f.key] ?? null) : null;
     },
+    why: (row: OptionChainRow) => (f.key === 'iv' ? ivReason(row[side]) : null),
   }));
 }
 

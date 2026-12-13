@@ -226,7 +226,7 @@ class StreamRunner:
                     raise StreamDisconnectedError("the stream ended")
                 except StreamAuthError as exc:
                     self.health.state = "failed"
-                    self.health.last_error = str(exc)
+                    self.health.note_error("login", str(exc))
                     _log.error("stream.auth_failed", source=self.health.source, error=str(exc))
                     raise
                 except (StreamDisconnectedError, OSError, TimeoutError) as exc:
@@ -266,8 +266,8 @@ class StreamRunner:
         h = self.health
         now = self.clock.now()
         h.disconnects += 1
-        h.last_error = str(exc) or type(exc).__name__
         reason: GapReason = "stale" if isinstance(exc, _StaleError) else "disconnect"
+        h.note_error(reason, str(exc) or type(exc).__name__)
         start = h.last_event_at or h.connected_at or now
         if self._gap is None:
             self._gap = Gap(start, None, reason)
@@ -334,7 +334,7 @@ class StreamRunner:
 
     def _write_failed(self, exc: BaseException) -> None:
         self.health.write_errors += 1
-        self.health.last_error = f"bar write failed: {exc}"
+        self.health.note_error("bar_write", f"bar write failed: {exc}")
         _log.warning("stream.write_failed", error=str(exc))
 
     def _check_stale(self, now: datetime) -> None:
@@ -412,7 +412,7 @@ class StreamRunner:
         except Exception as exc:
             gap.backfilled = False
             self.health.backfills_failed += 1
-            self.health.last_error = f"backfill failed: {exc}"
+            self.health.note_error("backfill", f"backfill failed: {exc}")
             _log.warning("stream.backfill_failed", error=str(exc), reason=gap.reason)
             return
         gap.backfilled = True

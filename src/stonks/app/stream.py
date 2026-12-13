@@ -19,6 +19,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from stonks.accounts import Role
 from stonks.app.context import AppContext
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -27,11 +28,25 @@ from stonks.engine.monitor import LatencyHistogram
 from stonks.engine.status import EngineStatus, EngineStatusStore
 from stonks.notify.store import redact_text
 from stonks.scheduling.calendar import get_calendar
+from stonks.streaming.health import StreamProblem
 
 DeadmanState = Literal["ok", "silent", "closed", "stopped"]
 
 #: Stream error text can carry a vendor URL. Keys named here are scrubbed too.
 _SECRET_ENV = ("EODHD_API_KEY",)
+
+
+#: What everyone reads about a stream's last problem. The raw error goes to
+#: admins only (``last_error_detail``).
+PROBLEM_TEXT: dict[StreamProblem, str] = {
+    "login": "The price feed refused our login. An admin has to check the feed's key or account.",
+    "disconnect": "The price feed dropped the connection. The engine reconnects on its own.",
+    "stale": "The price feed stopped sending prices. The engine reconnects on its own.",
+    "bar_write": "Some minute prices could not be stored yet. The engine tries again.",
+    "backfill": "A gap in the minute prices could not be filled from the data vendor.",
+}
+#: An error an older engine recorded without its kind.
+PROBLEM_OTHER = "The price feed had a problem."
 
 
 class LatencyView(BaseModel):
@@ -59,7 +74,10 @@ class StreamHealthView(BaseModel):
     gaps: int
     backfills_ok: int
     backfills_failed: int
+    #: The last problem in one plain sentence.
     last_error: str | None
+    #: The raw error, keys scrubbed. Admins only, ``null`` for everyone else.
+    last_error_detail: str | None = None
     #: Delayed quotes and bars received (an account without a market data
     #: subscription).
     delayed_events: int = 0
@@ -142,7 +160,9 @@ def _secrets() -> list[str]:
     return [v for v in (os.environ.get(k) for k in _SECRET_ENV) if v]
 
 
-def _stream_view(status: EngineStatus, now: datetime, live: bool) -> StreamHealthView | None:
+def _stream_view(
+    status: EngineStatus, now: datetime, live: bool, admin: bool
+) -> StreamHealthView | None:
     h = status.stream
     if h is None:
         return None
@@ -162,10 +182,17 @@ def _stream_view(status: EngineStatus, now: datetime, live: bool) -> StreamHealt
         gaps=sum(h.gaps_total.values()),
         backfills_ok=h.backfills_ok,
         backfills_failed=h.backfills_failed,
-        last_error=redact_text(h.last_error, _secrets()) if h.last_error else None,
+        last_error=_plain_problem(h.last_problem) if h.last_error else None,
+        last_error_detail=(
+            redact_text(h.last_error, _secrets()) if admin and h.last_error else None
+        ),
         delayed_events=h.delayed_events,
         delayed_only=h.delayed_only,
     )
+
+
+def _plain_problem(problem: StreamProblem | None) -> str:
+    return PROBLEM_OTHER if problem is None else PROBLEM_TEXT[problem]
 
 
 def _market_open(status: EngineStatus, now: datetime, calendar_for: CalendarFor) -> bool:
@@ -183,7 +210,9 @@ def engine_view(
     stale_after: timedelta,
     calendar_for: CalendarFor = get_calendar,
     fallback_calendar: str = "XNYS",
+    admin: bool = False,
 ) -> EngineView:
+    """One engine's row for a person. ``admin`` adds the raw stream error."""
     live = status.is_live(now, stale_after=stale_after)
     market_open = _market_open(status, now, calendar_for)
     silence = silence_of(
@@ -224,7 +253,7 @@ def engine_view(
         handler_errors={
             k: v for k, v in status.handler_errors().items() if not k.startswith("monitor.")
         },
-        stream=_stream_view(status, now, live),
+        stream=_stream_view(status, now, live, admin),
         dispatch_lag=latency_view(status.latency("dispatch_lag")),
         event_to_order=latency_view(status.latency("event_to_order")),
         delayed_data=bool(status.snapshot.get("delayed_data")),
@@ -257,6 +286,7 @@ class StreamService:
                 stale_after=stale,
                 calendar_for=self._calendar_for,
                 fallback_calendar=settings.calendar,
+                admin=principal.role == Role.ADMIN,
             )
             for s in EngineStatusStore(self._ctx.settings.state.path).read_all()
         ]

@@ -31,7 +31,9 @@ For each portfolio with tickets due:
 7. Live option combos (roadmap 17.8): the tickets of a multi-leg combo
    are sent together as one order (the broker's ``place_combo``), and
    only when every leg's ticket is sendable. Option tickets skip the gap
-   check: their limit at the mid already bounds the price.
+   check: their limit at the mid already bounds the price. An option order
+   with no answer holds every other option order of its underlying, in
+   this run and until reconciliation settles it.
 
 Then every submitted ticket follows its order (filled, unfilled,
 cancelled, failed). Tickets past their deadline expire first.
@@ -68,7 +70,12 @@ from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
 from stonks.production.live.gap import gap_limit, is_opening, preopen_holds
 from stonks.production.live.settings import LiveSettings
-from stonks.production.submit_combos import send_combo, split_combos
+from stonks.production.submit_combos import (
+    held_by_unknown,
+    no_answer_reason,
+    send_combo,
+    split_combos,
+)
 from stonks.production.tickets import (
     Ticket,
     due_tickets,
@@ -103,6 +110,9 @@ class PortfolioSubmit:
     reason: str | None = None
     #: The tickets the pre-open gap check held.
     gap_held: tuple[str, ...] = ()
+    #: Option tickets held because an option order of their underlying has
+    #: no answer from the broker yet (also in ``held``).
+    unknown_held: tuple[str, ...] = ()
     #: The ``submit`` reconcile report the gate stored.
     report_id: str | None = None
 
@@ -261,15 +271,28 @@ def _submit_portfolio(
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
         _alert_gaps(state, portfolio_id, gapped, reasons, clock, run.publish)
 
+    unknown_held: list[str] = []
+
+    def _waits(order: list[Ticket]) -> bool:
+        # read before each send: an order of this run may have gone unknown
+        underlying = held_by_unknown(state, portfolio_id, order)
+        if underlying is None:
+            return False
+        unknown_held.extend(t.id for t in order)
+        log.warning("submit.held_by_unknown", underlying=underlying, tickets=[t.id for t in order])
+        return True
+
     sent = failed = 0
     calendar = run.live.submit.calendar
     for ticket in sendable:
-        if ticket.client_id in reasons:
+        if ticket.client_id in reasons or _waits([ticket]):
             continue
         outcome = _send(state, broker, ticket, clock, calendar=calendar)
         sent += outcome == "sent"
         failed += outcome == "failed"
     for legs in combos:
+        if _waits(legs):
+            continue
         outcome = send_combo(state, broker, legs, clock)
         sent += len(legs) if outcome == "sent" else 0
         failed += len(legs) if outcome == "failed" else 0
@@ -279,8 +302,9 @@ def _submit_portfolio(
         status,
         sent=sent,
         failed=failed,
-        held=held + len(gapped),
+        held=held + len(gapped) + len(unknown_held),
         gap_held=tuple(t.id for t in gapped),
+        unknown_held=tuple(unknown_held),
         report_id=report_id,
     )
 
@@ -492,8 +516,13 @@ def _send(
         # it may or may not have reached the broker: nothing is sent for it
         # again until reconciliation settles it by client id
         _log.warning("submit.no_answer", client_id=cid, error=str(exc))
+        reason = (
+            no_answer_reason([ticket])
+            if is_option_id(ticket.ticker)
+            else f"submit outcome unknown: {exc}"[:500]
+        )
         with state.transaction():
-            mark_unknown(state, cid, f"submit outcome unknown: {exc}"[:500], clock=clock)
+            mark_unknown(state, cid, reason, clock=clock)
             set_ticket_status(
                 state, ticket.id, "submitted", now=clock.now(), reason="outcome unknown"
             )

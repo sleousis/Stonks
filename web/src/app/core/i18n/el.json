@@ -8473,5 +8473,19 @@
   "PNG or JPEG, at most 5 MB. Only you can see them.": "PNG ή JPEG, έως 5 MB. Μόνο εσύ τα βλέπεις.",
   "A screenshot is at most 5 MB.": "Ένα στιγμιότυπο είναι έως 5 MB.",
   "Not added": "Δεν προστέθηκε",
-  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG."
+  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG.",
+  "Nobody quotes both a bid and an ask, so there is no price to work from.": "Κανείς δεν δίνει και τιμή αγοράς και τιμή πώλησης, οπότε δεν υπάρχει τιμή για τον υπολογισμό.",
+  "The price is at or below what using the option now is worth, so no volatility fits it. The quote is often stale.": "Η τιμή είναι ίση ή μικρότερη από όσα αξίζει η άμεση άσκηση του δικαιώματος, οπότε καμία μεταβλητότητα δεν ταιριάζει. Συχνά η τιμή είναι παλιά.",
+  "The stock has no stored price for this day.": "Η μετοχή δεν έχει αποθηκευμένη τιμή για αυτή την ημέρα.",
+  "The option has expired, so no time is left to price.": "Το δικαίωμα έχει λήξει, οπότε δεν μένει χρόνος για αποτίμηση.",
+  "No volatility gives this price. The quote is probably wrong.": "Καμία μεταβλητότητα δεν δίνει αυτή την τιμή. Η τιμή είναι μάλλον λάθος.",
+  "Why is there no implied volatility?": "Γιατί δεν υπάρχει τεκμαρτή μεταβλητότητα;",
+  "No implied volatility": "Χωρίς τεκμαρτή μεταβλητότητα",
+  "Details for admins": "Λεπτομέρειες για διαχειριστές",
+  "The price feed refused our login. An admin has to check the feed's key or account.": "Η ροή τιμών δεν δέχτηκε τη σύνδεσή μας. Ένας διαχειριστής πρέπει να ελέγξει το κλειδί ή τον λογαριασμό της ροής.",
+  "The price feed dropped the connection. The engine reconnects on its own.": "Η ροή τιμών έκλεισε τη σύνδεση. Η μηχανή συνδέεται ξανά μόνη της.",
+  "The price feed stopped sending prices. The engine reconnects on its own.": "Η ροή τιμών σταμάτησε να στέλνει τιμές. Η μηχανή συνδέεται ξανά μόνη της.",
+  "Some minute prices could not be stored yet. The engine tries again.": "Κάποιες τιμές λεπτού δεν αποθηκεύτηκαν ακόμα. Η μηχανή δοκιμάζει ξανά.",
+  "A gap in the minute prices could not be filled from the data vendor.": "Ένα κενό στις τιμές λεπτού δεν συμπληρώθηκε από τον πάροχο δεδομένων.",
+  "The price feed had a problem.": "Η ροή τιμών είχε ένα πρόβλημα."
 }

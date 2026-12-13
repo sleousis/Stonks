@@ -7,14 +7,27 @@ from datetime import date
 
 import pytest
 
+from stonks.features.forecasters.base import Forecaster
 from stonks.features.forecasters.cutoff import cutoff_violations, strategy_forecast_models
+from stonks.features.forecasters.registry import get_forecaster_class
 from stonks.lab.dataset import LabDataset
-from stonks.lab.preflight import PreflightError, forecast_cutoff_issues, run_preflight
+from stonks.lab.preflight import (
+    PreflightError,
+    forecast_cutoff_issues,
+    forecast_unavailable_issues,
+    run_preflight,
+)
 from stonks.lab.runner import LabRunner
 from stonks.lab.survival.base import SurvivalSuite
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
 
 # chronos_bolt's cutoff is its release date, 2024-11-25
+
+
+@pytest.fixture(autouse=True)
+def _installed(monkeypatch):
+    """Every model reads as installed, so a test sees the rule it is about."""
+    monkeypatch.setattr(Forecaster, "unavailable_reason", classmethod(lambda cls: None))
 
 
 class _Uses:
@@ -107,6 +120,44 @@ def test_the_runner_refuses_before_tuning_even_with_the_preflight_off(preflight)
     ds = _ds(date(2024, 1, 1), date(2025, 6, 30))
     with pytest.raises(PreflightError, match="forecast_cutoff"):
         runner.run(_ForecastBuyAndHold, ds)
+
+
+# ---- a model that is not installed (REQ-ADV-FCAST-8) ---------------------------------
+
+HINT = "forecaster 'timesfm_2_5' needs torch: install the optional group"
+
+
+@pytest.fixture
+def timesfm_missing(monkeypatch):
+    cls = get_forecaster_class("timesfm_2_5")
+    monkeypatch.setattr(cls, "unavailable_reason", classmethod(lambda c: HINT))
+
+
+def test_preflight_refuses_a_model_that_is_not_installed(timesfm_missing):
+    after = _ds(date(2026, 1, 1), date(2026, 12, 31))
+    report = run_preflight(after, _ForecastBuyAndHold)
+    assert [(i.code, i.severity) for i in report.issues] == [("forecast_unavailable", "error")]
+    assert report.errors[0].message.startswith(HINT)
+    assert report.errors[0].details == {"model": "timesfm_2_5"}
+    assert forecast_unavailable_issues(BuyAndHold) == []
+    assert forecast_unavailable_issues(_Uses, {"model": "theta"}) == []
+    # an unknown name is the cutoff rule's to refuse
+    assert forecast_unavailable_issues(_Uses, {"model": "no_such_model"}) == []
+
+
+@pytest.mark.parametrize("preflight", [True, False])
+def test_the_runner_refuses_a_missing_model_before_any_work(timesfm_missing, preflight):
+    tuner = _Tuner()
+    runner = LabRunner(
+        tuner=tuner,
+        objective=_Objective(),
+        suite=SurvivalSuite([]),
+        budget=1,
+        preflight=preflight,
+    )
+    with pytest.raises(PreflightError, match=r"forecast_unavailable.*needs torch"):
+        runner.run(_ForecastBuyAndHold, _ds(date(2026, 1, 1), date(2026, 12, 31)))
+    assert tuner.calls == 0
 
 
 FORECAST_SIGNAL = "stonks.strategies.examples.forecast_signal:ForecastSignal"

@@ -12694,6 +12694,10 @@ export type OptionQuoteView = {
      */
     iv?: number | null;
     /**
+     * Iv Reason
+     */
+    iv_reason?: 'no_spot' | 'expired' | 'no_two_sided_quote' | 'below_intrinsic' | 'no_solution' | null;
+    /**
      * Mark
      */
     mark?: number | null;
@@ -22855,6 +22859,10 @@ export type StreamHealthView = {
      * Last Error
      */
     last_error: string | null;
+    /**
+     * Last Error Detail
+     */
+    last_error_detail?: string | null;
     /**
      * Last Event Age Seconds
      */

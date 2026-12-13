@@ -5492,6 +5492,7 @@ An objective a lab request can name in ``objective``.
 | `delta` | number \| null | no |  |
 | `gamma` | number \| null | no |  |
 | `iv` | number \| null | no |  |
+| `iv_reason` | "no_spot" \| "expired" \| "no_two_sided_quote" \| "below_intrinsic" \| "no_solution" \| null | no |  |
 | `mark` | number \| null | no |  |
 | `open_interest` | number \| null | no |  |
 | `theta` | number \| null | no |  |
@@ -9259,6 +9260,7 @@ How many registered strategies are in each lifecycle status.
 | `disconnects` | integer | yes |  |
 | `gaps` | integer | yes |  |
 | `last_error` | string \| null | yes |  |
+| `last_error_detail` | string \| null | no |  |
 | `last_event_age_seconds` | number \| null | yes |  |
 | `last_event_at` | date-time \| null | yes |  |
 | `late_ticks` | integer | yes |  |

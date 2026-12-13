@@ -258,6 +258,13 @@
                         [class.hide-tablet]="!col.tablet"
                       >
                         {{ col.show(r.row, digits().get(col.key)) }}
+                        @if (col.why(r.row); as why) {
+                          <app-help-tip
+                            [ask]="'Why is there no implied volatility?' | t"
+                            [heading]="'No implied volatility' | t"
+                            [text]="why"
+                          />
+                        }
                       </td>
                     }
                     <th scope="row" class="strike num">{{ strikeText(r.row.strike) }}</th>
@@ -269,6 +276,13 @@
                         [class.hide-tablet]="!col.tablet"
                       >
                         {{ col.show(r.row, digits().get(col.key)) }}
+                        @if (col.why(r.row); as why) {
+                          <app-help-tip
+                            [ask]="'Why is there no implied volatility?' | t"
+                            [heading]="'No implied volatility' | t"
+                            [text]="why"
+                          />
+                        }
                       </td>
                     }
                   </tr>

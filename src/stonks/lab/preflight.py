@@ -30,7 +30,10 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``zero_costs``: the dataset charges no costs (BL-13);
 * ``missing_benchmark``: the benchmark ticker has no bars in the window.
 
-One more check is always an error and runs even with no lake:
+Two more checks are always errors and run even with no lake:
+
+* ``forecast_unavailable``: the strategy runs a forecaster that is not
+  installed on this machine. The message carries the install hint.
 
 * ``forecast_cutoff``: the strategy runs a pretrained forecaster whose
   pretraining cutoff (roadmap 23.11) is on or after the first day of the
@@ -51,6 +54,7 @@ import pandas as pd
 
 from stonks.backtest.benchmark import normalize_spec
 from stonks.features.forecasters.cutoff import cutoff_violations, strategy_forecast_models
+from stonks.features.forecasters.registry import forecaster_classes
 from stonks.logging import get_logger
 from stonks.strategies.base import strategy_data_tickers
 
@@ -138,7 +142,7 @@ def run_preflight(
     ``universe_id`` (default: the dataset's ``universe_id`` attribute, if
     any) names the point-in-time universe the dataset was built from.
     ``params`` are the pinned params, which may pick the forecaster."""
-    cutoff_issues = forecast_cutoff_issues(dataset, strategy, params)
+    cutoff_issues = forecast_issues(dataset, strategy, params)
     lake = getattr(dataset, "lake", None)
     if lake is None:
         return PreflightReport(cutoff_issues, skipped=True)
@@ -169,6 +173,44 @@ def run_preflight(
     for issue in report.issues:
         _log.info("lab.preflight.issue", code=issue.code, severity=issue.severity)
     return report
+
+
+def forecast_issues(
+    dataset: Any, strategy: Any, params: Mapping[str, Any] | None = None
+) -> list[PreflightIssue]:
+    """What stops ``strategy``'s forecasters from running at all: the
+    pretraining cutoff, then a model that is not installed here. Both hold
+    even with the preflight off."""
+    return [
+        *forecast_cutoff_issues(dataset, strategy, params),
+        *forecast_unavailable_issues(strategy, params),
+    ]
+
+
+def forecast_unavailable_issues(
+    strategy: Any, params: Mapping[str, Any] | None = None
+) -> list[PreflightIssue]:
+    """``forecast_unavailable`` errors for each model ``strategy`` may run
+    that is not installed on this machine (REQ-ADV-FCAST-8). Without this
+    the run would go on and score a strategy that never gets a forecast. An
+    unknown name is the cutoff check's to report."""
+    if strategy is None:
+        return []
+    classes = forecaster_classes()
+    issues = []
+    for model in strategy_forecast_models(strategy, params):
+        cls = classes.get(model)
+        reason = cls.unavailable_reason() if cls is not None else None
+        if reason is not None:
+            issues.append(
+                PreflightIssue(
+                    "forecast_unavailable",
+                    "error",
+                    f"{reason}. Or pick a model that is installed",
+                    {"model": model},
+                )
+            )
+    return issues
 
 
 def forecast_cutoff_issues(

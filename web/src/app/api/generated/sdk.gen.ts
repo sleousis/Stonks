@@ -5367,7 +5367,8 @@ export const listRiskSnapshots = <ThrowOnError extends boolean = false>(options?
 /**
  * Get Schedule
  *
- * Scheduled jobs with their next fire, and the most recent runs.
+ * Scheduled jobs with their next fire, and the most recent runs. A raw
+ * error in a run's ``detail`` (``error_detail``) is for admins only.
  */
 export const getSchedule = <ThrowOnError extends boolean = false>(options?: Options<GetScheduleData, ThrowOnError>): RequestResult<GetScheduleResponses, GetScheduleErrors, ThrowOnError> => (options?.client ?? client).get<GetScheduleResponses, GetScheduleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

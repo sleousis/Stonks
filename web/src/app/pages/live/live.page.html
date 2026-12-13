@@ -176,8 +176,14 @@
                     }
                     @if (s.last_error) {
                       <p class="problem callout" data-tone="loss" role="note">
-                        <strong>{{ 'Last problem:' | t }}</strong> {{ s.last_error }}
+                        <strong>{{ 'Last problem:' | t }}</strong> {{ s.last_error | t }}
                       </p>
+                      @if (s.last_error_detail) {
+                        <details class="raw-error">
+                          <summary>{{ 'Details for admins' | t }}</summary>
+                          <code>{{ s.last_error_detail }}</code>
+                        </details>
+                      }
                     }
                   } @else {
                     <p class="muted">

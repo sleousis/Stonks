@@ -9,7 +9,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from stonks.api.deps import ScopeDep, ServicesDep, needs
+from stonks.accounts import Role
+from stonks.api.deps import OptionalPrincipalDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, problem
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.schedule import (
@@ -47,10 +48,13 @@ _PROBE_RESPONSES: dict[int | str, dict[str, Any]] = {503: PROBLEM_RESPONSES[503]
 @router.get("", response_model=ScheduleView, operation_id="getSchedule")
 def get_schedule(
     services: ServicesDep,
+    principal: OptionalPrincipalDep,
     limit: Annotated[int, Query(ge=1, le=RECENT_RUNS_MAX, description="recent runs")] = 50,
 ) -> ScheduleView:
-    """Scheduled jobs with their next fire, and the most recent runs."""
-    return services.schedule.overview(limit=limit)
+    """Scheduled jobs with their next fire, and the most recent runs. A raw
+    error in a run's ``detail`` (``error_detail``) is for admins only."""
+    admin = principal is not None and principal.role == Role.ADMIN
+    return services.schedule.overview(limit=limit, admin=admin)
 
 
 #: How long a browser or proxy may reuse the public market hours.

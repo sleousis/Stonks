@@ -8,6 +8,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 import pytest
+import requests
+import structlog
 
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.ingest.sources.base import DataSourceError
@@ -76,6 +78,61 @@ def test_failed_underlying_is_a_soft_fail(lake):
     assert result.status == "partial" and "NOPE.US" in result.failed
     result = ingest_option_quotes(src, lake, ["NOPE.US"])
     assert result.status == "error"
+
+
+class _OneBadUnderlying(SyntheticOptionSource):
+    """``BAD.US`` fails with ``error``, the other underlyings load."""
+
+    error: BaseException = DataSourceError("the vendor is down")
+
+    def fetch_option_quotes(self, underlying, since=None, until=None):
+        if underlying == "BAD.US":
+            raise self.error
+        return super().fetch_option_quotes(underlying, since, until)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        DataSourceError("GET https://vendor.example/q?api_token=SECRET123 failed"),
+        requests.ConnectionError("GET https://vendor.example/q?api_token=SECRET123 refused"),
+        KeyError("strike"),  # an answer the adapter did not expect
+    ],
+)
+def test_one_failing_underlying_leaves_the_others_loaded(lake, error, monkeypatch):
+    """REQ-ADV-OPTDATA-9: the failure sits between two good underlyings,
+    both load, and the run row counts it in plain words."""
+    spec = SyntheticChainSpec(strikes_each_side=1)
+    src = _OneBadUnderlying({"A.US": closes(1), "C.US": closes(1)}, spec)
+    src.error = error
+    capture = structlog.testing.LogCapture()
+    logger = structlog.wrap_logger(structlog.PrintLogger(), processors=[capture])
+    monkeypatch.setattr("stonks.options.ingest._log", logger)
+    result = ingest_option_quotes(src, lake, ["A.US", "BAD.US", "C.US"])
+    logs = capture.entries
+    assert result.status == "partial" and result.ok == ("A.US", "C.US")
+    assert list(result.failed) == ["BAD.US"]
+    assert [u.underlying for u in OptionStore(lake).underlyings()] == ["A.US", "C.US"]
+    [line] = [x for x in logs if x["event"] == "options.ingest.failed"]
+    assert line["underlying"] == "BAD.US"
+    ok, failed, status, plain, detail, finished = lake.con.execute(
+        "SELECT tickers_ok, tickers_failed, status, error, error_detail, finished_at"
+        " FROM ingest_runs WHERE id = ?",
+        [result.run_id],
+    ).fetchone()
+    assert (ok, failed, status) == (2, 1, "partial") and finished is not None
+    assert plain == "1 of 3 underlyings could not be loaded: BAD.US. The others are stored."
+    assert type(error).__name__ in detail
+    assert "SECRET123" not in f"{detail}{result.failed}{logs}"
+
+
+def test_a_stopped_options_load_still_closes_its_run_row(lake):
+    src = _OneBadUnderlying({"A.US": closes(1)}, SyntheticChainSpec(strikes_each_side=1))
+    src.error = KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt):
+        ingest_option_quotes(src, lake, ["A.US", "BAD.US"])
+    row = lake.con.execute("SELECT status, tickers_ok, error FROM ingest_runs").fetchone()
+    assert row == ("error", 1, "The options load was stopped before it finished.")
 
 
 def test_strike_band_uses_the_lake_close_when_the_vendor_sends_none(lake):

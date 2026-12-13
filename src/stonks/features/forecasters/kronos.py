@@ -97,16 +97,23 @@ class _Kronos(PretrainedForecaster):
         self.top_p = float(top_p)
 
     @classmethod
-    def is_available(cls) -> bool:
-        return super().is_available() and _repo(None) is not None
+    def unavailable_reason(cls) -> str | None:
+        return super().unavailable_reason() or cls._code_reason(None)
+
+    @classmethod
+    def _code_reason(cls, path: str | os.PathLike[str] | None) -> str | None:
+        if _repo(path) is not None:
+            return None
+        return (
+            f"forecaster {cls.name!r} needs the Kronos code: clone "
+            f"https://github.com/shiyu-coder/Kronos and set {REPO_ENV} to the clone"
+        )
 
     def _require(self) -> None:
-        super()._require()
-        if _repo(self.repo_path) is None:
-            raise ModelUnavailableError(
-                f"forecaster {self.name!r} needs the Kronos code: clone "
-                f"https://github.com/shiyu-coder/Kronos and set {REPO_ENV} to the clone"
-            )
+        # an instance may name its own clone, so the class's answer is not enough
+        reason = super().unavailable_reason() or self._code_reason(self.repo_path)
+        if reason is not None:
+            raise ModelUnavailableError(reason)
 
     def _load(self) -> Any:
         root = _repo(self.repo_path)

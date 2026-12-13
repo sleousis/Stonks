@@ -61,6 +61,18 @@ def test_missing_packages_raise_an_install_hint(name, monkeypatch):
     assert isinstance(model, PretrainedForecaster)
     with pytest.raises(ModelUnavailableError, match=f"uv sync --extra {cls.extra}"):
         model.predict(_bars(), horizon=2)
+    # the preflight reads the same words without building the model
+    assert f"uv sync --extra {cls.extra}" in (cls.unavailable_reason() or "")
+    assert not cls.is_available()
+
+
+def test_kronos_without_its_code_says_how_to_get_it(monkeypatch):
+    cls = forecaster_classes()["kronos_small"]
+    monkeypatch.setattr(cls, "missing", classmethod(lambda c: []))
+    monkeypatch.delenv(kronos_mod.REPO_ENV, raising=False)
+    assert kronos_mod.REPO_ENV in (cls.unavailable_reason() or "")
+    with pytest.raises(ModelUnavailableError, match=kronos_mod.REPO_ENV):
+        build_forecaster("kronos_small").predict(_bars(), horizon=2)
 
 
 def test_timesfm_refuses_the_non_commercial_3_0_weights():

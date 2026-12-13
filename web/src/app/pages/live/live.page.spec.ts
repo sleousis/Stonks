@@ -84,6 +84,23 @@ describe('LivePage', () => {
     expect(el.querySelector('.problem[role="note"]')!.textContent).toContain('connect refused');
   });
 
+  it('shows no raw stream error when the server sends none', async () => {
+    const stream = { ...engine().stream!, last_error: 'The price feed had a problem.' };
+    const el = await render(status({ engines: [engine({ stream })] }));
+    expect(el.querySelector('.problem')!.textContent).toContain('The price feed had a problem.');
+    expect(el.querySelector('.raw-error')).toBeNull();
+  });
+
+  it('keeps the raw stream error an admin gets behind a details line', async () => {
+    const stream = {
+      ...engine().stream!,
+      last_error: 'The price feed had a problem.',
+      last_error_detail: 'OSError: gone',
+    };
+    const el = await render(status({ engines: [engine({ stream })] }));
+    expect(el.querySelector('.raw-error code')!.textContent).toBe('OSError: gone');
+  });
+
   it('says when the stream sends only delayed prices', async () => {
     const base = engine();
     const el = await render(

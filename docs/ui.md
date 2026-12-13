@@ -1242,7 +1242,8 @@ drive paper portfolios too).
   the engines that need a look.
 - **Price stream.** Connected or not, the source, the age of the last
   price, bars built, late prices dropped, connection drops, gaps, and the
-  last problem (scrubbed of keys by the API).
+  last problem in plain words. An admin also gets the raw error (scrubbed
+  of keys by the API) behind Details for admins.
 - **Speed.** Median and 95% upper estimates from the histograms, the
   slowest order and how many orders were measured. Nothing measured yet
   reads so.
