@@ -35,6 +35,8 @@ LEGACY_LINKS = ("/alerts", "/subscriptions", "/approvals", "/signals?strategy=s1
 #: keyword or a ``deep_link`` property). Add one only for a pure pass-through.
 PASS_THROUGHS = {
     ("src/stonks/app/notifications.py", "i.deep_link"),  # feed item to the API model
+    # A What's new note's page, not a notification: tools/whats_new.py checks it against the menu.
+    ("src/stonks/app/whats_new.py", "n.link"),
     ("src/stonks/calendars/alert_kinds/base.py", "self.link"),  # set by link= in the kinds
     ("src/stonks/calendars/alerts.py", "hit.deep_link"),  # the property above
     ("src/stonks/notify/service.py", "link if isinstance(link, str) else None"),  # stored row
@@ -156,7 +158,7 @@ def _objects(text: str, start: int) -> list[str]:
     i = start + 1
     while i < len(text):
         ch = text[i]
-        if ch in "'`":
+        if ch in "'`\"":
             i = _skip_string(text, i)
             continue
         if ch in "{[":
@@ -178,7 +180,7 @@ def _shallow(obj: str) -> str:
     out, depth, i = [], 0, 0
     while i < len(obj):
         ch = obj[i]
-        if ch in "'`":
+        if ch in "'`\"":
             end = _skip_string(obj, i)
             if depth <= 1:
                 out.append(obj[i:end])
