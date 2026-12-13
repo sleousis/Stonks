@@ -53,6 +53,7 @@ import {
   withUnresolved,
   suitesFromPresets,
 } from '../lab/lab-requests';
+import { DraftCompare } from './draft-compare';
 import { INTERVALS, intervalWord } from './rule-spec';
 
 /**
@@ -96,6 +97,7 @@ export function noTrades(r: BacktestResult): boolean {
     JobFailure,
     TickerInput,
     LockboxNote,
+    DraftCompare,
     TranslatePipe,
   ],
   templateUrl: './draft-test.html',
@@ -273,6 +275,8 @@ export class DraftTest {
   protected readonly btRun = signal<JobHandle | null>(null);
   protected readonly btResult = signal<BacktestResult | null>(null);
   protected readonly btBusy = signal(false);
+  /** Counts finished backtests, so the compare section loads the new one. */
+  protected readonly btDone = signal(0);
 
   // ---- lab run ---------------------------------------------------------------
   protected readonly labRun = signal<JobHandle | null>(null);
@@ -329,6 +333,7 @@ export class DraftTest {
         });
         if (!done) return;
         this.btResult.set((done.result as BacktestResult | null) ?? null);
+        this.btDone.update((n) => n + 1);
         this.toasts.success(t('Backtest finished.'));
       }
     } catch {

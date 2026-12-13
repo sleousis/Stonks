@@ -41,6 +41,7 @@ import platform
 import re
 import subprocess
 from collections.abc import Iterable, Mapping
+from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from importlib import metadata
 from pathlib import Path
@@ -356,6 +357,10 @@ def _collect_tables(strategy: Any, params: dict[str, Any], found: set[str], dept
     found.update(str(t) for t in (getattr(strategy, "data_tables", ()) or ()))
     if hasattr(strategy, "params") and not isinstance(strategy, type):
         params = {**dict(getattr(strategy, "params", None) or {}), **params}
+    by_params = getattr(strategy, "data_tables_for", None)
+    if callable(by_params):
+        with suppress(ValueError):  # params it refuses: its own tables count
+            found.update(str(t) for t in by_params(params))
     defaults: dict[str, Any] = {}
     if callable(getattr(strategy, "parameter_spec", None)):
         try:

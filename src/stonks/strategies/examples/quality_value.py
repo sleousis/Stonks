@@ -13,8 +13,8 @@ weights are tunable). ``estimate_return`` maps the score to an expected
 return (``return_scale * score``); ``decide`` holds the top-K picks equally
 weighted and exits everything else.
 
-Point in time: a statement row is visible only from the day after its ``filing_date``,
-or ``period_end + missing_filing_lag_days`` when the filing date is unknown
+Point in time (:mod:`stonks.strategies._fundamentals`): a statement row is
+visible only from the day after its ``filing_date``, or ``period_end + missing_filing_lag_days`` when the filing date is unknown
 (see :meth:`DuckDBLake.get_statement_history`). Flows are trailing twelve
 months from the last four visible quarterlies, falling back to the latest
 visible annual report when that is newer or the quarters are incomplete.
@@ -24,37 +24,14 @@ few days (a delisted or halted name) produce no signal.
 
 from __future__ import annotations
 
-import math
-import weakref
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import date, time, timedelta
-from typing import Any, cast
+from typing import Any
 
-import numpy as np
-import pandas as pd
-
-from stonks.core.corporate_actions import Split
-from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
-from stonks.features.library import ttm_from_quarters
-from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.strategies._common import LakeBarCaches, as_datetime, iso
+from stonks.strategies._common import iso
+from stonks.strategies._fundamentals import FUNDAMENTAL_TABLES, FundamentalsReader
 from stonks.strategies.base import BaseStrategy
-
-# A last close older than this (calendar days) means the name stopped
-# trading (delisted, halted); its frozen price must not look like value.
-_MAX_PRICE_STALENESS_DAYS = 10
-
-_INCOME_FLOWS = ("revenue", "cost_of_revenue", "gross_profit", "net_income")
-_CASH_FLOWS = ("free_cash_flow", "operating_cash_flow", "capital_expenditures")
-_BALANCE_ITEMS = (
-    "total_stockholder_equity",
-    "total_assets",
-    "total_liabilities",
-    "common_stock_shares_outstanding",
-)
 
 # metric -> (weight param, lower clip, upper clip); scaled to [-1, 1].
 _METRICS: dict[str, tuple[str, float, float]] = {
@@ -65,51 +42,6 @@ _METRICS: dict[str, tuple[str, float, float]] = {
     "low_leverage": ("w_low_leverage", -1.0, 1.0),
 }
 _GROUPS = (("earnings_yield", "fcf_yield"), ("roe", "gross_margin", "low_leverage"))
-
-
-@dataclass(frozen=True)
-class _Snapshot:
-    """Values from one statement as visible at some date, plus the period
-    end they describe (for staleness checks)."""
-
-    values: Mapping[str, float | None]
-    period_end: date
-
-
-class _History:
-    """One ticker's rows of one statement table, oldest period first."""
-
-    def __init__(self, df: pd.DataFrame) -> None:
-        self.frame = df.reset_index(drop=True)
-        self.available = np.array(
-            [np.datetime64(d, "D") for d in df.get("available_date", [])], dtype="datetime64[D]"
-        )
-        self.period_end = list(df.get("period_end", []))
-        self.frequency = np.asarray(df.get("frequency", []), dtype=object)
-        self.memo: dict[bytes, Any] = {}
-
-    def visible(self, as_of: date) -> np.ndarray:
-        return self.available <= np.datetime64(as_of, "D")
-
-    def column(self, name: str) -> list[float | None]:
-        if name not in self.frame.columns:
-            return [None] * len(self.frame)
-        return [_finite(v) for v in self.frame[name]]
-
-
-def _finite(v: Any) -> float | None:
-    try:
-        f = float(v)
-    except (TypeError, ValueError):
-        return None
-    return f if math.isfinite(f) else None
-
-
-def _ratio(num: float | None, den: float | None) -> float | None:
-    """``num / den`` for a strictly positive denominator, else ``None``."""
-    if num is None or den is None or den <= 0:
-        return None
-    return num / den
 
 
 class QualityValue(BaseStrategy):
@@ -124,16 +56,15 @@ class QualityValue(BaseStrategy):
     alpha_family = "value"
     premise = "mean_reversion"
     label_horizon_bars = 63
-    data_tables = ("income_statement", "balance_sheet", "cash_flow_statement", "shares_outstanding")
+    data_tables = FUNDAMENTAL_TABLES
     applicable_asset_classes = ("equity",)
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
-        self._bar_caches = LakeBarCaches()
-        # lake -> {(table, ticker): _History}; weak so throwaway lakes
-        # (permutation / perturbation copies) don't share or leak entries.
-        self._histories: weakref.WeakKeyDictionary[Any, dict[tuple[str, str], Any]]
-        self._histories = weakref.WeakKeyDictionary()
+        self._reader = FundamentalsReader(
+            missing_filing_lag_days=int(self.params["missing_filing_lag_days"]),
+            max_statement_age_days=int(self.params["max_statement_age_days"]),
+        )
 
     @classmethod
     def parameter_spec(cls):
@@ -295,209 +226,4 @@ class QualityValue(BaseStrategy):
         return total / weights if weights > 0 else None
 
     def _metrics(self, ticker: str, as_of: Any, lake: Any) -> dict[str, float | None]:
-        day = as_datetime(as_of).date()
-        oldest = day - timedelta(days=int(self.params["max_statement_age_days"]))
-        # Day-stamped rows are known once their day ends, so mid-session
-        # only earlier days are known. Filing dates carry no time of day
-        # (a report may land after the close), so a filing is used from the
-        # day after it: ``available_date`` already holds that day (BE-22).
-        known = day - timedelta(days=1) if _is_intraday(as_of) else day
-
-        def fresh(snap: _Snapshot | None) -> Mapping[str, float | None]:
-            return snap.values if snap is not None and snap.period_end >= oldest else {}
-
-        income = fresh(self._flows(lake, "income_statement", ticker, day, _INCOME_FLOWS))
-        cash = fresh(self._flows(lake, "cash_flow_statement", ticker, day, _CASH_FLOWS))
-        balance_snap = self._balance(lake, ticker, day)
-        balance = fresh(balance_snap)
-        if not (income or cash or balance):
-            return {}
-
-        net_income = income.get("net_income")
-        revenue = income.get("revenue")
-        gross_profit = income.get("gross_profit")
-        cost_of_revenue = income.get("cost_of_revenue")
-        if gross_profit is None and revenue is not None and cost_of_revenue is not None:
-            gross_profit = revenue - abs(cost_of_revenue)
-        fcf = cash.get("free_cash_flow")
-        if fcf is None and cash.get("operating_cash_flow") is not None:
-            capex = cash.get("capital_expenditures")
-            if capex is not None:
-                fcf = cash["operating_cash_flow"] - abs(capex)
-
-        market_cap = None
-        price = self._price(lake, ticker, as_of, day)
-        counted_on = balance_snap.period_end if balance and balance_snap is not None else None
-        shares = self._shares(lake, ticker, known, balance, counted_on=counted_on, priced_on=day)
-        if price is not None and shares is not None:
-            market_cap = price * shares
-
-        leverage = _ratio(balance.get("total_liabilities"), balance.get("total_assets"))
-        return {
-            "market_cap": market_cap,
-            "earnings_yield": _ratio(net_income, market_cap),
-            "fcf_yield": _ratio(fcf, market_cap),
-            "roe": _ratio(net_income, balance.get("total_stockholder_equity")),
-            "gross_margin": _ratio(gross_profit, revenue),
-            "leverage": leverage,
-            "low_leverage": None if leverage is None else 1.0 - 2.0 * min(leverage, 1.0),
-        }
-
-    def _history(self, lake: Any, table: str, ticker: str) -> _History:
-        try:
-            per_lake = self._histories.setdefault(lake, {})
-        except TypeError:  # lake can't be weakly referenced; skip the cache
-            per_lake = {}
-        key = (table, ticker)
-        hist = per_lake.get(key)
-        if hist is None:
-            df = lake.get_statement_history(
-                table, ticker, missing_filing_lag_days=int(self.params["missing_filing_lag_days"])
-            )
-            hist = _History(df)
-            per_lake[key] = hist
-        return hist
-
-    def _flows(
-        self, lake: Any, table: str, ticker: str, day: date, cols: tuple[str, ...]
-    ) -> _Snapshot | None:
-        hist = self._history(lake, table, ticker)
-        visible = hist.visible(day)
-        key = visible.tobytes()
-        if key not in hist.memo:
-            hist.memo[key] = _trailing_flows(hist, visible, cols)
-        return hist.memo[key]
-
-    def _balance(self, lake: Any, ticker: str, day: date) -> _Snapshot | None:
-        hist = self._history(lake, "balance_sheet", ticker)
-        visible = hist.visible(day)
-        key = visible.tobytes()
-        if key not in hist.memo:
-            idx = np.flatnonzero(visible)
-            snap = None
-            if len(idx):
-                i = int(idx[-1])  # rows are ordered by period end
-                snap = _Snapshot(
-                    values={c: hist.column(c)[i] for c in _BALANCE_ITEMS},
-                    period_end=hist.period_end[i],
-                )
-            hist.memo[key] = snap
-        return hist.memo[key]
-
-    def _price(self, lake: Any, ticker: str, as_of: Any, day: date) -> float | None:
-        # The cache shows only daily bars complete at this decision (RS-03):
-        # the day's own bar at a daily as_of, the previous session mid-session.
-        last = self._bar_caches.for_lake(lake).last_close(ticker, Interval.DAY_1, as_of)
-        if last is None:
-            return None
-        ts, close = last
-        if (day - ts.date()).days > _MAX_PRICE_STALENESS_DAYS or not close > 0:
-            return None
-        return close
-
-    def _shares(
-        self,
-        lake: Any,
-        ticker: str,
-        day: date,
-        balance: Mapping[str, float | None],
-        *,
-        counted_on: date | None = None,
-        priced_on: date | None = None,
-    ) -> float | None:
-        """The share count, in the shares of ``priced_on`` when given: a
-        count from ``counted_on`` (the balance sheet's period end, or the
-        share-count row's day) is scaled by the splits after it, as the raw
-        price it multiplies already is."""
-        shares = balance.get("common_stock_shares_outstanding")
-        if shares is not None and shares > 0:
-            return shares * self._split_factor(lake, ticker, counted_on, priced_on)
-        # Fallback: the share-count table, lagged like an unfiled statement
-        # and subject to the same staleness limit as the statements.
-        lag = timedelta(days=int(self.params["missing_filing_lag_days"]))
-        oldest = day - timedelta(days=int(self.params["max_statement_age_days"]))
-        hist = self._history_shares(lake, ticker)
-        for d, s in reversed(hist):
-            if d + lag <= day:
-                fresh = d >= oldest and s is not None and s > 0
-                if not fresh or s is None:
-                    return None
-                return s * self._split_factor(lake, ticker, _as_day(d), priced_on)
-        return None
-
-    def _split_factor(
-        self, lake: Any, ticker: str, since: date | None, until: date | None
-    ) -> float:
-        """Product of the split ratios with ``since < ex_date <= until``."""
-        if since is None or until is None:
-            return 1.0
-        since, until = _as_day(since), _as_day(until)
-        if until <= since:
-            return 1.0
-        factor = 1.0
-        for event in self._splits(lake, ticker):
-            if since < event.ex_date <= until:
-                factor *= event.ratio
-        return factor
-
-    def _splits(self, lake: Any, ticker: str) -> list[Split]:
-        try:
-            per_lake = self._histories.setdefault(lake, {})
-        except TypeError:
-            per_lake = {}
-        key = ("splits", ticker)
-        if key not in per_lake:
-            events = LakeCorporateActions(lake).load([ticker]).for_ticker(ticker)
-            per_lake[key] = [e for e in events if isinstance(e, Split)]
-        return per_lake[key]
-
-    def _history_shares(self, lake: Any, ticker: str) -> list[tuple[date, float | None]]:
-        try:
-            per_lake = self._histories.setdefault(lake, {})
-        except TypeError:
-            per_lake = {}
-        key = ("shares_outstanding", ticker)
-        if key not in per_lake:
-            df = lake.get_shares_outstanding(ticker)
-            per_lake[key] = [(d, _finite(s)) for d, s in zip(df["date"], df["shares"], strict=True)]
-        return per_lake[key]
-
-
-def _as_day(value: Any) -> date:
-    if type(value) is date:
-        return value
-    return cast(date, pd.Timestamp(value).date())
-
-
-def _is_intraday(as_of: Any) -> bool:
-    """A daily as_of (a date or a midnight bar stamp) is read after that
-    day's close; any later time of day is mid-session. Equity sessions never
-    have intraday bars stamped at 00:00, so midnight is unambiguous for this
-    equity-only strategy."""
-    return as_datetime(as_of).time() != time.min
-
-
-def _trailing_flows(hist: _History, visible: np.ndarray, cols: tuple[str, ...]) -> _Snapshot | None:
-    """TTM from the last four visible quarterlies, or the latest visible
-    annual report when it is newer or the quarters don't add up to a TTM."""
-    quarters = np.flatnonzero(visible & (hist.frequency == "Q"))
-    annuals = np.flatnonzero(visible & (hist.frequency == "A"))
-
-    ttm: _Snapshot | None = None
-    if len(quarters) >= 4:
-        last4 = quarters[-4:]
-        ends = [hist.period_end[i] for i in last4]
-        values = {c: ttm_from_quarters(ends, [hist.column(c)[i] for i in last4]) for c in cols}
-        if any(v is not None for v in values.values()):
-            ttm = _Snapshot(values=values, period_end=ends[-1])
-
-    annual: _Snapshot | None = None
-    if len(annuals):
-        i = int(annuals[-1])
-        annual = _Snapshot(
-            values={c: hist.column(c)[i] for c in cols}, period_end=hist.period_end[i]
-        )
-
-    if ttm is not None and (annual is None or ttm.period_end >= annual.period_end):
-        return ttm
-    return annual
+        return self._reader.metrics(ticker, as_of, lake)

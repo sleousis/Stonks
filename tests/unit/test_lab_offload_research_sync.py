@@ -7,6 +7,7 @@ import base64
 import pytest
 
 from stonks.app.errors import ConflictError, ValidationError
+from stonks.app.lab_outcome import LabRunOutcome, load_outcome, save_outcome
 from stonks.core.protocols import SurvivalReport
 from stonks.lab.offload.research_sync import (
     ArtifactFile,
@@ -79,6 +80,7 @@ def test_a_seeded_worker_sends_back_only_what_its_job_wrote(server, tmp_path):
     run_id = TrialLedger(scratch, scratch_artifacts).record_run(
         _spec("m:D"), [TrialRecord(0, {"b": 1}, 0.1, 50, "ok")], verdict="fail"
     )
+    save_outcome(scratch, run_id, LabRunOutcome(validation_return=0.1))
     sid = registry.register(
         BuyAndHold({"ticker": "FLAT.US"}),
         [SurvivalReport(test_id="oos", passed=True, metrics={"sharpe_oos": 1.0})],
@@ -96,6 +98,9 @@ def test_a_seeded_worker_sends_back_only_what_its_job_wrote(server, tmp_path):
     assert server_registry._get_handle(sid).status == "shadow"
     assert server_registry.load(sid).params["ticker"] == "FLAT.US"
     assert TrialLedger(state, artifacts).n_trials("m:D") == 1
+    # what the run found comes along (REQ-LAB-UI-7)
+    found = load_outcome(state, run_id)
+    assert found is not None and found.validation_return == 0.1
     # a retried upload changes nothing
     again = apply_rows(state, artifacts, delta)
     assert (again.lab_runs, again.lab_trials, again.strategies) == (0, 0, [])
@@ -191,3 +196,11 @@ def test_an_upload_cannot_replace_a_known_runs_trial_matrix(server):
     )
     assert applied.files == 0
     assert not matrix.exists() or matrix.read_bytes() != b"x"
+
+
+def test_an_upload_cannot_give_an_existing_run_results(server):
+    state, artifacts = server
+    run_id = state.sql("SELECT id FROM lab_runs")[0]["id"]
+    row = {"run_id": run_id, "result_json": "{}", "recorded_at": "2026-01-01T00:00:00+00:00"}
+    apply_rows(state, artifacts, ResearchRows(lab_run_results=[row]))
+    assert load_outcome(state, run_id) is None

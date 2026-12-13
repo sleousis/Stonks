@@ -106,6 +106,9 @@ async def test_backtest_and_lab_run_a_draft(mcp):
     job = await call(mcp, "backtest_draft", {"draft_id": draft["id"], **WINDOW})
     done = await _wait(mcp, job)
     assert "final_return" in done["result"] and done["result"]["equity"]
+    tried = await call(mcp, "list_draft_backtests", {"draft_id": draft["id"]})
+    assert [r["job_id"] for r in tried["items"]] == [job["id"]]
+    assert tried["n_tries"] == 1
 
     job = await call(
         mcp,
@@ -177,6 +180,7 @@ async def test_code_drafts_disabled_surface_the_403(mcp, settings):
         ("get_draft", {}),
         ("update_draft", {"name": "x"}),
         ("validate_draft", {}),
+        ("list_draft_backtests", {}),
         ("backtest_draft", WINDOW),
         ("lab_run_draft", WINDOW),
         ("register_draft", {"confirm": True}),

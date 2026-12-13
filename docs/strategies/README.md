@@ -201,7 +201,7 @@ uv run stonks options backtest covered_call --underlyings AAPL.US --start 2025-0
 
 ## Not in the catalog
 
-- **`RuleStrategy`** (`strategies/rule_based.py`): a strategy defined by a JSON spec (indicators including efficiency ratio and KAMA, entry and exit rules, sizing, percentage stops and vol or ATR trailing stops). Built, backtested and put on trial from **Build a strategy** (the Studio) in the console.
+- **`RuleStrategy`** (`strategies/rule_based.py`): a strategy defined by a JSON spec (indicators including efficiency ratio and KAMA, entry and exit rules, sizing, percentage stops and vol or ATR trailing stops). The indicators also cover five company figures (earnings yield, free cash flow yield, return on equity, gross margin, leverage) for equities, read from the reports known at the decision (P12). A company without a figure gives no signal. Built, backtested and put on trial from **Build a strategy** (the Studio) in the console.
 
 ## Add your own
 

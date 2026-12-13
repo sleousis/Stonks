@@ -23,6 +23,11 @@ this instance decided the buy. The trailing stops (vol or ATR multiple)
 sit below the highest close since that buy and never move down; their
 width comes from the bars ``estimate_return`` read on the same bar.
 
+Company figures (value and quality, REQ-STRAT-STUDIO-22) come from the
+lake the engine or the tick hands over, a ``PointInTimeLake``: a report
+counts from the day after its filing and a restatement once Stonks saw it
+(P12). The market cap uses the bar's own close.
+
 The reference lives in memory, but a production tick loads a fresh
 instance every time (RS-13). When a held ticker has no reference, ``decide``
 rebuilds it from the bars: it replays the spec's signal (entry true, exit
@@ -43,7 +48,7 @@ import math
 import weakref
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, ClassVar
 
 from stonks.core.corporate_actions import Split
@@ -53,8 +58,19 @@ from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.features.volatility import periods_per_year
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.strategies._common import LakeBarCaches, as_datetime, iso
+from stonks.strategies._fundamentals import (
+    FUNDAMENTAL_TABLES,
+    MAX_PRICE_AGE_DAYS,
+    FundamentalsReader,
+)
 from stonks.strategies.base import BaseStrategy
-from stonks.strategies.rules.interpreter import evaluate, snapshot, stop_width, window_size
+from stonks.strategies.rules.interpreter import (
+    FundamentalLookup,
+    evaluate,
+    snapshot,
+    stop_width,
+    window_size,
+)
 from stonks.strategies.rules.spec import RuleSpec, validate_spec
 from stonks.strategies.rules.templates import SMA_TREND_FOLLOWING
 
@@ -118,6 +134,8 @@ class RuleStrategy(BaseStrategy):
         self._window = window_size(self.spec)
         self._tickers = set(self.spec.universe.tickers or ())
         self._bar_caches = LakeBarCaches()
+        self._fundamentals = FundamentalsReader(bar_caches=self._bar_caches)
+        self.data_tables = self.data_tables_for(self.params)  # type: ignore[misc]
         self._classes: weakref.WeakKeyDictionary[Any, dict[str, str | None]] = (
             weakref.WeakKeyDictionary()
         )
@@ -147,6 +165,12 @@ class RuleStrategy(BaseStrategy):
         )
 
     @classmethod
+    def data_tables_for(cls, params: Mapping[str, Any]) -> tuple[str, ...]:
+        """The statement tables when the spec reads company figures."""
+        spec = validate_spec(params.get("spec") or cls.default_spec)
+        return FUNDAMENTAL_TABLES if spec.uses_fundamentals else ()
+
+    @classmethod
     def _class_path(cls) -> str:
         return RULE_STRATEGY_CLASS_PATH
 
@@ -169,7 +193,7 @@ class RuleStrategy(BaseStrategy):
         if self.spec.risk.has_trailing_stop:
             per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
             width = stop_width(self.spec.risk, bars, per_year)
-        values = snapshot(self.spec, bars)
+        values = snapshot(self.spec, bars, self._figures(ticker, as_of, lake, bars))
         if values is None:
             if width is not None:
                 self._remember(as_of, ticker, _Evaluation(False, False, width))
@@ -180,9 +204,10 @@ class RuleStrategy(BaseStrategy):
             stop_width=width,
         )
         self._remember(as_of, ticker, ev)
-        if not ev.entry or ev.exit:
+        rank = values[self.spec.rank.by][1]
+        if not ev.entry or ev.exit or math.isnan(rank):
             return None
-        return _rank_score(values[self.spec.rank.by][1], self.spec.rank.order)
+        return _rank_score(rank, self.spec.rank.order)
 
     def decide(
         self,
@@ -324,8 +349,12 @@ class RuleStrategy(BaseStrategy):
             return bars.iloc[max(0, i + 1 - self._window) : i + 1]
 
         def on(i: int) -> bool:
-            values = snapshot(self.spec, window(i))
-            if values is None or not evaluate(self.spec.entry, values):
+            rows = window(i)
+            figures = self._figures(ticker, rows["timestamp"].iloc[-1], lake, rows, as_of)
+            values = snapshot(self.spec, rows, figures)
+            if values is None or math.isnan(values[self.spec.rank.by][1]):
+                return False
+            if not evaluate(self.spec.entry, values):
                 return False
             return self.spec.exit is None or not evaluate(self.spec.exit, values)
 
@@ -353,6 +382,33 @@ class RuleStrategy(BaseStrategy):
         self._trails[ticker] = trail
         # the bars are adjusted as of their last one: priced in today's shares
         self._ref_days[ticker] = as_datetime(as_of).date()
+
+    def _figures(
+        self, ticker: str, as_of: Any, lake: Any, bars: Any, adjusted_to: Any = None
+    ) -> FundamentalLookup | None:
+        """The company's figures at the bars of a window: the last bar as
+        known at ``as_of``, an earlier one as known on that bar. The closes
+        are in the shares of ``adjusted_to`` (default ``as_of``)."""
+        if not self.spec.uses_fundamentals:
+            return None
+        priced_on = as_datetime(adjusted_to if adjusted_to is not None else as_of).date()
+        known: dict[int, Mapping[str, float | None]] = {}
+
+        def at(position: int) -> Mapping[str, float | None]:
+            stamp = as_datetime(bars["timestamp"].iloc[position])
+            when = as_datetime(as_of) if position == -1 else stamp
+            if when - stamp > timedelta(days=MAX_PRICE_AGE_DAYS):
+                return {}
+            close = float(bars["close"].iloc[position])
+            return self._fundamentals.metrics(ticker, when, lake, price=close, priced_on=priced_on)
+
+        def lookup(kind: str, position: int) -> float:
+            if position not in known:
+                known[position] = at(position)
+            value = known[position].get(kind)
+            return math.nan if value is None else float(value)
+
+        return lookup
 
     def _in_universe(self, ticker: str, lake: Any) -> bool:
         if self._tickers and ticker not in self._tickers:

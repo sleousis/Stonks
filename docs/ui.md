@@ -491,6 +491,13 @@ strategy's trial count across all runs, with one line on why it matters
 (more trials make a good result more likely to be luck). A lab run's
 result links to it.
 
+`/lab/ledger/compare?a=&b=` puts two runs side by side: both curves and their
+benchmarks rebased to 100, the figures on unseen data, each robustness test,
+the settings picked and what was tested. Every Sharpe ratio shows its trial
+count. The Studio's Test tab compares two backtests of one draft the same
+way (`GET /api/studio/drafts/{draft_id}/backtests`). Both pages build rows for
+the one shared component, `shared/lab-results/compare-results.ts`.
+
 Factors (`pages/lab/factors/`, `api/factors.service.ts`):
 
 - `/lab/factors` lists the library from `GET /api/factors`. Set, family

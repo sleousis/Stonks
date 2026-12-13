@@ -10,6 +10,7 @@ import {
   getDraft,
   getStudioCapabilities,
   getRuleSpecSchema,
+  listDraftBacktests,
   listDrafts,
   listStudioTemplates,
   registerDraft,
@@ -24,6 +25,7 @@ import type {
   DraftCreate,
   DraftLabRunRequest,
   DraftUpdate,
+  ListDraftBacktestsData,
   ListDraftsData,
   SpecValidateRequest,
   StatusChangeRequest,
@@ -69,6 +71,11 @@ export class StudioService {
 
   startBacktest(draftId: string, body: DraftBacktestRequest) {
     return unwrap(startDraftBacktest({ path: { draft_id: draftId }, body }));
+  }
+
+  /** The draft's finished backtests, newest first, and how often it was tried (P2). */
+  backtests(draftId: string, query?: ListDraftBacktestsData['query']) {
+    return unwrap(listDraftBacktests({ path: { draft_id: draftId }, query }));
   }
 
   /** `silent` skips the error toast: the caller shows a lockbox refusal by the window. */

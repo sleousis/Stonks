@@ -81,8 +81,10 @@ from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
 from stonks.core.params import validate_params
 from stonks.core.types import Order, Portfolio
+from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.sandbox import SandboxError
+from stonks.store.pit import PitSession
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
@@ -252,6 +254,32 @@ class DraftLabRunRequest(_Window, LabRunOptions):
         return self
 
 
+class DraftBacktestRow(BaseModel):
+    """One finished backtest of a draft. The whole result and the rules it
+    ran are on its job (``GET /api/jobs/{job_id}``)."""
+
+    job_id: str
+    number: int = Field(description="1 for the draft's first backtest, then 2, ...")
+    created_at: datetime
+    start: date
+    end: date
+    interval: str
+    tickers: int
+    final_return: float | None
+    sharpe: float | None
+    max_drawdown: float | None
+    trade_count: int | None
+
+
+class DraftBacktests(Page[DraftBacktestRow]):
+    """A draft's finished backtests, newest first, and how often the draft
+    was tried (P2): show the count next to every Sharpe ratio."""
+
+    n_backtests: int = Field(description="Backtests started on this draft, failed ones included.")
+    n_lab_trials: int = Field(description="Settings tried by this draft's lab runs.")
+    n_tries: int = Field(description="Both together.")
+
+
 # ---- service ----------------------------------------------------------------
 
 
@@ -407,13 +435,15 @@ class StudioService:
         if draft.kind == "rule":
             spec = _valid_spec(draft.spec)
             ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec})
-            return self._lab.submit_backtest(
+            job = self._lab.submit_backtest(
                 BacktestRequest(strategy=ref, **request.model_dump()), owner_id=owner_id
             )
+            self._record_run(draft.id, job, "backtest")
+            return job
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
         self._lab.check_request_limits(request)
-        return self._runner.submit(
+        job = self._runner.submit(
             STUDIO_BACKTEST_JOB,
             {
                 "draft_id": draft.id,
@@ -424,6 +454,60 @@ class StudioService:
             },
             owner_id=owner_id,
         )
+        self._record_run(draft.id, job, "backtest")
+        return job
+
+    def backtests(
+        self, draft_id: str, *, limit: int, offset: int, principal: Principal | None = None
+    ) -> DraftBacktests:
+        """The draft's finished backtests whose result is still kept, for the
+        side by side view, with the draft's try count (P2)."""
+        self.get_draft(draft_id, principal)
+        owner = owner_filter(principal)
+        mine, params = (" AND j.owner_id = ?", [owner]) if owner is not None else ("", [])
+        ranked = (
+            "SELECT job_id, created_at, ROW_NUMBER() OVER (ORDER BY created_at, rowid) AS number"
+            " FROM draft_runs WHERE draft_id = ? AND kind = 'backtest'"
+        )
+        kept = (
+            f" FROM ({ranked}) d JOIN jobs j ON j.id = d.job_id"
+            f" WHERE j.status = 'succeeded' AND j.result_json IS NOT NULL{mine}"
+        )
+        figures = ", ".join(
+            f"json_extract(j.result_json, '$.{name}') AS {name}"
+            for name in ("final_return", "sharpe", "max_drawdown", "trade_count")
+        )
+        with self._ctx.state() as state:
+            tried = state.sql(
+                "SELECT COUNT(*) FROM draft_runs WHERE draft_id = ? AND kind = 'backtest'",
+                [draft_id],
+            )[0][0]
+            ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
+            lab_trials = ledger.n_trials_draft(draft_id)
+            total = state.sql(f"SELECT COUNT(*){kept}", [draft_id, *params])[0][0]
+            rows = state.sql(
+                f"SELECT d.*, j.params_json, {figures}{kept}"
+                " ORDER BY d.number DESC LIMIT ? OFFSET ?",
+                [draft_id, *params, limit, offset],
+            )
+        return DraftBacktests(
+            items=[_backtest_row(r) for r in rows],
+            total=int(total),
+            limit=limit,
+            offset=offset,
+            n_backtests=int(tried),
+            n_lab_trials=lab_trials,
+            n_tries=int(tried) + lab_trials,
+        )
+
+    def _record_run(self, draft_id: str, job: Job, kind: Literal["backtest", "lab_run"]) -> None:
+        """Count the job as a try of the draft; the count outlives the job."""
+        with self._ctx.state() as state:
+            state.execute(
+                "INSERT OR IGNORE INTO draft_runs (job_id, draft_id, kind, created_at)"
+                " SELECT ?, id, ?, ? FROM strategy_drafts WHERE id = ?",
+                [job.id, kind, _now(), draft_id],
+            )
 
     def submit_lab_run(
         self, draft_id: str, request: DraftLabRunRequest, *, owner_id: str | None = None
@@ -448,6 +532,7 @@ class StudioService:
             loaded = self._checked_code(draft)
             params |= {"module": loaded.module_name, "path": loaded.path.name}
         job = self._runner.submit(STUDIO_LAB_RUN_JOB, params, owner_id=owner_id)
+        self._record_run(draft.id, job, "lab_run")
         if opening is not None:
             self._lab.lockbox.record(
                 opening,
@@ -652,6 +737,8 @@ class StudioService:
         interval = Interval.parse(strategy.spec.interval)
         end = request.as_of or date(2200, 1, 1)
         with self._ctx.lake() as lake:
+            # the same point-in-time view the backtest and the tick use (P12)
+            session = PitSession(lake)
             for ticker in request.tickers:
                 bars = lake.get_bars(ticker, interval, start=datetime(1900, 1, 1), end=end)
                 if bars is None or bars.empty:
@@ -659,7 +746,9 @@ class StudioService:
                     continue
                 for ts in bars["timestamp"].iloc[-request.bars :]:
                     try:
-                        r = strategy.estimate_return(ticker, _as_datetime(ts), lake)
+                        at = _as_datetime(ts)
+                        view = session.at(at, decision_interval=interval)
+                        r = strategy.estimate_return(ticker, at, view)
                     except Exception as exc:
                         errors.append(f"{ticker}: {type(exc).__name__}: {exc}")
                         break
@@ -803,6 +892,24 @@ def _failed_smoke(
         message = f"could not build the strategy: {type(exc).__name__}: {exc}"
     return SmokeCheck(
         ok=False, data=data, tickers=tickers, evaluations=0, signals=0, errors=[message]
+    )
+
+
+def _backtest_row(row: Any) -> DraftBacktestRow:
+    params = json.loads(row["params_json"])
+    request = params.get("request", params)  # a code draft's job nests its request
+    return DraftBacktestRow(
+        job_id=row["job_id"],
+        number=row["number"],
+        created_at=row["created_at"],
+        start=request["start"],
+        end=request["end"],
+        interval=request.get("interval", "1d"),
+        tickers=len(request.get("universe") or []),
+        final_return=row["final_return"],
+        sharpe=row["sharpe"],
+        max_drawdown=row["max_drawdown"],
+        trade_count=row["trade_count"],
     )
 
 

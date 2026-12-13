@@ -770,6 +770,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/studio/drafts/{draft_id}` | Get Draft | sign-in |  | [Draft](#draft) |
 | PATCH | `/api/studio/drafts/{draft_id}` | Update Draft | `lab.run` | [DraftUpdate](#draftupdate) | [Draft](#draft) |
 | DELETE | `/api/studio/drafts/{draft_id}` | Delete Draft | `lab.run` |  | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/backtests` | List Draft Backtests | `lab.run` |  | [DraftBacktests](#draftbacktests) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
@@ -2652,6 +2653,38 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `threshold` | number | no |  |
 | `universe` | list[string] | yes |  |
 
+### DraftBacktestRow
+
+One finished backtest of a draft. The whole result and the rules it ran are on its job (``GET /api/jobs/{job_id}``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `end` | date | yes |  |
+| `final_return` | number \| null | yes |  |
+| `interval` | string | yes |  |
+| `job_id` | string | yes |  |
+| `max_drawdown` | number \| null | yes |  |
+| `number` | integer | yes | 1 for the draft's first backtest, then 2, ... |
+| `sharpe` | number \| null | yes |  |
+| `start` | date | yes |  |
+| `tickers` | integer | yes |  |
+| `trade_count` | integer \| null | yes |  |
+
+### DraftBacktests
+
+A draft's finished backtests, newest first, and how often the draft was tried (P2): show the count next to every Sharpe ratio.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[DraftBacktestRow](#draftbacktestrow)] | yes |  |
+| `limit` | integer | yes |  |
+| `n_backtests` | integer | yes | Backtests started on this draft, failed ones included. |
+| `n_lab_trials` | integer | yes | Settings tried by this draft's lab runs. |
+| `n_tries` | integer | yes | Both together. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### DraftCreate
 
 | Field | Type | Required | Description |
@@ -4248,6 +4281,20 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `reason` | string | yes |  |
 | `scope` | "global" \| "user" \| "portfolio" | yes |  |
 
+### LabRunOutcome
+
+The results of one lab run: the best settings over the validation window, which the search never tuned on.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | [BenchmarkStatsView](#benchmarkstatsview) \| null | no | The best settings against the benchmark; null when off. |
+| `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no | The benchmark on the same dates. |
+| `equity` | list[[EquityPoint](#equitypoint)] | no | Equity of the best settings over the validation window, thinned. |
+| `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | no | Each robustness test's result and figures. |
+| `validation_max_drawdown` | number \| null | no |  |
+| `validation_return` | number \| null | no | Total return of the best settings over the validation window. |
+| `validation_sharpe` | number \| null | no |  |
+
 ### LabRunRequest
 
 Tunes the class the ``strategy`` ref points at over its parameter space. The ref's ``params`` stay fixed for the whole search, such as the ``factor`` of the ``factor`` strategy.
@@ -4413,6 +4460,7 @@ Counts of one trading run over every book, for admins only.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `best_params` | object \| null | no | The settings the search picked; null unless the run finished. |
 | `best_score` | number \| null | yes | Best finite objective score, null if none. |
 | `budget` | integer \| null | yes |  |
 | `end` | string \| null | no |  |
@@ -4428,6 +4476,7 @@ Counts of one trading run over every book, for admins only.
 | `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
 | `objective` | string \| null | yes |  |
 | `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `outcome` | [LabRunOutcome](#labrunoutcome) \| null | no | What the run found: test results, figures and curves over the validation window. Null when the run did not finish or predates stored results. |
 | `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
@@ -7726,6 +7775,7 @@ Rows of the research tables plus the artifact files that go with them.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `files` | list[[ArtifactFile](#artifactfile)] | no |  |
+| `lab_run_results` | list[object] | no |  |
 | `lab_runs` | list[object] | no |  |
 | `lab_trials` | list[object] | no |  |
 | `strategies` | list[object] | no |  |

@@ -681,11 +681,11 @@ mcp = "delete_draft"
 [[capability]]
 id = "studio.research"
 domain = "studio"
-title = "Validate, backtest and lab-run a draft"
-routes = ["POST /api/studio/drafts/{draft_id}/validate", "POST /api/studio/drafts/{draft_id}/backtests", "POST /api/studio/drafts/{draft_id}/lab-runs"]
-console = ["validateDraft", "startDraftBacktest", "startDraftLabRun"]
+title = "Validate, backtest, compare and lab-run a draft"
+routes = ["GET /api/studio/drafts/{draft_id}/backtests", "POST /api/studio/drafts/{draft_id}/validate", "POST /api/studio/drafts/{draft_id}/backtests", "POST /api/studio/drafts/{draft_id}/lab-runs"]
+console = ["validateDraft", "listDraftBacktests", "startDraftBacktest", "startDraftLabRun"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
-mcp = ["validate_draft", "run_draft_backtest", "run_draft_lab"]
+mcp = ["validate_draft", "list_draft_backtests", "run_draft_backtest", "run_draft_lab"]
 
 [[capability]]
 id = "studio.lifecycle"

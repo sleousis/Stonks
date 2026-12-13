@@ -4,12 +4,17 @@ The interpreter walks the typed condition tree node by node; there is no
 string parsing and no ``eval``. Each indicator is reduced to a
 ``(previous, current)`` pair: comparisons read ``current``, the
 ``crosses_*`` operators read both.
+
+A company figure can be unknown (no report yet, a fund, a stale report).
+A comparison with an unknown figure is itself unknown, also under ``not``,
+and a rule holds only when it is true whatever the unknown part turns out
+to be. So missing data never buys or sells by itself.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -21,6 +26,7 @@ from stonks.strategies.rules.spec import (
     AnyCondition,
     CompareCondition,
     ConstantOperand,
+    FundamentalIndicator,
     NotCondition,
     RiskExits,
     RuleSpec,
@@ -28,6 +34,9 @@ from stonks.strategies.rules.spec import (
 )
 
 Values = Mapping[str, tuple[float, float]]
+#: ``(kind, bar position)`` -> the company's figure known at that bar of the
+#: window (``-1`` the current one), NaN when unknown.
+FundamentalLookup = Callable[[str, int], float]
 
 
 def window_size(spec: RuleSpec) -> int:
@@ -68,9 +77,12 @@ def used_indicators(spec: RuleSpec) -> set[str]:
     return referenced_indicators(spec.entry) | referenced_indicators(spec.exit) | {spec.rank.by}
 
 
-def snapshot(spec: RuleSpec, bars: pd.DataFrame) -> dict[str, tuple[float, float]] | None:
+def snapshot(
+    spec: RuleSpec, bars: pd.DataFrame, fundamentals: FundamentalLookup | None = None
+) -> dict[str, tuple[float, float]] | None:
     """``{indicator id: (previous, current)}`` on the last bar of ``bars``,
-    or ``None`` while any indicator the spec uses is still warming up."""
+    or ``None`` while any price indicator the spec uses is still warming up.
+    A company figure ``fundamentals`` does not know is NaN."""
     if bars is None or bars.empty:
         return None
     used = used_indicators(spec)
@@ -80,6 +92,11 @@ def snapshot(spec: RuleSpec, bars: pd.DataFrame) -> dict[str, tuple[float, float
             continue
         if len(bars) < required_bars(ind):
             return None
+        if isinstance(ind, FundamentalIndicator):
+            lookup = fundamentals or (lambda _kind, _position: math.nan)
+            previous = lookup(ind.kind, -2) if len(bars) >= 2 else math.nan
+            values[ind.id] = (previous, lookup(ind.kind, -1))
+            continue
         series = compute_indicator(ind, bars)
         current = float(series.iloc[-1])
         if math.isnan(current):
@@ -90,13 +107,21 @@ def snapshot(spec: RuleSpec, bars: pd.DataFrame) -> dict[str, tuple[float, float
 
 
 def evaluate(cond: object, values: Values) -> bool:
-    """Truth of a condition tree; comparisons touching NaN are false."""
-    if isinstance(cond, AllCondition):
-        return all(evaluate(c, values) for c in cond.conditions)
-    if isinstance(cond, AnyCondition):
-        return any(evaluate(c, values) for c in cond.conditions)
+    """Whether a condition tree is surely true (see the module doc)."""
+    return _truth(cond, values) is True
+
+
+def _truth(cond: object, values: Values) -> bool | None:
+    """Three-valued truth; ``None`` when it hangs on an unknown value."""
+    if isinstance(cond, AllCondition | AnyCondition):
+        decides = isinstance(cond, AnyCondition)
+        parts = [_truth(c, values) for c in cond.conditions]
+        if decides in parts:
+            return decides
+        return None if None in parts else not decides
     if isinstance(cond, NotCondition):
-        return not evaluate(cond.condition, values)
+        inner = _truth(cond.condition, values)
+        return None if inner is None else not inner
     if isinstance(cond, CompareCondition):
         return _compare(cond, values)
     raise TypeError(f"not a condition node: {type(cond).__name__}")
@@ -108,11 +133,11 @@ def _operand(operand: object, values: Values) -> tuple[float, float]:
     return values[operand.id]  # type: ignore[attr-defined]
 
 
-def _compare(cond: CompareCondition, values: Values) -> bool:
+def _compare(cond: CompareCondition, values: Values) -> bool | None:
     l_prev, l_cur = _operand(cond.left, values)
     r_prev, r_cur = _operand(cond.right, values)
     if math.isnan(l_cur) or math.isnan(r_cur):
-        return False
+        return None
     op = cond.op
     if op == "<":
         return l_cur < r_cur

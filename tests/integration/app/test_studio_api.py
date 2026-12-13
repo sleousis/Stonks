@@ -250,3 +250,17 @@ def test_code_draft_flow_when_enabled(client, settings):
     assert result["valid"] is True, result
     registered = client.post(f"/api/studio/drafts/{draft['id']}/register", headers=AUTH)
     assert registered.status_code == 200, registered.text
+
+
+def test_draft_backtests_route(client):
+    """REQ-STRAT-STUDIO-25: the list the side by side view picks from."""
+    draft = _create(client)
+    url = f"/api/studio/drafts/{draft['id']}/backtests"
+    body = {"universe": ["UP.US", "DOWN.US"], "start": "2025-11-01", "end": "2026-04-01"}
+    job = client.post(url, json=body, headers=AUTH).json()
+    assert _wait_job(client, job["id"])["status"] == "succeeded"
+    page = client.get(url, headers=AUTH)
+    assert page.status_code == 200, page.text
+    assert [r["job_id"] for r in page.json()["items"]] == [job["id"]]
+    assert page.json()["n_tries"] == 1
+    assert client.get("/api/studio/drafts/nope/backtests", headers=AUTH).status_code == 404

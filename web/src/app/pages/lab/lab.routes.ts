@@ -24,6 +24,12 @@ export default [
     loadComponent: () => import('./ledger.page').then((m) => m.LedgerPage),
   },
   {
+    // Before :runId, which would take "compare" as a run.
+    path: 'ledger/compare',
+    title: msg('Compare lab runs'),
+    loadComponent: () => import('./lab-compare.page').then((m) => m.LabComparePage),
+  },
+  {
     path: 'ledger/:runId',
     title: msg('Lab run in the ledger'),
     loadComponent: () => import('./ledger-run.page').then((m) => m.LedgerRunPage),

@@ -144,6 +144,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/status/components': 'status.read',
   'GET /api/stream/engine-books': 'data.read',
   'GET /api/stream/status': 'data.read',
+  'GET /api/studio/drafts/{draft_id}/backtests': 'lab.run',
   'GET /api/subscriptions': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}/queue/{item_id}': 'data.read',

@@ -178,6 +178,11 @@
   }
 </section>
 
+<!-- Two backtests of this draft side by side (REQ-STRAT-STUDIO-25) ------------>
+@if (canLab()) {
+  <app-draft-compare [draftId]="draft().id" [refresh]="btDone()" />
+}
+
 <!-- Lab run ------------------------------------------------------------------->
 <section class="panel" aria-labelledby="lab-title">
   <div class="panel-head">
