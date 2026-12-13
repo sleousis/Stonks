@@ -19,6 +19,7 @@ from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
+from stonks.cli_common import ExitCode
 from stonks.config import Settings, load_settings
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
@@ -1405,7 +1406,7 @@ def serve(
         set_exit_hook(None)
     if not server.started:
         # As uvicorn.run does: a server that never started is a failed start.
-        raise typer.Exit(3)
+        raise typer.Exit(ExitCode.BUSY)
     if restart.is_set() and not server.signal_drained:
         # "Restart requested": the launcher starts the app again. A drain a
         # stop signal began leaves as a stopped process, never as a restart.
@@ -3138,8 +3139,10 @@ app.add_typer(security_app, name="security")
 
 
 def main() -> None:
-    """The ``stonks`` entry point. A lake held by the running app is one
-    plain sentence and exit code 2, never a DuckDB traceback (REQ-API-CLI-10)."""
+    """The ``stonks`` entry point. Exit codes follow :class:`ExitCode`
+    (REQ-API-CLI-18). A lake held by the running app is one plain sentence
+    and exit code 3, never a DuckDB traceback (REQ-API-CLI-10). Ctrl+C is
+    exit code 130, also at a prompt."""
     import duckdb
 
     from stonks.store.lake import is_lock_conflict
@@ -3148,7 +3151,7 @@ def main() -> None:
         app()
     except LakeLocked as exc:
         console.print(str(exc), style="red", markup=False)
-        raise SystemExit(2) from None
+        raise SystemExit(ExitCode.BUSY) from None
     except duckdb.IOException as exc:
         if not is_lock_conflict(exc):
             raise
@@ -3158,7 +3161,19 @@ def main() -> None:
             style="red",
             markup=False,
         )
-        raise SystemExit(2) from None
+        raise SystemExit(ExitCode.BUSY) from None
+    except KeyboardInterrupt:
+        raise SystemExit(ExitCode.INTERRUPTED) from None
+    except SystemExit as exc:
+        # Ctrl+C at a prompt ends as an abort with exit 1.
+        abort = exc.__context__
+        if (
+            exc.code == ExitCode.FAILED
+            and isinstance(abort, typer.Abort)
+            and isinstance(abort.__cause__ or abort.__context__, KeyboardInterrupt)
+        ):
+            raise SystemExit(ExitCode.INTERRUPTED) from None
+        raise
 
 
 if __name__ == "__main__":

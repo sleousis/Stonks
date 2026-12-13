@@ -48,6 +48,39 @@ flowchart LR
 - The drain shows with origin `signal`. Once drained the app leaves as a stopped process, never with the restart code 75, so Compose does not start the old image again.
 - `stonks serve --reload` (development) keeps the old behaviour.
 
+### Exit codes
+
+Every `stonks` command ends with one of these codes, so a script or a scheduled task can tell what happened. `ExitCode` in `src/stonks/cli_common.py` is the same table, and a test keeps the two in step.
+
+<!-- exit-codes:start -->
+| Code | Meaning | What to do |
+|---|---|---|
+| `0` | It worked. | Nothing. |
+| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
+| `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
+| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Send the command through the app (`--server`, the console or the API), or free the port. |
+| `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
+| `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
+<!-- exit-codes:end -->
+
+### Delivery numbers (DORA)
+
+The Deploys view shows the four DORA numbers for the last 30 days. For a month by month view, run this on the PC:
+
+```bash
+uv run python -m tools.dora_report              # the last 12 months, as a table
+uv run python -m tools.dora_report --months 6 --json
+```
+
+It reads `history.jsonl` in the deploy home (`--home` picks another one) and never writes. Each row is a calendar month in UTC:
+
+| Column | Meaning |
+|---|---|
+| Releases | Deploys that reached the app, failed ones included. Skipped, superseded, docs-only deploys and restarts do not count. |
+| Lead time | Median time from the merge to main to the release running. |
+| Failed and change failure rate | Releases the gate rolled back, that failed down, that someone rolled back by hand, or that a fix replaced within 24 hours. A fix is a deploy whose title starts with "Fix" or "Hotfix". |
+| Time to restore | Median time from a failed release to the deploy or rollback that ended the failure. |
+
 ## The daily loop
 
 ```mermaid
