@@ -82,6 +82,19 @@ def export_journal(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Respo
 
 
 @router.get(
+    "/round-trips",
+    operation_id="exportRoundTrips",
+    response_class=Response,
+    responses=_CSV,
+    summary="Journal round trips as CSV",
+)
+def export_round_trips(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Response:
+    """Every leg of your journal trades: entry, exit, P&L, R, excursions,
+    exit trigger and your review, open trades first."""
+    return _csv(_service(services).round_trips(portfolio_id), "round-trips", portfolio_id)
+
+
+@router.get(
     "/snapshots",
     operation_id="exportSnapshots",
     response_class=Response,

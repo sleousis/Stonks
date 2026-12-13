@@ -398,3 +398,34 @@ def test_pre4_a_portfolio_may_only_tighten_the_caps():
     assert merged.price_band.band_pct == 0.05
     tighter = tighter_rule_settings(base, {"live_notional_caps": {"max_order_notional": 1_000.0}})
     assert tighter.live_notional_caps.max_order_notional == 1_000.0
+
+
+def test_man13_a_stop_limit_is_banded_around_its_trigger_not_the_close():
+    """REQ-EXEC-MAN-13: a buy stop-limit above the market keeps a limit
+    near its trigger, tightened to the band of the trigger."""
+    from stonks.core.types import Order
+
+    pol = policy(price_band={"band_pct": 0.02})
+    ctx = context(Portfolio(cash=1e6), PRICES, pol, live=live())
+    near = Order(
+        client_id="m:1", ticker="A.US", side="buy", quantity=1.0,
+        order_type="stop_limit", stop_price=110.0, limit_price=111.0,
+    )  # fmt: skip
+    far = replace(near, client_id="m:2", limit_price=130.0)
+    kept, adj = rule("price_band").apply([near, far], ctx)
+    assert kept[0] is near
+    assert kept[1].limit_price == pytest.approx(112.2)
+    assert [a.ticker for a in adj] == ["A.US"] and "trigger" in adj[0].reason
+
+
+def test_man13_a_stop_is_valued_at_its_trigger_when_that_is_higher():
+    from stonks.core.types import Order
+
+    pol = policy(live_notional_caps={"max_order_notional": 1_100.0})
+    ctx = context(Portfolio(cash=1e6), PRICES, pol, live=live())
+    stop = Order(
+        client_id="m:1", ticker="A.US", side="buy", quantity=10.0,
+        order_type="stop", stop_price=120.0,
+    )  # fmt: skip
+    kept, _ = rule("live_notional_caps").apply([stop], ctx)
+    assert kept[0].quantity == pytest.approx(1_100.0 / 120.0)
