@@ -32,6 +32,9 @@ class RetentionSettings(BaseModel):
     quarantine_days: int = Field(default=730, ge=30, le=36500)
     #: Days finished ``ingest_runs`` rows are kept.
     ingest_run_days: int = Field(default=730, ge=30, le=36500)
+    #: Days of end-of-day option quotes kept (REQ-ADV-OPTDATA-16). 0 keeps
+    #: every day: the history is research data, so pruning is opt in.
+    option_quote_days: int = Field(default=0, ge=0, le=36500)
     #: Months without a sign-in before an account counts as dormant.
     dormant_months: int = Field(default=24, ge=6, le=240)
     #: Days between the dormant warning and the erasure.
