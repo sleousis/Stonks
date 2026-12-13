@@ -6070,6 +6070,7 @@
   "The chart shows the {n} with the best return. The table below lists all of them.": "Το γράφημα δείχνει τις {n} με την καλύτερη απόδοση. Ο πίνακας παρακάτω τις παραθέτει όλες.",
   "The chat, its files and its history are removed now and cannot be restored.": "Η συνομιλία, τα αρχεία και το ιστορικό της αφαιρούνται τώρα και δεν μπορούν να επανέλθουν.",
   "The check could not run: {why}.": "Ο έλεγχος δεν μπόρεσε να τρέξει: {why}.",
+  "The check failed.": "Ο έλεγχος απέτυχε.",
   "The check passed": "Ο έλεγχος πέρασε",
   "The checks a strategy on trial must pass before it can be approved: enough days and trades, small drops, robustness tests.": "Οι έλεγχοι που πρέπει να περάσει μια στρατηγική σε δοκιμή πριν εγκριθεί: αρκετές ημέρες και συναλλαγές, μικρές πτώσεις, έλεγχοι αντοχής.",
   "The checks could not be read. The server runs them again when you resume.": "Δεν διαβάστηκαν οι έλεγχοι. Ο διακομιστής τους εκτελεί ξανά όταν συνεχίσετε.",

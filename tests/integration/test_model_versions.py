@@ -171,10 +171,12 @@ def test_failed_fit_is_kept(env):
         rel,
         train_start=date(2024, 1, 1),
         train_end=date(2025, 1, 1),
-        error="ValueError: too few trades",
+        error="The refit failed.",
+        error_detail="ValueError: too few trades",
         actor="test",
     )
-    assert failed.status == "failed" and failed.error.startswith("ValueError")
+    assert failed.status == "failed" and failed.error == "The refit failed."
+    assert failed.error_detail == "ValueError: too few trades"
     assert versions.candidates() == []
 
 

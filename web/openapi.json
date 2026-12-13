@@ -9079,6 +9079,18 @@
       },
       "DraftValidation": {
         "properties": {
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The raw error behind a failed check, for admins only: null for everyone else.",
+            "title": "Error Detail"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/ValidationIssue"
@@ -22551,6 +22563,18 @@
             ],
             "title": "Error"
           },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The raw error of a failed refit, for admins only: null for everyone else.",
+            "title": "Error Detail"
+          },
           "fit": {
             "additionalProperties": true,
             "title": "Fit",
@@ -32042,6 +32066,17 @@
               }
             ],
             "title": "Detail"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
           },
           "errors": {
             "anyOf": [

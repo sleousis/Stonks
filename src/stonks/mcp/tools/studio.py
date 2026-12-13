@@ -4,7 +4,8 @@ draft backtests / lab runs (jobs), and guarded register / enable / disable.
 Code drafts (``kind='code'``) are Python that runs only in the locked-down
 sandbox (no network, no secrets, no data files). The API refuses them with
 403 unless ``[api] allow_code_strategies`` is on (an admin console setting),
-and MCP cannot change that setting.
+and MCP cannot change that setting. A draft's source goes in through
+``create_draft`` and ``update_draft`` and never comes back out.
 """
 
 # No ``from __future__ import annotations`` (see common.py).
@@ -98,6 +99,16 @@ SourceCode = Annotated[
 ]
 
 
+#: Fields of a draft or its check that never leave through a tool: what a
+#: tool returns is read by a model (REQ-STRAT-SEC-7).
+_WITHHELD = frozenset({"source_code", "error_detail"})
+
+
+def _shown(body: dict[str, Any]) -> dict[str, Any]:
+    """An API answer about a draft without its source and raw errors."""
+    return {k: v for k, v in body.items() if k not in _WITHHELD}
+
+
 def register(t: ToolContext) -> None:
     register_route_reads(t, ROUTE_READS)
     server = t.server
@@ -109,17 +120,19 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def validate_rule_spec(spec: Spec) -> dict[str, Any]:
         """Validate a rule spec without saving it (no smoke run): valid + issues."""
-        return await t.post("/api/studio/spec/validate", {"spec": spec})
+        return _shown(await t.post("/api/studio/spec/validate", {"spec": spec}))
 
     @server.tool(annotations=READ)
     async def list_drafts(limit: Limit = 50, offset: Offset = 0) -> dict[str, Any]:
         """Studio drafts (strategies being edited), with status and registered strategy."""
-        return await t.get("/api/studio/drafts", {"limit": limit, "offset": offset}, hints=HINTS)
+        page = await t.get("/api/studio/drafts", {"limit": limit, "offset": offset}, hints=HINTS)
+        return {**page, "items": [_shown(d) for d in page.get("items") or []]}
 
     @server.tool(annotations=READ)
     async def get_draft(draft_id: str) -> dict[str, Any]:
-        """One Studio draft: spec, kind, status and its registered strategy's status."""
-        return await t.get(draft_path(draft_id), hints=HINTS)
+        """One Studio draft: spec, kind, status and its registered strategy's
+        status. A code draft's Python is never returned: read it in the Studio."""
+        return _shown(await t.get(draft_path(draft_id), hints=HINTS))
 
     @server.tool(annotations=JOB)
     async def create_draft(
@@ -133,7 +146,7 @@ def register(t: ToolContext) -> None:
         in the sandbox and are refused (403) unless get_studio_capabilities
         says code_strategies is true. Test a draft with validate_draft."""
         body = drop_none({"name": name, "kind": kind, "spec": spec, "source_code": source_code})
-        return await t.post("/api/studio/drafts", body, hints=HINTS)
+        return _shown(await t.post("/api/studio/drafts", body, hints=HINTS))
 
     @server.tool(annotations=EDIT)
     async def update_draft(
@@ -147,7 +160,7 @@ def register(t: ToolContext) -> None:
         body = drop_none({"name": name, "spec": spec, "source_code": source_code})
         if not body:
             raise ToolError("update_draft needs at least one of name, spec, source_code")
-        return await t.patch(draft_path(draft_id), body, hints=HINTS)
+        return _shown(await t.patch(draft_path(draft_id), body, hints=HINTS))
 
     @server.tool(annotations=JOB)
     async def validate_draft(
@@ -162,7 +175,7 @@ def register(t: ToolContext) -> None:
         """Validate a draft and smoke-run it (on lake tickers or synthetic data).
         Saves nothing. A code draft's Python runs in the sandbox on sample data."""
         body = drop_none({"tickers": tickers, "as_of": iso(as_of), "bars": bars})
-        return await t.post(draft_path(draft_id, "validate"), body, hints=HINTS)
+        return _shown(await t.post(draft_path(draft_id, "validate"), body, hints=HINTS))
 
     @server.tool(annotations=JOB)
     async def run_draft_backtest(
@@ -295,7 +308,7 @@ def register(t: ToolContext) -> None:
         return applied(
             action=action,
             previous_strategy_status=draft.get("strategy_status"),
-            draft=updated,
+            draft=_shown(updated),
         )
 
     @server.tool(annotations=GUARDED_CREATE)

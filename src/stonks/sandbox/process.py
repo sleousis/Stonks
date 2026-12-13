@@ -200,8 +200,12 @@ class SubprocessSession(SandboxSession):
             raise SandboxCrashed("the sandbox worker sent a malformed reply")
         if reply.get("ok") is True:
             return reply.get("result")
+        line = reply.get("line")
         raise SandboxCallError(
-            str(reply.get("error_type") or "Error")[:80], str(reply.get("message") or "")[:2000]
+            str(reply.get("error_type") or "Error")[:80],
+            str(reply.get("message") or "")[:2000],
+            line=line if type(line) is int and line > 0 else None,
+            rule=reply.get("rule") is True,
         )
 
     def _stop(self) -> None:

@@ -169,7 +169,9 @@ def validate_draft(
     """Validate the draft and smoke-run ``estimate_return`` (on the given
     lake tickers, or on synthetic sample data)."""
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.validate_draft(draft_id, body or ValidateRequest()))
+    return _call(
+        services, lambda s: s.validate_draft(draft_id, body or ValidateRequest(), principal)
+    )
 
 
 @router.post(

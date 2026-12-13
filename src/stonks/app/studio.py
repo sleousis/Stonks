@@ -72,8 +72,9 @@ from stonks.app.lab import (
     LabService,
     check_embargo,
 )
-from stonks.app.ownership import check_owner, owner_filter
+from stonks.app.ownership import check_owner, owner_filter, sees_all
 from stonks.app.pagination import Page
+from stonks.app.plain_errors import plain_code_errors, strategy_failure
 from stonks.app.serialize import to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
@@ -82,7 +83,7 @@ from stonks.core.interval import Interval
 from stonks.core.params import validate_params
 from stonks.core.types import Order, Portfolio
 from stonks.logging import get_logger
-from stonks.sandbox import SandboxError
+from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
@@ -206,6 +207,10 @@ class DraftValidation(BaseModel):
     valid: bool
     issues: list[ValidationIssue]
     smoke: SmokeCheck | None = None
+    error_detail: str | None = Field(
+        default=None,
+        description="The raw error behind a failed check, for admins only: null for everyone else.",
+    )
 
 
 class ValidateRequest(BaseModel):
@@ -372,18 +377,27 @@ class StudioService:
 
     # ---- validate ----------------------------------------------------------
 
-    def validate_draft(self, draft_id: str, request: ValidateRequest) -> DraftValidation:
-        draft = self.get_draft(draft_id)
+    def validate_draft(
+        self, draft_id: str, request: ValidateRequest, principal: Principal | None = None
+    ) -> DraftValidation:
+        """Every problem is one plain sentence. The raw error goes to
+        admins only (REQ-STRAT-SEC-8)."""
+        result = self._validate(self.get_draft(draft_id), request)
+        return result if sees_all(principal) else result.model_copy(update={"error_detail": None})
+
+    def _validate(self, draft: Draft, request: ValidateRequest) -> DraftValidation:
         if draft.kind == "code":
             try:
                 loaded = self._load_code(draft)
             except ValidationError as exc:
                 return DraftValidation(
-                    valid=False, issues=[ValidationIssue(path="source_code", message=str(exc))]
+                    valid=False,
+                    issues=[ValidationIssue(path="source_code", message=str(exc))],
+                    error_detail=exc.admin_detail,
                 )
-            smoke = _smoke_sample(lambda: loaded.cls(dict(draft.spec)))
+            smoke, detail = _smoke_sample(lambda: loaded.cls(dict(draft.spec)))
             issues = [ValidationIssue(path="source_code", message=e) for e in smoke.errors]
-            return DraftValidation(valid=smoke.ok, issues=issues, smoke=smoke)
+            return DraftValidation(valid=smoke.ok, issues=issues, smoke=smoke, error_detail=detail)
 
         try:
             validate_spec(draft.spec)
@@ -391,11 +405,11 @@ class StudioService:
             return DraftValidation(valid=False, issues=_issues(exc))
         factory = lambda: RuleStrategy({"spec": draft.spec})  # noqa: E731
         if request.tickers and Path(self._ctx.settings.lake.path).exists():
-            smoke = self._smoke_lake(factory, request)
+            smoke, detail = self._smoke_lake(factory, request)
         else:
-            smoke = _smoke_sample(factory, request.bars)
+            smoke, detail = _smoke_sample(factory, request.bars)
         issues = [ValidationIssue(path="", message=e) for e in smoke.errors]
-        return DraftValidation(valid=smoke.ok, issues=issues, smoke=smoke)
+        return DraftValidation(valid=smoke.ok, issues=issues, smoke=smoke, error_detail=detail)
 
     # ---- backtest + lab run ------------------------------------------------
 
@@ -508,7 +522,8 @@ class StudioService:
         self._require_code_enabled()
         cls = self._import_user_class(params["module"], params["path"])
         request = DraftBacktestRequest.model_validate(params["request"])
-        return self._run_backtest(cls(dict(params.get("params") or {})), request, job=ctx)
+        with plain_code_errors("running the backtest"):
+            return self._run_backtest(cls(dict(params.get("params") or {})), request, job=ctx)
 
     def _handle_lab_run(self, params: dict[str, Any], ctx: JobContext) -> LabRunView:
         request = DraftLabRunRequest.model_validate(params["request"])
@@ -528,7 +543,8 @@ class StudioService:
         def register(strategy: Any, reports: list[Any]) -> str:
             return self._register(draft_id, self._draft_name(draft_id), strategy, reports)
 
-        return self._lab.run_lab_class(cls, lab_request, progress=ctx, register=register)
+        with plain_code_errors("running the lab test"):
+            return self._lab.run_lab_class(cls, lab_request, progress=ctx, register=register)
 
     # ---- internals: drafts -------------------------------------------------
 
@@ -590,7 +606,8 @@ class StudioService:
             if claimed.rowcount != 1:
                 raise ConflictError(f"draft {draft_id} is already registered (or was deleted)")
             try:
-                self._ctx.registry_on(state).register(strategy, reports, strategy_id=sid)
+                with plain_code_errors("saving the strategy"):
+                    self._ctx.registry_on(state).register(strategy, reports, strategy_id=sid)
             except BaseException:
                 state.execute(
                     "UPDATE strategy_drafts SET status = 'draft', registered_strategy_id = NULL "
@@ -642,8 +659,11 @@ class StudioService:
         """Same backtest path as API backtests (cost model, trade ledger)."""
         return self._lab.run_backtest_strategy(strategy, request, job=job)
 
-    def _smoke_lake(self, factory: Callable[[], Any], request: ValidateRequest) -> SmokeCheck:
+    def _smoke_lake(
+        self, factory: Callable[[], Any], request: ValidateRequest
+    ) -> tuple[SmokeCheck, str | None]:
         errors: list[str] = []
+        details: list[str] = []
         evaluations = signals = 0
         try:
             strategy = factory()
@@ -661,11 +681,13 @@ class StudioService:
                     try:
                         r = strategy.estimate_return(ticker, _as_datetime(ts), lake)
                     except Exception as exc:
-                        errors.append(f"{ticker}: {type(exc).__name__}: {exc}")
+                        failure = strategy_failure(exc, doing=f"scoring {ticker}")
+                        errors.append(failure.text)
+                        details.append(failure.detail)
                         break
                     evaluations += 1
                     signals += r is not None
-        return SmokeCheck(
+        check = SmokeCheck(
             ok=not errors,
             data="lake",
             tickers=list(request.tickers),
@@ -673,6 +695,7 @@ class StudioService:
             signals=signals,
             errors=errors,
         )
+        return check, "; ".join(details) or None
 
     # ---- internals: code drafts --------------------------------------------
 
@@ -680,9 +703,9 @@ class StudioService:
         """Load a code draft and run its smoke check; ValidationError on
         any failure."""
         loaded = self._load_code(draft)
-        smoke = _smoke_sample(lambda: loaded.cls(dict(draft.spec)))
+        smoke, detail = _smoke_sample(lambda: loaded.cls(dict(draft.spec)))
         if not smoke.ok:
-            raise ValidationError(f"code draft failed its smoke check: {'; '.join(smoke.errors)}")
+            raise ValidationError(" ".join(smoke.errors)).with_detail(detail)
         return loaded
 
     def _load_code(self, draft: Draft) -> _LoadedCode:
@@ -715,15 +738,13 @@ class StudioService:
         if not path.is_file():
             raise ValidationError(f"user strategy file {path.name} is missing")
         settings = self._ctx.settings
-        try:
+        with plain_code_errors("loading the code"):
             return load_user_strategy(
                 module_name,
                 path,
                 code_sandbox(settings),
                 fit_timeout=settings.sandbox.fit_timeout_seconds,
             )
-        except SandboxError as exc:
-            raise ValidationError(str(exc)) from None
 
 
 @dataclass(frozen=True)
@@ -736,10 +757,13 @@ class _LoadedCode:
 # ---- helpers ----------------------------------------------------------------
 
 
-def _smoke_sample(factory: Callable[[], Any], bars: int = _SAMPLE_EVAL_BARS) -> SmokeCheck:
+def _smoke_sample(
+    factory: Callable[[], Any], bars: int = _SAMPLE_EVAL_BARS
+) -> tuple[SmokeCheck, str | None]:
     """Construct the strategy, check its parameter spec, run
     ``estimate_return`` over the last ``bars`` synthetic bars of two sample
-    tickers and ``decide`` once."""
+    tickers and ``decide`` once. Returns the check and, for admins, the raw
+    error behind a failure."""
     tickers: list[str] = list(_SAMPLE_TICKERS)
     frames = {t: synthetic_bars(_SAMPLE_BARS, seed=i + 1) for i, t in enumerate(tickers)}
     lake = SampleLake(frames)
@@ -751,7 +775,11 @@ def _smoke_sample(factory: Callable[[], Any], bars: int = _SAMPLE_EVAL_BARS) -> 
     except Exception as exc:
         return _failed_smoke("sample", tickers, exc)
 
+    # every call of a sandboxed strategy is checked by its proxy, whose own
+    # messages are written for people
+    proxy = isinstance(strategy, SandboxedStrategy)
     errors: list[str] = []
+    detail: str | None = None
     evaluations = signals = 0
     picks: list[tuple[float, str]] = []
     stamps = frames[tickers[0]]["timestamp"].iloc[-bars:]
@@ -761,7 +789,11 @@ def _smoke_sample(factory: Callable[[], Any], bars: int = _SAMPLE_EVAL_BARS) -> 
             try:
                 r = strategy.estimate_return(ticker, _as_datetime(ts), lake)
             except Exception as exc:
-                errors.append(f"estimate_return raised {type(exc).__name__}: {exc}")
+                failure = strategy_failure(
+                    exc, doing="scoring the sample data (estimate_return)", checked=proxy
+                )
+                errors.append(failure.text)
+                detail = failure.detail
                 break
             evaluations += 1
             if r is None:
@@ -783,8 +815,10 @@ def _smoke_sample(factory: Callable[[], Any], bars: int = _SAMPLE_EVAL_BARS) -> 
             if not isinstance(orders, list) or not all(isinstance(o, Order) for o in orders):
                 errors.append("decide must return a list of Order")
         except Exception as exc:
-            errors.append(f"decide raised {type(exc).__name__}: {exc}")
-    return SmokeCheck(
+            failure = strategy_failure(exc, doing="choosing orders (decide)", checked=proxy)
+            errors.append(failure.text)
+            detail = failure.detail
+    check = SmokeCheck(
         ok=not errors,
         data="sample",
         tickers=tickers,
@@ -792,18 +826,21 @@ def _smoke_sample(factory: Callable[[], Any], bars: int = _SAMPLE_EVAL_BARS) -> 
         signals=signals,
         errors=errors,
     )
+    return check, detail
 
 
 def _failed_smoke(
     data: Literal["lake", "sample"], tickers: list[str], exc: Exception
-) -> SmokeCheck:
+) -> tuple[SmokeCheck, str | None]:
     if isinstance(exc, RuleSpecError):
-        message = str(exc)
+        message, detail = str(exc), None
     else:
-        message = f"could not build the strategy: {type(exc).__name__}: {exc}"
-    return SmokeCheck(
+        failure = strategy_failure(exc, doing="building the strategy", checked=True)
+        message, detail = failure.text, failure.detail
+    check = SmokeCheck(
         ok=False, data=data, tickers=tickers, evaluations=0, signals=0, errors=[message]
     )
+    return check, detail
 
 
 def _issues(exc: RuleSpecError) -> list[ValidationIssue]:

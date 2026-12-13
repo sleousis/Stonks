@@ -68,7 +68,7 @@ def test_templates_and_schema_are_reads(client):
 
 def test_validate_spec_route(client):
     resp = client.post("/api/studio/spec/validate", json={"spec": TREND}, headers=AUTH)
-    assert resp.json() == {"valid": True, "issues": [], "smoke": None}
+    assert resp.json() == {"valid": True, "issues": [], "smoke": None, "error_detail": None}
     bad = client.post(
         "/api/studio/spec/validate",
         json={"spec": {**TREND, "rank": {"by": "x"}}},

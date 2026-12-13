@@ -342,9 +342,21 @@ What the worker cannot do:
 | A time limit per call (`call_timeout_seconds`, `fit_timeout_seconds`) | A runaway loop. The worker is stopped and the call fails; the server stays up |
 | The server checks every reply | Orders are rebuilt and validated, scores must be finite, a saved artifact may only name files in its own folder. Nothing from the worker is unpickled |
 
+Who reads what:
+
+- The source of a code draft goes to its writer and to admins. It never goes to the assistant or another MCP client, a log line or a notification.
+- A person reads one plain sentence when the code fails: the step, the error type and the line. The raw error (it can name paths) is in `error_detail`, which the API sends to admins only.
+
 Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_as_of`, `fund_holdings`, ...) reach the lake the caller passed, so it sees the same point-in-time data as a built-in strategy. No SQL, no writes, no connection.
 
 `tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. What is left: an audit hook is not a hard boundary on its own, so a bug in CPython or a native library could still reach the OS; on Linux as root, or where user namespaces are off, the process and network limits rest on the audit hook. Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
+
+## Strategy artifacts
+
+A strategy's saved files can hold a fitted model, which Python unpickles. Two rules keep that safe:
+
+- A strategy id is also a folder name, so it is checked before any file is written: letters, digits, `_`, `-` and `.`, starting with a letter or digit, with no `..`.
+- A strategy loads only from its own folder, `data/artifacts/<id>/`. A path outside it, or a link on the way or inside, is refused. If older files sit elsewhere, move them into that folder.
 
 ## Settings
 

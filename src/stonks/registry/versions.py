@@ -67,10 +67,13 @@ class ModelVersion:
     train_start: date | None
     train_end: date | None
     fit: dict[str, Any]
+    #: Why the fit failed, in plain words.
     error: str | None
     created_by: str
     created_at: str
     updated_at: str
+    #: The raw error of a failed fit, for admins only.
+    error_detail: str | None = None
 
     @property
     def book_id(self) -> str:
@@ -176,8 +179,11 @@ class ModelVersionRegistry:
         module_name, cls_name = handle.class_path.split(":", 1)
         cls = getattr(importlib.import_module(module_name), cls_name)
         loader = getattr(cls, "load", None)
-        loaded = loader(target.artifact_path) if callable(loader) else cls(handle.params)
-        return cast(Strategy, loaded)
+        if not callable(loader):
+            return cast(Strategy, cls(handle.params))
+        return cast(
+            Strategy, loader(self._strategies.trusted_path(strategy_id, target.artifact_path))
+        )
 
     def next_version(self, strategy_id: str) -> tuple[int, str, Path]:
         """The next version number, its stored (relative) artifact path and
@@ -275,9 +281,11 @@ class ModelVersionRegistry:
         train_start: date,
         train_end: date,
         error: str,
+        error_detail: str | None = None,
         actor: str,
     ) -> ModelVersion:
-        """Keep a fit that raised, with its error. It never trades."""
+        """Keep a fit that raised: ``error`` in plain words for everyone and
+        the raw ``error_detail`` for admins. It never trades."""
         actor_ = _require(actor, "an actor")
         now = self._now_iso()
         with self._state.transaction():
@@ -292,6 +300,7 @@ class ModelVersionRegistry:
                 train_start=train_start,
                 train_end=train_end,
                 error=error,
+                error_detail=error_detail,
             )
             self._log(
                 strategy_id, version, "fail", None, "failed", actor_, error[:2000] or "fit failed",
@@ -409,13 +418,14 @@ class ModelVersionRegistry:
         train_end: date | None = None,
         fit: Mapping[str, Any] | None = None,
         error: str | None = None,
+        error_detail: str | None = None,
     ) -> None:
         self._state.execute(
             """
             INSERT INTO model_versions
                 (strategy_id, version, artifact_path, status, train_start, train_end,
-                 fit_json, error, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 fit_json, error, error_detail, created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 strategy_id,
@@ -426,6 +436,7 @@ class ModelVersionRegistry:
                 None if train_end is None else train_end.isoformat(),
                 None if fit is None else _dumps(dict(fit)),
                 error,
+                error_detail,
                 created_by,
                 created_at,
                 created_at,
@@ -488,6 +499,7 @@ class ModelVersionRegistry:
             train_end=_date(row["train_end"]),
             fit=json.loads(fit) if fit else {},
             error=row["error"],
+            error_detail=row["error_detail"],
             created_by=row["created_by"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],

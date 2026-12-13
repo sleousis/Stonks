@@ -25,6 +25,7 @@ CONTENT_KEYS: frozenset[str] = frozenset(
         "content",
         "delta",
         "arguments",
+        "source_code",
         "result",
         "body",
         "prompt",

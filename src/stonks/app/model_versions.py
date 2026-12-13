@@ -20,10 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.ownership import sees_all
 from stonks.app.strategies import FailingCheck
+from stonks.auth.principal import Principal
 from stonks.lifecycle.calibration import calibration_report
 from stonks.lifecycle.check import SwapReport, evaluate_swap
-from stonks.lifecycle.retrain import RetrainSummary, retrain_models
+from stonks.lifecycle.retrain import FIT_FAILED_MESSAGE, RetrainSummary, retrain_models
 from stonks.logging import get_logger
 from stonks.registry.store import GovernanceError
 from stonks.registry.versions import (
@@ -49,10 +51,15 @@ class ModelVersionView(BaseModel):
     train_end: date | None
     #: What the fit learned, as the strategy reports it.
     fit: dict[str, Any]
+    #: Why the refit failed, in plain words. Null unless it failed.
     error: str | None
     created_by: str
     created_at: str
     updated_at: str
+    error_detail: str | None = Field(
+        default=None,
+        description="The raw error of a failed refit, for admins only: null for everyone else.",
+    )
 
 
 class VersionEventView(BaseModel):
@@ -194,19 +201,26 @@ class ModelVersionService:
 
     # ---- reads -----------------------------------------------------------------
 
-    def list(self, strategy_id: str) -> list[ModelVersionView]:
+    def list(self, strategy_id: str, principal: Principal | None = None) -> list[ModelVersionView]:
+        """The strategy's versions. The raw error of a failed refit is for
+        admins only (REQ-STRAT-XC-2)."""
+        admin = sees_all(principal)
         with self._versions() as versions:
-            return [_view(v) for v in _found(lambda: versions.list(strategy_id), strategy_id)]
+            found = _found(lambda: versions.list(strategy_id), strategy_id)
+            return [_view(v, admin=admin) for v in found]
 
     def candidates(self) -> list[ModelVersionView]:
         """Every candidate of a strategy that is not retired."""
         with self._versions() as versions:
             return [_view(v) for v in versions.candidates()]
 
-    def history(self, strategy_id: str) -> list[VersionEventView]:
+    def history(
+        self, strategy_id: str, principal: Principal | None = None
+    ) -> list[VersionEventView]:
+        admin = sees_all(principal)
         with self._versions() as versions:
             _found(lambda: versions.ensure_baseline(strategy_id), strategy_id)
-            return [_event_view(e) for e in versions.history(strategy_id)]
+            return [_event_view(e, admin=admin) for e in versions.history(strategy_id)]
 
     def check(self, strategy_id: str, version: int) -> SwapReportView:
         with self._ctx.state() as state:
@@ -370,7 +384,7 @@ def _production_universe(lake: Any, settings: Any, as_of: date) -> list[str]:
         return []
 
 
-def _view(v: ModelVersion) -> ModelVersionView:
+def _view(v: ModelVersion, *, admin: bool = False) -> ModelVersionView:
     return ModelVersionView(
         strategy_id=v.strategy_id,
         version=v.version,
@@ -380,13 +394,16 @@ def _view(v: ModelVersion) -> ModelVersionView:
         train_end=v.train_end,
         fit=v.fit,
         error=v.error,
+        error_detail=v.error_detail if admin else None,
         created_by=v.created_by,
         created_at=v.created_at,
         updated_at=v.updated_at,
     )
 
 
-def _event_view(e: VersionEvent) -> VersionEventView:
+def _event_view(e: VersionEvent, *, admin: bool = False) -> VersionEventView:
+    # Failures logged before migration 096 hold the raw error as their reason.
+    reason = e.reason if admin or e.kind != "fail" else FIT_FAILED_MESSAGE
     return VersionEventView(
         id=e.id,
         version=e.version,
@@ -394,7 +411,7 @@ def _event_view(e: VersionEvent) -> VersionEventView:
         from_status=e.from_status,
         to_status=e.to_status,
         actor=e.actor,
-        reason=e.reason,
+        reason=reason,
         override=e.override,
         check_passed=e.check_passed,
         check_report=e.check_report,

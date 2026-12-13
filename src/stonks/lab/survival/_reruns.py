@@ -93,6 +93,12 @@ class RerunResult:
     def ok(self) -> bool:
         return self.error is None
 
+    @property
+    def note(self) -> str:
+        """The failure as a report's notes say it: notes are for everyone,
+        and the raw ``error`` is in the log (REQ-STRAT-SEC-8)."""
+        return "the backtest did not finish"
+
 
 def run_reruns(
     strategy: Strategy,

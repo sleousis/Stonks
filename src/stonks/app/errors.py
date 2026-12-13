@@ -6,15 +6,25 @@ body; the CLI and MCP server map them onto their own conventions.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import ClassVar, Self
 
 
 class AppError(Exception):
     """Base for expected, user-facing service errors. ``code`` is a stable
-    machine code clients may match on (problem details ``code``)."""
+    machine code clients may match on (problem details ``code``).
+
+    ``str(exc)`` is one plain sentence for everyone. ``admin_detail`` is the
+    raw error behind it: a job keeps it in ``error_detail`` and the API
+    sends it to admins only (REQ-STRAT-XC-2)."""
 
     title = "Application error"
     code: ClassVar[str] = "error"
+    admin_detail: str | None = None
+
+    def with_detail(self, detail: str | None) -> Self:
+        """This error carrying the raw ``detail`` for admins."""
+        self.admin_detail = detail
+        return self
 
 
 class NotFoundError(AppError):

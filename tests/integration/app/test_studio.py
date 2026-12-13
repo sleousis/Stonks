@@ -424,7 +424,7 @@ def test_code_lab_run(svc, studio, code_on):
         ),
         (
             GOOD_CODE.replace('return float(self.params["edge"])', "raise RuntimeError('boom')"),
-            "boom",
+            "RuntimeError on line",
         ),
         (GOOD_CODE.replace("default=0.01", "default=5.0"), "edge"),
     ],

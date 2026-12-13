@@ -355,6 +355,26 @@ GLOBAL_SUMMARY_KEYS = frozenset(
 )
 
 
+#: What a trader reads where an admin reads a strategy's raw error.
+STRATEGY_FAILED_MESSAGE = "The strategy failed on this run. Ask an admin to look at the details."
+
+
+def _plain_strategy_errors(summary: dict[str, Any]) -> dict[str, Any]:
+    out = dict(summary)
+    for key in ("shadow", "model_versions"):
+        if isinstance(rows := out.get(key), list):
+            out[key] = [
+                {**row, "error": STRATEGY_FAILED_MESSAGE}
+                if isinstance(row, dict) and row.get("error")
+                else row
+                for row in rows
+            ]
+    for key in ("shadow_error", "model_versions_error"):
+        if out.get(key):
+            out[key] = STRATEGY_FAILED_MESSAGE
+    return out
+
+
 def scope_summary(summary: dict[str, Any], visible: set[str] | None) -> dict[str, Any]:
     """``summary`` as a reader who owns the portfolios ``visible`` may see
     it (``None``: a service, everything). A multi-book tick keeps only the
@@ -362,9 +382,11 @@ def scope_summary(summary: dict[str, Any], visible: set[str] | None) -> dict[str
     ``fills`` are the sums over those books (absent when none took part).
     A single-book tick names its portfolio in ``portfolio_id`` (rows written
     before it: the default portfolio): its owner sees all of it, anyone
-    else the global keys and no counts."""
+    else the global keys and no counts. The raw error of a strategy that
+    failed in the tick goes to admins only (REQ-STRAT-SEC-8)."""
     if visible is None:
         return summary
+    summary = _plain_strategy_errors(summary)
     shown = {k: v for k, v in summary.items() if k in GLOBAL_SUMMARY_KEYS}
     books = summary.get("portfolios")
     if isinstance(books, dict):

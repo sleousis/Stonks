@@ -22,13 +22,16 @@ same params the strategy holds.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from stonks.core.paths import stored_parts
 from stonks.core.protocols import SurvivalReport
+from stonks.registry.ids import check_name
 
 try:  # prefer a real package version when installed
     from stonks import __version__ as _STONKS_VERSION
@@ -38,6 +41,50 @@ except ImportError:  # pragma: no cover
 
 #: ``meta.json`` keys the registry owns; extra metadata never overrides them.
 REGISTRY_META_KEYS = ("class_path", "created_at", "stonks_version")
+
+
+class UntrustedArtifact(ValueError):
+    """A bundle that is not the strategy's own folder, or holds a link."""
+
+
+def trusted_bundle(artifacts_dir: Path, strategy_id: str, path: Path) -> Path:
+    """``path`` when it is ``<artifacts_dir>/<strategy_id>`` or a folder in
+    it, and nothing on the way or inside is a link (REQ-STRAT-SEC-9).
+
+    A fitted model in a bundle is unpickled, so a changed row in the state
+    file, or a link, must not make Stonks read a model from anywhere else.
+    Every loader of a registered strategy calls this first. Raises
+    :class:`UntrustedArtifact`, or ``FileNotFoundError`` when the folder is
+    missing."""
+    root = Path(artifacts_dir).resolve()
+    if stored_parts(strategy_id) != [strategy_id] or strategy_id == ".." or ":" in strategy_id:
+        raise UntrustedArtifact(f"strategy id {strategy_id!r} does not name an artifact folder")
+    own = root / strategy_id
+    target = Path(os.path.abspath(root / os.path.relpath(path, artifacts_dir)))
+    if not target.is_relative_to(own):
+        raise UntrustedArtifact(
+            f"the saved files of {strategy_id!r} are outside its artifact folder"
+        )
+    if not target.is_dir():
+        raise FileNotFoundError(f"the saved files of {strategy_id!r} are missing: {target}")
+    step = own
+    for part in ("", *target.relative_to(own).parts):
+        step = step / part
+        if step.is_symlink() or step.is_junction():
+            raise UntrustedArtifact(f"the artifact folder of {strategy_id!r} is a link")
+    _refuse_links(target, strategy_id)
+    return Path(path)
+
+
+def _refuse_links(folder: Path, strategy_id: str) -> None:
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if entry.is_symlink() or entry.is_junction():
+                raise UntrustedArtifact(
+                    f"the saved files of {strategy_id!r} hold a link ({entry.name})"
+                )
+            if entry.is_dir(follow_symlinks=False):
+                _refuse_links(Path(entry.path), strategy_id)
 
 
 @dataclass
@@ -53,6 +100,8 @@ class ArtifactBundle:
     meta: dict[str, Any] = field(default_factory=dict)
 
     def save(self) -> None:
+        for report in self.reports:  # each names a file: check before writing any
+            check_name(report.test_id, what="survival test id")
         base = Path(self.path)
         base.mkdir(parents=True, exist_ok=True)
         (base / "reports").mkdir(parents=True, exist_ok=True)

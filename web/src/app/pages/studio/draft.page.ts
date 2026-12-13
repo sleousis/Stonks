@@ -23,6 +23,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AgoPipe } from '../../shared/format.pipes';
+import { JobFailure } from '../../shared/ui/job-failure';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -66,6 +67,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    JobFailure,
     PageHeader,
     PermissionNote,
     StatusPill,

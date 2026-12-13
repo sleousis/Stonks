@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.interval import Interval
+from stonks.ingest.redact import redact_secrets
 from stonks.lab.dataset import LabDataset
 from stonks.lab.parallel import (
     DatasetSpec,
@@ -59,6 +60,13 @@ if TYPE_CHECKING:
 
 _log = get_logger("stonks.lifecycle.retrain")
 
+#: What everyone reads when a refit failed. The raw error is kept on the
+#: version for admins (REQ-STRAT-XC-2).
+FIT_FAILED_MESSAGE = (
+    "The refit failed, so the live model stays. Ask an admin to look at the details."
+)
+BUILD_FAILED_MESSAGE = "The strategy could not be built. Ask an admin to look at the details."
+
 RetrainStatus = Literal["candidate", "failed", "skipped"]
 
 
@@ -72,7 +80,8 @@ class RetrainOutcome:
     strategy_id: str
     status: RetrainStatus
     version: int | None = None
-    #: Why it was skipped, or the fit's error.
+    #: Why it was skipped or failed, in plain words. The raw error of a
+    #: failed fit is on its version (``ModelVersion.error_detail``).
     detail: str | None = None
     train_start: date | None = None
     train_end: date | None = None
@@ -234,7 +243,12 @@ def _skip_reason(
     try:
         probe = import_strategy_class(handle.class_path)(dict(handle.params))
     except Exception as exc:
-        return f"cannot build the strategy: {type(exc).__name__}: {exc}"
+        _log.warning(
+            "lifecycle.retrain.build_failed",
+            strategy_id=handle.id,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+        return BUILD_FAILED_MESSAGE
     if not is_retrainable(probe):
         return "strategy does not learn from data" if named else ""
     if force:
@@ -401,7 +415,8 @@ def _record(
         status: RetrainStatus = "candidate"
         detail = None
     else:
-        detail = str(result.get("error") or "fit failed")
+        raw = str(result.get("error") or "fit failed")
+        detail = FIT_FAILED_MESSAGE
         versions.record_failure(
             task.strategy_id,
             task.version,
@@ -409,9 +424,10 @@ def _record(
             train_start=task.start,
             train_end=task.train_end,
             error=detail,
+            error_detail=redact_secrets(raw),
             actor=actor,
         )
-        log.warning("lifecycle.retrain.failed", error=detail)
+        log.warning("lifecycle.retrain.failed", error=redact_secrets(raw))
         status = "failed"
     return RetrainOutcome(
         task.strategy_id,

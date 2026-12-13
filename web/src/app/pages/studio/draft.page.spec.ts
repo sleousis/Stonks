@@ -285,6 +285,34 @@ describe('DraftPage', () => {
     });
   });
 
+  it.each([true, false])(
+    'shows the raw error of a failed check to admins only (%s)',
+    async (admin) => {
+      await answerValidation(VALID);
+      vi.spyOn(TestBed.inject(SessionService), 'isAdmin').mockReturnValue(admin);
+      [...el.querySelectorAll<HTMLButtonElement>('button')]
+        .find((b) => b.textContent?.includes('Check on sample data'))!
+        .click();
+      const message = 'Failed while scoring the sample data: KeyError on line 3 of the code.';
+      (await nextRequest(controller, '/api/studio/drafts/draft_abc123/validate', 'POST')).flush({
+        valid: false,
+        issues: [],
+        smoke: {
+          ok: false,
+          data: 'sample',
+          tickers: ['SAMPLE'],
+          evaluations: 0,
+          signals: 0,
+          errors: [message],
+        },
+        error_detail: 'KeyError: /srv/private',
+      } satisfies DraftValidation);
+      await settle();
+      expect(el.textContent).toContain(message);
+      expect(el.textContent?.includes('/srv/private')).toBe(admin);
+    },
+  );
+
   it('says plainly that code strategies are off, with no server settings', async () => {
     await answerValidation(VALID);
     fixture.componentRef.setInput('id', 'draft_code');

@@ -28,7 +28,8 @@ from typing import Any, Literal, get_args
 
 from stonks.core.paths import resolve_stored_path
 from stonks.core.protocols import Strategy, SurvivalReport
-from stonks.registry.artifact import ArtifactBundle
+from stonks.registry.artifact import ArtifactBundle, trusted_bundle
+from stonks.registry.ids import check_name, generated_id
 from stonks.store.state import SqliteState
 
 _ALLOWED_STATUSES = ("active", "shadow", "retired")
@@ -101,7 +102,9 @@ class StrategyRegistry:
         reports: Sequence[SurvivalReport],
         strategy_id: str | None = None,
     ) -> str:
-        sid = strategy_id or self._generate_id(strategy)
+        # The id names a folder: check it before any file is written
+        # (REQ-STRAT-SEC-4).
+        sid = self._generate_id(strategy) if strategy_id is None else check_name(strategy_id)
         # Check before writing any artifact file: a failed INSERT after the
         # write would otherwise overwrite the existing strategy's artifact.
         if self._state.sql("SELECT 1 FROM strategies WHERE id = ?", [sid]):
@@ -253,7 +256,7 @@ class StrategyRegistry:
         # time is restored; bare constructors only get the params.
         loader = getattr(cls, "load", None)
         if callable(loader):
-            return loader(handle.artifact_path)
+            return loader(self.trusted_path(strategy_id, handle.artifact_path))
         return cls(handle.params)
 
     def list_active(self) -> list[StrategyHandle]:
@@ -345,8 +348,8 @@ class StrategyRegistry:
         New rows hold a path relative to the artifacts folder. Rows written
         before that hold an absolute path under the data folder of the
         time; those resolve to the same bundle name under the current
-        artifacts folder when it exists there (after a restore into a new
-        data folder), and to the stored path otherwise.
+        artifacts folder (a restore into a new data folder). A path
+        outside the artifacts folder is never used (REQ-STRAT-SEC-9).
 
         Either spelling may come from Windows (backslashes, a drive letter) and be
         read on Linux, or the other way round, after the data folder moves
@@ -354,14 +357,19 @@ class StrategyRegistry:
         """
         return resolve_stored_path(str(stored), self._artifacts_dir)
 
+    def trusted_path(self, strategy_id: str, path: Path) -> Path:
+        """``path`` once it is known to be the strategy's own folder
+        (:func:`~stonks.registry.artifact.trusted_bundle`). Every loader
+        of fitted state calls this first."""
+        return trusted_bundle(self._artifacts_dir, strategy_id, path)
+
     def _now_iso(self) -> str:
         if self._clock is None:
             return _iso_now()
         return self._clock().astimezone(UTC).isoformat(timespec="seconds")
 
     def _generate_id(self, strategy: Strategy) -> str:
-        suffix = uuid.uuid4().hex[:8]
-        return f"{getattr(strategy, 'id', 'strategy')}_{suffix}"
+        return generated_id(getattr(strategy, "id", None), uuid.uuid4().hex[:8])
 
 
 def _require_actor(actor: str | None) -> str:
