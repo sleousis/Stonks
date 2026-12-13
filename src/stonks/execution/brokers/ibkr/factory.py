@@ -33,6 +33,7 @@ from stonks.execution.brokers.ibkr.contracts import (
     MemoryContractCache,
     SqliteContractCache,
 )
+from stonks.execution.brokers.ibkr.efficiency import CountingIbClient, EfficiencyRecorder
 from stonks.execution.brokers.ibkr.orders import HASH_PREFIX, broker_ref
 from stonks.execution.brokers.ibkr.settings import (
     IbkrBrokerConfig,
@@ -102,6 +103,15 @@ def owner_sessions(
         return client_factory(replace(endpoint, client_id=client_id, reconnect_deadline=0.0))
 
     return open_as
+
+
+def counted_sessions(client_factory: ClientFactory, recorder: EfficiencyRecorder) -> ClientFactory:
+    """``client_factory`` whose clients count their order messages."""
+
+    def open_client(endpoint: IbEndpoint) -> IbClient:
+        return cast(IbClient, CountingIbClient(client_factory(endpoint), recorder))
+
+    return open_client
 
 
 def default_client_factory(endpoint: IbEndpoint) -> IbClient:
@@ -271,6 +281,14 @@ def connect_ibkr(
         client = cast(
             IbClient, JournalingIbClient(client, FileJournal(folder, clock=clock), clock=clock)
         )
+    recorder: EfficiencyRecorder | None = None
+    session_factory = client_factory
+    if state is not None and not endpoint.readonly:
+        # REQ-EXEC-BRK-16: every order message counts towards IBKR's ratio,
+        # a cancel under another Stonks client id too
+        recorder = EfficiencyRecorder(state, gateway_name, clock=clock)
+        client = cast(IbClient, CountingIbClient(client, recorder))
+        session_factory = counted_sessions(client_factory, recorder)
     cache = SqliteContractCache(state) if state is not None else MemoryContractCache()
     resolver = ContractResolver(
         client,
@@ -301,7 +319,7 @@ def connect_ibkr(
         master_client_id=config.master_id,
         owner_client=None
         if endpoint.readonly
-        else owner_sessions(config, endpoint, client_factory),
+        else owner_sessions(config, endpoint, session_factory),
         portfolios=gw.portfolios,
         options_gate=(
             gate_lookup(state, served) if state is not None and served is not None else None
@@ -318,6 +336,8 @@ def connect_ibkr(
             else None
         ),
     )
+    if recorder is not None:
+        recorder.account = lambda: broker.checked_account
     if kind == "margin":
         broker.borrow = IbkrBorrowSource(broker, fees=borrow_fees)
     return broker
