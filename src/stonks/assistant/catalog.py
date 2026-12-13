@@ -72,8 +72,31 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "market": (
-        "market data: coverage, catalog, charts, watchlists",
-        frozenset({"get_coverage", "get_catalog", "get_chart", "get_watchlist", "list_sources"}),
+        "market data: coverage, catalog, charts, watchlists, the live stream and engine status",
+        frozenset(
+            {
+                "get_coverage",
+                "get_catalog",
+                "get_chart",
+                "get_watchlist",
+                "list_sources",
+                "get_stream_status",
+            }
+        ),
+    ),
+    "options": (
+        "options, read only: stored chains with Greeks, structures and their payoffs, the "
+        "strategy catalog, and where a portfolio stands for live options",
+        frozenset(
+            {
+                "list_option_underlyings",
+                "get_option_chain",
+                "list_option_strategies",
+                "list_option_structures",
+                "get_option_payoff",
+                "get_options_live",
+            }
+        ),
     ),
     "strategies": (
         "strategies: history, go-live checks, leaderboard, tear sheets, shadow results",
@@ -170,7 +193,10 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
 #: Order tools: offered only when the envelope turns them on.
 ORDER_TOOLS: frozenset[str] = frozenset({"draft_order", "list_order_drafts"})
 
-#: Never offered, whatever a category says.
+#: Never offered, whatever a category says: orders, trading runs, strategy
+#: and model governance, broker actions, data loads (they spend the vendor
+#: budget) and writes on the books. A person does these in the web app
+#: (REQ-STRAT-XA-7, REQ-DATA-INT-4, REQ-BOOKS-ROLE-5, REQ-ADV-XC-12).
 NEVER: frozenset[str] = frozenset(
     {
         "place_order",
@@ -182,9 +208,33 @@ NEVER: frozenset[str] = frozenset(
         "retire_strategy",
         "swap_model_version",
         "reject_model_version",
+        "retrain_models",
+        "register_draft",
+        "enable_draft",
+        "disable_draft",
         "sync_connection",
+        "confirm_rebalance",
+        "set_execution_algo",
+        "run_ingest",
+        "ensure_universe_data",
+        "refresh_universe",
+        "import_index_history",
+        "add_journal_note",
+        "edit_journal_note",
     }
 )
+
+#: Arguments of offered tools that would register a strategy or load vendor
+#: data. The model never sees them, and a call that sets one is refused.
+HELD_BACK_ARGUMENTS: frozenset[str] = frozenset(
+    {"register_strategy", "register_if_passes", "ensure_data"}
+)
+
+
+def refused_argument(arguments: Mapping[str, Any]) -> str | None:
+    """The first held-back argument ``arguments`` turns on, or None."""
+    return next((a for a in sorted(HELD_BACK_ARGUMENTS) if arguments.get(a)), None)
+
 
 #: Writes that touch only research data or the person's own feed: they run
 #: without asking (still counted by the rate limit). ``draft_order`` places
@@ -303,6 +353,13 @@ LABELS: dict[str, str] = {
     "list_watchlists": "List your watchlists",
     "get_watchlist": "Read a watchlist",
     "list_sources": "List data providers",
+    "get_stream_status": "Read the live engine status",
+    "list_option_underlyings": "List option underlyings",
+    "get_option_chain": "Read an option chain",
+    "list_option_strategies": "List options strategies",
+    "list_option_structures": "List option structures",
+    "get_option_payoff": "Compute an option payoff",
+    "get_options_live": "Read live options status",
     "list_strategies": "List strategies",
     "get_strategy": "Read a strategy",
     "get_strategy_history": "Read strategy history",

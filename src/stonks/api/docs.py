@@ -90,11 +90,10 @@ def _body_type(content: dict[str, Any]) -> str:
 
 
 def _auth(method: str, op: dict[str, Any], spec: dict[str, Any]) -> str:
-    security = op.get("security", spec.get("security"))
-    if not security:
-        return "none"
     permission = op.get("x-permission")
-    return f"`{permission}`" if permission else "sign-in"
+    if permission:
+        return f"`{permission}`"
+    return "sign-in" if op.get("security", spec.get("security")) else "none"
 
 
 def _response_type(op: dict[str, Any]) -> str:

@@ -5287,6 +5287,10 @@ export type EngineBookView = {
      */
     open_orders?: Array<EngineOrderView>;
     /**
+     * Open Orders Count
+     */
+    open_orders_count?: number;
+    /**
      * Pnl
      */
     pnl?: number | null;

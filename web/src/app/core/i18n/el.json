@@ -4180,6 +4180,7 @@
   "Only strategies with a fast path can be stopped early. A stopped setting still counts.": "Μόνο στρατηγικές με γρήγορη διαδρομή μπορούν να σταματήσουν νωρίς. Μια ρύθμιση που σταμάτησε μετρά κανονικά.",
   "Only the first events show. Pick fewer days or fewer tickers to see them all.": "Εμφανίζονται μόνο τα πρώτα γεγονότα. Επιλέξτε λιγότερες ημέρες ή λιγότερα σύμβολα για να τα δείτε όλα.",
   "Only the name changes.": "Αλλάζει μόνο το όνομα.",
+  "Only the owner reads the details.": "Μόνο ο ιδιοκτήτης διαβάζει τις λεπτομέρειες.",
   "Only the sample goes. Nothing real changes. You can open a new one later.": "Φεύγει μόνο το δείγμα. Τίποτα πραγματικό δεν αλλάζει. Μπορείτε να ανοίξετε νέο αργότερα.",
   "Only the top rows show. Raise Rows, or leave it empty, to see them all.": "Εμφανίζονται μόνο οι πρώτες γραμμές. Αυξήστε τις Γραμμές ή αφήστε το κενό για να τις δείτε όλες.",
   "Only the {n} you picked run. Untick them all to run every strategy.": "Τρέχουν μόνο οι {n} που διάλεξες. Ξετσέκαρέ τες όλες για να τρέξει κάθε στρατηγική.",

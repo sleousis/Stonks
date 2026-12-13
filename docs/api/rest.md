@@ -139,31 +139,31 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
 | GET | `/api/auth/legal/{kind}` | Legal Document | none |  | [LegalDocumentView](#legaldocumentview) |
-| POST | `/api/auth/login` | Login | none | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
-| POST | `/api/auth/logout` | Logout | none |  |  |
+| POST | `/api/auth/login` | Login | `auth.sign_in` | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
+| POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
 | PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
-| POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
-| POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
-| POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
+| POST | `/api/auth/mfa/enrol` | Start Enrolment | `auth.sign_in` |  | [EnrolStartView](#enrolstartview) |
+| POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | `auth.sign_in` | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
+| POST | `/api/auth/mfa/verify` | Verify Mfa | `auth.sign_in` | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | GET | `/api/auth/passkeys` | List Passkeys | `account.self` |  | [Page_PasskeyView_](#page_passkeyview_) |
 | POST | `/api/auth/passkeys` | Add Passkey | `account.self` | [PasskeyAddRequest](#passkeyaddrequest) | [PasskeyView](#passkeyview) |
 | POST | `/api/auth/passkeys/options` | Start Passkey Registration | `account.self` |  | [PasskeyOptionsView](#passkeyoptionsview) |
-| POST | `/api/auth/passkeys/verify` | Verify Passkey | none | [PasskeyAnswerRequest](#passkeyanswerrequest) | [MfaView](#mfaview) |
-| POST | `/api/auth/passkeys/verify/options` | Start Passkey Verification | none |  | [PasskeyOptionsView](#passkeyoptionsview) |
+| POST | `/api/auth/passkeys/verify` | Verify Passkey | `auth.sign_in` | [PasskeyAnswerRequest](#passkeyanswerrequest) | [MfaView](#mfaview) |
+| POST | `/api/auth/passkeys/verify/options` | Start Passkey Verification | `auth.sign_in` |  | [PasskeyOptionsView](#passkeyoptionsview) |
 | DELETE | `/api/auth/passkeys/{passkey_id}` | Remove Passkey | `account.self` |  |  |
 | POST | `/api/auth/password` | Change Password | `password.change` | [PasswordChangeRequest](#passwordchangerequest) |  |
-| POST | `/api/auth/password/forgot` | Forgot Password | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
-| POST | `/api/auth/password/reset` | Reset Password By Link | none | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
+| POST | `/api/auth/password/forgot` | Forgot Password | `public` | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/password/reset` | Reset Password By Link | `public` | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
 | GET | `/api/auth/sessions` | List Sessions | `account.self` |  | [Page_SessionView_](#page_sessionview_) |
 | POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `account.self` |  | [SessionsRevokedView](#sessionsrevokedview) |
 | DELETE | `/api/auth/sessions/{session_id}` | Sign Out Session | `account.self` |  |  |
 | GET | `/api/auth/signup` | Signup Config | none |  | [SignupConfigView](#signupconfigview) |
-| POST | `/api/auth/signup` | Sign Up | none | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
-| POST | `/api/auth/signup/resend` | Resend Link | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
-| POST | `/api/auth/signup/verify` | Confirm Email | none | [TokenRequest](#tokenrequest) | [stonks__api__routers__auth__VerifyView](#stonks__api__routers__auth__verifyview) |
+| POST | `/api/auth/signup` | Sign Up | `public` | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
+| POST | `/api/auth/signup/resend` | Resend Link | `public` | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/signup/verify` | Confirm Email | `public` | [TokenRequest](#tokenrequest) | [stonks__api__routers__auth__VerifyView](#stonks__api__routers__auth__verifyview) |
 | GET | `/api/auth/signups/pending` | Count Pending Signups | `users.read` |  | [SignupsPendingView](#signupspendingview) |
 | GET | `/api/auth/tokens` | List Tokens | sign-in |  | [Page_TokenView_](#page_tokenview_) |
 | POST | `/api/auth/tokens` | Create Token | `tokens.manage` | [TokenCreateRequest](#tokencreaterequest) | [TokenCreatedView](#tokencreatedview) |
@@ -234,9 +234,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
-| GET | `/api/charts/forecast-models` | List Fan Models | sign-in |  | list[[ForecastModelView](#forecastmodelview)] |
+| GET | `/api/charts/forecast-models` | List Fan Models | `lab.run` |  | list[[ForecastModelView](#forecastmodelview)] |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
-| GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | sign-in |  | [ForecastFanView](#forecastfanview) |
+| GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
 
@@ -2808,6 +2808,7 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `halts` | list[[EngineHaltView](#enginehaltview)] | no |  |
 | `id` | string | yes |  |
 | `open_orders` | list[[EngineOrderView](#engineorderview)] | no |  |
+| `open_orders_count` | integer | no |  |
 | `pnl` | number \| null | no |  |
 | `pnl_at` | date-time \| null | no |  |
 | `portfolio_id` | string | yes |  |

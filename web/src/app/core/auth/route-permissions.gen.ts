@@ -7,6 +7,7 @@ export type RoutePermission =
   | 'account.self'
   | 'app.restart'
   | 'audit.read'
+  | 'auth.sign_in'
   | 'backups.restore'
   | 'connection.manage'
   | 'data.read'
@@ -29,6 +30,7 @@ export type RoutePermission =
   | 'portfolio.manage'
   | 'portfolio.totals'
   | 'portfolio.trade'
+  | 'public'
   | 'risk.override'
   | 'risk.reset'
   | 'settings.manage'
@@ -92,6 +94,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/backups/jobs/{job_id}/result': 'operations.run',
   'GET /api/backups/restores/{job_id}/result': 'operations.run',
   'GET /api/brokers/gateways': 'data.read',
+  'GET /api/charts/{ticker}/forecast': 'lab.run',
+  'GET /api/charts/forecast-models': 'lab.run',
   'GET /api/console/events': 'data.read',
   'GET /api/controls-review': 'settings.read',
   'GET /api/data/quarantine': 'data.read',
@@ -194,11 +198,23 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/assistant/turns/{turn_id}/stop': 'data.read',
   'POST /api/assistant/warm': 'data.read',
   'POST /api/auth/consents': 'account.self',
+  'POST /api/auth/login': 'auth.sign_in',
+  'POST /api/auth/logout': 'auth.sign_in',
+  'POST /api/auth/mfa/enrol': 'auth.sign_in',
+  'POST /api/auth/mfa/enrol/confirm': 'auth.sign_in',
+  'POST /api/auth/mfa/verify': 'auth.sign_in',
   'POST /api/auth/passkeys': 'account.self',
   'POST /api/auth/passkeys/options': 'account.self',
+  'POST /api/auth/passkeys/verify': 'auth.sign_in',
+  'POST /api/auth/passkeys/verify/options': 'auth.sign_in',
   'POST /api/auth/password': 'password.change',
+  'POST /api/auth/password/forgot': 'public',
+  'POST /api/auth/password/reset': 'public',
   'POST /api/auth/recovery-codes': 'mfa.recovery_codes',
   'POST /api/auth/sessions/sign-out-others': 'account.self',
+  'POST /api/auth/signup': 'public',
+  'POST /api/auth/signup/resend': 'public',
+  'POST /api/auth/signup/verify': 'public',
   'POST /api/auth/tokens': 'tokens.manage',
   'POST /api/auth/users': 'users.manage',
   'POST /api/auth/users/{user_id}/approve': 'users.manage',
