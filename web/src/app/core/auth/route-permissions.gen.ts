@@ -40,7 +40,8 @@ export type RoutePermission =
   | 'tokens.manage'
   | 'tokens.revoke'
   | 'users.manage'
-  | 'users.read';
+  | 'users.read'
+  | 'users.support';
 
 /** `"METHOD /api/path/{param}"` to the permission the route needs. */
 export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
@@ -122,6 +123,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/options/strategies': 'data.read',
   'GET /api/options/structures': 'data.read',
   'GET /api/options/underlyings': 'data.read',
+  'GET /api/people': 'users.read',
+  'GET /api/people/{user_id}': 'users.read',
   'GET /api/platform': 'platform.read',
   'GET /api/platform/history': 'platform.read',
   'GET /api/platform/logs': 'platform.read',
@@ -275,6 +278,10 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/orders/manual/overrides': 'risk.override',
   'POST /api/orders/manual/plan': 'portfolio.trade',
   'POST /api/orders/manual/preview': 'portfolio.trade',
+  'POST /api/people/{user_id}/confirmation-email': 'users.support',
+  'POST /api/people/{user_id}/sign-out': 'users.manage',
+  'POST /api/people/{user_id}/test-notification': 'users.support',
+  'POST /api/people/{user_id}/unlock': 'users.manage',
   'POST /api/planner/confirm': 'portfolio.trade',
   'POST /api/planner/plan': 'data.read',
   'POST /api/portfolios': 'paper.manage',

@@ -185,3 +185,19 @@ tr:hover .avatar {
 .words {
   font-family: var(--font-sans);
 }
+
+// The name opens the person's page, and so does the pill that says why to.
+.person-link {
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.needs {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

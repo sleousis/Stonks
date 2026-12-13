@@ -46,6 +46,7 @@ from stonks.accounts.consents import ConsentService, ConsentStatus
 from stonks.accounts.models import UiLanguage
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
+from stonks.auth import lockout
 from stonks.auth.credentials import (
     hash_secret,
     looks_like_api_token,
@@ -66,6 +67,7 @@ from stonks.auth.errors import (
 )
 from stonks.auth.notices import (
     NEW_DEVICE_DAYS,
+    NoticeKind,
     SecurityNotice,
     SecurityNotifier,
     describe_device,
@@ -324,41 +326,9 @@ class AuthService:
     # ---- rate limit ------------------------------------------------------------
 
     def _check_limit(self, state: SqliteState, email: str, ip: str | None) -> None:
-        now = self._now()
-        since = _iso(now - timedelta(minutes=self.settings.failure_window_minutes))
-        # Per account, two counters. Password failures reset on any success.
-        # Second-factor failures reset only on a second-factor success, so a
-        # stolen password can't buy fresh code guesses by logging in again.
-        checks = [
-            (
-                "SELECT created_at FROM login_attempts WHERE email = ? AND success = 0"
-                " AND stage = 'password' AND created_at > ? AND id > COALESCE("
-                "(SELECT MAX(id) FROM login_attempts WHERE email = ? AND success = 1), 0)"
-                " ORDER BY id",
-                [email, since, email],
-            ),
-            (
-                "SELECT created_at FROM login_attempts WHERE email = ? AND success = 0"
-                " AND stage = 'mfa' AND created_at > ? AND id > COALESCE("
-                "(SELECT MAX(id) FROM login_attempts WHERE email = ? AND success = 1"
-                " AND stage = 'mfa'), 0) ORDER BY id",
-                [email, since, email],
-            ),
-        ]
-        if ip:
-            checks.append(
-                (
-                    "SELECT created_at FROM login_attempts WHERE ip = ? AND success = 0"
-                    " AND created_at > ? ORDER BY id",
-                    [ip, since],
-                )
-            )
-        for query, params in checks:
-            rows = state.sql(query, params)
-            if len(rows) >= self.settings.max_failures:
-                oldest = _parse(rows[-self.settings.max_failures]["created_at"]) or now
-                reset = oldest + timedelta(minutes=self.settings.failure_window_minutes)
-                raise TooManyAttempts(int((reset - now).total_seconds()) + 1)
+        wait = lockout.locked_for(state, self.settings, self._now(), email=email, ip=ip)
+        if wait is not None:
+            raise TooManyAttempts(wait)
 
     def _reserve(
         self, state: SqliteState, email: str, ip: str | None, stage: Literal["password", "mfa"]
@@ -1595,11 +1565,14 @@ class AuthService:
                     details={"from": user.role.value, "to": Role(role).value},
                     ip=ip,
                 )
+                self._notify(state, SecurityNotice(user_id, "role_changed", role=Role(role).value))
                 if not Role(role).can_trade:
                     # a viewer may not trade: their books stop sending orders
                     repo.pause_trading_follows(user_id, "user_viewer", actor=actor)
             if status is not None and status != user.status:
                 repo.set_status(user_id, status, actor=actor)
+                told: NoticeKind = "account_disabled" if status == "disabled" else "account_enabled"
+                self._notify(state, SecurityNotice(user_id, told))
                 if status == "disabled":
                     self._revoke_all(state, user_id)
                     _revoke_links(state, user_id)
@@ -1611,6 +1584,66 @@ class AuthService:
             updated = repo.get(user_id)
             enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
         return UserAuthInfo(user=updated, mfa_enrolled=enrolled)
+
+    def locked_seconds(self, emails: Iterable[str]) -> dict[str, int]:
+        """The people locked out after failed sign-ins, with the seconds
+        left (the people portal)."""
+        out: dict[str, int] = {}
+        with self._state() as state:
+            for email in emails:
+                wait = lockout.person_locked_for(
+                    state, self.settings, self._now(), normalize_email(email)
+                )
+                if wait is not None:
+                    out[email] = wait
+        return out
+
+    def sign_out_person(self, principal: Principal, user_id: str, *, ip: str | None = None) -> int:
+        """Admin signs a person out of every browser (REQ-ACCT-PPL-9).
+        Their API tokens go on. Returns how many sessions ended."""
+        require(principal, Permission.USERS_MANAGE)
+        if user_id == principal.user_id:
+            raise ConflictError("sign out your own devices from Profile")
+        with self._state() as state, state.transaction():
+            self._human(UserRepository(state), user_id)
+            [row] = state.sql(
+                "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
+                " AND mfa_verified_at IS NOT NULL AND expires_at > ? AND last_seen_at > ?",
+                [
+                    user_id,
+                    _iso(self._now()),
+                    _iso(self._now() - timedelta(hours=self.settings.session_idle_hours)),
+                ],
+            )
+            count = int(row["n"])
+            self._revoke_all(state, user_id)
+            AuditLog(state).record(
+                principal.actor,
+                "auth.session.revoke_all",
+                "user",
+                user_id,
+                details={"count": count},
+                ip=ip,
+            )
+            if count:
+                self._notify(state, SecurityNotice(user_id, "signed_out_by_admin"))
+        return count
+
+    def unlock_sign_in(self, principal: Principal, user_id: str, *, ip: str | None = None) -> int:
+        """Admin lifts a lock-out after failed sign-ins (REQ-ACCT-PPL-9).
+        The tries stay on record. Returns how many stopped counting; with
+        none, nothing is written."""
+        require(principal, Permission.USERS_MANAGE)
+        with self._state() as state, state.transaction():
+            user = self._human(UserRepository(state), user_id)
+            key = normalize_email(user.email or user.id)
+            tries = lockout.clear(state, self.settings, self._now(), key)
+            if tries:
+                AuditLog(state).record(
+                    principal.actor, "auth.unlock", "user", user_id, details={"tries": tries}, ip=ip
+                )
+                self._notify(state, SecurityNotice(user_id, "sign_in_unlocked"))
+        return tries
 
     def reset_password(
         self, principal: Principal, user_id: str, new_password: str, *, ip: str | None = None
