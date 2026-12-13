@@ -3853,6 +3853,53 @@ export type DataCoverage = {
 };
 
 /**
+ * DataHaltView
+ *
+ * The open operational halt, when stale or disputed prices opened it.
+ */
+export type DataHaltView = {
+    /**
+     * Books
+     */
+    books: Array<HoldBook>;
+    /**
+     * Halt Id
+     */
+    halt_id: number;
+    /**
+     * More
+     */
+    more?: number;
+    /**
+     * Reason
+     */
+    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
+ * DataHoldsView
+ */
+export type DataHoldsView = {
+    halt?: DataHaltView | null;
+    /**
+     * Held Orders
+     */
+    held_orders?: Array<HeldOrderView>;
+    /**
+     * Held Tickers
+     */
+    held_tickers?: Array<HeldTickerView>;
+};
+
+/**
  * DataSourceInfo
  */
 export type DataSourceInfo = {
@@ -3868,6 +3915,10 @@ export type DataSourceInfo = {
      * Detail
      */
     detail?: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Id
      */
@@ -7282,6 +7333,10 @@ export type HealthCheckView = {
      */
     detail: string;
     /**
+     * Error Detail
+     */
+    error_detail?: string | null;
+    /**
      * Name
      */
     name: string;
@@ -7489,6 +7544,56 @@ export type HeatmapView = {
 };
 
 /**
+ * HeldOrderView
+ *
+ * New buys of ``ticker`` our data held back.
+ */
+export type HeldOrderView = {
+    /**
+     * As Of
+     */
+    as_of: string | null;
+    /**
+     * Books
+     */
+    books: Array<HoldBook>;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Reason
+     */
+    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * HeldTickerView
+ *
+ * A ticker the reader's portfolios hold.
+ */
+export type HeldTickerView = {
+    /**
+     * Books
+     */
+    books: Array<HoldBook>;
+    /**
+     * Live
+     *
+     * At least one of the portfolios trades real money.
+     */
+    live: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * HistoryRecord
  *
  * One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -7562,6 +7667,28 @@ export type HistoryRecord = {
      * Trigger
      */
     trigger?: 'auto' | 'manual';
+};
+
+/**
+ * HoldBook
+ *
+ * One of the reader's portfolios, PAPER or LIVE.
+ */
+export type HoldBook = {
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: PAPER.
+     */
+    live: boolean;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
 };
 
 /**
@@ -17583,6 +17710,10 @@ export type PriceCheckItemView = {
      * Detail
      */
     detail: string;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Second Close
      */
@@ -35934,6 +36065,47 @@ export type SignOffControlsReviewResponses = {
 
 export type SignOffControlsReviewResponse = SignOffControlsReviewResponses[keyof SignOffControlsReviewResponses];
 
+export type GetDataHoldsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/data/holds';
+};
+
+export type GetDataHoldsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDataHoldsError = GetDataHoldsErrors[keyof GetDataHoldsErrors];
+
+export type GetDataHoldsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DataHoldsView;
+};
+
+export type GetDataHoldsResponse = GetDataHoldsResponses[keyof GetDataHoldsResponses];
+
 export type ListQuarantinedBarsData = {
     body?: never;
     path?: never;
@@ -35946,6 +36118,24 @@ export type ListQuarantinedBarsData = {
          * Include Released
          */
         include_released?: boolean;
+        /**
+         * Start
+         *
+         * Bars of this day or later.
+         */
+        start?: string | null;
+        /**
+         * End
+         *
+         * Bars of this day or earlier.
+         */
+        end?: string | null;
+        /**
+         * Reason
+         *
+         * Only bars set aside for this reason.
+         */
+        reason?: 'missing_price' | 'non_positive_price' | 'high_below_low' | 'close_out_of_range' | 'duplicate_timestamp' | 'price_spike' | null;
         /**
          * Limit
          *

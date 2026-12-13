@@ -46,6 +46,9 @@ _log = get_logger(__name__)
 
 BreadthStatus = Literal["ready", "computing", "failed"]
 
+#: What people read when a measurement failed. The raw error goes to the log.
+BREADTH_FAILED = "breadth could not be measured"
+
 STOCK_RULE_LABEL = "US common stocks with recent prices"
 #: Days with their own cached value (the latest day is one of them).
 MAX_DAYS = 8
@@ -130,9 +133,11 @@ class BreadthReader:
             return self._view(None, None, error="too many days are being measured; try again")
         try:
             reading = cache.get(lambda: self._run(as_of), fresh_for=self._fresh_for(cache))
-        except Exception as exc:  # the first measurement failed: say so, retry next time
-            return self._view(None, cache, error=str(exc) or type(exc).__name__)
-        return self._view(reading.value, cache, age=reading.age_seconds, error=reading.error)
+        except Exception:  # the first measurement failed: say so, retry next time
+            # ``last_known`` logs the raw error: it can name files (REQ-DATA-SURF-14)
+            return self._view(None, cache, error=BREADTH_FAILED)
+        error = None if reading.error is None else BREADTH_FAILED
+        return self._view(reading.value, cache, age=reading.age_seconds, error=error)
 
     def refresh(self) -> bool:
         """The prices changed: values measured before are stale, and the
@@ -221,7 +226,7 @@ class BreadthReader:
         if value is None:
             status: BreadthStatus = "computing" if running is not None else "failed"
             if status == "failed" and error is None:
-                error = "breadth could not be measured"
+                error = BREADTH_FAILED
         else:
             status = "ready"
         return BreadthView(

@@ -21,6 +21,7 @@ from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
+from stonks.ingest.redact import format_exception
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
     SOURCE_IDS,
@@ -140,14 +141,20 @@ class IngestResultView(BaseModel):
     quality: IngestQualityView | None = None
 
 
+#: Why a source cannot be used when it failed to load, in plain words.
+SOURCE_BROKEN = "this source could not be loaded, ask an admin"
+
+
 class DataSourceInfo(BaseModel):
     id: SourceId
     #: Used when an ingest request names no source.
     default: bool
     #: Whether the source can be built from the current settings.
     configured: bool
-    #: Why it is not configured (e.g. a missing API key).
+    #: Why it is not configured (e.g. a missing API key), in plain words.
     detail: str | None = None
+    #: The raw error of a source that failed to load. ``null`` for anyone but admins.
+    error_detail: str | None = None
 
 
 class IngestService:
@@ -301,18 +308,23 @@ class IngestService:
             tickers_failed=len(result.failed),
         )
 
-    def sources(self) -> list[DataSourceInfo]:
+    def sources(self, principal: Principal | None = None) -> list[DataSourceInfo]:
         """Every data source the registry knows and whether it is usable.
+        Why a source failed to load is raw text, so only admins read it
+        (``error_detail``, REQ-DATA-SURF-14).
         Builds each source (no network) to find out; the configured test
         override (``source_factory``) is ignored here."""
         out: list[DataSourceInfo] = []
+        admin = sees_all(principal)
         for sid in SOURCE_IDS:
+            raw: str | None = None
             try:
                 built = build_source(sid, self._ctx.settings.sources)
             except SourceConfigError as exc:
                 configured, detail = False, str(exc)
             except Exception as exc:  # e.g. a vendor library failing to import
-                configured, detail = False, f"{type(exc).__name__}: {exc}"
+                configured, detail = False, SOURCE_BROKEN
+                raw = format_exception(exc)
             else:
                 configured, detail = True, None
                 if is_refused(sid, built.key_fingerprint):
@@ -324,6 +336,7 @@ class IngestService:
                     default=sid == DEFAULT_SOURCE_ID,
                     configured=configured,
                     detail=detail,
+                    error_detail=raw if admin else None,
                 )
             )
         return out
@@ -391,7 +404,18 @@ class _IngestCursor(BaseModel):
 _RUN_FIELDS = frozenset(IngestRunView.model_fields) - {"quality"}
 
 
+#: The plain sentence for a run stored before ``error_detail`` existed: its
+#: ``error`` is the raw vendor text, so it moves to the admin detail.
+OLD_RUN_ERROR = "Some of this update failed. An admin can see the details."
+
+
 def _run_view(record: dict[str, Any], *, admin: bool) -> IngestRunView:
+    if (
+        record.get("error")
+        and not record.get("error_detail")
+        and record.get("status") in ("error", "partial")
+    ):
+        record = {**record, "error": OLD_RUN_ERROR, "error_detail": record["error"]}
     view = IngestRunView(
         **{k: v for k, v in record.items() if k in _RUN_FIELDS},
         quality=IngestQualityView.parse(record.get("quality_json")),

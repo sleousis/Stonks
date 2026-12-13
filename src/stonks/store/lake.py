@@ -1783,13 +1783,17 @@ class DuckDBLake:
         *,
         ticker: str | None = None,
         include_released: bool = False,
+        start: date | None = None,
+        end: date | None = None,
+        reason: str | None = None,
         limit: int = 200,
         offset: int = 0,
     ) -> pd.DataFrame:
-        """Quarantined bars, newest first (REQ-DATA-QUAL-12): ``id, run_id,
+        """Quarantined bars, newest first (REQ-DATA-QUAL-11): ``id, run_id,
         ticker, timestamp, interval``, the OHLCV, ``reasons, source,
-        quarantined_at`` and the release columns."""
-        where, params = _quarantine_filter(ticker, include_released)
+        quarantined_at`` and the release columns. ``start`` and ``end``
+        bound the bar's own day, ``reason`` keeps bars with that code."""
+        where, params = _quarantine_filter(ticker, include_released, start, end, reason)
         return self.con.execute(
             f"""
             SELECT id, run_id, ticker, timestamp, interval, open, high, low, close,
@@ -1804,10 +1808,16 @@ class DuckDBLake:
         ).fetchdf()
 
     def count_quarantined_bars(
-        self, *, ticker: str | None = None, include_released: bool = False
+        self,
+        *,
+        ticker: str | None = None,
+        include_released: bool = False,
+        start: date | None = None,
+        end: date | None = None,
+        reason: str | None = None,
     ) -> int:
         """How many rows :meth:`quarantined_bars` would list with no limit."""
-        where, params = _quarantine_filter(ticker, include_released)
+        where, params = _quarantine_filter(ticker, include_released, start, end, reason)
         row = self.con.execute(
             f"SELECT count(*) FROM quarantined_bars WHERE {' AND '.join(where)}", params
         ).fetchone()
@@ -3559,13 +3569,29 @@ class DuckDBLake:
         return cur.fetchdf()
 
 
-def _quarantine_filter(ticker: str | None, include_released: bool) -> tuple[list[str], list[Any]]:
-    """The ``WHERE`` terms and parameters of a quarantined bars listing."""
+def _quarantine_filter(
+    ticker: str | None,
+    include_released: bool,
+    start: date | None = None,
+    end: date | None = None,
+    reason: str | None = None,
+) -> tuple[list[str], list[Any]]:
+    """The ``WHERE`` terms and parameters of a quarantined bars listing.
+    ``start`` and ``end`` are days of the bar itself, both included."""
     where = ["1 = 1"]
     params: list[Any] = []
     if ticker is not None:
         where.append("ticker = ?")
         params.append(ticker)
+    if start is not None:
+        where.append("timestamp >= ?")
+        params.append(day_start(start))
+    if end is not None:
+        where.append("timestamp <= ?")
+        params.append(day_end(end))
+    if reason is not None:
+        where.append("list_contains(string_split(reasons, ','), ?)")
+        params.append(reason)
     if not include_released:
         where.append("released_at IS NULL")
     return where, params

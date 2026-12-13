@@ -37,6 +37,7 @@ from typing import Any, Literal
 import pandas as pd
 
 from stonks.fx.units import price_scales
+from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.production.health import HealthCheck
 from stonks.production.price_check_settings import PriceCheckSettings
@@ -146,6 +147,8 @@ class PriceCheckItem:
     second_close: float | None = None
     close_gap: float | None = None
     adjustment_gap: float | None = None
+    #: The second source's own error (redacted), for admins only.
+    error_detail: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -198,7 +201,13 @@ def _compare_one(
     if vendor is None or vendor.empty:
         return PriceCheckItem(ticker, "unknown", "the vendor has no recent close", source.name)
     if isinstance(second, Exception):
-        return PriceCheckItem(ticker, "unknown", f"{source.name} failed: {second}", source.name)
+        return PriceCheckItem(
+            ticker,
+            "unknown",
+            f"{source.name} could not be read",
+            source.name,
+            error_detail=format_exception(second),
+        )
     if not second:
         return PriceCheckItem(ticker, "unknown", f"{source.name} has no price", source.name)
     last = vendor.iloc[-1]

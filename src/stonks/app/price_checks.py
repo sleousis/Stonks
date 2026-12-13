@@ -17,6 +17,8 @@ from typing import Any
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
+from stonks.app.ownership import sees_all
+from stonks.auth.principal import Principal
 from stonks.logging import get_logger
 from stonks.production.price_check import (
     BrokerMarks,
@@ -44,6 +46,8 @@ class PriceCheckItemView(BaseModel):
     second_close: float | None = None
     close_gap: float | None = None
     adjustment_gap: float | None = None
+    #: The second source's own error text. ``null`` for anyone but admins.
+    error_detail: str | None = None
 
 
 class PriceCheckView(BaseModel):
@@ -75,8 +79,25 @@ class PriceCheckRunView(BaseModel):
     check: PriceCheckView | None = None
 
 
-def _view(row: dict[str, Any] | None) -> PriceCheckView | None:
-    return PriceCheckView.model_validate(row) if row is not None else None
+def _view(row: dict[str, Any] | None, *, admin: bool = True) -> PriceCheckView | None:
+    if row is None:
+        return None
+    view = PriceCheckView.model_validate(row)
+    return view.model_copy(update={"items": [_item_view(i, admin) for i in view.items]})
+
+
+def _item_view(item: PriceCheckItemView, admin: bool) -> PriceCheckItemView:
+    """One item as its reader may see it (REQ-DATA-SURF-14). Checks stored
+    before ``error_detail`` hold the raw error in ``detail``: "yahoo failed: ..."."""
+    old = f"{item.source} failed: "
+    if item.status == "unknown" and item.source and item.detail.startswith(old):
+        item = item.model_copy(
+            update={
+                "detail": f"{item.source} could not be read",
+                "error_detail": item.detail.removeprefix(old),
+            }
+        )
+    return item if admin else item.model_copy(update={"error_detail": None})
 
 
 def ibkr_marks(
@@ -150,9 +171,9 @@ class PriceCheckService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
 
-    def latest(self) -> PriceCheckView | None:
+    def latest(self, principal: Principal | None = None) -> PriceCheckView | None:
         with self._ctx.state() as state:
-            return _view(latest_check(state))
+            return _view(latest_check(state), admin=sees_all(principal))
 
     def run(self, as_of: date | None = None) -> PriceCheckRunView:
         """Run the configured price check now (the scheduled job). Trusted

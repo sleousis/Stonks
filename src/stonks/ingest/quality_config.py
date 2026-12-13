@@ -7,7 +7,20 @@ block owns them; ``Settings`` mounts them as ``ingest.quality`` and
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
+
+#: Why a bar is set aside (``quarantined_bars.reasons``).
+QuarantineReason = Literal[
+    "missing_price",
+    "non_positive_price",
+    "high_below_low",
+    "close_out_of_range",
+    "duplicate_timestamp",
+    "price_spike",
+]
+QUARANTINE_REASONS: tuple[str, ...] = QuarantineReason.__args__  # type: ignore[attr-defined]
 
 
 class DataQualityConfig(BaseModel):

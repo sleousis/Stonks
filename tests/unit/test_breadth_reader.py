@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from stonks.app.market_breadth import BreadthReader, BreadthResult
+from stonks.app.market_breadth import BREADTH_FAILED, BreadthReader, BreadthResult
 from stonks.breadth import BreadthSettings, market_breadth
 
 WAIT = 10.0
@@ -135,7 +135,8 @@ def test_a_failed_first_compute_says_so_and_the_next_call_retries():
     reader = _reader(compute, wait_seconds=1.0)
     view = reader.get(None)
     assert view.status == "failed" and view.breadth is None
-    assert view.error and "locked" in view.error
+    # The raw error stays in the log: it can name files (REQ-DATA-SURF-14).
+    assert view.error == BREADTH_FAILED
     assert reader.get(None).status == "ready"
 
 

@@ -402,6 +402,7 @@ CASES: dict[str, Case] = {
     "list_ticks": _c("GET", "/api/ticks"),
     "get_tick": _c("GET", "/api/ticks/{tick_id}", lambda i: {"tick_id": i["tick"]}),
     "list_ingest_runs": _c("GET", "/api/ingest/runs"),
+    "list_quarantined_bars": _c("GET", "/api/data/quarantine"),
     "list_statement_flags": _c("GET", "/api/statements/flags"),
     "get_catalog": _c("GET", "/api/catalog/asset-classes"),
     "list_jobs": _c("GET", "/api/jobs"),

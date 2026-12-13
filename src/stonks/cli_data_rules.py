@@ -5,7 +5,8 @@ API (``POST /api/ops/retention``, ``POST /api/data/quarantine/{id}/release``).""
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -61,13 +62,32 @@ def run(dry_run: bool = typer.Option(False, "--dry-run", help="count, change not
 def quarantine_list(
     ticker: str | None = typer.Option(None, "--ticker"),
     released: bool = typer.Option(False, "--released", help="include released bars"),
+    start: Annotated[
+        datetime | None,
+        typer.Option("--start", formats=["%Y-%m-%d"], help="bars of this day or later"),
+    ] = None,
+    end: Annotated[
+        datetime | None,
+        typer.Option("--end", formats=["%Y-%m-%d"], help="bars of this day or earlier"),
+    ] = None,
+    reason: str | None = typer.Option(None, "--reason", help="a reason code, e.g. price_spike"),
     limit: int = typer.Option(50, "--limit"),
 ) -> None:
     """Quarantined bars, newest first."""
+    from stonks.ingest.quality_config import QUARANTINE_REASONS
     from stonks.store.lake import DuckDBLake
 
+    if reason is not None and reason not in QUARANTINE_REASONS:
+        raise typer.BadParameter(f"use one of: {', '.join(QUARANTINE_REASONS)}")
     with DuckDBLake(_context().settings.lake.path, read_only=True) as lake:
-        frame = lake.quarantined_bars(ticker=ticker, include_released=released, limit=limit)
+        frame = lake.quarantined_bars(
+            ticker=ticker,
+            include_released=released,
+            start=start.date() if start else None,
+            end=end.date() if end else None,
+            reason=reason,
+            limit=limit,
+        )
     table = Table("id", "ticker", "bar", "interval", "close", "reasons", "released")
     for r in frame.to_dict("records"):
         table.add_row(

@@ -13,10 +13,12 @@ from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedBlockView
 from stonks.app.errors import NotFoundError
+from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
 from stonks.app.serialize import finite
 from stonks.app.strategy_names import StrategyNamed
+from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
@@ -102,6 +104,8 @@ class HealthCheckView(BaseModel):
     #: A warning: worth fixing, but it never makes the report unhealthy and
     #: never opens a halt (open sign-up without email, waiting approvals).
     warning: bool = False
+    #: The raw error of a check that crashed. ``null`` for anyone but admins.
+    error_detail: str | None = None
 
 
 class HealthReportView(BaseModel):
@@ -147,15 +151,20 @@ class OperationsService:
 
     # ---- health ------------------------------------------------------------
 
-    def health_report(self, tickers: Sequence[str] | None = None) -> HealthReportView:
+    def health_report(
+        self, tickers: Sequence[str] | None = None, *, principal: Principal | None = None
+    ) -> HealthReportView:
         """Every check behind ``stonks health``; freshness covers ``tickers``
         or, by default, ``[production].universe``. Read-only: it lists open
-        halts but never opens or clears one (TO-03)."""
+        halts but never opens or clears one (TO-03). Raw errors are kept
+        for admins and in-process callers (REQ-DATA-SURF-14)."""
         p = self._ctx.settings.production
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
             report = read_health(state, lake, universe, p.health, settings=self._ctx.settings)
-        return self._with_warnings(_health_view(report, p.health, self._degraded()))
+        return self._with_warnings(
+            _health_view(report, p.health, self._degraded(), admin=sees_all(principal))
+        )
 
     def run_health(
         self, tickers: Sequence[str] | None = None, *, actor: str = HEALTH_ACTOR
@@ -387,13 +396,23 @@ class OperationsService:
 
 
 def _health_view(
-    report: Any, thresholds: HealthConfig, degraded: list[DegradedBlockView]
+    report: Any,
+    thresholds: HealthConfig,
+    degraded: list[DegradedBlockView],
+    *,
+    admin: bool = True,
 ) -> HealthReportView:
     return HealthReportView(
         healthy=report.healthy,
         checked_at=report.checked_at,
         checks=[
-            HealthCheckView(name=c.name, ok=c.ok, detail=c.detail, warning=c.warning)
+            HealthCheckView(
+                name=c.name,
+                ok=c.ok,
+                detail=c.detail,
+                warning=c.warning,
+                error_detail=c.error_detail if admin else None,
+            )
             for c in report.checks
         ],
         thresholds=thresholds.model_copy(),

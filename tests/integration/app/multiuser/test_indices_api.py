@@ -175,7 +175,9 @@ def test_unknown_index_is_404(client, people):
 def test_vendor_failure_is_502(client, people):
     res = client.get("/api/market/indices/broken/members", headers=people["alice"]["headers"])
     assert res.status_code == 502
-    assert "the vendor said no" in res.json()["detail"]
+    detail = res.json()["detail"]
+    assert detail.startswith("Could not fetch broken from")
+    assert "the vendor said no" not in detail  # raw vendor text stays in the log
 
 
 def test_no_configured_source_is_503(client, people):

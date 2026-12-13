@@ -1259,7 +1259,8 @@ def health(
     for col in ("check", "status", "detail"):
         table.add_column(col)
     for c in report.checks:
-        table.add_row(c.name, "[green]ok[/green]" if c.ok else "[red]FAIL[/red]", c.detail)
+        detail = f"{c.detail} ({c.error_detail})" if c.error_detail else c.detail
+        table.add_row(c.name, "[green]ok[/green]" if c.ok else "[red]FAIL[/red]", detail)
     console.print(table)
 
     if report.healthy:

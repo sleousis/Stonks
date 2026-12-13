@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from stonks.api.deps import PrincipalDep, ServicesDep, SignedInDep, needs
+from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.operations import HealthReportView
@@ -73,6 +73,7 @@ def health(services: ServicesDep, caller: SignedInDep) -> Health:
 @report_router.get("/report", response_model=HealthReportView, operation_id="getHealthReport")
 def health_report(
     services: ServicesDep,
+    principal: OptionalPrincipalDep,
     tickers: Annotated[
         list[str] | None,
         Query(description="freshness check tickers; default [production].universe"),
@@ -84,7 +85,7 @@ def health_report(
     (P49): a stale backfill status, slow state queries, an offline
     assistant model, a lab job with no progress.
     Read-only: it never opens or clears the operational halt."""
-    return services.operations.health_report(tickers)
+    return services.operations.health_report(tickers, principal=principal)
 
 
 @report_router.post(
@@ -107,12 +108,14 @@ def run_health_checks(
     response_model=PriceCheckView | None,
     operation_id="getPriceCheck",
 )
-def latest_price_check(services: ServicesDep) -> PriceCheckView | None:
+def latest_price_check(
+    services: ServicesDep, principal: OptionalPrincipalDep
+) -> PriceCheckView | None:
     """The newest second-source price check (roadmap 23.6): each held and
     signalled ticker's vendor close and adjusted return against a second
     source, and the tickers whose opening orders the tick holds. Null
     before the first check."""
-    return services.price_checks.latest()
+    return services.price_checks.latest(principal)
 
 
 @report_router.post(

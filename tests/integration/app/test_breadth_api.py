@@ -82,4 +82,5 @@ def test_a_stalled_lake_read_still_answers_and_piles_up_no_threads(client, servi
         release.set()
     assert services.market.breadth_reader.wait_idle(WAIT)
     failed = client.get("/api/market/breadth", headers=AUTH).json()
-    assert failed["status"] == "failed" and "released" in failed["error"]
+    # The raw error stays in the log (REQ-DATA-SURF-14).
+    assert failed["status"] == "failed" and failed["error"] == "breadth could not be measured"
