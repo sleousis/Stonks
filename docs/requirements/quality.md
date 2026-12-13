@@ -94,7 +94,7 @@ Baselines below were measured on one Ryzen 9 9950X with synthetic data (`docs/ca
 | REQ-QUAL-SEC-11 | Secrets come only from the environment, never TOML or git, and are scrubbed from logs, job errors and API errors. | must | existing: CLAUDE.md working rules, `docs/security.md:235-237`. | ASVS V13.3, V16.2 |
 | REQ-QUAL-SEC-12 | Stored broker keys and second-factor seeds are encrypted with AES-GCM under rotatable keys from `STONKS_SECRET_KEYS`. | must | existing: `src/stonks/security/crypto.py` (CLAUDE.md "security/"). | ASVS V11, V14 |
 | REQ-QUAL-SEC-13 | CI runs CodeQL, pip-audit and npm audit on every PR, and a new high finding fails the build unless listed with a reason and an expiry date. | must | partial: pip-audit and npm audit run on every PR that touches code (`.github/workflows/ci.yml:303-336`, allowlists in `.github/audit/`); CodeQL runs on each push to main and nightly, not per PR, to save runners (`.github/workflows/codeql.yml`); allowlist entries carry no expiry. | ASVS V15.2, SCORECARD |
-| REQ-QUAL-SEC-14 | Dependencies update weekly and security fixes arrive as soon as an advisory is published. | must | existing: `.github/dependabot.yml`. | ASVS V15.2 |
+| REQ-QUAL-SEC-14 | Dependencies update weekly and security fixes arrive as soon as an advisory is published. | must | partial: weekly updates run (`.github/dependabot.yml`). Dependabot alerts and automatic security fixes were off in the GitHub repository until 2026-12-13, when both were turned on. Nothing checks that they stay on. | ASVS V15.2 |
 | REQ-QUAL-SEC-15 | Release images carry build provenance and an SBOM. | must | existing: `.github/workflows/release.yml:88-93`. | SLSA build L2 |
 | REQ-QUAL-SEC-16 | The repo scores 7 or more on OpenSSF Scorecard, with Actions pinned by commit sha and least-privilege workflow tokens. | could | partial: every action in `.github/workflows/` is pinned to a commit SHA with its tag, every workflow starts read-only and widens per job (`tests/unit/test_workflows.py`), and `.github/workflows/scorecard.yml` runs Scorecard weekly and on main and publishes the result. Gap: the score itself is first measured after this merges, so 7 or more is not shown yet | SCORECARD |
 | REQ-QUAL-SEC-17 | A `/.well-known/security.txt` names a contact and a disclosure policy. | should | new. | SECTXT, DSA contact point |
@@ -273,6 +273,18 @@ These rules appeared in two or more area files. This file now owns them; areas k
 | REQ-QUAL-LIFT-5 | Every action that changes another person's view (halt, approval, follow) shows in their open console within 30 s. | should | partial | Halts, tickets and suggested orders: pushed over `GET /api/console/events` and polled every 30 s while it is down (REQ-UX-SHELL-15). Follows are not pushed yet
 | REQ-QUAL-LIFT-6 | Every page meets the phone rules: one column at 360 to 430 px, collapsing nav under 768 px, 44 px targets, no hover-only action. | must | partial: see A11Y-5, A11Y-10. | PRODUCT.md |
 | REQ-QUAL-LIFT-7 | Items cite "OWNER-BAR" or P-numbers that exist; P49 is not cited until it is added. | must | partial: fixed in data, strat, adv, ops, api. | docs/principles.md |
+
+## 15. Threat model (THR)
+
+Section 3 lists controls. These rows start from the attacker, so a missing control shows.
+
+| ID | Requirement | Priority | Status | Evidence / source |
+|---|---|---|---|---|
+| REQ-QUAL-THR-1 | `docs/threat-model.md` names what is protected (money, keys, personal data, the order path), who might attack it, where trust changes hands, and for each threat the control, its test and the risk that is left. | must | new: `docs/security.md` describes the controls. No document starts from the threats. | Owner request (2026-12-13) |
+| REQ-QUAL-THR-2 | The threat model covers at least: a stolen unlocked phone, a stolen PC, malware on the PC, a leaked API token, a taken-over family account, a hostile registered person, another device on the tailnet, a stolen backup, a hostile dependency, a taken-over GitHub account that reaches the PC through auto-deploy, false vendor data, and hostile text reaching the assistant. | must | new: Single controls exist for several of these. No list shows which have none. | Owner request (2026-12-13) |
+| REQ-QUAL-THR-3 | Every threat that could place a real-money order, loosen a limit or reveal a secret has at least one control with a named test, or a risk the owner accepted with a reason and a review date. | must | new: It needs REQ-QUAL-THR-1 first. | Owner request (2026-12-13) |
+| REQ-QUAL-THR-4 | A runbook for a lost device, a leaked token or a suspected break-in gives the order of steps (stop trading, sign out every session, revoke tokens, change keys, check orders and the audit log), and a drill shows the first three take under 15 minutes. | must | new: The single actions exist (`docs/security.md`). No runbook in `docs/runbooks/` joins them. 15 minutes is proposed. | Owner request (2026-12-13) |
+| REQ-QUAL-THR-5 | A change that adds an open route, an outside data source, a secret or a way to place an order updates the threat model in the same PR, and the whole model is reviewed once a year and before the first real-money stage. | should | new: The PR rules cover requirement rows only (`docs/requirements/README.md`). | Owner request (2026-12-13) |
 
 ## Conflicts resolved
 
