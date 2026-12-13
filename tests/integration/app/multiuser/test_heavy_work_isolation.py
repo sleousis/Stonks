@@ -19,7 +19,18 @@ LIMIT_SECONDS = 1.0
 
 
 @pytest.fixture
-def busy(app, people):
+def warm(client, people):
+    """Ada uses both routes while nothing runs. The first call of a route
+    pays its one-time setup, which is the same with and without heavy work."""
+    ada = people["ada"]["headers"]
+    r = client.post("/api/halts/kill", json={"scope": "user", "reason": "warm"}, headers=ada)
+    assert r.status_code == 201, r.text
+    r = client.post("/api/tickets/approve", json={"ticket_ids": ["none"]}, headers=ada)
+    assert r.status_code < 500, r.text
+
+
+@pytest.fixture
+def busy(app, people, warm):
     """Bob's lab jobs fill the general pool and a lake writer holds its lane."""
     runner = app.state.services.runner
     hold = threading.Event()

@@ -110,7 +110,7 @@ from stonks.store.state import SqliteState
 
 #: The closed set of job states (REQ-API-JOBS-10). ``interrupted``: the
 #: server stopped before the job ended. It is stored as ``failed`` with
-#: ``interrupted_at`` set (state migration 094) and read as its own state.
+#: ``interrupted_at`` set (state migration 095) and read as its own state.
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
 #: What a running job does when the app prepares to restart
 #: (docs/design/auto-deploy.md section 12.2, REQ-OPS-CD-46):
