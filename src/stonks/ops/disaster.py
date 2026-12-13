@@ -222,6 +222,7 @@ def _restore_volume(
             _place_tree(source.artifacts, target.artifacts)
         with DuckDBLake(target.lake) as lake:
             lake.migrate()
+            lake.record_restore(source.state.parent.name, restored_at=now or datetime.now(UTC))
         with SqliteState(target.state) as state:
             state.migrate()
             secured = secure_restored_state(

@@ -1,7 +1,7 @@
 """Make restored state safe to start on (REQ-ACCT-OPS-8, REQ-QUAL-PRIV-4,
 REQ-OPS-BAK-18).
 
-A backup is older than the data it replaces. Three things in it must not
+A backup is older than the data it replaces. Four things in it must not
 come back to life:
 
 - **Sessions.** A session revoked after the backup was taken is open again
@@ -16,7 +16,11 @@ come back to life:
   broker is halted until a reconcile passes
   (:mod:`stonks.production.restore_halts`).
 
-:func:`secure_restored_state` runs all three on the restored state DB.
+- **Revoked API tokens.** A token revoked after the backup is revoked
+  again, and each person gets a notice saying which of their tokens still
+  work (:mod:`stonks.ops.restored_tokens`, REQ-API-OPS-10).
+
+:func:`secure_restored_state` does all of it on the restored state DB.
 :func:`stonks.ops.restore.restore_backup` calls it after migrations.
 """
 
@@ -30,6 +34,12 @@ from pathlib import Path
 from typing import Any
 
 from stonks.logging import get_logger
+from stonks.ops.restored_tokens import (
+    read_replaced_tokens,
+    revoke_again,
+    tell_people,
+    working_tokens,
+)
 from stonks.production.restore_halts import RESTORE_ACTOR, RestoreHalt, halt_live_books
 from stonks.store.state import SqliteState
 
@@ -45,6 +55,10 @@ class AfterRestore:
     #: Users erased again because the replaced state had deleted them.
     deletions_replayed: list[str] = field(default_factory=list)
     halted: list[RestoreHalt] = field(default_factory=list)
+    #: API tokens that work, tokens revoked again, and people told about it.
+    tokens_working: int = 0
+    tokens_revoked: int = 0
+    people_told: int = 0
 
 
 def secure_restored_state(
@@ -55,9 +69,12 @@ def secure_restored_state(
     settings: Any | None = None,
     data_dir: Path | None = None,
     now: datetime | None = None,
+    backup_at: datetime | None = None,
 ) -> AfterRestore:
-    """End sessions, replay deletions from ``deletions_from`` (a state DB
-    file, read only) and halt the books at a broker."""
+    """End sessions, replay deletions and token revocations from
+    ``deletions_from`` (a state DB file, read only), halt the books at a
+    broker and tell each person which API tokens still work. ``backup_at``:
+    when the backup was taken."""
     stamp = (now or datetime.now(UTC)).astimezone(UTC)
     out = AfterRestore()
     out.sessions_ended = end_sessions(state, now=stamp)
@@ -66,14 +83,39 @@ def secure_restored_state(
             state, deleted_users(deletions_from), data_dir=data_dir, now=stamp
         )
     out.halted = halt_live_books(state, backup_id=backup_id, settings=settings)
+    _settle_tokens(state, out, deletions_from, backup_id=backup_id, backup_at=backup_at, now=stamp)
     _log.warning(
         "restore.secured",
         backup_id=backup_id,
         sessions_ended=out.sessions_ended,
         deletions_replayed=len(out.deletions_replayed),
         halted=[h.portfolio_id for h in out.halted],
+        tokens_working=out.tokens_working,
+        tokens_revoked=out.tokens_revoked,
+        people_told=out.people_told,
     )
     return out
+
+
+def _settle_tokens(
+    state: SqliteState,
+    out: AfterRestore,
+    replaced_state: Path | None,
+    *,
+    backup_id: str,
+    backup_at: datetime | None,
+    now: datetime,
+) -> None:
+    """API tokens (REQ-API-OPS-10): revoke again, count, tell people."""
+    if not (_has_table(state, "api_tokens") and _has_table(state, "notification_outbox")):
+        return
+    replaced = read_replaced_tokens(replaced_state, now=now)
+    out.tokens_revoked = revoke_again(state, replaced)
+    working = working_tokens(state, now=now)
+    out.tokens_working = sum(len(tokens) for tokens in working.values())
+    out.people_told = tell_people(
+        state, working, replaced, backup_id=backup_id, backup_at=backup_at, now=now
+    )
 
 
 def end_sessions(state: SqliteState, *, now: datetime) -> int:
