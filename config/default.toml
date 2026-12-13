@@ -25,7 +25,12 @@ backend = "duckdb"
 memory_limit_gb = 0.0
 memory_fraction = 0.5
 memory_check_seconds = 5.0
-research_timeout_minutes = 1440.0
+# The longest a background job may run. Past it the job stops at its next
+# safe point and ends failed. Ticks and restores always run to their end.
+timeout_minutes = 1440.0
+# Data fetches, exports and tear sheets one person may have waiting or
+# running. Admins are exempt. 0 turns the cap off.
+max_heavy_per_person = 5
 
 [state]
 path = "data/state.sqlite"

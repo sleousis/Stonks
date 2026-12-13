@@ -8499,7 +8499,7 @@ export type Job = {
     /**
      * Status
      */
-    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
     /**
      * Steps
      */
@@ -8568,7 +8568,7 @@ export type JobEvent = {
     /**
      * Status
      */
-    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
     /**
      * Steps
      */
@@ -9287,7 +9287,7 @@ export type LabRunTrials = {
     /**
      * Status
      */
-    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
     /**
      * Total Planned
      */
@@ -38313,7 +38313,7 @@ export type ListJobsData = {
         /**
          * Status
          */
-        status?: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | null;
+        status?: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted' | null;
         /**
          * Kind
          */

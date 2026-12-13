@@ -57,6 +57,15 @@ def test_priority_lane_runs_trading_work_before_older_normal_work():
         lane.shutdown(wait=True)
 
 
+def test_priority_lane_worker_outlives_the_caller_like_a_pool_worker():
+    """Not a daemon: a process that ends waits for the write in hand."""
+    lane = PriorityLane("test")
+    try:
+        assert lane.submit(lambda: threading.current_thread().daemon).result(5) is False
+    finally:
+        lane.shutdown(wait=True)
+
+
 def test_priority_lane_shutdown_cancels_waiting_work():
     lane = PriorityLane("test")
     gate = threading.Event()
@@ -145,7 +154,7 @@ def test_a_tick_starts_within_a_second_while_heavy_jobs_fill_every_worker(runner
         hold.set()
 
 
-# ---- time limit of research jobs (REQ-QUAL-RES-7) --------------------------------
+# ---- the time limit of background jobs (REQ-QUAL-RES-7) ---------------------------
 
 
 def _spin(params, ctx):
@@ -156,16 +165,24 @@ def _spin(params, ctx):
 
 def test_a_research_job_past_its_time_limit_is_stopped_and_recorded(runner):
     runner.register("lab_run", _spin, cancellable=True, restart="wait")
-    runner.register("backup", lambda p, c: time.sleep(0.3), lock="lake_write", restart="wait")
-    job = runner.submit("lab_run", {})
-    ops = runner.submit("backup", {})
-    assert _wait_for(lambda: runner.store.get(job.id).status == "running")
-    assert _wait_for(lambda: runner.store.get(ops.id).status == "running")
-    assert runner.stop_overdue(0.0) == [job.id]  # operator jobs are never stopped
-    final = runner.wait(job.id, timeout=5)
-    assert final.status == "failed"
-    assert "time limit" in (final.error or "")
-    assert runner.wait(ops.id, timeout=5).status == "succeeded"
+    runner.register("ingest", _spin, lock="lake_write", restart="checkpoint")
+    runner.register(
+        "tick",
+        lambda p, c: (time.sleep(0.3), c.check_cancelled()),
+        lock="tick",
+        restart="wait",
+        time_limited=False,
+    )
+    jobs = [runner.submit(kind, {}) for kind in ("lab_run", "ingest")]
+    tick = runner.submit("tick", {})
+    assert _wait_for(lambda: all(runner.store.get(j.id).status == "running" for j in (*jobs, tick)))
+    # a data job stops too, a tick never stops half way
+    assert set(runner.stop_overdue(0.0)) == {j.id for j in jobs}
+    for job in jobs:
+        final = runner.wait(job.id, timeout=5)
+        assert final.status == "failed"
+        assert "time limit" in (final.error or "")
+    assert runner.wait(tick.id, timeout=5).status == "succeeded"
 
 
 def test_a_research_job_inside_its_time_limit_keeps_running(runner):
@@ -182,7 +199,7 @@ def test_a_research_job_inside_its_time_limit_keeps_running(runner):
 def test_the_runner_enforces_its_time_limit_on_its_own(store):
     r = JobRunner(store, max_workers=1, progress_interval=0.02)
     try:
-        r.set_time_limit(lambda: 0.0, check_seconds=0.02)
+        r.set_time_limit(lambda: 0.05, check_seconds=0.02)
         r.register("lab_run", _spin, cancellable=True, restart="wait")
         job = r.submit("lab_run", {})
         final = r.wait(job.id, timeout=5)

@@ -124,7 +124,15 @@ class TickService:
         # ticks mutate the book; never run two at once
         # A tick queued at a stop never runs late after it: the scheduler
         # catches its own fires up with their session dates.
-        runner.register(TICK_JOB, self._handle, lock="tick", restart="wait", requeue=False)
+        # It never stops half way either: the time limit leaves it alone.
+        runner.register(
+            TICK_JOB,
+            self._handle,
+            lock="tick",
+            restart="wait",
+            requeue=False,
+            time_limited=False,
+        )
 
     def list(
         self, who: Who, *, status: TickStatus | None = None, limit: int, offset: int

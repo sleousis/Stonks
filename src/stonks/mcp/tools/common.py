@@ -84,7 +84,7 @@ Confirm = Annotated[
     Field(description="must be true to apply; false (default) returns a preview only"),
 ]
 StrategyStatus = Literal["active", "shadow", "retired"]
-JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
 AssetClass = Literal["equity", "crypto", "commodity", "bond"]
 #: A tuner name. Not a fixed list, so a new tuner (or a plugin) needs no
 #: edit here: ``list_lab_tuners`` names them and the API checks them.

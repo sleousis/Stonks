@@ -357,7 +357,9 @@ On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of 
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
 - **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
 - **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
-- **Research jobs have a time limit.** A backtest, lab run or sweep that runs past `[jobs] research_timeout_minutes` (24 hours) is stopped the same way and ends `failed`. The log line is `jobs.time_limit`.
+- **Background jobs have a time limit.** A job that runs past `[jobs] timeout_minutes` (24 hours) stops at its next safe point, for example between two bars or two tickers, and ends `failed`. A trading run and a restore are never stopped half way. The log line is `jobs.time_limit`.
+- **Each person has a cap on heavy jobs.** One person has at most 5 data fetches, universe refreshes, exports, factor tear sheets and signal checks waiting or running. One more is refused (429 `heavy_queue_full`). Admins are exempt. Lab jobs have their own cap.
+- **A job cut off by a server stop ends `interrupted`.** It did not fail by itself. Start it again.
 - **Lab pools share one cap.** Every lab pool in the app takes its worker processes from one budget, the `[lab.parallel] max_workers` cap. Two lab jobs running side by side never start more processes than the cap. A pool that would get fewer than two runs in-process instead. The log line is `parallel.budget_limited`.
 
 | Setting | Default | Meaning |
@@ -367,7 +369,8 @@ On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of 
 | `[jobs] memory_limit_gb` | `0` | The guard's limit in GB. 0 uses `memory_fraction`. |
 | `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold outside DuckDB before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
 | `[jobs] memory_check_seconds` | `5` | How often the guard reads the app's memory. |
-| `[jobs] research_timeout_minutes` | `1440` | The longest a backtest, lab run or sweep may run. Past it the job ends `failed` with a sentence that names the limit. 0 turns the limit off. Ticks, ingests and backups are never stopped. |
+| `[jobs] timeout_minutes` | `1440` | The longest a background job may run. Past it the job ends `failed` with a sentence that names the limit. 0 turns the limit off. Trading runs and restores always run to their end. |
+| `[jobs] max_heavy_per_person` | `5` | Data fetches, exports and tear sheets one person may have waiting or running. 0 turns the cap off. |
 
 The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. It leaves DuckDB out. DuckDB keeps the blocks it reads cached after a query ends, up to its own `memory_limit`, and that cache counts in the app's private memory. DuckDB is capped by that limit, a job's Python heap is not. So the guard subtracts the memory DuckDB reports (`duckdb_memory()`) for each open lake file. It reads through its own cursor, so it never waits on or blocks an app query. Short scratch databases count as the job's memory. If DuckDB cannot be read, the guard counts all private memory.
 

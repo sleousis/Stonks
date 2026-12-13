@@ -38,6 +38,7 @@ from stonks.calendars.push.base import CalendarPushProvider, PushError
 from stonks.calendars.push.registry import provider_classes
 from stonks.calendars.push.settings import CalendarPushSettings
 from stonks.calendars.tracking import tracked_tickers
+from stonks.core.cancel import checkpoint
 from stonks.logging import get_logger
 from stonks.security import SecretBox
 
@@ -325,6 +326,7 @@ class CalendarPushService:
         links = [r for r in rows if user_ids is None or r["user_id"] in user_ids]
         events = failed = 0
         for link in links:
+            checkpoint()
             try:
                 events += self._push_one(link)
                 error = None

@@ -149,7 +149,7 @@ class AppClient:
         waited = 0.0
         status = str(job.get("status", "queued"))
         backup_id: str | None = None
-        while status not in ("succeeded", "failed", "cancelled"):
+        while status not in ("succeeded", "failed", "cancelled", "interrupted"):
             if waited >= timeout_s:
                 raise BackupFailed(f"the backup did not finish within {int(timeout_s)} s")
             clock.sleep(5)

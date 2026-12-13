@@ -17,6 +17,7 @@ _STATUS = {
     "done": "succeeded",
     "failed": "failed",
     "cancelled": "cancelled",
+    "interrupted": "interrupted",
 }
 
 

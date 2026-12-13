@@ -3957,7 +3957,7 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `stalled_since` | date-time \| null | no |  |
 | `stalled_step` | string \| null | no |  |
 | `started_at` | date-time \| null | no |  |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
 
@@ -3980,7 +3980,7 @@ One ``data:`` payload of the job event stream.
 | `server_time` | date-time \| null | no |  |
 | `stalled_since` | date-time \| null | no |  |
 | `stalled_step` | string \| null | no |  |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
 
@@ -4195,7 +4195,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `run_id` | string \| null | no |  |
 | `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `total_planned` | integer \| null | no |  |
 | `trials` | list[[LabTrialView](#labtrialview)] | no |  |
 | `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |

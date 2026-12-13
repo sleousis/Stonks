@@ -109,6 +109,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.core.cancel import checkpoint as job_checkpoint
 from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
 from stonks.lab.lake_copy import copy_universe_lake
@@ -419,7 +420,10 @@ def _run_planned[T, R](
     on_result: Callable[[int, R], None] | None,
     counter: _Counter | None,
 ) -> list[R]:
-    """:func:`_run` with its pool size settled (1 runs in-process)."""
+    """:func:`_run` with its pool size settled (1 runs in-process). Without
+    a ``checkpoint`` of its own the running job's is used, so a cancel or the
+    time limit stops every pool."""
+    checkpoint = checkpoint or job_checkpoint
     seeds: list[int | None] = (
         list(task_seeds(root_seed, len(tasks))) if root_seed is not None else [None] * len(tasks)
     )

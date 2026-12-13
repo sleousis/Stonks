@@ -26,6 +26,7 @@ from typing import Any
 
 from stonks.accounts.audit import AuditLog
 from stonks.app.errors import ConflictError, NotFoundError
+from stonks.core.cancel import checkpoint
 from stonks.store.state import SqliteState
 
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
@@ -198,11 +199,13 @@ class DataExportService:
                 target = self._data_dir() / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(self._zip(user_id, payload))
-            except Exception as exc:
+            except BaseException as exc:  # the time limit stops it with a signal
                 state.execute(
                     "UPDATE account_exports SET status = 'failed', error = ? WHERE id = ?",
                     ["the export could not be written; try again", export_id],
                 )
+                if not isinstance(exc, Exception):
+                    raise
                 raise ConflictError("the export could not be written; try again") from exc
             with state.transaction():
                 state.execute(
@@ -247,6 +250,7 @@ class DataExportService:
             ),
         )
         for table in tables:
+            checkpoint()
             if table in _SKIP or table in ("users", "audit_log"):
                 continue
             cols = columns[table]

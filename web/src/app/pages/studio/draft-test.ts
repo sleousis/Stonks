@@ -264,6 +264,8 @@ export class DraftTest {
         return h.error() ? t('Failed.') : msg || t('Failed.');
       case 'cancelled':
         return t('Cancelled.');
+      case 'interrupted':
+        return t('Interrupted when Stonks restarted.');
       default:
         return t('Waiting for a worker…');
     }

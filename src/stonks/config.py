@@ -284,8 +284,8 @@ def check_memory_size(value: str) -> str:
 
 
 class JobsConfig(BaseModel):
-    """``[jobs]``: the memory guard of the in-app job runner
-    (app/memory_guard.py, the 2026-12-08 incident). When the app's private
+    """``[jobs]``: the limits of the in-app job runner. The memory guard
+    (app/memory_guard.py, the 2026-12-08 incident): When the app's private
     memory outside DuckDB's cache passes the limit, the guard stops every running research job
     (backtests, lab runs, sweeps) with a plain error, so a runaway job
     cannot take the app and the machine down."""
@@ -297,10 +297,15 @@ class JobsConfig(BaseModel):
     memory_fraction: float = Field(default=0.5, ge=0.0, le=1.0)
     # How often the guard samples the app's memory.
     memory_check_seconds: float = Field(default=5.0, gt=0.0)
-    # The longest a research job (backtest, lab run, sweep) may run, in
-    # minutes. Past it the job is stopped and ends ``failed`` with a plain
-    # sentence (REQ-QUAL-RES-7). 0 turns the limit off.
-    research_timeout_minutes: float = Field(default=1440.0, ge=0.0)
+    # The longest a background job may run, in minutes. Past it the job
+    # stops at its next safe point and ends ``failed`` with a plain sentence
+    # (REQ-QUAL-RES-7). Ticks and restores always run to their end. 0 turns
+    # the limit off.
+    timeout_minutes: float = Field(default=1440.0, ge=0.0)
+    # Heavy jobs outside the lab (data fetches, exports, tear sheets) one
+    # person may have waiting or running (REQ-QUAL-RES-14). Admins are
+    # exempt. 0 turns the cap off.
+    max_heavy_per_person: int = Field(default=5, ge=0)
 
     def memory_limit_bytes(self) -> int | None:
         """The limit in bytes, or ``None`` when the guard is off or the

@@ -14,6 +14,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
+from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
@@ -165,6 +166,15 @@ class IngestService:
             self._ctx.build_source(request.source)  # fail fast when it isn't configured
         return self._runner.submit(
             INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id, priority=priority
+        )
+
+    def submit_as(self, request: IngestRequest, principal: Principal) -> Job:
+        """Queue an ingest for ``principal``. The scheduler's price ingest (a
+        service account's) is trading work and goes first in the lane."""
+        return self.submit(
+            request,
+            owner_id=principal.user_id,
+            priority=principal.kind == "service" and request.kind == "prices",
         )
 
     def run(self, request: IngestRequest, progress: JobContext | None = None) -> IngestResultView:

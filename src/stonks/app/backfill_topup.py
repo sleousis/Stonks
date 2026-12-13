@@ -105,9 +105,11 @@ def run_topup(
     source: DataSource,
     clock: Callable[[], datetime] | None = None,
     sleep: Callable[[float], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> BackfillTopupView:
     """Run the top-up phases over an open ``lake`` and state DB. The
-    caller owns both (the server's connection, or the local backend's)."""
+    caller owns both (the server's connection, or the local backend's).
+    ``should_stop`` ends it between two batches."""
     from stonks.ingest.backfill.service import (
         build_runner,
         free_source_factory,
@@ -143,6 +145,7 @@ def run_topup(
         clock=clock,
         sleep=sleep,
         sources=free_source_factory(settings.sources),
+        should_stop=should_stop,
     )
     report = runner.run()
     return BackfillTopupView(
@@ -200,7 +203,7 @@ class BackfillTopupService:
                 self._ctx.state() as state,
                 step("topup", "Refreshing", detail=", ".join(request.phases or []) or None),
             ):
-                return run_topup(
+                view = run_topup(
                     settings,
                     lake,
                     state,
@@ -208,7 +211,11 @@ class BackfillTopupService:
                     source=source,
                     clock=clock,
                     sleep=clock.sleep if clock is not None else None,
+                    should_stop=None if progress is None else lambda: progress.cancel_requested,
                 )
+            if progress is not None:
+                progress.check_cancelled()  # stopped by the time limit, not finished
+            return view
         finally:
             _close(source)
 

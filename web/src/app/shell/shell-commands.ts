@@ -1,6 +1,7 @@
 import { DestroyRef, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { jobBroke } from '../api/models';
 import { OperationsService } from '../api/operations.service';
 import { TicksService } from '../api/ticks.service';
 import type { Permission } from '../core/auth/permissions';
@@ -190,8 +191,8 @@ export function registerShellCommands(): void {
           msg('See the sized orders on the Trading runs page.'),
           msg('Dry run finished'),
         );
-      else if (last?.status === 'failed')
-        toasts.error(last.error ?? msg('The dry run failed.'), msg('Dry run failed'));
+      else if (jobBroke(last?.status))
+        toasts.error(last?.error ?? msg('The dry run failed.'), msg('Dry run failed'));
     } catch {
       // The error interceptor already showed the API's message.
     }
@@ -212,8 +213,8 @@ export function registerShellCommands(): void {
       const last = await jobs.track(job.id, destroyRef).finished;
       if (last?.status === 'succeeded')
         toasts.success(msg('The backup is checked and on disk.'), msg('Backup done'));
-      else if (last?.status === 'failed')
-        toasts.error(last.error ?? msg('The backup failed.'), msg('Backup failed'));
+      else if (jobBroke(last?.status))
+        toasts.error(last?.error ?? msg('The backup failed.'), msg('Backup failed'));
     } catch {
       // The error interceptor already showed the API's message.
     }

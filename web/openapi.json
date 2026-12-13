@@ -15727,7 +15727,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -15905,7 +15906,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -17465,7 +17467,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -72827,7 +72830,8 @@
                     "running",
                     "succeeded",
                     "failed",
-                    "cancelled"
+                    "cancelled",
+                    "interrupted"
                   ],
                   "type": "string"
                 },

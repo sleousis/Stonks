@@ -8390,5 +8390,7 @@
   "Loading the earlier versions": "Φόρτωση των προηγούμενων εκδόσεων",
   "No trades match these filters": "Καμία συναλλαγή δεν ταιριάζει με αυτά τα φίλτρα",
   "Change or clear the filters to see more trades.": "Αλλάξτε ή καθαρίστε τα φίλτρα για να δείτε περισσότερες συναλλαγές.",
-  "Trades CSV": "CSV συναλλαγών"
+  "Trades CSV": "CSV συναλλαγών",
+  "Waiting for a worker": "Αναμονή για διαθέσιμη διεργασία",
+  "{line}, number {position} in line": "{line}, θέση {position} στη σειρά"
 }

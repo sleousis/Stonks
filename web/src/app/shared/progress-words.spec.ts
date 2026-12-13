@@ -129,6 +129,7 @@ describe('progress words', () => {
     expect(prunedText(12, 'trial')).toBe('and 12 earlier trials');
     expect(queuedText(null)).toBe('Waiting for a worker');
     expect(queuedText('lake_write')).toBe('Waiting for the lake writer');
+    expect(queuedText(null, 2)).toBe('Waiting for a worker, number 2 in line');
     expect(queuedText('tick')).toBe('Waiting for the trading run lane');
   });
 

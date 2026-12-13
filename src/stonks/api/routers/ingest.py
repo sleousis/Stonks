@@ -45,7 +45,7 @@ def start_ingest(
     body: IngestRequest, services: ServicesDep, principal: PrincipalDep, response: Response
 ) -> Job:
     """Queue an ingest run; poll ``/api/jobs/{id}`` or stream its events."""
-    return accepted(services.ingest.submit(body, owner_id=principal.user_id), response)
+    return accepted(services.ingest.submit_as(body, principal), response)
 
 
 @router.get(

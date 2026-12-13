@@ -215,7 +215,14 @@ class UniverseService:
             (UNIVERSE_REFRESH_JOB, self._handle_refresh),
             (UNIVERSE_ENSURE_JOB, self._handle_ensure),
         ):
-            runner.register(kind, handler, lock=LAKE_WRITE_LANE, operation=False, restart="wait")
+            runner.register(
+                kind,
+                handler,
+                lock=LAKE_WRITE_LANE,
+                operation=False,
+                restart="wait",
+                fair_share=True,
+            )
 
     # ---- definitions -------------------------------------------------------------
 
@@ -464,6 +471,7 @@ class UniverseService:
         self.get(universe_id, principal)
         _interval(request.interval)
         self._ctx.build_source(request.source)  # fail fast when it isn't configured
+        self._runner.check_submit(UNIVERSE_ENSURE_JOB, owner_id)  # before the quota is charged
         if owner_id is not None:
             from stonks.quotas.service import estimate_credits, quotas_for
 

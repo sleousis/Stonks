@@ -108,7 +108,10 @@ from stonks.lab.offload.executor import InProcessLabExecutor, LabExecutor
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
-JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+#: The closed set of job states (REQ-API-JOBS-10). ``interrupted``: the
+#: server stopped before the job ended. It is stored as ``failed`` with
+#: ``interrupted_at`` set (state migration 093) and read as its own state.
+JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
 #: What a running job does when the app prepares to restart
 #: (docs/design/auto-deploy.md section 12.2, REQ-OPS-CD-46):
 #: ``wait`` runs to its end and the drain waits for it; ``checkpoint`` stops
@@ -116,7 +119,7 @@ JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 #: start; ``rerun`` is short and idempotent: it is parked and run again.
 RestartPolicy = Literal["wait", "checkpoint", "rerun"]
 RESTART_POLICIES: tuple[str, ...] = ("wait", "checkpoint", "rerun")
-TERMINAL_STATUSES: frozenset[str] = frozenset({"succeeded", "failed", "cancelled"})
+TERMINAL_STATUSES: frozenset[str] = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
 
 #: What everyone reads when a job stopped on an unexpected exception. The
 #: exception itself is kept in ``Job.error_detail`` for admins.
@@ -484,30 +487,30 @@ class JobStore:
         return job
 
     def recover_interrupted(self, keep_queued: Callable[[str], bool] | None = None) -> int:
-        """Mark jobs left ``running`` by a dead process as failed (a real
-        crash). Worker jobs are left alone: a lab worker owns them (it fails
+        """Mark jobs left ``running`` by a dead process as ``interrupted`` (a
+        real crash). Worker jobs are left alone: a lab worker owns them (it fails
         its own lost jobs through the heartbeat lease).
 
         ``queued`` jobs (held, parked or waiting for a worker) are kept when
         ``keep_queued(kind)`` says so, and start again after the start
-        (REQ-OPS-CD-57); without ``keep_queued`` they fail as before."""
+        (REQ-OPS-CD-57); without ``keep_queued`` they end ``interrupted`` too."""
         now = _now()
         with self._state() as s:
             cur = s.execute(
-                "UPDATE jobs SET status='failed', finished_at=?, "
+                "UPDATE jobs SET status='failed', finished_at=?, interrupted_at=?, "
                 "error='interrupted: the server stopped before the job finished' "
                 "WHERE status = 'running' AND executor = 'local'",
-                [now],
+                [now, now],
             )
             count = cur.rowcount
             rows = s.sql("SELECT id, kind FROM jobs WHERE status='queued' AND executor='local'")
             drop = [r["id"] for r in rows if keep_queued is None or not keep_queued(r["kind"])]
             for job_id in drop:
                 s.execute(
-                    "UPDATE jobs SET status='failed', finished_at=?, "
+                    "UPDATE jobs SET status='failed', finished_at=?, interrupted_at=?, "
                     "error='interrupted: the server restarted before the job started' "
                     "WHERE id=? AND status='queued'",
-                    [now, job_id],
+                    [now, now, job_id],
                 )
             return count + len(drop)
 
@@ -616,9 +619,13 @@ class JobStore:
         if owner_id is not None:
             where.append("owner_id = ?")
             params.append(owner_id)
-        if status is not None:
+        if status == "interrupted":
+            where.append("status = 'failed' AND interrupted_at IS NOT NULL")
+        elif status is not None:
             where.append("status = ?")
             params.append(status)
+            if status == "failed":
+                where.append("interrupted_at IS NULL")
         if kind is not None:
             where.append("kind = ?")
             params.append(kind)
@@ -779,6 +786,8 @@ class JobContext:
 JobHandler = Callable[[dict[str, Any], JobContext], Any]
 #: ``gate(kind, owner_id)``: may a queued job of ``kind`` start now?
 StartGate = Callable[[str, str | None], bool]
+#: ``gate(kind, owner_id)``: raises when the person may not queue ``kind`` now.
+SubmitGate = Callable[[str, str | None], None]
 
 
 @dataclass
@@ -910,6 +919,10 @@ class _Registration:
     #: Kept and started again after a restart. Ticks are not: a late
     #: trading run is worse than none, and the scheduler catches up.
     requeue: bool = True
+    #: The time limit stops it at a safe point (REQ-QUAL-RES-7).
+    time_limited: bool = True
+    #: Counts toward the per-person cap of heavy work (REQ-QUAL-RES-14).
+    fair_share: bool = False
 
 
 #: How long a short write waits for its lane before the caller gets a
@@ -971,6 +984,8 @@ class JobRunner:
         #: Decides whether a queued job may start now (the lab fairness
         #: cap, REQ-LAB-PAR-5); ``None`` starts everything at once.
         self._start_gate: StartGate | None = None
+        #: Refuses one more heavy job of a person (:meth:`set_submit_gate`).
+        self._submit_gate: SubmitGate | None = None
         self._start_lock = threading.Lock()
         #: Jobs the start gate held back, waiting for their next try.
         self._deferred: set[str] = set()
@@ -979,8 +994,7 @@ class JobRunner:
         self._holding = threading.Event()
         #: The memory guard watching this runner's jobs (:meth:`watch_memory`).
         self._memory_guard: Any = None
-        #: Seconds a research job may run (``None``: no limit), read on
-        #: every check (:meth:`set_time_limit`, REQ-QUAL-RES-7).
+        #: Seconds a job may run (``None``: no limit), read on every check (:meth:`set_time_limit`, REQ-QUAL-RES-7).
         self._time_limit: Callable[[], float | None] = lambda: None
         self._time_check_seconds = 5.0
         self._time_checked = 0.0
@@ -1016,6 +1030,8 @@ class JobRunner:
         operation: bool | None = None,
         restart: RestartPolicy | None = None,
         requeue: bool = True,
+        time_limited: bool = True,
+        fair_share: bool = False,
     ) -> None:
         """Register ``handler`` for ``kind``. Jobs sharing a ``lock`` name
         run one at a time on that lock's own worker (e.g. every lake writer
@@ -1027,7 +1043,11 @@ class JobRunner:
         ``restart`` says what the job does when the app restarts (see
         :data:`RestartPolicy`); every kind declares one (a test checks).
         ``requeue=False`` kinds that were queued at a stop are not started
-        again after it."""
+        again after it. ``time_limited=False`` is for the few kinds that must
+        never stop half way (a tick, a restore): the time limit leaves them
+        alone (REQ-QUAL-RES-7). ``fair_share`` marks heavy work a person
+        starts (a data fetch, an export): the per-person cap counts these
+        (:meth:`set_submit_gate`, REQ-QUAL-RES-14)."""
         if restart is not None and restart not in RESTART_POLICIES:
             raise ValueError(f"restart must be one of {RESTART_POLICIES}, got {restart!r}")
         with self._guard:
@@ -1038,6 +1058,8 @@ class JobRunner:
                 operation=lock is not None if operation is None else operation,
                 restart=restart,
                 requeue=requeue,
+                time_limited=time_limited,
+                fair_share=fair_share,
             )
             if lock is not None and lock not in self._lanes:
                 self._lanes[lock] = PriorityLane(lock)
@@ -1045,6 +1067,30 @@ class JobRunner:
     @property
     def kinds(self) -> list[str]:
         return sorted(self._handlers)
+
+    @property
+    def fair_share_kinds(self) -> list[str]:
+        """The kinds the per-person cap of heavy work counts."""
+        return sorted(k for k, reg in self._handlers.items() if reg.fair_share)
+
+    @property
+    def unlimited_kinds(self) -> list[str]:
+        """The kinds the time limit never stops."""
+        return sorted(k for k, reg in self._handlers.items() if not reg.time_limited)
+
+    def set_submit_gate(self, gate: SubmitGate | None) -> None:
+        """``gate(kind, owner_id)`` raises when that person may not queue one
+        more ``fair_share`` job; :meth:`submit` asks it before the row
+        exists."""
+        self._submit_gate = gate
+
+    def check_submit(self, kind: str, owner_id: str | None) -> None:
+        """Raise when ``owner_id`` may not queue one more ``kind`` job now
+        (the per-person cap). :meth:`submit` calls it, and a service calls it
+        first when it charges a quota or writes a row before the submit."""
+        reg = self._handlers.get(kind)
+        if reg is not None and reg.fair_share and self._submit_gate is not None:
+            self._submit_gate(kind, owner_id)
 
     def restart_policy(self, kind: str) -> RestartPolicy | None:
         reg = self._handlers.get(kind)
@@ -1156,6 +1202,7 @@ class JobRunner:
         reg = self._handlers.get(kind)
         if reg is None:
             raise ValidationError(f"unknown job kind {kind!r}; known: {self.kinds}")
+        self.check_submit(kind, owner_id)
         if self._lab_executor.offloads(kind, params):
             return self._offload(kind, params, owner_id)
         if self._holding.is_set() and not during_drain:
@@ -1402,8 +1449,8 @@ class JobRunner:
         the process exit sooner: ``concurrent.futures`` joins every worker
         thread at interpreter exit, so the process lives until the running
         jobs return. A job still running when the process is killed is
-        marked failed by :meth:`JobStore.recover_interrupted` at the next
-        startup.
+        marked ``interrupted`` by :meth:`JobStore.recover_interrupted` at the
+        next startup.
 
         ``keep_queued`` (the app's own stop): jobs that never started stay
         ``queued`` (held) and start after the next start, and running
@@ -1620,8 +1667,8 @@ class JobRunner:
     def set_time_limit(
         self, limit: Callable[[], float | None], *, check_seconds: float = 5.0
     ) -> None:
-        """``limit()`` is the seconds a research job may run (``None`` or 0
-        and below: no limit). Checked every ``check_seconds`` while jobs run;
+        """``limit()`` is the seconds a job may run (``None`` or 0 and below:
+        no limit). Checked every ``check_seconds`` while jobs run;
         an overdue one is stopped like the memory guard stops it
         (:meth:`stop_overdue`)."""
         self._time_limit = limit
@@ -1637,17 +1684,22 @@ class JobRunner:
             self.stop_overdue(limit)
 
     def stop_overdue(self, limit_seconds: float) -> list[str]:
-        """Stop every running research job that started more than
-        ``limit_seconds`` ago: it ends ``failed`` with a plain sentence
-        that names the time limit. Ticks, ingests and backups are never
-        stopped (the scheduler bounds its own runs). Returns the ids."""
+        """Stop every running job that started more than ``limit_seconds``
+        ago: at its next safe point (between two bars, tickers or tables) it
+        ends ``failed`` with a plain sentence that names the time limit.
+        Kinds registered ``time_limited=False`` (ticks, restores) run to
+        their end. Returns the ids."""
         cutoff = datetime.now(UTC).timestamp() - limit_seconds
         hours = limit_seconds / 3600.0
         reason = (
             f"The job passed its time limit of {hours:g} hours and was stopped. "
-            "Try a smaller run, or ask an admin to raise [jobs] research_timeout_minutes."
+            "Try a smaller run, or ask an admin to raise [jobs] timeout_minutes."
         )
-        asked = self.abort_research(reason, started_before=datetime.fromtimestamp(cutoff, tz=UTC))
+        asked = self._abort_running(
+            reason,
+            lambda reg: reg.time_limited,
+            started_before=datetime.fromtimestamp(cutoff, tz=UTC),
+        )
         if asked:
             _log.warning("jobs.time_limit", job_ids=asked, limit_seconds=limit_seconds)
         return asked
@@ -1657,7 +1709,6 @@ class JobRunner:
         reason: str,
         *,
         started_after: datetime | None = None,
-        started_before: datetime | None = None,
     ) -> list[str]:
         """Stop every running research job of this process that can stop
         (cancellable, not an operator job): each ends ``failed`` with
@@ -1666,6 +1717,22 @@ class JobRunner:
         ``started_after``, only jobs that started later are stopped (the
         memory guard's trip, app/memory_guard.py). Returns the ids asked to
         stop (jobs already asked are left out)."""
+        return self._abort_running(
+            reason,
+            lambda reg: reg.cancellable and not reg.operation,
+            started_after=started_after,
+        )
+
+    def _abort_running(
+        self,
+        reason: str,
+        wanted: Callable[[_Registration], bool],
+        *,
+        started_after: datetime | None = None,
+        started_before: datetime | None = None,
+    ) -> list[str]:
+        """Ask every running job whose registration is ``wanted`` (and that
+        started inside the window) to stop with ``reason``."""
         with self._guard:
             contexts = dict(self._contexts)
         asked: list[str] = []
@@ -1673,12 +1740,14 @@ class JobRunner:
             if ctx.abort_reason is not None:
                 continue
             reg = self._registration_for(job_id)
-            if reg is None or not reg.cancellable or reg.operation:
+            if reg is None or not wanted(reg):
                 continue
             try:
                 job = self._store.get(job_id)
-            except Exception:  # an unreadable row: stop it anyway
-                job = None
+            except Exception:
+                if started_before is not None:
+                    continue  # its age is unknown: the next check decides
+                job = None  # the guard stops an unreadable row anyway
             if job is not None:
                 if job.status != "running":
                     continue
@@ -1819,13 +1888,15 @@ def _row_to_job(
 ) -> Job:
     keys = row.keys()
     status = row["status"]
+    if status == "failed" and "interrupted_at" in keys and row["interrupted_at"] is not None:
+        status = "interrupted"
     kind = row["kind"]
     doc = parse_document(row["progress_json"]) if "progress_json" in keys else None
     if doc is not None and status in TERMINAL_STATUSES and _has_live_nodes(doc):
         # The process ended without closing the tree (it died, or a remote
         # worker's last heartbeat came before the end): close it the way
         # the job ended.
-        doc = freeze_snapshot(doc, status)
+        doc = freeze_snapshot(doc, "failed" if status == "interrupted" else status)
     progress_tree: JobProgress | None = None
     steps: list[ProgressStep] = []
     if doc is not None:

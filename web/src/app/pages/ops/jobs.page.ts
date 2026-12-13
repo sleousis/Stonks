@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 
 import { JobsApiService } from '../../api/jobs-api.service';
-import type { Job } from '../../api/models';
+import { type Job, jobBroke } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo } from '../../core/format/format';
@@ -443,11 +443,11 @@ function toRow(job: Job, active: boolean): Row {
   const steps: ProgressStep[] = f.steps ?? [];
   let line: string | null = null;
   const stalled = active && job.status === 'running' && !!f.stalled_since;
-  if (job.status === 'queued') line = queuedText(f.lane);
+  if (job.status === 'queued') line = queuedText(f.lane, job.queue_position);
   else if (stalled) line = serverStalledText(stalledSeconds(job, f), f.stalled_step ?? null);
   else if (steps.length) line = pathLine(steps);
   else if (active) line = job.message ?? null;
-  else if (job.status === 'failed') line = job.error ?? null;
+  else if (jobBroke(job.status)) line = job.error ?? null;
   const eta = active && !stalled && f.eta_seconds != null ? overallEtaText(f.eta_seconds) : null;
   const started = job.started_at ?? job.created_at;
   const when = active

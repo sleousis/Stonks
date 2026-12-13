@@ -4903,7 +4903,8 @@
                   "running",
                   "succeeded",
                   "failed",
-                  "cancelled"
+                  "cancelled",
+                  "interrupted"
                 ],
                 "type": "string"
               },

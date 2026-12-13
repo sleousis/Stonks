@@ -21,6 +21,14 @@ def test_the_contract_lists_the_job_states_as_a_closed_enum():
     status = _job_schema()["properties"]["status"]
     assert status["type"] == "string"
     assert status["enum"] == list(get_args(JobStatus))
+    assert set(status["enum"]) == {
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "interrupted",
+    }
 
 
 def test_the_terminal_states_are_part_of_the_closed_set():

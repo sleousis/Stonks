@@ -150,7 +150,7 @@ def test_restart_recovery_leaves_worker_jobs_alone(runner, path):
     local = store.create("light", {})
     assert store.recover_interrupted() == 1
     assert store.get(job.id).status == "queued"
-    assert store.get(local.id).status == "failed"
+    assert store.get(local.id).status == "interrupted"
 
 
 def test_run_claimed_executes_a_job_another_process_claimed(path):

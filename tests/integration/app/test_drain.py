@@ -472,6 +472,15 @@ def test_every_job_kind_declares_a_restart_policy(settings, seeded):
         svc.shutdown()
 
 
+def test_only_ticks_and_restores_escape_the_time_limit(settings, seeded):
+    """REQ-QUAL-RES-7: every other background job stops past its limit."""
+    svc = Services.create(AppContext(settings, source_factory=FakeDataSource))
+    try:
+        assert svc.runner.unlimited_kinds == ["backup_restore", "tick"]
+    finally:
+        svc.shutdown()
+
+
 def test_every_drain_participant_module_builds(settings, seeded):
     from stonks.app.drain_participants import participant_names
 
