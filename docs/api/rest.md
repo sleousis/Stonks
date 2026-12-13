@@ -2320,6 +2320,8 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `interval` | string | yes |  |
 | `last_bar` | date-time | yes |  |
 | `rows` | integer | yes |  |
+| `run_id` | integer \| null | no |  |
+| `source` | string \| null | no |  |
 | `ticker` | string | yes |  |
 
 ### CoveredCallRowView
@@ -7850,6 +7852,8 @@ A research session: what to look for, on which universe, and budgets that may on
 | `next_steps` | list[string] | yes |  |
 | `sessions_ended` | integer | no |  |
 | `state_migrations_applied` | list[integer] | yes |  |
+| `tokens_revoked` | integer | no |  |
+| `tokens_working` | integer | no |  |
 
 ### ResumeCheckView
 
@@ -10434,7 +10438,9 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `moved` | boolean | yes |  |
 | `objective` | string \| null | yes |  |
 | `restated_tickers` | list[string] | no |  |
+| `restored_since_run` | string \| null | no |  |
 | `run_id` | string \| null | yes |  |
+| `run_on_restored_lake` | string \| null | no |  |
 | `score_delta` | number \| null | yes |  |
 | `stored_score` | number \| null | yes |  |
 | `target` | string | yes |  |

@@ -215,6 +215,10 @@ def restore(
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
         typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    typer.echo(
+        f"API tokens still working: {secured.tokens_working}"
+        f" ({secured.tokens_revoked} revoked again, {secured.people_told} people told)"
+    )
     for halt in secured.halted:
         typer.echo(
             f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"
@@ -289,6 +293,10 @@ def restore_snapshot_cmd(
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
         typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    typer.echo(
+        f"API tokens still working: {secured.tokens_working}"
+        f" ({secured.tokens_revoked} revoked again, {secured.people_told} people told)"
+    )
     for halt in secured.halted:
         typer.echo(
             f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"

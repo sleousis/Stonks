@@ -7,6 +7,7 @@ import {
   kindLabel,
   runStatusLabel,
   sourceLabel,
+  writerLabel,
   updateOutcome,
 } from './data-labels';
 
@@ -45,6 +46,14 @@ describe('data labels', () => {
     expect(intervalLabel('1d')).toBe('Daily');
     expect(intervalLabel('15m')).toBe('15 minutes');
     expect(intervalLabel('4h')).toBe('4h');
+  });
+
+  it('says who last wrote a price series (REQ-DATA-STORE-13)', () => {
+    expect(writerLabel('yahoo')).toBe('Yahoo Finance');
+    expect(writerLabel('stream')).toBe('Live prices');
+    expect(writerLabel('aggregate:15m')).toBe('Built from stored prices (15 minutes)');
+    expect(writerLabel('quarantine_release')).toBe('A price an admin released');
+    expect(writerLabel('unknown')).toBe('Not recorded');
   });
 
   it('names providers, kinds and outcomes in trader words', () => {
