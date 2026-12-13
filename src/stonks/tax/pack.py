@@ -4,8 +4,9 @@ it. Pure: rows in, bytes out. Not tax advice.
 
 Fees and interest come from charges the caller collected. A fee is positive
 when you paid it. Interest is positive when you received it. A charge whose
-currency has no stored rate has an empty base amount (never guessed), and
-the README counts such rows per file.
+currency has no stored rate has an empty base amount (never guessed), its
+``gap`` cell says why, and the README counts such rows per file. Each CSV
+opens with the same note rows as the single tax files.
 """
 
 from __future__ import annotations
@@ -18,7 +19,18 @@ from datetime import date
 from typing import Any, Literal
 
 from stonks.fx import FxRates
-from stonks.tax.export import DIVIDEND_COLUMNS, GAINS_COLUMNS, OPEN_LOT_COLUMNS, to_csv
+from stonks.tax.export import (
+    DIVIDEND_COLUMNS,
+    ESTIMATE_NOTICE,
+    GAINS_COLUMNS,
+    OPEN_LOT_COLUMNS,
+    TaxFileKind,
+    file_notes,
+    fx_gap,
+    supported_notice,
+    to_csv,
+)
+from stonks.tax.lots import TaxSettings
 
 __all__ = [
     "FEE_COLUMNS",
@@ -45,6 +57,7 @@ FEE_COLUMNS = (
     "base_currency",
     "amount_base",
     "in_gains",
+    "gap",
 )
 
 INTEREST_COLUMNS = (
@@ -55,6 +68,7 @@ INTEREST_COLUMNS = (
     "amount",
     "base_currency",
     "amount_base",
+    "gap",
 )
 
 #: Any fixed time: the same rows make the same file.
@@ -81,6 +95,9 @@ class PackFile:
     rows: Sequence[Mapping[str, Any]]
     #: The column that is empty when a row has no FX rate.
     base_column: str
+    kind: TaxFileKind
+    #: What the rows cover, for the notes on top of the file.
+    period: str
 
     @property
     def unconverted(self) -> int:
@@ -130,7 +147,13 @@ def pack_files(
 ) -> list[PackFile]:
     return [
         PackFile(
-            f"gains-{year}.csv", "what each sale made or lost", GAINS_COLUMNS, gains, "gain_base"
+            f"gains-{year}.csv",
+            "what each sale made or lost",
+            GAINS_COLUMNS,
+            gains,
+            "gain_base",
+            "gains",
+            f"tax year {year}",
         ),
         PackFile(
             f"dividends-{year}.csv",
@@ -138,6 +161,8 @@ def pack_files(
             DIVIDEND_COLUMNS,
             dividends,
             "net_base",
+            "dividends",
+            f"tax year {year}",
         ),
         PackFile(
             f"open-lots-{lots_day.isoformat()}.csv",
@@ -145,6 +170,8 @@ def pack_files(
             OPEN_LOT_COLUMNS,
             lots,
             "cost_basis_base",
+            "open_lots",
+            f"lots open on {lots_day.isoformat()}",
         ),
         PackFile(
             f"fees-{year}.csv",
@@ -152,6 +179,8 @@ def pack_files(
             FEE_COLUMNS,
             fees,
             "amount_base",
+            "fees",
+            f"tax year {year}",
         ),
         PackFile(
             f"interest-{year}.csv",
@@ -159,6 +188,8 @@ def pack_files(
             INTEREST_COLUMNS,
             interest,
             "amount_base",
+            "interest",
+            f"tax year {year}",
         ),
     ]
 
@@ -169,7 +200,7 @@ def build_pack(
     portfolio: str,
     year: int,
     base: str,
-    jurisdiction: str,
+    settings: TaxSettings,
     notes: Sequence[str] = (),
 ) -> bytes:
     """The ZIP: a README first, then one CSV per file, empty ones with
@@ -177,12 +208,13 @@ def build_pack(
     lines = [
         f"Tax pack {year}",
         "",
-        "These files are an estimate to help you or your accountant. They are not tax advice.",
+        ESTIMATE_NOTICE,
+        supported_notice(),
         "",
         f"Portfolio: {portfolio}",
         f"Year: {year}, 1 January to 31 December",
         f"Base currency: {base}",
-        f"Jurisdiction: {jurisdiction}",
+        f"Jurisdiction: {settings.jurisdiction}",
         *notes,
         "",
         "Files:",
@@ -197,7 +229,8 @@ def build_pack(
     with zipfile.ZipFile(buf, "w") as z:
         _write(z, "README.txt", "\n".join(lines) + "\n")
         for f in files:
-            _write(z, f.name, to_csv(f.columns, [dict(r) for r in f.rows]))
+            top = file_notes(f.kind, settings, base, f.rows, period=f.period)
+            _write(z, f.name, to_csv(f.columns, [dict(r) for r in f.rows], top))
     return buf.getvalue()
 
 
@@ -221,4 +254,5 @@ def _amounts(c: Charge, base: str, fx: FxRates) -> dict[str, str]:
         "amount": f"{c.amount:.2f}",
         "base_currency": base,
         "amount_base": "" if converted is None else f"{converted:.2f}",
+        "gap": fx_gap(fx, base, (currency, c.day)),
     }
