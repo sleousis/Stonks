@@ -189,7 +189,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)) | 08:15 UTC | none |
-| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share fills only) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
+| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
@@ -1582,9 +1582,11 @@ Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumul
 Only deposits and withdrawals are flows. Dividends, interest and fees stay inside the return. A broker book's flows come from its sync. A broker flow in another currency than its account is converted to the account currency at the stored FX rate of its day. When no rate exists, TWR and MWR are left out and the view names the currency. On a simulated book, record them yourself. Recording one also moves the book's cash:
 
 ```bash
-uv run stonks cash-flows record --kind deposit --amount 5000 [--date YYYY-MM-DD] [--note ...] --user you@example.com
+uv run stonks cash-flows record --kind deposit --amount 5000 [--currency EUR] [--date YYYY-MM-DD] [--note ...] --user you@example.com
 uv run stonks cash-flows list --user you@example.com
 ```
+
+An amount in another currency than the portfolio's is converted at the stored FX rate of its day. The row keeps what was paid, its currency and the rate. With no stored rate it is refused. `GET /api/exports/cash-flows` downloads the flows, `GET /api/exports/pnl` the daily P&L and `GET /api/exports/positions` the holdings and cash, each with its currency and ISO dates.
 
 The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
 

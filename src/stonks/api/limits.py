@@ -8,22 +8,26 @@
 - :class:`BodyLimitMiddleware` answers 413 ``too_large`` to a body over
   ``[api] max_body_bytes`` (10 MB), or ``max_upload_bytes`` (50 MB) for an
   upload (a multipart body or a route in :data:`UPLOAD_PATHS`), before any
-  route reads it (REQ-API-OPS-3).
+  route reads it (REQ-API-OPS-3). A route in :data:`BODY_CAPS` has a
+  smaller cap of its own, named in the refusal.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import re
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from stonks.app.errors import AppError
+from stonks.journal.store import MAX_IMAGE_BYTES
 
 #: Routes whose body is a file (a CSV statement, an index history): they
 #: take ``max_upload_bytes``, like any multipart body.
@@ -33,6 +37,26 @@ UPLOAD_PATHS = frozenset(
         "/api/statement-imports/preview",
         "/api/universes/index-history",
     }
+)
+
+
+@dataclass(frozen=True)
+class BodyCap:
+    """A route that never needs the general body limit."""
+
+    path: re.Pattern[str]
+    max_bytes: int
+    detail: str
+
+
+#: A journal screenshot is at most 5 MB, sent as base64 in JSON. A bigger one
+#: is refused on its declared length, before it is read (REQ-BOOKS-LIM-4).
+BODY_CAPS: tuple[BodyCap, ...] = (
+    BodyCap(
+        path=re.compile(r"/api/journal/trades/[^/]+/images/?"),
+        max_bytes=math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 1024,
+        detail=f"a screenshot is at most {MAX_IMAGE_BYTES // (1024 * 1024)} MB",
+    ),
 )
 
 _WINDOW_SECONDS = 60.0
@@ -94,13 +118,17 @@ class RateCeiling:
             del self._hits[key]
 
 
-def _too_large(limit: int) -> bytes:
+def _over(limit: int) -> str:
+    return f"the request body is over {limit // (1024 * 1024)} MB"
+
+
+def _too_large(detail: str) -> bytes:
     return json.dumps(
         {
             "type": "about:blank",
             "title": "Content Too Large",
             "status": 413,
-            "detail": f"the request body is over {limit // (1024 * 1024)} MB",
+            "detail": detail,
             "code": "too_large",
         }
     ).encode()
@@ -117,7 +145,7 @@ class BodyLimitMiddleware:
         #: settings change applies without a restart.
         self._limits = limits
 
-    def _limit(self, scope: Scope) -> int:
+    def _limit(self, scope: Scope) -> tuple[int, str]:
         body, upload = self._limits()
         content_type = b""
         for name, value in scope.get("headers", []):
@@ -125,14 +153,17 @@ class BodyLimitMiddleware:
                 content_type = value.lower()
                 break
         if content_type.startswith(b"multipart/") or scope.get("path") in UPLOAD_PATHS:
-            return upload
-        return body
+            return upload, _over(upload)
+        for cap in BODY_CAPS:
+            if cap.max_bytes < body and cap.path.fullmatch(scope.get("path", "")):
+                return cap.max_bytes, cap.detail
+        return body, _over(body)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("method") in ("GET", "HEAD", "OPTIONS"):
             await self.app(scope, receive, send)
             return
-        limit = self._limit(scope)
+        limit, detail = self._limit(scope)
         for name, value in scope.get("headers", []):
             if name == b"content-length":
                 try:
@@ -140,7 +171,7 @@ class BodyLimitMiddleware:
                 except ValueError:
                     declared = 0
                 if declared > limit:
-                    await _send_413(send, limit)
+                    await _send_413(send, detail)
                     return
         received = 0
         started = False
@@ -151,7 +182,7 @@ class BodyLimitMiddleware:
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > limit:
-                    raise _BodyTooLarge(limit)
+                    raise _BodyTooLarge(detail)
             return message
 
         async def tracking_send(message: Message) -> None:
@@ -164,19 +195,19 @@ class BodyLimitMiddleware:
             await self.app(scope, counting_receive, tracking_send)
         except _BodyTooLarge:
             if not started:
-                await _send_413(send, limit)
+                await _send_413(send, detail)
 
 
 class _BodyTooLarge(StarletteHTTPException):
     """Raised while a route reads a streamed body past the cap. An HTTP
     exception, so the API's handlers answer the usual 413 problem."""
 
-    def __init__(self, limit: int) -> None:
-        super().__init__(413, f"the request body is over {limit // (1024 * 1024)} MB")
+    def __init__(self, detail: str) -> None:
+        super().__init__(413, detail)
 
 
-async def _send_413(send: Send, limit: int) -> None:
-    body = _too_large(limit)
+async def _send_413(send: Send, detail: str) -> None:
+    body = _too_large(detail)
     await send(
         {
             "type": "http.response.start",
