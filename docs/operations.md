@@ -48,6 +48,39 @@ flowchart LR
 - The drain shows with origin `signal`. Once drained the app leaves as a stopped process, never with the restart code 75, so Compose does not start the old image again.
 - `stonks serve --reload` (development) keeps the old behaviour.
 
+### Exit codes
+
+Every `stonks` command ends with one of these codes, so a script or a scheduled task can tell what happened. `ExitCode` in `src/stonks/cli_common.py` is the same table, and a test keeps the two in step.
+
+<!-- exit-codes:start -->
+| Code | Meaning | What to do |
+|---|---|---|
+| `0` | It worked. | Nothing. |
+| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
+| `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
+| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Send the command through the app (`--server`, the console or the API), or free the port. |
+| `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
+| `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
+<!-- exit-codes:end -->
+
+### Delivery numbers (DORA)
+
+The Deploys view shows the four DORA numbers for the last 30 days. For a month by month view, run this on the PC:
+
+```bash
+uv run python -m tools.dora_report              # the last 12 months, as a table
+uv run python -m tools.dora_report --months 6 --json
+```
+
+It reads `history.jsonl` in the deploy home (`--home` picks another one) and never writes. Each row is a calendar month in UTC:
+
+| Column | Meaning |
+|---|---|
+| Releases | Deploys that reached the app, failed ones included. Skipped, superseded, docs-only deploys and restarts do not count. |
+| Lead time | Median time from the merge to main to the release running. |
+| Failed and change failure rate | Releases the gate rolled back, that failed down, that someone rolled back by hand, or that a fix replaced within 24 hours. A fix is a deploy whose title starts with "Fix" or "Hotfix". |
+| Time to restore | Median time from a failed release to the deploy or rollback that ended the failure. |
+
 ## The daily loop
 
 ```mermaid
@@ -685,11 +718,15 @@ For a broker with no connection, bring its history in from the CSV file it expor
 - Rows land in `broker_activities` on one CSV connection per person that never syncs, plus a `sync` snapshot of the holdings the trades add up to. Insights, cash flows and tax reports read them like a synced account.
 - Each row has a stable id, so importing the same file twice adds nothing. Two identical fills in one file stay two rows.
 - Undo removes exactly the rows one import added and rebuilds the holdings.
+- An import is all or nothing. The rows, the import record, a new portfolio and the holdings are written together. If anything fails, nothing is kept, and importing the same file again is safe.
+- The uploaded file is not kept, after an import or a cancel. Stonks stores only the rows it read and the file's SHA-256 (`content_sha256` on the import).
+- An instrument no ticker maps to stays in the portfolio by its ISIN or symbol, with its value. Map it by hand later with `stonks imports map` or `POST /api/statement-imports/symbols`. Every imported row of yours with that symbol gets the ticker and the holdings are rebuilt. Nothing is imported again.
 
 ```bash
 uv run stonks imports preview FILE --new "Old broker" [--mapping JSON] [--currency EUR]
 uv run stonks imports commit FILE --portfolio PF_ID [--mapping JSON]
 uv run stonks imports list | undo IMPORT_ID
+uv run stonks imports map US0378331005 AAPL.US   # an uncovered instrument, by hand
 uv run stonks imports presets        # broker exports read without a mapping
 ```
 
@@ -710,7 +747,7 @@ DEGIRO has no API and its terms forbid automated tools and sharing your login, s
    The preview says `read as DEGIRO Transactions (nl)`, or your language. In the console, open Broker connections and pick Transactions under Brokers without a connection.
 5. **Import the Account statement** into that portfolio: `uv run stonks imports commit Account.csv --portfolio PF_ID`. Lines that belong to trades are left out, so nothing counts twice.
 6. **Import the Portfolio** with its day: `uv run stonks imports commit Portfolio.csv --portfolio PF_ID --as-of 2025-06-10`.
-7. **Check what is not covered.** The preview lists the ISINs no ticker maps to, with the product name. They stay in the portfolio by ISIN. To map them, ingest their metadata so the lake knows the ISIN (`uv run stonks ingest metadata --tickers ASML.AS`), then undo the import and import it again.
+7. **Check what is not covered.** The preview lists the ISINs no ticker maps to, with the product name. They stay in the portfolio by ISIN, with their value. Map one by hand with `uv run stonks imports map BE0974293251 ABI.BR`. For later files, ingest its metadata so the lake knows the ISIN (`uv run stonks ingest metadata --tickers ABI.BR`).
 8. **Stay up to date.** Export again later and import the same way. Lines already imported are skipped.
 
 A DEGIRO account that a SnapTrade connection shows is never synced: SnapTrade reaches DEGIRO with your login over an unofficial route.
@@ -1015,6 +1052,13 @@ uv run stonks orders list --manual --user you@example.com
 - Each order is recorded with `origin = manual`, no strategy, who placed it and why, and an `audit_log` row. An order is refused while a tick runs.
 - The tick never trades a manual holding. Strategies decide and size without it, and the snapshot keeps it.
 
+### Stop orders, size checks and one-time overrides
+
+- **Stop and stop-limit (REQ-EXEC-MAN-13).** In a book at a broker the ticket also offers a stop and a stop-limit order. The trigger price (`trigger_price`, CLI `--stop`) sits above the latest close for a buy and below it for a sale. A stop-limit also takes a limit at or beyond its trigger. The order works for the day, or until cancelled (`time_in_force = "gtc"`, CLI `--tif gtc`, stops only). A simulated book fills at once or not at all, so it refuses a stop. The price band checks a stop-limit's limit against its trigger, and the caps value a stop at its trigger when that is higher.
+- **Large in shares (REQ-EXEC-MAN-14).** An order above 500 shares, or 5 times your usual share count, asks for the amount typed back like any large order, and the question names the size in shares.
+- **Share cap (REQ-EXEC-SAFE-11).** A real-money book clips an opening order to 1,000 shares (`live_share_caps`), or to a lower cap set for that instrument.
+- **One-time override (REQ-PORT-PRE-11).** An admin can let one blocked manual order through once: `POST /api/orders/manual/overrides` with the portfolio, ticker, side, largest quantity, the one rule to leave out and a reason. It needs a signed-in browser with a fresh second factor, so no token, MCP or CLI can grant one. The order is then placed with `override_id`. Only that rule sits out, for that order alone, and every other rule, halt and the kill switch still apply. Only pre-trade limits can be waived (the notional and share caps, the price band, the order count, position, weight, sector, risk per position and liquidity limits), never cash, halts or the account rules. An override expires after an hour by default and is used once. The grant and the use each write an `audit_log` row, and the `order_overrides` row is never deleted. The limit itself never changes. In the console an admin sees **Let it through once** on a refused order.
+
 ### Trade plan and discipline
 
 The ticket takes an optional plan: a stop and a target. The stop sits below a buy and above a short sale, the target on the other side. The entry is your limit, else the latest close. The plan is kept on the order.
@@ -1044,6 +1088,7 @@ List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`
 - After `alert_after_failures` failed checks in a row (2), the owners of its portfolios and the admins get one high-urgency push a day.
 - A gateway down for `pause_after_sessions` trading sessions (2), or with a real fault (login refused, wrong account), pauses the auto subscriptions of its portfolios. Resume needs a fresh second factor.
 - A short outage only skips the day. Yesterday's decisions are never sent late.
+- The same job watches IBKR's Order Efficiency Ratio: the day's order messages (orders and cancels) divided by the orders that filled plus one. IBKR calls more than 20 excessive. From 15 on, on a day with at least 100 messages, the owners of the gateway's portfolios get one push a day, and one more when the ratio passes 20. Set it under `[brokers.ibkr.efficiency]`. The gateway card on Health shows today's ratio. A changed order counts as two messages, because Stonks cancels and sends a new one. The count is Stonks' own, kept in `broker_order_messages` with a hashed account id, and covers only orders Stonks sent.
 - `ibkr_reauth_reminder` pushes on Sunday evening: approve the IBKR login on your phone.
 
 ### Tickets and the submit window
@@ -1125,9 +1170,10 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 - The IBKR adapter only sends an opening order to a live gateway when the portfolio is at `live_small` or up. Closes and cancels still go out, so a book moved down can wind down.
 - `live_gate_days` records, for every portfolio past `sim_paper`: orders sent, filled, rejected, refused by our own rules and stuck, fills with no commission, the TCA gap, the book's and its model book's return, and drift. A session is clean with no drift, no stuck order, every commission booked and under 2% rejected. A week that is not clean sends the owner an alert. It never changes the stage or the allocation.
 - Thresholds sit under `[production.live.stages]`: 20 paper days for gate 1, 20 clean sessions in `broker_paper` for gate 2, 40 sessions with the last 30 clean and 30 filled orders for gate 3, whose TCA gap interval must include zero or sit below it.
-- Every promotion also replays the book's strategies over the last `[production.live.replay] sessions` (5) sessions, point in time (`recent_replay`). It blocks when a strategy made no decision at all, failed on every call or did not load. It never looks at profit or loss. Switching a subscription to approve or auto, or turning a paused or disabled one back on, runs the same replay first. With no universe or no bars it shows as unavailable and does not block.
+- Every promotion also replays the book's strategies over the last `[production.live.replay] sessions` (5) sessions, point in time (`recent_replay`). It blocks when a strategy made no decision at all, failed on every call or did not load. It never looks at profit or loss. Switching a subscription to approve or auto, or turning a paused or disabled one back on, runs the same replay first. With no universe or no bars it shows as unavailable and does not block. The replay stops after `[production.live.replay] time_limit_seconds` (30). Past it the switch or promotion is refused with "replay took too long, try again" and nothing changes.
 - Checks with no data yet (drift before reconciliation lands, tracking error without model books) show as "no data yet" and do not block. The kill switch drill blocks when there is none, or when the latest one failed. Tracking error needs `[production] model_books = "all"`.
 - The preview runs the live book's decision as a dry run through every rule and the broker's what-if. It never sends an order and needs trade rights only.
+- Moving up also runs that preview once and keeps it with the gate report of the move, so the stage changes list shows what would have gone out at that moment. A preview that cannot run is kept as its reason and never blocks the move.
 
 ```
 uv run stonks live stage show|report PORTFOLIO
@@ -1163,6 +1209,7 @@ These risk rules act only on books at a real broker and never drop a closing ord
 |------|-------------------------------------------|--------|
 | `capital_ramp` | `enabled` | Gross exposure capped at the owner's allocation and the account's net liquidation value. |
 | `live_notional_caps` | `max_order_notional`, `max_day_notional`, `max_user_day_notional`, `max_global_day_notional` | Opening orders clipped per order and per day. |
+| `live_share_caps` | `max_order_shares`, `per_instrument` | Opening orders clipped to a share count per order (REQ-EXEC-SAFE-11). The default of 1,000 shares can never be unset, and `per_instrument` only lowers it for named instruments. |
 | `price_band` | `band_pct`, `nbbo_band_pct`, `delayed_band_pct`, `max_gap_pct` | Every order gets a collared limit. An opening order is dropped when the price moved too far since the decision. |
 | `max_orders_per_run` | `max_opening_orders`, `max_closing_orders` | Opening orders over the limit are dropped. Too many closes open a `runaway` halt. |
 | `account_rules` | `enabled`, `settlement_days`, `pdt_*`, `wash_sale_window_days`, `short_disclosure_threshold` | The account rules below. |
@@ -1279,7 +1326,8 @@ The shipped `config/default.toml` turns on these protections for a new install. 
 | `[production.risk] max_weight_per_ticker` | `0.25` | One ticker holds at most 25% of a portfolio. A single-winner strategy leaves the rest in cash. |
 | `[production.risk.rules.circuit_breaker]` | `max_month_loss = 0.06`, `max_week_loss = 0.04`, `max_drawdown_halt = 0.20`, `max_day_loss = 0.03` | Halts new buys after a 6% month loss, a 4% loss over five runs, or a 20% drop from the peak (held until cleared). The daily loss limit (`day_loss` halt) stops new buys for the rest of the day after a 3% loss since the last run, and lifts by itself the next day. Sells always pass. |
 | `[production.risk.rules.live_notional_caps]`, `[production.risk.rules.price_band]`, `[production.risk.rules.max_orders_per_run]` | `max_order_notional = 5000`, `max_day_notional = 25000`, `band_pct = 0.05`, `max_opening_orders = 25` | The live caps. Real-money books only. |
-| `[production.fat_finger]` | `equity_share = 0.10`, `median_multiple = 5.0` | A manual order above 10% of the portfolio, or 5 times your median manual order, needs its amount typed back (`confirm_amount`). Otherwise the API answers 409 `large_order_unconfirmed`. |
+| `[production.fat_finger]` | `equity_share = 0.10`, `median_multiple = 5.0`, `max_shares = 500` | A manual order above 10% of the portfolio, or 5 times your median manual order, or above 500 shares, or 5 times your usual share count, needs its amount typed back (`confirm_amount`). The reason names the size in shares (REQ-EXEC-MAN-14). Otherwise the API answers 409 `large_order_unconfirmed`. |
+| `[production.risk.rules.live_share_caps]` | `max_order_shares = 1000` | The share-count cap per opening order of a real-money book (REQ-EXEC-SAFE-11). |
 | `[production.risk.rules.drawdown_scaling]` | `schedule = [[0.10, 0.5], [0.20, 0.0]]` | Half-size new buys from 10% down, none from 20% down. |
 
 Stonks finds `config/default.toml` under the working folder first, then in the project that holds the code, so running from another folder keeps these limits. Without any config file, `stonks serve`, `stonks tick` and the scheduler refuse to start, and other commands log a warning, because the code defaults drop every limit above.
@@ -1383,6 +1431,15 @@ The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are 
 `production.risk.enabled` turns the whole risk layer on or off. The console and the API can only turn it on. Turning it off is refused there (403); set it in the TOML file or with `uv run stonks settings set production.risk.enabled false --reason "..."` in the shell.
 
 Loosening a circuit breaker from the console or the API (a higher `max_month_loss`, `max_week_loss` or `max_drawdown_halt`, a limit turned off, or a shorter `cooldown`) needs the typed words `LOOSEN THE BREAKER` in the `confirmation` field, and sends a high `risk` alert to every admin. Tightening needs neither.
+
+### Closer watch on a new strategy
+
+For the first 10 trading days after an approval, the admin who approved the strategy also hears about:
+
+- each of its orders that fills on a real-money portfolio (the Fills category). Paper fills tell nobody.
+- each risk rule that changed or dropped one of its orders, on paper and real-money portfolios (the Risk category), once per rule and set of orders a day.
+
+A notice names the strategy, the rule and how many orders. It never names a portfolio, a person, a ticker or an amount. When the approval came from the shell, or that person is no longer an active admin, every admin gets the notices. Set it under `[production.new_strategy_watch]` (`enabled`, `sessions`, `calendar`).
 
 ### Quit rule
 
@@ -1530,7 +1587,7 @@ uv run stonks cash-flows list --user you@example.com
 
 The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
 
-The API does the same (`/api/portfolios/{id}/cash-flows`). A withdrawal larger than the cash, a date before the book's latest snapshot or in the future, and a running tick are refused.
+The API does the same (`/api/portfolios/{id}/cash-flows`). A withdrawal larger than the cash, a date before the book's latest snapshot or in the future, and a running tick are refused. The running tick refusal writes nothing and says to try again in about a minute (`Retry-After: 60`). A live book (`live_small` or `live_scale`) and a broker book take flows only from their broker sync, and the refusal points to the Connections page. Sending the same request again with the same `Idempotency-Key` records one flow.
 
 ## FX rates
 

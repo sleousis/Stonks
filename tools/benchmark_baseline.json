@@ -1,0 +1,25 @@
+{
+  "machines": {
+    "ci-linux": {
+      "calibration": 0.036712,
+      "commit": "f7ed3a8",
+      "measured_at": "2026-12-12T19:45:55+00:00",
+      "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+      "python": "3.13.18",
+      "seconds": {
+        "ingest": 7.544,
+        "registry": 0.0127,
+        "risk": 0.2165,
+        "tick": 0.566,
+        "tickets": 0.0053
+      },
+      "units": {
+        "ingest": 205.488874,
+        "registry": 0.345932,
+        "risk": 5.897182,
+        "tick": 15.417113,
+        "tickets": 0.144365
+      }
+    }
+  }
+}

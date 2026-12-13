@@ -19,6 +19,12 @@ def _portfolio(settings, person: dict, name: str, kind: str = "simulated") -> st
         return PortfolioRepository(state).create(scope, name=name, kind=kind).id
 
 
+def _switch(mode: str, portfolio_name: str, reason: str = "twenty clean paper days") -> dict:
+    """A switch to approve or auto: the reason and the typed portfolio name
+    (REQ-ACCT-SUB-7)."""
+    return {"mode": mode, "reason": reason, "confirm_portfolio_name": portfolio_name}
+
+
 # ---- portfolios ------------------------------------------------------------------
 
 
@@ -190,6 +196,33 @@ def test_subscribe_list_and_scope(client, settings, people):
     assert patched.status_code == 404
 
 
+def test_role12_a_viewer_follows_in_notify_mode_without_any_trading_right(
+    client, auth, settings, people
+):
+    """REQ-ACCT-ROLE-12 (owner decision ACCT2): a viewer signed in holds the
+    paper scope, follows a strategy in notify mode for its alerts, and can
+    never move that follow to approve or auto."""
+    from stonks.accounts import Role
+
+    from .conftest import bearer
+
+    vic = bearer(auth, people["vic"]["id"], Role.VIEWER, ["read", "paper"])
+    made = client.post(
+        "/api/subscriptions", json={"strategy_id": "bah_active", "mode": "notify"}, headers=vic
+    )
+    assert made.status_code == 201, made.text
+    sub = made.json()
+    assert (sub["mode"], sub["portfolio_id"], sub["enabled"]) == ("notify", None, True)
+    listed = client.get("/api/subscriptions", headers=vic).json()["items"]
+    assert [s["id"] for s in listed] == [sub["id"]]
+    url = f"/api/subscriptions/{sub['id']}"
+    for mode in ("approve", "auto"):
+        refused = client.patch(url, json=_switch(mode, "Live"), headers=vic)
+        assert refused.status_code == 403, refused.text
+    off = client.patch(url, json={"enabled": False}, headers=vic)
+    assert off.status_code == 200 and off.json()["enabled"] is False
+
+
 def test_subscribe_refusals(client, settings, people):
     alice = people["alice"]
     pf = _portfolio(settings, alice, "Book")
@@ -278,7 +311,7 @@ def test_auto_needs_a_step_up_then_the_paper_record(app, client, settings, peopl
 
     with SqliteState(settings.state.path) as state:
         seed_paper_days(state, sub["id"], 20, portfolio_id=pf)
-    ok = client.patch(url, json={"mode": "auto", "reason": "ready"}, headers=alice["headers"])
+    ok = client.patch(url, json=_switch("auto", "Live"), headers=alice["headers"])
     assert ok.status_code == 200, ok.text
     assert ok.json()["mode"] == "auto" and ok.json()["auto_blockers"] == []
 
@@ -300,12 +333,109 @@ def test_auto_replays_recent_sessions_before_it_starts(app, client, settings, pe
     allow_step_up(app)
     url = f"/api/subscriptions/{sub['id']}"
     settings.production.universe = ["DOWN.US"]  # BuyAndHold on UP.US has no view here
-    blocked = client.patch(url, json={"mode": "auto"}, headers=alice["headers"])
+    blocked = client.patch(url, json=_switch("auto", "Live"), headers=alice["headers"])
     assert blocked.status_code == 409, blocked.text
     assert blocked.json()["blockers"][0].startswith("recent replay: bah_active: no decision")
     settings.production.universe = ["UP.US"]
-    ok = client.patch(url, json={"mode": "auto"}, headers=alice["headers"])
+    ok = client.patch(url, json=_switch("auto", "Live"), headers=alice["headers"])
     assert ok.status_code == 200, ok.text
+
+
+def _ready_for_auto(app, client, settings, alice) -> tuple[str, str, str]:
+    """A paper follow on a broker book named "Live" that passes the auto
+    checklist, with a fresh step-up: ``(url, portfolio id, subscription id)``."""
+    pf = _portfolio(settings, alice, "Live", kind="broker")
+    with SqliteState(settings.state.path) as state:
+        link_connection(state, pf)
+    sub = client.post(
+        "/api/subscriptions",
+        json={"strategy_id": "bah_active", "portfolio_id": pf, "mode": "paper"},
+        headers=alice["headers"],
+    ).json()
+    with SqliteState(settings.state.path) as state:
+        seed_paper_days(state, sub["id"], 20, portfolio_id=pf)
+    allow_step_up(app)
+    return f"/api/subscriptions/{sub['id']}", pf, sub["id"]
+
+
+def _mode_audits(settings, sub_id: str) -> list[dict]:
+    import json
+
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT details_json FROM audit_log WHERE action = 'subscription.mode'"
+            " AND target_id = ? ORDER BY id",
+            [sub_id],
+        )
+    return [json.loads(r["details_json"]) for r in rows]
+
+
+@pytest.mark.parametrize("mode", ["approve", "auto"])
+def test_sub7_a_switch_needs_a_reason_and_the_typed_portfolio_name(
+    app, client, settings, people, mode
+):
+    """REQ-ACCT-SUB-7: approve or auto needs a reason and the portfolio's
+    name typed. Both go into the audit row, and a refusal changes nothing."""
+    alice = people["alice"]
+    url, _, sub_id = _ready_for_auto(app, client, settings, alice)
+    no_reason = client.patch(
+        url, json={"mode": mode, "confirm_portfolio_name": "Live"}, headers=alice["headers"]
+    )
+    assert no_reason.status_code == 422, no_reason.text
+    assert no_reason.json()["errors"][0]["field"] == "reason"
+    blank = client.patch(url, json=_switch(mode, "Live", reason="   "), headers=alice["headers"])
+    assert blank.status_code == 422
+    no_name = client.patch(url, json={"mode": mode, "reason": "ready"}, headers=alice["headers"])
+    assert no_name.status_code == 422
+    assert no_name.json()["errors"][0]["field"] == "confirm_portfolio_name"
+    wrong = client.patch(url, json=_switch(mode, "live"), headers=alice["headers"])
+    assert wrong.status_code == 422
+    assert wrong.json()["errors"][0]["code"] == "portfolio_name_mismatch"
+    assert _mode_audits(settings, sub_id) == []
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT mode FROM subscriptions WHERE id = ?", [sub_id])[0][0] == "paper"
+
+    ok = client.patch(url, json=_switch(mode, " Live "), headers=alice["headers"])
+    assert ok.status_code == 200, ok.text
+    [audit] = _mode_audits(settings, sub_id)
+    assert (audit["from"], audit["to"]) == ("paper", mode)
+    assert audit["reason"] == "twenty clean paper days"
+    assert audit["typed_portfolio_name"] == "Live"
+
+
+def test_sub7_paper_and_notify_need_neither(client, settings, people):
+    alice = people["alice"]
+    pf = _portfolio(settings, alice, "Book")
+    sub = client.post(
+        "/api/subscriptions",
+        json={"strategy_id": "bah_active", "portfolio_id": pf, "mode": "paper"},
+        headers=alice["headers"],
+    ).json()
+    url = f"/api/subscriptions/{sub['id']}"
+    assert client.patch(url, json={"mode": "notify"}, headers=alice["headers"]).status_code == 200
+    assert client.patch(url, json={"mode": "paper"}, headers=alice["headers"]).status_code == 200
+
+
+def test_ops4_a_slow_replay_refuses_the_switch_and_changes_nothing(
+    app, client, settings, people, monkeypatch
+):
+    """REQ-ACCT-OPS-4: the replay before approve or auto has a time limit.
+    Past it the switch is refused with "replay took too long, try again"."""
+    from stonks.production.live import replay as replay_mod
+
+    alice = people["alice"]
+    url, _, sub_id = _ready_for_auto(app, client, settings, alice)
+    settings.production.universe = ["UP.US"]  # a universe the replay walks
+    settings.production.live.replay.time_limit_seconds = 0.5
+    ticks = iter([0.0, 0.1, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0])
+    monkeypatch.setattr(replay_mod, "_monotonic", lambda: next(ticks, 99.0))
+    slow = client.patch(url, json=_switch("auto", "Live"), headers=alice["headers"])
+    assert slow.status_code == 409, slow.text
+    assert slow.json()["code"] == "auto_blocked"
+    assert slow.json()["blockers"] == ["replay took too long, try again"]
+    assert _mode_audits(settings, sub_id) == []
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT mode FROM subscriptions WHERE id = ?", [sub_id])[0][0] == "paper"
 
 
 def _auto_subscription(app, client, settings, alice) -> tuple[str, str]:
@@ -321,7 +451,8 @@ def _auto_subscription(app, client, settings, alice) -> tuple[str, str]:
         seed_paper_days(state, sub["id"], 20, portfolio_id=pf)
     allow_step_up(app)
     url = f"/api/subscriptions/{sub['id']}"
-    assert client.patch(url, json={"mode": "auto"}, headers=alice["headers"]).status_code == 200
+    ok = client.patch(url, json=_switch("auto", "Live"), headers=alice["headers"])
+    assert ok.status_code == 200, ok.text
     app.dependency_overrides.clear()
     return url, pf
 
@@ -427,7 +558,7 @@ def test_approve_needs_a_step_up_and_the_auto_checklist(app, client, settings, p
 
     with SqliteState(settings.state.path) as state:
         seed_paper_days(state, sub["id"], 20, portfolio_id=pf)
-    ok = client.patch(url, json={"mode": "approve"}, headers=alice["headers"])
+    ok = client.patch(url, json=_switch("approve", "Live"), headers=alice["headers"])
     assert ok.status_code == 200, ok.text
     assert ok.json()["mode"] == "approve" and ok.json()["auto_blockers"] == []
 
@@ -449,3 +580,27 @@ def test_a_subscription_cannot_start_in_approve(client, settings, people):
         headers=alice["headers"],
     )
     assert made.status_code == 409, made.text
+
+
+def test_comp6_the_follow_and_the_strategy_name_the_author(client, settings, people):
+    """REQ-QUAL-COMP-6: the follow dialog names the author. Both the
+    strategy detail and every follow of it carry who made it."""
+    alice, bob = people["alice"], people["bob"]
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO status_changes (strategy_id, from_status, to_status, actor, reason,"
+            " override, created_at) VALUES ('bah_active', 'active', 'active', ?, 'noted', 1,"
+            " '2026-01-02')",
+            [f"user:{bob['id']}"],
+        )
+        [bob_row] = state.sql("SELECT display_name FROM users WHERE id = ?", [bob["id"]])
+    detail = client.get("/api/strategies/bah_active", headers=alice["headers"])
+    assert detail.status_code == 200, detail.text
+    made = client.post(
+        "/api/subscriptions",
+        json={"strategy_id": "bah_active", "mode": "notify"},
+        headers=alice["headers"],
+    ).json()
+    author = bob_row["display_name"]
+    assert detail.json()["author"] == author
+    assert made["strategy_author"] == author

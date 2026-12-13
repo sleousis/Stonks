@@ -186,9 +186,9 @@ The long run prints one line, for example `62 sessions, 62 ticks, 61 orders, 61 
 uv run python -m tools.ci_shards 2 3 tests/e2e
 ```
 
-A pull request that only changes docs (files under `docs/` or `*.md`) skips the console and the shards. A push to main always runs them.
+A pull request runs only the journeys its changes can reach, picked by `tools/affected_e2e.py` on as few shards as they need. A docs-only pull request skips the console and the shards. A push to main, the nightly run and a run by hand always run every journey. CONTRIBUTING.md "Which journeys a pull request runs" has the rules.
 
-The job `e2e` waits for every shard and fails if any shard failed. It passes when a docs-only change skipped the shards. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count, edit the `shard` list and `E2E_SHARDS` together.
+The job `e2e` waits for every shard and fails if any shard failed. It passes when no journey was selected. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count of a full run, edit `E2E_SHARDS` in `e2e.yml`.
 
 The CI workflow does the same for a docs-only pull request: lint, the test shards, the audits, the image and the deploy lint are skipped, and the required `test` and `ui` jobs still report success. On a code pull request the image builds only when its inputs change (`Dockerfile`, `.dockerignore`, `deploy/`, `pyproject.toml`, `uv.lock`, `web/package-lock.json`, `ci.yml`), and the deploy lint only when `deploy/`, `infra/` or `ci.yml` change. A newer push to a pull request cancels its older CI and E2E runs; runs on main always finish. CodeQL and the Python 3.12 suite (`.github/workflows/python-3-12.yml`) run on each push to main, nightly and by hand, not on pull requests.
 

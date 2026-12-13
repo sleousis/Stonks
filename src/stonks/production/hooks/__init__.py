@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from stonks.core.types import Fill, Order, Portfolio
     from stonks.portfolio.pipeline import PipelineResult
     from stonks.production.ranker import SignalSet
+    from stonks.production.rules import RiskAdjustment
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
@@ -96,6 +97,9 @@ class PortfolioHookContext:
     subscription_ids: Mapping[str, str] = field(default_factory=dict)
     #: The ledger tables carry ``portfolio_id`` (accounts schema present).
     scoped: bool = True
+    #: Every rule adjustment of this tick, the second pass over the buys
+    #: included (``pipeline.adjustments`` holds the first pass only).
+    adjustments: Sequence[RiskAdjustment] = ()
 
 
 @dataclass(frozen=True)

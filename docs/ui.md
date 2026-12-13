@@ -764,8 +764,11 @@ top of Settings, System. It reads `GET /api/settings/system` through
 
 - **Approve each trade** is the optional mode between Paper and
   Automatic in the follow control (Today and the strategy page). Turning it
-  on asks for a fresh code, then a ticket (no typed name, since each order
-  still waits for you). While they are locked, both modes stay hidden
+  or Automatic on asks for a fresh code, then a ticket that names the
+  strategy's author and links the risk notice. You give a reason and type
+  the portfolio's name, and the server keeps both in the audit row
+  (REQ-ACCT-SUB-7, REQ-QUAL-COMP-6). The Follow form on the strategy page
+  also names the author and links the risk notice. While they are locked, both modes stay hidden
   behind one line that says what unlocks them (`lockedModesLine()`), such
   as "More modes unlock with a broker portfolio after 20 paper days."
 - **A ticket** shows the side, ticker, quantity, the price (a limit, or at
@@ -1036,7 +1039,7 @@ flowchart LR
 | Page | Route | What it does |
 |---|---|---|
 | Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
-| Behaviour | `/insights/behaviour` | How you trade by hand: manual and synced broker trades as round trips, P&L by holding time and weekday, win rate, the disposition effect, busy days, revenge trades after a loss, and what trading against the active strategies cost |
+| Behaviour | `/insights/behaviour` | How you trade by hand: manual and synced broker trades as round trips, P&L by holding time and weekday, win rate, the disposition effect, busy days, revenge trades after a loss, and what trading against the active strategies cost. It says how many trades it is based on, and a group of fewer than 5 trades shows no win rate |
 | Risk | `/insights/risk` | Each measure against the limit it trades under (your own limits where they are stricter), today's VaR and ES with how often the model missed, each strategy's part with its alpha-decay check, and the daily history as a chart and a table |
 
 ```mermaid
@@ -1110,7 +1113,7 @@ flowchart LR
 |---|---|---|
 | Going live | `/going-live?portfolio=` | The checklist of every step from paper to real money for one portfolio, in order, each done or not with a link (F52) |
 | Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Options live: off" by default) with the options approval level |
-| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, and the auto strategies it paused |
+| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, today's order messages per filled order against the broker's limit, and the auto strategies it paused |
 
 ```mermaid
 flowchart LR

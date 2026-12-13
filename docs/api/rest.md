@@ -321,6 +321,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/exports/lab-trials` | Lab trial results as CSV | `lab.run` |  | `text/csv` |
 | GET | `/api/exports/orders` | Orders as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/pnl` | Daily P&L as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/round-trips` | Journal round trips as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/snapshots` | Portfolio snapshots as CSV | sign-in |  | `text/csv` |
 
 ## factors endpoints
@@ -411,6 +412,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/images/{image_id}` | Get Journal Image | sign-in |  | `image/jpeg` |
 | DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
+| GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
 | PATCH | `/api/journal/playbooks/{playbook_id}` | Update Playbook | `portfolio.manage` | [PlaybookUpdate](#playbookupdate) | [PlaybookView](#playbookview) |
@@ -419,6 +421,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/trades/{trade_id}/images` | List Journal Trade Images | sign-in |  | list[[ReviewImageView](#reviewimageview)] |
 | POST | `/api/journal/trades/{trade_id}/images` | Add Journal Trade Image | `portfolio.manage` | [ImageUpload](#imageupload) | [ReviewImageView](#reviewimageview) |
 | PUT | `/api/journal/trades/{trade_id}/review` | Review Journal Trade | `portfolio.manage` | [AnnotationRequest](#annotationrequest) | [AnnotationView](#annotationview) |
+| GET | `/api/journal/trades/{trade_id}/review-history` | List Journal Review History | sign-in |  | [Page_ReviewVersionView_](#page_reviewversionview_) |
 
 ## lab endpoints
 
@@ -561,6 +564,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/orders/drafts/{draft_id}/reject` | Reject Order Draft | `portfolio.trade` | [OrderDraftDecision](#orderdraftdecision) | [OrderDraftView](#orderdraftview) |
 | GET | `/api/orders/fills` | List Fills | sign-in |  | [Page_FillView_](#page_fillview_) |
 | POST | `/api/orders/manual` | Place Manual Order | `portfolio.trade` | [ManualOrderRequest](#manualorderrequest) | [ManualOrderResult](#manualorderresult) |
+| POST | `/api/orders/manual/overrides` | Grant Order Override | `risk.override` | [OrderOverrideRequest](#orderoverriderequest) | [OrderOverrideView](#orderoverrideview) |
 | POST | `/api/orders/manual/plan` | Plan Manual Order | `portfolio.trade` | [TradePlanRequest](#tradeplanrequest) | [TradePlanView](#tradeplanview) |
 | POST | `/api/orders/manual/preview` | Preview Manual Order | `portfolio.trade` | [ManualOrderRequest](#manualorderrequest) | [ManualOrderResult](#manualorderresult) |
 | POST | `/api/orders/{client_id}/cancel` | Cancel Order | `portfolio.trade` | [OrderCancelRequest](#ordercancelrequest) | [OrderCancelResult](#ordercancelresult) |
@@ -713,6 +717,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/statement-imports` | Commit Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementImportView](#statementimportview) |
 | GET | `/api/statement-imports/presets` | List Statement Presets | sign-in |  | list[[StatementPresetView](#statementpresetview)] |
 | POST | `/api/statement-imports/preview` | Preview Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementPreview](#statementpreview) |
+| POST | `/api/statement-imports/symbols` | Map Statement Symbol | `portfolio.manage` | [SymbolMappingRequest](#symbolmappingrequest) | [SymbolMappingView](#symbolmappingview) |
 | POST | `/api/statement-imports/{import_id}/undo` | Undo Statement Import | `portfolio.manage` |  | [StatementImportView](#statementimportview) |
 
 ## statements endpoints
@@ -1417,6 +1422,7 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `by_holding` | list[[BehaviourBucketView](#behaviourbucketview)] | yes |  |
 | `by_weekday` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | By the weekday of the entry. |
 | `disposition` | [DispositionView](#dispositionview) | yes |  |
+| `min_rate_trades` | integer | no | The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13). |
 | `open_positions` | integer | yes |  |
 | `overtrading` | [OvertradingView](#overtradingview) | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -1424,9 +1430,9 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `since` | date \| null | yes |  |
 | `sources` | dict[str, integer] | yes | Fills by source: manual or broker. |
 | `total_pnl` | number | yes |  |
-| `trades` | integer | yes | Closed round trips. |
+| `trades` | integer | yes | Closed round trips: what the report is based on. |
 | `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the active strategies' signals at the entry. |
-| `win_rate` | number \| null | yes |  |
+| `win_rate` | number \| null | yes | Null for fewer than min_rate_trades closed trades, as in every group. |
 
 ### BenchmarkStatsView
 
@@ -3349,6 +3355,7 @@ How a conversion before a buy is sized and costed.
 | `last_ok_at` | string \| null | yes |  |
 | `latency_ms` | number \| null | yes |  |
 | `mode` | "paper" \| "live" | yes |  |
+| `order_efficiency` | [OrderEfficiencyView](#orderefficiencyview) | yes |  |
 | `paused_at` | string \| null | yes |  |
 | `paused_books` | list[[PausedBookView](#pausedbookview)] | yes |  |
 | `paused_elsewhere` | integer | yes |  |
@@ -3427,7 +3434,10 @@ Results of one group of closed legs, money in the base currency.
 | `avg_pnl` | number \| null | yes |  |
 | `avg_r` | number \| null | yes |  |
 | `avg_win` | number \| null | yes |  |
+| `expectancy` | number \| null | no | Mean P&L per closed trade in the base currency (REQ-BOOKS-JRN-18). |
 | `key` | string | yes |  |
+| `largest_loss` | number \| null | no | The worst closed trade. |
+| `largest_win` | number \| null | no | The best closed trade. |
 | `losses` | integer | yes |  |
 | `open` | integer | yes |  |
 | `pnl` | number | yes |  |
@@ -4069,6 +4079,7 @@ A whole trade: every leg and its review.
 | `side` | "long" \| "short" | yes |  |
 | `sleeve` | string | yes |  |
 | `sleeve_name` | string \| null | no | The sleeve strategy's plain title (a starter's), or null. |
+| `source` | "stonks" \| "broker" \| "import" | no |  |
 | `tags` | list[string] | yes |  |
 | `ticker` | string | yes |  |
 | `trade_id` | integer | yes |  |
@@ -4086,6 +4097,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `entry_at` | date-time | yes |  |
 | `entry_client_id` | string | yes |  |
 | `entry_price` | number | yes |  |
+| `excursions_missing` | "no_bars" \| "partial_bars" \| "other_currency" \| null | no | Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25). |
 | `exit_at` | date-time \| null | yes |  |
 | `exit_client_id` | string \| null | yes |  |
 | `exit_efficiency` | number \| null | yes |  |
@@ -4098,6 +4110,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `leg_id` | string | yes |  |
 | `mae_pct` | number \| null | yes |  |
 | `mae_r` | number \| null | yes |  |
+| `mark_date` | date \| null | no | An open leg: the day of the close its P&L is marked at. Null when closed, or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26). |
 | `mfe_pct` | number \| null | yes |  |
 | `mistakes` | list[string] | yes |  |
 | `origin` | "strategy" \| "manual" | yes |  |
@@ -4114,6 +4127,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `side` | "long" \| "short" | yes |  |
 | `sleeve` | string | yes |  |
 | `sleeve_name` | string \| null | no | The sleeve strategy's plain title (a starter's), or null. |
+| `source` | "stonks" \| "broker" \| "import" | no | Where the opening trade came from: stonks (an order placed here), broker (a broker sync) or import (a CSV statement) (REQ-BOOKS-JRN-14). |
 | `stop_price` | number \| null | yes |  |
 | `stop_source` | string \| null | yes |  |
 | `tags` | list[string] | yes |  |
@@ -4242,6 +4256,7 @@ A large opening order (REQ-PORT-PRE-14): type ``notional`` back as ``confirm_amo
 | `equity` | number | yes | The portfolio's value it was compared with. |
 | `median` | number \| null | no | Your median manual order. |
 | `notional` | number | yes | The order's value in the portfolio currency. |
+| `quantity` | number \| null | no | The order's size in shares (REQ-EXEC-MAN-14). |
 | `reasons` | list[string] | yes |  |
 
 ### LastRunTotalsView
@@ -4504,6 +4519,13 @@ One recorded lab run: what was tested, why, and how it came out.
 | `profile_set` | boolean | yes |  |
 | `safeguards` | list[[LiveRuleView](#liveruleview)] | yes |  |
 
+### LiveShareCapsSettings
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `max_order_shares` | number | no |  |
+| `per_instrument` | dict[str, number] | no |  |
+
 ### LiveStageView
 
 | Field | Type | Required | Description |
@@ -4701,8 +4723,9 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `allow_reduce` | boolean | no | Place a smaller order when a risk rule shrinks it. Off: the order is refused and the answer says what the rules allow. |
 | `client_id` | string \| null | no | Your idempotency key. The same key places the order once. |
 | `confirm_amount` | number \| null | no | A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the preview's large_order is set. |
-| `limit_price` | number \| null | no | Needed for a limit order. |
-| `order_type` | "market" \| "limit" | no |  |
+| `limit_price` | number \| null | no | Needed for a limit or stop-limit order. |
+| `order_type` | "market" \| "limit" \| "stop" \| "stop_limit" | no | market, limit, stop or stop_limit. A stop rests at the broker until the price reaches its trigger (REQ-EXEC-MAN-13). |
+| `override_id` | string \| null | no | A one-time admin override that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed. |
 | `portfolio_id` | string \| null | no | One of your portfolios. Default: your own book. |
 | `quantity` | number | yes |  |
 | `reason` | string | yes | Why you trade (recorded). |
@@ -4710,6 +4733,8 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `stop_price` | number \| null | no | A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills. |
 | `target_price` | number \| null | no | Where you plan to take the profit (recorded). |
 | `ticker` | string | yes | Instrument id, e.g. AAPL.US |
+| `time_in_force` | "day" \| "gtc" \| null | no | day (the session) or gtc (until cancelled, stops only). Default: the broker's own. |
+| `trigger_price` | number \| null | no | The price that triggers a stop or stop-limit order: above the latest close for a buy, below it for a sell. |
 
 ### ManualOrderResult
 
@@ -4726,7 +4751,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `limit_price` | number \| null | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). A broker portfolio counts at any stage: placing in a broker account takes the second factor. |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
-| `order_type` | "market" \| "limit" | yes |  |
+| `order_type` | "market" \| "limit" \| "stop" \| "stop_limit" | yes |  |
 | `portfolio_id` | string | yes |  |
 | `protective_stop` | string \| null | no | The client id of the stop order placed at the broker. |
 | `quantity` | number | yes | What was placed (smaller when allow_reduce applied). |
@@ -4739,6 +4764,8 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `stop_price` | number \| null | no | The protective stop planned. |
 | `target_price` | number \| null | no |  |
 | `ticker` | string | yes |  |
+| `time_in_force` | "day" \| "gtc" \| null | no |  |
+| `trigger_price` | number \| null | no | A stop order's trigger. |
 
 ### MarginAccountView
 
@@ -5497,6 +5524,52 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `user_quote` | string \| null | no |  |
 | `void_reason` | string \| null | no |  |
 
+### OrderEfficiencyView
+
+Today's order messages against IBKR's Order Efficiency Ratio limit (REQ-EXEC-BRK-16): counts only, never an account or an order.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cancelled` | integer | yes |  |
+| `day` | date | yes |  |
+| `executed` | integer | yes |  |
+| `limit` | number | yes |  |
+| `ratio` | number | yes |  |
+| `status` | "ok" \| "near" \| "over" | yes |  |
+| `submitted` | integer | yes |  |
+| `warn_ratio` | number | yes |  |
+
+### OrderOverrideRequest
+
+Let one blocked manual order through once (REQ-PORT-PRE-11). The named rule is left out for that order only and the limit never changes. Every other rule, halt and the kill switch still apply.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `max_quantity` | number | yes | The largest order it covers. |
+| `portfolio_id` | string | yes |  |
+| `reason` | string | yes | Why (audited). |
+| `rule` | string | yes | The one rule to leave out: liquidity, live_notional_caps, live_share_caps, max_open_positions, max_orders_per_run, max_weight_per_asset_class, max_weight_per_ticker, price_band, risk_per_position, sector_cap. |
+| `side` | "buy" \| "sell" | yes |  |
+| `ticker` | string | yes |  |
+| `ttl_minutes` | integer | no | How long it can be used. |
+
+### OrderOverrideView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `expires_at` | date-time | yes |  |
+| `granted_at` | date-time | yes |  |
+| `granted_by` | string | yes |  |
+| `id` | string | yes |  |
+| `max_quantity` | number | yes |  |
+| `portfolio_id` | string | yes |  |
+| `reason` | string | yes |  |
+| `rule` | string | yes |  |
+| `side` | "buy" \| "sell" | yes |  |
+| `ticker` | string | yes |  |
+| `used_at` | date-time \| null | no |  |
+| `used_by_order` | string \| null | no |  |
+
 ### OrderView
 
 | Field | Type | Required | Description |
@@ -5529,6 +5602,25 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `ticker` | string | yes |  |
 | `time_in_force` | string \| null | no |  |
 | `updated_at` | string | yes |  |
+
+### OrphanedReviewView
+
+A review whose trade is gone: its opening fill or imported activity was removed (an import undo), or a new trade changed the pairing. Kept as it was, never shown on another trade (REQ-BOOKS-JRN-24).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `entry_at` | date-time \| null | yes | When the trade was entered. |
+| `exit_at` | date-time \| null | yes | The last exit when reviewed, null while open. |
+| `followed_plan` | boolean \| null | yes |  |
+| `mistakes` | list[string] | yes |  |
+| `playbook_id` | string \| null | yes |  |
+| `playbook_name` | string \| null | yes |  |
+| `review` | string \| null | yes |  |
+| `tags` | list[string] | yes |  |
+| `ticker` | string \| null | yes | The trade's ticker when last reviewed. |
+| `trade_id` | integer | yes |  |
+| `updated_at` | string | yes |  |
+| `updated_by` | string | yes |  |
 
 ### OvertradingView
 
@@ -5775,6 +5867,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_OrphanedReviewView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[OrphanedReviewView](#orphanedreviewview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_PasskeyView_
 
 | Field | Type | Required | Description |
@@ -5870,6 +5971,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[RetirementChoiceView](#retirementchoiceview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_ReviewVersionView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[ReviewVersionView](#reviewversionview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -7119,6 +7229,17 @@ What a reviewer reads before promoting; it doesn't change the verdict. ``None`` 
 | `pbo` | number \| null | no |  |
 | `premortem` | string \| null | no |  |
 
+### PromotionPreviewView
+
+The order preview taken when a portfolio moved up a stage (REQ-EXEC-STAGE-9), kept with the gate report of that move.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `preview` | [LivePreviewView](#livepreviewview) \| null | no |  |
+| `reason` | string \| null | no |  |
+| `taken_at` | date-time | yes |  |
+
 ### PromptHistoryItem
 
 One prompt you sent, for Up and the history search.
@@ -7727,6 +7848,22 @@ Body of ``POST /api/strategies/{id}/review``.
 |-------|------|----------|-------------|
 | `notes` | string | no |  |
 
+### ReviewVersionView
+
+One saved version of a trade's review, as it was saved (REQ-BOOKS-JRN-22).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `followed_plan` | boolean \| null | yes |  |
+| `mistakes` | list[string] | yes |  |
+| `playbook_id` | string \| null | yes |  |
+| `playbook_name` | string \| null | yes |  |
+| `review` | string \| null | yes |  |
+| `saved_at` | string | yes |  |
+| `saved_by` | string | yes | Who saved it: "user:<id>" or "service:<name>". |
+| `tags` | list[string] | yes |  |
+| `version` | integer | yes | 1 for the first save, then one more per save. |
+
 ### RiskAdjustmentView
 
 One order the risk policy clipped or dropped.
@@ -7896,6 +8033,7 @@ Type: "viewer" \| "trader" \| "admin"
 | `intraday_stale_data` | [IntradayStaleDataSettings](#intradaystaledatasettings) | no |  |
 | `liquidity` | [LiquiditySettings](#liquiditysettings) | no |  |
 | `live_notional_caps` | [LiveNotionalCapsSettings](#livenotionalcapssettings) | no |  |
+| `live_share_caps` | [LiveShareCapsSettings](#livesharecapssettings) | no |  |
 | `losing_lock` | [LosingLockSettings](#losinglocksettings) | no |  |
 | `manual_discipline` | [ManualDisciplineSettings](#manualdisciplinesettings) | no |  |
 | `margin_call` | [MarginCallSettings](#margincallsettings) | no |  |
@@ -8573,6 +8711,7 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `gate_report` | object \| null | yes |  |
 | `id` | integer | yes |  |
+| `preview` | [PromotionPreviewView](#promotionpreviewview) \| null | no |  |
 | `reason` | string | yes |  |
 | `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
@@ -8659,6 +8798,7 @@ A CSV to preview or import, into ``portfolio_id`` (a broker portfolio of yours) 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
+| `content_sha256` | string \| null | no |  |
 | `created_at` | date-time | yes |  |
 | `filename` | string \| null | yes |  |
 | `first_date` | date \| null | yes |  |
@@ -8834,6 +8974,7 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `applicable_asset_classes` | list[string] | yes |  |
+| `author` | string \| null | no |  |
 | `class_path` | string | yes |  |
 | `created_at` | string | yes |  |
 | `draft_id` | string \| null | no |  |
@@ -9010,6 +9151,7 @@ What this server lets the Studio do.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `confirm_portfolio_name` | string \| null | no |  |
 | `enabled` | boolean \| null | no |  |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" \| null | no |  |
 | `reason` | string \| null | no |  |
@@ -9028,6 +9170,7 @@ What this server lets the Studio do.
 | `paper_days_required` | integer | yes |  |
 | `paused_reason` | string \| null | yes |  |
 | `portfolio_id` | string \| null | yes |  |
+| `strategy_author` | string \| null | no |  |
 | `strategy_id` | string | yes |  |
 | `strategy_name` | string | yes |  |
 | `strategy_status` | string \| null | yes |  |
@@ -9203,6 +9346,24 @@ One model switch with the time of each phase (CHAT-MODEL-2).
 | `to_model` | string \| null | yes | The catalog id of the target; null: none (unload). |
 | `wait_seconds` | number \| null | yes | Estimated wait before it starts. |
 | `waiting_for_other_chat` | boolean | yes | Another chat holds the model now. |
+
+### SymbolMappingRequest
+
+Map an instrument no ticker was found for to a ticker, by hand.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `raw_symbol` | string | yes | The ISIN or symbol as the file had it. |
+| `ticker` | string | yes | The ticker to use, e.g. ABI.BR. |
+
+### SymbolMappingView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolio_ids` | list[string] | yes |  |
+| `raw_symbol` | string | yes |  |
+| `rows_mapped` | integer | yes |  |
+| `ticker` | string | yes |  |
 
 ### SyncResultView
 

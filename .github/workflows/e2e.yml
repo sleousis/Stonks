@@ -2,8 +2,12 @@ name: E2E
 
 # Browser journeys over a seeded stack (docs/testing.md).
 #
-# - "changes" decides whether the journeys run at all: a pull request that
-#   only touches docs (docs/ or *.md) skips them. A push to main always runs.
+# - "changes" decides which journeys run. A push to main, the nightly run
+#   and a run by hand run every journey. A pull request runs only the
+#   journeys its changes can reach (tools/affected_e2e.py, CONTRIBUTING.md
+#   "Which journeys a pull request runs"): none for docs only, the touched
+#   areas for backend or console changes (plus a smoke set for the console),
+#   and every journey for shared code or when the selector is unsure.
 # - "console" builds web/ once and uploads web/dist. Every shard downloads it.
 #   The build is cached by a hash of web/ (without node_modules and dist)
 #   and the Node version, so a pull request that leaves web/ alone skips
@@ -11,25 +15,34 @@ name: E2E
 #   request can read only caches saved on main; console-cache.yml saves
 #   this key on every push to main that changes web/.
 # - "e2e-shard" runs the journeys in parallel shards. tools/ci_shards.py
-#   splits tests/e2e/test_*.py by file, deterministically, and every file
-#   lands in exactly one shard. Three shards run about 5 min each (about
-#   16 min of journeys in all). Inside a shard, pytest-xdist runs 3
-#   workers, each on its own stack. --dist loadgroup keeps a file's journeys for one
-#   viewport together, in order, on one worker (tests/e2e/conftest.py).
-#   Each shard uploads its junit XML, and its Playwright traces, axe
-#   reports and server logs when it fails.
+#   splits the selected tests/e2e/test_*.py by file, deterministically, and
+#   every file lands in exactly one shard. A full run takes E2E_SHARDS
+#   shards of about 5 min each (about 16 min of journeys in all). A pull
+#   request's selection takes as few shards as keep each one no slower.
+#   Inside a shard, pytest-xdist runs 3 workers, each on its own stack.
+#   --dist loadgroup keeps a file's journeys for one viewport together, in
+#   order, on one worker (tests/e2e/conftest.py). Each shard uploads its
+#   junit XML, and its Playwright traces, axe reports and server logs when
+#   it fails.
+# - "perf" runs only with every journey (main, nightly, shared changes).
 # - "e2e" is the one check to require: it fails when any shard failed,
-#   whatever the shard count, and passes when the journeys were skipped for
-#   a docs-only change. Keep the shard list below and E2E_SHARDS in step.
+#   whatever the shard count, and passes when no journey was selected.
 
 on:
   push:
     branches: [main]
   pull_request:
+  # Nightly, every journey (main runs them all on every push too).
+  schedule:
+    - cron: "47 3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Shards of a full run. A pull request's selection may take fewer.
+env:
+  E2E_SHARDS: 3
 
 # A newer push to the same pull request cancels the older run. Runs on main
 # always finish.
@@ -42,30 +55,49 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      run: ${{ steps.filter.outputs.run }}
+      run: ${{ steps.select.outputs.run }}
+      tests: ${{ steps.select.outputs.tests }}
+      shards: ${{ steps.select.outputs.shards }}
+      shard_count: ${{ steps.select.outputs.shard_count }}
+      selection: ${{ steps.select.outputs.selection }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       # A pull request is checked out as its merge commit, so HEAD^1 is the
       # base branch and the diff is exactly the pull request's files.
-      - name: Docs-only change?
-        id: filter
+      # --no-renames lists a moved file under both names.
+      - name: Which journeys run?
+        id: select
         env:
           EVENT: ${{ github.event_name }}
         run: |
+          everything() {
+            {
+              echo "run=true"; echo "tests=all"
+              echo "shards=[$(seq -s, 1 "$E2E_SHARDS")]"; echo "shard_count=$E2E_SHARDS"
+              echo "selection=[]"
+            } >> "$GITHUB_OUTPUT"
+          }
           if [ "$EVENT" != pull_request ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "$EVENT: every journey runs"
+            everything
             exit 0
           fi
-          git diff --name-only HEAD^1 HEAD > changed.txt
-          cat changed.txt
-          if grep -qvE '^docs/|\.md$' changed.txt; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Docs-only change: the journeys are skipped."
-            echo "run=false" >> "$GITHUB_OUTPUT"
+          if ! git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"; then
+            echo "could not list the changed files, running every journey"
+            everything
+            exit 0
           fi
+          cat "$RUNNER_TEMP/changed.txt"
+          # Standard library only, so it runs before anything is installed.
+          if ! python3 -m tools.affected_e2e --files "$RUNNER_TEMP/changed.txt" \
+              --max-shards "$E2E_SHARDS" --github-output "$RUNNER_TEMP/selection.txt"; then
+            echo "the journey selector failed, running every journey"
+            everything
+            exit 0
+          fi
+          cat "$RUNNER_TEMP/selection.txt" >> "$GITHUB_OUTPUT"
 
   console:
     needs: [changes]
@@ -111,9 +143,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     env:
-      E2E_SHARDS: 3
       E2E_WORKERS: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,10 +177,19 @@ jobs:
         run: uv run playwright install-deps chromium
 
       - name: Run e2e shard ${{ matrix.shard }} (headless Chromium)
+        env:
+          TESTS: ${{ needs.changes.outputs.tests }}
+          SHARD_COUNT: ${{ needs.changes.outputs.shard_count }}
+          SELECTION: ${{ needs.changes.outputs.selection }}
         run: |
-          mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$E2E_SHARDS" tests/e2e)
+          only=()
+          if [ "$TESTS" = some ]; then
+            printf '%s' "$SELECTION" > "$RUNNER_TEMP/selected.json"
+            only=(--only "$RUNNER_TEMP/selected.json")
+          fi
+          mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$SHARD_COUNT" tests/e2e "${only[@]}")
           [ "${#files[@]}" -gt 0 ]
-          echo "shard ${{ matrix.shard }} of $E2E_SHARDS: ${files[*]}"
+          echo "shard ${{ matrix.shard }} of $SHARD_COUNT ($TESTS): ${files[*]}"
           uv run pytest -m e2e -q --browser chromium -n "$E2E_WORKERS" --dist loadgroup \
             --junitxml="junit-e2e-${{ matrix.shard }}.xml" "${files[@]}"
 
@@ -173,10 +213,11 @@ jobs:
   # Lighthouse on Today, Portfolio and Strategies at phone settings, and the
   # 320 px reflow check (REQ-UX-PERF-1). Warnings only: the job never fails
   # the build and "e2e" below does not wait on it. The numbers land in the
-  # job summary and the reports in the perf-report artifact.
+  # job summary and the reports in the perf-report artifact. It runs with
+  # every journey only, so a pull request's selection leaves it out.
   perf:
     needs: [changes, console]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.tests == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
@@ -209,9 +250,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The check to require. It passes only when every shard passed, or when the
-  # journeys were skipped for a docs-only change, so its name stays "e2e"
-  # when shards are added or removed.
+  # The check to require. It passes only when every shard passed, or when no
+  # journey was selected, so its name stays "e2e" when shards are added or
+  # removed.
   e2e:
     if: always()
     needs: [changes, console, e2e-shard]
@@ -222,13 +263,14 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           RUN: ${{ needs.changes.outputs.run }}
+          TESTS: ${{ needs.changes.outputs.tests }}
           CONSOLE: ${{ needs.console.result }}
           SHARDS: ${{ needs.e2e-shard.result }}
         run: |
-          echo "changes: $CHANGES (run=$RUN), console: $CONSOLE, shards: $SHARDS"
+          echo "changes: $CHANGES (run=$RUN, tests=$TESTS), console: $CONSOLE, shards: $SHARDS"
           [ "$CHANGES" = success ]
           if [ "$RUN" = false ]; then
-            echo "Docs-only change: nothing to run."
+            echo "No journey reaches the change: nothing to run."
             exit 0
           fi
           [ "$CONSOLE" = success ] && [ "$SHARDS" = success ]

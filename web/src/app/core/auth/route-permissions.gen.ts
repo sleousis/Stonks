@@ -29,6 +29,7 @@ export type RoutePermission =
   | 'portfolio.manage'
   | 'portfolio.totals'
   | 'portfolio.trade'
+  | 'risk.override'
   | 'risk.reset'
   | 'settings.manage'
   | 'settings.read'
@@ -271,6 +272,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/orders/drafts/{draft_id}/approve': 'orders.approve',
   'POST /api/orders/drafts/{draft_id}/reject': 'portfolio.trade',
   'POST /api/orders/manual': 'portfolio.trade',
+  'POST /api/orders/manual/overrides': 'risk.override',
   'POST /api/orders/manual/plan': 'portfolio.trade',
   'POST /api/orders/manual/preview': 'portfolio.trade',
   'POST /api/planner/confirm': 'portfolio.trade',
@@ -296,6 +298,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports': 'portfolio.manage',
   'POST /api/statement-imports/{import_id}/undo': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
+  'POST /api/statement-imports/symbols': 'portfolio.manage',
   'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/review': 'strategy.promote',
