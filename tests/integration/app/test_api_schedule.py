@@ -726,7 +726,8 @@ def test_a_trading_run_that_did_not_run_shows_15_minutes_after_it_was_due(
         settings, fake_source, tmp_path, datetime(2026, 9, 25, 21, 10, tzinfo=UTC)
     )
     store = early._store()
-    store.register_instance("inst1", host="h", pid=1, now=datetime(2026, 9, 1, tzinfo=UTC))
+    # Started after the run of the day before was due, so only today's counts.
+    store.register_instance("inst1", host="h", pid=1, now=datetime(2026, 9, 25, 12, tzinfo=UTC))
     assert early.overview().missed_trading_run is None  # only 10 minutes late
 
     late = _tick_schedule(

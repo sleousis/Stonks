@@ -55,7 +55,7 @@ LEDGER = {
     "shadow_decisions": "id, tick_id, strategy_id, as_of, ticker, side, quantity, price, status,"
     " created_at",
     "shadow_portfolio_snapshots": "*",
-    "tick_runs": "*",
+    "tick_runs": "id, started_at, finished_at, status, summary_json",
 }
 
 
@@ -75,6 +75,7 @@ def tick_ids(monkeypatch) -> _TickIds:
     """Pin wall clocks and random tick ids so two installs can be compared."""
     ids = _TickIds()
     monkeypatch.setattr(tick_mod, "_new_tick_id", ids)
+    monkeypatch.setattr(tick_mod, "perf_counter", lambda: 0.0)  # phase timings
     for mod in (tick_mod, shadow_mod, registry_mod, artifact_mod):
         monkeypatch.setattr(mod, "_iso_now", lambda: FIXED_NOW)
     return ids
