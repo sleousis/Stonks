@@ -205,7 +205,7 @@ class _Cheat(Momentum):
         whole = underlying(lake).get_bars(ticker, Interval.DAY_1, DATES[0], DATES[-1])
         if whole.empty:
             return None
-        return float(whole["close"].iloc[-1] / whole["close"].iloc[0] - 1.0)
+        return float(whole["close"].iloc[-1] / whole["close"].iloc[N_PAST - 1] - 1.0)
 
 
 def test_the_suite_catches_a_strategy_that_reads_the_planted_rows(daily_lakes) -> None:

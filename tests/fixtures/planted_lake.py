@@ -32,6 +32,7 @@ LATER = DATES[-1].to_pydatetime()
 
 def _bars(future: bool) -> pd.DataFrame:
     rng = np.random.default_rng(7)
+    noise = np.random.default_rng(8)  # apart, so the bar ranges leave the closes alone
     frames = []
     n = len(DATES) if future else N_PAST
     for i, ticker in enumerate(TICKERS):
@@ -39,7 +40,7 @@ def _bars(future: bool) -> pd.DataFrame:
         close = close.copy()
         close[N_PAST:] *= 3.0 if i % 2 == 0 else 0.2  # a future that would flip signals
         volume = np.round(1e6 * np.exp(rng.normal(0.0, 0.6, len(DATES))))
-        spread = 0.004 + 0.006 * volume / 1e6 * rng.uniform(0.5, 1.5, len(DATES))
+        spread = 0.004 + 0.006 * volume / 1e6 * noise.uniform(0.5, 1.5, len(DATES))
         frames.append(
             pd.DataFrame(
                 {
