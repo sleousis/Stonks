@@ -606,7 +606,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Halts | `/ops/halts` | Active and past halts, Stop trading (the same sheet as the strip), Resume and Clear |
 | Schedule and backups | `/ops/schedule` | Jobs with next and last run, recent runs and Run now. Every backup on disk with its size, Back up now, Verify and a staged Restore (admins) |
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
-| Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity |
+| Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity, and Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
 | Users | `/admin/users` | People, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
 | Settings, System | `/settings?tab=system` | Broker, data sources and cost presets, read only, and the System settings form (`/api/settings/system`) |
@@ -1543,6 +1543,15 @@ flowchart LR
 - Pure helpers (chain columns, payoff scaling, leg text, the backtest form) live in `options-view.ts`.
 
 ## Universes (20.10)
+
+The Data page and Halts lead with **Held back by our data** when stale or
+disputed prices stop trading or left a buy out: the tickers, the reason and
+each of your portfolios with its PAPER or LIVE stamp (`GET /api/data/holds`,
+`pages/data/data-holds-panel.ts`). Coverage stamps LIVE on a ticker one of
+your live portfolios holds. An empty page names one step, by role
+(`pages/data/empty-data.ts`): an admin adds a key and loads prices, anyone
+else asks an admin. Raw errors sit in `<app-admin-detail>`, which shows only
+when the API sent `error_detail`, so only admins see it.
 
 Admins find Universes in the System group of the menu. The Data page links
 to it, and so do the screener and the lab forms. Anyone signed in can open

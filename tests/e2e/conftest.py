@@ -170,17 +170,23 @@ def delete_output_dir() -> None:
 
 
 def serve_stack(
-    tmp_path_factory: pytest.TempPathFactory, name: str = "", **build: Any
+    tmp_path_factory: pytest.TempPathFactory,
+    name: str = "",
+    prepare: Callable[[Stack], None] | None = None,
+    **build: Any,
 ) -> Iterator[Stack]:
     """Build a seeded stack, run its server, and on the way out stop it and
     copy its log to ``test-results/server[-name][-worker].log``. A module
     that needs a fresh stack, whatever ran before it on this worker,
     overrides ``stack`` with a module-scoped fixture that yields from this.
+    ``prepare`` seeds more before the server takes the lake.
     ``build`` goes to :func:`build_stack` (``market_end``, ``lockbox_months``)."""
     dist = Path(os.environ.get("STONKS_E2E_DIST", DEFAULT_DIST))
     if not (dist / "index.html").is_file():
         pytest.fail(f"no built console at {dist}: run `npm ci && npm run build` in web/")
     built = build_stack(tmp_path_factory.mktemp(name or "stack"), dist=dist, **build)
+    if prepare is not None:
+        prepare(built)
     start_server(built)
     try:
         yield built
@@ -292,6 +298,23 @@ class Visit:
             return
         if toggle.first.get_attribute("aria-expanded") != "true":
             toggle.first.click()
+
+    def check_touch_targets(self, name: str) -> None:
+        """On a phone, every button and field of the page is at least 44 px high
+        (REQ-DATA-SURF-6). Links inside a sentence are exempt, as in WCAG 2.5.8."""
+        if not self.phone:
+            return
+        small = self.page.evaluate(
+            """() => [...document.querySelectorAll(
+                'main button, main select, main input:not([type=checkbox]):not([type=radio]),'
+                + ' main a.btn, main summary')]
+              .filter(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+              .map(e => [e, e.getBoundingClientRect()])
+              .filter(([e, b]) => b.width > 1 && b.height > 1 && b.height < 43.5)
+              .map(([e, b]) => `${e.tagName} "${(e.textContent || e.id).trim().slice(0, 40)}"`
+                + ` ${e.className} ${Math.round(b.height)}px`)"""
+        )
+        assert not small, f"{name}: controls under 44 px: {small}"
 
     def check_page(self, name: str, *, live: bool = False) -> None:
         """What every page must pass: no sideways scroll on phones and no

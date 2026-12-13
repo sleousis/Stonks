@@ -368,6 +368,7 @@ def build_stack(
     *,
     dist: Path = DEFAULT_DIST,
     market_end: date | None = None,
+    seed_market: bool = True,
     seed_strategies: bool = True,
     env: dict[str, str | None] | None = None,
     scheduler: str = "",
@@ -375,6 +376,7 @@ def build_stack(
 ) -> Stack:
     """The seeded install. ``seed_strategies=False`` leaves the catalog
     empty (no approved strategy, so the default book follows nothing);
+    ``seed_market=False`` leaves the lake empty, as on a fresh install;
     ``env`` adds to the server's environment or, with ``None``, drops a
     name; ``scheduler`` is extra ``[scheduler]`` lines; ``lockbox_months``
     turns the lockbox on (off by default, REQ-LAB-DATA-12)."""
@@ -420,7 +422,11 @@ def build_stack(
             server_env[name] = value
     box = SecretBox.from_env(server_env)
 
-    _seed_market(data_dir, market_end)
+    if seed_market:
+        _seed_market(data_dir, market_end)
+    else:
+        with DuckDBLake(data_dir / "lake.duckdb") as lake:
+            lake.migrate()
     with SqliteState(data_dir / "state.sqlite") as state:
         state.migrate()
         admin, trader, trader_pf = _seed_people(state, box)
