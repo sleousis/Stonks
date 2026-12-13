@@ -43,7 +43,7 @@ from stonks.logging import get_logger
 from stonks.options.chain import OptionQuote
 from stonks.options.live.approval import approvals_enabled, get_approval
 from stonks.options.live.broker import OptionBroker
-from stonks.options.live.events import BookedEvent, book_events
+from stonks.options.live.events import book_events
 from stonks.options.live.expiry import (
     ExpiryWarning,
     SessionsLeft,
@@ -52,6 +52,7 @@ from stonks.options.live.expiry import (
     plan_expiry,
 )
 from stonks.options.live.gate import NO_OPTION_QUOTES, options_live_state
+from stonks.options.live.notices import tell_events, tell_tickets
 from stonks.options.live.orders import to_leg_orders
 from stonks.options.live.pricing import price_combo
 from stonks.options.live.risk import (
@@ -232,7 +233,7 @@ def _spots(
 def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
     state, s = run.state, run.settings
     booked = book_events(state, pid, broker.option_events(), clock=run.clock)
-    _tell_events(run, pid, booked)
+    tell_events(state, pid, booked, run.publish)
     account = broker.fetch_portfolio()
     positions = dict(account.positions)
 
@@ -336,14 +337,6 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         _tell(
             run, pid, "Option expiry needs you", "An option expiry order could not be made.", "exp"
         )
-    if awaiting:
-        _tell(
-            run,
-            pid,
-            "Option orders wait for you",
-            f"{awaiting} option order(s) wait for approval.",
-            "tkt",
-        )
     return PortfolioOptionsRun(
         pid,
         "ok",
@@ -411,7 +404,9 @@ def _write_tickets(
         now=datetime.now(UTC),
         previews=previews,
     )
-    awaiting = sum(t.awaiting_approval for t in written)
+    waiting = [t for t in written if t.awaiting_approval]
+    tell_tickets(run.state, waiting, run.publish)
+    awaiting = len(waiting)
     _log.info("options.live.tickets", portfolio_id=pid, written=len(written), awaiting=awaiting)
     return len(written), awaiting
 
@@ -487,18 +482,6 @@ def _watch(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
 
 
 # ---- notices --------------------------------------------------------------------------
-
-
-def _tell_events(run: _Run, pid: str, booked: Sequence[BookedEvent]) -> None:
-    moved = [b for b in booked if b.event.kind in ("assignment", "exercise")]
-    if moved:
-        _tell(
-            run,
-            pid,
-            "Option assigned or exercised",
-            f"{len(moved)} option position(s) were assigned or exercised. Shares moved.",
-            "eae",
-        )
 
 
 def _tell(run: _Run, pid: str, title: str, body: str, key: str, *, level: str = "warning") -> None:

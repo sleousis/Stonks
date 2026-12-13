@@ -16,6 +16,11 @@ Rules, per ticker in fill order:
   replacement quantity. The disallowed amount is added to the replacement
   buy's cost, spread over that buy's shares. Short covers are not
   adjusted, and the holding period of the replaced lot is not carried over.
+- An option that was assigned or exercised is not a gain of its own
+  (REQ-ADV-OPTLIVE-19): the premium moves into the shares it delivered.
+  What a long call cost is added to the shares bought and what a short put
+  brought in is taken off. What a long put cost comes off the proceeds of
+  the shares sold and what a short call brought in is added.
 - EU, UK and Cyprus: no wash sale adjustment. UK share matching (same day, 30 day
   bed and breakfast, section 104 pool) is out of scope: FIFO is used.
 """
@@ -23,7 +28,7 @@ Rules, per ticker in fill order:
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Literal
 
@@ -48,6 +53,10 @@ class TaxFill:
     fee: float
     filled_at: datetime
     currency: str | None = None
+    #: Set on the fill that took an assigned or exercised option off the
+    #: book: the id of the stock fill it settled into. The option's premium
+    #: goes into that fill's price instead of being a gain.
+    settles_into: int | None = None
 
     @property
     def day(self) -> date:
@@ -238,7 +247,11 @@ def _replay(
     ``until``, splits due on or before it that no fill reached yet are
     applied to the open lots at the end."""
     cfg = settings or TaxSettings()
-    ordered = sorted(fills, key=lambda f: (f.filled_at, f.id))
+    # an option leaves the book before the shares it settles into arrive
+    ordered = sorted(fills, key=lambda f: (f.filled_at, f.settles_into is None, f.id))
+    #: Net premium paid (received: negative) for the options that settled
+    #: into each stock fill.
+    premium: dict[int, float] = {}
     specific = picks if cfg.lot_method == "specific" and picks else {}
     books: dict[str, _Book] = {}
     out: list[Disposal] = []
@@ -264,6 +277,14 @@ def _replay(
             for lot in book.lots:
                 lot.quantity *= ratio
                 lot.per_share /= ratio
+        if f.settles_into is not None:
+            paid = _settle(book, f, specific.get(f.id, ()))
+            premium[f.settles_into] = premium.get(f.settles_into, 0.0) + paid
+            continue
+        paid = premium.pop(f.id, 0.0)
+        if paid and f.quantity:
+            per_share = paid / f.quantity
+            f = replace(f, price=f.price + (per_share if f.side == "buy" else -per_share))
         if f.side == "buy":
             remaining = f.quantity
             fee_per_share = f.fee / f.quantity if f.quantity else 0.0
@@ -364,6 +385,28 @@ def _replay(
                     lot.quantity *= ratio
                     lot.per_share /= ratio
     return out, books
+
+
+def _settle(book: _Book, f: TaxFill, picked: Sequence[tuple[int, float]]) -> float:
+    """Take an assigned or exercised option off the book and return the net
+    premium paid for it, fees included (negative: received). Contracts the
+    book never opened carry no premium and open no lot."""
+    kind: LotKind = "long" if f.side == "sell" else "short"
+    held = [x for x in book.lots if x.kind == kind]
+    first = [(x, qty) for lot_id, qty in picked for x in held if x.fill_id == lot_id]
+    remaining = f.quantity
+    paid = f.fee
+    for lot, limit in [*first, *((x, x.quantity) for x in held)]:
+        qty = min(lot.quantity, limit, remaining)
+        if qty <= _EPS:
+            continue
+        added = lot.added_basis * (qty / lot.quantity)
+        lot.added_basis -= added
+        paid += (lot.per_share * qty if kind == "long" else -lot.per_share * qty) + added
+        lot.quantity -= qty
+        remaining -= qty
+    book.lots = [x for x in book.lots if x.quantity > _EPS]
+    return paid
 
 
 def _taken(chosen: list[tuple[_Lot, float]], lot: _Lot) -> float:

@@ -25,11 +25,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from stonks.accounts import DEFAULT_OWNER_ID, Role, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.option_marks import option_marks
 from stonks.app.pagination import Page
 from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.options import is_option_id, parse_contract_id
 from stonks.journal.analytics import CalendarBucket, GroupStats, group_stats, pnl_calendar
 from stonks.journal.ledger_cache import LEDGERS
 from stonks.journal.store import (
@@ -267,6 +269,17 @@ class JournalTradeView(_SleeveNamed):
         description="An open leg: the day of the close its P&L is marked at. Null when closed, "
         "or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26).",
     )
+    multiplier: float = Field(
+        default=1.0,
+        description="Units per contract: 1 for a stock, 100 for a standard option. Prices are "
+        "per unit, pnl counts it.",
+    )
+    premium_to_shares: float | None = Field(
+        default=None,
+        description="An option that was assigned or exercised: the premium that moved into the "
+        "price of the shares (positive received, negative paid). Its own pnl is then 0 and it "
+        "counts as neither a win nor a loss (REQ-ADV-OPTLIVE-19).",
+    )
     holding_days: float
     pnl: float
     return_pct: float
@@ -285,7 +298,8 @@ class JournalTradeView(_SleeveNamed):
         "bars), partial_bars (a hole in them while held) or other_currency (the trade's price "
         "is in another currency than the bars) (REQ-BOOKS-JRN-25).",
     )
-    #: stop, signal, exit_no_pick, risk_rule or manual.
+    #: stop, signal, exit_no_pick, risk_rule, halt, manual, or how an option
+    #: ended: assignment, exercise or expiry.
     exit_trigger: str | None
     stop_price: float | None
     #: order_plan or protective_stop.
@@ -921,13 +935,19 @@ class JournalService:
             segments = return_segments(state, portfolio_id)
         tickers = sorted({f.ticker for f in ledger.fills})
         start = min((f.filled_at for f in ledger.fills), default=now)
-        bars, currencies, fx = self._market(tickers, start, now, base)
+        bars, currencies, fx, marks = self._market(tickers, start, now, base)
         foreign = _foreign_priced(ledger, currencies)
         if bars is not None and foreign:
             bars = pd.DataFrame(bars[~bars["ticker"].isin(sorted(foreign))])
         trades = [
             replace(t, excursions_missing="other_currency") if t.ticker in foreign else t
-            for t in build_trades(ledger, bars=bars, now=now)
+            for t in build_trades(
+                ledger,
+                bars=bars,
+                now=now,
+                marks={cid: price for cid, (price, _) in marks.items()},
+                mark_days={cid: day for cid, (_, day) in marks.items()},
+            )
         ]
         series: dict[int, Literal["paper", "live"]] = {
             t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
@@ -954,33 +974,39 @@ class JournalService:
 
     def _market(
         self, tickers: Sequence[str], start: datetime, now: datetime, base: str
-    ) -> tuple[pd.DataFrame | None, dict[str, str], FxRates | None]:
-        """Daily bars from the first entry day, instrument currencies and FX."""
+    ) -> tuple[pd.DataFrame | None, dict[str, str], FxRates | None, dict[str, tuple[float, date]]]:
+        """Daily bars from the first entry day, instrument currencies, FX and
+        the latest quote mark (per share, with its day) of each option."""
         from stonks.core.interval import Interval
         from stonks.fx import load_fx_rates
 
         if not tickers:
-            return None, {}, None
+            return None, {}, None, {}
         lo = datetime.combine(start.date(), time.min)
         hi = datetime.combine(now.date(), time.max)
         frames: list[pd.DataFrame] = []
         fx: FxRates | None = None
+        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
+        wanted = {*tickers, *(c.underlying for c in options.values())} - set(options)
         with self._context.lake() as lake:
-            for ticker in tickers:
+            for ticker in (t for t in tickers if t not in options):
                 df = lake.get_bars(ticker, Interval.DAY_1, lo, hi)
                 if not df.empty:
                     frames.append(df.assign(ticker=ticker))
             cur = lake.sql(
                 "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [list(tickers)],
+                [sorted(wanted)],
             )
             currencies = {
                 str(i): str(c).upper() for i, c in zip(cur["id"], cur["currency"], strict=True)
             }
+            for cid, contract in options.items():
+                currencies[cid] = currencies.get(contract.underlying, contract.currency)
+            marks = option_marks(lake, sorted(options)) if options else {}
             if any(c != base for c in currencies.values()):
                 fx = load_fx_rates(lake, {*currencies.values(), base})
         bars = pd.concat(frames, ignore_index=True) if frames else None
-        return bars, currencies, fx
+        return bars, currencies, fx, marks
 
     def _filter(self, book: _Book, f: TradeFilter) -> list[JournalTrade]:
         out: list[JournalTrade] = []
@@ -1015,7 +1041,7 @@ class JournalService:
                 continue
             if f.side is not None and t.side != f.side:
                 continue
-            if f.outcome is not None and (t.is_open or (t.pnl > 0) != (f.outcome == "win")):
+            if f.outcome is not None and (not t.is_result or (t.pnl > 0) != (f.outcome == "win")):
                 continue
             out.append(t)
         return out
@@ -1067,6 +1093,8 @@ class JournalService:
             exit_price=t.exit_price,
             is_open=t.is_open,
             mark_date=t.mark_date,
+            multiplier=t.multiplier,
+            premium_to_shares=t.premium_to_shares,
             holding_days=t.holding_days,
             pnl=t.pnl,
             return_pct=t.return_pct,

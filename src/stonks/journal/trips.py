@@ -38,7 +38,11 @@ round trip per (lot, closing fill). The journal adds what a person reviews:
   (REQ-BOOKS-JRN-25). An open leg is marked at the latest close and carries
   that close's day (REQ-BOOKS-JRN-26).
 
-Option contracts are left out: their P&L needs the contract multiplier.
+- **Options** (REQ-ADV-OPTLIVE-19). A contract's prices are per share and
+  its P&L counts the multiplier. One that was assigned or exercised made no
+  P&L of its own: its premium moves into the entry or exit price of the
+  shares it delivered, and the leg says how much (``premium_to_shares``).
+
 Money is in the instrument's own currency; the service converts it.
 """
 
@@ -46,7 +50,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal
@@ -56,7 +60,7 @@ import pandas as pd
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.trades import Excursions, RoundTrip, TradeSide, build_round_trips
 from stonks.connections.outside_trades import outside_trades
-from stonks.core.options import is_option_id
+from stonks.core.instruments import InstrumentBook
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
 
@@ -117,6 +121,9 @@ class Ledger:
     fills: tuple[LedgerFill, ...]
     orders: Mapping[str, LedgerOrder] = field(default_factory=dict[str, LedgerOrder])
     corporate_actions: tuple[CorporateActionRecord, ...] = ()
+    #: Fills that took an assigned or exercised option off the book, to the
+    #: stock fill each settled into.
+    settlements: Mapping[int, int] = field(default_factory=dict[int, int])
 
     @cached_property
     def stop_orders(self) -> tuple[LedgerOrder, ...]:
@@ -164,6 +171,18 @@ class JournalTrade:
     #: or when no close is stored (then it is marked at the last fill).
     mark_date: date | None = None
     excursions_missing: ExcursionsMissing | None = None
+    #: Units per contract: 1 for a stock, 100 for a standard option. Prices
+    #: are per unit, money counts it.
+    multiplier: float = 1.0
+    #: An assigned or exercised option leg: the premium that moved into the
+    #: shares (positive: received, negative: paid). Its own P&L is then 0.
+    premium_to_shares: float | None = None
+
+    @property
+    def is_result(self) -> bool:
+        """The leg closed with a P&L of its own (an option that became
+        shares did not: the shares carry its premium)."""
+        return not self.is_open and self.premium_to_shares is None
 
 
 def build_trades(
@@ -172,32 +191,45 @@ def build_trades(
     bars: pd.DataFrame | None,
     now: datetime,
     marks: Mapping[str, float] | None = None,
+    mark_days: Mapping[str, date] | None = None,
     stop_sources: list[StopSource] | None = None,
 ) -> list[JournalTrade]:
     """Every leg of ``ledger``: closed legs by exit, then open legs by entry.
 
     ``bars`` has columns ``ticker, timestamp, high, low, close`` (daily) and
-    feeds the excursions and the open-leg mark (``marks`` wins)."""
-    fills = [f for f in ledger.fills if f.quantity > 0 and not is_option_id(f.ticker)]
+    feeds the excursions and the open-leg mark. ``marks`` (per share, with
+    their ``mark_days``) wins over it: an option has no bars."""
+    fills = [f for f in ledger.fills if f.quantity > 0]
     if not fills:
         return []
+    book = InstrumentBook()
+    units = {t: book.multiplier(t) for t in {f.ticker for f in fills}}
+    premiums = _settled_premiums(ledger, fills, units)
+    into_shares: dict[int, float] = {}
+    for option_fill, (_, received) in premiums.items():
+        stock_fill = ledger.settlements[option_fill]
+        into_shares[stock_fill] = into_shares.get(stock_fill, 0.0) + received
     rows: dict[int, LedgerFill] = {}
     core: list[Fill] = []
     for row in fills:
-        fill = Fill(
-            order_client_id=row.client_id,
-            ticker=row.ticker,
-            quantity=row.quantity,
-            price=row.price,
-            fee=row.fee,
-            filled_at=row.filled_at,
-            side=row.side,
+        # an option leaves with the contracts the book held, never more
+        quantity = premiums[row.fill_id][0] if row.fill_id in premiums else row.quantity
+        if quantity <= 0:
+            continue
+        # a premium received lowers what bought shares cost and raises what
+        # sold shares brought in
+        received = into_shares.get(row.fill_id, 0.0) / row.quantity
+        price = row.price * units[row.ticker]
+        fill = replace(
+            _core_fill(row, 1.0),
+            quantity=quantity,
+            price=price - received if row.side == "buy" else price + received,
         )
         rows[id(fill)] = row
         core.append(fill)
     excursions = Excursions(bars)
-    last_marks = dict(marks or {})
-    mark_dates: dict[str, date] = {}
+    last_marks = {t: p * units.get(t, 1.0) for t, p in (marks or {}).items()}
+    mark_dates: dict[str, date] = dict(mark_days or {})
     for ticker in {f.ticker for f in fills} - set(last_marks):
         close, close_at = excursions.last_close(ticker), excursions.last_ts(ticker)
         if close is not None and close_at is not None:
@@ -235,8 +267,52 @@ def build_trades(
                 now=now,
                 sources=sources,
                 mark_date=mark_dates.get(trip.ticker) if trip.is_open else None,
+                multiplier=units[trip.ticker],
+                settled=exit_row is not None and exit_row.fill_id in premiums,
             )
         )
+    return out
+
+
+def _core_fill(row: LedgerFill, multiplier: float) -> Fill:
+    return Fill(
+        order_client_id=row.client_id,
+        ticker=row.ticker,
+        quantity=row.quantity,
+        price=row.price * multiplier,
+        fee=row.fee,
+        filled_at=row.filled_at,
+        side=row.side,
+    )
+
+
+def _settled_premiums(
+    ledger: Ledger, fills: Sequence[LedgerFill], units: Mapping[str, float]
+) -> dict[int, tuple[float, float]]:
+    """Per fill that took an assigned or exercised option off the book: the
+    contracts it closed and the net premium received for them, fees off
+    (negative: paid). The option closes at 0, so that is the P&L of the
+    round trips it closes."""
+    settles = {f.fill_id for f in fills if f.fill_id in ledger.settlements}
+    if not settles:
+        return {}
+    tickers = {f.ticker for f in fills if f.fill_id in settles}
+    rows: dict[int, LedgerFill] = {}
+    core: list[Fill] = []
+    for row in fills:
+        if row.ticker in tickers:
+            fill = _core_fill(row, units[row.ticker])
+            rows[id(fill)] = row
+            core.append(fill)
+    out = dict.fromkeys(settles, (0.0, 0.0))
+    for trip in build_round_trips(
+        core,
+        key_of=lambda f: sleeve_of(rows[id(f)]),
+        ref_of=lambda f: str(rows[id(f)].fill_id),
+    ):
+        if trip.exit_ref and int(trip.exit_ref) in settles:
+            qty, received = out[int(trip.exit_ref)]
+            out[int(trip.exit_ref)] = (qty + trip.qty, received + trip.pnl)
     return out
 
 
@@ -258,8 +334,11 @@ def _leg(
     now: datetime,
     sources: list[StopSource] | None,
     mark_date: date | None,
+    multiplier: float = 1.0,
+    settled: bool = False,
 ) -> JournalTrade:
     direction = 1 if trip.side == "long" else -1
+    entry_price = trip.entry_px / multiplier
     entry_at = _utc(trip.entry_ts)
     exit_at = None if trip.is_open else _utc(trip.exit_ts)
     until = exit_at or now
@@ -278,10 +357,10 @@ def _leg(
     entry_order = ledger.orders.get(entry.client_id)
     found = find_stop(entry_order, ledger, sources) if entry_order is not None else None
     stop, target, source = _adjusted(found, splits, entry_at, until)
-    risk_per_share = direction * (trip.entry_px - stop) if stop is not None else None
+    risk_per_share = direction * (entry_price - stop) if stop is not None else None
     if risk_per_share is not None and risk_per_share <= 0:
         stop, target, source, risk_per_share = None, None, None, None
-    risk = risk_per_share * trip.qty if risk_per_share is not None else None
+    risk = risk_per_share * trip.qty * multiplier if risk_per_share is not None else None
     return JournalTrade(
         leg_id=f"{entry.fill_id}.{leg}",
         trade_id=entry.fill_id,
@@ -294,12 +373,12 @@ def _leg(
         entry_at=entry_at,
         exit_at=exit_at,
         quantity=trip.qty,
-        entry_price=trip.entry_px,
-        exit_price=trip.exit_px,
+        entry_price=entry_price,
+        exit_price=trip.exit_px / multiplier,
         is_open=trip.is_open,
         holding_days=max((until - entry_at).total_seconds(), 0.0) / 86400.0,
-        pnl=trip.pnl,
-        return_pct=trip.return_pct,
+        pnl=0.0 if settled else trip.pnl,
+        return_pct=0.0 if settled else trip.return_pct,
         fees=trip.fees,
         dividends=trip.dividends,
         mae_pct=mae,
@@ -310,14 +389,14 @@ def _leg(
         stop_source=source,
         target_price=target,
         risk_amount=risk,
-        r_multiple=trip.pnl / risk if risk else None,
-        mae_r=(mae * trip.entry_px / risk_per_share)
-        if mae is not None and risk_per_share
-        else None,
+        r_multiple=trip.pnl / risk if risk and not settled else None,
+        mae_r=(mae * entry_price / risk_per_share) if mae is not None and risk_per_share else None,
         source=entry.source,
         currency=entry.currency,
         mark_date=mark_date,
         excursions_missing=missing,
+        multiplier=multiplier,
+        premium_to_shares=trip.pnl if settled else None,
     )
 
 
@@ -367,6 +446,9 @@ def _exit_trigger(ledger: Ledger, exit_row: LedgerFill | None) -> str | None:
     if order is not None:
         if order.order_type in STOP_TYPES:
             return "stop"
+        event = order.context.get("option_event")
+        if isinstance(event, str) and event:
+            return event  # assignment, exercise or expiry
         trigger = order.context.get("trigger")
         if isinstance(trigger, str) and trigger:
             return trigger
@@ -499,4 +581,11 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
         )
         for r in action_rows
     )
-    return Ledger(fills=fills, orders=orders, corporate_actions=actions)
+    from stonks.options.live.events import settled_fills
+
+    return Ledger(
+        fills=fills,
+        orders=orders,
+        corporate_actions=actions,
+        settlements=settled_fills(state, portfolio_id),
+    )

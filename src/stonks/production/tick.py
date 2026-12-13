@@ -1099,7 +1099,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 return _unreconciled(run, book, pre.unresolved)
             if tickets_recorded(state):
                 # sent tickets follow their orders (filled, unfilled, ...)
-                sync_submitted(state, now=datetime.now(UTC))
+                from stonks.options.live.notices import option_ticket_notices
+
+                with option_ticket_notices(state):
+                    sync_submitted(state, now=datetime.now(UTC))
         portfolio = broker.fetch_portfolio()
     else:
         portfolio = _load_or_seed_portfolio(

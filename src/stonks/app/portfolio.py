@@ -23,14 +23,17 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
 from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.option_marks import option_marks
 from stonks.app.pagination import Page
 from stonks.app.serialize import finite
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.returns import twr
+from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
 from stonks.production.live.stages import (
     DEFAULT_STAGE,
@@ -782,7 +785,7 @@ class PortfolioService:
             where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
             rows = state.sql(
                 f"""
-                SELECT f.ticker, f.quantity, f.price, f.fee, f.filled_at, o.side
+                SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.filled_at, o.side
                   FROM fills f JOIN orders o ON o.client_id = f.order_client_id
                  WHERE {where}
                  ORDER BY f.filled_at, f.id
@@ -795,6 +798,8 @@ class PortfolioService:
                 " WHERE portfolio_id = ? AND kind = 'split' ORDER BY ex_date",
                 [portfolio_id],
             )
+            settled = settled_fills(state, portfolio_id)
+        book = InstrumentBook()
         return average_costs(
             (
                 FillLot(
@@ -803,6 +808,9 @@ class PortfolioService:
                     price=float(r["price"]),
                     fee=float(r["fee"] or 0.0),
                     day=datetime.fromisoformat(str(r["filled_at"])).date(),
+                    multiplier=book.multiplier(str(r["ticker"])),
+                    fill_id=int(r["id"]),
+                    settles_into=settled.get(int(r["id"])),
                 )
                 for r in rows
             ),
@@ -839,10 +847,7 @@ class PortfolioService:
         per share with its day, its multiplier and its currency. The
         multiplier comes from ``option_contracts`` when the lake knows the
         contract, else from the id; an unquoted contract stays unpriced."""
-        from stonks.core.instruments import InstrumentBook
-
         multipliers = {cid: InstrumentBook().multiplier(cid) for cid in contract_ids}
-        marks: dict[str, tuple[float, date]] = {}
         currencies: dict[str, str] = {}
         with self._ctx.lake() as lake:
             contracts = lake.sql(
@@ -850,29 +855,11 @@ class PortfolioService:
                 " WHERE contract_id = ANY(?)",
                 [contract_ids],
             )
-            quotes = lake.sql(
-                """
-                SELECT contract_id, as_of, bid, ask, "last"
-                  FROM option_quotes
-                 WHERE contract_id = ANY(?)
-                   AND (("last" IS NOT NULL) OR (bid IS NOT NULL AND ask IS NOT NULL))
-                QUALIFY ROW_NUMBER() OVER (
-                    PARTITION BY contract_id ORDER BY as_of DESC, source) = 1
-                """,
-                [contract_ids],
-            )
+            marks = option_marks(lake, contract_ids)
         for r in contracts.to_dict("records"):
             multipliers[str(r["contract_id"])] = float(r["multiplier"])
             if r["currency"]:
                 currencies[str(r["contract_id"])] = str(r["currency"]).upper()
-        for r in quotes.to_dict("records"):
-            bid, ask, last = (finite(r[k]) for k in ("bid", "ask", "last"))
-            mark = (bid + ask) / 2.0 if bid is not None and ask is not None else last
-            if mark is None:
-                continue
-            day = r["as_of"]
-            day = day.date() if isinstance(day, datetime) else day
-            marks[str(r["contract_id"])] = (mark, day)
         return marks, multipliers, currencies
 
     def _latest_closes(self, tickers: list[str]) -> dict[str, tuple[float, date]]:

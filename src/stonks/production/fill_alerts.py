@@ -23,6 +23,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from stonks.core.options import is_option_id
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.production.ledger import ledger_filter
@@ -50,7 +51,14 @@ def _real_money(state: SqliteState, portfolio_id: str) -> bool:
 
 
 def fill_event(
-    portfolio_id: str, name: str, client_id: str, side: str, ticker: str, *, partial: bool
+    portfolio_id: str,
+    name: str,
+    client_id: str,
+    side: str,
+    ticker: str,
+    *,
+    partial: bool,
+    deep_link: str = "/orders",
 ) -> Event:
     """The alert for one filled order. No quantity, price or amount."""
     verb = "partly filled" if partial else "filled"
@@ -62,9 +70,21 @@ def fill_event(
         body=f"{side.capitalize()} {ticker} {verb}.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"fill:{client_id}",
-        deep_link="/orders",
+        deep_link=deep_link,
         portfolio_id=portfolio_id,
     )
+
+
+def _link(state: SqliteState, client_id: str, ticker: str) -> str:
+    """An option order's ticket (REQ-ADV-OPTLIVE-18), else the orders."""
+    from stonks.options.live.notices import ticket_link
+    from stonks.production.tickets import tickets_recorded
+
+    if is_option_id(ticker) and tickets_recorded(state):
+        rows = state.sql("SELECT id FROM order_tickets WHERE client_id = ?", [client_id])
+        if rows:
+            return ticket_link(str(rows[0]["id"]))
+    return "/orders"
 
 
 def notify_live_fills(
@@ -104,6 +124,7 @@ def notify_live_fills(
                     str(r["side"]),
                     str(r["ticker"]),
                     partial=r["status"] == "partially_filled",
+                    deep_link=_link(state, str(r["client_id"]), str(r["ticker"])),
                 )
             )
             sent += 1
