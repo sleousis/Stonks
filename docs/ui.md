@@ -23,7 +23,7 @@ npm start                   # dev server on http://localhost:4200, proxies /api 
 In another terminal, from the repo root, run the API:
 
 ```bash
-STONKS_API_TOKEN=... uv run stonks serve     # 127.0.0.1:8000
+uv run stonks serve     # 127.0.0.1:8000
 ```
 
 `npm run build` writes the production bundle to `web/dist/`; `stonks serve` then

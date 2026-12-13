@@ -67,6 +67,19 @@ def test_as_works_for_settings_and_the_principal_commands(state_path):
     assert actors == {f"user:{admin}"}
 
 
+def test_as_names_the_admin_on_a_stop_trading_halt(state_path):
+    admin = add_user(state_path, "ann@example.com", Role.ADMIN)
+    result = _run(
+        "--as", "ann@example.com", "halts", "kill", "--scope", "global", "--reason", "drill",
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    with SqliteState(state_path) as state:
+        actors = [r["tripped_by"] for r in state.sql("SELECT tripped_by FROM risk_halts")]
+        audited = {r["actor"] for r in state.sql("SELECT actor FROM audit_log")} - {"service:test"}
+    assert actors == [f"user:{admin}"]
+    assert audited <= {f"user:{admin}"}
+
+
 @pytest.mark.parametrize(
     ("email", "role", "status", "why"),
     [

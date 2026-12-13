@@ -47,7 +47,7 @@ The job ships **off**. It needs the All-in-one plan (`STONKS_EODHD_PLAN=all_in_o
 
    - `STONKS_DATA_DIR=C:/Git/Stonks/data/eodhd` (already set on 2026-12-05, which is why `stonks serve` must not run while the backfill does);
    - `STONKS_EODHD_PLAN=all_in_one` (not set on 2026-12-05; add it, or set `[ensure.plans] eodhd = "all_in_one"` in your own config);
-   - an admin `STONKS_API_TOKEN`, for `stonks ingest backfill start|pause|resume|status` against the app.
+   - an admin's personal API token in `STONKS_CLI_TOKEN`, for `stonks ingest backfill start|pause|resume|status` against the app.
 
    Never paste the EODHD key into chat or a log.
 
