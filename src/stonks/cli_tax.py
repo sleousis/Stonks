@@ -23,6 +23,9 @@ _PORTFOLIO = typer.Option(
 )
 _YEAR = typer.Option(..., "--year", min=1900, max=2200, help="calendar year, e.g. 2025")
 _OUT = typer.Option(None, "--out", help="write the CSV to this file instead of stdout")
+_ZIP = typer.Option(
+    None, "--out", help="write the ZIP here; default tax-pack-<portfolio>-<year>.zip"
+)
 
 
 def _service() -> tuple[Any, Any]:
@@ -104,6 +107,22 @@ def lots(
     _emit(_call(lambda: service.open_lots_csv(pf, day)), out)
 
 
+@app.command("pack")
+def pack(
+    year: int = _YEAR,
+    portfolio: str | None = _PORTFOLIO,
+    user: str | None = _USER,
+    out: Path | None = _ZIP,
+) -> None:
+    """The year's gains, dividends, open lots, fees and interest as one ZIP."""
+    context, service = _service()
+    _, pf = _target(context, user, portfolio)
+    body = _call(lambda: service.pack(pf, year))
+    target = out or Path(f"tax-pack-{pf}-{year}.zip")
+    target.write_bytes(body)
+    Console(stderr=True).print(f"wrote {target}")
+
+
 @app.command("settings")
 def settings(
     portfolio: str | None = _PORTFOLIO,
@@ -149,3 +168,5 @@ def settings(
         Console().print(view.exemption)
     if view.adviser_note:
         Console().print(view.adviser_note)
+    if view.matching_rule:
+        Console().print(view.matching_rule)

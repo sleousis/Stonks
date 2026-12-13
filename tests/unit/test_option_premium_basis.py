@@ -91,6 +91,53 @@ def test_an_exercised_option_is_no_wash_sale_and_part_stays_open():
     assert lots["X.US"].cost_basis == pytest.approx(10_200.0)
 
 
+UK = TaxSettings(jurisdiction="uk")
+
+
+@pytest.mark.parametrize(("option", "opened", "stock", "per_share"), CASES)
+def test_uk_share_matching_moves_the_premium_too(option, opened, stock, per_share):
+    fills = settled(option, opened, stock)
+    if stock == "sell":
+        fills.insert(0, tax_fill(1, "X.US", "buy", 100, 90.0, "2026-01-05"))
+    disposals = realized_disposals(fills, UK)
+    held = open_lots(fills, at("2026-03-20").date(), UK)
+    if stock == "buy":
+        assert disposals == []
+        [pool] = held
+        assert (pool.ticker, pool.cost_basis) == ("X.US", pytest.approx(per_share * 100))
+    else:
+        [sale] = disposals
+        assert (sale.ticker, sale.matching) == ("X.US", "section_104")
+        assert sale.gain == pytest.approx((per_share - 90.0) * 100)
+        assert held == []
+
+
+def test_uk_an_expired_contract_stays_a_gain_when_another_was_assigned_that_day():
+    """Two puts sold at 200 each: one expires, one is assigned the same day.
+    Only the assigned one's premium moves into the shares."""
+    fills = [
+        tax_fill(1, PUT, "sell", 2, 200.0, "2026-02-02"),
+        tax_fill(2, PUT, "buy", 1, 0.0, "2026-03-20"),
+        tax_fill(3, PUT, "buy", 1, 0.0, "2026-03-20", settles=4),
+        tax_fill(4, "X.US", "buy", 100, 100.0, "2026-03-20"),
+    ]
+    [d] = realized_disposals(fills, UK)
+    assert (d.ticker, d.gain) == (PUT, pytest.approx(200.0))
+    [pool] = open_lots(fills, at("2026-03-20").date(), UK)
+    assert pool.cost_basis == pytest.approx(9800.0)
+
+
+def test_uk_an_option_the_book_never_opened_leaves_nothing_behind():
+    for side in ("buy", "sell"):
+        fills = [
+            tax_fill(1, PUT, side, 1, 0.0, "2026-03-20", settles=2),
+            tax_fill(2, "X.US", "buy", 100, 100.0, "2026-03-20"),
+        ]
+        assert realized_disposals(fills, UK) == []
+        [pool] = open_lots(fills, at("2026-03-20").date(), UK)
+        assert (pool.ticker, pool.cost_basis) == ("X.US", pytest.approx(10000.0))
+
+
 def test_an_option_the_book_never_opened_carries_no_premium_and_no_phantom_lot():
     fills = [
         tax_fill(1, PUT, "buy", 1, 0.0, "2026-03-20", settles=2),

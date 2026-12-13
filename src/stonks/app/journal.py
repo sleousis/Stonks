@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
@@ -32,7 +32,14 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.options import is_option_id, parse_contract_id
-from stonks.journal.analytics import CalendarBucket, GroupStats, group_stats, pnl_calendar
+from stonks.journal.analytics import (
+    MISTAKE_DAYS,
+    CalendarBucket,
+    GroupStats,
+    costly_mistakes,
+    group_stats,
+    pnl_calendar,
+)
 from stonks.journal.ledger_cache import LEDGERS
 from stonks.journal.store import (
     MAX_IMAGE_BYTES,
@@ -162,7 +169,7 @@ _MAX_B64 = (MAX_IMAGE_BYTES + 2) // 3 * 4 + 8
 
 
 class ImageUpload(BaseModel):
-    """A chart screenshot for a trade review: a PNG, JPEG or WebP image of
+    """A chart screenshot for a trade review: a PNG or JPEG image of
     at most 5 MB, base64 encoded."""
 
     model_config = ConfigDict(extra="forbid")
@@ -469,6 +476,25 @@ class PnlCalendarView(BaseModel):
     )
 
 
+class MistakeFlagView(BaseModel):
+    mistake: str
+    losing_trades: int
+    trades: int = Field(description="Every trade with the tag that closed in the window.")
+    lost: float = Field(description="What the losing trades lost together (below 0).")
+    statement: str = Field(description="The fact in one sentence. Never a suggestion to trade.")
+
+
+class MistakeFlagsView(BaseModel):
+    portfolio_id: str
+    base_currency: str
+    since: date
+    until: date
+    flags: list[MistakeFlagView] = Field(description="The costliest mistake first.")
+    unconverted: int = Field(
+        description="Tagged trades left out because no exchange rate converts them."
+    )
+
+
 class JournalLabelsView(BaseModel):
     """Tags and mistakes already used in the portfolio, for suggestions."""
 
@@ -750,6 +776,41 @@ class JournalService:
             groups=[GroupStatsView.of(g) for g in groups],
             unconverted=unconverted,
             fx_missing=book.fx_missing,
+        )
+
+    def mistake_flags(self, portfolio_id: str) -> MistakeFlagsView:
+        """The mistake tags that cost money in 3 or more trades of the last
+        30 days (REQ-BOOKS-JRN-20): what happened, never advice."""
+        book = self._book(portfolio_id)
+        today = self._clock().date()
+
+        def mistakes_of(trade_id: int) -> Sequence[str]:
+            found = book.annotations.get(trade_id)
+            return found.mistakes if found else ()
+
+        flags, unknown = costly_mistakes(
+            book.trades, mistakes_of, lambda t: book.money[t.leg_id][1], today=today
+        )
+        return MistakeFlagsView(
+            portfolio_id=portfolio_id,
+            base_currency=book.base_currency,
+            since=today - timedelta(days=MISTAKE_DAYS - 1),
+            until=today,
+            flags=[
+                MistakeFlagView(
+                    mistake=f.mistake,
+                    losing_trades=f.losing_trades,
+                    trades=f.trades,
+                    lost=f.lost,
+                    statement=(
+                        f'"{f.mistake}" was on {f.losing_trades} losing trades in the last'
+                        f" {MISTAKE_DAYS} days. They lost {-f.lost:,.2f} {book.base_currency}"
+                        " together."
+                    ),
+                )
+                for f in flags
+            ],
+            unconverted=unknown,
         )
 
     def labels(self, portfolio_id: str) -> JournalLabelsView:

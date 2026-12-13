@@ -334,6 +334,9 @@ def test_cancel_unknown_job_404_and_finished_job_409(client):
     _wait_job(client, job["id"])
     resp = client.post(f"/api/jobs/{job['id']}/cancel", headers=AUTH)
     assert resp.status_code == 409
+    assert resp.json()["code"] == "already_finished"  # REQ-API-JOBS-12
+    again = client.post(f"/api/jobs/{job['id']}/cancel", headers=AUTH)
+    assert again.status_code == 409  # the same answer, nothing changed
 
 
 def test_job_events_stream_until_terminal(client):

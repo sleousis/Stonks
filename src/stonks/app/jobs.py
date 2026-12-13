@@ -266,6 +266,16 @@ class JobExpired(NotFoundError):
         super().__init__(f"job {job_id!r} finished long ago and its record was deleted")
 
 
+class JobAlreadyFinished(ConflictError):
+    """409 ``already_finished``: the job ended, so there is nothing to
+    cancel. The job is left as it was (REQ-API-JOBS-12)."""
+
+    code = "already_finished"
+
+    def __init__(self, job_id: str, status: str) -> None:
+        super().__init__(f"job {job_id} already finished ({status})")
+
+
 class JobStore:
     """CRUD + guarded status transitions over the ``jobs`` table."""
 
@@ -466,7 +476,9 @@ class JobStore:
         if not changed:
             if job.status == "running":
                 raise ConflictError(f"job {job_id} is running and cannot be cancelled")
-            raise ConflictError(f"job {job_id} already finished ({job.status})")
+            if job.status == "cancelled":
+                return job  # a second cancel is a no-op (REQ-API-JOBS-12)
+            raise JobAlreadyFinished(job_id, job.status)
         return job
 
     def recover_interrupted(self, keep_queued: Callable[[str], bool] | None = None) -> int:
@@ -1266,7 +1278,9 @@ class JobRunner:
                 _log.info("job.cancel_requested", job_id=job_id, kind=job.kind, lane="worker")
                 return self._store.get(job_id)
             raise ConflictError(f"job {job_id} is running and cannot be cancelled")
-        raise ConflictError(f"job {job_id} already finished ({job.status})")
+        if job.status == "cancelled":
+            return job  # a second cancel is a no-op (REQ-API-JOBS-12)
+        raise JobAlreadyFinished(job_id, job.status)
 
     def is_tracked(self, job_id: str) -> bool:
         """True while this runner still holds the job (queued or running).
