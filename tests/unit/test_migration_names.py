@@ -97,7 +97,6 @@ _BEFORE_144: dict[str, int] = {
         )
         if int(p.stem.split("_", 1)[0]) > 74
     },
-    "095_token_attempts": 0,
 }
 
 
