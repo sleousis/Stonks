@@ -14,6 +14,8 @@ import {
   exportPositions,
   exportRoundTrips,
   exportSnapshots,
+  exportStrategyHistory,
+  exportStrategyInventory,
 } from './generated/sdk.gen';
 
 export type ExportKind =
@@ -26,7 +28,21 @@ export type ExportKind =
   | 'period-report'
   | 'positions'
   | 'cash-flows'
-  | 'lab-trials';
+  | 'lab-trials'
+  | 'strategy-inventory'
+  | 'strategy-history';
+
+export type ExportFormat = 'csv' | 'json';
+
+export interface ExportOptions {
+  runId?: string;
+  since?: string;
+  /** The month, quarter or year of a `period-report` file. */
+  period?: string;
+  /** The strategy of a `strategy-history` file, and its format. */
+  strategyId?: string;
+  format?: ExportFormat;
+}
 
 /**
  * The generated client asks Angular for JSON by default. CSV routes need the
@@ -35,7 +51,7 @@ export type ExportKind =
  */
 const AS_BLOB = { responseType: 'blob' } as object;
 
-/** A CSV file ready to save. */
+/** A file ready to save. */
 export interface CsvFile {
   blob: Blob;
   filename: string;
@@ -45,17 +61,15 @@ export interface CsvFile {
 
 /**
  * CSV downloads of the picked portfolio (orders, fills, journal, round
- * trips, snapshots, P&L, positions, cash flows, period reports) and of the lab's trial results. They ride on the session like any
- * other call, then the page saves the blob.
+ * trips, snapshots, P&L, positions, cash flows, period reports), of the lab's trial results,
+ * and an admin's files of the strategies (the inventory, one strategy's history). They ride on
+ * the session like any other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
 export class ExportsService {
   private readonly ctx = inject(PortfolioContextService);
 
-  async download(
-    kind: ExportKind,
-    options: { runId?: string; since?: string; period?: string } = {},
-  ) {
+  async download(kind: ExportKind, options: ExportOptions = {}) {
     const portfolio = this.ctx.query();
     let got: Unwrapped;
     switch (kind) {
@@ -98,17 +112,27 @@ export class ExportsService {
           exportLabTrials({ query: { run_id: options.runId ?? null }, ...AS_BLOB }),
         );
         break;
+      case 'strategy-inventory':
+        got = await unwrapBlob(exportStrategyInventory({ ...AS_BLOB }));
+        break;
+      case 'strategy-history':
+        got = await unwrapBlob(
+          exportStrategyHistory({
+            path: { strategy_id: options.strategyId ?? '' },
+            query: { format: options.format ?? 'csv' },
+            ...AS_BLOB,
+          }),
+        );
+        break;
     }
     const book = portfolio.portfolio_id ?? 'mine';
-    const scope =
-      kind === 'lab-trials'
-        ? (options.runId ?? 'all')
-        : options.period
-          ? `${book}-${options.period}`
-          : book;
+    const own = options.period ? `${book}-${options.period}` : book;
+    const scope = fileScope(kind, options) ?? own;
+    const name = csvName(kind, scope);
+    const fallback = options.format === 'json' ? name.replace(/\.csv$/, '.json') : name;
     const file: CsvFile = {
       blob: asBlob(got.data),
-      filename: attachmentName(got.headers) ?? csvName(kind, scope),
+      filename: attachmentName(got.headers) ?? fallback,
     };
     const cut = cutOf(got.headers);
     if (cut) file.cut = cut;
@@ -164,6 +188,13 @@ function cutOf(headers: HttpHeaders | null): CsvFile['cut'] | null {
 function asBlob(data: unknown): Blob {
   if (data instanceof Blob) return data;
   return new Blob([typeof data === 'string' ? data : ''], { type: 'text/csv' });
+}
+
+/** What the file is about, when it is not a portfolio. */
+function fileScope(kind: ExportKind, options: ExportOptions): string | null {
+  if (kind === 'lab-trials') return options.runId ?? 'all';
+  if (kind === 'strategy-inventory') return 'all';
+  return kind === 'strategy-history' ? (options.strategyId ?? 'all') : null;
 }
 
 /** `stonks-orders-mine-2026-09-27.csv`, like the server's own name. */
