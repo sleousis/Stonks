@@ -7,8 +7,15 @@ Returns are time and money weighted from these flows
   ledger snapshot (same positions, cash adjusted, valued at the latest
   closes) are written in one transaction, with an ``audit_log`` row.
 - A withdrawal larger than the cash, a date before the book's latest
-  snapshot or after today, and a running tick are refused (409).
-- A broker book's flows come from its sync, so recording is refused there.
+  snapshot or after today, and a running tick are refused (409). The tick
+  refusal says when to try again (``Retry-After``) and writes nothing, so a
+  retry needs no clean-up (REQ-BOOKS-FAIL-4).
+- A broker book's flows, and a live book's (``live_small`` or
+  ``live_scale``), come only from its broker sync, so recording is refused
+  there and the refusal names the Connections page (REQ-BOOKS-CF-10).
+- A repeat of the same request with the same ``Idempotency-Key`` gets the
+  first answer and writes no second flow (REQ-BOOKS-CF-9, the API's
+  idempotency middleware).
 - Another person's portfolio is a 404, admins included.
 """
 
@@ -29,6 +36,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.insights.flows import RecordedFlow, recorded_flows
+from stonks.production.live.stages import REAL_MONEY, get_stage
 from stonks.production.prices import load_prices
 from stonks.production.tick import _load_or_seed_portfolio, _snapshot_portfolio
 from stonks.store.state import SqliteState
@@ -38,6 +46,28 @@ Who = Scope | Principal
 
 #: Holdings are valued at their latest close, however old.
 _ANY_AGE_DAYS = 36_500
+
+#: Seconds a refusal for a running tick asks the caller to wait.
+TICK_RETRY_SECONDS = 60
+
+#: Where a broker book's deposits and withdrawals come from.
+_FROM_SYNC = (
+    "this portfolio's deposits and withdrawals come only from its broker sync;"
+    " sync it on the Connections page"
+)
+
+
+class TickRunningError(ConflictError):
+    """A tick is writing the book now (HTTP 409 with ``Retry-After``).
+    Nothing was written, so the same request can simply be sent again."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "a trading run is running now; try again in about a minute, when it has"
+            " finished. Nothing was recorded."
+        )
+        self.retry_after = TICK_RETRY_SECONDS
+        self.headers = {"Retry-After": str(TICK_RETRY_SECONDS)}
 
 
 class CashFlowCreate(BaseModel):
@@ -100,12 +130,10 @@ class CashFlowService:
             raise ConflictError("a cash flow cannot be dated in the future")
         with self._ctx.state() as state:
             account = self._owned(state, who, portfolio_id)
-            if account.kind == "broker":
-                raise ConflictError(
-                    "a broker portfolio's deposits and withdrawals come from its sync"
-                )
+            if account.kind == "broker" or get_stage(state, portfolio_id) in REAL_MONEY:
+                raise ConflictError(_FROM_SYNC)
             if state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
-                raise ConflictError("a tick is running now; try again when it has finished")
+                raise TickRunningError()
             latest = state.sql(
                 "SELECT MAX(as_of) AS d FROM portfolio_snapshots WHERE portfolio_id = ?"
                 " AND source = 'tick'",
@@ -134,9 +162,9 @@ class CashFlowService:
             with state.transaction():
                 # The book was read outside this write lock: a tick or a
                 # manual order may have written it since.
-                if _snapshot_marker(state, portfolio_id) != marker or state.sql(
-                    "SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"
-                ):
+                if state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
+                    raise TickRunningError()
+                if _snapshot_marker(state, portfolio_id) != marker:
                     raise ConflictError("the book changed while the flow was checked; try again")
                 cur = state.execute(
                     "INSERT INTO portfolio_cash_flows (portfolio_id, flow_date, kind, amount,"

@@ -62,11 +62,15 @@ class LiveNotionalCapsSettings(BaseModel):
 
 def order_price(order: Order, ctx: RiskContext) -> float | None:
     """The price an order is valued at, in the book's currency: its limit,
-    else the reference."""
+    else the reference. A stop with no limit counts at its trigger when
+    that is higher (REQ-EXEC-MAN-13)."""
     if order.limit_price is not None:
         return order.limit_price
     ref = reference_price(ctx, order.ticker)
-    return ref.price if ref is not None else None
+    found = ref.price if ref is not None else None
+    if order.stop_price is not None:
+        return order.stop_price if found is None else max(order.stop_price, found)
+    return found
 
 
 @register_rule

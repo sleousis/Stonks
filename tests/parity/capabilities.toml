@@ -968,6 +968,24 @@ cli = ["stonks journal review", "stonks journal labels"]
 mcp = { limited = "reviewing a trade is a person's own judgement, done in the console" }
 
 [[capability]]
+id = "journal.review_history"
+domain = "journal"
+title = "Earlier versions of a trade's review, with who saved each and when"
+routes = ["GET /api/journal/trades/{trade_id}/review-history"]
+console = "listJournalReviewHistory"
+cli = { limited = "a review's history is a person's own writing, shown on the trade page" }
+mcp = { limited = "a review's history is a person's own writing, shown on the trade page" }
+
+[[capability]]
+id = "journal.orphaned_reviews"
+domain = "journal"
+title = "Reviews whose trade was removed by an import undo or a fill correction"
+routes = ["GET /api/journal/orphaned-reviews"]
+console = "listOrphanedJournalReviews"
+cli = { limited = "orphaned reviews are a person's own writing, shown on the Journal page" }
+mcp = { limited = "orphaned reviews are a person's own writing, shown on the Journal page" }
+
+[[capability]]
 id = "journal.calendar"
 domain = "journal"
 title = "P&L calendar by day, week and month"
@@ -2008,16 +2026,17 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, snapshots, P&L and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L and lab trials"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
   "GET /api/exports/journal",
+  "GET /api/exports/round-trips",
   "GET /api/exports/snapshots",
   "GET /api/exports/pnl",
   "GET /api/exports/lab-trials",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportSnapshots", "exportPnl", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportLabTrials"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -2087,6 +2106,15 @@ routes = ["POST /api/orders/manual/plan"]
 console = "planManualOrder"
 cli = { limited = "sizing is a step of the console ticket; the CLI takes a quantity" }
 mcp = { limited = "the assistant proposes quantities in drafts; a person sizes on the ticket" }
+
+[[capability]]
+id = "orders.manual_override"
+domain = "trading"
+title = "Let one blocked manual order through once (admin)"
+routes = ["POST /api/orders/manual/overrides"]
+console = "grantOrderOverride"
+cli = { limited = "needs a fresh second factor in a signed-in browser, which the shell has not" }
+mcp = { limited = "needs a fresh second factor in a signed-in browser, never a token" }
 
 [[capability]]
 id = "orders.cancel"
@@ -2811,6 +2839,15 @@ console = [
 ]
 cli = ["stonks imports preview", "stonks imports commit", "stonks imports list", "stonks imports undo", "stonks imports presets"]
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
+
+[[capability]]
+id = "statements.map_symbol"
+domain = "portfolio"
+title = "Map an uncovered instrument of your CSV imports to a ticker by hand, without importing again (REQ-BOOKS-IMP-14)"
+routes = ["POST /api/statement-imports/symbols"]
+console = { limited = "not in the console yet: the API and the CLI map a symbol" }
+cli = ["stonks imports map"]
+mcp = { limited = "a person maps their own imported instruments in the CLI or the API" }
 
 [[capability]]
 id = "strategies.retirement_choices"

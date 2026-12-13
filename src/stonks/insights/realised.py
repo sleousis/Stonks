@@ -11,7 +11,7 @@
   wash sales off: a disallowed loss also moves the basis of a later lot.
 
 Both are summed per trade currency and rounded to the cent. The P&L report
-(``/api/pnl``) reads the journal figure, so the two sums are the only ones
+(``/api/pnl``) carries no realised figure, so the two sums are the only ones
 to compare. Converting both at the same day's rate keeps them equal in the
 base currency.
 

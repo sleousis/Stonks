@@ -12,6 +12,7 @@ from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.app.context import AppContext
 from stonks.app.pnl_agreement import BookAgreement, PnlAgreementService, report_differences
 from stonks.insights.realised import compare_realised
+from stonks.journal.trips import load_ledger
 from stonks.store.state import SqliteState
 
 
@@ -97,3 +98,32 @@ def test_a_failed_send_is_logged_not_raised():
         raise RuntimeError("down")
 
     assert report_differences([differ], date(2026, 6, 1), boom) == []
+
+
+def test_imported_and_synced_trades_raise_no_false_difference(settings, people, book):
+    """The journal also reads trades from outside Stonks, tax reads the
+    imported ones only. The check compares Stonks' own fills on both sides."""
+    service = PnlAgreementService(AppContext(settings))
+    period = (date(2026, 1, 1), date(2026, 12, 31))
+    before = service.check(book, *period)
+    with SqliteState(settings.state.path) as state:
+        for n, provider in enumerate(("csv", "snaptrade")):
+            state.execute(
+                "INSERT INTO broker_connections (id, user_id, provider, status, created_at,"
+                " updated_at) VALUES (?, ?, ?, 'active', '2026-01-01', '2026-01-01')",
+                [f"con_{provider}", people["alice"]["id"], provider],
+            )
+            for row, (qty, price, day) in enumerate(
+                [(5, 50.0 + n, "2026-03-03"), (-5, 60.0 + n, "2026-04-03")]
+            ):
+                state.execute(
+                    "INSERT INTO broker_activities (connection_id, portfolio_id,"
+                    " external_account_id, provider_activity_id, kind, raw_symbol, ticker,"
+                    " quantity, price, amount, fee, currency, trade_date, synced_at) VALUES"
+                    " (?, ?, 'acc', ?, 'trade', 'UP', 'UP.US', ?, ?, ?, 0, 'USD', ?, ?)",
+                    [f"con_{provider}", book, f"row:{row}", qty, price, -qty * price, day, day],
+                )
+        assert len(load_ledger(state, book).fills) == 9  # the journal does read them
+    after = service.check(book, *period)
+    assert after.result.agrees, after.detail()
+    assert after.result == before.result

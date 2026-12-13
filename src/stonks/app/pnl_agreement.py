@@ -5,12 +5,16 @@ is read from the journal and from tax (before wash sales) and compared to
 the cent per trade currency (:mod:`stonks.insights.realised`). A difference
 goes to the admins as one warning per portfolio and day. Nothing changes:
 the check only reports.
+
+Both sides count Stonks' own share fills. The journal also reads trades a
+broker sync or a CSV import brought (REQ-BOOKS-JRN-14) while tax reads the
+imported ones only, so counting them would report a difference every night.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time
 from typing import Any
 
@@ -56,6 +60,8 @@ class PnlAgreementService:
         """Journal and tax realised P&L of ``portfolio_id`` closed in ``[start, end]``."""
         with self._ctx.state() as state:
             ledger = load_ledger(state, portfolio_id)
+        own = tuple(f for f in ledger.fills if f.source == "stonks")
+        ledger = replace(ledger, fills=own)
         now = datetime.combine(end, time.max, UTC)
         trades = build_trades(ledger, bars=None, now=now)
         currencies = self._tax.trade_currencies(sorted({t.ticker for t in trades}))

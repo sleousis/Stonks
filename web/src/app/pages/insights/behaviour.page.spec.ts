@@ -95,12 +95,16 @@ describe('BehaviourPage', () => {
     const el = await render(report());
     const text = el.textContent ?? '';
     expect(text).toContain('Closed trades');
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
     expect(text).toContain('33%');
     expect(text).toContain('You hold losers 5 times longer than winners.');
     expect(text).toContain('Against the strategies');
     expect(text).toContain('-$105.00');
     // weekend rows only when you traded then
     expect(text).not.toContain('Sat');
+    // the trades it is based on, and when a rate shows (REQ-BOOKS-INS-13)
+    expect(text).toContain('Based on 3 closed trades. A win rate shows for a group of 5 trades');
   });
 
   it('lays out each habit as its own labelled figure', async () => {

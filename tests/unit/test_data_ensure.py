@@ -623,3 +623,53 @@ def test_ensure_names_its_cost_and_is_refused_only_past_the_global_budget(lake):
     used["n"] = 10
     report = ensurer.ensure(["A.US", "B.US"], date(2024, 1, 1), date(2024, 6, 28))
     assert report.estimated_calls == 2 and report.tickers_fetched == 2
+
+
+# ---- REQ-DATA-QUAL-14: a stale bulk day goes per ticker ------------------------------
+
+
+def _moving(ticker: str, start: date, end: date) -> list[RawPriceBar]:
+    out = []
+    for i, d in enumerate(pd.bdate_range(start, end)):
+        c = 10.0 + 0.1 * (i + 1)
+        out.append(
+            RawPriceBar(
+                ticker=ticker,
+                date=d.date(),
+                open=c,
+                high=c * 1.01,
+                low=c * 0.99,
+                close=c,
+                adj_close=c,
+                volume=1000,
+            )
+        )
+    return out
+
+
+def _wide_exchange(lake, *, stale: bool):
+    tickers = [f"T{i}.US" for i in range(60)]
+    for t in tickers:
+        seed_daily_bars(lake, t, date(2025, 6, 2), date(2025, 6, 25))
+    start, end = date(2025, 6, 2), date(2025, 6, 30)
+    prices = {t: bars(t, start, end) if stale else _moving(t, start, end) for t in tickers}
+    return tickers, FakeListingSource(prices=prices, bulk=True)
+
+
+def test_a_bulk_day_repeating_yesterday_falls_back_to_per_ticker(lake):
+    tickers, source = _wide_exchange(lake, stale=True)
+    report = _ensurer(lake, source, bulk=True, bulk_min_tickers=20).ensure(
+        tickers, date(2025, 6, 2), date(2025, 6, 30)
+    )
+    assert source.bulk_calls  # bulk was tried
+    assert len(source.price_calls) == 60  # then every ticker went on its own
+    assert report.tickers_fetched == 60
+
+
+def test_a_live_bulk_day_on_a_wide_exchange_is_stored(lake):
+    tickers, source = _wide_exchange(lake, stale=False)
+    report = _ensurer(lake, source, bulk=True, bulk_min_tickers=20).ensure(
+        tickers, date(2025, 6, 2), date(2025, 6, 30)
+    )
+    assert source.price_calls == []
+    assert report.bulk_days == 4

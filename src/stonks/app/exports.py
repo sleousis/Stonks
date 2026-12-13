@@ -1,7 +1,9 @@
 """ExportService: CSV downloads (roadmap 13.12).
 
-Orders, fills, the trade journal, portfolio snapshots and daily P&L of one
-of the caller's portfolios, and the lab's trial results. The portfolio is
+Orders, fills, the trade journal (orders and their costs), the round trips
+of the journal with their legs, R, excursions and reviews, portfolio
+snapshots and daily P&L of one of the caller's portfolios, and the lab's
+trial results. The portfolio is
 resolved against the caller by the route (``PortfolioService.resolve``), so
 another person's book is a 404. Trial results need ``lab.run``, like the
 trial ledger.
@@ -30,7 +32,7 @@ from stonks.auth.principal import Principal
 from stonks.core.csv_cells import escape_formula
 from stonks.production.pnl import load_pnl
 
-ExportKind = Literal["orders", "fills", "journal", "snapshots", "pnl", "lab-trials"]
+ExportKind = Literal["orders", "fills", "journal", "round-trips", "snapshots", "pnl", "lab-trials"]
 
 #: Rows in one file at most; a longer history is cut to the newest rows.
 MAX_EXPORT_ROWS = 100_000
@@ -154,6 +156,92 @@ class ExportService:
                     " | ".join(n.note for n in e.notes),
                 ]
                 for e in entries
+            ),
+        )
+
+    def round_trips(self, portfolio_id: str) -> str:
+        """Every leg of every journal trade, open first then newest exit,
+        with its R, excursions and review (REQ-BOOKS-JRN-16). The legs of
+        one trade share its ``trade_id``."""
+        from stonks.app.journal import JournalService
+
+        header = [
+            "trade_id",
+            "leg_id",
+            "ticker",
+            "side",
+            "status",
+            "sleeve",
+            "origin",
+            "source",
+            "series",
+            "entry_at",
+            "exit_at",
+            "quantity",
+            "entry_price",
+            "exit_price",
+            "currency",
+            "pnl",
+            "pnl_base",
+            "return_pct",
+            "fees",
+            "dividends",
+            "holding_days",
+            "stop_price",
+            "risk_amount",
+            "r_multiple",
+            "mae_pct",
+            "mfe_pct",
+            "mae_r",
+            "exit_efficiency",
+            "exit_trigger",
+            "playbook",
+            "followed_plan",
+            "tags",
+            "mistakes",
+            "review",
+        ]
+        page = JournalService(self._ctx).trades(portfolio_id, limit=MAX_EXPORT_ROWS)
+        return to_csv(
+            header,
+            (
+                [
+                    t.trade_id,
+                    t.leg_id,
+                    t.ticker,
+                    t.side,
+                    "open" if t.is_open else "closed",
+                    t.sleeve,
+                    t.origin,
+                    t.source,
+                    t.series,
+                    t.entry_at.isoformat(),
+                    t.exit_at.isoformat() if t.exit_at else None,
+                    t.quantity,
+                    t.entry_price,
+                    t.exit_price,
+                    t.currency,
+                    t.pnl,
+                    t.pnl_base,
+                    t.return_pct,
+                    t.fees,
+                    t.dividends,
+                    t.holding_days,
+                    t.stop_price,
+                    t.risk_amount,
+                    t.r_multiple,
+                    t.mae_pct,
+                    t.mfe_pct,
+                    t.mae_r,
+                    t.exit_efficiency,
+                    t.exit_trigger,
+                    t.playbook_name,
+                    t.followed_plan,
+                    " | ".join(t.tags),
+                    " | ".join(t.mistakes),
+                    t.review,
+                ]
+                for t in page.items
             ),
         )
 

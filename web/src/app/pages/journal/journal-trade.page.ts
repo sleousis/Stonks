@@ -19,23 +19,28 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, toneClass } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { DateTimePipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
+import { DateTimePipe, DayPipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import {
+  excursionsNote,
   exitLabel,
   formatHolding,
   formatR,
   formatShare,
   parseLabels,
+  planLabel,
   sleeveLabel,
+  sourceLabel,
 } from './journal-format';
 import { ValueText } from '../../shared/ui/value-text';
 import { JournalScreenshots } from './journal-screenshots';
+import { JournalTradeChart } from './journal-trade-chart';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 type Plan = 'followed' | 'broke' | 'unsaid';
 
@@ -59,7 +64,9 @@ const STOP_SOURCES: Record<string, string> = {
   selector: 'app-journal-trade-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     JournalScreenshots,
+    JournalTradeChart,
     TranslatePipe,
     ValueText,
     PageHeader,
@@ -72,6 +79,7 @@ const STOP_SOURCES: Record<string, string> = {
     MoneyPipe,
     NumPipe,
     DateTimePipe,
+    DayPipe,
   ],
   styleUrl: './journal.scss',
   template: `
@@ -80,7 +88,9 @@ const STOP_SOURCES: Record<string, string> = {
       [description]="'A trade from entry to exit, and your review.' | t"
       backPath="/journal"
       [backLabel]="'Journal' | t"
-    />
+    >
+      <app-book-stamp stamp />
+    </app-page-header>
 
     @if (missing()) {
       <app-empty-state
@@ -113,6 +123,9 @@ const STOP_SOURCES: Record<string, string> = {
                     ><span class="num">{{ l.quantity | num }}</span> {{ t.ticker }}</strong
                   >
                   <span class="muted">{{ sleeve(t.sleeve, t.sleeve_name) }}, {{ t.side | t }}</span>
+                  @if (source(t.source); as from) {
+                    <span class="muted">{{ from }}</span>
+                  }
                 </p>
                 <dl class="facts">
                   <div>
@@ -128,6 +141,10 @@ const STOP_SOURCES: Record<string, string> = {
                       {{ l.exit_price | money: { currency: l.currency } }}
                       @if (!l.is_open) {
                         <span class="when">{{ l.exit_at | dateTime }}</span>
+                      } @else if (l.mark_date) {
+                        <span class="when">{{ 'on {day}' | t: { day: (l.mark_date | day) } }}</span>
+                      } @else {
+                        <span class="when">{{ 'No close stored, last fill price shown' | t }}</span>
                       }
                     </dd>
                   </div>
@@ -160,6 +177,9 @@ const STOP_SOURCES: Record<string, string> = {
                     <dd>{{ exit(l) }}</dd>
                   </div>
                 </dl>
+                @if (noMoves(l.excursions_missing); as why) {
+                  <p class="muted">{{ why }}</p>
+                }
                 @if (l.stop_price !== null && l.stop_price !== undefined) {
                   <p class="muted">
                     {{
@@ -278,8 +298,59 @@ const STOP_SOURCES: Record<string, string> = {
             </dl>
             <app-permission-note permission="portfolio.manage" />
           }
+          <!-- Each save is a version kept with who saved it (REQ-BOOKS-JRN-22). -->
+          <details class="review-history" (toggle)="showHistory.set($any($event.target).open)">
+            <summary>{{ 'Earlier versions' | t }}</summary>
+            @if (history.error()) {
+              <p class="muted">{{ 'Could not load the earlier versions.' | t }}</p>
+            } @else if (history.hasValue()) {
+              @if (history.value().length === 0) {
+                <p class="muted">{{ 'This review has not been saved yet.' | t }}</p>
+              } @else {
+                <ol class="history">
+                  @for (v of history.value(); track v.version) {
+                    <li>
+                      <p>
+                        <strong>{{ 'Version {n}' | t: { n: v.version } }}</strong>
+                        <span class="muted">
+                          {{
+                            'saved {when} by {who}'
+                              | t: { when: (v.saved_at | dateTime), who: v.saved_by }
+                          }}
+                        </span>
+                      </p>
+                      <dl class="facts">
+                        <div>
+                          <dt>{{ 'Tags' | t }}</dt>
+                          <dd>{{ v.tags.join(', ') || ('None' | t) }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'Mistakes' | t }}</dt>
+                          <dd>{{ v.mistakes.join(', ') || ('None' | t) }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'Playbook' | t }}</dt>
+                          <dd>{{ v.playbook_name ?? ('None' | t) }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'Plan' | t }}</dt>
+                          <dd>{{ planText(v.followed_plan) }}</dd>
+                        </div>
+                      </dl>
+                      @if (v.review) {
+                        <p class="history-text">{{ v.review }}</p>
+                      }
+                    </li>
+                  }
+                </ol>
+              }
+            } @else if (showHistory()) {
+              <p class="muted">{{ 'Loading the earlier versions' | t }}</p>
+            }
+          </details>
         </section>
       </div>
+      <app-journal-trade-chart [trade]="t" />
       <app-journal-screenshots [tradeId]="tradeId()" />
     }
   `,
@@ -311,6 +382,15 @@ export class JournalTradePage {
     loader: ({ params }) => this.journal.trade(params.id),
   });
   protected readonly playbooks = resource({ loader: () => this.journal.playbooks() });
+  /** The review's saved versions, loaded when "Earlier versions" opens. */
+  protected readonly showHistory = signal(false);
+  protected readonly history = resource({
+    params: () =>
+      this.showHistory() && Number.isFinite(this.tradeId())
+        ? { id: this.tradeId(), portfolio: this.ctx.selectedId() }
+        : undefined,
+    loader: ({ params }) => this.journal.reviewHistory(params.id),
+  });
   protected readonly labels = resource({
     params: () => ({ portfolio: this.ctx.selectedId() }),
     loader: () => this.journal.labels(),
@@ -364,11 +444,16 @@ export class JournalTradePage {
       this.toasts.success(t('Saved the review.'));
       this.trade.reload();
       this.labels.reload();
+      this.history.reload();
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
       this.saving.set(false);
     }
+  }
+
+  protected planText(followed: boolean | null | undefined): string {
+    return planLabel(followed);
   }
 
   protected money(value: number, currency: string): string {
@@ -397,6 +482,14 @@ export class JournalTradePage {
 
   protected sleeve(s: string, name?: string | null): string {
     return sleeveLabel(s, name);
+  }
+
+  protected source(source: string | null | undefined): string | null {
+    return sourceLabel(source);
+  }
+
+  protected noMoves(reason: string | null | undefined): string | null {
+    return excursionsNote(reason);
   }
 
   protected stopSource(source: string | null | undefined): string {

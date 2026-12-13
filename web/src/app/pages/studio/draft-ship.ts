@@ -21,11 +21,11 @@ import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { demoteOptions, promoteThroughGate } from '../../shared/governance';
+import { demoteOptions, followerBooks, promoteThroughGate } from '../../shared/governance';
 import { LIFECYCLE } from '../../shared/governance-labels';
 import { StageBar } from '../strategies/stage-bar';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
+import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
 import { StatusPill } from '../../shared/ui/status-pill';
 
 type Stage = 'draft' | 'shadow' | 'active' | 'retired';
@@ -147,12 +147,8 @@ export class DraftShip {
     }
   }
 
-  /** Names of the portfolios that trade it (not alerts only), for the approval ticket. */
-  private async followers(id: string): Promise<string[]> {
-    const subs = await this.subscriptions.list();
-    const names = this.portfolioCtx.options();
-    return subs
-      .filter((s) => s.strategy_id === id && s.portfolio_id && s.mode !== 'notify')
-      .map((s) => names.find((p) => p.id === s.portfolio_id)?.name ?? t('One of your portfolios'));
+  /** Your portfolios that trade it (not alerts only), each stamped, for the approval ticket. */
+  private async followers(id: string): Promise<TicketBook[]> {
+    return followerBooks(id, await this.subscriptions.list(), this.portfolioCtx.options());
   }
 }
