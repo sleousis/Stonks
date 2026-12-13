@@ -43,6 +43,7 @@ from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.people.settings import PeopleSettings
 from stonks.platform_alerts.settings import PlatformAlertsSettings
 from stonks.platform_view.settings import PlatformSettings
 from stonks.portfolio.lots import LotSettings
@@ -719,13 +720,15 @@ class AuthConfig(BaseModel):
 
 
 class AccountsConfig(BaseModel):
-    """``[accounts]``: open sign-up (``[accounts.signup]``) and per-person
-    quotas (``[accounts.quotas]``). See docs/signup.md."""
+    """``[accounts]``: open sign-up (``[accounts.signup]``), per-person
+    quotas (``[accounts.quotas]``, docs/signup.md) and the people portal
+    (``[accounts.people]``, docs/people.md)."""
 
     model_config = ConfigDict(extra="forbid")
 
     signup: SignupSettings = Field(default_factory=SignupSettings)
     quotas: QuotaSettings = Field(default_factory=QuotaSettings)
+    people: PeopleSettings = Field(default_factory=PeopleSettings)
     #: The currency admin totals convert every book to (REQ-ACCT-TEN-6).
     totals_currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
 

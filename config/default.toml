@@ -873,6 +873,13 @@ privacy_version = 1
 risk_version = 1
 password_screen_online = false     # also ask Have I Been Pwned (network)
 
+[accounts.people]
+# The people portal (docs/people.md): how far back it looks, how long its
+# lists are, and after how many failed syncs in a row a broker needs a look.
+window_days = 7
+rows = 10
+sync_failures = 3
+
 [accounts.quotas]
 # Per-person limits, all off on a family install (Owner S6): only the
 # global vendor budget applies ([ensure.vendor_budget]). Admins are exempt

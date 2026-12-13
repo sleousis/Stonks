@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## account endpoints
 
@@ -579,6 +579,17 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/tickets/summary` | Ticket Summary | sign-in |  | [TicketSummary](#ticketsummary) |
 | GET | `/api/tickets/{ticket_id}` | Get Ticket | sign-in |  | [TicketView](#ticketview) |
 | POST | `/api/tickets/{ticket_id}/reject` | Reject Ticket | `portfolio.trade` | [TicketRejection](#ticketrejection) | [TicketView](#ticketview) |
+
+## people endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/people` | List People Needing Attention | `users.read` |  | [Page_AttentionView_](#page_attentionview_) |
+| GET | `/api/people/{user_id}` | Open Person | `users.read` |  | [PersonView](#personview) |
+| POST | `/api/people/{user_id}/confirmation-email` | Resend Person Confirmation | `users.support` |  |  |
+| POST | `/api/people/{user_id}/sign-out` | Sign Out Person | `users.manage` |  | [PersonSignedOutView](#personsignedoutview) |
+| POST | `/api/people/{user_id}/test-notification` | Send Person Test Notification | `users.support` |  | [TestSentView](#testsentview) |
+| POST | `/api/people/{user_id}/unlock` | Unlock Person | `users.manage` |  | [UnlockedView](#unlockedview) |
 
 ## platform endpoints
 
@@ -1285,6 +1296,16 @@ What the chat page needs to know before the first send.
 | `sizeBytes` | integer | yes |  |
 | `width` | integer \| null | no |  |
 
+### AttentionView
+
+A person with something to fix.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocked` | boolean | yes |  |
+| `problems` | integer | yes |  |
+| `user_id` | string | yes |  |
+
 ### AuditEntryView
 
 | Field | Type | Required | Description |
@@ -1911,6 +1932,15 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `default_enabled` | boolean | yes |  |
 | `fallback` | boolean | yes |  |
 
+### ChannelStateView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `channel` | string | yes |  |
+| `failed` | integer | yes |  |
+| `last_sent_at` | string \| null | yes |  |
+| `targets` | integer | yes |  |
+
 ### ChartFillView
 
 | Field | Type | Required | Description |
@@ -2087,6 +2117,14 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | `fields` | dict[str, password] | yes |  |
 | `label` | string \| null | no |  |
 | `provider` | string | yes |  |
+
+### ConnectionStateView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `broker` | string | yes |  |
+| `last_sync_at` | string \| null | yes |  |
+| `state` | "working" \| "not_finished" \| "failing" \| "sign_in_expired" | yes |  |
 
 ### ConnectionView
 
@@ -3299,6 +3337,15 @@ The owner's own holdings and hand-placed orders: never drift.
 | `lookback_bars` | integer | yes |  |
 | `provenance` | [ProvenanceView](#provenanceview) \| null | no |  |
 | `set` | string \| null | no |  |
+
+### FailedJobView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `error` | string \| null | yes |  |
+| `failed_at` | string | yes |  |
+| `id` | string | yes |  |
+| `kind` | string | yes |  |
 
 ### FailingCheck
 
@@ -5809,6 +5856,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_AttentionView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[AttentionView](#attentionview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_AuditEntryView_
 
 | Field | Type | Required | Description |
@@ -6586,6 +6642,49 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `start_day` | date \| null | yes | Day of the start value; null without history. |
 | `start_value` | number \| null | yes |  |
 | `twr` | number \| null | no | Time-weighted return over the period: deposits and withdrawals taken out, so a deposit is never profit. Null without a start value. |
+
+### PersonProblemView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "enable" \| "approve" \| "resend_confirmation" \| "unlock" \| "send_test" \| null | yes |  |
+| `code` | string | yes |  |
+| `fix` | string | yes |  |
+| `level` | "blocked" \| "warning" \| "note" | yes |  |
+| `text` | string | yes |  |
+| `values` | dict[str, string \| integer] | yes |  |
+
+### PersonSignedOutView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `signed_out` | integer | yes |  |
+
+### PersonView
+
+One person, for troubleshooting. No holdings, amounts or secrets.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `approval` | "pending" \| "approved" \| null | yes |  |
+| `channels` | list[[ChannelStateView](#channelstateview)] | yes |  |
+| `checks_failed` | integer | yes |  |
+| `connections` | list[[ConnectionStateView](#connectionstateview)] | yes |  |
+| `created_at` | string | yes |  |
+| `deleted_at` | string \| null | yes |  |
+| `display_name` | string | yes |  |
+| `email` | string \| null | yes |  |
+| `failed_jobs` | list[[FailedJobView](#failedjobview)] | yes |  |
+| `failed_tries` | integer | yes |  |
+| `id` | string | yes |  |
+| `last_login_at` | string \| null | yes |  |
+| `mfa_enrolled` | boolean | yes |  |
+| `origin` | "admin" \| "self" | yes |  |
+| `problems` | list[[PersonProblemView](#personproblemview)] | yes |  |
+| `role` | [Role](#role) | yes |  |
+| `sign_ins` | list[[SignInView](#signinview)] | yes |  |
+| `status` | "active" \| "disabled" | yes |  |
+| `window_days` | integer | yes |  |
 
 ### PlanConfirm
 
@@ -8669,6 +8768,16 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `side` | string | yes |  |
 | `total_bps` | number \| null | yes |  |
 
+### SignInView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `device` | string | yes |  |
+| `last_seen_at` | string | yes |  |
+| `place` | string | yes |  |
+| `signed_in` | boolean | yes |  |
+| `signed_in_at` | string | yes |  |
+
 ### SignOffRequest
 
 | Field | Type | Required | Description |
@@ -9794,6 +9903,12 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `deliveries` | integer | yes |  |
 | `notification_id` | integer \| null | yes |  |
 
+### TestSentView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `deliveries` | integer | yes |  |
+
 ### TickRequest
 
 | Field | Type | Required | Description |
@@ -10350,6 +10465,12 @@ A universe's new definition. The members stay as they are until the next refresh
 | `spec` | object | yes |  |
 | `trading` | boolean | no |  |
 | `updated_at` | date-time \| null | no |  |
+
+### UnlockedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cleared` | integer | yes |  |
 
 ### UsRegulatoryFees
 
