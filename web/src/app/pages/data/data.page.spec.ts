@@ -2,7 +2,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { BarSeries, CoverageRow, IngestRunView, InstrumentView, Page } from '../../api/models';
+import type {
+  BarSeries,
+  CoverageRow,
+  DataHoldsView,
+  IngestRunView,
+  InstrumentView,
+  Page,
+} from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
@@ -82,6 +89,23 @@ const BARS: BarSeries = {
   ],
 };
 
+const HOLDS: DataHoldsView = {
+  halt: null,
+  held_orders: [],
+  held_tickers: [
+    {
+      ticker: 'AAPL.US',
+      live: true,
+      books: [{ portfolio_id: 'p', portfolio_name: 'Savings', live: true }],
+    },
+    {
+      ticker: 'MSFT.US',
+      live: false,
+      books: [{ portfolio_id: 'q', portfolio_name: 'Practice', live: false }],
+    },
+  ],
+};
+
 describe('DataPage', () => {
   let fixture: ComponentFixture<DataPage>;
   let http: HttpTestingController;
@@ -114,6 +138,7 @@ describe('DataPage', () => {
       { code: '1d', is_intraday: false, seconds: 86_400 },
       { code: '5m', is_intraday: true, seconds: 300 },
     ]);
+    (await nextRequest(http, '/api/data/holds')).flush(HOLDS);
     (await nextRequest(http, '/api/market/instruments')).flush(INSTRUMENTS);
     // The coverage panel and the freshness lead (daily series) both read coverage.
     const seen: string[] = [];
@@ -198,6 +223,33 @@ describe('DataPage', () => {
     expect(el.textContent).not.toContain('Run #');
     expect(el.textContent).toContain('Update data');
     expect(el.textContent).toContain('Data updates');
+  });
+
+  it('marks the series a live portfolio holds (REQ-DATA-FRESH-8)', () => {
+    const rows = [...el.querySelectorAll('app-coverage-panel tbody tr')];
+    const row = (ticker: string) => rows.find((r) => r.textContent?.includes(ticker))!;
+    expect(row('AAPL.US').querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+    expect(row('MSFT.US').querySelector('app-mode-stamp')).toBeNull();
+  });
+
+  it('shows a word in every freshness pill and the prices as a table (REQ-DATA-SURF-13)', async () => {
+    const pills = [...el.querySelectorAll('app-coverage-panel app-status-pill')];
+    expect(pills.map((p) => p.textContent?.trim()).sort()).toEqual(['Fresh', 'Old']);
+
+    el.querySelector<HTMLButtonElement>('app-instrument-search button.pick')!.click();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/market/coverage')).flush(page([COVERAGE.items[0]]));
+    (await nextRequest(http, '/api/market/bars')).flush(BARS);
+    await settle();
+    const fold = el.querySelector<HTMLDetailsElement>('app-price-panel details.as-table')!;
+    expect(fold.querySelector('summary')!.textContent).toContain('Show the prices as a table');
+    fold.open = true;
+    fold.dispatchEvent(new Event('toggle'));
+    await settle();
+    expect(auditTable(fold)).toEqual([]);
+    const days = [...fold.querySelectorAll('tbody tr')].map((r) => r.textContent);
+    expect(days[0]).toContain('2026-09-25');
+    expect(days[1]).toContain('2026-09-24');
   });
 
   it('charts a ticker picked from the search and narrows coverage to it', async () => {

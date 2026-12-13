@@ -18,6 +18,7 @@ import type {
   StepUpdate,
   StrategySummary,
 } from '../../api/models';
+import { MarketService } from '../../api/market.service';
 import { type OnboardingStepId, OnboardingService } from '../../api/onboarding.service';
 import { PortfoliosService } from '../../api/portfolios.service';
 import { StrategiesService } from '../../api/strategies.service';
@@ -36,6 +37,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { settleTickerFields } from '../ticker-settle';
+import { EmptyDataHints } from '../data/empty-data';
 import {
   STEP_COPY,
   SYSTEM_COPY,
@@ -93,6 +95,7 @@ export class WelcomePage {
   private readonly watchlistsApi = inject(WatchlistsService);
   private readonly strategiesApi = inject(StrategiesService);
   private readonly subscriptionsApi = inject(SubscriptionsService);
+  private readonly market = inject(MarketService);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionService);
@@ -110,6 +113,12 @@ export class WelcomePage {
     params: () => (this.session.isAdmin() ? { admin: true } : undefined),
     loader: () => this.api.system(),
   });
+  /** A fresh install has no prices yet: say so, with who loads them (REQ-DATA-SURF-11). */
+  private readonly prices = resource({ loader: () => this.market.coverage({ limit: 1 }) });
+  protected readonly noPrices = computed(
+    () => this.prices.hasValue() && this.prices.value().total === 0,
+  );
+  protected readonly hints = inject(EmptyDataHints);
   protected readonly strategies = resource({
     loader: async (): Promise<StrategySummary[]> => {
       const [active, shadow] = await Promise.all([

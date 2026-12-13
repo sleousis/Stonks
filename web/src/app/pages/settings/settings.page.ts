@@ -22,6 +22,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
 import { SystemSettings } from './system-settings';
+import { AdminDetail } from '../../shared/ui/admin-detail';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -69,6 +70,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   selector: 'app-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AdminDetail,
     SystemSettings,
     DisplayPrefs,
     PageHeader,

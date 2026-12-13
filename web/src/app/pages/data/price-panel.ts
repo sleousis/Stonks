@@ -14,9 +14,12 @@ import { MarketService } from '../../api/market.service';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
+import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { barTime } from './coverage-panel';
 import { intervalLabel } from './data-labels';
+import { EmptyDataHints } from './empty-data';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -38,7 +41,15 @@ export function pointTime(bar: BarView, interval: string): string {
 @Component({
   selector: 'app-price-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, TimeSeriesChart, LoadingState, EmptyState, ErrorState, TickerInput],
+  imports: [
+    TranslatePipe,
+    DataTable,
+    TimeSeriesChart,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    TickerInput,
+  ],
   styleUrls: ['./data-shared.scss', './price-panel.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="price-title">
@@ -104,8 +115,12 @@ export function pointTime(bar: BarView, interval: string): string {
 
       @if (!ticker()) {
         <app-empty-state
-          [title]="'Choose a ticker' | t"
-          [message]="'Pick one from Instruments or Coverage, or search for it above.' | t"
+          [title]="empty() ? ('No price data yet' | t) : ('Choose a ticker' | t)"
+          [message]="
+            empty()
+              ? (hints.firstLoad() | t)
+              : ('Pick one from Instruments or Coverage, or search for it above.' | t)
+          "
         />
       } @else if (bars.error(); as err) {
         <app-error-state
@@ -121,7 +136,7 @@ export function pointTime(bar: BarView, interval: string): string {
             'No {interval} prices for {ticker} in this range'
               | t: { interval: interval(), ticker: ticker() ?? '' }
           "
-          [message]="noPricesHint | t"
+          [message]="hints.noPrices() | t"
         />
       } @else {
         @if (stats(); as s) {
@@ -156,6 +171,24 @@ export function pointTime(bar: BarView, interval: string): string {
             [height]="340"
           />
         </div>
+        <!-- The chart's numbers for the keyboard and screen readers (REQ-DATA-SURF-13). -->
+        <details class="as-table" (toggle)="tableOpen.set($any($event.target).open)">
+          <summary>
+            <span class="disclosure-chev" aria-hidden="true"></span>
+            {{ 'Show the prices as a table' | t }}
+          </summary>
+          @if (tableOpen()) {
+            <app-data-table
+              [caption]="'Prices of {ticker}, newest first' | t: { ticker: ticker() ?? '' }"
+              [rows]="newestFirst()"
+              [columns]="barColumns"
+              [rowKey]="barKey"
+              [pageSize]="25"
+              filter="off"
+              density="compact"
+            />
+          }
+        </details>
       }
     </section>
   `,
@@ -165,11 +198,11 @@ export class PricePanel {
 
   readonly ticker = model<string | null>(null);
   readonly interval = model('1d');
+  /** No prices are stored at all: say so instead of asking for a ticker. */
+  readonly empty = input(false);
   readonly intervals = input<readonly string[]>(['1d']);
   protected readonly intervalName = intervalLabel;
-  protected readonly noPricesHint = msg(
-    "Widen the dates, choose another interval, or update this ticker's data below.",
-  );
+  protected readonly hints = inject(EmptyDataHints);
   /** Bump to refetch (after a data update). */
   readonly refresh = input(0);
 
@@ -225,6 +258,27 @@ export class PricePanel {
     }
     return series;
   });
+
+  protected readonly tableOpen = signal(false);
+  protected readonly newestFirst = computed(() =>
+    this.bars.hasValue() ? [...this.bars.value().bars].reverse() : [],
+  );
+  protected readonly barKey = (b: BarView) => b.timestamp;
+  protected readonly barColumns: TableColumn<BarView>[] = [
+    {
+      key: 'timestamp',
+      label: msg('Day'),
+      format: 'date',
+      display: (b) => barTime(b.timestamp, this.interval()),
+      mobile: 'title',
+      hoist: 'never',
+    },
+    { key: 'close', label: msg('Close'), format: 'number', mobile: 'figure', hoist: 'never' },
+    { key: 'open', label: msg('Open'), format: 'number' },
+    { key: 'high', label: msg('High'), format: 'number' },
+    { key: 'low', label: msg('Low'), format: 'number' },
+    { key: 'volume', label: msg('Volume'), format: 'integer' },
+  ];
 
   protected readonly stats = computed(() => {
     const rows = this.closes();

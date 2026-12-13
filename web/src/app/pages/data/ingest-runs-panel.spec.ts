@@ -77,7 +77,8 @@ describe('data panels', () => {
     });
     await settle(fixture);
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Update data');
+    // Nobody signed in as an admin: only an admin can start an update.
+    expect(text).toContain('or an admin starts one');
     expect(text).not.toMatch(/ingest/i);
     expect(text).not.toMatch(/stonks|command line/);
   });

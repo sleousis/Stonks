@@ -16,12 +16,15 @@ import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { HaltsPage, actorText, endedText, sortHalts } from './halts.page';
 import { book } from '../../../testing/portfolio-fixtures';
+import { DataHoldsPanel } from '../data/data-holds-panel';
 import { ControlsReviewCard } from './controls-review-card';
 import { StrategyStopsPanel } from './strategy-stops-panel';
 
 /** The panels below the halts have their own specs: stubbed here, so this one reads only halts. */
 @Component({ selector: 'app-strategy-stops-panel', template: '' })
 class StopsStub {}
+@Component({ selector: 'app-data-holds-panel', template: '<p>data holds</p>' })
+class HoldsStub {}
 @Component({ selector: 'app-controls-review-card', template: '' })
 class ReviewStub {}
 
@@ -132,8 +135,8 @@ describe('HaltsPage', () => {
       ],
     });
     TestBed.overrideComponent(HaltsPage, {
-      remove: { imports: [StrategyStopsPanel, ControlsReviewCard] },
-      add: { imports: [StopsStub, ReviewStub] },
+      remove: { imports: [StrategyStopsPanel, ControlsReviewCard, DataHoldsPanel] },
+      add: { imports: [StopsStub, ReviewStub, HoldsStub] },
     });
     http = TestBed.inject(HttpTestingController);
     const signingIn = TestBed.inject(SessionService).load();

@@ -78,6 +78,7 @@ describe('WelcomePage', () => {
     step?: string,
     books: unknown[] = [],
     strategyRows: unknown[] = [],
+    storedSeries = 5,
   ) {
     const session = TestBed.inject(SessionService);
     const loading = session.load();
@@ -88,6 +89,7 @@ describe('WelcomePage', () => {
     fixture.detectChanges();
     (await nextRequest(http, '/api/portfolios')).flush(page(books));
     (await nextRequest(http, '/api/onboarding')).flush(view);
+    (await nextRequest(http, '/api/market/coverage')).flush({ ...page([]), total: storedSeries });
     if (me.role === 'admin') {
       (await nextRequest(http, '/api/onboarding/system')).flush({
         complete: false,
@@ -119,6 +121,18 @@ describe('WelcomePage', () => {
     if (!b) throw new Error(`no "${text}" button`);
     return b;
   }
+
+  it('says there is no data yet and who loads it, by role (REQ-DATA-SURF-11)', async () => {
+    const trader = await render(TRADER, guide(), undefined, [], [], 0);
+    expect(trader.nativeElement.textContent).toContain('No price data yet');
+    expect(trader.nativeElement.textContent).toContain('Ask an admin to load prices.');
+  });
+
+  it('tells an admin the one step that loads data', async () => {
+    const admin = await render(ADMIN, guide(), undefined, [], [], 0);
+    expect(admin.nativeElement.textContent).toContain('Add a data key on the server');
+    expect(admin.nativeElement.textContent).not.toContain('Ask an admin to load prices.');
+  });
 
   it('follows on the portfolio the select shows, and names the strategy in words', async () => {
     const books = [

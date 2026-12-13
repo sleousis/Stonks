@@ -45,6 +45,13 @@ describe('DataQualityPage', () => {
     fixture = TestBed.createComponent(DataQualityPage);
     el = fixture.nativeElement;
     fixture.detectChanges();
+    // The prices set aside have their own spec (set-aside-panel.spec.ts).
+    (await nextRequest(http, '/api/data/quarantine')).flush({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+    });
   });
 
   afterEach(() => http.verify());
@@ -64,6 +71,12 @@ describe('DataQualityPage', () => {
     expect(link.getAttribute('href')).toBe('/data?instrument=AAPL.US');
     // A view of System > Data, beside Prices and Backfill.
     expect(el.querySelector('app-data-tabs a[href="/data/backfill"]')).not.toBeNull();
+  });
+
+  it('lists the prices set aside under the statement flags (REQ-DATA-QUAL-11)', async () => {
+    (await nextRequest(http, '/api/statements/flags')).flush(FLAGS);
+    await settle();
+    expect(el.querySelector('app-set-aside-panel h2')?.textContent).toContain('Prices set aside');
   });
 
   it('filters by ticker and severity and says when nothing matches', async () => {

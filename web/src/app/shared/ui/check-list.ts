@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { CHECK_STATE_PILL, type CheckState } from '../check-status';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { AdminDetail } from './admin-detail';
 import { StatusPill, type PillTone } from './status-pill';
 
 /** One failure behind a failed check: when, what, and its page when it has one. */
@@ -39,6 +40,8 @@ export interface CheckListItem {
   failures?: readonly CheckFailure[] | null;
   /** The fold's summary (default "Show the N failures"). */
   failuresLabel?: string | null;
+  /** The raw error, folded under "Details for admins" (the API sends it to admins only). */
+  adminDetail?: string | null;
 }
 
 /**
@@ -53,7 +56,7 @@ export interface CheckListItem {
 @Component({
   selector: 'app-check-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, RouterLink, TranslatePipe],
+  imports: [AdminDetail, StatusPill, RouterLink, TranslatePipe],
   template: `
     <ul class="check-list" [attr.aria-label]="label() | t">
       @for (c of items(); track c.key) {
@@ -106,6 +109,7 @@ export interface CheckListItem {
               </ul>
             </details>
           }
+          <app-admin-detail [text]="c.adminDetail" />
           @if (c.state === 'failed' && c.action; as a) {
             <a class="text-link action" [routerLink]="a.link">{{ a.label | t }}</a>
           }

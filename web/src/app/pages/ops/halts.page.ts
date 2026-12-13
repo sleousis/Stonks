@@ -30,6 +30,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { DataHoldsPanel } from '../data/data-holds-panel';
 import { HALT_KIND_LABEL, HALT_STOPS_LABEL, haltAction } from './halt-labels';
 import { ResumeSheet } from './resume-sheet';
 import { ControlsReviewCard } from './controls-review-card';
@@ -114,6 +115,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
   selector: 'app-halts-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DataHoldsPanel,
     ModeStamp,
     PageHeader,
     DataTable,

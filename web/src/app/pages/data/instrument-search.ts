@@ -15,6 +15,7 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { assetClassLabel, exchangeLabel, instrumentClassLabel } from './data-labels';
+import { EmptyDataHints } from './empty-data';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -80,12 +81,11 @@ const PAGE_SIZE = 10;
         <app-loading-state [label]="'Searching instruments' | t" [rows]="5" />
       } @else if (p.items.length === 0) {
         <app-empty-state
-          [title]="'No instruments match' | t"
+          [title]="q() || assetClass() ? ('No instruments match' | t) : ('No instruments yet' | t)"
           [message]="
             q() || assetClass()
               ? ('Try a shorter search or another asset class.' | t)
-              : ('Instruments appear after a data update of company details or daily prices adds them.'
-                | t)
+              : (hints.firstLoad() | t)
           "
         />
       } @else {
@@ -127,6 +127,7 @@ export class InstrumentSearch {
   readonly selected = input<string | null>(null);
   readonly picked = output<string>();
 
+  protected readonly hints = inject(EmptyDataHints);
   protected readonly assetClasses = ASSET_CLASSES;
   protected readonly classLabel = assetClassLabel;
   protected readonly pageSize = PAGE_SIZE;

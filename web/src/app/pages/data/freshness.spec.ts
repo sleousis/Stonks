@@ -91,3 +91,11 @@ describe('priceFreshnessLine (F63)', () => {
     expect(priceFreshnessLine(rows, 900, now)).toContain('Of the first 1 ticker');
   });
 });
+
+describe('freshness pills (REQ-DATA-SURF-13)', () => {
+  it('say a word of their own for every state, so colour never carries it alone', () => {
+    const states = ['fresh', 'stale', 'old'] as const;
+    expect(states.map((f) => FRESHNESS_LABEL[f])).toEqual(['Fresh', 'Stale', 'Old']);
+    expect(new Set(states.map((f) => FRESHNESS_TONE[f])).size).toBe(3);
+  });
+});

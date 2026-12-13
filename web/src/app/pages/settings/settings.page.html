@@ -156,6 +156,7 @@
                       @if (s.detail) {
                         <span class="row-meta">{{ s.detail }}</span>
                       }
+                      <app-admin-detail [text]="s.error_detail" />
                     </div>
                     <app-status-pill
                       [status]="s.configured ? 'ok' : 'disabled'"
