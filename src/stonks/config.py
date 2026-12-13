@@ -324,8 +324,23 @@ class RegistryConfig(BaseModel):
     artifacts_dir: Path = Path("data/artifacts")
     #: An approved strategy is due for review this many days after its
     #: approval or last review (owner STRAT5, REQ-STRAT-MON-4). A missed
-    #: review only alerts the admins; trading goes on.
+    #: review only alerts the admins; trading goes on. This is the number
+    #: for a strategy that trades real money. One that does not is reviewed
+    #: less often (REQ-STRAT-INV-7).
     review_every_days: int = Field(default=90, ge=1, le=3650)
+    #: ... for a strategy followed on paper or for alerts only.
+    review_every_days_paper: int = Field(default=180, ge=1, le=3650)
+    #: ... for a strategy nobody follows.
+    review_every_days_research: int = Field(default=365, ge=1, le=3650)
+
+    def review_days(self) -> dict[str, int]:
+        """Days between reviews per materiality tier
+        (``stonks.registry.materiality``)."""
+        return {
+            "real_money": self.review_every_days,
+            "paper": self.review_every_days_paper,
+            "research": self.review_every_days_research,
+        }
 
 
 class LoggingConfig(BaseModel):

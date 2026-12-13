@@ -43,6 +43,11 @@ class VixTermStructureCondition(RegimeCondition):
     publication_lag_days: int = Field(default=0, ge=0, le=30)
     max_staleness_days: int = Field(default=5, ge=1, le=60)
 
+    def calm_words(self) -> str:
+        if self.threshold == 1:
+            return "the VIX is no higher than the 3-month VIX"
+        return f"the VIX is at most {self.threshold:g} times the 3-month VIX"
+
     def _series(self, indicator: str, ctx: ConditionContext) -> tuple[np.ndarray, np.ndarray]:
         key = ("vix", self.country_iso, indicator)
         cached = ctx.memo.get(key)
