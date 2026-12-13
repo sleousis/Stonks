@@ -885,6 +885,26 @@ export type AttachmentView = {
 };
 
 /**
+ * AttentionView
+ *
+ * A person with something to fix.
+ */
+export type AttentionView = {
+    /**
+     * Blocked
+     */
+    blocked: boolean;
+    /**
+     * Problems
+     */
+    problems: number;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * AuditEntryView
  */
 export type AuditEntryView = {
@@ -2602,6 +2622,28 @@ export type ChannelDefaultView = {
 };
 
 /**
+ * ChannelStateView
+ */
+export type ChannelStateView = {
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Failed
+     */
+    failed: number;
+    /**
+     * Last Sent At
+     */
+    last_sent_at: string | null;
+    /**
+     * Targets
+     */
+    targets: number;
+};
+
+/**
  * ChartFillView
  */
 export type ChartFillView = {
@@ -3050,6 +3092,24 @@ export type ConnectWithKeysRequest = {
      * Provider
      */
     provider: string;
+};
+
+/**
+ * ConnectionStateView
+ */
+export type ConnectionStateView = {
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Last Sync At
+     */
+    last_sync_at: string | null;
+    /**
+     * State
+     */
+    state: 'working' | 'not_finished' | 'failing' | 'sign_in_expired';
 };
 
 /**
@@ -6354,6 +6414,28 @@ export type FactorView = {
      * Set
      */
     set?: string | null;
+};
+
+/**
+ * FailedJobView
+ */
+export type FailedJobView = {
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Failed At
+     */
+    failed_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
 };
 
 /**
@@ -13688,6 +13770,28 @@ export type PageAlertView = {
 };
 
 /**
+ * Page[AttentionView]
+ */
+export type PageAttentionView = {
+    /**
+     * Items
+     */
+    items: Array<AttentionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[AuditEntryView]
  */
 export type PageAuditEntryView = {
@@ -15665,6 +15769,129 @@ export type PeriodPnl = {
      * Time-weighted return over the period: deposits and withdrawals taken out, so a deposit is never profit. Null without a start value.
      */
     twr?: number | null;
+};
+
+/**
+ * PersonProblemView
+ */
+export type PersonProblemView = {
+    /**
+     * Action
+     */
+    action: 'enable' | 'approve' | 'resend_confirmation' | 'unlock' | 'send_test' | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Fix
+     */
+    fix: string;
+    /**
+     * Level
+     */
+    level: 'blocked' | 'warning' | 'note';
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Values
+     */
+    values: {
+        [key: string]: string | number;
+    };
+};
+
+/**
+ * PersonSignedOutView
+ */
+export type PersonSignedOutView = {
+    /**
+     * Signed Out
+     */
+    signed_out: number;
+};
+
+/**
+ * PersonView
+ *
+ * One person, for troubleshooting. No holdings, amounts or secrets.
+ */
+export type PersonView = {
+    /**
+     * Approval
+     */
+    approval: 'pending' | 'approved' | null;
+    /**
+     * Channels
+     */
+    channels: Array<ChannelStateView>;
+    /**
+     * Checks Failed
+     */
+    checks_failed: number;
+    /**
+     * Connections
+     */
+    connections: Array<ConnectionStateView>;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Deleted At
+     */
+    deleted_at: string | null;
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Failed Jobs
+     */
+    failed_jobs: Array<FailedJobView>;
+    /**
+     * Failed Tries
+     */
+    failed_tries: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Last Login At
+     */
+    last_login_at: string | null;
+    /**
+     * Mfa Enrolled
+     */
+    mfa_enrolled: boolean;
+    /**
+     * Origin
+     */
+    origin: 'admin' | 'self';
+    /**
+     * Problems
+     */
+    problems: Array<PersonProblemView>;
+    role: Role;
+    /**
+     * Sign Ins
+     */
+    sign_ins: Array<SignInView>;
+    /**
+     * Status
+     */
+    status: 'active' | 'disabled';
+    /**
+     * Window Days
+     */
+    window_days: number;
 };
 
 /**
@@ -21356,6 +21583,32 @@ export type ShortfallView = {
 };
 
 /**
+ * SignInView
+ */
+export type SignInView = {
+    /**
+     * Device
+     */
+    device: string;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string;
+    /**
+     * Place
+     */
+    place: string;
+    /**
+     * Signed In
+     */
+    signed_in: boolean;
+    /**
+     * Signed In At
+     */
+    signed_in_at: string;
+};
+
+/**
  * SignOffRequest
  */
 export type SignOffRequest = {
@@ -24570,6 +24823,16 @@ export type TestNotificationView = {
 };
 
 /**
+ * TestSentView
+ */
+export type TestSentView = {
+    /**
+     * Deliveries
+     */
+    deliveries: number;
+};
+
+/**
  * TickRequest
  */
 export type TickRequest = {
@@ -26203,6 +26466,16 @@ export type UniverseView = {
      * Updated At
      */
     updated_at?: string | null;
+};
+
+/**
+ * UnlockedView
+ */
+export type UnlockedView = {
+    /**
+     * Cleared
+     */
+    cleared: number;
 };
 
 /**
@@ -44060,6 +44333,288 @@ export type ChangeManualOrderResponses = {
 };
 
 export type ChangeManualOrderResponse = ChangeManualOrderResponses[keyof ChangeManualOrderResponses];
+
+export type ListPeopleNeedingAttentionData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/people';
+};
+
+export type ListPeopleNeedingAttentionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPeopleNeedingAttentionError = ListPeopleNeedingAttentionErrors[keyof ListPeopleNeedingAttentionErrors];
+
+export type ListPeopleNeedingAttentionResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageAttentionView;
+};
+
+export type ListPeopleNeedingAttentionResponse = ListPeopleNeedingAttentionResponses[keyof ListPeopleNeedingAttentionResponses];
+
+export type OpenPersonData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/people/{user_id}';
+};
+
+export type OpenPersonErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type OpenPersonError = OpenPersonErrors[keyof OpenPersonErrors];
+
+export type OpenPersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonView;
+};
+
+export type OpenPersonResponse = OpenPersonResponses[keyof OpenPersonResponses];
+
+export type ResendPersonConfirmationData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/people/{user_id}/confirmation-email';
+};
+
+export type ResendPersonConfirmationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResendPersonConfirmationError = ResendPersonConfirmationErrors[keyof ResendPersonConfirmationErrors];
+
+export type ResendPersonConfirmationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ResendPersonConfirmationResponse = ResendPersonConfirmationResponses[keyof ResendPersonConfirmationResponses];
+
+export type SignOutPersonData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/people/{user_id}/sign-out';
+};
+
+export type SignOutPersonErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignOutPersonError = SignOutPersonErrors[keyof SignOutPersonErrors];
+
+export type SignOutPersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonSignedOutView;
+};
+
+export type SignOutPersonResponse = SignOutPersonResponses[keyof SignOutPersonResponses];
+
+export type SendPersonTestNotificationData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/people/{user_id}/test-notification';
+};
+
+export type SendPersonTestNotificationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SendPersonTestNotificationError = SendPersonTestNotificationErrors[keyof SendPersonTestNotificationErrors];
+
+export type SendPersonTestNotificationResponses = {
+    /**
+     * Successful Response
+     */
+    200: TestSentView;
+};
+
+export type SendPersonTestNotificationResponse = SendPersonTestNotificationResponses[keyof SendPersonTestNotificationResponses];
+
+export type UnlockPersonData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/people/{user_id}/unlock';
+};
+
+export type UnlockPersonErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnlockPersonError = UnlockPersonErrors[keyof UnlockPersonErrors];
+
+export type UnlockPersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnlockedView;
+};
+
+export type UnlockPersonResponse = UnlockPersonResponses[keyof UnlockPersonResponses];
 
 export type ConfirmRebalanceData = {
     body: PlanConfirm;

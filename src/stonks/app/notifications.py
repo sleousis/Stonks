@@ -430,12 +430,12 @@ class NotificationsAppService:
             unread_count=unread,
         )
 
-    def send_test(self, scope: Scope) -> TestNotificationView:
+    def send_test(self, scope: Scope, *, by_admin: bool = False) -> TestNotificationView:
         """Queue a test notification for the caller on every channel they
         have turned on. The delivery worker sends it within seconds, high
         urgency, so quiet hours don't hold it. One per user per minute: a
         second call in the same minute raises :class:`RateLimitedError`
-        (BE-40). The router's dedupe index enforces it across processes."""
+        (BE-40). ``by_admin``: an admin sent it from the people portal. The router's dedupe index enforces it across processes."""
         if scope.is_service or scope.user_id is None:
             raise ValidationError("a service has no devices to notify")
         now = datetime.now(UTC)
@@ -449,7 +449,9 @@ class NotificationsAppService:
                 Event(
                     category="system",
                     title="Test notification",
-                    body="If you can read this, notifications reach you.",
+                    body="An admin sent this to check that notifications reach you."
+                    if by_admin
+                    else "If you can read this, notifications reach you.",
                     audience=Audience.users(scope.user_id),
                     urgency="high",
                     deep_link="/notifications",
