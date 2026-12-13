@@ -119,6 +119,7 @@ def test_journal_trades_name_their_sleeve() -> None:
         quantity=1,
         entry_price=1,
         exit_price=1,
+        multiplier=1,
         is_open=True,
         holding_days=0,
         pnl=0,

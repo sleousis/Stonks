@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 from stonks.core.options import is_option_id
 from stonks.logging import get_logger
@@ -58,9 +59,10 @@ def fill_event(
     ticker: str,
     *,
     partial: bool,
-    deep_link: str = "/orders",
+    ticket_id: str | None = None,
 ) -> Event:
-    """The alert for one filled order. No quantity, price or amount."""
+    """The alert for one filled order. No quantity, price or amount. The link
+    opens the order's ticket on Approvals when ``ticket_id`` is given."""
     verb = "partly filled" if partial else "filled"
     return Event(
         category="fill",
@@ -70,21 +72,22 @@ def fill_event(
         body=f"{side.capitalize()} {ticker} {verb}.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"fill:{client_id}",
-        deep_link=deep_link,
+        deep_link=(
+            f"/orders/approvals?ticket={quote(ticket_id, safe='')}" if ticket_id else "/orders"
+        ),
         portfolio_id=portfolio_id,
     )
 
 
-def _link(state: SqliteState, client_id: str, ticker: str) -> str:
-    """An option order's ticket (REQ-ADV-OPTLIVE-18), else the orders."""
-    from stonks.options.live.notices import ticket_link
+def _option_ticket(state: SqliteState, client_id: str, ticker: str) -> str | None:
+    """The ticket of an option order (REQ-ADV-OPTLIVE-18), if it has one."""
     from stonks.production.tickets import tickets_recorded
 
     if is_option_id(ticker) and tickets_recorded(state):
         rows = state.sql("SELECT id FROM order_tickets WHERE client_id = ?", [client_id])
         if rows:
-            return ticket_link(str(rows[0]["id"]))
-    return "/orders"
+            return str(rows[0]["id"])
+    return None
 
 
 def notify_live_fills(
@@ -124,7 +127,7 @@ def notify_live_fills(
                     str(r["side"]),
                     str(r["ticker"]),
                     partial=r["status"] == "partially_filled",
-                    deep_link=_link(state, str(r["client_id"]), str(r["ticker"])),
+                    ticket_id=_option_ticket(state, str(r["client_id"]), str(r["ticker"])),
                 )
             )
             sent += 1

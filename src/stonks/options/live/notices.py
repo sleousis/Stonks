@@ -90,11 +90,6 @@ EVENT_WORDS: dict[str, _Words] = {
 }
 
 
-def ticket_link(ticket_id: str) -> str:
-    """The Approvals page, opened on one ticket."""
-    return f"/orders/approvals?ticket={quote(ticket_id, safe='')}"
-
-
 def _book_name(state: SqliteState, portfolio_id: str) -> str:
     rows = state.sql("SELECT name FROM portfolios WHERE id = ?", [portfolio_id])
     return str(rows[0]["name"]) if rows else portfolio_id
@@ -148,7 +143,7 @@ def _ticket_events(state: SqliteState, tickets: Sequence[Ticket]) -> list[Event]
                 body=words.body.format(book=_book_name(state, pid)),
                 audience=Audience.owner_of(pid),
                 dedupe_key=f"option_ticket:{pid}:{key}:{status}"[:200],
-                deep_link=ticket_link(first.id),
+                deep_link=f"/orders/approvals?ticket={quote(first.id, safe='')}",
                 portfolio_id=pid,
             )
         )
@@ -166,9 +161,7 @@ def _fill_events(state: SqliteState, legs: Sequence[Ticket]) -> list[Event]:
         return []
     name = _book_name(state, pid)
     return [
-        fill_event(
-            pid, name, t.client_id, t.side, t.ticker, partial=False, deep_link=ticket_link(t.id)
-        )
+        fill_event(pid, name, t.client_id, t.side, t.ticker, partial=False, ticket_id=t.id)
         for t in legs
     ]
 

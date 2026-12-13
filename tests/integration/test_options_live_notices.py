@@ -12,7 +12,7 @@ from stonks.core.clock import FakeClock
 from stonks.execution.brokers.base import OrderRejectedError
 from stonks.options.live.approval import set_approval
 from stonks.options.live.expiry import weekday_sessions
-from stonks.options.live.notices import option_ticket_notices, tell_events, ticket_link
+from stonks.options.live.notices import option_ticket_notices, tell_events
 from stonks.options.live.run import run_options_live
 from stonks.production.submit import submit_tickets
 from stonks.production.tickets import decide_tickets, list_tickets, sync_submitted
@@ -76,7 +76,7 @@ def test_a_waiting_option_ticket_is_stamped_live_and_linked(live_book, gw):
     plan(live_book, gw)
     [ticket] = list_tickets(live_book)
     assert outbox(live_book) == [
-        ("LIVE · Option order waits for you", ticket_link(ticket.id), "normal")
+        ("LIVE · Option order waits for you", f"/orders/approvals?ticket={ticket.id}", "normal")
     ]
     plan(live_book, gw)
     assert len(outbox(live_book)) == 1
@@ -110,7 +110,7 @@ def test_a_broker_rejection_is_a_high_urgency_notice(live_book, gw, monkeypatch)
     assert submit(live_book, gw, published=published).failed == 1
     [notice] = published
     assert (notice.title, notice.urgency) == ("Option order refused", "high")
-    assert notice.deep_link == ticket_link(ticket.id) and "AAPL" not in notice.body
+    assert notice.deep_link == f"/orders/approvals?ticket={ticket.id}" and "AAPL" not in notice.body
 
 
 def test_a_ticket_nobody_approved_in_time_says_it_expired(live_book, gw):
@@ -135,7 +135,7 @@ def test_a_fill_is_the_normal_fill_alert_with_the_ticket_link(live_book, gw):
         sync_submitted(live_book, now=IN_WINDOW)
     [notice] = published
     assert (notice.category, notice.dedupe_key) == ("fill", f"fill:{ticket.client_id}")
-    assert notice.deep_link == ticket_link(ticket.id) and PUT_190 in notice.body
+    assert notice.deep_link == f"/orders/approvals?ticket={ticket.id}" and PUT_190 in notice.body
 
 
 def test_a_paper_option_fill_sends_nothing(state, gw):
