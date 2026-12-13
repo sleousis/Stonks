@@ -32339,6 +32339,55 @@ export type ResetPasswordByLinkResponses = {
 
 export type ResetPasswordByLinkResponse = ResetPasswordByLinkResponses[keyof ResetPasswordByLinkResponses];
 
+export type RequestMfaRecoveryByResetLinkData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password/reset/lost-factor';
+};
+
+export type RequestMfaRecoveryByResetLinkErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestMfaRecoveryByResetLinkError = RequestMfaRecoveryByResetLinkErrors[keyof RequestMfaRecoveryByResetLinkErrors];
+
+export type RequestMfaRecoveryByResetLinkResponses = {
+    /**
+     * Successful Response
+     */
+    202: AcceptedView;
+};
+
+export type RequestMfaRecoveryByResetLinkResponse = RequestMfaRecoveryByResetLinkResponses[keyof RequestMfaRecoveryByResetLinkResponses];
+
 export type RegenerateRecoveryCodesData = {
     body?: never;
     path?: never;

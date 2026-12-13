@@ -686,11 +686,10 @@ class SignupService:
         return current.due_at if current else None
 
     def cancel_mfa_recovery(self, principal: Principal, *, ip: str | None = None) -> bool:
-        """Cancel the waiting request. Only from a signed-in browser
-        session: whoever signs in with the second factor is the owner."""
+        """Cancel the waiting request. ``account.self`` needs a signed-in
+        browser session: whoever signs in with the second factor is the
+        owner."""
         require(principal, Permission.ACCOUNT_SELF)
-        if principal.via != "session":
-            raise ConflictError("cancel the reset from a signed-in browser session")
         with self._state() as state, state.transaction():
             done = RecoveryRequests(state).cancel(
                 principal.user_id, actor=principal.actor, now=self._now()

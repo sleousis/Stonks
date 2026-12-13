@@ -135,6 +135,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| POST | `/api/auth/alert-email/confirm` | Confirm Alert Email | none | [TokenRequest](#tokenrequest) |  |
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
@@ -146,6 +147,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
+| GET | `/api/auth/mfa/recovery` | Get Mfa Recovery | `account.self` |  | [MfaRecoveryView](#mfarecoveryview) |
+| POST | `/api/auth/mfa/recovery` | Request Mfa Recovery | none |  | [AcceptedView](#acceptedview) |
+| DELETE | `/api/auth/mfa/recovery` | Cancel Mfa Recovery | `account.self` |  |  |
+| POST | `/api/auth/mfa/recovery/confirm` | Confirm Mfa Recovery | none | [TokenRequest](#tokenrequest) | [MfaRecoveryView](#mfarecoveryview) |
 | POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | GET | `/api/auth/passkeys` | List Passkeys | `account.self` |  | [Page_PasskeyView_](#page_passkeyview_) |
 | POST | `/api/auth/passkeys` | Add Passkey | `account.self` | [PasskeyAddRequest](#passkeyaddrequest) | [PasskeyView](#passkeyview) |
@@ -156,6 +161,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/password` | Change Password | `password.change` | [PasswordChangeRequest](#passwordchangerequest) |  |
 | POST | `/api/auth/password/forgot` | Forgot Password | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/password/reset` | Reset Password By Link | none | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
+| POST | `/api/auth/password/reset/lost-factor` | Request Mfa Recovery By Link | none | [TokenRequest](#tokenrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
 | GET | `/api/auth/sessions` | List Sessions | `account.self` |  | [Page_SessionView_](#page_sessionview_) |
 | POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `account.self` |  | [SessionsRevokedView](#sessionsrevokedview) |
@@ -511,6 +517,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/notifications` | List Notifications | sign-in |  | [FeedView](#feedview) |
+| PUT | `/api/notifications/alert-email` | Set Alert Email | `notifications.self` | [AlertEmailUpdate](#alertemailupdate) | [PreferencesView](#preferencesview) |
+| DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
@@ -963,6 +971,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | `portfolio_id` | string | yes |  |
 | `skipped` | list[string] | yes | Active strategies that could not be loaded. |
 | `strategies` | list[string] | yes | Active strategies asked, in registry order. |
+
+### AlertEmailUpdate
+
+Another address for alert emails. It gets a confirmation link and no alert until someone opens it (REQ-NOTIF-MAIL-8). Your account address takes effect at once.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `address` | string | yes |  |
 
 ### AlertView
 
@@ -5031,6 +5047,14 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | `code` | string \| null | no |  |
 | `recovery_code` | string \| null | no |  |
 
+### MfaRecoveryView
+
+A request to reset a lost second factor (REQ-ACCT-REG-15).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `due_at` | string \| null | no |  |
+
 ### MfaView
 
 | Field | Type | Required | Description |
@@ -6300,7 +6324,9 @@ WebAuthn options for ``navigator.credentials.create`` or ``get`` (the JSON form,
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `code` | string \| null | no |  |
 | `password` | string | yes |  |
+| `recovery_code` | string \| null | no |  |
 | `token` | string | yes |  |
 
 ### PasswordResetRequest
@@ -6857,6 +6883,8 @@ Only what is given changes.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `alert_email` | string \| null | no |  |
+| `alert_email_pending` | string \| null | no |  |
 | `channel_defaults` | list[[ChannelDefaultView](#channeldefaultview)] | no |  |
 | `channels` | list[string] | yes |  |
 | `economic_alerts` | [EconomicAlertsView](#economicalertsview) \| null | no |  |

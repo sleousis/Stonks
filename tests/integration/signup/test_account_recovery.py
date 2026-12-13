@@ -13,7 +13,7 @@ import pytest
 from stonks.accounts import Role
 from stonks.app.errors import ConflictError, RateLimitedError
 from stonks.auth import AuthService, AuthSettings, InvalidCredentials, NotAuthenticated, Principal
-from stonks.auth.errors import SecondFactorNeeded
+from stonks.auth.errors import PermissionDenied, SecondFactorNeeded
 from stonks.auth.notices import router_notifier, security_mail
 from stonks.auth.principal import ROLE_SCOPES
 from stonks.notify.alert_email import AlertEmailAddresses
@@ -340,8 +340,9 @@ def test_an_api_token_cannot_cancel_the_reset(svc, db, auth, mailer, clock):
         mfa_fresh=False,
         via="token",
     )
-    with pytest.raises(ConflictError):
+    with pytest.raises(PermissionDenied):
         svc.cancel_mfa_recovery(token)
+    assert svc.mfa_recovery_due(session_principal(_uid(db), Role.TRADER)) is not None
 
 
 def test_a_second_confirmation_never_moves_the_date(svc, auth, mailer, clock):
@@ -484,7 +485,7 @@ def test_confirmation_links_to_other_addresses_are_capped(db, mailer, clock):
 
 def test_the_email_channel_sends_only_to_a_confirmed_address(db, mailer, clock):
     uid = add_user(db, EMAIL, Role.TRADER)
-    channel = EmailChannel(SmtpSettings())
+    channel = EmailChannel(SmtpSettings(host="smtp.test", STONKS_SMTP_FROM="stonks@example.com"))
     state, alerts = _alerts(db, mailer, clock)
     with state:
         alerts.request(uid, "friend@example.org", actor=f"user:{uid}")

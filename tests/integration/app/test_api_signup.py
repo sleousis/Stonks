@@ -197,7 +197,10 @@ def test_lost_second_factor_over_http(client, settings, mailer):
     email = "lost@example.com"
     add_user(settings.state.path, email)
     with SqliteState(settings.state.path) as state:
-        state.execute("UPDATE users SET origin = 'self' WHERE email = ?", [email])
+        state.execute(
+            "UPDATE users SET origin = 'self', email_verified_at = created_at WHERE email = ?",
+            [email],
+        )
     csrf = _sign_in(client, email)
     client.post("/api/auth/logout", headers=csrf)
     login = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
