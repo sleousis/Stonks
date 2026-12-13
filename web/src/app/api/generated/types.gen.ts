@@ -2114,6 +2114,77 @@ export type BrokerInfo = {
 };
 
 /**
+ * BrokerPreviewView
+ *
+ * What the broker says about the order. Nothing was sent.
+ */
+export type BrokerPreviewView = {
+    /**
+     * Commission
+     *
+     * The broker's own estimate.
+     */
+    commission?: number | null;
+    /**
+     * Commission Currency
+     */
+    commission_currency?: string | null;
+    margin?: MarginUseView | null;
+    /**
+     * Note
+     *
+     * Why the cost or margin is missing.
+     */
+    note?: string | null;
+    /**
+     * null: the broker gave no quote.
+     */
+    quote?: BrokerQuoteView | null;
+    /**
+     * Warning
+     *
+     * The broker's warning on the order.
+     */
+    warning?: string | null;
+};
+
+/**
+ * BrokerQuoteView
+ *
+ * The broker's latest quote for the ticker.
+ */
+export type BrokerQuoteView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Ask
+     */
+    ask: number | null;
+    /**
+     * Bid
+     */
+    bid: number | null;
+    /**
+     * Currency
+     *
+     * The instrument's own currency.
+     */
+    currency?: string | null;
+    /**
+     * Delayed
+     *
+     * Not a real-time price: the data feed runs late.
+     */
+    delayed: boolean;
+    /**
+     * Last
+     */
+    last: number | null;
+};
+
+/**
  * BtwRequest
  */
 export type BtwRequest = {
@@ -5118,6 +5189,10 @@ export type EarningsWarning = {
      */
     before_after_market?: 'before' | 'during' | 'after' | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Name
      */
     name?: string | null;
@@ -6379,6 +6454,14 @@ export type FillView = {
      * Fee
      */
     fee: number;
+    /**
+     * Fee Currency
+     */
+    fee_currency?: string | null;
+    /**
+     * Fee Fx Rate
+     */
+    fee_fx_rate?: number | null;
     /**
      * Filled At
      */
@@ -10887,6 +10970,10 @@ export type ManualOrderResult = {
      */
     adjustments?: Array<RiskAdjustmentView>;
     /**
+     * A preview of a book at a broker: its commission, margin, buying power and latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12).
+     */
+    broker?: BrokerPreviewView | null;
+    /**
      * Client Id
      */
     client_id: string;
@@ -11184,6 +11271,45 @@ export type MarginSettings = {
         [key: string]: MarginRates;
     };
     rates?: MarginRates;
+};
+
+/**
+ * MarginUseView
+ *
+ * The margin and buying power the order would use, from the broker's
+ * what-if.
+ */
+export type MarginUseView = {
+    /**
+     * Buying Power
+     *
+     * Before the order.
+     */
+    buying_power?: number | null;
+    /**
+     * Buying Power After
+     */
+    buying_power_after?: number | null;
+    /**
+     * Buying Power Used
+     *
+     * What the order takes. 0 when it frees buying power.
+     */
+    buying_power_used?: number | null;
+    /**
+     * Currency
+     *
+     * The portfolio's currency, or the account's when no FX rate is stored.
+     */
+    currency: string;
+    /**
+     * Initial Margin Change
+     */
+    initial_margin_change: number;
+    /**
+     * Maintenance Margin Change
+     */
+    maintenance_margin_change: number;
 };
 
 /**
@@ -13165,6 +13291,42 @@ export type OrderOverrideView = {
      * Used By Order
      */
     used_by_order?: string | null;
+};
+
+/**
+ * OrderSyncView
+ *
+ * Whether the orders shown are what the broker has now.
+ */
+export type OrderSyncView = {
+    /**
+     * At Broker
+     *
+     * The orders of this book go to a broker.
+     */
+    at_broker: boolean;
+    /**
+     * Last Sync At
+     *
+     * When Stonks last read the broker. null: not yet.
+     */
+    last_sync_at?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Stale
+     *
+     * At a broker, and not read for over 15 minutes.
+     */
+    stale: boolean;
+    /**
+     * Unknown
+     *
+     * Orders the broker has not confirmed or refused. No new order goes out in this book until they are settled.
+     */
+    unknown?: Array<UnknownOrderView>;
 };
 
 /**
@@ -25684,6 +25846,32 @@ export type UniverseView = {
      * Updated At
      */
     updated_at?: string | null;
+};
+
+/**
+ * UnknownOrderView
+ */
+export type UnknownOrderView = {
+    /**
+     * Client Id
+     */
+    client_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Side
+     */
+    side: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -42814,6 +43002,54 @@ export type ListOrdersResponses = {
 };
 
 export type ListOrdersResponse = ListOrdersResponses[keyof ListOrdersResponses];
+
+export type GetOrderSyncData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/orders/broker-sync';
+};
+
+export type GetOrderSyncErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOrderSyncError = GetOrderSyncErrors[keyof GetOrderSyncErrors];
+
+export type GetOrderSyncResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrderSyncView;
+};
+
+export type GetOrderSyncResponse = GetOrderSyncResponses[keyof GetOrderSyncResponses];
 
 export type ListOrderDraftsData = {
     body?: never;

@@ -1,6 +1,6 @@
 import type { HaltView } from '../../api/models';
 import type { TicketStatus, TicketView } from '../../api/tickets.service';
-import { formatDateTime } from '../../core/format/format';
+import { formatDateTime, marketDateTime } from '../../core/format/format';
 import { haltHolding, haltKindText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
@@ -96,7 +96,7 @@ export function ticketStatusDetail(
         : t('Sent to your broker.');
     case 'expired':
       return t('Expired {time} without approval. Nothing was sent.', {
-        time: formatDateTime(ticket.expires_at),
+        time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
       });
     case 'rejected': {
       const why = (ticket.decision_reason ?? ticket.status_reason ?? '').trim();

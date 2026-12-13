@@ -12,9 +12,10 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
 
 - ``tick`` fails the gate past 1.25 times its baseline (REQ-OPS-PERF-7).
 - ``ingest`` fails it past 1.5 times (REQ-DATA-STORE-16).
-- ``risk``, ``tickets`` and ``registry`` only warn, past 1.5 times or past
-  their own budget (REQ-PORT-RULE-23, REQ-EXEC-TKT-17, REQ-STRAT-LIM-10,
-  owner decision EXEC11: a benchmark warns and never blocks a release).
+- ``risk``, ``tickets``, ``registry`` and the two ``preview`` cases only
+  warn, past 1.5 times or past their own budget (REQ-PORT-RULE-23,
+  REQ-EXEC-TKT-17, REQ-STRAT-LIM-10, REQ-EXEC-MAN-19, owner decision
+  EXEC11: a benchmark warns and never blocks a release).
 
 A case over its limit is measured once more, calibration included, and
 keeps its better time, so one noisy moment on a shared runner does not fail
@@ -25,6 +26,7 @@ A machine with no baseline passes with a notice.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import platform
@@ -92,12 +94,30 @@ def _registry() -> float:
     return bench_registry(2000, 20, samples=20)["seconds"]
 
 
+def _preview_paper() -> float:
+    return _preview()["paper_p95_seconds"]
+
+
+def _preview_live() -> float:
+    return _preview()["live_p95_seconds"]
+
+
+@functools.cache
+def _preview() -> dict[str, Any]:
+    """One run serves both cases: they only warn, so none is measured again."""
+    from tools.benchmark import bench_preview
+
+    return bench_preview(50, samples=20, broker_delay=0.1)
+
+
 CASES: tuple[Case, ...] = (
     Case("tick", 1.25, blocks=True, budget=None, measure=_tick),
     Case("ingest", 1.5, blocks=True, budget=None, measure=_ingest),
     Case("risk", 1.5, blocks=False, budget=1.0, measure=_risk),
     Case("tickets", 1.5, blocks=False, budget=2.0, measure=_tickets),
     Case("registry", 1.5, blocks=False, budget=1.0, measure=_registry),
+    Case("preview_paper", 1.5, blocks=False, budget=2.0, measure=_preview_paper),
+    Case("preview_live", 1.5, blocks=False, budget=5.0, measure=_preview_live),
 )
 
 

@@ -39,6 +39,9 @@ class EarningsWarning(BaseModel):
     before_after_market: ReportTiming | None = None
     #: The next session open of the ticker's market (UTC).
     next_open: datetime
+    #: That market's own time zone (``America/New_York``), so the console can
+    #: show the open in exchange time too (REQ-EXEC-ORD-12).
+    exchange_time_zone: str | None = None
 
 
 def _window(cal: MarketCalendar, day: date, timing: str | None) -> tuple[datetime, datetime]:
@@ -87,6 +90,7 @@ def earnings_before_next_open(
                     report_date=event.report_date,
                     before_after_market=event.before_after_market,
                     next_open=next_open,
+                    exchange_time_zone=cal.time_zone,
                 )
             )
     return out

@@ -15,7 +15,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
-import { ManualTicketPage, orderLines } from './manual-ticket.page';
+import { ManualTicketPage, SLOW_CHECK_MS, orderLines } from './manual-ticket.page';
 import { provideFakeCalendars } from '../../../testing/fake-calendars';
 import { provideFakeTax } from '../../../testing/fake-tax';
 
@@ -585,6 +585,47 @@ describe('ManualTicketPage', () => {
     );
     await settle();
     expect(el.querySelector('.failure')?.textContent).toContain('no price for AAA.US');
+  });
+
+  it('says a slow check is still running and that nothing was placed (REQ-EXEC-MAN-19)', async () => {
+    const paper = SLOW_CHECK_MS.paper;
+    SLOW_CHECK_MS.paper = 1;
+    try {
+      setup();
+      const el = await render();
+      fill(el);
+      button(el, 'Review order').click();
+      const check = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+      await tick(10);
+      fixture.detectChanges();
+      expect(el.querySelector('.checking')?.textContent).toContain('Nothing has been placed.');
+      confirm.mockResolvedValueOnce(false);
+      check.flush(result());
+      await settle();
+      expect(el.querySelector('.checking')?.textContent?.trim()).toBe('');
+    } finally {
+      SLOW_CHECK_MS.paper = paper;
+    }
+  });
+
+  it('says nothing was sent when the broker does not answer (REQ-EXEC-MAN-19)', async () => {
+    setup(true, 'broker');
+    const el = await render();
+    fill(el);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+      {
+        type: 'about:blank',
+        status: 503,
+        code: 'upstream_unavailable',
+        title: 'Service Unavailable',
+        detail: 'The broker did not answer. Nothing was sent. Try again in a minute.',
+      },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await settle();
+    expect(el.textContent).toContain('The broker did not answer. Nothing was sent.');
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('sends one order however often Review order is pressed (REQ-EXEC-MAN-15)', async () => {

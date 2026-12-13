@@ -3770,6 +3770,150 @@
         "title": "BrokerInfo",
         "type": "object"
       },
+      "BrokerPreviewView": {
+        "description": "What the broker says about the order. Nothing was sent.",
+        "properties": {
+          "commission": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The broker's own estimate.",
+            "title": "Commission"
+          },
+          "commission_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Currency"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarginUseView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the cost or margin is missing.",
+            "title": "Note"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokerQuoteView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the broker gave no quote."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The broker's warning on the order.",
+            "title": "Warning"
+          }
+        },
+        "title": "BrokerPreviewView",
+        "type": "object"
+      },
+      "BrokerQuoteView": {
+        "description": "The broker's latest quote for the ticker.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask"
+          },
+          "bid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The instrument's own currency.",
+            "title": "Currency"
+          },
+          "delayed": {
+            "description": "Not a real-time price: the data feed runs late.",
+            "title": "Delayed",
+            "type": "boolean"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          }
+        },
+        "required": [
+          "bid",
+          "ask",
+          "last",
+          "as_of",
+          "delayed"
+        ],
+        "title": "BrokerQuoteView",
+        "type": "object"
+      },
       "BtwRequest": {
         "additionalProperties": false,
         "properties": {
@@ -9660,6 +9804,17 @@
             ],
             "title": "Before After Market"
           },
+          "exchange_time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Time Zone"
+          },
           "name": {
             "anyOf": [
               {
@@ -11827,6 +11982,28 @@
           "fee": {
             "title": "Fee",
             "type": "number"
+          },
+          "fee_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Currency"
+          },
+          "fee_fx_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Fx Rate"
           },
           "filled_at": {
             "title": "Filled At",
@@ -20342,6 +20519,17 @@
             "title": "Adjustments",
             "type": "array"
           },
+          "broker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokerPreviewView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A preview of a book at a broker: its commission, margin, buying power and latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12)."
+          },
           "client_id": {
             "title": "Client Id",
             "type": "string"
@@ -20921,6 +21109,66 @@
           }
         },
         "title": "MarginSettings",
+        "type": "object"
+      },
+      "MarginUseView": {
+        "description": "The margin and buying power the order would use, from the broker's\nwhat-if.",
+        "properties": {
+          "buying_power": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Before the order.",
+            "title": "Buying Power"
+          },
+          "buying_power_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buying Power After"
+          },
+          "buying_power_used": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the order takes. 0 when it frees buying power.",
+            "title": "Buying Power Used"
+          },
+          "currency": {
+            "description": "The portfolio's currency, or the account's when no FX rate is stored.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "initial_margin_change": {
+            "title": "Initial Margin Change",
+            "type": "number"
+          },
+          "maintenance_margin_change": {
+            "title": "Maintenance Margin Change",
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "initial_margin_change",
+          "maintenance_margin_change"
+        ],
+        "title": "MarginUseView",
         "type": "object"
       },
       "MarginView": {
@@ -24575,6 +24823,53 @@
           "expires_at"
         ],
         "title": "OrderOverrideView",
+        "type": "object"
+      },
+      "OrderSyncView": {
+        "description": "Whether the orders shown are what the broker has now.",
+        "properties": {
+          "at_broker": {
+            "description": "The orders of this book go to a broker.",
+            "title": "At Broker",
+            "type": "boolean"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Stonks last read the broker. null: not yet.",
+            "title": "Last Sync At"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "stale": {
+            "description": "At a broker, and not read for over 15 minutes.",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "unknown": {
+            "description": "Orders the broker has not confirmed or refused. No new order goes out in this book until they are settled.",
+            "items": {
+              "$ref": "#/components/schemas/UnknownOrderView"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "at_broker",
+          "stale"
+        ],
+        "title": "OrderSyncView",
         "type": "object"
       },
       "OrderView": {
@@ -47263,6 +47558,39 @@
           "spec"
         ],
         "title": "UniverseView",
+        "type": "object"
+      },
+      "UnknownOrderView": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "ticker",
+          "side",
+          "quantity",
+          "created_at"
+        ],
+        "title": "UnknownOrderView",
         "type": "object"
       },
       "UsRegulatoryFees": {
@@ -82575,6 +82903,104 @@
           }
         ],
         "summary": "List Orders",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/orders/broker-sync": {
+      "get": {
+        "description": "When Stonks last read the broker of this book, whether that is older\nthan 15 minutes, and the orders whose state at the broker is not known.",
+        "operationId": "getOrderSync",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSyncView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Order Sync",
         "tags": [
           "orders"
         ]

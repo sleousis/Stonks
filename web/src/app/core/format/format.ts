@@ -294,6 +294,20 @@ export function exchangeTime(
   }
 }
 
+/**
+ * A submit window, deadline or session time in the viewer's zone, with the
+ * exchange's own time written next to it (REQ-EXEC-ORD-12), not only in a
+ * tooltip that a phone cannot show.
+ */
+export function marketDateTime(
+  value: string | null | undefined,
+  zone: string | null | undefined,
+): string {
+  const own = formatDateTime(value);
+  const there = exchangeTime(value, zone);
+  return there ? `${own} (${there})` : own;
+}
+
 /** A day spelled out in the preferred zone, in the console's language: "Sunday, September 27". */
 export function formatLongDay(value: Date | string): string {
   const d = typeof value === 'string' ? new Date(value) : value;

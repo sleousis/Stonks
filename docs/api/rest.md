@@ -558,6 +558,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/orders` | List Orders | sign-in |  | [Page_OrderView_](#page_orderview_) |
+| GET | `/api/orders/broker-sync` | Get Order Sync | sign-in |  | [OrderSyncView](#ordersyncview) |
 | GET | `/api/orders/drafts` | List Order Drafts | sign-in |  | [Page_OrderDraftView_](#page_orderdraftview_) |
 | POST | `/api/orders/drafts` | Create Order Draft | `portfolio.trade` | [OrderDraftCreate](#orderdraftcreate) | [OrderDraftView](#orderdraftview) |
 | POST | `/api/orders/drafts/{draft_id}/approve` | Approve Order Draft | `orders.approve` |  | [OrderDraftApproval](#orderdraftapproval) |
@@ -1629,6 +1630,32 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 | `kind` | "simulated" \| "alpaca" \| "ibkr" | yes |  |
 | `paper` | boolean | yes |  |
 | `real_money_books` | integer | no |  |
+
+### BrokerPreviewView
+
+What the broker says about the order. Nothing was sent.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `commission` | number \| null | no | The broker's own estimate. |
+| `commission_currency` | string \| null | no |  |
+| `margin` | [MarginUseView](#marginuseview) \| null | no |  |
+| `note` | string \| null | no | Why the cost or margin is missing. |
+| `quote` | [BrokerQuoteView](#brokerquoteview) \| null | no | null: the broker gave no quote. |
+| `warning` | string \| null | no | The broker's warning on the order. |
+
+### BrokerQuoteView
+
+The broker's latest quote for the ticker.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date-time | yes |  |
+| `ask` | number \| null | yes |  |
+| `bid` | number \| null | yes |  |
+| `currency` | string \| null | no | The instrument's own currency. |
+| `delayed` | boolean | yes | Not a real-time price: the data feed runs late. |
+| `last` | number \| null | yes |  |
 
 ### BtwRequest
 
@@ -2742,6 +2769,7 @@ Where rows a preview calls duplicates were imported before.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `before_after_market` | "before" \| "during" \| "after" \| null | no |  |
+| `exchange_time_zone` | string \| null | no |  |
 | `name` | string \| null | no |  |
 | `next_open` | date-time | yes |  |
 | `report_date` | date | yes |  |
@@ -3224,6 +3252,8 @@ A current report (8-K) a company filed (roadmap 23.13).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `fee` | number | yes |  |
+| `fee_currency` | string \| null | no |  |
+| `fee_fx_rate` | number \| null | no |  |
 | `filled_at` | string | yes |  |
 | `id` | integer | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
@@ -4739,6 +4769,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `adjustments` | list[[RiskAdjustmentView](#riskadjustmentview)] | no |  |
+| `broker` | [BrokerPreviewView](#brokerpreviewview) \| null | no | A preview of a book at a broker: its commission, margin, buying power and latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12). |
 | `client_id` | string | yes |  |
 | `duplicate` | boolean | no | The client id was placed before. |
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
@@ -4830,6 +4861,19 @@ Which margin model a book uses, and its rates.
 | `model` | "cash" \| "reg_t" | no |  |
 | `overrides` | dict[str, [MarginRates](#marginrates)] | no |  |
 | `rates` | [MarginRates](#marginrates) | no |  |
+
+### MarginUseView
+
+The margin and buying power the order would use, from the broker's what-if.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `buying_power` | number \| null | no | Before the order. |
+| `buying_power_after` | number \| null | no |  |
+| `buying_power_used` | number \| null | no | What the order takes. 0 when it frees buying power. |
+| `currency` | string | yes | The portfolio's currency, or the account's when no FX rate is stored. |
+| `initial_margin_change` | number | yes |  |
+| `maintenance_margin_change` | number | yes |  |
 
 ### MarginView
 
@@ -5552,6 +5596,18 @@ Let one blocked manual order through once (REQ-PORT-PRE-11). The named rule is l
 | `ticker` | string | yes |  |
 | `used_at` | date-time \| null | no |  |
 | `used_by_order` | string \| null | no |  |
+
+### OrderSyncView
+
+Whether the orders shown are what the broker has now.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at_broker` | boolean | yes | The orders of this book go to a broker. |
+| `last_sync_at` | date-time \| null | no | When Stonks last read the broker. null: not yet. |
+| `portfolio_id` | string | yes |  |
+| `stale` | boolean | yes | At a broker, and not read for over 15 minutes. |
+| `unknown` | list[[UnknownOrderView](#unknownorderview)] | no | Orders the broker has not confirmed or refused. No new order goes out in this book until they are settled. |
 
 ### OrderView
 
@@ -10103,6 +10159,16 @@ A universe's new definition. The members stay as they are until the next refresh
 | `spec` | object | yes |  |
 | `trading` | boolean | no |  |
 | `updated_at` | date-time \| null | no |  |
+
+### UnknownOrderView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `client_id` | string | yes |  |
+| `created_at` | string | yes |  |
+| `quantity` | number | yes |  |
+| `side` | string | yes |  |
+| `ticker` | string | yes |  |
 
 ### UsRegulatoryFees
 

@@ -72,7 +72,13 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
   },
   { key: 'quantity', label: msg('Qty'), format: 'number' },
   { key: 'price', label: msg('Price'), format: 'money' },
-  { key: 'fee', label: msg('Fee'), format: 'money' },
+  {
+    key: 'fee',
+    label: msg('Fee'),
+    format: 'money',
+    // A broker may charge in another currency than the portfolio's (REQ-EXEC-ORD-7).
+    currency: (f) => f.fee_currency,
+  },
   { key: 'filled_at', label: msg('Filled'), format: 'datetime' },
 ];
 

@@ -2,7 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import type { OrderView } from '../../api/models';
+import type { OrderSyncView, OrderView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { nextRequest, tick } from '../../../testing/http';
@@ -138,13 +138,76 @@ describe('OrdersListPage', () => {
     expect(el.textContent).toContain('Working');
   });
 
+  async function withSync(sync: Partial<OrderSyncView>) {
+    const { fixture, el } = await render([order(0)]);
+    (await nextRequest(controller, '/api/orders/broker-sync')).flush({
+      portfolio_id: 'pf_1',
+      at_broker: true,
+      last_sync_at: null,
+      stale: false,
+      unknown: [],
+      ...sync,
+    });
+    await tick();
+    fixture.detectChanges();
+    return el;
+  }
+
+  it('flags orders in an unknown state first, with what Stonks does (REQ-EXEC-ORD-13)', async () => {
+    const el = await withSync({
+      unknown: [
+        {
+          client_id: 'lost',
+          ticker: 'UP.US',
+          side: 'buy',
+          quantity: 3,
+          created_at: '2026-09-25T20:45:00Z',
+        },
+      ],
+    });
+    const flag = el.querySelector('app-order-sync .unknown')!;
+    expect(flag.textContent).toContain('1 order has an unknown state at the broker');
+    expect(flag.textContent).toContain('asks the broker again at every check');
+    const link = flag.querySelector('a')!;
+    expect(link.textContent).toContain('Buy 3 UP.US');
+    expect(link.getAttribute('href')).toBe('/orders/lost');
+    const table = el.querySelector('app-orders-table')!;
+    expect(flag.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the last broker sync only when it is stale (REQ-EXEC-ORD-13)', async () => {
+    const el = await withSync({ stale: true, last_sync_at: '2026-09-25T20:45:00Z' });
+    expect(el.querySelector('app-order-sync .stale')?.textContent).toContain('Last broker sync:');
+  });
+
+  it('says nothing about the broker while the list is fresh', async () => {
+    const el = await withSync({ last_sync_at: '2026-09-25T20:45:00Z' });
+    expect(el.querySelector('app-order-sync')?.textContent?.trim()).toBe('');
+  });
+
+  it('keeps the orders on screen when the sync read fails', async () => {
+    const { fixture, el } = await render([order(0)]);
+    (await nextRequest(controller, '/api/orders/broker-sync')).flush(null, {
+      status: 500,
+      statusText: 'Server error',
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('app-orders-table')).not.toBeNull();
+    expect(el.querySelector('app-error-state')).toBeNull();
+  });
+
   it('says where orders come from, in trader words', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
     const { el } = await render([]);
     const text = el.textContent ?? '';
     expect(text).toContain('No orders yet');
     expect(text).toContain('or when you place one by hand');
     expect(text).not.toMatch(/stonks |tick runs/);
-    // The tabs and the header already lead to runs and New order: no repeats (F36).
+    // REQ-EXEC-ORD-13: the empty list links to the order ticket.
+    const place = el.querySelector<HTMLAnchorElement>('a[href="/orders/new"]');
+    expect(place?.textContent?.trim()).toBe('Place a paper order');
+    // The tabs already lead to runs: no repeats (F36).
     expect(el.querySelector('a[href="/orders/ticks"]')).toBeNull();
     // No box to type a run id in (PO-09).
     expect(el.querySelector('#f-tick')).toBeNull();

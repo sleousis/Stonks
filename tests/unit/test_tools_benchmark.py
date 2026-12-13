@@ -140,6 +140,14 @@ def test_the_registry_section_reads_the_right_rows(tmp_path):
     assert out["seconds"] == max(out["reads"].values())
 
 
+def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
+    out = benchmark.bench_preview(3, samples=2, broker_delay=0.01, keep=tmp_path)
+    assert 0 < out["paper_seconds"] <= out["paper_p95_seconds"]
+    # the broker's portfolio, account, quotes and what-if are all waited for
+    assert out["live_seconds"] > 0.04
+    assert out["live_p95_seconds"] < 5.0  # REQ-EXEC-MAN-19
+
+
 def test_the_parser_knows_the_throughput_sections():
-    for section in ("ingest", "risk", "tickets", "registry"):
+    for section in ("ingest", "risk", "tickets", "registry", "preview"):
         assert benchmark.build_parser().parse_args([section]).section == section

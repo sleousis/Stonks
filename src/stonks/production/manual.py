@@ -252,6 +252,11 @@ class ManualResult:
     protective_stop: str | None = None
     #: Set when the order is large and needs its amount typed (PRE-14).
     large_order: LargeOrder | None = None
+    #: A preview only: the order as it would be sent, and what the live
+    #: safeguards read from the broker (its account and quotes), for
+    #: :mod:`stonks.production.manual_preview`.
+    order: Order | None = None
+    live_context: LiveContext | None = None
 
 
 def manual_client_id(portfolio_id: str, key: str | None = None) -> str:
@@ -483,7 +488,11 @@ def place_manual_order(
         large_order=large,
     )
     if preview:
-        return result
+        return replace(
+            result,
+            order=decided,
+            live_context=context.live if context is not None else None,
+        )
     if override is not None:
         try:
             use_override(state, override, client_id, order.actor, now)

@@ -85,6 +85,7 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
 )
 from stonks.execution.brokers.simulated import SimulatedCosts
+from stonks.execution.fee_fx import lake_rates, stamp_fee_rates
 from stonks.execution.order_state import mark_unknown, write_state
 from stonks.execution.orders import SideToken, make_client_id
 from stonks.execution.reconcile import (
@@ -93,6 +94,7 @@ from stonks.execution.reconcile import (
     order_live_values,
     reconcile_order,
     startup_reconcile,
+    utc_iso,
 )
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
@@ -1095,6 +1097,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 orders_checked=pre.summary.orders_checked,
                 fills_inserted=pre.summary.fills_inserted,
             )
+            # REQ-EXEC-ORD-7: the lake is open here, so fees in another
+            # currency get the FX rate of their day.
+            stamp_fee_rates(state, lake_rates(lake), portfolio_id=portfolio_id)
             if pre.unresolved:
                 return _unreconciled(run, book, pre.unresolved)
             if tickets_recorded(state):
@@ -3341,7 +3346,7 @@ def _record_fill(
             fill.quantity,
             fill.price,
             fill.fee,
-            fill.filled_at.isoformat(timespec="seconds"),
+            utc_iso(fill.filled_at),
             *extra.values(),
         ],
     )

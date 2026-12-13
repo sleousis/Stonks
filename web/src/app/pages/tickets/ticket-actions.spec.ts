@@ -89,10 +89,11 @@ describe('TicketActions.approveRun', () => {
     const lines = confirm.mock.calls[0][0].ticket.lines as {
       label: string;
       value: string;
-      title?: string;
     }[];
     expect(lines.find((l) => l.label === 'Costs and fees')?.value).toMatch(/^about .*3\.00$/);
-    expect(lines.find((l) => l.label === 'Send by')?.title).toBe('Exchange time: 09:00 New York');
+    expect(lines.find((l) => l.label === 'Send by')?.value).toContain(
+      '(Exchange time: 09:00 New York)',
+    );
   });
 
   it('shows the run ticket, then asks for the code, then approves every order in one call', async () => {

@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from stonks.api.deps import PageDep, PortfolioIdDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.order_sync import OrderSyncView
 from stonks.app.orders import FillView, OrderView
 from stonks.app.pagination import Page
 
@@ -40,6 +41,13 @@ def list_orders(
         offset=page.offset,
         portfolio_id=portfolio_id,
     )
+
+
+@router.get("/broker-sync", response_model=OrderSyncView, operation_id="getOrderSync")
+def get_order_sync(services: ServicesDep, portfolio_id: PortfolioIdDep) -> OrderSyncView:
+    """When Stonks last read the broker of this book, whether that is older
+    than 15 minutes, and the orders whose state at the broker is not known."""
+    return services.orders.broker_sync(portfolio_id)
 
 
 @router.get("/fills", response_model=Page[FillView], operation_id="listFills")

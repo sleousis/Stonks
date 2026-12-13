@@ -61,6 +61,7 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     delta_fill,
 )
+from stonks.execution.fee_fx import stamp_fee_rates
 from stonks.execution.order_state import (
     IllegalTransitionError,
     can_transition,
@@ -377,13 +378,23 @@ def book_executions(
                 abs(float(known["fee"]) - ex.commission) > 1e-12
                 or known["fee_currency"] != ex.commission_currency
             ):
+                # a fee in another currency than before needs its own rate
                 state.execute(
-                    "UPDATE fills SET fee = ?, fee_currency = ? WHERE id = ?",
-                    [ex.commission, ex.commission_currency, known["id"]],
+                    "UPDATE fills SET fee = ?, fee_currency = ?, fee_fx_rate ="
+                    " CASE WHEN fee_currency IS ? THEN fee_fx_rate END WHERE id = ?",
+                    [
+                        ex.commission,
+                        ex.commission_currency,
+                        ex.commission_currency,
+                        known["id"],
+                    ],
                 )
                 fees += 1
     for client_id in sorted(touched):
         updated += _status_from_booked(state, client_id, now)
+    if inserted or fees:
+        # REQ-EXEC-ORD-7: a fee in the book's own currency needs no lookup
+        stamp_fee_rates(state, portfolio_id=portfolio_id)
     return ExecutionBooking(
         fills_inserted=inserted,
         fees_updated=fees,
@@ -573,8 +584,14 @@ def fill_live_values(fill: Fill, columns: frozenset[str]) -> dict[str, Any]:
     return values
 
 
-def _iso(ts: datetime) -> str:
-    return ts.isoformat(timespec="seconds")
+def utc_iso(ts: datetime) -> str:
+    """A moment as the ledger stores it: UTC, to the second (REQ-EXEC-ORD-12).
+    A broker's time may come in its own zone. One without a zone is UTC."""
+    at = ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts.astimezone(UTC)
+    return at.isoformat(timespec="seconds")
+
+
+_iso = utc_iso
 
 
 # ---- startup check ----------------------------------------------------------------

@@ -4,12 +4,19 @@ second factor for real money."""
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime
 
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.app.manual_orders import ManualOrdersService
+from stonks.execution.brokers.base import (
+    BrokerUnavailableError,
+    LiveAccountState,
+    MarginPreview,
+    Quote,
+)
 from stonks.store.state import SqliteState
 from tests.integration.app.stepup import allow_step_up
 from tests.unit.test_manual_orders import WorkingBroker
@@ -491,3 +498,104 @@ def test_man13_a_stop_order_through_the_api(app, client, people, settings, broke
         "/api/orders/manual", json=_body(pid, order_type="stop"), headers=alice["headers"]
     )
     assert wrong.status_code == 409 and wrong.json()["field"] == "trigger_price"
+
+
+# ---- the broker's answers on a preview (REQ-EXEC-MAN-11, MAN-12, MAN-19) -----------------
+
+
+class PreviewBroker(WorkingBroker):
+    """A fake broker with a what-if, an account and quotes."""
+
+    def __init__(self, *, wait: threading.Event | None = None, error: Exception | None = None):
+        super().__init__()
+        self.wait, self.error = wait, error
+
+    def fetch_portfolio(self):
+        if self.error is not None:
+            raise self.error
+        if self.wait is not None:
+            self.wait.wait(10)
+        return super().fetch_portfolio()
+
+    def fetch_account(self):
+        return LiveAccountState(
+            equity=50_000.0,
+            cash=50_000.0,
+            settled_cash=50_000.0,
+            available_funds=50_000.0,
+            buying_power=50_000.0,
+            currency="USD",
+            account_type="cash",
+        )
+
+    def quotes(self, tickers):
+        return {
+            t: Quote(ticker=t, last=100.5, bid=100.4, ask=100.6, as_of=NOW, delayed=True)
+            for t in tickers
+        }
+
+    def what_if(self, order):
+        return MarginPreview(
+            client_id=order.client_id,
+            initial_margin_change=500.0,
+            maintenance_margin_change=500.0,
+            equity_with_loan_after=49_999.0,
+            commission=1.0,
+            commission_currency="USD",
+        )
+
+
+def _preview(client, person, pid):
+    return client.post(
+        "/api/orders/manual/preview",
+        json=_body(pid, order_type="limit", limit_price=95.0),
+        headers=person["headers"],
+    )
+
+
+def test_a_broker_preview_shows_commission_margin_and_quote(client, people, settings, brokers):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"], name="Live", kind="broker")
+    broker = brokers[pid] = PreviewBroker()
+    r = _preview(client, alice, pid)
+    assert r.status_code == 200, r.text
+    out = r.json()["broker"]
+    assert (out["commission"], out["commission_currency"]) == (1.0, "USD")
+    assert out["margin"]["initial_margin_change"] == 500.0
+    assert out["margin"]["buying_power_used"] == 500.0
+    assert out["margin"]["buying_power_after"] == 49_500.0
+    quote = out["quote"]
+    assert (quote["bid"], quote["ask"], quote["last"]) == (100.4, 100.6, 100.5)
+    assert quote["delayed"] is True
+    assert r.json()["reference_price"] > 0  # the lake close stands next to it
+    assert broker.orders == {}
+
+
+def test_a_paper_preview_has_no_broker_part(client, people, settings):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    r = client.post("/api/orders/manual/preview", json=_body(pid), headers=alice["headers"])
+    assert r.json()["broker"] is None
+
+
+@pytest.mark.parametrize("how", ["silent", "unreachable"])
+def test_a_broker_that_does_not_answer_says_nothing_was_sent(
+    app, client, people, settings, brokers, how
+):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"], name="Live", kind="broker")
+    release = threading.Event()
+    brokers[pid] = broker = (
+        PreviewBroker(wait=release)
+        if how == "silent"
+        else PreviewBroker(error=BrokerUnavailableError("gateway down on 4002"))
+    )
+    app.state.services.context.settings.api.upstream_timeout_seconds = 0.3
+    try:
+        r = _preview(client, alice, pid)
+    finally:
+        release.set()
+    assert r.status_code == 503 and r.json()["code"] == "upstream_unavailable"
+    assert "did not answer. Nothing was sent." in r.json()["detail"]
+    assert "4002" not in r.text
+    assert broker.orders == {}

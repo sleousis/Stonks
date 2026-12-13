@@ -183,6 +183,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `model_retrain`: refit strategies that learn from data into candidate versions (see [Model lifecycle](model-lifecycle.md)) | Saturday 06:00 UTC | none |
 | `lab_verify`: rerun each active strategy's lab result on today's data and alert when a restatement moved it (see [Strategy lab](blocks/03_strategy_lab.md#lab-verify-roadmap-239)) | Sunday 07:00 UTC | none |
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
+| `live_submit_recheck`, `live_submit_last_check`: check the held tickets again | open - 12 min, open - 5 min | none |
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
@@ -1038,6 +1039,16 @@ uv run stonks orders cancel <client-id> --reason "changed my mind" --user you@ex
 uv run stonks orders list --manual --user you@example.com
 ```
 
+At a broker, the preview also carries the broker's own answers (`broker` in the API answer):
+
+- **Commission, margin and buying power** from the broker's what-if, in the portfolio's currency at the day's FX rate. With no stored rate the amount keeps its own currency.
+- **Latest quote** (bid, ask, last), marked `delayed` when the feed is not real time, next to the lake's last close.
+- **No answer.** A preview waits at most `[api] upstream_timeout_seconds` (10). Then it answers 503 `upstream_unavailable`: the broker did not answer and nothing was sent. A preview never sends an order.
+
+`GET /api/orders/broker-sync` says when Stonks last read the broker of a portfolio, whether that is over 15 minutes ago, and which orders have an unknown state there. The Orders page shows it above the list.
+
+**Commissions in another currency.** A fill keeps the commission in the currency the broker charged (`fee_currency`) and the FX rate into the portfolio's currency on the day of the fill (`fee_fx_rate`). The rate is added where the lake is open: the trading run and the broker checks. A day with no stored rate stays empty and is tried again. The fills CSV has both columns.
+
 - Every order goes through the kill switch, every halt and every risk rule of the book, like a strategy's order. The account rules and live safeguards of Phase 19 are risk rules too, so they apply as soon as they are registered.
 - A rule that would drop the order refuses it. A rule that would make it smaller refuses it too and says what is allowed, unless the person accepts a smaller order (`allow_reduce`). The answer lists each rule's adjustment.
 - The same client id places the order once. The ledger id is `manual:<portfolio>:<key>`.
@@ -1097,7 +1108,7 @@ A live book can decide after the close and send before the next open (roadmap 19
 - `live_submit` sends the approved tickets from the open minus `[production.live.submit] window_minutes` (20) until the open minus `deadline_minutes` (2). Unsent tickets then expire and the next tick decides afresh. The job is never caught up late.
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
-- The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and expires at the deadline. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
+- The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and is checked again, with a fresh quote, 12 and 5 minutes before the open (`live_submit_recheck`, `live_submit_last_check`). It goes out when it passes and expires at the deadline otherwise. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
 - By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Either still sends only tickets inside their window.
 - From the shell: `stonks tickets list|show|approve|reject`. The operator sees every ticket, `--user` acts as one person within their role. Approving asks you to type `APPROVE TICKETS` at a terminal and refuses a pipe or a script. API tokens and MCP still cannot approve.
 

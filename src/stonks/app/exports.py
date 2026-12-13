@@ -105,6 +105,8 @@ class ExportService:
             "quantity",
             "price",
             "fee",
+            "fee_currency",
+            "fee_fx_rate",
             "tick_id",
         ]
         rows = self._paged(

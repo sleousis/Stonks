@@ -4,7 +4,7 @@ import type { PortfolioRef } from '../../api/portfolios.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { exchangeTime, formatDateTime, formatMoney } from '../../core/format/format';
+import { formatMoney, marketDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { costsLine, totalCosts } from '../../shared/ui/order-costs';
 import { ToastService } from '../../core/notify/toast.service';
@@ -111,8 +111,7 @@ export class TicketActions {
           costsLine(totalCosts(run.tickets.map((tk) => tk.estimated_costs)), run.currency),
           {
             label: t('Send by'),
-            value: formatDateTime(run.expiresAt),
-            title: exchangeTime(run.expiresAt, run.tickets[0]?.exchange_time_zone),
+            value: marketDateTime(run.expiresAt, run.tickets[0]?.exchange_time_zone),
           },
         ],
       },

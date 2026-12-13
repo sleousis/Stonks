@@ -973,6 +973,7 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
             actions_for=_lake_actions(ctx),
             settlement=ctx.settings.production.risk.rules.account_rules,
         )
+        _stamp_fee_rates(ctx, state)
     finally:
         state.close()
     statuses = {r.report.portfolio_id: r.status for r in results}
@@ -980,6 +981,20 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
     detail = {"kind": kind, "statuses": statuses, "reports": [r.report.id for r in results]}
     # each check alerted its owner on its own
     return JobOutcome("failed" if bad else "succeeded", detail, alerted=bool(bad))
+
+
+def _stamp_fee_rates(ctx: RunContext, state: Any) -> None:
+    """The FX rate of every commission in another currency (REQ-EXEC-ORD-7).
+    The lake is opened only when a fill needs a rate. While another process
+    holds it the fills wait for the next check or the daily run."""
+    from stonks.execution.fee_fx import stamp_fee_rates
+    from stonks.fx import load_fx_rates
+
+    def rates(currencies: Any) -> Any:
+        with _open_lake_for_reading(ctx) as lake:
+            return load_fx_rates(lake, currencies)
+
+    stamp_fee_rates(state, rates)
 
 
 def _lake_actions(ctx: RunContext) -> Any:

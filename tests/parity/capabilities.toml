@@ -744,6 +744,15 @@ cli = "stonks report"
 mcp = "list_fills"
 
 [[capability]]
+id = "orders.broker_sync"
+domain = "trading"
+title = "Last broker sync of a book and its orders in an unknown state"
+routes = ["GET /api/orders/broker-sync"]
+console = "getOrderSync"
+cli = "stonks reconcile list"
+mcp = { limited = "the assistant reads order states with list_orders" }
+
+[[capability]]
 id = "brokers.info"
 domain = "trading"
 title = "Broker in use (kind, paper, live allowed)"
