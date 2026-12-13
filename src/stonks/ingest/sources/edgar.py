@@ -51,6 +51,7 @@ from stonks.ingest.sources.base import (
     RateLimitedError,
     UnknownSymbolError,
     UnsupportedCapabilityError,
+    check_answer_size,
 )
 from stonks.logging import get_logger
 
@@ -421,6 +422,7 @@ class EdgarDataSource(DataSource):
                 raise EdgarRateLimitedError(f"EDGAR answered {status} (too fast) for {url}")
             if status >= 400:
                 raise EdgarError(f"EDGAR answered {status} for {url}")
+            check_answer_size(response, self.answer_guard.max_answer_bytes, what=url)
             return response
         raise EdgarError(f"EDGAR kept failing for {url}")  # pragma: no cover
 

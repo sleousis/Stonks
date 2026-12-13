@@ -10,6 +10,7 @@ ex-date, so a call holder can exercise the day before.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -112,3 +113,39 @@ def test_market_passes_known_dividends_as_cash():
         .cash_dividends
         == ()
     )
+
+
+def test_greeks_hold_the_cash_dividends_while_bumping():
+    """A bump must not turn part of the cash dividends into a yield: that
+    put a kink at today's spot and cost almost half of the gamma."""
+    model = pricing_model("american_baw")
+    base = PricingInputs(
+        right="call",
+        spot=100.0,
+        strike=100.0,
+        time=0.5,
+        rate=0.04,
+        vol=0.25,
+        cash_dividends=((0.1, 1.0), (0.35, 1.0)),
+    )
+
+    def at(**changes):
+        moved = replace(base, **changes)
+        return model.price(replace(moved, dividend_yield=moved.cash_dividend_yield()))
+
+    up, mid, down = at(spot=102.0), at(), at(spot=98.0)
+    g = model.greeks(replace(base, dividend_yield=base.cash_dividend_yield()))
+    assert g.gamma == pytest.approx((up - 2 * mid + down) / 4.0, rel=0.05)
+    assert g.delta == pytest.approx((up - down) / 4.0, abs=0.003)
+    later = tuple((t - 1 / 365, a) for t, a in base.cash_dividends)
+    aged = at(time=0.5 - 1 / 365, cash_dividends=later)
+    assert g.theta == pytest.approx((aged - mid) * 365, rel=0.02)
+
+
+def test_moved_keeps_the_yield_beyond_the_cash_dividends():
+    base = _inputs()
+    extra = replace(base, dividend_yield=base.cash_dividend_yield() + 0.01)
+    moved = extra.moved(spot=extra.spot * 1.1)
+    assert moved.dividend_yield - moved.cash_dividend_yield() == pytest.approx(0.01)
+    plain = replace(base, cash_dividends=(), dividend_yield=0.02)
+    assert plain.moved(spot=50.0) == replace(plain, spot=50.0)

@@ -113,7 +113,18 @@ class PricingInputs:
         dividends that went ex in between dropped."""
         time = max(self.time - years, 0.0)
         kept = tuple((t - years, a) for t, a in self.cash_dividends if t - years > 0)
-        return replace(self, time=time, cash_dividends=kept)
+        return self.moved(time=time, cash_dividends=kept)
+
+    def moved(self, **changes: Any) -> PricingInputs:
+        """The inputs with ``changes``, holding the cash dividends and the
+        yield beyond them. ``dividend_yield`` stands for the cash dividends
+        at one spot, rate and time, so a plain ``replace`` of one of those
+        would turn part of the cash into a continuous yield."""
+        moved = replace(self, **changes)
+        if not self.cash_dividends:
+            return moved
+        beyond = self.dividend_yield - self.cash_dividend_yield()
+        return replace(moved, dividend_yield=beyond + moved.cash_dividend_yield())
 
 
 @dataclass(frozen=True)
@@ -204,9 +215,9 @@ def finite_difference_greeks(
     price_fn: Callable[[PricingInputs], float], inputs: PricingInputs
 ) -> Greeks:
     ds = inputs.spot * _SPOT_BUMP
-    up = price_fn(replace(inputs, spot=inputs.spot + ds))
+    up = price_fn(inputs.moved(spot=inputs.spot + ds))
     mid = price_fn(inputs)
-    down = price_fn(replace(inputs, spot=inputs.spot - ds))
+    down = price_fn(inputs.moved(spot=inputs.spot - ds))
     delta = (up - down) / (2 * ds)
     gamma = (up - 2 * mid + down) / (ds * ds)
     dv = min(_VOL_BUMP, inputs.vol) if inputs.vol > 0 else _VOL_BUMP
@@ -215,8 +226,8 @@ def finite_difference_greeks(
         - price_fn(replace(inputs, vol=max(inputs.vol - dv, 0.0)))
     ) / (inputs.vol + dv - max(inputs.vol - dv, 0.0))
     rho = (
-        price_fn(replace(inputs, rate=inputs.rate + _RATE_BUMP))
-        - price_fn(replace(inputs, rate=inputs.rate - _RATE_BUMP))
+        price_fn(inputs.moved(rate=inputs.rate + _RATE_BUMP))
+        - price_fn(inputs.moved(rate=inputs.rate - _RATE_BUMP))
     ) / (2 * _RATE_BUMP)
     if inputs.time > _TIME_BUMP:
         theta = (price_fn(inputs.aged(_TIME_BUMP)) - mid) / _TIME_BUMP
