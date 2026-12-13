@@ -733,16 +733,27 @@ def platform_alerts_action(ctx: RunContext) -> JobOutcome:
 @register_action("strategy_reviews")
 def strategy_reviews_action(ctx: RunContext) -> JobOutcome:
     """Tell the admins of every approved strategy whose periodic review is
-    due (owner STRAT5, REQ-STRAT-MON-4), once per due date. Nothing pauses."""
+    due (owner STRAT5, REQ-STRAT-MON-4), once per due date. Nothing pauses.
+    It also records the hash of bundles stored before hashes were kept
+    (REQ-STRAT-REG-18). A failure there never fails the reviews."""
+    from stonks.logging import get_logger
     from stonks.registry.reviews import send_review_alerts
+    from stonks.registry.store import StrategyRegistry
     from stonks.store.state import SqliteState
 
     state = SqliteState(ctx.settings.state.path)
     try:
-        due = send_review_alerts(state, ctx.now.date(), ctx.settings.registry.review_every_days)
+        due = send_review_alerts(state, ctx.now.date(), ctx.settings.registry.review_days())
+        detail: dict[str, Any] = {"due": due}
+        try:
+            registry = StrategyRegistry(state, ctx.settings.registry.artifacts_dir)
+            if hashed := registry.record_missing_hashes():
+                detail["hashed"] = hashed
+        except Exception as exc:
+            get_logger("stonks.scheduling").warning("artifact_hashes.failed", error=str(exc))
     finally:
         state.close()
-    return JobOutcome("succeeded", {"due": due})
+    return JobOutcome("succeeded", detail)
 
 
 @register_action("slo_report")

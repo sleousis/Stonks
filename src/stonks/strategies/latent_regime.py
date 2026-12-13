@@ -137,6 +137,12 @@ class LatentRegimeFilter(InnerStrategyWrapper):
     def data_tickers(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys([*super().data_tickers(), str(self.params["regime_ticker"])]))
 
+    def clause_words(self) -> str:
+        from stonks.features.regime_conditions import market_words
+
+        start = "only while" if self.params["mode"] == "exit_all" else "buying only while"
+        return f"{start} {market_words(self.params['regime_ticker'])} is calm"
+
     # ---- model ------------------------------------------------------------------
 
     def _interval(self) -> Interval:

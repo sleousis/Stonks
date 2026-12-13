@@ -66,7 +66,7 @@ About 0.1 s per strategy on 30 tickers, and about 0.04 s per extra portfolio. St
 
 These rows are one process from start to end. Earlier rows here were lower because `--workers 1` only held the tuner to one process: the survival tests still started pools on every core. Now `[lab.parallel] max_workers` caps every pool in the run.
 
-With pools of 4 processes for the survival tests, the same promotion run took 82 s. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
+With pools of 4 processes for the survival tests, the same promotion run took 82 s. The target is under 120 s on 4 processes (REQ-QUAL-PERF-6). On 2026-12-13 it took 119.4 s while other heavy work ran on the PC, so it has no margin left and needs a new reading on an idle machine. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
 
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
 

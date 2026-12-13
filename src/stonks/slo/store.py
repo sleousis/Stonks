@@ -1,4 +1,4 @@
-"""The API availability readings (``slo_api_slots``, state migration 096)."""
+"""The API availability readings (``slo_api_slots``, state migration 097)."""
 
 from __future__ import annotations
 

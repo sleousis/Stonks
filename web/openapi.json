@@ -41698,6 +41698,11 @@
             "title": "Id",
             "type": "string"
           },
+          "in_words": {
+            "default": "",
+            "title": "In Words",
+            "type": "string"
+          },
           "kind": {
             "default": "",
             "title": "Kind",
@@ -41888,6 +41893,17 @@
             "title": "Due",
             "type": "boolean"
           },
+          "every_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every Days"
+          },
           "last_reviewed_at": {
             "anyOf": [
               {
@@ -41922,6 +41938,16 @@
               }
             ],
             "title": "Next Review On"
+          },
+          "tier": {
+            "default": "research",
+            "enum": [
+              "research",
+              "paper",
+              "real_money"
+            ],
+            "title": "Tier",
+            "type": "string"
           }
         },
         "title": "StrategyReviewView",
@@ -42110,6 +42136,11 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "in_words": {
+            "default": "",
+            "title": "In Words",
             "type": "string"
           },
           "kind": {
@@ -94426,6 +94457,85 @@
         ]
       }
     },
+    "/api/strategies/inventory/export": {
+      "get": {
+        "description": "Every registered strategy, one row each: name, class, status, tier,\ncreator, approval, reviews and the current model version. Admins only.",
+        "operationId": "exportStrategyInventory",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Strategy inventory as CSV",
+        "tags": [
+          "strategies"
+        ],
+        "x-permission": "strategy.promote"
+      }
+    },
     "/api/strategies/leaderboard": {
       "get": {
         "description": "Every strategy ranked by its risk-adjusted paper result (the model\nbook the tick keeps for it): return, Sharpe, Sortino and worst\ndrawdown, trade counts, survival tests passed and the go-live verdict.",
@@ -94922,6 +95032,118 @@
         ]
       }
     },
+    "/api/strategies/{strategy_id}/history/export": {
+      "get": {
+        "description": "Status changes, interventions, reviews and model version events of one\nstrategy, oldest first. JSON also holds the check reports. Admins only.",
+        "operationId": "exportStrategyHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "csv or json",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "description": "csv or json",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The history as a file"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "A strategy's full history as a file",
+        "tags": [
+          "strategies"
+        ],
+        "x-permission": "strategy.promote"
+      }
+    },
     "/api/strategies/{strategy_id}/promote": {
       "post": {
         "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter). Needs a second factor from the\nlast few minutes (step-up), so API tokens get 403.",
@@ -95136,7 +95358,7 @@
     },
     "/api/strategies/{strategy_id}/review": {
       "post": {
-        "description": "Record an admin's periodic review of an approved strategy\n(REQ-STRAT-MON-4): the next review is due ``[registry]\nreview_every_days`` from today. 409 for a strategy that is not approved.",
+        "description": "Record an admin's periodic review of an approved strategy\n(REQ-STRAT-MON-4): the next review is due after the days of its\nmateriality tier (``[registry] review_every_days*``), from today. 409 for a strategy that is not approved.",
         "operationId": "markStrategyReviewed",
         "parameters": [
           {
