@@ -53,7 +53,7 @@ describe('TickRunner', () => {
   let controller: HttpTestingController;
   let el: HTMLElement;
 
-  async function setup(me = ADMIN): Promise<void> {
+  async function setup(me = ADMIN, broker: BrokerInfo = PAPER): Promise<void> {
     TestBed.configureTestingModule({
       imports: [Host],
       providers: [
@@ -72,7 +72,7 @@ describe('TickRunner', () => {
     fixture = TestBed.createComponent(Host);
     el = fixture.nativeElement.querySelector('app-tick-runner');
     fixture.detectChanges();
-    (await nextRequest(controller, '/api/brokers')).flush(PAPER);
+    (await nextRequest(controller, '/api/brokers')).flush(broker);
     if (me.role === 'admin') {
       (await nextRequest(controller, '/api/ticks')).flush({
         items: [
@@ -102,7 +102,7 @@ describe('TickRunner', () => {
   }
 
   beforeEach(async () => {
-    if (!expect.getState().currentTestName?.includes('trader')) await setup();
+    if (!expect.getState().currentTestName?.match(/trader|real-money/)) await setup();
   });
 
   afterEach(() => controller.verify());
@@ -261,6 +261,31 @@ describe('TickRunner', () => {
     await settle();
 
     expect(el.querySelector('.result')?.textContent).toContain('momentum-v3');
+  });
+
+  it('a real-money run asks why, and sends the reason', async () => {
+    await setup(ADMIN, { ...PAPER, paper: false, allow_live: true });
+    dryRunBox().click();
+    await settle();
+    runButton().click();
+    await settle();
+    const typed = ticketEl().querySelector<HTMLInputElement>('#confirm-typed')!;
+    typed.value = 'alpaca live';
+    typed.dispatchEvent(new Event('input'));
+    await settle();
+    expect(ticketButton('Start trading run')!.disabled).toBe(true);
+    const why = ticketEl().querySelector<HTMLTextAreaElement>('#confirm-reason')!;
+    why.value = 'Missed the fire';
+    why.dispatchEvent(new Event('input'));
+    await settle();
+    ticketButton('Start trading run')!.click();
+    const post = await nextRequest(controller, '/api/ticks', 'POST');
+    expect(post.request.body).toMatchObject({ dry_run: false, reason: 'Missed the fire' });
+    post.flush(
+      { title: 'x', status: 409, detail: 'A run is going.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
   });
 
   it('sends nothing when the real run is cancelled', async () => {

@@ -38,6 +38,14 @@ def _book() -> Portfolio:
     return Portfolio(cash=10_000.0, positions={"B.US": 10.0})
 
 
+@pytest.fixture(autouse=True)
+def _fresh_logger(monkeypatch):
+    """An earlier test in the same worker may have used the risk logger,
+    which structlog then caches with the real processors, so
+    ``capture_logs`` would see nothing. A fresh lazy logger avoids that."""
+    monkeypatch.setattr(risk_module, "_log", structlog.get_logger("stonks.production.risk"))
+
+
 def _slow_events(logs: list[dict]) -> list[dict]:
     return [e for e in logs if e["event"] == "risk.rule_slow"]
 

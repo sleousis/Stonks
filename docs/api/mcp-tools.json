@@ -9233,7 +9233,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Queue one production tick (rank active strategies, then trade the winner).\nDry run by default. Without confirm=true returns a preview and queues\nnothing. A real tick (dry_run=false) needs a reason and is refused unless GET /api/brokers\nreports a simulated or paper broker.",
+      "description": "Queue one production tick (rank active strategies, then trade the winner).\nDry run by default. Without confirm=true returns a preview and queues\nnothing. A real tick (dry_run=false) needs a reason, and is refused unless\nGET /api/brokers reports a simulated or paper broker.",
       "input_schema": {
         "properties": {
           "as_of": {
