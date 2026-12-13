@@ -137,7 +137,9 @@ def assigned_book(settings) -> None:
 def rows(client, path: str, **params) -> list[dict[str, str]]:
     resp = client.get(path, params={**Q, **params}, headers=AUTH)
     assert resp.status_code == 200, resp.text
-    return list(csv.DictReader(io.StringIO(resp.text)))
+    # a tax file opens with "#" note rows
+    table = (line for line in io.StringIO(resp.text) if not line.startswith(("#", '"#')))
+    return list(csv.DictReader(table))
 
 
 def test_the_premium_lowers_the_basis_in_the_tax_files(client, settings):
@@ -151,6 +153,9 @@ def test_the_premium_lowers_the_basis_in_the_tax_files(client, settings):
     assert sale["gain"] == "599.50"
     [lot] = rows(client, "/api/tax/exports/lots", as_of="2025-12-31")
     assert (lot["ticker"], lot["cost_basis"]) == ("UP.US", "4900.50")
+    for path, extra in (("gains", {"year": 2025}), ("lots", {"as_of": "2025-12-31"})):
+        text = client.get(f"/api/tax/exports/{path}", params={**Q, **extra}, headers=AUTH).text
+        assert "premium of an assigned or exercised option is in the price of its shares" in text
 
 
 def test_the_portfolio_page_shows_the_same_average_cost(client, settings):

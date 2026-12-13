@@ -144,17 +144,32 @@ short_term = 0.32   # held one year or less
 long_term = 0.15    # held longer
 ```
 
+## What every tax file says first
+
+Each tax CSV, also inside the yearly pack, opens with four note rows. Each is one cell that starts with `#`.
+
+1. It is an estimate for you or your adviser. It is not a tax filing and not tax advice.
+2. The rules it used: jurisdiction, tax year or day, base currency, lot method or UK share matching, US wash sales, which FX day each amount uses, and what the jurisdiction's estimate leaves out.
+3. The jurisdictions Stonks supports: United States (us), European Union (eu), United Kingdom (uk) and Cyprus (cy). Any other is not supported.
+4. How many rows have a missing amount. A missing price or FX rate leaves the cell empty and the row's `gap` cell says what is missing. Nothing is guessed.
+
+The header row comes after the notes. A spreadsheet shows the notes as text. A script can skip rows whose first cell starts with `#`. Text cells that a spreadsheet would run as a formula start with `'`.
+
+The tax views (`GET /api/tax/year`, `/dividends`, `/preview`, `/settings`) carry the same first sentence in `notice`. Settings also give `coverage` (what the jurisdiction's estimate leaves out) and `supported`.
+
 ## CSV columns
 
-Gains: `ticker, lot_kind, quantity, acquired, disposed, holding_period, currency, proceeds, cost_basis, wash_sale_disallowed, gain, base_currency, proceeds_base, cost_basis_base, wash_sale_disallowed_base, gain_base, open_fill_id, close_fill_id, matching`.
+Gains: `ticker, lot_kind, quantity, acquired, disposed, holding_period, currency, proceeds, cost_basis, wash_sale_disallowed, gain, base_currency, proceeds_base, cost_basis_base, wash_sale_disallowed_base, gain_base, open_fill_id, close_fill_id, matching, gap`.
 
-Open lots: `ticker, lot_kind, quantity, acquired, days_held, holding_period, long_term_on, currency, cost_per_share, cost_basis, wash_sale_adjustment, price, market_value, unrealized_gain, base_currency, cost_basis_base, market_value_base, unrealized_gain_base, open_fill_id, matching`.
+Open lots: `ticker, lot_kind, quantity, acquired, days_held, holding_period, long_term_on, currency, cost_per_share, cost_basis, wash_sale_adjustment, price, market_value, unrealized_gain, base_currency, cost_basis_base, market_value_base, unrealized_gain_base, open_fill_id, matching, gap`.
 
-Dividends: `ticker, ex_date, quantity, per_share, currency, gross, withholding, net, base_currency, gross_base, withholding_base, net_base`.
+Dividends: `ticker, ex_date, quantity, per_share, currency, gross, withholding, net, base_currency, gross_base, withholding_base, net_base, gap`.
 
-Fees: `day, source, ticker, description, currency, amount, base_currency, amount_base, in_gains`.
+Files are sent with `Cache-Control: no-store`.
 
-Interest: `day, source, description, currency, amount, base_currency, amount_base`.
+Fees: `day, source, ticker, description, currency, amount, base_currency, amount_base, in_gains, gap`.
+
+Interest: `day, source, description, currency, amount, base_currency, amount_base, gap`.
 
 Text that a spreadsheet would run as a formula is escaped in every file.
 

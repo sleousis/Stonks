@@ -21,7 +21,10 @@ def _file(name: str) -> str:
 
 
 def _rows(text: str) -> list[dict[str, str]]:
-    return list(csv.DictReader(io.StringIO(text)))
+    """The table of a CSV, under the ``#`` note rows a tax file opens with."""
+    return list(
+        csv.DictReader(line for line in io.StringIO(text) if not line.startswith(("#", '"#')))
+    )
 
 
 @pytest.fixture
