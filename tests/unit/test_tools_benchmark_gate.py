@@ -76,6 +76,16 @@ def test_a_ratio_is_judged_by_its_budget_only():
     assert "over its 1.50 x budget" in over.message
 
 
+def test_a_home_budget_is_not_judged_in_ci():
+    case = gate.Case(
+        "r", math.inf, blocks=False, budget=1.5, measure=lambda: 1.0, unit="x", home_budget=True
+    )
+    run = gate.Run(1.0, {"r": 6.0})
+    [ci] = gate.compare([case], run, {}, home=False)
+    [pc] = gate.compare([case], run, {}, home=True)
+    assert (ci.level, pc.level) == ("ok", "warn")
+
+
 def test_a_blocking_case_over_its_limit_fails():
     run = gate.Run(calibration=1.0, seconds={"tick": 1.3, "risk": 0.5})
     base = {"calibration": 1.0, "units": {"tick": 1.0, "risk": 0.5}}

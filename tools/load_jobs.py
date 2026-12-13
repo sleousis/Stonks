@@ -11,7 +11,7 @@ One server, three rounds:
 1. One signed-in person reads the console's pages. Nothing else runs.
 2. One lab run runs and 4 clients read without a pause of note: p95 under
    100 ms (REQ-OPS-PERF-3).
-3. Two lab runs run and 10 signed-in people read, one page a second each:
+3. Two lab runs run and 10 signed-in people read, about one page a second each:
    p95 within 1.5 times round 1 (REQ-API-OPS-7).
 """
 
@@ -169,7 +169,12 @@ def bench_load_jobs(seconds: float = 20.0, *, workers: bool = False) -> JobsRepo
             lab = run_load(base, clients=LAB_CLIENTS, seconds=seconds, fetch_for=people)
             start_job()
             many = run_load(
-                base, clients=PEOPLE, seconds=seconds, fetch_for=people, pace_seconds=1.0
+                base,
+                clients=PEOPLE,
+                seconds=seconds,
+                fetch_for=people,
+                pace_seconds=1.0,
+                pace_jitter=0.5,
             )
             status = tuple(str(_get(base, f"/api/jobs/{j}", token)["status"]) for j in jobs)
             for job in jobs:

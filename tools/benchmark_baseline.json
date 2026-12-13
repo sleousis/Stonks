@@ -8,6 +8,7 @@
       "python": "3.13.18",
       "seconds": {
         "ingest": 7.544,
+        "reads_lab": 0.0594,
         "registry": 0.0127,
         "risk": 0.2165,
         "tick": 0.566,
@@ -15,6 +16,7 @@
       },
       "units": {
         "ingest": 205.488874,
+        "reads_lab": 1.845227,
         "registry": 0.345932,
         "risk": 5.897182,
         "tick": 15.417113,

@@ -68,6 +68,8 @@ class Case:
     measure: Callable[[], float]
     #: ``x`` is a plain ratio, judged by its budget only.
     unit: Literal["s", "x"] = "s"
+    #: The budget is written for the owner's PC: CI does not judge it.
+    home_budget: bool = False
 
 
 def _tick() -> float:
@@ -131,6 +133,8 @@ CASES: tuple[Case, ...] = (
         budget=PEOPLE_RATIO,
         measure=lambda: _load_jobs().people_ratio,
         unit="x",
+        # A shared runner has too few cores for two jobs, a server and ten people.
+        home_budget=True,
     ),
 )
 
@@ -195,9 +199,12 @@ def measure(cases: Sequence[Case]) -> Run:
     return run
 
 
-def compare(cases: Sequence[Case], run: Run, baseline: Mapping[str, Any]) -> list[Finding]:
+def compare(
+    cases: Sequence[Case], run: Run, baseline: Mapping[str, Any], *, home: bool = True
+) -> list[Finding]:
     """One finding per case of ``run`` against a machine's ``baseline``
-    (``{"calibration": s, "units": {case: units}}``)."""
+    (``{"calibration": s, "units": {case: units}}``). Off the owner's PC
+    (``home`` false) a ``home_budget`` is not judged."""
     units: Mapping[str, float] = baseline.get("units", {})
     findings = []
     for case in cases:
@@ -205,7 +212,9 @@ def compare(cases: Sequence[Case], run: Run, baseline: Mapping[str, Any]) -> lis
         notes: list[str] = []
         level: Level = "ok"
         ratio = None
-        if case.name not in units:
+        if case.unit == "x":
+            notes.append("a ratio, no baseline")
+        elif case.name not in units:
             level = "new"
             notes.append("no baseline yet")
         else:
@@ -217,7 +226,8 @@ def compare(cases: Sequence[Case], run: Run, baseline: Mapping[str, Any]) -> lis
                 notes.append(f"{ratio:.2f}x its baseline, over the {case.limit:.2f}x limit")
             else:
                 notes.append(f"{ratio:.2f}x its baseline")
-        if case.budget is not None and seconds > case.budget:
+        judged = home or not case.home_budget
+        if judged and case.budget is not None and seconds > case.budget:
             notes.append(f"over its {case.budget:.2f} {case.unit} budget")
             if level in ("ok", "new"):
                 level = "warn"
@@ -298,6 +308,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging(level="ERROR")
     machine = args.machine or machine_key()
+    home = not machine.startswith("ci-")
     cases = CASES
     run = measure(cases)
     if args.out is not None:
@@ -307,14 +318,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.update:
         store(args.baseline, machine, run)
         print(f"stored the baseline for {machine} in {args.baseline}")
-        _report(compare(cases, run, {}))
+        _report(compare(cases, run, {}, home=home))
         return 0
     baseline = load_baseline(args.baseline).get("machines", {}).get(machine)
     if baseline is None:
         print(f"no baseline for {machine}: the gate passes. Store one with --update.")
-        _report(compare(cases, run, {}))
+        _report(compare(cases, run, {}, home=home))
         return 0
-    findings = compare(cases, run, baseline)
+    findings = compare(cases, run, baseline, home=home)
     over = [c for c, f in zip(cases, findings, strict=True) if f.level == "fail"]
     if over:
         # Once more, calibration included; each case keeps its better time.
@@ -324,7 +335,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for case in over:
             if again.units(case.name) < run.units(case.name):
                 run.seconds[case.name] = again.units(case.name) * run.calibration
-        findings = compare(cases, run, baseline)
+        findings = compare(cases, run, baseline, home=home)
     _report(findings)
     return 1 if any(f.level == "fail" for f in findings) else 0
 

@@ -34,6 +34,7 @@ LEGACY_LINKS = ("/alerts", "/subscriptions", "/approvals", "/signals?strategy=s1
 #: Each link they carry is read where it is first written (a ``deep_link=``
 #: keyword or a ``deep_link`` property). Add one only for a pure pass-through.
 PASS_THROUGHS = {
+    ("src/stonks/access_alerts/watch.py", "signal.deep_link"),  # set by deep_link= on each signal
     ("src/stonks/app/notifications.py", "i.deep_link"),  # feed item to the API model
     ("src/stonks/calendars/alert_kinds/base.py", "self.link"),  # set by link= in the kinds
     ("src/stonks/calendars/alerts.py", "hit.deep_link"),  # the property above

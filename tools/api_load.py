@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 import threading
 import time
@@ -91,12 +92,15 @@ def run_load(
     fetch: Callable[[str], None] | None = None,
     fetch_for: Callable[[int], Callable[[str], None]] | None = None,
     pace_seconds: float | None = None,
+    pace_jitter: float = 0.0,
 ) -> LoadResult:
     """Run ``clients`` threads for ``seconds`` and summarize their latencies.
 
     ``fetch_for(k)`` gives client ``k`` its own fetch (its own session).
     ``pace_seconds`` starts each client's requests that far apart, whatever
-    they take, instead of the think time: a steady rate."""
+    they take, instead of the think time: a steady rate. ``pace_jitter``
+    (0 to 1) varies each gap by up to that share either way, so the clients
+    sometimes meet, as people do. The seed is fixed."""
     shared = fetch or _fetcher(base_url, token, timeout)
     latencies: list[float] = []
     errors = [0]
@@ -107,6 +111,7 @@ def run_load(
         i = offset
         fetch = fetch_for(offset) if fetch_for is not None else shared
         due = time.monotonic()
+        gaps = random.Random(offset)
         if pace_seconds:  # spread the clients over one interval
             due += pace_seconds * offset / clients
             time.sleep(pace_seconds * offset / clients)
@@ -124,7 +129,8 @@ def run_load(
                     latencies.append((time.perf_counter() - started) * 1000.0)
             if pace_seconds:
                 # A late client starts at once, and does not catch up in a burst.
-                due = max(due + pace_seconds, time.monotonic())
+                gap = pace_seconds * gaps.uniform(1 - pace_jitter, 1 + pace_jitter)
+                due = max(due + gap, time.monotonic())
                 time.sleep(max(0.0, min(due, deadline) - time.monotonic()))
             elif think_seconds:
                 time.sleep(think_seconds)
