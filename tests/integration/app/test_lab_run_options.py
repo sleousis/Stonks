@@ -11,6 +11,7 @@ import stonks.app.lab as lab_module
 from stonks.app.errors import ValidationError
 from stonks.app.lab import LabRunRequest
 from stonks.app.strategies import StrategyRef
+from stonks.auth.principal import Principal
 from stonks.backtest.costs import CostModelSettings
 from stonks.core.protocols import SurvivalReport
 
@@ -191,7 +192,7 @@ def test_the_ledger_keeps_what_a_run_found(services, verdict):
     run, so two runs can be compared after their jobs are gone."""
     verdict["passed"] = False
     result = services.lab.run_lab(_request())
-    detail = services.ledger.run(None, result.run_id)
+    detail = services.ledger.run(Principal.service("test"), result.run_id)
     assert detail.best_params == result.best_params
     out = detail.outcome
     assert out is not None
@@ -211,4 +212,4 @@ def test_a_run_survives_a_failed_outcome_write(services, verdict, monkeypatch):
 
     monkeypatch.setattr(lab_module, "save_outcome", boom)
     result = services.lab.run_lab(_request())
-    assert services.ledger.run(None, result.run_id).outcome is None
+    assert services.ledger.run(Principal.service("test"), result.run_id).outcome is None
