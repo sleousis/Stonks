@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field, model_validator
 from stonks.app.lab import LabRunOptions, LabRunRequest, execute_lab_run
 from stonks.app.strategies import StrategyRef
 from stonks.core.cancel import checkpoint
+from stonks.core.csv_cells import escape_formula
 from stonks.lab.catalog import is_wrapper, load_strategy_class, resolve_strategy, strategy_catalog
 from stonks.lab.dataset import data_tickers
 from stonks.lab.governance import hypothesis_problem
@@ -271,7 +272,7 @@ def write_csv(rows: Iterable[SweepRow], path: Path) -> None:
     with open(path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=[*fixed, *extra])
         writer.writeheader()
-        writer.writerows(records)
+        writer.writerows({k: escape_formula(v) for k, v in rec.items()} for rec in records)
 
 
 def write_json(rows: Iterable[SweepRow], path: Path) -> None:
