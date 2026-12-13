@@ -1779,6 +1779,15 @@ cli = ["stonks users bootstrap", "python -m stonks.auth bootstrap-admin", "pytho
 mcp = { limited = "operator setup before anyone can sign in" }
 
 [[capability]]
+id = "security.rewrap"
+domain = "accounts"
+title = "Rotate the master key: seal every stored secret again under the new one"
+routes = []
+console = { limited = "needs the master keys, which only the server's shell has (docs/security.md)" }
+cli = "stonks security rewrap"
+mcp = { limited = "needs the master keys, never from the assistant" }
+
+[[capability]]
 id = "subscriptions.list"
 domain = "accounts"
 title = "My subscriptions"
