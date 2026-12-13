@@ -222,6 +222,7 @@ from stonks.production.version_books import (
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
+from stonks.store.restore_marks import restore_of
 from stonks.store.state import SqliteState
 from stonks.strategies._common import decision_interval
 
@@ -591,7 +592,7 @@ def _run_tick(
                 summary={
                     "error": str(exc),
                     "error_type": type(exc).__name__,
-                    **_run_facts(settings, dry_run),
+                    **_run_facts(settings, dry_run, lake),
                 },
             )
         except Exception as close_exc:  # pragma: no cover - best effort
@@ -877,7 +878,7 @@ def _run_tick_body(
         winner = None
     summary.update(shadow_summary)
     summary.update(hook_summary)
-    summary.update(_run_facts(settings, dry_run))
+    summary.update(_run_facts(settings, dry_run, lake))
     _close_tick(state, tick_id, status=status, summary=summary)
     if status == "noop":
         log.info("tick.noop", reason=summary.get("reason"))
@@ -920,10 +921,19 @@ def _broker_mode(settings: TickSettings) -> BrokerMode:
     return settings.broker_mode
 
 
-def _run_facts(settings: TickSettings, dry_run: bool) -> dict[str, Any]:
-    """The summary keys that say how the tick ran: a dry run or not, and
-    whose money its default book traded."""
-    return {"dry_run": dry_run, "broker_mode": _broker_mode(settings)}
+def _run_facts(settings: TickSettings, dry_run: bool, lake: Any) -> dict[str, Any]:
+    """The summary keys that say how the tick ran: a dry run or not, whose
+    money its default book traded, and the backup its lake was restored
+    from, if it ever was (REQ-DATA-GOV-7)."""
+    facts: dict[str, Any] = {"dry_run": dry_run, "broker_mode": _broker_mode(settings)}
+    try:
+        restore = restore_of(lake)
+    except Exception as exc:  # a note about the data never fails a tick
+        _log.warning("tick.lake_restore_unknown", error=str(exc))
+        restore = None
+    if restore is not None:
+        facts["lake_restore"] = restore
+    return facts
 
 
 def _tick_status(results: Sequence[BookResult]) -> TickStatus:

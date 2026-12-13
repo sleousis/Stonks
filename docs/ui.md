@@ -1319,7 +1319,8 @@ flowchart LR
   withdrawal can take at most the cash (and refuses more), and that
   nothing can be recorded while a trading run is running.
 - **Returns.** Insights shows each period's change (deposits count) and its
-  time-weighted return (they do not), the money-weighted return per year
+  time-weighted return (they do not), the money-weighted return (per
+  year over a year or more, else since the start)
   and net deposits. Today's portfolio card adds a one-line summary. Both
   show the value in the base currency when it differs, or which exchange
   rate is missing (`shared/base-currency.ts`). Glossary terms: time-weighted
@@ -1439,7 +1440,11 @@ flowchart LR
   (`responseType: 'blob'`) over the session, then saves it through a
   temporary link. Orders and fills (Orders page), the journal (Trade costs),
   P&L and snapshots (Insights) and lab trials (Lab history, and one run).
-  A failure toasts the API's reason.
+  A failure toasts the API's reason. A file holds the newest 100,000 rows
+  at most. When the cap cuts one, the server's file name ends
+  `-cut-<first day>-to-<last day>` and the button toasts File cut short
+  with the rows kept and the days they span (`X-Export-Cut`,
+  `X-Export-Range`).
 
 ## Trader screens added in Phase 20
 

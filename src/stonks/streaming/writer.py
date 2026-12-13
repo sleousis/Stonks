@@ -42,6 +42,7 @@ from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar
 from stonks.ingest.quality import BarQualityChecker, quarantine_bars
 from stonks.logging import get_logger
+from stonks.store.bar_writes import STREAM_SOURCE, write_tag
 from stonks.store.bars import BAR_COLUMNS, BarStore
 
 if TYPE_CHECKING:
@@ -138,7 +139,8 @@ class BarWriter:
             stored_spikes = _stored_rows(history, batch.stored_spikes)
         try:
             if not frame.empty:
-                self.store.upsert(frame)
+                with write_tag(self.store, STREAM_SOURCE):
+                    self.store.upsert(frame)
             if not stored_spikes.empty:
                 for ticker, rows in stored_spikes.groupby("ticker", sort=False):
                     self.store.delete(str(ticker), self.interval, list(rows["timestamp"]))

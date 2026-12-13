@@ -6901,6 +6901,28 @@
             "title": "Rows",
             "type": "integer"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
@@ -6914,6 +6936,195 @@
           "rows"
         ],
         "title": "CoverageRow",
+        "type": "object"
+      },
+      "CoveredCallRowView": {
+        "description": "One held underlying and the call it could be written against.",
+        "properties": {
+          "annualized_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annualized Yield"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "contract_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "contracts": {
+            "default": 0,
+            "title": "Contracts",
+            "type": "integer"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "income": {
+            "default": 0.0,
+            "title": "Income",
+            "type": "number"
+          },
+          "premium": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium"
+          },
+          "premium_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Yield"
+          },
+          "shares": {
+            "title": "Shares",
+            "type": "number"
+          },
+          "spot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "too_few_shares",
+              "no_call",
+              "no_chain"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          },
+          "underlying": {
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying",
+          "shares",
+          "status"
+        ],
+        "title": "CoveredCallRowView",
+        "type": "object"
+      },
+      "CoveredCallsView": {
+        "description": "Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8).\nResearch only: nothing is sold.",
+        "properties": {
+          "delta": {
+            "title": "Delta",
+            "type": "number"
+          },
+          "dte": {
+            "title": "Dte",
+            "type": "integer"
+          },
+          "income": {
+            "title": "Income",
+            "type": "number"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CoveredCallRowView"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "delta",
+          "dte",
+          "rows",
+          "income"
+        ],
+        "title": "CoveredCallsView",
         "type": "object"
       },
       "DataCoverage": {
@@ -8282,6 +8493,12 @@
             ],
             "description": "The contribution rule, when one applies.",
             "title": "Note"
+          },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -14640,7 +14857,7 @@
         "type": "object"
       },
       "InsightsTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26). Money is\nconverted to ``currency`` (EUR), with paper and real-money books apart\n(REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26). Money is\nconverted to ``currency`` (EUR), with paper and real-money books apart\nand never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).",
         "properties": {
           "asset_class": {
             "items": {
@@ -14648,11 +14865,6 @@
             },
             "title": "Asset Class",
             "type": "array"
-          },
-          "cash": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Cash",
-            "type": "number"
           },
           "currency": {
             "default": "EUR",
@@ -14699,18 +14911,11 @@
             "default": false,
             "title": "Suppressed",
             "type": "boolean"
-          },
-          "total_value": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Total Value",
-            "type": "number"
           }
         },
         "required": [
           "portfolios",
           "owners",
-          "cash",
-          "total_value",
           "asset_class",
           "exposure"
         ],
@@ -14742,6 +14947,12 @@
             ],
             "description": "The headline value and day change, the same one /api/pnl carries."
           },
+          "enough_history": {
+            "default": true,
+            "description": "False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14).",
+            "title": "Enough History",
+            "type": "boolean"
+          },
           "exposure": {
             "$ref": "#/components/schemas/Exposure"
           },
@@ -14770,8 +14981,20 @@
                 "type": "null"
               }
             ],
-            "description": "Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).",
+            "description": "Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8).",
             "title": "Mwr"
+          },
+          "mwr_annualized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return.",
+            "title": "Mwr Annualized"
           },
           "net_flows": {
             "default": 0.0,
@@ -23456,6 +23679,16 @@
             "title": "Spot",
             "type": "number"
           },
+          "stress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StressGridView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "structure": {
             "title": "Structure",
             "type": "string"
@@ -23668,6 +23901,11 @@
       },
       "OptionUnderlyingView": {
         "properties": {
+          "bytes": {
+            "default": 0,
+            "title": "Bytes",
+            "type": "integer"
+          },
           "contracts": {
             "title": "Contracts",
             "type": "integer"
@@ -23685,6 +23923,11 @@
             "format": "date",
             "title": "Last Day",
             "type": "string"
+          },
+          "rows": {
+            "default": 0,
+            "title": "Rows",
+            "type": "integer"
           },
           "sources": {
             "items": {
@@ -29667,6 +29910,17 @@
             ],
             "title": "Mwr"
           },
+          "mwr_annualized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mwr Annualized"
+          },
           "net_flows": {
             "default": 0.0,
             "title": "Net Flows",
@@ -30142,13 +30396,8 @@
         "type": "object"
       },
       "PortfolioTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26). Every book is\nconverted to ``currency`` (EUR) at the latest FX rate, and paper and\nreal-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26). Every book is\nconverted to ``currency`` (EUR) at the latest FX rate, and paper and\nreal-money books are summed apart and never added together: each sum\nnames its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).",
         "properties": {
-          "cash": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Cash",
-            "type": "number"
-          },
           "currency": {
             "default": "EUR",
             "description": "The currency of every sum.",
@@ -30207,21 +30456,14 @@
           },
           "suppressed": {
             "default": false,
-            "description": "True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0.",
+            "description": "True when too few other people own books for the sums to hide anyone's numbers: the paper and live sums then read 0.",
             "title": "Suppressed",
             "type": "boolean"
-          },
-          "total_value": {
-            "description": "Paper and real money together: each book's value at its latest snapshot, in the totals currency.",
-            "title": "Total Value",
-            "type": "number"
           }
         },
         "required": [
           "portfolios",
-          "owners",
-          "cash",
-          "total_value"
+          "owners"
         ],
         "title": "PortfolioTotalsView",
         "type": "object"
@@ -34915,6 +35157,16 @@
             },
             "title": "State Migrations Applied",
             "type": "array"
+          },
+          "tokens_revoked": {
+            "default": 0,
+            "title": "Tokens Revoked",
+            "type": "integer"
+          },
+          "tokens_working": {
+            "default": 0,
+            "title": "Tokens Working",
+            "type": "integer"
           }
         },
         "required": [
@@ -42023,6 +42275,57 @@
         "title": "StreamToken",
         "type": "object"
       },
+      "StressGridView": {
+        "description": "The structure repriced today under spot moves and vol shifts\n(REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StressRowView"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "vol_shifts": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Vol Shifts",
+            "type": "array"
+          },
+          "worst": {
+            "title": "Worst",
+            "type": "number"
+          }
+        },
+        "required": [
+          "vol_shifts",
+          "rows",
+          "worst"
+        ],
+        "title": "StressGridView",
+        "type": "object"
+      },
+      "StressRowView": {
+        "properties": {
+          "profits": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Profits",
+            "type": "array"
+          },
+          "spot_move": {
+            "title": "Spot Move",
+            "type": "number"
+          }
+        },
+        "required": [
+          "spot_move",
+          "profits"
+        ],
+        "title": "StressRowView",
+        "type": "object"
+      },
       "StudioCapabilities": {
         "description": "What this server lets the Studio do.",
         "properties": {
@@ -43899,6 +44202,12 @@
             "title": "Lots",
             "type": "array"
           },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -44099,6 +44408,12 @@
             "title": "Base Currency",
             "type": "string"
           },
+          "coverage": {
+            "default": "",
+            "description": "What the estimate covers and leaves out in this jurisdiction.",
+            "title": "Coverage",
+            "type": "string"
+          },
           "domicile": {
             "default": "non_domiciled",
             "description": "cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.",
@@ -44159,8 +44474,19 @@
             "description": "How sales find their cost where the jurisdiction decides it (uk share matching). The lot method then has no effect.",
             "title": "Matching Rule"
           },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
+            "type": "string"
+          },
+          "supported": {
+            "description": "The jurisdictions Stonks estimates for. Any other is not supported.",
+            "title": "Supported",
             "type": "string"
           },
           "updated_at": {
@@ -44248,6 +44574,12 @@
           "long_term_gain": {
             "title": "Long Term Gain",
             "type": "number"
+          },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -48066,6 +48398,17 @@
             "title": "Restated Tickers",
             "type": "array"
           },
+          "restored_since_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored Since Run"
+          },
           "run_id": {
             "anyOf": [
               {
@@ -48076,6 +48419,17 @@
               }
             ],
             "title": "Run Id"
+          },
+          "run_on_restored_lake": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run On Restored Lake"
           },
           "score_delta": {
             "anyOf": [
@@ -82701,6 +83055,129 @@
           }
         ],
         "summary": "Get Chain",
+        "tags": [
+          "options"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/options/covered-calls": {
+      "get": {
+        "description": "Covered call yield on your holdings: for each stock the portfolio\nholds, the call nearest ``delta`` and ``dte`` days on its latest stored\nchain, its bid as premium, the yield over the spot and per year, and\nthe contracts the shares cover. Research only, nothing is sold.",
+        "operationId": "getCoveredCallYields",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "delta",
+            "required": false,
+            "schema": {
+              "default": 0.3,
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "title": "Delta",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dte",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 60,
+              "minimum": 7,
+              "title": "Dte",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoveredCallsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Covered Calls",
         "tags": [
           "options"
         ],

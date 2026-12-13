@@ -3716,9 +3716,114 @@ export type CoverageRow = {
      */
     rows: number;
     /**
+     * Run Id
+     */
+    run_id?: number | null;
+    /**
+     * Source
+     */
+    source?: string | null;
+    /**
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * CoveredCallRowView
+ *
+ * One held underlying and the call it could be written against.
+ */
+export type CoveredCallRowView = {
+    /**
+     * Annualized Yield
+     */
+    annualized_yield?: number | null;
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Contract Id
+     */
+    contract_id?: string | null;
+    /**
+     * Contracts
+     */
+    contracts?: number;
+    /**
+     * Days
+     */
+    days?: number | null;
+    /**
+     * Delta
+     */
+    delta?: number | null;
+    /**
+     * Expiry
+     */
+    expiry?: string | null;
+    /**
+     * Income
+     */
+    income?: number;
+    /**
+     * Premium
+     */
+    premium?: number | null;
+    /**
+     * Premium Yield
+     */
+    premium_yield?: number | null;
+    /**
+     * Shares
+     */
+    shares: number;
+    /**
+     * Spot
+     */
+    spot?: number | null;
+    /**
+     * Status
+     */
+    status: 'ok' | 'too_few_shares' | 'no_call' | 'no_chain';
+    /**
+     * Strike
+     */
+    strike?: number | null;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * CoveredCallsView
+ *
+ * Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8).
+ * Research only: nothing is sold.
+ */
+export type CoveredCallsView = {
+    /**
+     * Delta
+     */
+    delta: number;
+    /**
+     * Dte
+     */
+    dte: number;
+    /**
+     * Income
+     */
+    income: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Rows
+     */
+    rows: Array<CoveredCallRowView>;
 };
 
 /**
@@ -4455,6 +4560,12 @@ export type DividendYearView = {
      * The contribution rule, when one applies.
      */
     note?: string | null;
+    /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
     /**
      * Portfolio Id
      */
@@ -7920,19 +8031,13 @@ export type IngestRunView = {
  * Sums over every active portfolio's latest snapshot, for admins. No
  * tickers, sectors or per-person numbers (decision 2026-09-26). Money is
  * converted to ``currency`` (EUR), with paper and real-money books apart
- * (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+ * and never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
  */
 export type InsightsTotalsView = {
     /**
      * Asset Class
      */
     asset_class: Array<AllocationSlice>;
-    /**
-     * Cash
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    cash: number;
     /**
      * Currency
      */
@@ -7960,12 +8065,6 @@ export type InsightsTotalsView = {
      * Suppressed
      */
     suppressed?: boolean;
-    /**
-     * Total Value
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    total_value: number;
 };
 
 /**
@@ -7987,6 +8086,12 @@ export type InsightsView = {
      * The headline value and day change, the same one /api/pnl carries.
      */
     day_change?: DayChangeView | null;
+    /**
+     * Enough History
+     *
+     * False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14).
+     */
+    enough_history?: boolean;
     exposure: Exposure;
     /**
      * Fx Missing
@@ -8003,9 +8108,15 @@ export type InsightsView = {
     /**
      * Mwr
      *
-     * Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).
+     * Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8).
      */
     mwr?: number | null;
+    /**
+     * Mwr Annualized
+     *
+     * True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return.
+     */
+    mwr_annualized?: boolean | null;
     /**
      * Net Flows
      *
@@ -12547,6 +12658,7 @@ export type OptionPayoffView = {
      * Spot
      */
     spot: number;
+    stress?: StressGridView | null;
     /**
      * Structure
      */
@@ -12656,6 +12768,10 @@ export type OptionStructureView = {
  */
 export type OptionUnderlyingView = {
     /**
+     * Bytes
+     */
+    bytes?: number;
+    /**
      * Contracts
      */
     contracts: number;
@@ -12671,6 +12787,10 @@ export type OptionUnderlyingView = {
      * Last Day
      */
     last_day: string;
+    /**
+     * Rows
+     */
+    rows?: number;
     /**
      * Sources
      */
@@ -16248,6 +16368,10 @@ export type PnlSeries = {
      */
     mwr?: number | null;
     /**
+     * Mwr Annualized
+     */
+    mwr_annualized?: boolean | null;
+    /**
      * Net Flows
      */
     net_flows?: number;
@@ -16528,15 +16652,10 @@ export type PortfolioSyncView = {
  * Sums over every active portfolio's latest snapshot, for admins. No
  * tickers and no per-person numbers (decision 2026-09-26). Every book is
  * converted to ``currency`` (EUR) at the latest FX rate, and paper and
- * real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+ * real-money books are summed apart and never added together: each sum
+ * names its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
  */
 export type PortfolioTotalsView = {
-    /**
-     * Cash
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    cash: number;
     /**
      * Currency
      *
@@ -16582,15 +16701,9 @@ export type PortfolioTotalsView = {
     /**
      * Suppressed
      *
-     * True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0.
+     * True when too few other people own books for the sums to hide anyone's numbers: the paper and live sums then read 0.
      */
     suppressed?: boolean;
-    /**
-     * Total Value
-     *
-     * Paper and real money together: each book's value at its latest snapshot, in the totals currency.
-     */
-    total_value: number;
 };
 
 /**
@@ -19098,6 +19211,14 @@ export type RestoreResultView = {
      * State Migrations Applied
      */
     state_migrations_applied: Array<number>;
+    /**
+     * Tokens Revoked
+     */
+    tokens_revoked?: number;
+    /**
+     * Tokens Working
+     */
+    tokens_working?: number;
 };
 
 /**
@@ -22842,6 +22963,41 @@ export type StreamToken = {
 };
 
 /**
+ * StressGridView
+ *
+ * The structure repriced today under spot moves and vol shifts
+ * (REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.
+ */
+export type StressGridView = {
+    /**
+     * Rows
+     */
+    rows: Array<StressRowView>;
+    /**
+     * Vol Shifts
+     */
+    vol_shifts: Array<number>;
+    /**
+     * Worst
+     */
+    worst: number;
+};
+
+/**
+ * StressRowView
+ */
+export type StressRowView = {
+    /**
+     * Profits
+     */
+    profits: Array<number>;
+    /**
+     * Spot Move
+     */
+    spot_move: number;
+};
+
+/**
  * StudioCapabilities
  *
  * What this server lets the Studio do.
@@ -23824,6 +23980,12 @@ export type TaxPreviewView = {
      */
     lots: Array<PreviewLotView>;
     /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -23935,6 +24097,12 @@ export type TaxSettingsView = {
      */
     base_currency: string;
     /**
+     * Coverage
+     *
+     * What the estimate covers and leaves out in this jurisdiction.
+     */
+    coverage?: string;
+    /**
      * Domicile
      *
      * cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.
@@ -23971,9 +24139,21 @@ export type TaxSettingsView = {
      */
     matching_rule?: string | null;
     /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Supported
+     *
+     * The jurisdictions Stonks estimates for. Any other is not supported.
+     */
+    supported?: string;
     /**
      * Updated At
      */
@@ -24029,6 +24209,12 @@ export type TaxYearView = {
      * Long Term Gain
      */
     long_term_gain: number;
+    /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
     /**
      * Portfolio Id
      */
@@ -26149,9 +26335,17 @@ export type VerifyReportView = {
      */
     restated_tickers?: Array<string>;
     /**
+     * Restored Since Run
+     */
+    restored_since_run?: string | null;
+    /**
      * Run Id
      */
     run_id: string | null;
+    /**
+     * Run On Restored Lake
+     */
+    run_on_restored_lake?: string | null;
     /**
      * Score Delta
      */
@@ -42946,6 +43140,62 @@ export type GetOptionChainResponses = {
 };
 
 export type GetOptionChainResponse = GetOptionChainResponses[keyof GetOptionChainResponses];
+
+export type GetCoveredCallYieldsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Delta
+         */
+        delta?: number;
+        /**
+         * Dte
+         */
+        dte?: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/options/covered-calls';
+};
+
+export type GetCoveredCallYieldsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCoveredCallYieldsError = GetCoveredCallYieldsErrors[keyof GetCoveredCallYieldsErrors];
+
+export type GetCoveredCallYieldsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CoveredCallsView;
+};
+
+export type GetCoveredCallYieldsResponse = GetCoveredCallYieldsResponses[keyof GetCoveredCallYieldsResponses];
 
 export type GetOptionPayoffData = {
     body: OptionPayoffRequest;

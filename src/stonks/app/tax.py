@@ -39,12 +39,14 @@ from stonks.tax import (
     TaxSettings,
     TaxSplit,
     dividend_rows,
+    file_notes,
     gains_rows,
     open_lot_rows,
     open_lots,
     realized_disposals,
     to_csv,
 )
+from stonks.tax.export import ESTIMATE_NOTICE, supported_notice
 from stonks.tax.pack import Charge, build_pack, fee_rows, interest_rows, pack_files
 from stonks.tax.preview import preview_trade, year_tax
 from stonks.tax.regimes import Domicile, dividend_contribution, regime
@@ -90,6 +92,17 @@ class TaxSettingsView(BaseModel):
         default=None,
         description="How sales find their cost where the jurisdiction decides it (uk share"
         " matching). The lot method then has no effect.",
+    )
+    coverage: str = Field(
+        default="", description="What the estimate covers and leaves out in this jurisdiction."
+    )
+    supported: str = Field(
+        default_factory=supported_notice,
+        description="The jurisdictions Stonks estimates for. Any other is not supported.",
+    )
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
     )
 
 
@@ -174,6 +187,10 @@ class TaxPreviewView(BaseModel):
     wash_sale_warning: str | None = None
     rates: TaxRatesView
     exempt: bool = Field(default=False, description="The jurisdiction exempts these gains.")
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
+    )
 
 
 class TaxYearView(BaseModel):
@@ -196,6 +213,10 @@ class TaxYearView(BaseModel):
     )
     exemption: str | None = Field(default=None, description="The rule behind the exemption.")
     adviser_note: str | None = None
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
+    )
 
 
 class DividendLineView(BaseModel):
@@ -230,6 +251,10 @@ class DividendYearView(BaseModel):
     dividends: list[DividendLineView]
     unconverted: int = Field(description="Dividends left out for want of an FX rate.")
     note: str | None = Field(default=None, description="The contribution rule, when one applies.")
+    notice: str = Field(
+        default=ESTIMATE_NOTICE,
+        description="Says this is an estimate, not a tax filing and not tax advice.",
+    )
 
 
 def _now() -> str:
@@ -499,7 +524,10 @@ class TaxService:
     def gains_csv(self, portfolio_id: str, year: int) -> str:
         """Realized gains per lot disposed in ``year`` (see ``stonks.tax.lots``)."""
         _check_year(year)
-        return to_csv(GAINS_COLUMNS, self._gains_rows(self._lot_inputs(portfolio_id), year))
+        inputs = self._lot_inputs(portfolio_id)
+        rows = self._gains_rows(inputs, year)
+        notes = file_notes("gains", inputs.settings, inputs.base, rows, period=f"tax year {year}")
+        return to_csv(GAINS_COLUMNS, rows, notes)
 
     def _gains_rows(self, inputs: _LotInputs, year: int) -> list[dict[str, Any]]:
         disposals = realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
@@ -513,7 +541,12 @@ class TaxService:
         day = as_of or datetime.now(UTC).date()
         if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
             raise ValidationError("as_of must be between 1900 and 2200")
-        return to_csv(OPEN_LOT_COLUMNS, self._open_lot_rows(self._lot_inputs(portfolio_id), day))
+        inputs = self._lot_inputs(portfolio_id)
+        rows = self._open_lot_rows(inputs, day)
+        notes = file_notes(
+            "open_lots", inputs.settings, inputs.base, rows, period=f"lots open on {day}"
+        )
+        return to_csv(OPEN_LOT_COLUMNS, rows, notes)
 
     def _open_lot_rows(self, inputs: _LotInputs, day: date) -> list[dict[str, Any]]:
         lots = open_lots(inputs.fills, day, inputs.settings, inputs.picks, inputs.splits)
@@ -565,7 +598,7 @@ class TaxService:
             portfolio=portfolio_id,
             year=year,
             base=base,
-            jurisdiction=view.jurisdiction,
+            settings=inputs.settings,
             notes=notes,
         )
 
@@ -574,6 +607,34 @@ class TaxService:
         preview, roadmap 23.16). The caller has resolved the portfolio."""
         inputs = self._lot_inputs(portfolio_id)
         return open_lots(inputs.fills, as_of, inputs.settings, inputs.picks, inputs.splits)
+
+    def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> dict[str, float]:
+        """Realised gains closed in ``[start, end]`` before any wash sale
+        adjustment, per trade currency, for the agreement check with the
+        journal (REQ-BOOKS-PNL-16). Only Stonks' own share fills count: the
+        check leaves imported and synced trades out of the journal too, and
+        the journal reads no options."""
+        from dataclasses import replace
+
+        from stonks.core.options import is_option_id
+        from stonks.insights.realised import tax_realised
+
+        inputs = self._lot_inputs(portfolio_id)
+        fills = [f for f in inputs.fills if f.id < _IMPORTED_ID_BASE and not is_option_id(f.ticker)]
+        settings = replace(inputs.settings, wash_sales=False)
+        disposals = realized_disposals(fills, settings, inputs.picks, inputs.splits)
+        return tax_realised(disposals, start, end, default_currency=inputs.base)
+
+    def closes_lots(self, portfolio_id: str) -> bool:
+        """Whether sales close lots. False where the jurisdiction matches
+        shares by rule (UK), whose costs differ from lots by design."""
+        with self._ctx.state() as state:
+            view = _settings_view(state, portfolio_id)
+        return regime(view.jurisdiction).lot_matching == "lots"
+
+    def trade_currencies(self, tickers: list[str]) -> dict[str, str]:
+        """Each ticker's trade currency from the lake (unknown ones left out)."""
+        return self._currencies(tickers)
 
     def _lot_inputs(self, portfolio_id: str) -> _LotInputs:
         """The portfolio's fills (fees in the trade currency), lot picks,
@@ -670,7 +731,17 @@ class TaxService:
         _check_year(year)
         view, events = self._dividend_events(portfolio_id, year)
         fx = self._fx({e.currency for e in events if e.currency}, view.base_currency)
-        return to_csv(DIVIDEND_COLUMNS, dividend_rows(events, year, view.base_currency, fx))
+        rows = dividend_rows(events, year, view.base_currency, fx)
+        settings = TaxSettings(
+            jurisdiction=view.jurisdiction,
+            lot_method=view.lot_method,
+            wash_sales=view.wash_sales,
+            domicile=view.domicile,
+        )
+        notes = file_notes(
+            "dividends", settings, view.base_currency, rows, period=f"tax year {year}"
+        )
+        return to_csv(DIVIDEND_COLUMNS, rows, notes)
 
     def dividend_year(self, portfolio_id: str, year: int | None = None) -> DividendYearView:
         """The year's dividends in the base currency with the contribution
@@ -995,6 +1066,7 @@ def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
             wash_sales=True,
             locked=locked,
             matching_rule=regime("us").matching_rule,
+            coverage=regime("us").coverage,
         )
     r = row[0]
     rules = regime(r["jurisdiction"])
@@ -1010,6 +1082,7 @@ def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
         exemption=rules.exemption,
         adviser_note=rules.adviser_note,
         matching_rule=rules.matching_rule,
+        coverage=rules.coverage,
     )
 
 

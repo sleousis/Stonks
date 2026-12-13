@@ -551,6 +551,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/options/backtests` | Start Backtest | `lab.run` | [OptionsBacktestRequest](#optionsbacktestrequest) | [Job](#job) |
 | GET | `/api/options/backtests/{job_id}/result` | Get Backtest Result | `data.read` |  | [OptionsBacktestView](#optionsbacktestview) |
 | GET | `/api/options/chains/{underlying}` | Get Chain | `data.read` |  | [OptionChainView](#optionchainview) |
+| GET | `/api/options/covered-calls` | Get Covered Calls | `data.read` |  | [CoveredCallsView](#coveredcallsview) |
 | POST | `/api/options/payoff` | Get Payoff | `data.read` | [OptionPayoffRequest](#optionpayoffrequest) | [OptionPayoffView](#optionpayoffview) |
 | GET | `/api/options/strategies` | List Strategies | `data.read` |  | list[[OptionStrategyView](#optionstrategyview)] |
 | GET | `/api/options/structures` | List Structures | `data.read` |  | list[[OptionStructureView](#optionstructureview)] |
@@ -2321,7 +2322,43 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `interval` | string | yes |  |
 | `last_bar` | date-time | yes |  |
 | `rows` | integer | yes |  |
+| `run_id` | integer \| null | no |  |
+| `source` | string \| null | no |  |
 | `ticker` | string | yes |  |
+
+### CoveredCallRowView
+
+One held underlying and the call it could be written against.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `annualized_yield` | number \| null | no |  |
+| `as_of` | date \| null | no |  |
+| `contract_id` | string \| null | no |  |
+| `contracts` | integer | no |  |
+| `days` | integer \| null | no |  |
+| `delta` | number \| null | no |  |
+| `expiry` | date \| null | no |  |
+| `income` | number | no |  |
+| `premium` | number \| null | no |  |
+| `premium_yield` | number \| null | no |  |
+| `shares` | number | yes |  |
+| `spot` | number \| null | no |  |
+| `status` | "ok" \| "too_few_shares" \| "no_call" \| "no_chain" | yes |  |
+| `strike` | number \| null | no |  |
+| `underlying` | string | yes |  |
+
+### CoveredCallsView
+
+Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8). Research only: nothing is sold.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delta` | number | yes |  |
+| `dte` | integer | yes |  |
+| `income` | number | yes |  |
+| `portfolio_id` | string | yes |  |
+| `rows` | list[[CoveredCallRowView](#coveredcallrowview)] | yes |  |
 
 ### DataCoverage
 
@@ -2602,6 +2639,7 @@ Dividends with an ex-date in ``year`` and what they owe beyond the withholding, 
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `net` | number | yes |  |
 | `note` | string \| null | no | The contribution rule, when one applies. |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
 | `unconverted` | integer | yes | Dividends left out for want of an FX rate. |
 | `withholding` | number | yes |  |
@@ -3864,12 +3902,11 @@ One index the picker can offer.
 
 ### InsightsTotalsView
 
-Sums over every active portfolio's latest snapshot, for admins. No tickers, sectors or per-person numbers (decision 2026-09-26). Money is converted to ``currency`` (EUR), with paper and real-money books apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+Sums over every active portfolio's latest snapshot, for admins. No tickers, sectors or per-person numbers (decision 2026-09-26). Money is converted to ``currency`` (EUR), with paper and real-money books apart and never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `asset_class` | list[[AllocationSlice](#allocationslice)] | yes |  |
-| `cash` | number | yes | Paper and real money together, in the totals currency. |
 | `currency` | string | no |  |
 | `exposure` | [Exposure](#exposure) | yes |  |
 | `fx_date` | date \| null | no |  |
@@ -3879,7 +3916,6 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `paper` | [TotalsSplitView](#totalssplitview) | no |  |
 | `portfolios` | integer | yes |  |
 | `suppressed` | boolean | no |  |
-| `total_value` | number | yes | Paper and real money together, in the totals currency. |
 
 ### InsightsView
 
@@ -3889,10 +3925,12 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `cash` | number | yes |  |
 | `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no | The headline value and day change, the same one /api/pnl carries. |
+| `enough_history` | boolean | no | False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14). |
 | `exposure` | [Exposure](#exposure) | yes |  |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
-| `mwr` | number \| null | no | Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value). |
+| `mwr` | number \| null | no | Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8). |
+| `mwr_annualized` | boolean \| null | no | True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return. |
 | `net_flows` | number | no | Deposits less withdrawals since inception. |
 | `notes` | list[string] | yes |  |
 | `past_series` | list[[PastSeriesView](#pastseriesview)] | no | Earlier series, oldest first: the paper history before real money. |
@@ -5443,6 +5481,7 @@ An objective a lab request can name in ``objective``.
 | `max_loss` | number \| null | no |  |
 | `points` | list[[PayoffPointView](#payoffpointview)] | yes |  |
 | `spot` | number | yes |  |
+| `stress` | [StressGridView](#stressgridview) \| null | no |  |
 | `structure` | string | yes |  |
 | `synthetic` | boolean | yes |  |
 | `underlying` | string | yes |  |
@@ -5484,10 +5523,12 @@ An objective a lab request can name in ``objective``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `bytes` | integer | no |  |
 | `contracts` | integer | yes |  |
 | `days` | integer | yes |  |
 | `first_day` | date | yes |  |
 | `last_day` | date | yes |  |
+| `rows` | integer | no |  |
 | `sources` | list[string] | yes |  |
 | `synthetic` | boolean | yes |  |
 | `underlying` | string | yes |  |
@@ -6819,6 +6860,7 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `mwr` | number \| null | no |  |
+| `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
 | `rows` | list[[PnlRowView](#pnlrowview)] | yes |  |
 | `strategy_id` | string \| null | yes |  |
@@ -6915,11 +6957,10 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 
 ### PortfolioTotalsView
 
-Sums over every active portfolio's latest snapshot, for admins. No tickers and no per-person numbers (decision 2026-09-26). Every book is converted to ``currency`` (EUR) at the latest FX rate, and paper and real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+Sums over every active portfolio's latest snapshot, for admins. No tickers and no per-person numbers (decision 2026-09-26). Every book is converted to ``currency`` (EUR) at the latest FX rate, and paper and real-money books are summed apart and never added together: each sum names its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cash` | number | yes | Paper and real money together, in the totals currency. |
 | `currency` | string | no | The currency of every sum. |
 | `fx_date` | date \| null | no | The day the FX rates were read for: each book is converted at the latest rate on or before it (REQ-PORT-PNL-18). |
 | `fx_missing` | list[string] | no | Book currencies with no FX rate to the totals currency: left out. |
@@ -6928,8 +6969,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `owners` | integer | yes | People who own those portfolios. |
 | `paper` | [TotalsSplitView](#totalssplitview) | no | Paper books only (simulated or broker paper). |
 | `portfolios` | integer | yes | Active portfolios with at least one snapshot. |
-| `suppressed` | boolean | no | True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0. |
-| `total_value` | number | yes | Paper and real money together: each book's value at its latest snapshot, in the totals currency. |
+| `suppressed` | boolean | no | True when too few other people own books for the sums to hide anyone's numbers: the paper and live sums then read 0. |
 
 ### PortfolioView
 
@@ -7814,6 +7854,8 @@ A research session: what to look for, on which universe, and budgets that may on
 | `next_steps` | list[string] | yes |  |
 | `sessions_ended` | integer | no |  |
 | `state_migrations_applied` | list[integer] | yes |  |
+| `tokens_revoked` | integer | no |  |
+| `tokens_working` | integer | no |  |
 
 ### ResumeCheckView
 
@@ -9254,6 +9296,23 @@ How many registered strategies are in each lifecycle status.
 | `expires_at` | date-time | yes |  |
 | `token` | string | yes |  |
 
+### StressGridView
+
+The structure repriced today under spot moves and vol shifts (REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `rows` | list[[StressRowView](#stressrowview)] | yes |  |
+| `vol_shifts` | list[number] | yes |  |
+| `worst` | number | yes |  |
+
+### StressRowView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `profits` | list[number] | yes |  |
+| `spot_move` | number | yes |  |
+
 ### StudioCapabilities
 
 What this server lets the Studio do.
@@ -9575,6 +9634,7 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `long_term_gain` | number | yes |  |
 | `lot_method` | "fifo" \| "specific" | yes |  |
 | `lots` | list[[PreviewLotView](#previewlotview)] | yes | The lots the trade closes, in order. |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
 | `price` | number | yes | The price used: yours, else the latest close. |
 | `proceeds` | number | yes |  |
@@ -9611,13 +9671,16 @@ What a trade would realise now, before it is placed. An estimate at your configu
 |-------|------|----------|-------------|
 | `adviser_note` | string \| null | no | What an adviser should confirm that the estimate cannot. |
 | `base_currency` | string | yes | Reporting currency of values, P&L and exports. |
+| `coverage` | string | no | What the estimate covers and leaves out in this jurisdiction. |
 | `domicile` | "domiciled" \| "non_domiciled" | no | cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not. |
 | `exemption` | string \| null | no | The rule that exempts gains in this jurisdiction, if any. |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes | us applies wash sales when switched on; uk matches shares by the HMRC rules; cy (Cyprus) exempts gains on listed securities. |
 | `locked` | boolean | no | True while the portfolio trades real money: the base currency and jurisdiction are the live account profile's too and cannot change. |
 | `lot_method` | "fifo" \| "specific" | yes | fifo, or specific: your picks first, then FIFO for the rest. |
 | `matching_rule` | string \| null | no | How sales find their cost where the jurisdiction decides it (uk share matching). The lot method then has no effect. |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
+| `supported` | string | no | The jurisdictions Stonks estimates for. Any other is not supported. |
 | `updated_at` | date-time \| null | no |  |
 | `wash_sales` | boolean | yes | US wash sale adjustment (us jurisdiction only). |
 
@@ -9635,6 +9698,7 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 | `exemption` | string \| null | no | The rule behind the exemption. |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
 | `rates` | [TaxRatesView](#taxratesview) | yes | The rates of this year (rates carry their year). |
 | `short_term_gain` | number | yes |  |
@@ -10380,7 +10444,9 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `moved` | boolean | yes |  |
 | `objective` | string \| null | yes |  |
 | `restated_tickers` | list[string] | no |  |
+| `restored_since_run` | string \| null | no |  |
 | `run_id` | string \| null | yes |  |
+| `run_on_restored_lake` | string \| null | no |  |
 | `score_delta` | number \| null | yes |  |
 | `stored_score` | number \| null | yes |  |
 | `target` | string | yes |  |

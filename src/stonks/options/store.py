@@ -57,6 +57,10 @@ def _day(value: Any) -> date:
     return date.fromisoformat(str(value)[:10])
 
 
+#: Bytes of one quote row's fixed-width columns: a date and 12 doubles.
+FIXED_ROW_BYTES = 4 + 12 * 8
+
+
 @dataclass(frozen=True)
 class UnderlyingSummary:
     underlying: str
@@ -65,6 +69,10 @@ class UnderlyingSummary:
     days: int
     contracts: int
     sources: tuple[str, ...]
+    #: Stored quote rows and their size in bytes before compression, an
+    #: estimate (REQ-ADV-OPTDATA-16): the id text plus the fixed columns.
+    rows: int = 0
+    bytes: int = 0
 
 
 class OptionStore:
@@ -254,9 +262,13 @@ class OptionStore:
         rows = self._lake.con.execute(
             """
             SELECT underlying, MIN(as_of), MAX(as_of), COUNT(DISTINCT as_of),
-                   COUNT(DISTINCT contract_id), LIST(DISTINCT source ORDER BY source)
+                   COUNT(DISTINCT contract_id), LIST(DISTINCT source ORDER BY source),
+                   COUNT(*),
+                   SUM(STRLEN(contract_id) + STRLEN(source) + STRLEN(underlying))
+                       + COUNT(*) * ?
             FROM option_quotes GROUP BY underlying ORDER BY underlying
-            """
+            """,
+            [FIXED_ROW_BYTES],
         ).fetchall()
         return [
             UnderlyingSummary(
@@ -266,8 +278,10 @@ class OptionStore:
                 days=int(days),
                 contracts=int(contracts),
                 sources=tuple(sources),
+                rows=int(count),
+                bytes=int(size or 0),
             )
-            for u, first, last, days, contracts, sources in rows
+            for u, first, last, days, contracts, sources, count, size in rows
         ]
 
     def latest_day(self, underlying: str, on_or_before: date | None = None) -> date | None:
