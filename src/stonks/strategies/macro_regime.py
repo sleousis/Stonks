@@ -175,6 +175,12 @@ class MacroRegimeFilter(InnerStrategyWrapper):
 
     # ---- regime -------------------------------------------------------------
 
+    def clause_words(self) -> str:
+        from stonks.features.regime_conditions import macro_words
+
+        names = ("country_iso", "indicator", "transform", "threshold", "risk_off_when")
+        return f"only when {macro_words(**{n: self.params[n] for n in names})}"
+
     def is_risk_off(self, as_of: Any, lake: Any) -> bool:
         return self._regime(as_of, lake)[0]
 

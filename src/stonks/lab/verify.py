@@ -30,7 +30,7 @@ import importlib
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +44,7 @@ from stonks.lab.manifest import (
 )
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
+from stonks.store.restore_marks import restore_of
 
 _log = get_logger("stonks.lab.verify")
 
@@ -87,6 +88,11 @@ class VerifyReport:
     changed_tables: list[str] = field(default_factory=list)
     config_changed: bool | None = None
     code_changed: bool | None = None
+    #: The backup the lake was restored from after the run (REQ-DATA-GOV-7):
+    #: the bars the run read may have been replaced by older ones.
+    restored_since_run: str | None = None
+    #: The backup the lake had last been restored from when the run read it.
+    run_on_restored_lake: str | None = None
     error: str | None = None
 
     @property
@@ -124,6 +130,8 @@ class VerifyReport:
             "changed_tables": list(self.changed_tables),
             "config_changed": self.config_changed,
             "code_changed": self.code_changed,
+            "restored_since_run": self.restored_since_run,
+            "run_on_restored_lake": self.run_on_restored_lake,
             "error": self.error,
         }
 
@@ -230,6 +238,7 @@ def verify(
         else config_hash(settings) != stored_config
     )
     code_changed = code_identity_changed(manifest)
+    ran_on = manifest.get("lake_restore")
 
     current_score: float | None = None
     if target.stored_score is not None and target.objective:
@@ -252,6 +261,8 @@ def verify(
         changed_tables=tables,
         config_changed=config_changed,
         code_changed=code_changed,
+        restored_since_run=_restored_since(manifest, lake),
+        run_on_restored_lake=ran_on.get("backup_id") if isinstance(ran_on, dict) else None,
         error="; ".join(errors) or None,
     )
     _log.info(
@@ -264,6 +275,20 @@ def verify(
         restated_tickers=len(restated),
     )
     return report
+
+
+def _restored_since(manifest: Mapping[str, Any], lake: Any) -> str | None:
+    """The backup ``lake`` was last restored from, when that was after the
+    run ``manifest`` describes."""
+    try:
+        mark = restore_of(lake)
+        ran = datetime.fromisoformat(str(manifest.get("created_at")))
+    except Exception:  # no such time, or a lake that cannot say
+        return None
+    if mark is None:
+        return None
+    ran = ran if ran.tzinfo else ran.replace(tzinfo=UTC)
+    return str(mark["backup_id"]) if datetime.fromisoformat(mark["restored_at"]) > ran else None
 
 
 def _rescore(

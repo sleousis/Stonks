@@ -167,7 +167,7 @@ These and the chart patterns below each trade one `ticker` (BTC-USD.CC or ETH-US
 
 ## Wrappers
 
-A wrapper gates an inner strategy. It takes the inner strategy's asset classes.
+A wrapper gates an inner strategy. It takes the inner strategy's asset classes. The strategy page says the chain in words, for example "Momentum, only when the market is above its 200-day average": each wrapper writes its own part in `clause_words`.
 
 | Id | What it does |
 |----|--------------|

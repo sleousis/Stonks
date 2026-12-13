@@ -551,10 +551,12 @@ class EngineProcess:
         bars = [b for b in event.bars if not b.delayed]
         if self.bar_store is None or not bars:
             return
+        from stonks.store.bar_writes import STREAM_SOURCE, write_tag
         from stonks.streaming.writer import bars_frame
 
         try:
-            self.bar_store.upsert(bars_frame(bars, self.interval))
+            with write_tag(self.bar_store, STREAM_SOURCE):
+                self.bar_store.upsert(bars_frame(bars, self.interval))
         except Exception as exc:  # the runner's writer and the backfill retry it
             _log.warning("engine.bar_write_failed", close=event.at.isoformat(), error=str(exc))
 

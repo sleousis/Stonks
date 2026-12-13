@@ -742,11 +742,13 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/strategies` | List Strategies | sign-in |  | [Page_StrategySummary_](#page_strategysummary_) |
+| GET | `/api/strategies/inventory/export` | Strategy inventory as CSV | `strategy.promote` |  | `text/csv` |
 | GET | `/api/strategies/leaderboard` | Get Leaderboard | sign-in |  | [LeaderboardView](#leaderboardview) |
 | GET | `/api/strategies/summary` | Strategy Summary | sign-in |  | [StrategyStatusCounts](#strategystatuscounts) |
 | GET | `/api/strategies/{strategy_id}` | Get Strategy | sign-in |  | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/golive` | Get Golive | sign-in |  | [GoLiveReport](#golivereport) |
 | GET | `/api/strategies/{strategy_id}/history` | Get Strategy History | sign-in |  | [Page_StatusChangeView_](#page_statuschangeview_) |
+| GET | `/api/strategies/{strategy_id}/history/export` | A strategy's full history as a file | `strategy.promote` |  | binary |
 | POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/review` | Mark Reviewed | `strategy.promote` | [ReviewRequest](#reviewrequest) \| null | [StrategyDetail](#strategydetail) |
@@ -2321,6 +2323,8 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `interval` | string | yes |  |
 | `last_bar` | date-time | yes |  |
 | `rows` | integer | yes |  |
+| `run_id` | integer \| null | no |  |
+| `source` | string \| null | no |  |
 | `ticker` | string | yes |  |
 
 ### CoveredCallRowView
@@ -7900,6 +7904,8 @@ A research session: what to look for, on which universe, and budgets that may on
 | `next_steps` | list[string] | yes |  |
 | `sessions_ended` | integer | no |  |
 | `state_migrations_applied` | list[integer] | yes |  |
+| `tokens_revoked` | integer | no |  |
+| `tokens_working` | integer | no |  |
 
 ### ResumeCheckView
 
@@ -9192,6 +9198,7 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | `created_at` | string | yes |  |
 | `draft_id` | string \| null | no |  |
 | `id` | string | yes |  |
+| `in_words` | string | no |  |
 | `kind` | string | no |  |
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
 | `name` | string | no |  |
@@ -9235,9 +9242,11 @@ The periodic review of an approved strategy (REQ-STRAT-MON-4).
 |-------|------|----------|-------------|
 | `approved_at` | date \| null | no |  |
 | `due` | boolean | no |  |
+| `every_days` | integer \| null | no |  |
 | `last_reviewed_at` | date \| null | no |  |
 | `last_reviewed_by` | string \| null | no |  |
 | `next_review_on` | date \| null | no |  |
+| `tier` | "research" \| "paper" \| "real_money" | no |  |
 
 ### StrategyStatusCounts
 
@@ -9284,6 +9293,7 @@ How many registered strategies are in each lifecycle status.
 | `created_at` | string | yes |  |
 | `draft_id` | string \| null | no |  |
 | `id` | string | yes |  |
+| `in_words` | string | no |  |
 | `kind` | string | no |  |
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
 | `name` | string | no |  |
@@ -10484,7 +10494,9 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `moved` | boolean | yes |  |
 | `objective` | string \| null | yes |  |
 | `restated_tickers` | list[string] | no |  |
+| `restored_since_run` | string \| null | no |  |
 | `run_id` | string \| null | yes |  |
+| `run_on_restored_lake` | string \| null | no |  |
 | `score_delta` | number \| null | yes |  |
 | `stored_score` | number \| null | yes |  |
 | `target` | string | yes |  |

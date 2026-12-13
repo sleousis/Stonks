@@ -57,6 +57,11 @@ class VerifyReportView(BaseModel):
     restated_tickers: list[str] = Field(default_factory=list)
     config_changed: bool | None
     code_changed: bool | None
+    #: The backup the lake was restored from after the run, if any: a score
+    #: that moved may come from the older data the restore put back.
+    restored_since_run: str | None = None
+    #: The backup the lake had last been restored from when the run read it.
+    run_on_restored_lake: str | None = None
     error: str | None
 
 
@@ -144,6 +149,7 @@ class LabVerifyService:
             f"{r.target}: score {_num(r.stored_score)} -> {_num(r.current_score)}"
             + (f", data changed {', '.join(r.changed_tickers[:5])}" if r.changed_tickers else "")
             + (f", restated {', '.join(r.restated_tickers[:5])}" if r.restated_tickers else "")
+            + (f", data restored from {r.restored_since_run}" if r.restored_since_run else "")
             for r in moved
         ]
         try:
