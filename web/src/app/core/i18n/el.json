@@ -8406,5 +8406,14 @@
   "Undo anyway": "Αναίρεση παρ' όλα αυτά",
   "Amounts in notifications": "Ποσά στις ειδοποιήσεις",
   "Hide money amounts in notifications": "Απόκρυψη χρηματικών ποσών στις ειδοποιήσεις",
-  "Push, Telegram, email and webhook messages show tickers, quantities and percentages, never amounts. The Inbox here keeps them.": "Τα μηνύματα push, Telegram, email και webhook δείχνουν σύμβολα, ποσότητες και ποσοστά, ποτέ ποσά. Τα Εισερχόμενα εδώ τα κρατούν."
+  "Push, Telegram, email and webhook messages show tickers, quantities and percentages, never amounts. The Inbox here keeps them.": "Τα μηνύματα push, Telegram, email και webhook δείχνουν σύμβολα, ποσότητες και ποσοστά, ποτέ ποσά. Τα Εισερχόμενα εδώ τα κρατούν.",
+  "None sent": "Δεν στάλθηκε κανένα",
+  "{ratio}, limit {limit}": "{ratio}, όριο {limit}",
+  "Order messages per filled order today": "Μηνύματα εντολών ανά εκτελεσμένη εντολή σήμερα",
+  "Too many order messages for the orders filled today. The broker may restrict the account. Change or cancel fewer orders.": "Πάρα πολλά μηνύματα εντολών για τις εντολές που εκτελέστηκαν σήμερα. Ο χρηματιστής μπορεί να περιορίσει τον λογαριασμό. Αλλάξτε ή ακυρώστε λιγότερες εντολές.",
+  "Order messages are close to the broker's limit for the orders filled today. Change or cancel fewer orders.": "Τα μηνύματα εντολών πλησιάζουν το όριο του χρηματιστή για τις εντολές που εκτελέστηκαν σήμερα. Αλλάξτε ή ακυρώστε λιγότερες εντολές.",
+  "No order preview at that moment: {why}.": "Χωρίς προεπισκόπηση εντολών εκείνη τη στιγμή: {why}.",
+  "Order preview at that moment: {outcome}": "Προεπισκόπηση εντολών εκείνη τη στιγμή: {outcome}",
+  "Orders in the preview kept with this move": "Εντολές στην προεπισκόπηση που φυλάχθηκε με αυτή την αλλαγή",
+  "the order preview could not run": "δεν ήταν δυνατή η προεπισκόπηση εντολών"
 }

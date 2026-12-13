@@ -53,6 +53,7 @@ from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.intraday_pnl_settings import IntradayPnlSettings
 from stonks.production.live.settings import LiveSettings
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.new_strategy_watch_settings import NewStrategyWatchSettings
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
@@ -454,6 +455,9 @@ class ProductionConfig(BaseModel):
     # ``[production.feature_drift]`` (roadmap 23.10): PSI of model
     # strategies' live features against their training profile, warn only.
     feature_drift: FeatureDriftSettings = FeatureDriftSettings()
+    # ``[production.new_strategy_watch]`` (REQ-STRAT-MON-6): the approving
+    # admin hears of a new strategy's live fills and rule hits.
+    new_strategy_watch: NewStrategyWatchSettings = NewStrategyWatchSettings()
 
     # ``[production.decisions]``: why a ticker did or did not trade, per
     # tick and book (roadmap 23.7).
