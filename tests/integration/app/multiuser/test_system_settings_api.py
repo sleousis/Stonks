@@ -4,6 +4,9 @@ effect without a restart for the blocks that read settings per run."""
 
 from __future__ import annotations
 
+from stonks.accounts.rules import AccountProfile
+from stonks.accounts.rules.profiles import set_profile
+from stonks.engine.settings import EngineSettings
 from stonks.store.state import SqliteState
 from tests.integration.app.stepup import allow_step_up
 
@@ -159,3 +162,29 @@ def test_loosening_the_breaker_needs_the_typed_words_and_alerts_every_admin(
             ["Circuit breaker loosened"],
         )
     assert rows and all(r["urgency"] == "high" for r in rows)
+
+
+def test_the_engine_stays_off_for_a_day_trading_margin_book(app, client, settings, people):
+    """REQ-ADV-ENGINE-12: refused when it is turned on, not at the open."""
+    allow_step_up(app)
+    ada = people["ada"]["headers"]
+    book = {
+        "id": "orb",
+        "portfolio_id": "pf_default",
+        "strategies": ["x"],
+        "initial_cash": 10_000,
+        "tickers": ["AAPL.US"],
+    }
+    settings.engine = EngineSettings.model_validate({"books": [book]})
+    with SqliteState(settings.state.path) as state:
+        set_profile(state, AccountProfile("pf_default", "us", "margin"), actor="u")
+    url, body = f"{URL}/engine.enabled", {"value": True, "reason": "try intraday"}
+    refused = client.put(url, json=body, headers=ada)
+    assert refused.status_code == 422, refused.text
+    assert "pattern day trader" in refused.json()["detail"]
+    assert client.get("/api/stream/status", headers=ada).json()["engine_state"] == "off"
+
+    settings.engine.books[0].initial_cash = 30_000
+    allowed = client.put(url, json=body, headers=ada)
+    assert allowed.status_code == 200, allowed.text
+    assert client.get("/api/stream/status", headers=ada).json()["engine_state"] == "not_started"

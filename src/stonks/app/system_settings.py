@@ -206,6 +206,7 @@ class SystemSettingsService:
             others = {k: v for k, v in store.values().items() if k != key}
             after, _ = apply_overrides(base, others)
             loosened = _guard(principal, key, before, after, body.confirmation)
+            _check_engine_books(state, key, after)
             store.reset(key, actor=actor, reason=body.reason)
         self._ctx.invalidate_settings()
         if loosened:

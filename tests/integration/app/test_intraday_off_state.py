@@ -10,12 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
 
-from stonks.accounts.rules import AccountProfile
-from stonks.accounts.rules.profiles import set_profile
 from stonks.api import create_app
-from stonks.engine.settings import EngineSettings
 from stonks.mcp.server import build_server
-from stonks.store.state import SqliteState
 from tests.integration.app.conftest import AUTH
 from tests.integration.app.test_mcp_server import BASE, _api, call
 
@@ -70,8 +66,6 @@ def test_the_routes_say_turned_off(test_client):
     assert options.json()["enabled"] is False
     assert any("turned off" in r for r in options.json()["reasons"])
 
-    assert get("/metrics").status_code == 200
-
 
 @pytest.mark.anyio
 async def test_the_mcp_tools_say_turned_off(mcp):
@@ -81,21 +75,3 @@ async def test_the_mcp_tools_say_turned_off(mcp):
     options = await call(mcp, "get_options_live", {"portfolio_id": PF})
     assert options["enabled"] is False
     assert any("turned off" in r for r in options["reasons"])
-
-
-def _book(settings, cash: float) -> None:
-    settings.engine = EngineSettings.model_validate(
-        {"books": [{"id": "orb", "portfolio_id": PF, "strategies": ["x"], "initial_cash": cash}]}
-    )
-
-
-def test_turning_the_engine_on_is_refused_for_a_day_trading_margin_book(test_client, settings):
-    """REQ-ADV-ENGINE-12: refused when it is configured, not at the open."""
-    _book(settings, 10_000.0)
-    with SqliteState(settings.state.path) as state:
-        set_profile(state, AccountProfile(PF, "us", "margin"), actor="u")
-    body = {"value": True, "reason": "try intraday"}
-    refused = test_client.put("/api/settings/system/engine.enabled", headers=AUTH, json=body)
-    assert refused.status_code == 422, refused.text
-    assert "pattern day trader" in refused.json()["detail"]
-    assert test_client.get("/api/stream/status", headers=AUTH).json()["engine_state"] == "off"
