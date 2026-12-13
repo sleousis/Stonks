@@ -10,12 +10,17 @@ from datetime import UTC, datetime
 import pytest
 
 from stonks.core.clock import FakeClock
-from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig, IbkrHealthSettings
+from stonks.execution.brokers.ibkr.settings import (
+    IbkrBrokerConfig,
+    IbkrEfficiencySettings,
+    IbkrHealthSettings,
+)
 from stonks.production.broker_health import (
     GatewayTarget,
     ProbeResult,
     SocketProbe,
     check_gateways,
+    check_order_efficiency,
     gateway_health_checks,
     gateway_statuses,
     gateway_targets,
@@ -197,3 +202,55 @@ def test_targets_from_config_and_secrets_refused():
                 }
             }
         )
+
+
+# ---- IBKR's Order Efficiency Ratio (REQ-EXEC-BRK-16) ---------------------------------
+
+
+def _messages(state, kind: str, n: int) -> None:
+    for i in range(n):
+        state.execute(
+            "INSERT INTO broker_order_messages (gateway, account, day, kind, ref, created_at)"
+            " VALUES ('paper', 'DUx1', '2026-09-28', ?, ?, 'x')",
+            [kind, f"{kind}{i}"],
+        )
+
+
+def test_the_owner_hears_before_the_order_ratio_reaches_the_limit(state):
+    sent: list = []
+
+    def check(clock=MON):
+        return check_order_efficiency(
+            state,
+            [TARGET],
+            IbkrEfficiencySettings(min_messages=20),
+            clock=FakeClock(clock),
+            publish=sent.append,
+        )
+
+    _messages(state, "submitted", 19)
+    assert check() == [] and sent == []
+    _messages(state, "cancelled", 1)  # 20 messages, one order filled: 10
+    _messages(state, "executed", 1)
+    assert check() == [] and sent == []
+    state.execute("DELETE FROM broker_order_messages WHERE kind = 'executed'")
+    assert check() == ["paper"]  # 20: at the limit, not past it
+    [near] = sent
+    assert near.audience.portfolio_id == "pf_default"
+    assert (near.category, near.urgency) == ("risk", "normal")
+    assert "20.0" in near.body and "20 excessive" in near.body
+    _messages(state, "submitted", 1)
+    check()
+    assert sent[1].dedupe_key != near.dedupe_key  # passing it alerts again
+    assert sent[1].title == "Too many orders for the fills"
+    assert check(TUE) == []  # a new day starts at zero
+
+
+def test_the_order_ratio_alert_goes_out_once_a_day(state, monkeypatch):
+    monkeypatch.setattr("stonks.notify.router._app_settings", lambda: None)
+    _messages(state, "submitted", 18)
+    settings = IbkrEfficiencySettings(min_messages=10)
+    for _ in range(2):
+        check_order_efficiency(state, [TARGET], settings, clock=FakeClock(MON))
+    rows = state.sql("SELECT title FROM notification_outbox WHERE category = 'risk'")
+    assert len(rows) == 1 and "order limit" in rows[0]["title"]
