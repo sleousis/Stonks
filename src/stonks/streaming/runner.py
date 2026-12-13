@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Protocol
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, StreamBar, StreamEvent
+from stonks.ingest.quality import BarQualityChecker
 from stonks.logging import get_logger
 from stonks.streaming.bars import BarBuilder
 from stonks.streaming.base import (
@@ -60,7 +61,7 @@ from stonks.streaming.base import (
 from stonks.streaming.health import Gap, GapReason, StreamHealth
 from stonks.streaming.recorder import StreamRecorder
 from stonks.streaming.settings import StreamBackoffSettings, StreamingSettings
-from stonks.streaming.writer import BarWriter
+from stonks.streaming.writer import BarWriter, QuarantineSink, lake_quarantine
 
 if TYPE_CHECKING:
     from stonks.config import Settings
@@ -157,6 +158,8 @@ class StreamRunner:
         subscribers: Sequence[EventSubscriber] = (),
         bar_subscribers: Sequence[BarSubscriber] = (),
         max_reconnects: int | None = None,
+        quality: BarQualityChecker | None = None,
+        quarantine: QuarantineSink | None = None,
     ) -> None:
         self.source = source
         self.settings = settings
@@ -171,6 +174,8 @@ class StreamRunner:
                 store,
                 flush_bars=settings.flush_bars,
                 flush_every=timedelta(seconds=settings.flush_seconds),
+                quality=quality,
+                quarantine=quarantine,
             )
             if store is not None
             else None
@@ -432,6 +437,7 @@ class StreamRunner:
             except Exception as exc:
                 self._write_failed(exc)
             self.health.bars_written = self.writer.bars_written
+            self.health.bars_quarantined = self.writer.bars_quarantined
         if self.recorder is not None:
             self.recorder.close()
         self.source.close()
@@ -461,6 +467,7 @@ def build_runner(
 
     cfg = settings.streaming
     source = build_stream_source(StreamContext(settings, clock=clock, state=state), source_id)
+    quality, quarantine = stream_quality(settings, lake, source.source_id or cfg.source)
     bar_store = store if store is not None else (lake.bar_store if lake is not None else None)
     recorder = None
     if cfg.record.enabled if record is None else record:
@@ -485,4 +492,18 @@ def build_runner(
         backfiller=backfiller,
         hours=get_calendar(cfg.calendar),
         clock=clock,
+        quality=quality,
+        quarantine=quarantine,
     )
+
+
+def stream_quality(
+    settings: Settings, lake: DuckDBLake | None, source_id: str
+) -> tuple[BarQualityChecker, QuarantineSink | None]:
+    """The ``quality`` and ``quarantine`` a runner over ``lake`` takes: the
+    ``[ingest.quality]`` checks, and rejects into the lake's
+    ``quarantined_bars`` (REQ-DATA-INT-5). Without a lake the checks still
+    keep bad bars out of the store, and rejects are only logged."""
+    quality = BarQualityChecker(settings.ingest.quality)
+    sink = lake_quarantine(lake, source=source_id) if lake is not None else None
+    return quality, sink
