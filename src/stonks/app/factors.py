@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.factors.base import Factor
@@ -365,9 +366,13 @@ class FactorService:
 
     # ---- values --------------------------------------------------------------------
 
-    def values(self, request: FactorValuesRequest) -> FactorValuesView:
-        """Each universe name's value known at the close of ``as_of``."""
+    def values(
+        self, request: FactorValuesRequest, *, owner_id: str | None = None
+    ) -> FactorValuesView:
+        """Each universe name's value known at the close of ``as_of``.
+        ``owner_id``: who asks, who must be able to read the universe."""
         factor = _resolve(request.factor)
+        self._check_universe(owner_id, request)
         with self._ctx.lake() as lake:
             tickers = self._tickers_at(lake, request, request.as_of)
             got = factor.values_at(lake, tickers, datetime.combine(request.as_of, time()))
@@ -389,6 +394,7 @@ class FactorService:
             raise RuntimeError("FactorService has no job runner")
         _interval(request.interval)
         _resolve(request.factor)  # validate before queueing
+        self._check_universe(owner_id, request)
         return self._runner.submit(
             FACTOR_TEARSHEET_JOB, request.model_dump(mode="json"), owner_id=owner_id
         )
@@ -488,9 +494,13 @@ class FactorService:
 
     # ---- universes -----------------------------------------------------------------
 
+    def _check_universe(self, owner_id: str | None, request: _UniverseMixin) -> None:
+        if request.universe_id is not None:
+            UniverseAccess(self._ctx).check_user(owner_id, request.universe_id)
+
     def _known_universe(self, lake: Any, universe_id: str) -> None:
         if universe_id not in lake.universe_ids():
-            raise NotFoundError(f"unknown universe {universe_id!r} (no membership rows)")
+            raise NotFoundError(f"no universe {universe_id!r}")
 
     def _tickers_at(self, lake: Any, request: _UniverseMixin, day: date) -> list[str]:
         if request.universe is not None:

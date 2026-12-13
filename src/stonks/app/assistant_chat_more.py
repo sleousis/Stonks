@@ -528,6 +528,7 @@ class MentionsMixin:
                 if needle in f.id.lower() or needle in f.description.lower()
             ][:limit]
         if kind == "universe":
+            from stonks.app.universe_access import UniverseAccess
             from stonks.universes.store import UniverseStore
 
             needle = text.lower()
@@ -537,5 +538,6 @@ class MentionsMixin:
                     for d in UniverseStore(lake).list()
                     if needle in d.id.lower() or needle in (d.name or "").lower()
                 ]
-            return found[:limit]
+            seen = set(UniverseAccess(self._ctx).visible_ids(principal, [i for i, _ in found]))
+            return [f for f in found if f[0] in seen][:limit]
         return []

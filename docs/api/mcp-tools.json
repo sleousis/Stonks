@@ -1068,7 +1068,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Delete a stored universe and its membership rows (admins only).\nLab runs, ticks and scheduled jobs that name it stop resolving.\nWithout confirm=true returns a preview.",
+      "description": "Delete a stored universe and its membership rows (admins only).\nRefused with the list of users while the daily trading run, a\nstrategy, a rule universe or a screen alert uses it.\nWithout confirm=true returns a preview.",
       "input_schema": {
         "properties": {
           "confirm": {

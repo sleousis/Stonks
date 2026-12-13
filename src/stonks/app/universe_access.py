@@ -4,7 +4,11 @@
 - One switch shares it with everyone, read only (Owner UNIV1: no named
   groups). Only its owner or an admin may change it, share it or delete it.
 - The universe the production tick trades is readable by every signed-in
-  person, whatever its switch.
+  person, whatever its switch. So is one an active strategy or an enabled
+  subscription names (:mod:`stonks.universes.usage`).
+- Every reader asks here: the universe routes, the lab, the sweep, factor
+  values and tear sheets, screens, screen alerts and rule universes. A
+  universe a person may not see answers like one that does not exist.
 - A universe stored before ownership existed has no owner row and stays
   readable and editable as before.
 - Every change to a definition writes an append-only audit row with the
@@ -27,6 +31,8 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import Principal
+from stonks.universes import UniverseDefinition
+from stonks.universes.usage import open_universes
 
 #: Shortest reason a trading-universe change takes.
 MIN_REASON = 3
@@ -61,19 +67,66 @@ class UniverseAccess:
     ) -> bool:
         if principal is None or principal.role == Role.ADMIN:
             return True
+        return self._readable_by(principal.user_id, universe_id, rows)
+
+    def _readable_by(
+        self,
+        user_id: str,
+        universe_id: str,
+        rows: Mapping[str, tuple[str, bool]] | None = None,
+        opened: set[str] | None = None,
+    ) -> bool:
         row = (self.rows() if rows is None else rows).get(universe_id)
-        if row is None or row[1] or row[0] == principal.user_id:
+        if row is None or row[1] or row[0] == user_id:
             return True
-        return universe_id == self.trading_universe()
+        return universe_id in (self.open_ids() if opened is None else opened)
+
+    def open_ids(self) -> set[str]:
+        """The universes everyone may read whatever their switch: the one
+        the tick trades, and the ones an active strategy or an enabled
+        subscription names."""
+        with self._ctx.state() as state:
+            opened = open_universes(state, self._ctx.settings.registry.artifacts_dir)
+        trading = self.trading_universe()
+        return opened | {trading} if trading else opened
 
     def visible_ids(self, principal: Principal | None, ids: list[str]) -> list[str]:
-        rows = self.rows()
-        return [i for i in ids if self.can_read(principal, i, rows)]
+        if principal is None or principal.role == Role.ADMIN:
+            return list(ids)
+        rows, opened = self.rows(), self.open_ids()
+        return [i for i in ids if self._readable_by(principal.user_id, i, rows, opened)]
 
     def check_read(self, principal: Principal | None, universe_id: str) -> None:
         """404 for a universe the person may not see, as if it did not exist."""
         if not self.can_read(principal, universe_id):
             raise NotFoundError(f"no universe {universe_id!r}")
+
+    def check_user(self, user_id: str | None, universe_id: str) -> None:
+        """:meth:`check_read` for work known by its owner's id (a lab job, a
+        screen alert). ``None`` and services act for the system."""
+        if user_id is None:
+            return
+        with self._ctx.state() as state:
+            person = state.sql("SELECT role, kind FROM users WHERE id = ?", [user_id])
+        if person and (person[0]["kind"] != "human" or person[0]["role"] == Role.ADMIN):
+            return
+        if not self._readable_by(user_id, universe_id):
+            raise NotFoundError(f"no universe {universe_id!r}")
+
+    def check_base(self, definition: UniverseDefinition) -> None:
+        """Refuse to refresh a rule universe that starts from a universe its
+        owner may no longer read: the members would give it away."""
+        base = definition.spec.get("universe_id")
+        owner = self.rows().get(definition.id)
+        if not isinstance(base, str) or owner is None:
+            return
+        try:
+            self.check_user(owner[0], base)
+        except NotFoundError:
+            raise ValueError(
+                f"This rule starts from the universe {base!r}, which its owner cannot read. "
+                "Pick another one, or ask for it to be shared."
+            ) from None
 
     def check_edit(self, principal: Principal | None, universe_id: str) -> None:
         """Only the owner or an admin changes an owned universe."""
@@ -88,12 +141,34 @@ class UniverseAccess:
             )
 
     def describe(self, principal: Principal | None, universe_id: str) -> dict[str, Any]:
-        """The fields a view shows: owner, shared, trading, mine."""
-        row = self.rows().get(universe_id)
+        """The fields a view shows: owner, shared, trading, open_to_all, mine."""
+        return self._describe(principal, universe_id, self.rows(), self.open_ids())
+
+    def describe_all(
+        self, principal: Principal | None, ids: list[str]
+    ) -> dict[str, dict[str, Any]]:
+        """:meth:`describe` for each id the person may see, with one read."""
+        rows, opened = self.rows(), self.open_ids()
+        everything = principal is None or principal.role == Role.ADMIN
+        return {
+            i: self._describe(principal, i, rows, opened)
+            for i in ids
+            if everything or self._readable_by(principal.user_id, i, rows, opened)  # type: ignore[union-attr]
+        }
+
+    def _describe(
+        self,
+        principal: Principal | None,
+        universe_id: str,
+        rows: Mapping[str, tuple[str, bool]],
+        opened: set[str],
+    ) -> dict[str, Any]:
+        row = rows.get(universe_id)
         return {
             "owner_id": row[0] if row else None,
             "shared": True if row is None else row[1],
             "trading": universe_id == self.trading_universe(),
+            "open_to_all": universe_id in opened,
             "mine": bool(row and principal is not None and row[0] == principal.user_id),
         }
 

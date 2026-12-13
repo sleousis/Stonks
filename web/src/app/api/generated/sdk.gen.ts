@@ -6679,7 +6679,8 @@ export const getTick = <ThrowOnError extends boolean = false>(options: Options<G
  * List Universes
  *
  * The stored universes you may see, by id: yours, the ones shared with
- * everyone and the one the daily tick trades (REQ-UNIV-SET-23).
+ * everyone, and the ones the daily tick, an active strategy or a
+ * subscription uses (REQ-UNIV-SET-23).
  */
 export const listUniverses = <ThrowOnError extends boolean = false>(options?: Options<ListUniversesData, ThrowOnError>): RequestResult<ListUniversesResponses, ListUniversesErrors, ThrowOnError> => (options?.client ?? client).get<ListUniversesResponses, ListUniversesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -6757,7 +6758,9 @@ export const getUniverseRefreshResult = <ThrowOnError extends boolean = false>(o
 /**
  * Delete Universe
  *
- * Delete the definition and its membership rows (returns the definition).
+ * Delete the definition and its membership rows (returns the
+ * definition). 409 ``universe_in_use`` with ``used_by`` while the daily
+ * tick, a registered strategy, a rule universe or a screen alert names it.
  */
 export const deleteUniverse = <ThrowOnError extends boolean = false>(options: Options<DeleteUniverseData, ThrowOnError>): RequestResult<DeleteUniverseResponses, DeleteUniverseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUniverseResponses, DeleteUniverseErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

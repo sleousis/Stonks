@@ -39,6 +39,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import LabRunRequest, LabService
 from stonks.app.pagination import Page
 from stonks.app.strategies import StrategyService
+from stonks.app.universe_access import UniverseAccess
 from stonks.assistant import guard
 from stonks.assistant.research import (
     LabExecutor,
@@ -400,6 +401,8 @@ class ResearchService:
             raise ConflictError(
                 f"your assistant is frozen until {gate.frozen_until}: {gate.reason}"
             )
+        if body.universe_id is not None:
+            UniverseAccess(self._ctx).check_read(principal, body.universe_id)
         budget = _Budget(
             max_trials=_lower(body.max_trials, research.max_trials),
             max_proposals=_lower(body.max_proposals, research.max_proposals),

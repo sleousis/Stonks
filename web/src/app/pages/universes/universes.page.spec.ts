@@ -95,6 +95,17 @@ describe('UniversesPage', () => {
     expect(id.querySelector('button.sort')).not.toBeNull();
   });
 
+  it('marks a universe whose last refresh failed, next to its last good one', async () => {
+    const list = el.querySelector('[aria-labelledby="list-title"]')!;
+    expect(list.querySelector('.stale.failed')).toBeNull();
+    fixture.componentInstance['universes'].reload();
+    fixture.detectChanges();
+    const failed = { refresh_failed_at: '2026-09-27T06:00:00Z', refresh_error: 'No answer.' };
+    (await nextRequest(http, '/api/universes')).flush(page([{ ...UNIVERSES[0], ...failed }]));
+    await settle();
+    expect(list.querySelector('.stale.failed')?.textContent).toContain('Last refresh failed');
+  });
+
   it('creates a universe from its fields and opens it', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     button('New universe')!.click();

@@ -25,7 +25,7 @@ import json
 from datetime import date
 from typing import Literal
 
-from stonks.universes.base import IndexChange, IndexHistory
+from stonks.universes.base import IndexChange, IndexHistory, check_ticker
 
 ImportFormat = Literal["csv", "json"]
 
@@ -43,6 +43,8 @@ def parse_index_history(
         as_of, members, changes = _parse_json(content)
     else:
         raise ValueError(f"unknown format {fmt!r}; use csv or json")
+    for ticker in (*members, *(c.ticker for c in changes)):
+        check_ticker(ticker)
     if not members and not changes:
         raise ValueError("the history has no members and no changes")
     return IndexHistory(

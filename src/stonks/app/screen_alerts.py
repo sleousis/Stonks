@@ -29,11 +29,12 @@ from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.pagination import Page
+from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.notify.events import Event
 from stonks.screener import ScreenSpec, run_screen
-from stonks.screener.alerts import ScreenAlertRunSummary, run_screen_alerts
+from stonks.screener.alerts import ScreenAlertRule, ScreenAlertRunSummary, run_screen_alerts
 from stonks.screener.settings import ScreenerSettings
 from stonks.store.state import SqliteState
 
@@ -249,8 +250,19 @@ class ScreenAlertService:
                 return [row.ticker for row in result.rows]
 
             return run_screen_alerts(
-                state, as_of=day, run=run, publish=self._publish(state), now=now
+                state,
+                as_of=day,
+                run=run,
+                publish=self._publish(state),
+                now=now,
+                allowed=self._may_read,
             )
+
+    def _may_read(self, rule: ScreenAlertRule) -> None:
+        """The screen's owner must still be able to read the universe it
+        starts from (REQ-UNIV-OPEN-5)."""
+        if rule.spec.universe_id is not None:
+            UniverseAccess(self._ctx).check_user(rule.owner_id, rule.spec.universe_id)
 
     def evaluate_view(self, principal: Principal, as_of: date | None = None) -> ScreenAlertRunView:
         day = as_of or self._clock().date()

@@ -21,6 +21,7 @@ from stonks.universes.base import (
     MembershipSpan,
     RefreshContext,
     UniverseProvider,
+    check_ticker,
 )
 
 
@@ -33,6 +34,7 @@ class SpanIn(BaseModel):
 
     @model_validator(mode="after")
     def _order(self) -> Self:
+        check_ticker(self.ticker)
         if self.end_date is not None and self.end_date <= self.start_date:
             raise ValueError(f"{self.ticker}: end_date must be after start_date")
         return self
@@ -49,6 +51,8 @@ class ListSpec(BaseModel):
     @model_validator(mode="after")
     def _not_empty(self) -> Self:
         self.tickers = list(dict.fromkeys(t.strip() for t in self.tickers if t.strip()))
+        for ticker in self.tickers:
+            check_ticker(ticker)
         if not self.tickers and not self.spans:
             raise ValueError("a list universe needs tickers or spans")
         return self

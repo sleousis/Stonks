@@ -412,7 +412,7 @@ class StudioService:
             )
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
-        self._lab.check_request_limits(request)
+        self._lab.check_request_limits(request, owner_id=owner_id)
         return self._runner.submit(
             STUDIO_BACKTEST_JOB,
             {
@@ -431,7 +431,7 @@ class StudioService:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
-        self._lab.check_request_limits(request)
+        self._lab.check_request_limits(request, owner_id=owner_id)
         opening = self._lab.check_lockbox(request, owner_id=owner_id)
         if request.registers and draft.status == "registered":
             raise ConflictError(

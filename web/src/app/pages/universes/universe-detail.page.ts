@@ -17,6 +17,7 @@ import type {
   EnsureReport,
   MembershipSpanView,
   UniverseRefreshView,
+  UniverseUser,
   UniverseView,
 } from '../../api/models';
 import { UniversesService } from '../../api/universes.service';
@@ -269,8 +270,10 @@ export class UniverseDetailPage {
       const handle = this.jobs.track(job.id, this.destroyRef);
       this.refreshRun.set(handle);
       const last = await handle.finished;
+      // A failed refresh too: the page then says why, and since when the
+      // members stand (REQ-UNIV-SET-25).
+      this.universe.reload();
       if (last?.status === 'succeeded') {
-        this.universe.reload();
         this.members.reload();
         this.history.reload();
         const result = await this.refreshResult.load(() => this.api.refreshResult(job.id));
@@ -360,6 +363,10 @@ export class UniverseDetailPage {
       (this.universe.value().mine || this.isAdmin()),
   );
   protected readonly sharing = signal(false);
+  /** A running strategy, a subscription or the trading run opens it to everyone. */
+  protected readonly openToAll = computed(
+    () => this.universe.hasValue() && !!this.universe.value().open_to_all,
+  );
 
   async toggleShared(shared: boolean): Promise<void> {
     this.sharing.set(true);
@@ -368,7 +375,9 @@ export class UniverseDetailPage {
       this.toasts.success(
         shared
           ? t('Shared with everyone, read only.')
-          : t('Private again: only you and admins see it.'),
+          : this.openToAll()
+            ? t('No longer shared. Everyone can still read it while something running uses it.')
+            : t('Private again: only you and admins see it.'),
       );
       this.universe.reload();
     } catch {
@@ -380,36 +389,53 @@ export class UniverseDetailPage {
 
   // ---- delete -------------------------------------------------------------
   protected readonly deleting = signal(false);
+  /** What a refused delete (409) says still uses the universe (REQ-UNIV-SET-24). */
+  protected readonly usedBy = signal<readonly UniverseUser[]>([]);
+
+  /** "Strategy mom_1 (on trial)": one user of the universe in words. */
+  protected userLabel(u: UniverseUser): string {
+    const name = u.name || u.id || '';
+    switch (u.kind) {
+      case 'production':
+        return t('The daily trading run');
+      case 'breadth':
+        return t('The market breadth card');
+      case 'strategy':
+        return t('Strategy {name}', { name });
+      case 'universe':
+        return t('Rule universe {name}', { name });
+      default:
+        return u.id
+          ? t('Your screen alert {name}', { name })
+          : t('A screen alert of another person');
+    }
+  }
 
   async remove(): Promise<void> {
     if (!this.canDelete()) return;
     const id = this.id();
-    const options = {
+    const ok = await this.confirm.confirm({
       title: t('Delete {name}?', { name: this.name() }),
       message: t(
-        'Removes the definition and its membership rows. Strategies and lab runs that name it stop working.',
+        'Removes the definition and its members for good. It is refused while a strategy, another universe, a screen alert or the trading run uses it.',
       ),
       confirmLabel: t('Delete universe'),
-      tone: 'danger' as const,
+      tone: 'danger',
       typedConfirmation: id,
-    };
-    // Owner UNIV2: only the universe the daily tick trades asks why.
-    const trading = this.universe.hasValue() && this.universe.value().trading;
-    let reason: string | undefined;
-    if (trading) {
-      const why = await this.confirm.confirmWithReason({ ...options, reason: { label: t('Why') } });
-      if (why === null) return;
-      reason = why;
-    } else if (!(await this.confirm.confirm(options))) {
-      return;
-    }
+    });
+    if (!ok) return;
     this.deleting.set(true);
+    this.usedBy.set([]);
     try {
-      await this.api.delete(id, reason);
+      await this.api.delete(id);
       this.toasts.success(t('Deleted {name}.', { name: this.name() }));
       await this.router.navigate(['/universes']);
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      // The error interceptor already showed the API's message. What uses the
+      // universe stays on the page, so each can be changed in turn.
+      if (err instanceof ApiError && err.code === 'universe_in_use') {
+        this.usedBy.set((err.problem['used_by'] as UniverseUser[] | undefined) ?? []);
+      }
     } finally {
       this.deleting.set(false);
     }

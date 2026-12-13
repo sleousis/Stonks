@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from stonks.core.text import capped
 from stonks.store.queries import fetch_scalar
 from stonks.universes.base import (
     EARLIEST,
@@ -32,6 +33,10 @@ _DEF_COLS = (
     "refreshed_at",
     "member_count",
 )
+
+
+#: Longest stored reason for a failed refresh.
+MAX_REFRESH_ERROR = 300
 
 
 def _now() -> datetime:
@@ -115,11 +120,40 @@ class UniverseStore:
                 "DELETE FROM universe_membership WHERE universe_id = ?", [universe_id]
             )
             self._lake.con.execute("DELETE FROM universe_definitions WHERE id = ?", [universe_id])
+            self._clear_failure(universe_id)
 
     def mark_refreshed(self, universe_id: str, member_count: int) -> None:
         self._lake.con.execute(
             "UPDATE universe_definitions SET refreshed_at = ?, member_count = ? WHERE id = ?",
             [_now(), member_count, universe_id],
+        )
+        self._clear_failure(universe_id)
+
+    # ---- refreshes that did not finish (REQ-UNIV-SET-25) -------------------------
+
+    def mark_refresh_failed(self, universe_id: str, error: str) -> None:
+        """Record that the last refresh did not finish, and why. The next
+        good refresh clears it (:meth:`mark_refreshed`)."""
+        self._lake.con.execute(
+            """
+            INSERT INTO universe_refresh_failures VALUES (?, ?, ?)
+            ON CONFLICT (universe_id) DO UPDATE SET
+                   failed_at = EXCLUDED.failed_at, error = EXCLUDED.error
+            """,
+            [universe_id, _now(), capped(error, MAX_REFRESH_ERROR)],
+        )
+
+    def refresh_failures(self) -> dict[str, tuple[datetime, str]]:
+        """``{universe_id: (failed_at, error)}`` for every universe whose
+        last refresh did not finish."""
+        rows = self._lake.con.execute(
+            "SELECT universe_id, failed_at, error FROM universe_refresh_failures"
+        ).fetchall()
+        return {r[0]: (r[1], r[2]) for r in rows}
+
+    def _clear_failure(self, universe_id: str) -> None:
+        self._lake.con.execute(
+            "DELETE FROM universe_refresh_failures WHERE universe_id = ?", [universe_id]
         )
 
     @staticmethod

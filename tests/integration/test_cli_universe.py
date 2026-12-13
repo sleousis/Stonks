@@ -193,3 +193,15 @@ def test_lab_run_with_ensure_data_fetches_missing_bars(runner, env, source):
     assert "NEW.US" in {c[0] for c in source.price_calls}
     with DuckDBLake(env / "lake.duckdb") as lake:
         assert not lake.get_prices("NEW.US", date(2025, 10, 1), date(2026, 4, 1)).empty
+
+
+def test_delete_is_refused_while_a_rule_universe_starts_from_it(runner, env):
+    """The shell keeps the same guard as the API (REQ-UNIV-SET-24)."""
+    assert _run(runner, "universe", "create", "base", "--tickers", "UP.US").exit_code == 0
+    spec = '{"universe_id": "base", "start": "2026-01-05"}'
+    made = _run(runner, "universe", "create", "derived", "--kind", "rule", "--spec", spec)
+    assert made.exit_code == 0, made.output
+    refused = _run(runner, "universe", "delete", "base", "--yes")
+    assert refused.exit_code == 1 and "rule universe derived" in " ".join(refused.output.split())
+    assert _run(runner, "universe", "delete", "derived", "--yes").exit_code == 0
+    assert _run(runner, "universe", "delete", "base", "--yes").exit_code == 0
