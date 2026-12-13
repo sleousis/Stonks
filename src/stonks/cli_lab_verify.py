@@ -76,6 +76,10 @@ def register(app: typer.Typer) -> None:
                     console.print("  the config changed since the run")
                 if r.code_changed:
                     console.print("  the code changed since the run")
+                if r.restored_since_run:
+                    console.print(f"  data restored from {r.restored_since_run} since the run")
+                if r.run_on_restored_lake:
+                    console.print(f"  the run read data restored from {r.run_on_restored_lake}")
                 if r.error:
                     console.print(f"  [yellow]{r.error}[/yellow]")
             console.print(f"{result.checked} checked, {len(result.moved)} moved")

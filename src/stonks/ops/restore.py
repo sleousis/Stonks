@@ -13,13 +13,16 @@ The restore:
    current schema.
 6. makes the restored state safe to start on
    (:func:`stonks.ops.after_restore.secure_restored_state`): every session
-   ends, account deletions recorded in the state it replaces are replayed,
+   ends, account deletions and token revocations recorded in the state it
+   replaces are replayed, each person is told which API tokens still work,
    and every book at a broker is halted until a reconcile passes.
    ``deletions_from`` names that state DB for a restore into a new folder.
    With ``force`` the state moved aside is read.
 
 A restore never rewrites a lake row: ``known_at`` and every ``_versions``
-row come back exactly as they were backed up (P12, REQ-OPS-BAK-19).
+row come back exactly as they were backed up (P12, REQ-OPS-BAK-19). It adds
+one row that says the lake was restored (``store/restore_marks.py``), which
+later lab runs and ticks record (REQ-DATA-GOV-7).
 
 Stop every Stonks process (server, scheduler, CLI) before restoring: the
 restore replaces files underneath them.
@@ -94,7 +97,9 @@ def restore_backup(
             + ", ".join(str(p) for p in occupied)
             + ". Restore into an empty data dir, or pass --force to move this data aside."
         )
-    stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
+    stamped = (now or datetime.now(UTC)).astimezone(UTC)
+    stamp = stamped.strftime("%Y%m%dT%H%M%SZ")
+    taken = _taken_at(manifest)
     result = RestoreResult(backup=backup, target=target)
     moved: list[tuple[Path, Path]] = []
     try:
@@ -107,6 +112,8 @@ def restore_backup(
             before = set(lake.applied_migrations()) if manifest.get("lake") else set()
             lake.migrate()
             result.lake_migrations_applied = sorted(set(lake.applied_migrations()) - before)
+            if manifest.get("lake"):
+                lake.record_restore(backup.name, restored_at=stamped, backup_at=taken)
         with SqliteState(target.state) as state:
             before = set(state.applied_migrations())
             state.migrate()
@@ -118,6 +125,7 @@ def restore_backup(
                 settings=settings,
                 data_dir=target.lake.parent,
                 now=now,
+                backup_at=taken,
             )
     except Exception as exc:
         untouched = set(occupied) - {original for original, _ in moved}
@@ -135,6 +143,15 @@ def restore_backup(
         halted=[h.portfolio_id for h in result.secured.halted],
     )
     return result
+
+
+def _taken_at(manifest: dict[str, Any]) -> datetime | None:
+    """When the backup was taken, ``None`` when its manifest does not say."""
+    try:
+        at = datetime.fromisoformat(str(manifest.get("created_at")))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
 def _deletions_source(
