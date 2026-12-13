@@ -116,6 +116,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/onboarding/system': 'operations.run',
   'GET /api/ops/drain': 'app.restart',
   'GET /api/ops/drain/resume-report': 'app.restart',
+  'GET /api/ops/logs': 'platform.read',
   'GET /api/ops/retention': 'settings.read',
   'GET /api/options/backtests/{job_id}/result': 'data.read',
   'GET /api/options/chains/{underlying}': 'data.read',

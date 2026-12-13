@@ -11,6 +11,8 @@ from typing import Any
 
 import structlog
 
+from stonks.log_buffer import BufferHandler, keep_line
+
 _CONFIGURED = False
 
 #: HTTP client libraries log each request's full URL at INFO (and headers at
@@ -23,6 +25,9 @@ def configure_logging(level: str = "INFO") -> None:
     global _CONFIGURED
     numeric = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(level=numeric, stream=sys.stderr, format="%(message)s")
+    root = logging.getLogger()
+    if not any(isinstance(h, BufferHandler) for h in root.handlers):
+        root.addHandler(BufferHandler())
     for name in _QUIET_HTTP_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 
@@ -35,6 +40,8 @@ def configure_logging(level: str = "INFO") -> None:
             structlog.processors.format_exc_info,
             _redact_chat,
             structlog.processors.JSONRenderer(),
+            # Kept for the admin log page (REQ-OPS-OBS-8). Must stay last.
+            keep_line,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(numeric),
         cache_logger_on_first_use=True,
@@ -73,6 +80,11 @@ def log_context(**values: Any) -> Iterator[None]:
     fresh = {k: v for k, v in values.items() if k not in current}
     with structlog.contextvars.bound_contextvars(**fresh):
         yield
+
+
+#: The header that carries a request's id between Stonks processes. The API
+#: uses a signed-in caller's id on its own log line (REQ-API-CORE-5).
+REQUEST_ID_HEADER = "X-Request-ID"
 
 
 def new_run_id(prefix: str) -> str:

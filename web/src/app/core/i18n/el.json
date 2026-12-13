@@ -8478,5 +8478,20 @@
   "PNG or JPEG, at most 5 MB. Only you can see them.": "PNG ή JPEG, έως 5 MB. Μόνο εσύ τα βλέπεις.",
   "A screenshot is at most 5 MB.": "Ένα στιγμιότυπο είναι έως 5 MB.",
   "Not added": "Δεν προστέθηκε",
-  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG."
+  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG.",
+  "Debug": "Εντοπισμός σφαλμάτων",
+  "Warnings and errors": "Προειδοποιήσεις και σφάλματα",
+  "What the app wrote to its log, newest first.": "Τι έγραψε η εφαρμογή στο αρχείο καταγραφής, με τα νεότερα πρώτα.",
+  "1 line, newest first. The app started at {since}.": "1 γραμμή, με τα νεότερα πρώτα. Η εφαρμογή ξεκίνησε στις {since}.",
+  "{n} lines, newest first. The app started at {since}.": "{n} γραμμές, με τα νεότερα πρώτα. Η εφαρμογή ξεκίνησε στις {since}.",
+  "Filter the log": "Φιλτράρισμα του αρχείου καταγραφής",
+  "Run, tick, job or request id": "Αναγνωριστικό εκτέλεσης, γύρου, εργασίας ή αιτήματος",
+  "Could not load the log": "Δεν φορτώθηκε το αρχείο καταγραφής",
+  "The log did not reload. These lines are from the last time it did.": "Το αρχείο καταγραφής δεν ανανεώθηκε. Αυτές οι γραμμές είναι από την τελευταία επιτυχημένη φόρτωση.",
+  "No lines match": "Καμία γραμμή δεν ταιριάζει",
+  "Try another level or id. The log starts again when the app restarts.": "Δοκίμασε άλλο επίπεδο ή αναγνωριστικό. Το αρχείο καταγραφής ξεκινά από την αρχή σε κάθε επανεκκίνηση της εφαρμογής.",
+  "No log lines yet": "Δεν υπάρχουν ακόμη γραμμές καταγραφής",
+  "Lines show here as the app works.": "Οι γραμμές εμφανίζονται εδώ καθώς δουλεύει η εφαρμογή.",
+  "Error trace": "Ίχνος σφάλματος",
+  "Secrets, emails and chat ids show as ***. Only admins see this page.": "Τα μυστικά, τα email και τα αναγνωριστικά συνομιλιών εμφανίζονται ως ***. Μόνο οι διαχειριστές βλέπουν αυτή τη σελίδα."
 }

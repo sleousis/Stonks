@@ -307,6 +307,17 @@ The API serves `GET /api/health` (liveness, used by Docker and Caddy) and `GET /
 
 A useful alert: `time() - stonks_scheduled_job_last_success_timestamp_seconds{job="tick"} > 26 * 3600` on weekdays.
 
+### Reading the log
+
+**System > Logs** (`/ops/logs`) shows admins the app's last 500 log lines, newest first, with no shell. Pick warnings and errors, or errors only, or type a run, tick, job or request id to see one action from start to end. A line opens to its other fields and its error trace. `/ops/logs?run=<id>` opens on one id.
+
+- The app keeps the lines in memory: the last 5,000, plus the last 1,000 warnings and errors. A restart starts the list again. The files and the container logs still hold the rest.
+- The list holds what the app process wrote. A scheduler, engine or lab worker that runs as its own process keeps its own log.
+- The server replaces secrets, emails, chat ids and names with `***` before a line leaves it.
+- It needs an admin in a signed-in browser (`platform.read`), never an API token. The route is `GET /api/ops/logs`.
+
+Every API answer carries an `x-request-id` header, and the request's log line has the same id. A signed-in caller may send its own `X-Request-ID` (8 to 64 letters, digits, `.`, `_` or `-`) and the server uses it. The MCP server and the scheduler do this and log the id when a call fails, so you can search for it here. An id from anyone who is not signed in is ignored.
+
 ### Intraday engine monitoring
 
 The intraday engine runs in its own process. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:

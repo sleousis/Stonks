@@ -41,6 +41,13 @@ export default [
     loadComponent: () => import('./deploys.page').then((m) => m.DeploysPage),
   },
   {
+    // The app's last log lines, redacted (REQ-OPS-OBS-8), admins only.
+    path: 'logs',
+    canActivate: [adminGuard],
+    title: msg('Logs'),
+    loadComponent: () => import('./logs.page').then((m) => m.LogsPage),
+  },
+  {
     path: 'data-quality',
     canActivate: [adminGuard],
     title: msg('Data quality'),

@@ -601,6 +601,64 @@ export type AnnotationView = {
 export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent';
 
 /**
+ * AppLogLine
+ */
+export type AppLogLine = {
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * Event
+     */
+    event: string;
+    /**
+     * Exception
+     */
+    exception?: string | null;
+    /**
+     * Fields
+     */
+    fields: {
+        [key: string]: string;
+    };
+    /**
+     * Level
+     */
+    level: 'debug' | 'info' | 'warning' | 'error';
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+};
+
+/**
+ * AppLogsView
+ */
+export type AppLogsView = {
+    /**
+     * Level
+     */
+    level?: 'debug' | 'info' | 'warning' | 'error' | null;
+    /**
+     * Lines
+     */
+    lines: Array<AppLogLine>;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Since
+     */
+    since: string;
+};
+
+/**
  * ArtifactFile
  */
 export type ArtifactFile = {
@@ -42898,6 +42956,64 @@ export type GetDrainResumeReportResponses = {
 };
 
 export type GetDrainResumeReportResponse = GetDrainResumeReportResponses[keyof GetDrainResumeReportResponses];
+
+export type GetAppLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Level
+         *
+         * this level and above
+         */
+        level?: 'debug' | 'info' | 'warning' | 'error' | null;
+        /**
+         * Run Id
+         *
+         * a run, tick, job or request id, in full
+         */
+        run_id?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/ops/logs';
+};
+
+export type GetAppLogsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAppLogsError = GetAppLogsErrors[keyof GetAppLogsErrors];
+
+export type GetAppLogsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppLogsView;
+};
+
+export type GetAppLogsResponse = GetAppLogsResponses[keyof GetAppLogsResponses];
 
 export type GetRetentionTableData = {
     body?: never;

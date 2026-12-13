@@ -107,6 +107,14 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
     keywords: ['deploy', 'updates', 'version', 'release', 'roll back', 'pause updates'],
   },
   {
+    // The app's last log lines (REQ-OPS-OBS-8).
+    path: '/ops/logs',
+    label: msg('Logs'),
+    workspace: 'System',
+    adminOnly: true,
+    keywords: ['log', 'errors', 'warnings', 'trace', 'run id', 'request id'],
+  },
+  {
     path: '/notifications/settings',
     label: msg('Alert settings'),
     workspace: 'Account',

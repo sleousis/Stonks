@@ -8,6 +8,7 @@ blocking the event loop.
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -53,7 +54,7 @@ from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
 from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
-from stonks.logging import get_logger
+from stonks.logging import REQUEST_ID_HEADER, get_logger
 
 _log = get_logger("stonks.api")
 
@@ -179,7 +180,13 @@ def create_app(
             allow_origins=[cfg.ui_origin],
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "Last-Event-ID", CSRF_HEADER],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Last-Event-ID",
+                CSRF_HEADER,
+                REQUEST_ID_HEADER,
+            ],
         )
     allowed = [*_LOOPBACK_HOSTS, *cfg.allowed_hosts]
     if cfg.host not in _WILDCARD_BINDS:  # "0.0.0.0" binds every address, names none
@@ -305,10 +312,29 @@ class _InFlightMiddleware:
             self.tracker.end(rid)
 
 
+#: Ids a caller may send: plain, bounded, and safe in a log line and a header.
+_REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{7,63}")
+
+
+def _client_request_id(scope: Scope) -> str | None:
+    """The caller's ``X-Request-ID`` when the caller is trusted, which means
+    the request carried a credential that checked out (REQ-API-CORE-5).
+    Anyone else's is ignored, so a stranger cannot write into the logs."""
+    if scope.get("state", {}).get("principal") is None:
+        return None
+    name = REQUEST_ID_HEADER.lower().encode()
+    sent = [value for key, value in scope.get("headers", []) if key.lower() == name]
+    if len(sent) != 1:
+        return None
+    text = sent[0].decode("latin-1")
+    return text if _REQUEST_ID.fullmatch(text) else None
+
+
 class _RequestLogMiddleware:
-    """One structured log line per request. Pure ASGI (not
-    ``BaseHTTPMiddleware``) so streamed SSE responses pass through
-    untouched. Logs the path only — never headers or query strings, which
+    """One structured log line per request, under the id the answer carries
+    in ``x-request-id``: the signed-in caller's own, else a new one. Pure
+    ASGI (not ``BaseHTTPMiddleware``) so streamed SSE responses pass
+    through untouched. Logs the path only — never headers or query strings, which
     may carry credentials."""
 
     def __init__(self, app: ASGIApp) -> None:
@@ -318,14 +344,17 @@ class _RequestLogMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        request_id = uuid.uuid4().hex[:12]
+        scope.setdefault("state", {})
+        request_id: str | None = None
         started = time.perf_counter()
         status = 500
 
         async def send_wrapper(message: Message) -> None:
-            nonlocal status
+            nonlocal status, request_id
             if message["type"] == "http.response.start":
                 status = message["status"]
+                # Known only now: the route has resolved the caller.
+                request_id = _client_request_id(scope) or uuid.uuid4().hex[:12]
                 headers = list(message.get("headers", []))
                 headers.append((b"x-request-id", request_id.encode()))
                 if scope.get("state", {}).get(LEGACY_CREDENTIAL_FLAG):
@@ -341,7 +370,7 @@ class _RequestLogMiddleware:
         finally:
             _log.info(
                 "api.request",
-                request_id=request_id,
+                request_id=request_id or _client_request_id(scope) or uuid.uuid4().hex[:12],
                 method=scope.get("method"),
                 path=scope.get("path"),
                 status=status,

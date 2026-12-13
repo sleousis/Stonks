@@ -46,6 +46,7 @@ ADMIN_PAGES = (
     "/ops/halts",
     "/ops/halts/all",
     "/ops/schedule",
+    "/ops/logs",
     "/ops/data-quality",
     "/universes",
     "/welcome",

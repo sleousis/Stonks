@@ -17,6 +17,8 @@ flowchart LR
   state --> dormant[dormant accounts: warn, then erase]
   lake --> prune[quarantined bars, ingest runs: 2 years]
   files --> logs[logs: 90 days]
+  state --> signin[sign-in records: 90 days]
+  state --> engine[engine telemetry: 365 days]
 ```
 
 ## The table
@@ -26,13 +28,20 @@ flowchart LR
 | `audit_log` | `audit_log` (state) | yes | at least 10 years (`records_years`) | nothing. Append only, never pruned. It survives an account's erasure under the pseudonymous user id and is in every backup of the state file. |
 | `trade_and_tax_records` | `orders`, `fills`, `portfolio_cash_flows`, `tax_lot_picks`, `corporate_action_ledger` (state) | yes | at least 10 years (`records_years`) | nothing. Never pruned, kept under the pseudonymous user id after an erasure. |
 | `log_files` | `*.log` files in `log_dirs` (default: `logs/` and `engine/` next to the state file) | yes | 90 days (`log_days`) | the retention job. Container logs are rotated by Docker (10 MB, 5 files). |
+| `login_attempts` | `login_attempts` (state) | yes | 90 days (`sign_in_days`, at least 90) | the retention job |
+| `ended_sessions` | signed-out and expired `sessions` (state) | yes | 90 days after the sign-out or the expiry (`sign_in_days`) | the retention job |
+| `expired_api_tokens` | `api_tokens` past their expiry (state) | yes | 90 days after the expiry (`sign_in_days`) | the retention job. A revoked token that has not expired is kept, because its row revokes the token again after a restore from an older backup. |
+| `intraday_snapshots` | five-minute `intraday_snapshots` (state) | yes | 365 days (`engine_telemetry_days`) | the retention job. End-of-day snapshots are not touched. |
+| `engine_status` | `engine_status` rows with their latency samples (state) | no | 365 days after the engine's last sign of life (`engine_telemetry_days`) | the retention job. A running engine's row is always fresh, so it stays. |
 | `quarantined_bars` | `quarantined_bars` (lake) | no | 2 years (`quarantine_days`) | the retention job |
 | `ingest_runs` | finished `ingest_runs` rows (lake) | no | 2 years (`ingest_run_days`) | the retention job. A running row is never pruned. |
 | `option_quotes` | end-of-day `option_quotes` rows (lake) | no | every day by default. Set `option_quote_days` to keep only that many days. | the retention job, once `option_quote_days` is set. `stonks db info` shows the rows and size per underlying. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
-Two rules live elsewhere:
+Three rules live elsewhere:
 
+- Spent and expired email links (`account_tokens`) are deleted after 30
+  days by the `account_cleanup` job.
 - Accounts never confirmed are deleted after 7 days by the `account_cleanup`
   job ([signup.md](signup.md)).
 - Backups follow `[backup.retention]` (7 daily, 4 weekly, 12 monthly).
@@ -66,6 +75,8 @@ enabled = true
 records_years = 10       # at least 10
 log_days = 90
 log_dirs = []            # empty: logs/ and engine/ next to the state file
+sign_in_days = 90        # login attempts, ended sessions, expired API tokens
+engine_telemetry_days = 365  # intraday P&L snapshots, stopped engines
 quarantine_days = 730
 ingest_run_days = 730
 dormant_months = 24

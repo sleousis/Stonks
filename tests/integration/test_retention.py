@@ -120,6 +120,141 @@ def test_log_files_older_than_90_days_are_deleted(db, tmp_path):
     assert not old.exists() and new.exists() and other.exists()
 
 
+# ---- sign-in records ---------------------------------------------------------------
+
+
+def _ago(days: float) -> str:
+    return _iso(NOW - timedelta(days=days))
+
+
+def _insert(db, table: str, **cols) -> None:
+    with SqliteState(db) as state:
+        state.execute(
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+            list(cols.values()),
+        )
+
+
+def _ids(db, table: str, column: str = "id") -> set[str]:
+    with SqliteState(db) as state:
+        return {r[0] for r in state.sql(f"SELECT {column} FROM {table}")}
+
+
+def test_old_login_attempts_sessions_and_tokens_are_pruned_and_the_audit_log_stays(db):
+    # REQ-ACCT-AUD-6
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    for email, days in (("old", 91), ("new", 89)):
+        _insert(
+            db, "login_attempts", email=email, stage="password", success=0, created_at=_ago(days)
+        )
+    for name, expires, revoked in (
+        ("revoked-old", _ago(-5), _ago(91)),
+        ("revoked-new", _ago(-5), _ago(89)),
+        ("expired-old", _ago(91), None),
+        ("live", _ago(-5), None),
+    ):
+        _insert(
+            db,
+            "sessions",
+            id_hash=name,
+            user_id=uid,
+            csrf_hash="c",
+            created_at=_ago(120),
+            last_seen_at=_ago(100),
+            expires_at=expires,
+            revoked_at=revoked,
+        )
+        _insert(
+            db,
+            "api_tokens",
+            id=name,
+            user_id=uid,
+            name=name,
+            token_hash=name,
+            scopes="[]",
+            created_at=_ago(120),
+            expires_at=expires,
+            revoked_at=revoked,
+        )
+    _insert(
+        db,
+        "api_tokens",
+        id="forever",
+        user_id=uid,
+        name="forever",
+        token_hash="forever",
+        scopes="[]",
+        created_at=_ago(900),
+    )
+    audit = _ids(db, "audit_log")
+
+    dry = _run(db, dry_run=True)
+    assert _counts(dry, "ended_sessions") == {"pruned": 2}
+    assert len(_ids(db, "sessions", "id_hash")) == 4
+
+    report = _run(db)
+    assert _counts(report, "login_attempts") == {"pruned": 1}
+    assert _counts(report, "ended_sessions") == {"pruned": 2}
+    assert _counts(report, "expired_api_tokens") == {"pruned": 1}
+    assert _ids(db, "login_attempts", "email") == {"new"}
+    assert _ids(db, "sessions", "id_hash") == {"revoked-new", "live"}
+    # a revoked token that has not expired stays: after a restore from an
+    # older backup, its row revokes the token again
+    assert _ids(db, "api_tokens") == {"revoked-old", "revoked-new", "live", "forever"}
+    assert audit <= _ids(db, "audit_log")
+
+
+def test_sign_in_records_cover_the_new_device_notice():
+    from stonks.auth.notices import NEW_DEVICE_DAYS
+
+    with pytest.raises(ValueError):
+        RetentionSettings(sign_in_days=NEW_DEVICE_DAYS - 1)
+
+
+# ---- engine telemetry --------------------------------------------------------------
+
+
+def test_old_engine_telemetry_is_pruned(db):
+    # REQ-ADV-IMON-11: latency samples live in the status row's snapshot
+    for days in (400, 10):
+        at = _ago(days)
+        _insert(
+            db,
+            "intraday_snapshots",
+            portfolio_id="pf",
+            day=at[:10],
+            at=at,
+            start_value=1.0,
+            value=1.0,
+            created_at=at,
+        )
+        _insert(
+            db,
+            "engine_status",
+            engine_id=f"e{days}",
+            calendar="XNYS",
+            state="stopped",
+            started_at=_ago(500),
+            updated_at=at,
+            snapshot_json='{"latency": {}}',
+        )
+    assert _counts(_run(db, engine_telemetry_days=500), "engine_status") == {"pruned": 0}
+    report = _run(db)
+    assert _counts(report, "intraday_snapshots") == {"pruned": 1}
+    assert _counts(report, "engine_status") == {"pruned": 1}
+    assert _ids(db, "engine_status", "engine_id") == {"e10"}
+    assert _ids(db, "intraday_snapshots", "at") == {_ago(10)}
+
+
+def test_the_row_pruner_refuses_the_audit_log_and_the_bars(db):
+    from stonks.retention.state_rows import prune_state_rows
+
+    ctx = RetentionContext(settings=RetentionSettings(), now=NOW)
+    for table in ("audit_log", "bars"):
+        with pytest.raises(ValueError):
+            prune_state_rows(ctx, table, "created_at < ?", _ago(1))
+
+
 # ---- lake rows -------------------------------------------------------------------------
 
 

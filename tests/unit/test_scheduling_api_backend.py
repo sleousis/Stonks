@@ -118,6 +118,22 @@ def test_client_refuses_token_over_plain_http_to_remote_host():
     SchedulerApiClient("http://localhost:8000", token=TOKEN).close()
 
 
+def test_each_call_carries_its_own_request_id():
+    # REQ-API-CORE-5: the API logs its line under the same id
+    sent = []
+
+    def handler(request):
+        sent.append(request.headers["x-request-id"])
+        return httpx2.Response(200, json={})
+
+    client = SchedulerApiClient(
+        "http://127.0.0.1:8000", token=TOKEN, transport=httpx2.MockTransport(handler)
+    )
+    client.get("/api/jobs/x")
+    client.get("/api/jobs/x")
+    assert len(set(sent)) == 2 and all(i.startswith("sched_") for i in sent)
+
+
 def test_client_errors_are_typed_and_redacted():
     def handler(request):
         return httpx2.Response(401, json={"title": "Unauthorized", "detail": f"bad {TOKEN}"})

@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -55,6 +55,10 @@ class RetentionContext:
     def iso_now(self) -> str:
         """``now`` as the ISO-8601 UTC text the state file stores."""
         return self.now.astimezone(UTC).isoformat(timespec="seconds")
+
+    def iso_before(self, age: timedelta) -> str:
+        """The moment ``age`` ago, in the same form as :meth:`iso_now`."""
+        return (self.now - age).astimezone(UTC).isoformat(timespec="seconds")
 
 
 class RetentionRule(ABC):
