@@ -10,11 +10,14 @@ Normalization and persistence are the pipeline's job; sources don't touch the la
 
 from __future__ import annotations
 
+import functools
+import math
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Iterable, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
-from typing import Protocol
+from datetime import UTC, date, datetime
+from typing import Any, Protocol
 
 from stonks.core.interval import Interval
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -26,6 +29,7 @@ from stonks.ingest.metadata_bundle import (
     MetadataBundle,
 )
 from stonks.ingest.option_schemas import OptionQuoteRow
+from stonks.ingest.quality_config import AnswerGuardConfig
 from stonks.ingest.reference_schemas import (
     ExchangeDetailsRow,
     IdentifierPage,
@@ -48,6 +52,9 @@ from stonks.ingest.schemas import (
     RawPriceBar,
     SymbolListing,
 )
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.ingest.sources")
 
 
 class DataSourceError(RuntimeError):
@@ -82,6 +89,138 @@ class UnsupportedCapabilityError(DataSourceError):
     the unit as failed and moves on instead of aborting the run."""
 
 
+class AnswerTooLargeError(DataSourceError):
+    """A vendor answer was larger than the answer guard allows: more bytes
+    than ``max_answer_bytes``, or more rows than the requested range can
+    hold (REQ-DATA-SRC-14). Refused for that ticker only: the pipeline
+    soft-fails it like any other :class:`DataSourceError`."""
+
+
+def check_answer_size(response: Any, max_bytes: int, *, what: str) -> None:
+    """Refuse an HTTP ``response`` whose body is over ``max_bytes``.
+
+    A declared ``Content-Length`` over the cap is refused before the body
+    is touched. The body's own length is measured too, as a compressed
+    answer declares only its wire size.
+    ``what`` names the request in the error (never a key)."""
+    headers = getattr(response, "headers", None) or {}
+    declared = headers.get("Content-Length") if hasattr(headers, "get") else None
+    try:
+        size = int(declared) if declared is not None else None
+    except (TypeError, ValueError):
+        size = None
+    if size is None or size <= max_bytes:
+        # a compressed answer declares its wire size: measure the body too
+        body = getattr(response, "content", None)
+        if isinstance(body, bytes | bytearray):
+            size = max(size or 0, len(body))
+    if size is not None and size > max_bytes:
+        raise AnswerTooLargeError(
+            f"the answer for {what} is {size:,} bytes, over the {max_bytes:,} byte limit"
+        )
+
+
+def read_json_capped(response: Any, max_bytes: int, *, what: str) -> Any:
+    """The JSON of an HTTP ``response`` after :func:`check_answer_size`, so
+    an oversized body is refused before it is parsed (parsed JSON takes
+    several times the bytes it came from)."""
+    check_answer_size(response, max_bytes, what=what)
+    return response.json()
+
+
+def _range_days(since: date | None, until: date | None) -> int | None:
+    if since is None:
+        return None
+    end = until or datetime.now(UTC).date()
+    return max((end - since).days, 0) + 1
+
+
+def _row_cap(guard: AnswerGuardConfig, days: int | None, per_day: float) -> int | None:
+    if days is None:
+        return None
+    return math.ceil(days * per_day * guard.row_slack) + guard.extra_rows
+
+
+def _refuse_over(rows: list[Any], cap: int | None, what: str) -> list[Any]:
+    if cap is not None and len(rows) > cap:
+        raise AnswerTooLargeError(
+            f"the answer for {what} has {len(rows):,} rows, more than the {cap:,} "
+            "the requested range can hold"
+        )
+    return rows
+
+
+def _guard_prices(method: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(method)
+    def guarded(
+        self: DataSource, ticker: str, since: date | None = None, until: date | None = None
+    ) -> Any:
+        rows = method(self, ticker, since, until)
+        guard = self.answer_guard
+        if not guard.enabled:
+            return rows
+        days = _range_days(since, until)
+        cap = _row_cap(guard, days, 1.0) if days is not None else guard.max_rows_open_range
+        return _refuse_over(list(rows), cap, f"{ticker} daily bars")
+
+    guarded.__answer_guarded__ = True  # type: ignore[attr-defined]
+    return guarded
+
+
+def _guard_intraday(method: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(method)
+    def guarded(
+        self: DataSource,
+        ticker: str,
+        interval: Interval,
+        since: date | None = None,
+        until: date | None = None,
+    ) -> Any:
+        rows = method(self, ticker, interval, since, until)
+        guard = self.answer_guard
+        if not guard.enabled:
+            return rows
+        per_day = 86_400 / max(interval.seconds, 1)
+        cap = _row_cap(guard, _range_days(since, until), per_day)
+        return _refuse_over(list(rows), cap, f"{ticker} {interval.code} bars")
+
+    guarded.__answer_guarded__ = True  # type: ignore[attr-defined]
+    return guarded
+
+
+def _guard_bulk(method: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(method)
+    def guarded(self: DataSource, exchange: str, day: date) -> Any:
+        rows = method(self, exchange, day)
+        guard = self.answer_guard
+        if not guard.enabled:
+            return rows
+        rows = list(rows)
+        counts = Counter(getattr(r, "ticker", None) for r in rows)
+        flooded = {t for t, n in counts.items() if n > guard.extra_rows + 1}
+        if not flooded:
+            return rows
+        _log.warning(
+            "ingest.answer_guard.bulk_dropped",
+            source=self.source_id,
+            exchange=exchange,
+            day=day.isoformat(),
+            tickers=sorted(str(t) for t in flooded)[:20],
+            dropped=len(flooded),
+        )
+        return [r for r in rows if getattr(r, "ticker", None) not in flooded]
+
+    guarded.__answer_guarded__ = True  # type: ignore[attr-defined]
+    return guarded
+
+
+_GUARDED_METHODS: dict[str, Callable[[Callable[..., Any]], Callable[..., Any]]] = {
+    "fetch_prices": _guard_prices,
+    "fetch_intraday_bars": _guard_intraday,
+    "fetch_bulk_eod": _guard_bulk,
+}
+
+
 @dataclass(frozen=True)
 class ApiUsage:
     """What the vendor says the account used today, in its own units
@@ -102,7 +241,30 @@ class RequestMeter(Protocol):
 
 
 class DataSource(ABC):
+    """See the module doc. Every subclass's bar fetches (``fetch_prices``,
+    ``fetch_intraday_bars``, ``fetch_bulk_eod``) pass the answer guard
+    (:class:`AnswerGuardConfig`, REQ-DATA-SRC-14) on their way out, so no
+    vendor can skip it. HTTP sources read JSON through
+    :func:`read_json_capped` with :attr:`answer_guard`'s byte cap."""
+
     source_id: str  # unique id, e.g. "eodhd", "yahoo"
+    _answer_guard: AnswerGuardConfig = AnswerGuardConfig()
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        for name, wrap in _GUARDED_METHODS.items():
+            method = cls.__dict__.get(name)
+            if callable(method) and not getattr(method, "__answer_guarded__", False):
+                setattr(cls, name, wrap(method))
+
+    @property
+    def answer_guard(self) -> AnswerGuardConfig:
+        """The size limits this source applies to vendor answers."""
+        return self._answer_guard
+
+    def set_answer_guard(self, guard: AnswerGuardConfig) -> None:
+        """Use ``guard`` (``[sources.guard]``) instead of the defaults."""
+        self._answer_guard = guard
 
     def set_request_meter(self, meter: RequestMeter | None) -> None:
         """Have ``meter`` told about every request this source sends.
