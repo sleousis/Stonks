@@ -210,6 +210,9 @@ jobs:
       # REQ-OPS-CI-14: the changelog names each migration that cannot be undone.
       - name: One-way migrations are marked in the changelog
         run: uv run python -m tools.one_way_check
+      # REQ-QUAL-SEC-1: every ASVS item has a row, and the files it names exist.
+      - name: Security checklist is whole
+        run: uv run python -m tools.asvs_check
 
   # The whole suite (tests == all) over CI_SHARDS shards with coverage, or a
   # pull request's selection (tests == some) over as many shards as it

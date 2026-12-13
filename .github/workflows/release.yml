@@ -55,6 +55,11 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 -m tools.one_way_check --release "$VERSION"
+      # REQ-QUAL-SEC-1: the checklist was read again for this version.
+      - name: Security checklist was reviewed
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 -m tools.asvs_check --release "$VERSION"
 
   image:
     needs: verify

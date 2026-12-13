@@ -21,6 +21,9 @@ uv run pytest -n auto            # unit + integration tests in parallel; no netw
 uv run pytest tests/unit/test_params_spec.py -k "tunable"   # one test by path + keyword
 STONKS_RUN_LIVE_TESTS=1 uv run pytest -m live   # live API contract tests (real keys in .env)
 uv run ruff check . && uv run ruff format .
+uv run python -m tools.text_gate               # words: no em dash in docs, never "closed to strangers", P-numbers exist
+uv run python -m tools.one_way_check           # migrations that cannot be undone are named in CHANGELOG.md (CONTRIBUTING.md, Migrations)
+uv run python -m tools.asvs_check              # docs/security-asvs.md has every ASVS item
 uv run python -m tools.pyright_gate            # pyright, fails on errors not in the baseline
 uv run pytest -n auto --cov --cov-report=json && uv run python -m tools.coverage_gate coverage.json
 uv run --with cosmic-ray python -m tools.mutation --only pnl   # mutation testing (slow)

@@ -18,6 +18,12 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - state migration 073: old assistant chats become a tree of messages, and turns a crash left running are closed.
 - state migration 078: an API token without an end date gets one.
 
+### Checks
+
+- CodeQL runs on every pull request that changes code, and a high finding from CodeQL, `npm audit` or `pip-audit` fails the build unless `.github/audit/allowlist.json` names it with a reason and an end date.
+- A security checklist against OWASP ASVS 5.0 level 2: `docs/security-asvs.md`.
+- Every release is tested by upgrading a copy of the data of the releases before it, and its notes name the upgrades that cannot be undone.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.

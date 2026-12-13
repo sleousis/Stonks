@@ -342,6 +342,24 @@ Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_
 
 `tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. What is left: an audit hook is not a hard boundary on its own, so a bug in CPython or a native library could still reach the OS; on Linux as root, or where user namespaces are off, the process and network limits rest on the audit hook. Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
 
+## Security checks in CI
+
+The security checklist, every level 1 and 2 item of OWASP ASVS 5.0 with its proof or its gap, is [security-asvs.md](security-asvs.md).
+
+Every pull request that touches code runs `pip-audit`, `npm audit` and CodeQL (Python and TypeScript). A new finding of high severity (a CodeQL score of 7.0 or more) fails the build. So does any `pip-audit` finding.
+
+To accept a finding for now, add an entry to `.github/audit/allowlist.json`:
+
+| Field | Meaning |
+|---|---|
+| `tool` | `codeql`, `npm` or `pip` |
+| `id` | the rule or advisory the failing job prints |
+| `path` | CodeQL only: the file the finding is in |
+| `reason` | why it is safe to wait |
+| `expires` | `YYYY-MM-DD`, at most a year away |
+
+After that day the entry stops counting and the build fails again. Fix it, or look at it afresh and write a new reason. `uv run python -m tools.audit_allowlist check` checks the file.
+
 ## Settings
 
 The `[auth]` section of `config/default.toml`. Each value can be overridden by `STONKS_AUTH_<NAME>` in the environment.
