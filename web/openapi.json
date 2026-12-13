@@ -6936,6 +6936,28 @@
             "title": "Rows",
             "type": "integer"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
@@ -35339,6 +35361,16 @@
             },
             "title": "State Migrations Applied",
             "type": "array"
+          },
+          "tokens_revoked": {
+            "default": 0,
+            "title": "Tokens Revoked",
+            "type": "integer"
+          },
+          "tokens_working": {
+            "default": 0,
+            "title": "Tokens Working",
+            "type": "integer"
           }
         },
         "required": [
@@ -48539,6 +48571,17 @@
             "title": "Restated Tickers",
             "type": "array"
           },
+          "restored_since_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored Since Run"
+          },
           "run_id": {
             "anyOf": [
               {
@@ -48549,6 +48592,17 @@
               }
             ],
             "title": "Run Id"
+          },
+          "run_on_restored_lake": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run On Restored Lake"
           },
           "score_delta": {
             "anyOf": [

@@ -89,6 +89,10 @@ class RestoreResultView(BaseModel):
     deletions_replayed: int = 0
     #: Books at a broker halted until a reconcile passes.
     halted_portfolios: list[str] = Field(default_factory=list)
+    #: API tokens that still work in the restored data, and tokens revoked
+    #: since the backup that were revoked again.
+    tokens_working: int = 0
+    tokens_revoked: int = 0
     #: How to switch the install to the restored data.
     next_steps: list[str]
 
@@ -206,11 +210,14 @@ class BackupService:
             state_migrations_applied=result.state_migrations_applied,
             sessions_ended=result.secured.sessions_ended,
             deletions_replayed=len(result.secured.deletions_replayed),
+            tokens_working=result.secured.tokens_working,
+            tokens_revoked=result.secured.tokens_revoked,
             halted_portfolios=[h.portfolio_id for h in result.secured.halted],
             next_steps=[
                 "Stop every Stonks process (server, scheduler, CLI).",
                 f"Point STONKS_DATA_DIR at {data_dir}, or move its files over the live data.",
-                "Start Stonks again. Everyone signs in again.",
+                "Start Stonks again. Everyone signs in again, and each person gets a notice"
+                " that says which of their API tokens still work.",
                 *(
                     ["Run a reconcile on each halted book, then an admin clears its halt."]
                     if result.secured.halted
