@@ -68,6 +68,8 @@ class StreamHealth:
     last_event_at: datetime | None = None
     last_heartbeat_at: datetime | None = None
     bars_written: int = 0
+    #: Bars the quality checks kept out of the store (REQ-DATA-INT-5).
+    bars_quarantined: int = 0
     late_ticks: int = 0
     write_errors: int = 0
     subscriber_errors: int = 0
@@ -116,6 +118,7 @@ class StreamHealth:
             "last_event_at": iso(self.last_event_at),
             "last_heartbeat_at": iso(self.last_heartbeat_at),
             "bars_written": self.bars_written,
+            "bars_quarantined": self.bars_quarantined,
             "late_ticks": self.late_ticks,
             "write_errors": self.write_errors,
             "subscriber_errors": self.subscriber_errors,
@@ -149,6 +152,7 @@ class StreamHealth:
             last_event_at=when("last_event_at"),
             last_heartbeat_at=when("last_heartbeat_at"),
             bars_written=int(data.get("bars_written") or 0),
+            bars_quarantined=int(data.get("bars_quarantined") or 0),
             late_ticks=int(data.get("late_ticks") or 0),
             write_errors=int(data.get("write_errors") or 0),
             subscriber_errors=int(data.get("subscriber_errors") or 0),
@@ -233,6 +237,12 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
             "Bars written to the bar store.",
             "counter",
             health.bars_written,
+        ),
+        one(
+            "stonks_stream_bars_quarantined_total",
+            "Bars the quality checks kept out of the bar store.",
+            "counter",
+            health.bars_quarantined,
         ),
         one(
             "stonks_stream_late_ticks_total",
