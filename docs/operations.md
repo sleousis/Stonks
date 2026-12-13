@@ -1572,6 +1572,8 @@ The summary shows implementation shortfall in basis points of the traded value a
 - `convention`: how much more the live fill paid than a backtest would have, which fills at the next session's open. A paper book fills at that open, so its `convention` is zero.
 - `model` and `gap`: the cost model's estimate and the realised shortfall minus that estimate. A gap that stays above zero means the cost model is too cheap.
 
+An order with no decision price (a manual order placed while prices were stale, or an imported trade) has no shortfall. The journal keeps its row with the reason, and the summary leaves it out and says how many it left out.
+
 The next session's open and close arrive a day later. The tick fills them in after every run, and `stonks tca refresh` does it by hand. For an external broker the arrival price is that next open. For a paper book it is the open it filled at, before costs.
 
 The go-live report shows the strategy's live shortfall next to the modelled cost. The same numbers are in the API under `/api/tca` and in the MCP tools `tca_summary`, `trade_journal` and `order_tca`. A trader only sees the orders of their own portfolios and edits only their own notes.

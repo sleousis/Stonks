@@ -118,6 +118,26 @@ describe('TcaSummary', () => {
     expect(table.textContent).toContain('AAPL.US');
   });
 
+  it('counts the orders left out for want of a decision price', async () => {
+    for (const r of await both()) {
+      const by = byOf(r);
+      r.flush(
+        by === 'all'
+          ? summary({ orders_without_decision: 2 })
+          : summary({ by: 'strategy', groups: [group({ key: 'momentum-v3' })] }),
+      );
+    }
+    await settle();
+    expect(el.querySelector('.left-out')?.textContent).toContain(
+      '2 orders have no decision price, so these figures leave them out.',
+    );
+  });
+
+  it('says nothing about left-out orders when there are none', async () => {
+    await flushSummaries('strategy');
+    expect(el.querySelector('.left-out')).toBeNull();
+  });
+
   it('shows a calm empty state before the first order', async () => {
     for (const r of await both()) {
       r.flush(summary({ groups: [] }));

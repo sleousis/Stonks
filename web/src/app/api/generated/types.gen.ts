@@ -1553,7 +1553,7 @@ export type BehaviourView = {
     /**
      * Versus Strategies
      *
-     * Trades with, against or without a view of the active strategies' signals at the entry.
+     * Trades with, against or without a view of the signals of the strategies that were active on the entry day.
      */
     versus_strategies: Array<BehaviourBucketView>;
     /**
@@ -8670,6 +8670,10 @@ export type JournalEntryView = {
     quantity: number;
     shortfall: ShortfallView | null;
     /**
+     * Shortfall Missing
+     */
+    shortfall_missing?: 'no_decision_price' | null;
+    /**
      * Side
      */
     side: string;
@@ -10509,6 +10513,12 @@ export type LookThroughView = {
     funds_without_list?: Array<string>;
     look_through: LookThrough;
     /**
+     * Not Looked Through
+     *
+     * Holdings with no matching ticker, so no list can split them. Each counts whole at its value.
+     */
+    not_looked_through?: Array<NotLookedThroughView>;
+    /**
      * Notes
      */
     notes: Array<string>;
@@ -12048,6 +12058,27 @@ export type NoTradesView = {
     params?: {
         [key: string]: string | number;
     };
+};
+
+/**
+ * NotLookedThroughView
+ *
+ * A holding no ticker maps to (a synced account's fund Stonks does not
+ * know), counted whole at its value (REQ-BOOKS-LT-9).
+ */
+export type NotLookedThroughView = {
+    /**
+     * Symbol
+     *
+     * The broker's symbol.
+     */
+    symbol: string;
+    /**
+     * Value
+     *
+     * Market value in the book.
+     */
+    value: number;
 };
 
 /**
@@ -23676,6 +23707,10 @@ export type TcaSummaryView = {
      * Groups Base
      */
     groups_base?: Array<TcaMoneyView>;
+    /**
+     * Orders Without Decision
+     */
+    orders_without_decision?: number;
     /**
      * Portfolio Id
      */

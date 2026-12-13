@@ -8347,5 +8347,10 @@
   "The trade these reviews were about is no longer in this portfolio, for example because an import was undone. They are kept here and never move to another trade.": "Η συναλλαγή που αφορούσαν αυτές οι αξιολογήσεις δεν είναι πια σε αυτό το χαρτοφυλάκιο, για παράδειγμα επειδή αναιρέθηκε μια εισαγωγή. Φυλάσσονται εδώ και δεν μεταφέρονται ποτέ σε άλλη συναλλαγή.",
   "Unknown ticker": "Άγνωστο σύμβολο",
   "on {day}": "στις {day}",
-  "No close stored, last fill price shown": "Δεν υπάρχει αποθηκευμένο κλείσιμο, εμφανίζεται η τελευταία τιμή εκτέλεσης"
+  "No close stored, last fill price shown": "Δεν υπάρχει αποθηκευμένο κλείσιμο, εμφανίζεται η τελευταία τιμή εκτέλεσης",
+  "not looked through, no matching ticker": "χωρίς ανάλυση, κανένα αντίστοιχο σύμβολο",
+  "1 order has no decision price, so these figures leave it out.": "1 εντολή δεν έχει τιμή απόφασης, οπότε αυτά τα στοιχεία δεν την περιλαμβάνουν.",
+  "{n} orders have no decision price, so these figures leave them out.": "{n} εντολές δεν έχουν τιμή απόφασης, οπότε αυτά τα στοιχεία δεν τις περιλαμβάνουν.",
+  "No decision price": "Χωρίς τιμή απόφασης",
+  "This order recorded no decision price, for example a manual order placed while prices were stale or an imported trade. It has no shortfall, and cost summaries leave it out.": "Αυτή η εντολή δεν κατέγραψε τιμή απόφασης, για παράδειγμα μια χειροκίνητη εντολή που δόθηκε ενώ οι τιμές ήταν παλιές ή μια εισαγόμενη συναλλαγή. Δεν έχει απόκλιση εκτέλεσης και οι συνόψεις κόστους δεν την περιλαμβάνουν."
 }

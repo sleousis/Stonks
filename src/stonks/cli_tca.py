@@ -116,8 +116,16 @@ def summary(
             ticker=ticker,
         )
     )
+    left_out = view.orders_without_decision
+    note = (
+        f"{left_out} order{'' if left_out == 1 else 's'} with no decision price left out"
+        if left_out
+        else None
+    )
     if not view.groups:
         console.print("no orders with a recorded decision")
+        if note:
+            console.print(note)
         return
     table = Table(title=f"implementation shortfall, bps ({pf}, by {by})")
     for col in (
@@ -151,6 +159,8 @@ def summary(
             _bps(g.model_gap_bps),
         )
     console.print(table)
+    if note:
+        console.print(note)
 
 
 @app.command("journal")

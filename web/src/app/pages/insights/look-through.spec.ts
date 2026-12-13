@@ -90,6 +90,30 @@ describe('LookThroughPanel', () => {
     expect(rows.at(-1)).toMatchObject({ label: 'Not in the fund list', value: 4_500 });
   });
 
+  it('tags a synced holding with no matching ticker as not looked through', () => {
+    // REQ-BOOKS-LT-9: listed with its value, never dropped.
+    const lt = {
+      ...LOOK_THROUGH.look_through,
+      names: [
+        {
+          key: 'IE00WORLD',
+          name: null,
+          value: 300,
+          weight: 0.03,
+          direct_value: 300,
+          fund_value: 0,
+          funds: [],
+        },
+      ],
+    };
+    const rows = lookThroughRows(lt, 'names', 10_000, [], ['IE00WORLD']);
+    expect(rows[0]).toMatchObject({
+      key: 'IE00WORLD',
+      value: 300,
+      detail: 'not looked through, no matching ticker',
+    });
+  });
+
   it('switches to sectors and names the unlisted rest plainly', async () => {
     const { fixture, el } = await render();
     (await nextRequest(http, '/api/insights/look-through')).flush(LOOK_THROUGH);

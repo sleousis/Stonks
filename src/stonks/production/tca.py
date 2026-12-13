@@ -73,6 +73,11 @@ DecisionTrigger = Literal["signal", "exit_no_pick", "risk_rule", "manual", "stop
 #: How :func:`summarize` groups orders.
 #: ``algo``: the execution algo that worked the order (``plain`` for none,
 #: roadmap 23.16).
+#: Why an order has no shortfall: it recorded no decision price (a manual
+#: order placed while prices were stale, or an imported trade), so there is
+#: nothing to measure the fills against (REQ-BOOKS-TCA-11).
+ShortfallMissing = Literal["no_decision_price"]
+
 GroupBy = Literal["all", "strategy", "ticker", "portfolio", "algo", "day", "week", "month"]
 GROUP_BYS: tuple[GroupBy, ...] = (
     "all",
@@ -603,26 +608,82 @@ def load_order_tca(
     first."""
     if not tca_recorded(state):
         return []
-    where, params = ledger_filter(state, "orders", portfolio_id)
-    clauses = [where, "decision_price IS NOT NULL", "decision_price > 0"]
-    if since is not None:
-        clauses.append("decided_at >= ?")
-        params.append(since.isoformat())
-    if until is not None:
-        clauses.append("substr(decided_at, 1, 10) <= ?")
-        params.append(until.isoformat())
-    for col, value in (("strategy_id", strategy_id), ("ticker", ticker), ("client_id", client_id)):
-        if value is not None:
-            clauses.append(f"{col} = ?")
-            params.append(value)
+    where, params = _tca_filter(
+        state,
+        portfolio_id,
+        "decision_price IS NOT NULL AND decision_price > 0",
+        "decided_at",
+        since=since,
+        until=until,
+        strategy_id=strategy_id,
+        ticker=ticker,
+        client_id=client_id,
+    )
     orders = state.sql(
-        f"SELECT * FROM orders WHERE {' AND '.join(clauses)} ORDER BY decided_at, client_id",
+        f"SELECT * FROM orders WHERE {where} ORDER BY decided_at, client_id",
         params,
     )
     if not orders:
         return []
     fills = _fills_by_order(state, [r["client_id"] for r in orders])
     return [_order_tca(dict(r), fills.get(r["client_id"], [])) for r in orders]
+
+
+def count_without_decision(
+    state: SqliteState,
+    portfolio_id: str | None,
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    strategy_id: str | None = None,
+    ticker: str | None = None,
+) -> int:
+    """Orders :func:`load_order_tca` leaves out under the same filters
+    because they recorded no decision price, dated by when they were
+    placed. Summaries report the count so a gap is never silent
+    (REQ-BOOKS-TCA-11)."""
+    if not tca_recorded(state):
+        return 0
+    where, params = _tca_filter(
+        state,
+        portfolio_id,
+        "(decision_price IS NULL OR decision_price <= 0)",
+        "COALESCE(decided_at, created_at)",
+        since=since,
+        until=until,
+        strategy_id=strategy_id,
+        ticker=ticker,
+    )
+    return int(state.sql(f"SELECT COUNT(*) FROM orders WHERE {where}", params)[0][0])
+
+
+def _tca_filter(
+    state: SqliteState,
+    portfolio_id: str | None,
+    decision: str,
+    day_col: str,
+    *,
+    since: date | None,
+    until: date | None,
+    strategy_id: str | None,
+    ticker: str | None,
+    client_id: str | None = None,
+) -> tuple[str, list[Any]]:
+    """The ``WHERE`` predicate and parameters of a TCA read: the caller's
+    ledger, the ``decision`` condition and the day window on ``day_col``."""
+    where, params = ledger_filter(state, "orders", portfolio_id)
+    clauses = [where, decision]
+    if since is not None:
+        clauses.append(f"{day_col} >= ?")
+        params.append(since.isoformat())
+    if until is not None:
+        clauses.append(f"substr({day_col}, 1, 10) <= ?")
+        params.append(until.isoformat())
+    for col, value in (("strategy_id", strategy_id), ("ticker", ticker), ("client_id", client_id)):
+        if value is not None:
+            clauses.append(f"{col} = ?")
+            params.append(value)
+    return " AND ".join(clauses), params
 
 
 def _fills_by_order(state: SqliteState, client_ids: Sequence[str]) -> dict[str, list[FillLeg]]:
@@ -800,6 +861,12 @@ class JournalEntry:
     @property
     def trigger(self) -> str | None:
         return (self.context or {}).get("trigger")
+
+    @property
+    def shortfall_missing(self) -> ShortfallMissing | None:
+        """Why the shortfall is empty: the journal reads one only from a
+        recorded decision price."""
+        return None if self.shortfall is not None else "no_decision_price"
 
     @property
     def next_session_move_bps(self) -> float | None:

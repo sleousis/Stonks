@@ -94,6 +94,16 @@ describe('JournalTradePage', () => {
     expect(el.querySelectorAll('.shots img').length).toBe(1);
   });
 
+  it('keeps a review holding markup as plain text in the form', async () => {
+    // REQ-BOOKS-SEC-1: a script payload in a review never runs.
+    const payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+    create(true);
+    await load(detail({ review: payload }));
+    expect(el.querySelector<HTMLTextAreaElement>('#review-text')!.value).toBe(payload);
+    expect(el.querySelector('.review-panel img, .review-panel script')).toBeNull();
+    expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
+  });
+
   it('shows the legs with R, excursions and the stop it came from', async () => {
     create(true);
     await load();

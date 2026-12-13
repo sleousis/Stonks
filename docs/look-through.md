@@ -54,6 +54,8 @@ is `get_look_through`.
 
 - A fund with no list stays whole, so the numbers match the plain
   allocation.
+- A synced holding with no matching ticker is listed as not looked
+  through, with its value. It counts whole as one name and is never dropped.
 - Fund lists often leave out small holdings. That rest shows as "Not in the
   fund lists".
 - A holding's sector and country come from `instruments` when Stonks knows

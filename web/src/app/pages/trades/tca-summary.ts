@@ -118,6 +118,19 @@ const KEY_LABELS: Record<Grouping, string> = {
           }}
         </p>
       }
+      @if (leftOut(); as n) {
+        <!-- REQ-BOOKS-TCA-11: orders with no decision price never vanish silently. -->
+        <p class="lead left-out">
+          @if (n === 1) {
+            {{ '1 order has no decision price, so these figures leave it out.' | t }}
+          } @else {
+            {{
+              '{n} orders have no decision price, so these figures leave them out.'
+                | t: { n: count(n) }
+            }}
+          }
+        </p>
+      }
     </section>
 
     <!-- With no trades yet the totals already say so: no second empty section. -->
@@ -193,6 +206,11 @@ export class TcaSummary {
     const g = this.totals.value().groups[0];
     return g && g.orders > 0 ? g : null;
   });
+
+  /** Orders the totals leave out because they recorded no decision price. */
+  protected readonly leftOut = computed(() =>
+    this.totals.hasValue() ? (this.totals.value().orders_without_decision ?? 0) : 0,
+  );
 
   /** The totals loaded and hold no order: nothing to break down (the page hides the journal too). */
   readonly noTrades = computed(
