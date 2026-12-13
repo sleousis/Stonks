@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from stonks.app.errors import ConfigurationError
 from stonks.app.ingest import IngestRequest
 from stonks.app.jobs import JobRunner, JobStore
 from stonks.ingest.pipeline import IngestPipeline
@@ -255,7 +256,12 @@ def test_a_missing_vendor_key_fails_the_job_plainly(settings, seeded):
     services = Services.create(AppContext(settings))
     services.start()
     try:
-        job = services.jobs.wait(services.ingest.submit(PRICES).id, timeout=WAIT)
+        # asking for an update says so at once, before there is a job
+        with pytest.raises(ConfigurationError, match="EODHD_API_KEY"):
+            services.ingest.submit(PRICES)
+        # a job queued while the key was still there fails with the reason
+        queued = services.runner.submit("ingest", PRICES.model_dump(mode="json"))
+        job = services.jobs.wait(queued.id, timeout=WAIT)
     finally:
         services.shutdown()
     assert job.status == "failed"

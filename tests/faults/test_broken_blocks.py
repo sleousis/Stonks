@@ -72,7 +72,6 @@ def _notify(client, faults, monkeypatch) -> Iterator[None]:
 def _assistant(client, faults, monkeypatch) -> Iterator[None]:
     """The model server is gone."""
     context = client.app.state.services.context
-    context.base_settings.assistant.enabled = True
     context.base_settings.assistant.base_url = faults.dead_model()
     context.invalidate_settings()
     yield
@@ -111,8 +110,8 @@ def test_a_broken_block_is_named_and_stops_nothing_else(client, faults, monkeypa
     with break_it(client, faults, monkeypatch):
         report = client.get("/api/health/report", headers=AUTH)
         assert report.status_code == 200
-        named = {b["block"]: b["message"] for b in report.json()["degraded_blocks"]}
-        assert sentence in named.get(block, ""), named
+        named = [(b["block"], b["message"]) for b in report.json()["degraded_blocks"]]
+        assert any(b == block and sentence in message for b, message in named), named
         live = client.get("/api/health")
         assert live.status_code == 200 and live.json()["degraded"] is True
 

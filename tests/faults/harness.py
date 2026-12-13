@@ -153,7 +153,8 @@ class Faults:
     def state_held(self, path: Path, *, wait_seconds: float = 0.1) -> Iterator[None]:
         """Another connection holds the state DB's write lock. New
         connections wait ``wait_seconds`` for it instead of ten seconds."""
-        holder = sqlite3.connect(str(path), isolation_level=None)
+        # a test may end the block from another thread than it began on
+        holder = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)
         holder.execute("BEGIN IMMEDIATE")
         try:
             with self._monkeypatch.context() as patch:
