@@ -142,13 +142,19 @@ def test_rerun_across_the_accounts_upgrade_keeps_default_client_ids(
     """A tick run on the pre-accounts schema, then the migration, then a
     same-day re-run: the default portfolio's client ids are unchanged, so
     nothing is placed twice."""
-    from tests.integration.accounts.legacy import legacy_state, migrate_to_current
+    from tests.integration.accounts.legacy import (
+        legacy_state,
+        migrate_to_current,
+        register_legacy,
+    )
 
     state = legacy_state(tmp_path / "state.sqlite", monkeypatch)
     registry = StrategyRegistry(state=state, artifacts_dir=tmp_path / "artifacts")
-    sid = registry.register(
+    sid = register_legacy(
+        state,
+        tmp_path / "artifacts",
         BuyAndHold({"ticker": "UP.US", "allocation": 0.5}),
-        reports=[SurvivalReport(test_id="oos", passed=True, metrics={})],
+        [SurvivalReport(test_id="oos", passed=True, metrics={})],
     )
     seed_status(registry, sid, "active")
     first = run_tick(state, lake_trending, registry, SETTINGS, as_of=AS_OF)

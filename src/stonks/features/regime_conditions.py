@@ -93,6 +93,11 @@ class RegimeCondition(BaseModel, ABC):
     def triggered(self, as_of: Any, ctx: ConditionContext) -> bool | None:
         """``True`` risk off, ``False`` risk on, ``None`` unknown."""
 
+    def calm_words(self) -> str:
+        """When this sign does not show, as a plain clause ("the market is
+        above its 200-day average"). The default names the kind."""
+        return f"the {self.kind.replace('_', ' ')} check is clear"
+
     def spec(self) -> dict[str, Any]:
         return {"kind": self.kind, **self.model_dump(mode="json")}
 
@@ -135,6 +140,21 @@ def build_condition(
 # ---- helpers -------------------------------------------------------------------------
 
 
+def market_words(ticker: str) -> str:
+    """``SPY.US`` reads "the market", any other ticker is named."""
+    return "the market" if ticker == "SPY.US" else ticker
+
+
+def macro_words(
+    *, country_iso: str, indicator: str, transform: str, threshold: float, risk_off_when: str
+) -> str:
+    """When a macro gate is open, as a plain clause."""
+    series = f"{indicator.replace('_', ' ')} ({country_iso})"
+    if transform == "change":
+        series = f"the latest change in {series}"
+    return f"{series} is {threshold:g} or {'less' if risk_off_when == 'above' else 'more'}"
+
+
 def _closes(ctx: ConditionContext, ticker: str, interval: str, as_of: Any, n: int) -> pd.Series:
     """The last ``n`` closes dated on or before ``as_of``, indexed by
     timestamp, oldest first (empty when there are none)."""
@@ -170,6 +190,15 @@ class MacroCondition(RegimeCondition):
     publication_lag_days: int = Field(default=180, ge=0, le=730)
     observation_stamp: Literal["period_start", "period_end"] = "period_start"
     max_staleness_days: int = Field(default=730, ge=1, le=3650)
+
+    def calm_words(self) -> str:
+        return macro_words(
+            country_iso=self.country_iso,
+            indicator=self.indicator,
+            transform=self.transform,
+            threshold=self.threshold,
+            risk_off_when=self.risk_off_when,
+        )
 
     def triggered(self, as_of: Any, ctx: ConditionContext) -> bool | None:
         from stonks.strategies.macro_regime import load_macro_observations, macro_signal
@@ -225,6 +254,11 @@ class PriceTrendCondition(RegimeCondition):
     interval: str = "1d"
     replay_bars: int = Field(default=252, ge=0, le=5000)
 
+    def calm_words(self) -> str:
+        daily = self.interval == "1d"
+        average = f"{self.sma}-day" if daily else f"{self.sma}-bar ({self.interval})"
+        return f"{market_words(self.ticker)} is above its {average} average"
+
     def triggered(self, as_of: Any, ctx: ConditionContext) -> bool | None:
         closes = _closes(ctx, self.ticker, self.interval, as_of, self.sma + self.replay_bars)
         if len(closes) < self.sma:
@@ -260,6 +294,9 @@ class RealizedVolCondition(RegimeCondition):
     bars_per_year: int = Field(default=252, ge=1, le=100_000)
     interval: str = "1d"
 
+    def calm_words(self) -> str:
+        return f"{market_words(self.ticker)} swings no more than usual"
+
     def triggered(self, as_of: Any, ctx: ConditionContext) -> bool | None:
         history = int(math.ceil(self.lookback_years * self.bars_per_year))
         closes = _closes(ctx, self.ticker, self.interval, as_of, history + self.window + 1)
@@ -283,6 +320,11 @@ class YieldCurveCondition(RegimeCondition):
     short_ticker: str = "US3M.GBOND"
     threshold: float = 0.0
     max_staleness_days: int = Field(default=10, ge=1, le=3650)
+
+    def calm_words(self) -> str:
+        if self.threshold == 0:
+            return "long bonds yield at least as much as short ones"
+        return f"the long yield less the short yield is {self.threshold:g} or more"
 
     def _latest(self, ticker: str, day: date, ctx: ConditionContext) -> float | None:
         key = ("yield", ticker)
@@ -324,6 +366,9 @@ class HigherTimeframeCondition(RegimeCondition):
     interval: Literal["1w"] = "1w"
     base_interval: Literal["1d"] = "1d"
     ema: int = Field(default=26, ge=2, le=200)
+
+    def calm_words(self) -> str:
+        return f"{market_words(self.ticker)} is above its {self.ema}-week average"
 
     def triggered(self, as_of: Any, ctx: ConditionContext) -> bool | None:
         # Enough daily bars for the EMA's warm-up (4x span) in weeks.
