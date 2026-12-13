@@ -1318,7 +1318,8 @@ flowchart LR
   withdrawal can take at most the cash (and refuses more), and that
   nothing can be recorded while a trading run is running.
 - **Returns.** Insights shows each period's change (deposits count) and its
-  time-weighted return (they do not), the money-weighted return per year
+  time-weighted return (they do not), the money-weighted return (per
+  year over a year or more, else since the start)
   and net deposits. Today's portfolio card adds a one-line summary. Both
   show the value in the base currency when it differs, or which exchange
   rate is missing (`shared/base-currency.ts`). Glossary terms: time-weighted

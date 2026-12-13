@@ -19,7 +19,7 @@ from stonks.app.serialize import finite
 from stonks.app.strategy_names import StrategyNamed
 from stonks.config import HealthConfig, RiskPolicy
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
-from stonks.insights.returns import mwr, net_flows, twr
+from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.pnl import PnlRow, load_pnl
 from stonks.production.universe import EmptyUniverseError, production_tickers
@@ -58,8 +58,12 @@ class PnlSeries(BaseModel):
     #: out, so a deposit is never profit (``cumulative_return`` is the plain
     #: change in value).
     twr: float | None = None
-    #: Money-weighted return over the rows, annualized (XIRR).
+    #: Money-weighted return over the rows (XIRR): per year over a year or
+    #: more, else the plain rate over the range (REQ-BOOKS-PNL-8).
     mwr: float | None = None
+    #: True when ``mwr`` is per year, false when it is the plain rate over a
+    #: range under 365 days, ``None`` without a return.
+    mwr_annualized: bool | None = None
     #: The headline value and day change (real portfolios), the same one
     #: ``/api/insights`` carries.
     day_change: DayChangeView | None = None
@@ -243,6 +247,7 @@ class OperationsService:
         if flow_missing:
             missing = sorted({*missing, flow_missing})
         points = [(r.day, r.total_value) for r in rows]
+        money_weighted = None if flow_missing else mwr(points, flows)
         return PnlSeries(
             strategy_id=None,
             rows=[_pnl_view(r) for r in rows],
@@ -251,7 +256,8 @@ class OperationsService:
             fx_missing=missing,
             net_flows=net_flows(points, flows),
             twr=None if flow_missing else twr(points, flows),
-            mwr=None if flow_missing else mwr(points, flows),
+            mwr=money_weighted,
+            mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
             day_change=DayChangeView.of(rows),
         )
 
