@@ -307,6 +307,30 @@ The API serves `GET /api/health` (liveness, used by Docker and Caddy) and `GET /
 
 A useful alert: `time() - stonks_scheduled_job_last_success_timestamp_seconds{job="tick"} > 26 * 3600` on weekdays.
 
+### Request metrics
+
+`GET /metrics` of `stonks serve` also shows how the API itself is doing. Routes are named by their template (`/api/jobs/{job_id}`), never the real path, and a group is the first part after `/api/`. The counters start at zero on every restart.
+
+| Metric | What it tells |
+|---|---|
+| `stonks_http_requests_total{group,method,route,status}` | Requests answered (the rate) |
+| `stonks_http_errors_total{group,status_class}` | Error answers, `4xx` and `5xx` |
+| `stonks_http_request_duration_seconds` (histogram) | Time to answer, per route and status class. Event streams are left out |
+| `stonks_http_latency_recent_seconds{group,quantile}` | The p50 and p95 of each group over the last 5 minutes |
+| `stonks_http_requests_in_progress`, `stonks_http_streams_open` | Requests being answered now, and open live streams |
+| `stonks_lane_waiting{lane}`, `stonks_lane_oldest_wait_seconds{lane}` | Work waiting for a job lane, such as `lake_write`, and for how long |
+| `stonks_api_start_seconds` | Seconds the last start took to migrate and open the stores |
+
+Paths no route takes share the label `unmatched`, and the console's own files share `console`. Useful alerts:
+
+- `stonks_http_latency_recent_seconds{quantile="0.95"} > 0.5`
+- `rate(stonks_http_errors_total{status_class="5xx"}[5m]) > 0`
+- `stonks_lane_oldest_wait_seconds > 300`
+
+### Request ids
+
+Every answer carries an `X-Request-Id` header. The log line `api.request` has the same `request_id` with the method, the route, the path, the status, `duration_ms` and the caller's `user_id`. Every other line written while that request ran carries the id too, so search the log for it when someone reports an error. The server makes the id. One sent by the client is ignored.
+
 ### Intraday engine monitoring
 
 The intraday engine runs in its own process. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
@@ -336,7 +360,7 @@ Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_secon
 
 `python -m stonks.engine replay PATH --session D` plays a recording through the engine on a fake clock, with simulated books only. It never touches the live ledger: it runs on a copy of the state DB under `engine_replays/` beside it, with its own lock, so it can run while the live engine trades. The summary prints the copy's path as `state`. Read the replayed orders there, and delete the folder when done. `--state F` resumes a replay on its earlier copy.
 
-Over HTTP, `GET /api/health/live` (the process, plus the scheduler when `stonks serve` hosts it) and `GET /api/health/ready` (state migrated, lake present) are open to everyone, like `GET /api/health`. They answer 200 with each check's name and `ok`, or 503 naming the failing checks; details go to the log, not the response.
+Over HTTP, `GET /api/health/live` (the process, plus the scheduler when `stonks serve` hosts it) and `GET /api/health/ready` (both stores migrated, the lake held open) are open to everyone, like `GET /api/health`. They answer 200 with each check's name and `ok`, or 503 naming the failing checks; details go to the log, not the response.
 
 With `[scheduler] backend = "in_process"`, `stonks serve` starts the scheduler with the app and stops it (after the running job) on shutdown. `GET /api/schedule` lists the jobs, their next fire and recent runs; `POST /api/schedule/{job}/run-now` (token, audited as `schedule.run_now`) starts a `manual:` run in the background. While the job has a `running` row (the scheduler's run, another process's or an earlier run now) it is refused with 409 and the time the running one started, and `stonks schedule run-now` exits 2 with the same sentence. A `running` row more than a day old was left by a crash and does not block.
 

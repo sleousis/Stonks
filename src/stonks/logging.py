@@ -11,6 +11,8 @@ from typing import Any
 
 import structlog
 
+from stonks.log_privacy import ScrubbingFormatter, scrub_event, scrub_handlers
+
 _CONFIGURED = False
 
 #: HTTP client libraries log each request's full URL at INFO (and headers at
@@ -22,7 +24,11 @@ _QUIET_HTTP_LOGGERS = ("httpx", "httpx2", "httpcore", "urllib3")
 def configure_logging(level: str = "INFO") -> None:
     global _CONFIGURED
     numeric = getattr(logging, level.upper(), logging.INFO)
-    logging.basicConfig(level=numeric, stream=sys.stderr, format="%(message)s")
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(ScrubbingFormatter(logging.Formatter("%(message)s")))
+    logging.basicConfig(level=numeric, handlers=[handler])
+    # uvicorn writes through handlers of its own, set before this runs.
+    scrub_handlers("uvicorn", "uvicorn.error")
     for name in _QUIET_HTTP_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 
@@ -34,6 +40,8 @@ def configure_logging(level: str = "INFO") -> None:
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
             _redact_chat,
+            # Last: emails and account numbers inside any text (REQ-OPS-OBS-10).
+            scrub_event,
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(numeric),

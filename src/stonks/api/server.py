@@ -24,6 +24,6 @@ def app_factory() -> FastAPI:
     configure_logging(level=settings.logging.level)
     # uvicorn's access log prints full URLs, query strings included, which
     # can carry a job stream token; the app logs every request itself
-    # (path only, see stonks.api.app._RequestLogMiddleware).
+    # (path only, see stonks.api.request_log).
     logging.getLogger("uvicorn.access").disabled = True
     return create_app(settings)

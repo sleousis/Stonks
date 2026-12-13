@@ -8,8 +8,8 @@ blocking the event loop.
 
 from __future__ import annotations
 
+import sys
 import time
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -20,12 +20,11 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from stonks.access_alerts.watch import AccessWatch
 from stonks.api.csp import SecurityHeadersMiddleware
 from stonks.api.deadline import DeadlineMiddleware
 from stonks.api.deps import (
     CSRF_HEADER,
-    LEGACY_CREDENTIAL_FLAG,
-    LEGACY_WARNING,
     MetricsAccessConfig,
     authorize,
     authorize_metrics,
@@ -36,6 +35,7 @@ from stonks.api.deps import (
 from stonks.api.errors import PROBLEM_MEDIA_TYPE, install_error_handlers
 from stonks.api.idempotency import IdempotencyMiddleware
 from stonks.api.limits import BodyLimitMiddleware, RateCeiling
+from stonks.api.request_log import RequestLogMiddleware
 from stonks.api.routers import (
     API_ROUTERS,
     METRICS_ROUTERS,
@@ -58,6 +58,9 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.api")
 
 _LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"]
+#: The API should be ready this soon after it starts, on the full lake too.
+#: The deployer's health gate refuses a release that takes longer.
+START_BUDGET_SECONDS = 60.0
 #: Bind addresses that are not a host name a client would send.
 _WILDCARD_BINDS = frozenset({"0.0.0.0", "::", "[::]", ""})
 
@@ -72,8 +75,19 @@ def create_app(
     svc = services or Services.create(AppContext(settings, source_factory=source_factory))
     cfg = settings.api
 
+    # Sign-ups, failed sign-ins and 429 answers spiking (REQ-QUAL-OBS-7).
+    access_watch = AccessWatch(
+        svc.context.settings.state.path,
+        lambda: svc.context.settings.access_alerts,
+        limited=lambda since, until: svc.http_metrics.limited_between(
+            since.timestamp(), until.timestamp()
+        ),
+    )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        start_began = time.perf_counter()
+        sys.setswitchinterval(svc.context.settings.api.switch_interval_ms / 1000)
         svc.start()
         if rehearsal_mode():
             # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
@@ -91,9 +105,18 @@ def create_app(
             svc.backfill.start_hosted()
             # Held, parked and queued jobs start after the app serves (CD-57).
             svc.drain.resume_after_start()
+            access_watch.start()
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
         set_drain_port(app_drain_port(svc))
-        _log.info("api.started", host=cfg.host, port=cfg.port)
+        # How long the stores took to migrate and open (REQ-API-OPS-8).
+        svc.start_seconds = time.perf_counter() - start_began
+        _log.info("api.started", host=cfg.host, port=cfg.port, seconds=round(svc.start_seconds, 1))
+        if svc.start_seconds > START_BUDGET_SECONDS:
+            _log.warning(
+                "api.start_slow",
+                seconds=round(svc.start_seconds, 1),
+                budget_seconds=START_BUDGET_SECONDS,
+            )
         try:
             # The agentic chat's turns run here, not in the requests (D2).
             async with svc.assistant_chat.serve():
@@ -103,6 +126,7 @@ def create_app(
             # Stop the loop first (it waits for a running job), so no new
             # job is submitted to a runner that is shutting down.
             svc.schedule.stop_hosted()
+            access_watch.stop()
             svc.telegram.stop_hosted()
             # Queued jobs stay queued (held) and start after the next start;
             # running lab runs park at their next trial. wait=False only
@@ -123,6 +147,7 @@ def create_app(
     # Strict JSON: NaN and Infinity become null (REQ-API-CORE-15).
     app.router.route_class = SafeJSONRoute
     app.state.services = svc
+    app.state.access_watch = access_watch
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds
     app.state.metrics_access = MetricsAccessConfig()
@@ -167,7 +192,7 @@ def create_app(
         return api.max_body_bytes, api.max_upload_bytes
 
     app.add_middleware(BodyLimitMiddleware, limits=body_limits)
-    app.add_middleware(_RequestLogMiddleware)
+    app.add_middleware(RequestLogMiddleware, metrics=svc.http_metrics)
     app.add_middleware(_InFlightMiddleware, tracker=svc.requests)
     # Only the Angular dev server's origin ([api].ui_origin) may call the
     # API cross-origin, with the session cookie and its CSRF header, and only
@@ -303,47 +328,3 @@ class _InFlightMiddleware:
             await self.app(scope, receive, send_wrapper)
         finally:
             self.tracker.end(rid)
-
-
-class _RequestLogMiddleware:
-    """One structured log line per request. Pure ASGI (not
-    ``BaseHTTPMiddleware``) so streamed SSE responses pass through
-    untouched. Logs the path only — never headers or query strings, which
-    may carry credentials."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-        request_id = uuid.uuid4().hex[:12]
-        started = time.perf_counter()
-        status = 500
-
-        async def send_wrapper(message: Message) -> None:
-            nonlocal status
-            if message["type"] == "http.response.start":
-                status = message["status"]
-                headers = list(message.get("headers", []))
-                headers.append((b"x-request-id", request_id.encode()))
-                if scope.get("state", {}).get(LEGACY_CREDENTIAL_FLAG):
-                    # The shared STONKS_API_TOKEN goes at the next release
-                    # (REQ-ACCT-TOK-10): every answer to it says so.
-                    headers.append((b"deprecation", b"true"))
-                    headers.append((b"x-stonks-warning", LEGACY_WARNING.encode()))
-                message["headers"] = headers
-            await send(message)
-
-        try:
-            await self.app(scope, receive, send_wrapper)
-        finally:
-            _log.info(
-                "api.request",
-                request_id=request_id,
-                method=scope.get("method"),
-                path=scope.get("path"),
-                status=status,
-                duration_ms=round((time.perf_counter() - started) * 1000, 1),
-            )

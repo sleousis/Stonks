@@ -313,6 +313,25 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 
 Job errors, API errors and log lines are scrubbed of every configured secret: each `SecretStr` in the settings, the EODHD key, the global webhook URL, and the env-only secrets (`STONKS_SECRET_KEYS` and each of its keys, `STONKS_METRICS_TOKEN`, `STONKS_SMTP_PASSWORD`, `STONKS_VAPID_PRIVATE_KEY`, `STONKS_SNAPTRADE_CONSUMER_KEY`, `STONKS_TELEGRAM_BOT_TOKEN`, `STONKS_ASSISTANT_API_KEY`).
 
+## Personal data in logs
+
+Log lines name people by user id. They never hold an email, a person's name or a broker account number (`src/stonks/log_privacy.py`):
+
+- No log call passes such a field. A test reads every log call in the code.
+- Every line is cleaned before it is written, the libraries' lines and tracebacks included. An email becomes `[email]`, an Interactive Brokers account or an IBAN becomes `[account]`.
+
+## Spike alerts
+
+`stonks serve` looks once a minute at the last 5 minutes of three counts and alerts every admin when one spikes, quiet hours or not. The alert holds the count only.
+
+| Count | A spike from |
+|---|---|
+| Failed sign-ins | 20 |
+| Sign-ups people made themselves | 10 |
+| Requests refused with 429 | 100 |
+
+A count must also reach 4 times the last day's usual, so a busy but normal day stays quiet. A spike that lasts is told again after an hour. Change the numbers under `[access_alerts]`.
+
 ## Audit
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.

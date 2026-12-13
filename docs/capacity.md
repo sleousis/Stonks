@@ -18,6 +18,7 @@ uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
+uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 ```
 
@@ -85,6 +86,19 @@ Run time grows with tickers, bars and trials. A promotion run on 100 tickers ove
 
 A lab run inside the API made the median read 60 % slower. On the worker the API answered as fast as idle. This run used one process. A run that uses every core hurts more, which is why the worker has its own CPU limit and a lower CPU weight.
 
+### Reads beside running jobs
+
+`uv run python -m tools.load_jobs` starts the seeded e2e server and measures three rounds: one signed-in person, then 4 clients beside one lab run, then 10 signed-in people beside two lab runs, each person reading a page a second. Measured on the same PC on 2026-12-13 while other work ran on it, range of two runs (one run for the workers).
+
+| Round | p95, jobs inside the API | p95, jobs on lab workers | Target |
+|-------|--------------------------|--------------------------|--------|
+| 1 person, no job | 42 to 46 ms | 51 ms | none |
+| 4 clients, 1 lab run | 63 to 78 ms | 79 ms | under 100 ms (REQ-OPS-PERF-3) |
+| 10 people, 2 lab runs | 56 to 68 ms | 54 ms | within 1.5 times one person (REQ-API-OPS-7) |
+| 10 people against one person | 1.34 to 1.47 times | 1.05 times | 1.5 times |
+
+The jobs and the requests share one Python process, where one thread runs at a time. Python lets a busy thread keep its turn for 5 ms, so each step of a read waited behind the lab runs: with that setting the ten people waited 3.5 times as long as one person. `[api] switch_interval_ms` (0.2) makes turns shorter. Two threads of pandas work took no longer with it. Shorter still (0.1 and 0.05) was no better. The margin inside the API is small, so use a lab worker when many people read while labs run.
+
 ### Throughput
 
 Measured on the same PC, best of several runs.
@@ -103,7 +117,7 @@ Measured on the same PC, best of several runs.
 
 ## Slowdown gate
 
-`tools/benchmark_gate.py` runs small versions of five cases and compares them with `tools/benchmark_baseline.json`. CI runs it in the `benchmark` job on every push to main, nightly, and on a pull request that changes the gate's own files.
+`tools/benchmark_gate.py` runs small versions of seven cases and compares them with `tools/benchmark_baseline.json`. CI runs it in the `benchmark` job on every push to main, nightly, and on a pull request that changes the gate's own files.
 
 | Case | What runs | Limit | On a breach |
 |------|-----------|-------|-------------|
@@ -112,11 +126,13 @@ Measured on the same PC, best of several runs.
 | risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |
 | tickets | p95 of 20 approvals of 50 tickets | 1.5x baseline or over 2 s | warning |
 | registry | slowest read with 2,000 strategies and 20 versions each | 1.5x baseline or over 1 s | warning |
+| reads_lab | p95 of 4 clients while a lab run works in the API | 1.5x baseline or over 100 ms | warning |
+| reads_people | p95 of 10 people beside 2 lab runs, against one person alone | 1.5 times | warning |
 
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
 - **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.
 - **Noise.** A case over its limit is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
-- **Warn, never block.** The risk step, tickets and registry only warn, as the owner decided (EXEC11).
+- **Warn, never block.** The risk step, tickets, registry and the two read cases only warn, as the owner decided (EXEC11).
 - **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`.
 
 ## Recommended sizes

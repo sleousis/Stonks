@@ -139,6 +139,11 @@ class AppContext:
         self._anchor = anchor
         _log.info("app.context.started", seconds=round(time.perf_counter() - started, 3))
 
+    @property
+    def started(self) -> bool:
+        """Both stores are migrated and the lake is held open."""
+        return self._anchor is not None
+
     def close(self) -> None:
         if self._anchor is not None:
             self._anchor.close()

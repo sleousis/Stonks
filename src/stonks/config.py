@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from stonks.access_alerts.settings import AccessAlertsSettings
 from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
@@ -595,6 +596,10 @@ class ApiConfig(BaseModel):
     # Lifetime of a job-scoped ``?token=`` for event streams (EventSource
     # can't send the bearer header); see POST /api/jobs/{id}/stream-token.
     stream_token_ttl_seconds: int = Field(default=300, ge=10, le=3600)
+    # How long one busy thread may hold Python's interpreter lock before
+    # another gets a turn. Python's own 5 ms makes every step of a request
+    # wait behind a lab run in the same process. Read at start.
+    switch_interval_ms: float = Field(default=0.2, ge=0.05, le=100)
     default_page_size: int = Field(default=50, ge=1)
     max_page_size: int = Field(default=500, ge=1)
     ui_dist: Path = Path("web/dist")
@@ -902,6 +907,8 @@ class Settings(BaseSettings):
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     # ``[sandbox]``: the limits code strategies run under (REQ-STRAT-CODE-7).
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
+    # ``[access_alerts]``: spikes in sign-ups, failed sign-ins and 429 answers.
+    access_alerts: AccessAlertsSettings = Field(default_factory=AccessAlertsSettings)
     # ``[platform_alerts]``: the platform monitor's warnings sent to admins
     # (docs/monitoring.md "Alerts"). The monitor token is env only.
     platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)

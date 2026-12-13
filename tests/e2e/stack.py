@@ -23,6 +23,7 @@ Run it by hand to click around the seeded console::
 from __future__ import annotations
 
 import argparse
+import http.client
 import os
 import re
 import socket
@@ -497,7 +498,9 @@ def _start_server_once(stack: Stack, port: int, timeout: float) -> Stack:
             with urllib.request.urlopen(f"{stack.base_url}/api/health", timeout=2) as resp:
                 if resp.status == 200:
                     return stack
-        except OSError:
+        # HTTPException: on loopback a connection to a port nobody listens on
+        # yet can reach itself and read its own request back.
+        except (OSError, http.client.HTTPException):
             time.sleep(0.25)
     stop_server(stack)
     raise RuntimeError("server did not answer /api/health in time")

@@ -15,6 +15,8 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
 - ``risk``, ``tickets`` and ``registry`` only warn, past 1.5 times or past
   their own budget (REQ-PORT-RULE-23, REQ-EXEC-TKT-17, REQ-STRAT-LIM-10,
   owner decision EXEC11: a benchmark warns and never blocks a release).
+- ``reads_lab`` and ``reads_people`` (``tools/load_jobs.py``) only warn too:
+  read times while lab runs work in the API (REQ-OPS-PERF-3, REQ-API-OPS-7).
 
 A case over its limit is measured once more, calibration included, and
 keeps its better time, so one noisy moment on a shared runner does not fail
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import sqlite3
@@ -35,11 +38,14 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
+
+from tools.load_jobs import LAB_P95_MS, PEOPLE_RATIO, JobsReport, bench_load_jobs
 
 DEFAULT_BASELINE = Path(__file__).with_name("benchmark_baseline.json")
 
@@ -60,6 +66,8 @@ class Case:
     budget: float | None
     #: Seconds of one measurement (the section's best time).
     measure: Callable[[], float]
+    #: ``x`` is a plain ratio, judged by its budget only.
+    unit: Literal["s", "x"] = "s"
 
 
 def _tick() -> float:
@@ -92,12 +100,38 @@ def _registry() -> float:
     return bench_registry(2000, 20, samples=20)["seconds"]
 
 
+@cache
+def _load_jobs() -> JobsReport:
+    """One server run feeds both cases. A round that did not run clean is no
+    measurement."""
+    report = bench_load_jobs(15.0)
+    rounds = (report.one_person, report.during_one_job, report.during_two_jobs)
+    if any(r.errors for r in rounds) or set(report.jobs) != {"running"}:
+        raise RuntimeError(f"the load test did not run clean: {report}")
+    return report
+
+
 CASES: tuple[Case, ...] = (
     Case("tick", 1.25, blocks=True, budget=None, measure=_tick),
     Case("ingest", 1.5, blocks=True, budget=None, measure=_ingest),
     Case("risk", 1.5, blocks=False, budget=1.0, measure=_risk),
     Case("tickets", 1.5, blocks=False, budget=2.0, measure=_tickets),
     Case("registry", 1.5, blocks=False, budget=1.0, measure=_registry),
+    Case(
+        "reads_lab",
+        1.5,
+        blocks=False,
+        budget=LAB_P95_MS / 1000,
+        measure=lambda: _load_jobs().during_one_job.p95_ms / 1000,
+    ),
+    Case(
+        "reads_people",
+        math.inf,
+        blocks=False,
+        budget=PEOPLE_RATIO,
+        measure=lambda: _load_jobs().people_ratio,
+        unit="x",
+    ),
 )
 
 
@@ -184,10 +218,10 @@ def compare(cases: Sequence[Case], run: Run, baseline: Mapping[str, Any]) -> lis
             else:
                 notes.append(f"{ratio:.2f}x its baseline")
         if case.budget is not None and seconds > case.budget:
-            notes.append(f"over its {case.budget:.2f} s budget")
+            notes.append(f"over its {case.budget:.2f} {case.unit} budget")
             if level in ("ok", "new"):
                 level = "warn"
-        message = f"{case.name}: {seconds:.4f} s, " + ", ".join(notes)
+        message = f"{case.name}: {seconds:.4f} {case.unit}, " + ", ".join(notes)
         findings.append(Finding(case.name, level, seconds, ratio, message))
     return findings
 

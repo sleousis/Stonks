@@ -189,15 +189,23 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
         if _lake_busy(exc):
             return _lake_busy_problem(request)
+        # This answer is sent outside the request log, so it names the id itself.
+        request_id = getattr(request.state, "request_id", None)
         # Never echo internals (paths, SQL, credentials) to the client, and
         # scrub the configured credentials from the log line too.
         _log.error(
             "api.unhandled_error",
+            request_id=request_id,
             path=request.url.path,
             error=redact_secrets(str(exc), _configured_secrets(request)),
             error_type=type(exc).__name__,
         )
-        return problem(request, 500, detail="internal server error")
+        return problem(
+            request,
+            500,
+            detail="internal server error",
+            headers={"X-Request-Id": request_id} if request_id else None,
+        )
 
 
 def _lake_busy_problem(request: Request) -> JSONResponse:

@@ -89,9 +89,15 @@ def run_load(
     paths: Sequence[str] = DEFAULT_PATHS,
     timeout: float = 30.0,
     fetch: Callable[[str], None] | None = None,
+    fetch_for: Callable[[int], Callable[[str], None]] | None = None,
+    pace_seconds: float | None = None,
 ) -> LoadResult:
-    """Run ``clients`` threads for ``seconds`` and summarize their latencies."""
-    fetch = fetch or _fetcher(base_url, token, timeout)
+    """Run ``clients`` threads for ``seconds`` and summarize their latencies.
+
+    ``fetch_for(k)`` gives client ``k`` its own fetch (its own session).
+    ``pace_seconds`` starts each client's requests that far apart, whatever
+    they take, instead of the think time: a steady rate."""
+    shared = fetch or _fetcher(base_url, token, timeout)
     latencies: list[float] = []
     errors = [0]
     lock = threading.Lock()
@@ -99,6 +105,11 @@ def run_load(
 
     def client(offset: int) -> None:
         i = offset
+        fetch = fetch_for(offset) if fetch_for is not None else shared
+        due = time.monotonic()
+        if pace_seconds:  # spread the clients over one interval
+            due += pace_seconds * offset / clients
+            time.sleep(pace_seconds * offset / clients)
         while time.monotonic() < deadline:
             path = paths[i % len(paths)]
             i += 1
@@ -111,7 +122,11 @@ def run_load(
             else:
                 with lock:
                     latencies.append((time.perf_counter() - started) * 1000.0)
-            if think_seconds:
+            if pace_seconds:
+                # A late client starts at once, and does not catch up in a burst.
+                due = max(due + pace_seconds, time.monotonic())
+                time.sleep(max(0.0, min(due, deadline) - time.monotonic()))
+            elif think_seconds:
                 time.sleep(think_seconds)
 
     started = time.monotonic()
