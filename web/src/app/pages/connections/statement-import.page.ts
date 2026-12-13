@@ -1146,7 +1146,7 @@ export class StatementImportPage {
 
   protected async undo(i: StatementImportView): Promise<void> {
     this.busy.set('undo');
-    let effects: UndoEffect[] = [];
+    let effects: UndoEffect[];
     try {
       effects = (await this.api.undoCheck(i.id)).effects;
     } catch {

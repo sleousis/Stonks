@@ -118,6 +118,9 @@ describe('StatementImportPage', () => {
       new_portfolio: 'Old broker',
     });
     expect(pre.request.body.mapping).toBeUndefined();
+    // A long file says it is being read (REQ-BOOKS-IMP-17).
+    fixture.detectChanges();
+    expect(button(root, 'Reading…').disabled).toBe(true);
     pre.flush(PREVIEW);
     await tick();
     fixture.detectChanges();
@@ -282,7 +285,7 @@ describe('StatementImportPage', () => {
     });
     await tick();
     const undo = await nextRequest(http, '/api/statement-imports/imp_1/undo', 'POST');
-    expect(undo.request.params.has('confirm')).toBe(false);
+    expect(undo.request.urlWithParams).not.toContain('confirm');
     undo.flush({});
     (await nextRequest(http, '/api/statement-imports')).flush(page([]));
     await tick();
@@ -324,7 +327,7 @@ describe('StatementImportPage', () => {
     expect(asked.message).toContain('A journal review is on a trade this import opened.');
     expect(asked.confirmLabel).toBe('Undo anyway');
     const undo = await nextRequest(http, '/api/statement-imports/imp_1/undo', 'POST');
-    expect(undo.request.params.get('confirm')).toBe('true');
+    expect(undo.request.urlWithParams).toContain('confirm=true');
     undo.flush({});
     (await nextRequest(http, '/api/statement-imports')).flush(page([]));
     await tick();
