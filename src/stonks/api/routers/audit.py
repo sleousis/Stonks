@@ -65,6 +65,7 @@ class SecurityEventView(BaseModel):
     #: ``you``, ``an admin``, ``the system`` or ``someone signed out``.
     by: str
     #: Where it came from in words: ``Tailscale``, ``Home network``, ``Internet``.
+    #: Empty, like ``ip`` and ``details``, when an admin did it.
     place: str
     ip: str | None
     #: The recorded details as JSON text.

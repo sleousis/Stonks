@@ -1554,8 +1554,11 @@ class AuthService:
     ) -> UserAuthInfo:
         """An admin changes a person's sign-in email (REQ-ACCT-ID-10, fresh
         second factor). An audit row records it, and the person is told in
-        their feed (and by push or Telegram when they have them). The old
-        address is not written to the audit row: it is personal data."""
+        their feed (and by push or Telegram when they have them). Links sent
+        to the old address stop working. The old address is not written to
+        the audit row: it is personal data."""
+        from stonks.signup.tokens import AccountTokens
+
         require(principal, Permission.USERS_MANAGE)
         address = normalize_email(email or "")
         if "@" not in address or address.startswith("@") or address.endswith("@"):
@@ -1574,6 +1577,7 @@ class AuthService:
             if taken:
                 raise ConflictError("a user with that email already exists")
             state.execute("UPDATE users SET email = ? WHERE id = ?", [address, user_id])
+            AccountTokens(state).revoke_all(user_id)
             AuditLog(state).record(
                 principal.actor,
                 "user.email",

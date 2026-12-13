@@ -44,6 +44,8 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'user.status': msg('Account enabled or disabled'),
   'user.email': msg('Sign-in email changed'),
   'user.display_name': msg('Name changed'),
+  'user.real_money_granted': msg('Real money allowed'),
+  'user.real_money_revoked': msg('Real money taken back'),
   'user.language': msg('Console language changed'),
   'signup.created': msg('Account created'),
   'signup.email_verified': msg('Email confirmed'),
@@ -76,14 +78,14 @@ export function securityActionLabel(action: string): string {
 /** "By you · Tailscale · 100.64.1.2". */
 export function securityEventMeta(e: Pick<SecurityEventView, 'by' | 'place' | 'ip'>): string {
   const by = t('By {who}', { who: t(BY[e.by] ?? e.by) });
-  return [by, t(PLACES[e.place] ?? e.place), e.ip].filter(Boolean).join(' · ');
+  return [by, e.place ? t(PLACES[e.place] ?? e.place) : '', e.ip].filter(Boolean).join(' · ');
 }
 
 /**
  * Profile, Security history (REQ-ACCT-AUD-4): your own sign-ins, devices,
  * second factor, passkey, token and account changes, newest first, 20 at a
  * time. Rows other people caused show "an admin" or "the system", never a
- * name.
+ * name or where they were.
  */
 @Component({
   selector: 'app-profile-security-history',

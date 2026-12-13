@@ -30,7 +30,7 @@ const EMAIL: SecurityEventView = {
   id: 8,
   action: 'user.email',
   by: 'an admin',
-  place: 'Home network',
+  place: '',
   ip: null,
 };
 
@@ -79,7 +79,7 @@ describe('ProfileSecurityHistory (REQ-ACCT-AUD-4)', () => {
     expect(rows[0].textContent).toContain('Signed in with a code');
     expect(rows[0].textContent).toContain('By you · Tailscale · 100.70.1.2');
     expect(rows[1].textContent).toContain('Sign-in email changed');
-    expect(rows[1].textContent).toContain('By an admin · Home network');
+    expect(rows[1].textContent).toMatch(/By an admin\s*$/);
   });
 
   it('pages back through older events', async () => {

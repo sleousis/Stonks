@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from stonks.accounts import Role
+from stonks.accounts.audit import AuditLog
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope
 from stonks.auth.notices import notice_event
+from stonks.signup.tokens import AccountTokens, LinkInvalid
 from stonks.store.state import SqliteState
 from tests.integration.app.test_api_auth import (  # noqa: F401 - fixtures
     _clean_fakes,
@@ -60,7 +64,33 @@ def test_a_person_reads_their_own_security_history_only(app, settings):  # noqa:
         assert {i["by"] for i in everything} <= {"you", "an admin", "the system"}
         assert all("bob" not in i["details"] for i in everything)
         # Where it came from in words, never a bare address alone.
-        assert all(i["place"] for i in everything)
+        assert all(i["place"] for i in everything if i["ip"])
+
+
+def test_security_history_hides_the_admins_address_and_their_work_on_others(app, settings):  # noqa: F811
+    alice = add_user(settings.state.path, "alice@example.com")
+    root = add_user(settings.state.path, "root@example.com", role=Role.ADMIN)
+    with SqliteState(settings.state.path) as state, state.transaction():
+        log = AuditLog(state)
+        log.record(
+            f"user:{root}", "user.role", "user", alice, details={"by": root}, ip="203.0.113.9"
+        )
+        log.record(f"user:{alice}", "auth.login_failed", "user", alice, ip="198.51.100.7")
+    with _client(app) as a:
+        _sign_in(a, "alice@example.com")
+        items = a.get("/api/audit/me", params={"limit": 100}).json()["items"]
+    [role] = [i for i in items if i["action"] == "user.role"]
+    # Told that an admin did it, never where that admin sits or who it was.
+    assert role["by"] == "an admin"
+    assert (role["ip"], role["place"], role["details"]) == (None, "", "{}")
+    # A wrong password may be anyone, so it never says "you", and the address stays.
+    [failed] = [i for i in items if i["action"] == "auth.login_failed"]
+    assert (failed["by"], failed["ip"]) == ("someone signed out", "198.51.100.7")
+    # What an admin does to another account is not the admin's own history.
+    with _client(app) as r:
+        _sign_in(r, "root@example.com")
+        mine = r.get("/api/audit/me", params={"limit": 100}).json()["items"]
+    assert mine and not [i for i in mine if i["action"] == "user.role"]
 
 
 def test_a_portfolio_trail_is_for_its_owner_only(app, settings):  # noqa: F811
@@ -110,6 +140,8 @@ def test_an_admin_changes_an_email_with_a_notice_and_an_audit_row(app, settings,
             f"/api/auth/users/{alice}/email", json={"email": "a@x.org"}, headers=s["csrf"]
         )
         assert refused.status_code == 403
+    with SqliteState(settings.state.path) as state, state.transaction():
+        link = AccountTokens(state).issue(alice, "reset_password", timedelta(hours=1))
     with _client(app) as a:
         s = _sign_in(a, "root@example.com")
         url = f"/api/auth/users/{alice}/email"
@@ -122,6 +154,9 @@ def test_an_admin_changes_an_email_with_a_notice_and_an_audit_row(app, settings,
         assert done.json()["email"] == "alice.new@example.com"
     with SqliteState(settings.state.path) as state:
         [row] = state.sql("SELECT target_id FROM audit_log WHERE action = 'user.email'")
+        # A link sent to the old address stops working.
+        with pytest.raises(LinkInvalid), state.transaction():
+            AccountTokens(state).spend(link, "reset_password")
     assert row["target_id"] == alice
     told = [n for n in sent if n.kind == "email_changed"]
     assert [n.user_id for n in told] == [alice]

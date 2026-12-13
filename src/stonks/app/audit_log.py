@@ -134,7 +134,8 @@ class SecurityEvent:
     #: ``you``, ``an admin``, ``the system`` or ``someone signed out``:
     #: never another person's name or id.
     by: str
-    #: Where it came from in words (``Tailscale``, ``Home network``).
+    #: Where it came from in words (``Tailscale``, ``Home network``). Empty,
+    #: like ``ip`` and ``details``, when an admin did it: that is their data.
     place: str
     ip: str | None
     details: str
@@ -201,14 +202,18 @@ class AuditLogService:
     ) -> tuple[list[SecurityEvent], int]:
         """The signed-in person's own security history (REQ-ACCT-AUD-4):
         what they did and what was done to their account, newest first.
-        Other people's names and ids never show."""
+        Other people's names, ids and addresses never show, and neither
+        does what an admin did to another person's account."""
         require(principal, Permission.ACCOUNT_SELF)
         prefixes = " OR ".join("substr(action, 1, ?) = ?" for _ in SECURITY_PREFIXES)
         prefix_params: list[Any] = []
         for p in SECURITY_PREFIXES:
             prefix_params += [len(p), p]
-        where = f" WHERE (actor = ? OR (target_kind = 'user' AND target_id = ?)) AND ({prefixes})"
-        params = [principal.actor, principal.user_id, *prefix_params]
+        where = (
+            " WHERE CASE WHEN target_kind = 'user' AND target_id IS NOT NULL"
+            f" THEN target_id = ? ELSE actor = ? END AND ({prefixes})"
+        )
+        params = [principal.user_id, principal.actor, *prefix_params]
         with self._ctx.state() as state:
             [count] = state.sql(f"SELECT COUNT(*) AS n FROM audit_log{where}", params)
             rows = state.sql(
@@ -308,7 +313,10 @@ def _row(r: Any) -> AuditRow:
 
 def _security_event(r: Any, actor: str) -> SecurityEvent:
     who = r["actor"]
-    if who == actor:
+    if r["action"] == "auth.login_failed":
+        # Recorded under the account it tried, but anyone may have typed it.
+        by = "someone signed out"
+    elif who == actor:
         by = "you"
     elif who.startswith("user:"):
         by = "an admin"
@@ -316,12 +324,13 @@ def _security_event(r: Any, actor: str) -> SecurityEvent:
         by = "someone signed out"
     else:
         by = "the system"
+    theirs = by == "an admin"
     return SecurityEvent(
         id=int(r["id"]),
         created_at=r["created_at"],
         action=r["action"],
         by=by,
-        place=describe_place(r["ip"]),
-        ip=r["ip"],
-        details=r["details_json"] or "{}",
+        place="" if theirs else describe_place(r["ip"]),
+        ip=None if theirs else r["ip"],
+        details="{}" if theirs else r["details_json"] or "{}",
     )
