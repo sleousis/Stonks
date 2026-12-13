@@ -24,6 +24,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 type FlowKind = CashFlowView['kind'];
 
@@ -48,6 +49,7 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
   selector: 'app-cash-flows-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     PageHeader,
     InsightsNav,
@@ -60,7 +62,9 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
     ErrorState,
   ],
   template: `
-    <app-page-header [title]="'Cash flows' | t" [description]="standfirst()" />
+    <app-page-header [title]="'Cash flows' | t" [description]="standfirst()">
+      <app-book-stamp stamp />
+    </app-page-header>
     <app-insights-nav />
 
     @if (book() === 'none') {

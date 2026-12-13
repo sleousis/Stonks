@@ -1,4 +1,5 @@
 <app-page-header [title]="'Portfolio overview' | t" [description]="description()">
+  <app-book-stamp stamp />
   <app-updated-ago [at]="auto.updatedAt()" />
   <app-export-button actions kind="pnl" label="P&amp;L CSV" [ghost]="true" />
   <app-export-button actions kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />

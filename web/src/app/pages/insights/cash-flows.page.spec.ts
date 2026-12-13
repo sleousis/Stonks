@@ -111,6 +111,8 @@ describe('CashFlowsPage', () => {
     // The two returns live on Overview: no repeated figures or worked example here.
     expect(el.querySelector('.tiles')).toBeNull();
     expect(el.querySelector('#two-returns')).toBeNull();
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
     expect(el.querySelector('app-page-header')!.textContent).toContain('in net');
     const rows = [...el.querySelectorAll('tbody tr')].map((r) => r.textContent ?? '');
     expect(rows[0]).toContain('Withdrawal');

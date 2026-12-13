@@ -40,6 +40,7 @@ import {
   textToTypes,
   typesToText,
 } from './statement-mapping';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
 
 type Target = 'new' | 'existing';
 
@@ -201,6 +202,7 @@ const MAX_FILE_BYTES = 5_000_000;
   selector: 'app-statement-import-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ModeStamp,
     PageHeader,
     PermissionNote,
     Segmented,
@@ -220,7 +222,10 @@ const MAX_FILE_BYTES = 5_000_000;
       "
       backPath="/connections"
       [backLabel]="'Broker connections' | t"
-    />
+    >
+      <!-- An imported statement is real money Stonks only reads (BOOKS-X-1). -->
+      <app-mode-stamp stamp [live]="false" [readOnly]="true" />
+    </app-page-header>
 
     <section class="panel" aria-labelledby="file-title">
       <div class="panel-head">
