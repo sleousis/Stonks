@@ -141,7 +141,7 @@ describe('AccountMenu', () => {
       e.textContent?.trim(),
     );
     // Account is the avatar menu only: Settings moved to System and Profile (F24).
-    expect(items).toEqual(['Profile', 'Notifications', 'Get set up', 'Help']);
+    expect(items).toEqual(['Profile', 'Notifications', "What's new", 'Get set up', 'Help']);
     expect(el.querySelector('a[href="/welcome"]')).not.toBeNull();
     const themes = [
       ...el.querySelectorAll('[role="radiogroup"][aria-label="Theme"] [role="radio"]'),

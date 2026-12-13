@@ -131,15 +131,16 @@ describe("What's new page (REQ-UX-NEWS-1)", () => {
   it('shows loading, then a plain empty state', async () => {
     let answer: (v: unknown) => void = () => undefined;
     list.mockReturnValue(new Promise((r) => (answer = r)));
-    const { fixture, el } = await render().catch(() => {
-      throw new Error('the page must not wait for the notes');
-    });
+    // Not render(): it waits for the notes, and here they are still on their way.
+    const fixture = TestBed.createComponent(WhatsNewPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('app-loading-state')).not.toBeNull();
     answer({ notes: [], unseen: 0 });
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('app-empty-state')?.textContent).toContain('Nothing new yet');
-    expect(markSeen).not.toHaveBeenCalledWith(expect.arrayContaining([expect.any(String)]));
+    expect(markSeen.mock.calls.flat(2)).toEqual([]);
   });
 
   it('says when it failed and tries again', async () => {
