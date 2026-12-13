@@ -640,7 +640,7 @@ def _insert_tick_row(
     """The ``running`` row, with the settings the tick runs with: their
     fingerprint and the console overrides in force (REQ-ACCT-SET-7)."""
     owner = json.dumps({OWNER_KEY: tick_owner()})
-    if "settings_hash" not in _table_columns(state, "tick_runs"):  # before migration 093
+    if "settings_hash" not in _table_columns(state, "tick_runs"):  # before migration 094
         state.execute(
             "INSERT INTO tick_runs (id, started_at, status, summary_json)"
             " VALUES (?, ?, 'running', ?)",
@@ -1916,6 +1916,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 outcomes=outcomes,
                 subscription_ids=book.subscription_ids,
                 scoped=run.scoped,
+                adjustments=tuple(risk_adjustments),
             ),
             log,
         )

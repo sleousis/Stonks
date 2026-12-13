@@ -106,7 +106,8 @@ _BEFORE_144 = {
     "090_journal_outside_trades": 0,
     "091_order_overrides": 0,
     "092_trade_review_history": 0,
-    "093_pnl_and_tick_records": 0,
+    "093_broker_order_messages": 0,
+    "094_pnl_and_tick_records": 0,
 }
 
 

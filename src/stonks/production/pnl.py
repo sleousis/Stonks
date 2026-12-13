@@ -67,7 +67,7 @@ def load_corrections(
     state: SqliteState, portfolio_id: str, *, since: date | None = None
 ) -> list[PnlCorrection]:
     """The portfolio's recorded corrections, oldest first (none before
-    migration 093)."""
+    migration 094)."""
     if not state.sql(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pnl_corrections'"
     ):

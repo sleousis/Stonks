@@ -5,7 +5,14 @@ import { provideRouter } from '@angular/router';
 import type { GatewayHealthView, GatewayView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
-import { GatewayPanel, faultWords, gatewayState, whenText } from './gateway-panel';
+import {
+  GatewayPanel,
+  efficiencyText,
+  efficiencyWarning,
+  faultWords,
+  gatewayState,
+  whenText,
+} from './gateway-panel';
 
 function gateway(over: Partial<GatewayView> = {}): GatewayView {
   return {
@@ -20,6 +27,16 @@ function gateway(over: Partial<GatewayView> = {}): GatewayView {
     fault: null,
     detail: 'port open',
     latency_ms: 3,
+    order_efficiency: {
+      day: '2026-09-27',
+      submitted: 8,
+      cancelled: 2,
+      executed: 3,
+      ratio: 2.5,
+      warn_ratio: 15,
+      limit: 20,
+      status: 'ok',
+    },
     paused_at: null,
     your_portfolios: ['Main live'],
     paused_books: [],
@@ -64,6 +81,15 @@ describe('gateway words', () => {
     expect(faultWords(null)).toBeNull();
     expect(whenText(null)).toBe('Never');
   });
+
+  it("says how close the day's order messages are to the broker's limit", () => {
+    const base = gateway().order_efficiency;
+    expect(efficiencyText(base)).toBe('2.5, limit 20');
+    expect(efficiencyText({ ...base, submitted: 0, cancelled: 0, ratio: 0 })).toBe('None sent');
+    expect(efficiencyWarning(base)).toBeNull();
+    expect(efficiencyWarning({ ...base, status: 'near' })).toContain('close to the broker');
+    expect(efficiencyWarning({ ...base, status: 'over' })).toContain('may restrict the account');
+  });
 });
 
 describe('GatewayPanel', () => {
@@ -91,6 +117,23 @@ describe('GatewayPanel', () => {
   it('says when no gateway is set up', async () => {
     const el = await render({ configured: false, gateways: [] });
     expect(el.textContent).toContain('No broker gateway');
+  });
+
+  it('shows the order messages of the day and warns near the limit', async () => {
+    const near = gateway().order_efficiency;
+    const el = await render({
+      configured: true,
+      gateways: [
+        gateway({ order_efficiency: { ...near, ratio: 16, status: 'near' } }),
+        gateway({ gateway: 'paper' }),
+      ],
+    });
+    const [busy, calm] = [...el.querySelectorAll('.gateway')];
+    expect(busy.querySelector('[data-testid="order-efficiency"]')?.textContent?.trim()).toBe(
+      '16, limit 20',
+    );
+    expect(busy.querySelector('.busy')?.textContent).toContain('close to the broker');
+    expect(calm.querySelector('.busy')).toBeNull();
   });
 
   it('shows a down gateway with its fault and the auto strategies it paused', async () => {

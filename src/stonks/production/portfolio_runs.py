@@ -43,7 +43,7 @@ class PortfolioRun:
     paper_subscriptions: Sequence[str] = ()
     auto_subscriptions: Sequence[str] = ()
     #: The constructor (``method``) and every knob value of this run, flat
-    #: (REQ-PORT-CON-16). ``None`` for rows before migration 093.
+    #: (REQ-PORT-CON-16). ``None`` for rows before migration 094.
     construction: Mapping[str, Any] | None = None
 
     @classmethod
@@ -76,7 +76,7 @@ def runs_recorded(state: SqliteState) -> bool:
 def _construction(row: Any) -> dict[str, Any] | None:
     try:
         raw = row["construction_json"]
-    except (IndexError, KeyError):  # a row from before migration 093
+    except (IndexError, KeyError):  # a row from before migration 094
         return None
     return json.loads(raw) if raw else None
 
