@@ -979,6 +979,46 @@ export type BackfillDayView = {
 };
 
 /**
+ * BackfillFailedUnitView
+ *
+ * A part of a phase given up on after its last attempt.
+ */
+export type BackfillFailedUnitView = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Crashes
+     */
+    crashes: number;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Exchange
+     */
+    exchange: string | null;
+    /**
+     * Failed At
+     */
+    failed_at: string;
+    /**
+     * Phase
+     */
+    phase: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Unit
+     */
+    unit: string;
+};
+
+/**
  * BackfillPhaseView
  */
 export type BackfillPhaseView = {
@@ -1022,6 +1062,76 @@ export type BackfillPhaseView = {
      * Title
      */
     title: string;
+};
+
+/**
+ * BackfillReasonBody
+ *
+ * Pause or resume, and why.
+ */
+export type BackfillReasonBody = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+};
+
+/**
+ * BackfillRetryBody
+ */
+export type BackfillRetryBody = {
+    /**
+     * Phases
+     */
+    phases?: Array<string> | null;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+};
+
+/**
+ * BackfillRetryView
+ */
+export type BackfillRetryView = {
+    /**
+     * Phases
+     */
+    phases: Array<string> | null;
+    /**
+     * Units
+     */
+    units: number;
+};
+
+/**
+ * BackfillStartBody
+ *
+ * ``POST /api/ingest/backfill/start``: what to run, and why.
+ */
+export type BackfillStartBody = {
+    /**
+     * Budget
+     */
+    budget?: number | null;
+    /**
+     * Exchanges
+     */
+    exchanges?: Array<string> | null;
+    /**
+     * Phases
+     */
+    phases?: Array<string> | null;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
 };
 
 /**
@@ -3720,6 +3830,38 @@ export type DataCoverage = {
 };
 
 /**
+ * DataJobView
+ *
+ * One scheduled job that fills the lake, and its last success.
+ */
+export type DataJobView = {
+    /**
+     * Age Seconds
+     */
+    age_seconds: number | null;
+    /**
+     * Job
+     */
+    job: string;
+    /**
+     * Last Run At
+     */
+    last_run_at: string | null;
+    /**
+     * Last Status
+     */
+    last_status: string | null;
+    /**
+     * Last Success At
+     */
+    last_success_at: string | null;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * DataSourceInfo
  */
 export type DataSourceInfo = {
@@ -3846,7 +3988,7 @@ export type DegradedBlockView = {
      *
      * Which part of the app is degraded.
      */
-    block: 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab_job';
+    block: 'lake' | 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab_job';
     /**
      * Message
      *
@@ -7171,6 +7313,10 @@ export type HealthConfig = {
      */
     max_bar_age_days?: number;
     /**
+     * Max Data Job Age Days
+     */
+    max_data_job_age_days?: number;
+    /**
      * Min Free Disk Gb
      */
     min_free_disk_gb?: number;
@@ -7182,6 +7328,10 @@ export type HealthConfig = {
      * Slow Query Window Minutes
      */
     slow_query_window_minutes?: number;
+    /**
+     * Stalled Backfill Minutes
+     */
+    stalled_backfill_minutes?: number;
     /**
      * Stalled Lab Job Minutes
      */
@@ -13459,6 +13609,28 @@ export type PageAuditEntryView = {
      * Items
      */
     items: Array<AuditEntryView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[BackfillFailedUnitView]
+ */
+export type PageBackfillFailedUnitView = {
+    /**
+     * Items
+     */
+    items: Array<BackfillFailedUnitView>;
     /**
      * Limit
      */
@@ -35588,6 +35760,49 @@ export type SignOffControlsReviewResponses = {
 
 export type SignOffControlsReviewResponse = SignOffControlsReviewResponses[keyof SignOffControlsReviewResponses];
 
+export type ListDataJobsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/data/jobs';
+};
+
+export type ListDataJobsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDataJobsError = ListDataJobsErrors[keyof ListDataJobsErrors];
+
+export type ListDataJobsResponses = {
+    /**
+     * Response Listdatajobs
+     *
+     * Successful Response
+     */
+    200: Array<DataJobView>;
+};
+
+export type ListDataJobsResponse = ListDataJobsResponses[keyof ListDataJobsResponses];
+
 export type ListQuarantinedBarsData = {
     body?: never;
     path?: never;
@@ -37776,8 +37991,64 @@ export type RunHealthChecksResponses = {
 
 export type RunHealthChecksResponse = RunHealthChecksResponses[keyof RunHealthChecksResponses];
 
-export type PauseBackfillData = {
+export type ListBackfillFailedUnitsData = {
     body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Phase
+         */
+        phase?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/ingest/backfill/failed';
+};
+
+export type ListBackfillFailedUnitsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListBackfillFailedUnitsError = ListBackfillFailedUnitsErrors[keyof ListBackfillFailedUnitsErrors];
+
+export type ListBackfillFailedUnitsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageBackfillFailedUnitView;
+};
+
+export type ListBackfillFailedUnitsResponse = ListBackfillFailedUnitsResponses[keyof ListBackfillFailedUnitsResponses];
+
+export type PauseBackfillData = {
+    body: BackfillReasonBody;
     path?: never;
     query?: never;
     url: '/api/ingest/backfill/pause';
@@ -37818,7 +38089,7 @@ export type PauseBackfillResponses = {
 export type PauseBackfillResponse = PauseBackfillResponses[keyof PauseBackfillResponses];
 
 export type ResumeBackfillData = {
-    body?: never;
+    body: BackfillReasonBody;
     path?: never;
     query?: never;
     url: '/api/ingest/backfill/resume';
@@ -37858,8 +38129,49 @@ export type ResumeBackfillResponses = {
 
 export type ResumeBackfillResponse = ResumeBackfillResponses[keyof ResumeBackfillResponses];
 
+export type RetryBackfillData = {
+    body: BackfillRetryBody;
+    path?: never;
+    query?: never;
+    url: '/api/ingest/backfill/retry';
+};
+
+export type RetryBackfillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RetryBackfillError = RetryBackfillErrors[keyof RetryBackfillErrors];
+
+export type RetryBackfillResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillRetryView;
+};
+
+export type RetryBackfillResponse = RetryBackfillResponses[keyof RetryBackfillResponses];
+
 export type StartBackfillData = {
-    body: BackfillStartRequest;
+    body: BackfillStartBody;
     path?: never;
     query?: never;
     url: '/api/ingest/backfill/start';

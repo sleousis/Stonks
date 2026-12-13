@@ -914,10 +914,10 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 
 ### 5. Upgrade
 
-1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin `STONKS_API_TOKEN`). Then stop the task (`Stop-ScheduledTask`). The app remembers the pause, so resume it after the upgrade with `backfill resume`.
+1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --reason "update" --server http://127.0.0.1:8001` (needs an admin `STONKS_API_TOKEN`). Then stop the task (`Stop-ScheduledTask`). The app remembers the pause, so resume it after the upgrade with `backfill resume`.
 2. Take a backup: `uv run stonks backup backup` with `STONKS_DATA_DIR` set (the app must be stopped, or use `--server`).
 3. `git checkout <new tag>` and `uv sync`.
-4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
+4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --reason "updated" --server http://127.0.0.1:8001`.
 
 DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version runs well.
 
@@ -1031,7 +1031,7 @@ The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eod
 
 **Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder. The dev checkout runs a version without the drain, so this one stop is done by hand, the same careful way:
 
-1. Pause the backfill so it stops between two write batches (`stonks ingest backfill pause --server http://127.0.0.1:8001`). Wait until no unit is in flight, no job runs, and no tick or submit window is due within the hour. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`.
+1. Pause the backfill so it stops between two write batches (`stonks ingest backfill pause --reason "update" --server http://127.0.0.1:8001`). Wait until no unit is in flight, no job runs, and no tick or submit window is due within the hour. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`.
 2. Point the app task at the launcher loop. This saves the old task first:
 
    ```powershell

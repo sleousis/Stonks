@@ -315,21 +315,25 @@ def tick_action(ctx: RunContext) -> JobOutcome:
 
 @register_action("health")
 def health_action(ctx: RunContext) -> JobOutcome:
+    from contextlib import nullcontext
+
     from stonks.production.halts import run_health
-    from stonks.store.lake import DuckDBLake
+    from stonks.store.lake_open import open_or_problem
     from stonks.store.state import SqliteState
 
     settings = ctx.settings
     state = SqliteState(settings.state.path)
     try:
-        with DuckDBLake(settings.lake.path) as lake:
+        lake, problem = open_or_problem(settings.lake.path)
+        with lake or nullcontext():
             report = run_health(
                 state,
                 lake,
-                job_universe(ctx, _open_lake_members(lake)),
+                job_universe(ctx, _open_lake_members(lake)) if lake is not None else [],
                 settings.production.health,
                 now=ctx.now,
                 settings=settings,
+                lake_problem=problem,
             )
     finally:
         state.close()

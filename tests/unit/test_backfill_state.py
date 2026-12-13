@@ -84,6 +84,29 @@ def test_failures_back_off_then_give_up(bstate, clock):
     assert (summary.failed, summary.calls, summary.remaining) == (1, 3, 0)
     assert bstate.retry_failed(["daily"]) == 1
     assert bstate.next_units("daily", 1)[0].attempts == 0
+    # due now, so a run already past the phase comes back to it
+    assert bstate.next_retry_at(["daily"]) == clock.now
+
+
+def test_failed_units_are_listed_with_their_last_error(bstate, clock):
+    """REQ-DATA-BF-12: what failed and why, without SQL."""
+    assert bstate.failed_units(limit=10) == ([], 0)
+    for phase, keys in (("daily", ["A.US", "B.US", "C.US"]), ("news", ["A.US"])):
+        bstate.add_units(phase, [UnitSpec(k, "US") for k in keys])
+    for phase, key in (("daily", "A.US"), ("daily", "B.US"), ("news", "A.US")):
+        unit = next(u for u in bstate.next_units(phase, 5) if u.key == key)
+        clock.now += timedelta(minutes=1)
+        bstate.mark_failure(unit, error=f"no {key}", calls=1, max_attempts=1, backoff=timedelta(0))
+    units, total = bstate.failed_units(limit=2)
+    assert total == 3
+    assert [(u.phase, u.key, u.error) for u in units] == [
+        ("daily", "B.US", "no B.US"),
+        ("daily", "A.US", "no A.US"),
+    ]
+    assert units[0].attempts == 1 and units[0].exchange == "US"
+    assert [u.phase for u in bstate.failed_units(limit=2, offset=2)[0]] == ["news"]
+    assert bstate.failed_units(["news"], limit=5)[1] == 1
+    assert bstate.failed_units(["fx"], limit=5) == ([], 0)
 
 
 def test_next_retry_at_names_the_earliest_wait(bstate, clock):

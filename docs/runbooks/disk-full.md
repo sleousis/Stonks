@@ -105,7 +105,8 @@ Free a little room first. SQLite and DuckDB need some space just to roll back or
 ## Pause while you work
 
 - If the next tick may run before the disk has room, stop new buys everywhere: `uv run stonks halts kill --scope global --buys-only --reason "disk full"`. The halt row needs a little space in the state DB, so free some room first.
-- Pause a long backfill or a large ingest until there is room. It is resumable: `uv run stonks ingest backfill status` shows where it stands, and the next `run` continues from there.
+- The backfill pauses itself below the same floor and says so in its status. It stays paused until you resume it: `uv run stonks ingest backfill resume --reason "disk freed"`. A standalone `run` stops, and the next `run` continues from there.
+- Pause any other large ingest until there is room.
 
 ## Check the stores and resume
 
@@ -129,7 +130,7 @@ Free a little room first. SQLite and DuckDB need some space just to roll back or
 3. Rerun what failed. A failed scheduled run is never retried by itself:
    - Ingest: `uv run stonks schedule run-now ingest_prices`, or see [data-stale.md](data-stale.md).
    - Tick: follow [tick-failed.md](tick-failed.md). Reconcile live books first with `uv run stonks live reconcile --portfolio <id>`.
-   - Backfill: `uv run stonks ingest backfill retry`, then `run`.
+   - Backfill: `uv run stonks ingest backfill failed` lists what failed. Then `uv run stonks ingest backfill retry --reason "disk freed"`, and `resume` (or `run`).
 
 4. Run `uv run stonks health`. It clears the operational halt once data is fresh and no run is stuck. Resume a kill switch you engaged with `uv run stonks halts resume <id> --reason "disk freed"` and, over real money, the typed `RESUME TRADING`.
 

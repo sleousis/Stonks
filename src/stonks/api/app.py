@@ -72,7 +72,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        svc.start()
+        # A lake file that does not open must fail a rehearsal, never a start.
+        svc.start(need_lake=rehearsal_mode())
         if rehearsal_mode():
             # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
             # scheduler, bot, delivery, backfill or job resumes, so nothing

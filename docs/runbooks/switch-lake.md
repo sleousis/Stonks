@@ -41,7 +41,7 @@ The job ships **off**. It needs the All-in-one plan (`STONKS_EODHD_PLAN=all_in_o
    uv run --no-sync stonks ingest backfill status
    ```
 
-   Phases with `left` above 0 carry on inside the app after the switch (step 4). Failed units are listed too; `stonks ingest backfill retry` gives them another round.
+   Phases with `left` above 0 carry on inside the app after the switch (step 4). Failed units are listed too; `stonks ingest backfill retry --reason "..."` gives them another round.
 
 2. Check `.env` in `C:\Git\Stonks`. It must hold:
 
@@ -119,9 +119,9 @@ Then start `stonks serve` the way you usually do, hidden, with no console window
 
 ```powershell
 uv run stonks ingest backfill status --server http://127.0.0.1:8000   # state: running, paused, finished ...
-uv run stonks ingest backfill pause    # stops after the batch in flight is stored
-uv run stonks ingest backfill resume
-uv run stonks ingest backfill start --phases intraday_1m --budget 50000   # only some phases
+uv run stonks ingest backfill pause --reason "lake switch"    # stops after the batch in flight is stored
+uv run stonks ingest backfill resume --reason "lake switched"
+uv run stonks ingest backfill start --phases intraday_1m --budget 50000 --reason "intraday first"   # only some phases
 ```
 
 Use the port `stonks serve` listens on. `pause`, `resume` and `start` find the app at `STONKS_API_URL` or `[mcp].api_url` when `--server` is not given. A restart of the app keeps what the backfill was doing: running carries on, paused stays paused. Before the evening tick on a busy day, pausing the backfill leaves the lake writer free.
@@ -183,7 +183,7 @@ Leave `C:\Git\Stonks\data\eodhd\backfill.log` and the `backfill_units` rows in t
 
 ## Roll back
 
-1. Turn the job off: `uv run stonks settings set scheduler.jobs.backfill_topup.enabled false --reason "rollback"`, pause the app's backfill (`stonks ingest backfill pause`) and remove `STONKS_BACKFILL_IN_APP` from `.env`.
+1. Turn the job off: `uv run stonks settings set scheduler.jobs.backfill_topup.enabled false --reason "rollback"`, pause the app's backfill (`stonks ingest backfill pause --reason "rollback"`) and remove `STONKS_BACKFILL_IN_APP` from `.env`.
 2. Stop `stonks serve` and the scheduler.
 3. Remove or comment out `STONKS_DATA_DIR` in `.env`. The app then reads `data\lake.duckdb` and `data\state.sqlite` again.
 4. To resume the full backfill instead: `Enable-ScheduledTask -TaskName 'Stonks EODHD backfill'` then `Start-ScheduledTask -TaskName 'Stonks EODHD backfill'`. Never run it while `stonks serve` holds the same lake.

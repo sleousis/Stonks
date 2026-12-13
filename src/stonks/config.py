@@ -395,6 +395,13 @@ class HealthConfig(BaseModel):
     # less free than either limit. Never trips the operational halt.
     min_free_disk_pct: float = Field(default=15.0, ge=0, le=100)
     min_free_disk_gb: float = Field(default=20.0, ge=0)
+    # REQ-DATA-BF-13: a running backfill that stored nothing for this long is
+    # unhealthy. Longer than its own lane wait (60 minutes), which ends the
+    # run with a reason. Never trips the operational halt.
+    stalled_backfill_minutes: int = Field(default=90, ge=1)
+    # REQ-DATA-FRESH-9: a scheduled data job whose last success is older than
+    # this many whole days is a warning.
+    max_data_job_age_days: int = Field(default=4, ge=0)
 
 
 class ProductionConfig(BaseModel):

@@ -6,7 +6,7 @@ assistant says its model is unreachable when asked. This module lists each
 such block with a plain sentence so the health page shows it, and the
 health answer stays 200 with ``degraded`` set instead of failing.
 
-Every check is bounded: the backfill and slow query checks read memory
+Every check is bounded: the lake, backfill and slow query checks read memory
 only, the stalled lab job read and the assistant ping wait at most
 ``CHECK_WAIT_SECONDS`` and are then served from their last result. A check
 that fails is itself listed, never raised.
@@ -33,7 +33,7 @@ from stonks.store import state as state_store
 
 _log = get_logger("stonks.app.degraded")
 
-DegradedBlock = Literal["backfill_status", "state_queries", "assistant_model", "lab_job"]
+DegradedBlock = Literal["lake", "backfill_status", "state_queries", "assistant_model", "lab_job"]
 
 #: Job kinds that count as lab jobs for the "stuck without progress" check.
 LAB_JOB_KINDS: frozenset[str] = frozenset(
@@ -123,6 +123,7 @@ class DegradedService:
             if self._seen is None:
                 self._seen = self._ctx.base_settings
         checks: tuple[Callable[[bool], list[DegradedBlockView]], ...] = (
+            self._lake,
             self._backfill_status,
             self._state_queries,
             self._assistant_model,
@@ -140,6 +141,15 @@ class DegradedService:
         return self._seen
 
     # ---- checks --------------------------------------------------------------------
+
+    def _lake(self, fresh: bool) -> list[DegradedBlockView]:
+        """The lake file does not open (REQ-DATA-STORE-14). Memory only."""
+        problem = self._ctx.lake_problem
+        if problem is None:
+            return []
+        sentence = problem[0].upper() + problem[1:].rstrip(".")
+        message = f"{sentence}. Pages that read market data stay empty until it opens."
+        return [DegradedBlockView(block="lake", message=message)]
 
     def _backfill_status(self, fresh: bool) -> list[DegradedBlockView]:
         reading = self._backfill.status_reading()

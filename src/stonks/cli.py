@@ -1215,16 +1215,29 @@ def health(
     """Check data freshness, stuck/failed runs and open risk halts. Stale data
     or a stuck run opens the global operational halt (cleared by the next
     healthy check). Exit code 1 when unhealthy, so a scheduler can alert."""
+    from contextlib import nullcontext
+
     from stonks.production.halts import run_health
     from stonks.production.health import notify_health_change
+    from stonks.store.lake_open import open_or_problem
 
     settings = _settings()
     state = SqliteState(settings.state.path)
     try:
-        with _open_lake(settings.lake.path) as lake:
-            universe = _production_universe(lake, settings, None, tickers, required=False)
+        lake, problem = open_or_problem(settings.lake.path)
+        with lake or nullcontext():
+            universe = (
+                _production_universe(lake, settings, None, tickers, required=False)
+                if lake is not None
+                else []
+            )
             report = run_health(
-                state, lake, universe, settings.production.health, settings=settings
+                state,
+                lake,
+                universe,
+                settings.production.health,
+                settings=settings,
+                lake_problem=problem,
             )
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.

@@ -232,3 +232,77 @@ def test_a_stop_request_is_seen_while_a_fetch_hangs(state, monkeypatch):
     assert bstate.in_flight("edgarish") == []
     summary = bstate.summary()["edgarish"]
     assert (summary.done, summary.failed, summary.retry) == (0, 0, 0)
+
+
+# ---- the disk guard and the pulse (REQ-DATA-BF-13, REQ-DATA-BF-15) ----------------------
+
+
+class _Pulse:
+    def __init__(self) -> None:
+        self.moves = 0
+        self.waits: list[datetime] = []
+
+    def moved(self) -> None:
+        self.moves += 1
+
+    def waiting(self, until: datetime) -> None:
+        self.waits.append(until)
+
+
+def test_a_full_disk_ends_the_run_after_the_batch_in_flight(state):
+    phase = _Phase(["A", "B", "C", "D", "E", "F"])
+    low: dict[str, str | None] = {"why": None}
+    phase.on_write = lambda keys: low.update(why="10.0 GB free")
+    runner, bstate = _runner(state, phase, low_disk=lambda: low["why"])
+    report = runner.run()
+    assert (report.stopped, report.detail) == ("disk", "10.0 GB free")
+    summary = bstate.summary()["edgarish"]
+    assert 0 < summary.done == sum(len(w) for w in phase.writes) < 6
+    assert bstate.in_flight("edgarish") == []
+
+
+def test_a_full_disk_at_the_start_fetches_nothing(state):
+    phase = _Phase(["A"])
+    runner, _ = _runner(state, phase, low_disk=lambda: "full")
+    assert runner.run().stopped == "disk"
+    assert phase.writes == []
+
+
+def test_a_pause_by_a_person_wins_over_a_full_disk(state):
+    runner, _ = _runner(state, _Phase(["A"]), low_disk=lambda: "full", should_stop=lambda: True)
+    assert runner.run().stopped == "stopped"
+
+
+def test_a_disk_that_cannot_be_asked_does_not_stop_the_run(state):
+    def broken() -> str | None:
+        raise OSError("no such volume")
+
+    runner, _ = _runner(state, _Phase(["A"]), low_disk=broken)
+    assert runner.run().stopped == "finished"
+
+
+def test_the_pulse_moves_with_every_stored_unit_and_not_with_a_beat(state):
+    phase = _Phase(["A", "B", "C"])
+    pulse = _Pulse()
+    runner, _ = _runner(state, phase, pulse=pulse)
+    runner._beat("fetching, for a long time")
+    assert pulse.moves == 0
+    runner.run()
+    assert pulse.moves == 1 + 3  # the listing, then each unit
+
+
+def test_retries_of_a_phase_that_cannot_run_do_not_spin_the_run(state):
+    """Failed units given new attempts are due at once. A phase that is not
+    set up (EDGAR without a user agent) must not keep the run awake."""
+
+    class _NotReady(_Phase):
+        def ready(self, ctx: BackfillContext) -> str | None:
+            return "not set up"
+
+    phase = _NotReady(["A"])
+    runner, bstate = _runner(state, phase)
+    bstate.add_units("edgarish", [UnitSpec("A")])
+    unit = bstate.next_units("edgarish", 1)[0]
+    bstate.mark_failure(unit, error="x", calls=0, max_attempts=1, backoff=timedelta(0))
+    bstate.retry_failed()
+    assert runner.run().stopped == "finished"

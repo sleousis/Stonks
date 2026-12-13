@@ -34,6 +34,20 @@ function parts(n: number): string {
   return n === 1 ? t('{n} part', { n: count(n) }) : t('{n} parts', { n: count(n) });
 }
 
+/** It paused itself: the data disk fell below the space it needs (REQ-DATA-BF-15). */
+export function pausedByDisk(v: BackfillStatusView): boolean {
+  return v.state === 'paused' && v.last_stop === 'disk' && !!v.detail;
+}
+
+/**
+ * Whether Resume makes sense: it is paused or stopped, or it finished and
+ * failed parts were given new attempts since.
+ */
+export function canResume(v: BackfillStatusView): boolean {
+  if (v.state === 'paused' || v.state === 'stopped') return true;
+  return v.state === 'finished' && v.phases.some((p) => p.retry > 0);
+}
+
 /** What the backfill is doing, in one sentence. */
 export function backfillSentence(v: BackfillStatusView): string {
   switch (v.state) {
@@ -49,6 +63,7 @@ export function backfillSentence(v: BackfillStatusView): string {
     case 'pausing':
       return t('Pausing. It stops once the batch in flight is stored.');
     case 'paused':
+      if (pausedByDisk(v)) return t('Paused by itself: {detail}', { detail: v.detail ?? '' });
       return t('Paused. Resume picks up where it stopped.');
     case 'finished':
       return t('Finished. Every phase it was asked to run is done.');

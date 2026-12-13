@@ -1594,6 +1594,70 @@
         "title": "BackfillDayView",
         "type": "object"
       },
+      "BackfillFailedUnitView": {
+        "description": "A part of a phase given up on after its last attempt.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "crashes": {
+            "title": "Crashes",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "title": "Failed At",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "title",
+          "unit",
+          "exchange",
+          "error",
+          "attempts",
+          "crashes",
+          "failed_at"
+        ],
+        "title": "BackfillFailedUnitView",
+        "type": "object"
+      },
       "BackfillPhaseView": {
         "properties": {
           "calls": {
@@ -1657,6 +1721,141 @@
           "calls_left"
         ],
         "title": "BackfillPhaseView",
+        "type": "object"
+      },
+      "BackfillReasonBody": {
+        "additionalProperties": false,
+        "description": "Pause or resume, and why.",
+        "properties": {
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BackfillReasonBody",
+        "type": "object"
+      },
+      "BackfillRetryBody": {
+        "additionalProperties": false,
+        "properties": {
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BackfillRetryBody",
+        "type": "object"
+      },
+      "BackfillRetryView": {
+        "properties": {
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "units",
+          "phases"
+        ],
+        "title": "BackfillRetryView",
+        "type": "object"
+      },
+      "BackfillStartBody": {
+        "additionalProperties": false,
+        "description": "``POST /api/ingest/backfill/start``: what to run, and why.",
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "exchanges": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchanges"
+          },
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BackfillStartBody",
         "type": "object"
       },
       "BackfillStartRequest": {
@@ -6891,6 +7090,75 @@
         "title": "DataCoverage",
         "type": "object"
       },
+      "DataJobView": {
+        "description": "One scheduled job that fills the lake, and its last success.",
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "job": {
+            "title": "Job",
+            "type": "string"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "title",
+          "last_success_at",
+          "age_seconds",
+          "last_run_at",
+          "last_status"
+        ],
+        "title": "DataJobView",
+        "type": "object"
+      },
       "DataSourceInfo": {
         "properties": {
           "configured": {
@@ -7103,6 +7371,7 @@
           "block": {
             "description": "Which part of the app is degraded.",
             "enum": [
+              "lake",
               "backfill_status",
               "state_queries",
               "assistant_model",
@@ -13254,6 +13523,12 @@
             "title": "Max Bar Age Days",
             "type": "integer"
           },
+          "max_data_job_age_days": {
+            "default": 4,
+            "minimum": 0.0,
+            "title": "Max Data Job Age Days",
+            "type": "integer"
+          },
           "min_free_disk_gb": {
             "default": 20.0,
             "minimum": 0.0,
@@ -13271,6 +13546,12 @@
             "default": 15,
             "minimum": 1.0,
             "title": "Slow Query Window Minutes",
+            "type": "integer"
+          },
+          "stalled_backfill_minutes": {
+            "default": 90,
+            "minimum": 1.0,
+            "title": "Stalled Backfill Minutes",
             "type": "integer"
           },
           "stalled_lab_job_minutes": {
@@ -25120,6 +25401,37 @@
           "offset"
         ],
         "title": "Page[AuditEntryView]",
+        "type": "object"
+      },
+      "Page_BackfillFailedUnitView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackfillFailedUnitView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[BackfillFailedUnitView]",
         "type": "object"
       },
       "Page_BackupView_": {
@@ -67192,6 +67504,88 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/data/jobs": {
+      "get": {
+        "description": "How long ago each scheduled data job (prices, splits and dividends,\nuniverses, calendars, borrow rates) last succeeded.",
+        "operationId": "listDataJobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DataJobView"
+                  },
+                  "title": "Response Listdatajobs",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Data Jobs",
+        "tags": [
+          "data rules"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/data/quarantine": {
       "get": {
         "description": "Bars the ingest quality checks kept out of the bar store, newest\nfirst, one page at a time. Released ones only with ``include_released``.",
@@ -71676,10 +72070,146 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/ingest/backfill/failed": {
+      "get": {
+        "description": "The parts of the backfill given up on, each with its last error, by\nphase and newest first. ``phase`` limits them to one phase.",
+        "operationId": "listBackfillFailedUnits",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phase"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BackfillFailedUnitView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Backfill Failed Units",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/ingest/backfill/pause": {
       "post": {
-        "description": "Pause the in-app backfill once its batch in flight is stored.",
+        "description": "Pause the in-app backfill once its batch in flight is stored.\nAudited with the ``reason``.",
         "operationId": "pauseBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillReasonBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -71756,8 +72286,18 @@
     },
     "/api/ingest/backfill/resume": {
       "post": {
-        "description": "Resume a paused in-app backfill with the phases it was started with.",
+        "description": "Resume a paused in-app backfill with the phases it was started with.\nAudited with the ``reason``. 409 while the lake's disk is too full.",
         "operationId": "resumeBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillReasonBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -71832,15 +72372,103 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/ingest/backfill/retry": {
+      "post": {
+        "description": "Give the failed parts of ``phases`` (default: every phase) new\nattempts. A running backfill gets to them by itself, else they wait for\nthe next run. Audited with the ``reason``.",
+        "operationId": "retryBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillRetryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackfillRetryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retry Backfill",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/ingest/backfill/start": {
       "post": {
-        "description": "Start the full backfill inside the app (needs ``[ingest.backfill]\nrun_in_app``). It resumes where the last run stopped.",
+        "description": "Start the full backfill inside the app (needs ``[ingest.backfill]\nrun_in_app``). It resumes where the last run stopped. Audited with the\n``reason``. 409 while the lake's disk is too full.",
         "operationId": "startBackfill",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackfillStartRequest"
+                "$ref": "#/components/schemas/BackfillStartBody"
               }
             }
           },

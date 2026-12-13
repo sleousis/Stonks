@@ -72,3 +72,13 @@ class UpstreamError(AppError):
     title = "Upstream service failed"
     code = "upstream_failed"
     http_status = 502
+
+
+class LakeUnavailableError(AppError):
+    """The lake file does not open (damaged, written by a newer DuckDB, held
+    by another process): HTTP 503. The app serves what needs no lake and
+    tries the file again by itself (REQ-DATA-STORE-14)."""
+
+    title = "Lake unavailable"
+    code = "lake_unavailable"
+    http_status = 503

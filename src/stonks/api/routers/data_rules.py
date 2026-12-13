@@ -19,6 +19,7 @@ from stonks.app.data_rules import (
     RetentionService,
     RetentionTableRow,
 )
+from stonks.app.operations import DataJobView
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
@@ -62,6 +63,18 @@ def run_retention(
     """Apply the retention table now (the daily ``retention`` job calls
     this). ``dry_run`` counts what would go and changes nothing."""
     return retention.run(principal, body)
+
+
+@router.get(
+    "/api/data/jobs",
+    response_model=list[DataJobView],
+    operation_id="listDataJobs",
+    dependencies=needs(Permission.READ),
+)
+def list_data_jobs(services: ServicesDep) -> list[DataJobView]:
+    """How long ago each scheduled data job (prices, splits and dividends,
+    universes, calendars, borrow rates) last succeeded."""
+    return services.operations.data_jobs()
 
 
 @router.get(

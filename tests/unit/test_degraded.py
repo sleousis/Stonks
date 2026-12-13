@@ -67,12 +67,13 @@ def _service(
     jobs: _Jobs | None = None,
     model: FakeChatModel | None = None,
     base_url: str | None = None,
+    lake_problem: str | None = None,
 ) -> tuple[DegradedService, _Assistant]:
     settings = Settings()
     settings.assistant.base_url = base_url
     assistant = _Assistant(settings, model or FakeChatModel())
     service = DegradedService(
-        SimpleNamespace(settings=settings, base_settings=settings),  # type: ignore[arg-type]
+        SimpleNamespace(settings=settings, base_settings=settings, lake_problem=lake_problem),  # type: ignore[arg-type]
         jobs=jobs or _Jobs(),
         backfill=_Backfill(backfill or _idle()),
         assistant=assistant,
@@ -306,3 +307,15 @@ def test_assistant_reachable_is_none_while_the_assistant_is_off():
     service, assistant = _service()
     assert service.assistant_reachable() is None
     assert assistant.built == 0
+
+
+def test_a_lake_that_does_not_open_is_listed_first():
+    """REQ-DATA-STORE-14: the app serves without its lake and says so."""
+    service, *_ = _service(lake_problem="the lake file lake.duckdb cannot be opened: it is damaged")
+    for fresh in (True, False):
+        block = service.blocks(fresh=fresh)[0]
+        assert block.block == "lake"
+        assert block.message == (
+            "The lake file lake.duckdb cannot be opened: it is damaged. "
+            "Pages that read market data stay empty until it opens."
+        )

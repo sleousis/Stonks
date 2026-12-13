@@ -11,6 +11,14 @@ Each release section is written by hand from the merge commits and pull request 
 - Open sign-up: anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed). Email confirmation, admin approval when the server has no email, abuse limits per IP and address, an optional captcha, a bundled leaked-password check, terms and risk consent with versions, per-person quotas, password reset by link, data export and account deletion. Viewers can now paper trade (the new `paper` scope). See `docs/signup.md`.
 - Upgrading: sign-up is open by default and has no captcha until you set `accounts.signup.captcha`; health warns about it. Set `mode = "closed"` to keep the old admin-only behaviour. New quotas limit paper portfolios (5) and strategy follows (20) per person.
 
+### Operations
+
+- The backfill pauses itself when the lake's disk falls below the floor of the `disk_space` check, and only an admin resumes it. A running backfill that stores nothing fails the new `backfill_stalled` check. See `docs/backfill.md`.
+- The Backfill page and `stonks ingest backfill failed` list failed units with their last error, and the page can try a phase again.
+- Upgrading: start, pause, resume and retry of the backfill now need a reason (`--reason`, or `reason` in the API body) and write an audit row.
+- `stonks serve` starts without a lake it cannot open, says which file and why (`lake_open`), and picks the file up once it is fixed.
+- Health and the Data page show how long ago each scheduled data job last succeeded.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.

@@ -37,6 +37,8 @@ export const LEVEL_URGENCY: Record<HealthLevel, string> = {
 };
 
 const FRESHNESS_PREFIX = 'freshness:';
+/** A scheduled data job's last success (REQ-DATA-FRESH-9). */
+const DATA_JOB_PREFIX = 'data_job:';
 /** One check per broker gateway; the broker gateways panel shows them. */
 const BROKER_PREFIX = 'broker:';
 /** "latest bar 2026-09-19 (7d old, max 4d)" */
@@ -52,6 +54,7 @@ export function checkLevel(check: HealthCheckView): HealthLevel {
     return age > 2 * Math.max(max, 1) ? 'critical' : 'warning';
   }
   if (check.name === 'ingest_failures') return 'warning';
+  if (check.name.startsWith(DATA_JOB_PREFIX)) return 'warning';
   return 'critical';
 }
 
@@ -244,6 +247,22 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Lab workers'),
     meaning: msg('Lab jobs sent to separate workers get picked up and finish.'),
   },
+  lake_open: {
+    title: msg('Market data file'),
+    meaning: msg(
+      'The file that holds the market data can be opened. While it cannot, the app runs without prices and no trading run buys.',
+    ),
+  },
+  backfill_stalled: {
+    title: msg('Backfill is moving'),
+    meaning: msg(
+      'A running backfill keeps storing data. One that stores nothing for a long time has probably hung.',
+    ),
+  },
+  data_job: {
+    title: msg('Scheduled data update'),
+    meaning: msg('How long ago this scheduled update last worked.'),
+  },
   risk_halts: {
     title: msg('Trading stops'),
     meaning: msg(
@@ -266,6 +285,11 @@ export function checkTitle(name: string): string {
   if (name.startsWith(BROKER_PREFIX)) {
     return t('Broker gateway {name}', { name: name.slice(BROKER_PREFIX.length) });
   }
+  if (name.startsWith(DATA_JOB_PREFIX)) {
+    return t('Scheduled update: {job}', {
+      job: humanize(name.slice(DATA_JOB_PREFIX.length)).toLowerCase(),
+    });
+  }
   return humanize(name.replace(/:+/g, ' '));
 }
 
@@ -274,6 +298,7 @@ export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: strin
   stuck_ticks: { label: msg('Open trading runs'), link: '/orders/ticks' },
   stuck_ingest_runs: { label: msg('Open data updates'), link: '/data' },
   ingest_failures: { label: msg('Open data updates'), link: '/data' },
+  backfill_stalled: { label: msg('Open the backfill'), link: '/data/backfill' },
   var_violations: { label: msg('Open risk'), link: '/insights/risk' },
   lab_queue: { label: msg('Open the lab'), link: '/lab' },
   risk_halts: { label: msg('Open halts'), link: '/ops/halts' },
@@ -281,7 +306,11 @@ export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: strin
 
 /** One line on what the check watches, or null for a check we do not know. */
 export function checkMeaning(name: string): string | null {
-  const base = name.startsWith(FRESHNESS_PREFIX) ? 'freshness' : name;
+  const base = name.startsWith(FRESHNESS_PREFIX)
+    ? 'freshness'
+    : name.startsWith(DATA_JOB_PREFIX)
+      ? 'data_job'
+      : name;
   const meaning = CHECKS[base]?.meaning;
   return meaning ? t(meaning) : null;
 }
@@ -347,7 +376,26 @@ export function plainDetail(check: HealthCheckView): string {
       );
     }
   }
+  if (check.name.startsWith(DATA_JOB_PREFIX)) {
+    if ((m = /^last success (\S+ \S+) UTC \((\d+[mhd]) old/.exec(d))) {
+      return d.endsWith('the newest run failed')
+        ? t('Last worked {age} ago, and the newest run failed.', { age: m[2] })
+        : t('Last worked {age} ago.', { age: m[2] });
+    }
+    if (d === 'never succeeded') return t('It has never worked here.');
+    if (d === 'nothing to do here so far') return t('Nothing to do here so far.');
+  }
   switch (check.name) {
+    case 'backfill_stalled':
+      if (d === 'not running') return t('The backfill is not running.');
+      if (d === 'moving') return t('The backfill is storing data.');
+      if ((m = /^running, but nothing was stored for (\d+) min/.exec(d))) {
+        return t('Running, but nothing was stored for {n} minutes.', { n: m[1] });
+      }
+      break;
+    case 'lake_open':
+      if (d === 'open') return t('The file is open.');
+      break;
     case 'stuck_ticks':
       if ((m = /^running > (\d+)m: (.*)$/.exec(d))) {
         return plural(
@@ -567,6 +615,7 @@ export function lastRunAge(
 type DegradedBlock = DegradedBlockView['block'];
 
 const DEGRADED: Readonly<Record<DegradedBlock, { title: string; link: string | null }>> = {
+  lake: { title: msg('Market data file'), link: null },
   backfill_status: { title: msg('Backfill status'), link: '/data/backfill' },
   state_queries: { title: msg('State database'), link: null },
   assistant_model: { title: msg('Assistant model'), link: '/assistant' },

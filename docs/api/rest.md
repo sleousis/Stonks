@@ -270,6 +270,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/data/jobs` | List Data Jobs | `data.read` |  | list[[DataJobView](#datajobview)] |
 | GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
@@ -371,9 +372,11 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| POST | `/api/ingest/backfill/pause` | Pause Backfill | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
-| POST | `/api/ingest/backfill/resume` | Resume Backfill | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
-| POST | `/api/ingest/backfill/start` | Start Backfill | `operations.run` | [BackfillStartRequest](#backfillstartrequest) | [BackfillStatusView](#backfillstatusview) |
+| GET | `/api/ingest/backfill/failed` | List Backfill Failed Units | `operations.run` |  | [Page_BackfillFailedUnitView_](#page_backfillfailedunitview_) |
+| POST | `/api/ingest/backfill/pause` | Pause Backfill | `operations.run` | [BackfillReasonBody](#backfillreasonbody) | [BackfillStatusView](#backfillstatusview) |
+| POST | `/api/ingest/backfill/resume` | Resume Backfill | `operations.run` | [BackfillReasonBody](#backfillreasonbody) | [BackfillStatusView](#backfillstatusview) |
+| POST | `/api/ingest/backfill/retry` | Retry Backfill | `operations.run` | [BackfillRetryBody](#backfillretrybody) | [BackfillRetryView](#backfillretryview) |
+| POST | `/api/ingest/backfill/start` | Start Backfill | `operations.run` | [BackfillStartBody](#backfillstartbody) | [BackfillStatusView](#backfillstatusview) |
 | GET | `/api/ingest/backfill/status` | Get Backfill Status | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
 | POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupRequest](#backfilltopuprequest) | [Job](#job) |
 | GET | `/api/ingest/backfill/topup/{job_id}/result` | Get Backfill Topup Result | sign-in |  | [BackfillTopupView](#backfilltopupview) |
@@ -1223,6 +1226,21 @@ What the chat page needs to know before the first send.
 | `vendor_limit` | integer \| null | yes |  |
 | `vendor_used` | integer \| null | yes |  |
 
+### BackfillFailedUnitView
+
+A part of a phase given up on after its last attempt.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attempts` | integer | yes |  |
+| `crashes` | integer | yes |  |
+| `error` | string \| null | yes |  |
+| `exchange` | string \| null | yes |  |
+| `failed_at` | date-time | yes |  |
+| `phase` | string | yes |  |
+| `title` | string | yes |  |
+| `unit` | string | yes |  |
+
 ### BackfillPhaseView
 
 | Field | Type | Required | Description |
@@ -1237,6 +1255,39 @@ What the chat page needs to know before the first send.
 | `retry` | integer | yes |  |
 | `rows` | integer | yes |  |
 | `title` | string | yes |  |
+
+### BackfillReasonBody
+
+Pause or resume, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### BackfillRetryBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `phases` | list[string] \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### BackfillRetryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `phases` | list[string] \| null | yes |  |
+| `units` | integer | yes |  |
+
+### BackfillStartBody
+
+``POST /api/ingest/backfill/start``: what to run, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `budget` | integer \| null | no |  |
+| `exchanges` | list[string] \| null | no |  |
+| `phases` | list[string] \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### BackfillStartRequest
 
@@ -2229,6 +2280,19 @@ Which kinds of data the lake holds at all. Calendars, news, fundamentals and opt
 | `news` | boolean | yes |  |
 | `options` | boolean | yes |  |
 
+### DataJobView
+
+One scheduled job that fills the lake, and its last success.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `age_seconds` | integer \| null | yes |  |
+| `job` | string | yes |  |
+| `last_run_at` | date-time \| null | yes |  |
+| `last_status` | string \| null | yes |  |
+| `last_success_at` | date-time \| null | yes |  |
+| `title` | string | yes |  |
+
 ### DataSourceInfo
 
 | Field | Type | Required | Description |
@@ -2280,7 +2344,7 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `age_seconds` | number \| null | no |  |
-| `block` | "backfill_status" \| "state_queries" \| "assistant_model" \| "lab_job" | yes | Which part of the app is degraded. |
+| `block` | "lake" \| "backfill_status" \| "state_queries" \| "assistant_model" \| "lab_job" | yes | Which part of the app is degraded. |
 | `message` | string | yes | A plain sentence: what is wrong and what it means. |
 | `subject` | string \| null | no |  |
 
@@ -3496,9 +3560,11 @@ Thresholds for ``stonks health`` (``[production.health]``).
 |-------|------|----------|-------------|
 | `ingest_failure_lookback_hours` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `max_data_job_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
 | `slow_query_window_minutes` | integer | no |  |
+| `stalled_backfill_minutes` | integer | no |  |
 | `stalled_lab_job_minutes` | integer | no |  |
 | `stuck_ingest_minutes` | integer | no |  |
 | `stuck_lab_queue_minutes` | integer | no |  |
@@ -5647,6 +5713,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[AuditEntryView](#auditentryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_BackfillFailedUnitView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[BackfillFailedUnitView](#backfillfailedunitview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
