@@ -262,6 +262,11 @@ class IbkrBroker:
         assert self._account is not None
         return self._account
 
+    @property
+    def checked_account(self) -> str | None:
+        """The account as last checked, without connecting."""
+        return self._account or self.expected_account
+
     def ensure_ready(self) -> None:
         self._guard("connect", self.client.connect)
         status = self.client.status()

@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { RouterLink } from '@angular/router';
 
 import { LiveService } from '../../api/live.service';
-import type { GatewayView } from '../../api/models';
-import { formatAgo, formatDateTime } from '../../core/format/format';
+import type { GatewayView, OrderEfficiencyView } from '../../api/models';
+import { formatAgo, formatDateTime, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
@@ -43,9 +43,34 @@ export function whenText(at: string | null | undefined): string {
   return at ? `${formatAgo(at)}, ${formatDateTime(at)}` : t('Never');
 }
 
+/** Today's order messages for each filled order, next to the broker's limit. */
+export function efficiencyText(e: OrderEfficiencyView): string {
+  if (e.submitted + e.cancelled === 0) return t('None sent');
+  return t('{ratio}, limit {limit}', {
+    ratio: formatNumber(e.ratio, { digits: 1 }),
+    limit: formatNumber(e.limit, { digits: 0 }),
+  });
+}
+
+/** What to do about a ratio near or past the limit, or null while it is fine. */
+export function efficiencyWarning(e: OrderEfficiencyView): string | null {
+  if (e.status === 'over') {
+    return t(
+      'Too many order messages for the orders filled today. The broker may restrict the account. Change or cancel fewer orders.',
+    );
+  }
+  if (e.status === 'near') {
+    return t(
+      "Order messages are close to the broker's limit for the orders filled today. Change or cancel fewer orders.",
+    );
+  }
+  return null;
+}
+
 /**
  * Health: each IB Gateway the broker health check watches. Connected or
- * down, the last good check, how long it has been down, the fault, and
+ * down, the last good check, how long it has been down, the fault, today's
+ * order messages against the broker's limit (REQ-EXEC-BRK-16), and
  * the auto strategies it paused on your portfolios. Resuming auto needs a
  * fresh code, from the strategy's page.
  */
@@ -111,6 +136,12 @@ export function whenText(at: string | null | undefined): string {
                   </div>
                 }
                 <div>
+                  <dt>{{ 'Order messages per filled order today' | t }}</dt>
+                  <dd class="num" data-testid="order-efficiency">
+                    {{ efficiency(g.order_efficiency) }}
+                  </dd>
+                </div>
+                <div>
                   <dt>{{ 'Your portfolios on it' | t }}</dt>
                   <dd>
                     {{ g.your_portfolios.length ? g.your_portfolios.join(', ') : ('None' | t) }}
@@ -128,6 +159,9 @@ export function whenText(at: string | null | undefined): string {
                       | t
                   }}
                 </p>
+              }
+              @if (efficiencyWarning(g.order_efficiency); as w) {
+                <p class="busy callout" data-tone="warn" role="note">{{ w }}</p>
               }
               @if (g.paused_books.length || g.paused_elsewhere) {
                 <div class="paused">
@@ -266,6 +300,8 @@ export class GatewayPanel {
   protected readonly state = gatewayState;
   protected readonly fault = faultWords;
   protected readonly when = whenText;
+  protected readonly efficiency = efficiencyText;
+  protected readonly efficiencyWarning = efficiencyWarning;
   protected readonly name = (id: string) => strategyDisplayName(id);
 
   reload(): void {
