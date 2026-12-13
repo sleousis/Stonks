@@ -614,7 +614,7 @@ class AuthService:
             row = rows[0]
             expires = _parse(row["expires_at"])
             if expires is not None and now >= expires:
-                self._audit_expiry(state, row)
+                self._audit_expiry(state, dict(row))
                 raise NotAuthenticated("token expired")
             user = UserRepository(state).get(row["user_id"])
             if user.status != "active" or user.deleted:

@@ -152,7 +152,7 @@ def _rewrap_column(
                 keys[sealed.key_id] += 1
                 continue
             try:
-                fresh = box.rotate(sealed, aad=column.aad(row))
+                fresh = box.rotate(sealed, aad=column.aad(dict(row)))
             except SecretBoxError:
                 failed += 1
                 keys[sealed.key_id] += 1
