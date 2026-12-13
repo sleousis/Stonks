@@ -13,6 +13,7 @@ import { formatDate } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-view';
+import { ResearchOnly } from '../../shared/ui/research-only';
 
 /**
  * A model's forecast fan for the next closes (REQ-ADV-FCAST-13). Shown to
@@ -22,7 +23,7 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
 @Component({
   selector: 'app-forecast-fan',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingState, ErrorState, TranslatePipe],
+  imports: [ResearchOnly, LoadingState, ErrorState, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="fan-title">
       <header class="section-head">
@@ -30,6 +31,7 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
           {{ 'Forecast fan' | t }} <span class="tag">{{ 'Research only' | t }}</span>
         </h2>
       </header>
+      <app-research-only />
       <div class="controls">
         <label>
           <span>{{ 'Model' | t }}</span>

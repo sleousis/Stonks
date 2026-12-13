@@ -41,7 +41,12 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { type CheckRow, checkRow, traderChecks } from '../../shared/golive-checks';
-import { demoteOptions, isRealMoneyBroker, promoteThroughGate } from '../../shared/governance';
+import {
+  demoteOptions,
+  followerBooks,
+  isRealMoneyBroker,
+  promoteThroughGate,
+} from '../../shared/governance';
 import {
   LIFECYCLE,
   type LifecycleAction,
@@ -62,7 +67,7 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { ErrorState, EmptyState, LoadingState } from '../../shared/ui/states';
-import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
+import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
@@ -422,8 +427,15 @@ export class StrategyDetailPage {
     params: () => (this.status() === 'active' ? { live: true } : undefined),
     loader: () => this.systemApi.broker(),
   });
+  /**
+   * Real money (STRAT-UI-4): a follower portfolio at a real-money stage
+   * (the approval check counts them), or a real-money system broker. A
+   * paper broker with no real-money follower stays PAPER.
+   */
   protected readonly realMoney = computed(
-    () => this.broker.hasValue() && isRealMoneyBroker(this.broker.value()),
+    () =>
+      (this.goliveReport()?.real_money_books ?? 0) > 0 ||
+      (this.broker.hasValue() && isRealMoneyBroker(this.broker.value())),
   );
 
   /** The approval check, from the same read as the trial record. */
@@ -675,13 +687,9 @@ export class StrategyDetailPage {
     this.sheet.reload();
   }
 
-  /** Names of your portfolios that trade it (not alerts only), for the ticket. */
-  private async followers(id: string): Promise<string[]> {
-    const subs = await this.subscriptionsApi.list();
-    const names = this.portfolioCtx.options();
-    return subs
-      .filter((s) => s.strategy_id === id && s.portfolio_id && s.mode !== 'notify')
-      .map((s) => names.find((p) => p.id === s.portfolio_id)?.name ?? t('One of your portfolios'));
+  /** Your portfolios that trade it (not alerts only), each stamped, for the ticket. */
+  private async followers(id: string): Promise<TicketBook[]> {
+    return followerBooks(id, await this.subscriptionsApi.list(), this.portfolioCtx.options());
   }
 
   private async promote(id: string, overrideFirst: boolean): Promise<boolean> {

@@ -28,6 +28,7 @@ import { currencyChoices } from './currencies';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 type FlowKind = CashFlowView['kind'];
 
@@ -68,6 +69,7 @@ function rateText(rate: number): string {
   selector: 'app-cash-flows-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     ExportButton,
     PageHeader,
@@ -90,6 +92,7 @@ function rateText(rate: number): string {
           [ghost]="true"
         />
       }
+      <app-book-stamp stamp />
     </app-page-header>
     <app-insights-nav />
 
