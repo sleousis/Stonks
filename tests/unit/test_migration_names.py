@@ -107,6 +107,7 @@ _BEFORE_144 = {
     "091_order_overrides": 0,
     "092_trade_review_history": 0,
     "093_broker_order_messages": 0,
+    "094_audit_credential": 0,
 }
 
 

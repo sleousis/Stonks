@@ -34,6 +34,7 @@ import {
   tickConfirmOptions,
   tickRequest,
   tickTicket,
+  STARTED_BY_HAND,
 } from './tick-confirm';
 import { latestRealRunDay } from './tick-mode';
 import { tickStatusLabel } from './tick-summary';
@@ -403,19 +404,26 @@ export class TickRunner {
     if (!this.canRun()) return;
     const dryRun = this.dryRun();
     const broker: BrokerInfo | null = this.broker.hasValue() ? this.broker.value() : null;
-    const ok = await this.confirm.confirm(
+    const options =
       dryRun || !broker
         ? tickConfirmOptions(dryRun, dryRun ? null : broker)
-        : tickTicket(broker, { asOf: this.asOf(), tickers: this.tickers() }),
-    );
-    if (!ok) return;
+        : tickTicket(broker, { asOf: this.asOf(), tickers: this.tickers() });
+    // Real money asks why. A paper run stays one click (F79) and records where
+    // it was started. A dry run places nothing and needs no reason.
+    const reason = options.typedConfirmation
+      ? await this.confirm.confirmWithReason(options)
+      : (await this.confirm.confirm(options))
+        ? STARTED_BY_HAND
+        : null;
+    if (reason === null) return;
 
     this.starting.set(true);
     this.resultRead.reset();
     try {
-      const job = await this.ticksApi.start(
-        tickRequest({ dryRun, asOf: this.asOf(), tickers: this.tickers() }),
-      );
+      const job = await this.ticksApi.start({
+        ...tickRequest({ dryRun, asOf: this.asOf(), tickers: this.tickers() }),
+        ...(dryRun ? {} : { reason }),
+      });
       const handle = this.jobs.track(job.id, this.destroyRef);
       this.job.set(handle);
       this.starting.set(false);

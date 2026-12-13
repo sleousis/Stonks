@@ -251,7 +251,10 @@ describe('TickRunner', () => {
     ticketButton('Start paper run')!.click();
 
     const post = await nextRequest(controller, '/api/ticks', 'POST');
-    expect(post.request.body).toMatchObject({ dry_run: false });
+    expect(post.request.body).toMatchObject({
+      dry_run: false,
+      reason: 'Paper run started by hand in the console.',
+    });
     post.flush(job('queued'));
     (await nextRequest(controller, '/api/jobs/job-1')).flush(job('succeeded', 1));
     (await nextRequest(controller, '/api/ticks/jobs/job-1/result')).flush(RESULT);

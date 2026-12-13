@@ -777,7 +777,10 @@ async def test_real_tick_allowed_only_with_paper_broker(test_client):
         api = ApiClient(BASE, token=API_TOKEN, transport=_broker_route_transport(test_client, info))
         async with Client(build_server(api)) as c:
             args = {"tickers": ["UP.US"], "dry_run": False, "confirm": True}
-            result = await c.call_tool("run_tick", args)
+            if allowed:
+                missing = await c.call_tool("run_tick", args)
+                assert missing.is_error and "give a reason" in missing.content[0].text
+            result = await c.call_tool("run_tick", {**args, "reason": "by hand"})
             assert result.is_error is (not allowed), result.content[0].text
             if not allowed:
                 assert "real money" in result.content[0].text

@@ -102,8 +102,8 @@ def register(t: ToolContext) -> None:
     ) -> dict[str, Any]:
         """Queue one production tick (rank active strategies, then trade the winner).
         Dry run by default. Without confirm=true returns a preview and queues
-        nothing. A real tick (dry_run=false) needs a reason and is refused unless GET /api/brokers
-        reports a simulated or paper broker."""
+        nothing. A real tick (dry_run=false) needs a reason, and is refused unless
+        GET /api/brokers reports a simulated or paper broker."""
         body = drop_none(
             {
                 "dry_run": dry_run,
@@ -130,10 +130,10 @@ def register(t: ToolContext) -> None:
                 live_trading=live,
                 warnings=warnings,
             )
-        if not dry_run and not (reason or "").strip():
-            raise ToolError("a real tick places orders: give a reason (it is audited)")
         if not dry_run and live != "off":
             raise ToolError(_live_refusal(live))
+        if not dry_run and not (reason or "").strip():
+            raise ToolError("a real tick places orders: give a reason (it is audited)")
         job = await t.post("/api/ticks", body)
         return applied(job=job)
 
