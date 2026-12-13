@@ -112,6 +112,12 @@ def _sched(store, specs, clock, notifier=None, executor=None, **cfg) -> Schedule
     )
 
 
+def _wait_started(name: str, seconds: float = 5.0) -> None:
+    deadline = time.monotonic() + seconds
+    while name not in started and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+
 # ---- per-job timeout ---------------------------------------------------------------
 
 
@@ -255,14 +261,14 @@ def test_a_long_maintenance_job_never_delays_the_tick(store):
     ]
     s = _sched(store, specs, clock, executor=LanesExecutor(), poll_seconds=0.05)
     s.start()
-    clock.advance(hours=1)
+    clock.advance(minutes=35)  # the backup is due, the tick is not yet
     loop = threading.Thread(target=s.run_forever, daemon=True)
     loop.start()
     try:
-        deadline = time.monotonic() + 5
-        while "tick" not in started and time.monotonic() < deadline:
-            time.sleep(0.01)
-        assert "backup" in started and "tick" in started
+        _wait_started("backup")
+        clock.advance(minutes=15)
+        _wait_started("tick")
+        assert started == ["backup", "tick"]
         assert store.get("backup", "2026-09-25").status == "running"
         assert s.running is not None and "backup" in s.running
     finally:
@@ -284,6 +290,7 @@ def test_the_local_backend_keeps_one_lane(store):
     loop = threading.Thread(target=s.run_forever, daemon=True)
     loop.start()
     try:
+        _wait_started("backup")
         time.sleep(0.5)
         assert started == ["backup"]
     finally:
