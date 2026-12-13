@@ -286,6 +286,14 @@ max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
 
+[production.live.tca_alert]
+# Tell the owner and the admins when live orders cost more than the cost
+# model expects: the whole 95% interval of the mean gap of the newest
+# fills lies above the band (REQ-EXEC-OPS-5).
+enabled = true
+fills = 20                         # newest filled real-money orders measured
+band_bps = 5.0                     # bps of traded value that are still fine
+
 [production.live.reconcile]
 # The end-of-day check's cash and statement comparisons (roadmap 19.15).
 compare_cash = true
@@ -330,6 +338,9 @@ slow_query_window_minutes = 15
 # limit (REQ-OPS-HLT-9, docs/runbooks/disk-full.md). Never halts trading.
 min_free_disk_pct = 15
 min_free_disk_gb = 20
+# Unhealthy when a notification waits longer than this to go out
+# (REQ-NOTIF-OPS-2). Never halts trading.
+delivery_waiting_minutes = 5
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills

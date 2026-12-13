@@ -121,6 +121,21 @@ class ReplaySettings(BaseModel):
     sessions: int = Field(default=5, ge=1, le=60)
 
 
+class TcaAlertSettings(BaseModel):
+    """``[production.live.tca_alert]``: tell the owner and the admins when
+    live orders cost more than the cost model expects (REQ-EXEC-OPS-5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    #: The newest filled real-money orders measured together.
+    fills: int = Field(default=20, ge=5)
+    #: The gap (realised shortfall minus the estimate, in bps of the traded
+    #: value) that is still fine. It alerts when the whole 95% interval of
+    #: the mean gap lies above it, so one bad fill never does.
+    band_bps: float = Field(default=5.0, ge=0.0)
+
+
 class LiveSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -154,3 +169,4 @@ class LiveSettings(BaseModel):
     reconcile: ReconcileSettings = Field(default_factory=ReconcileSettings)
     resume: ResumeCheckSettings = Field(default_factory=ResumeCheckSettings)
     replay: ReplaySettings = Field(default_factory=ReplaySettings)
+    tca_alert: TcaAlertSettings = Field(default_factory=TcaAlertSettings)

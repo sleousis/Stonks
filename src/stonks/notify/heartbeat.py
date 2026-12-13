@@ -1,0 +1,80 @@
+"""When a delivery worker last ran, and what waits or died (REQ-NOTIF-OPS-2).
+
+The worker writes one row, ``notification_heartbeat``, at most every
+:data:`BEAT_SECONDS`. The health report and any other process read it with
+:func:`read_delivery_status`, so a machine with no worker shows as such.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+
+from stonks.logging import get_logger
+from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.notify.heartbeat")
+
+BEAT_SECONDS = 30.0
+
+
+def _iso(ts: datetime) -> str:
+    return ts.astimezone(UTC).isoformat(timespec="seconds")
+
+
+class Heartbeat:
+    """The writer side, owned by one worker."""
+
+    def __init__(self, state: SqliteState) -> None:
+        self._state = state
+        self._last: datetime | None = None
+
+    def beat(self, now: datetime) -> None:
+        """Record that a worker runs. Never raises: a missed beat must not
+        stop a delivery."""
+        if self._last is not None and 0 <= (now - self._last).total_seconds() < BEAT_SECONDS:
+            return
+        try:
+            self._state.execute(
+                "INSERT INTO notification_heartbeat (id, last_pass_at) VALUES (1, ?)"
+                " ON CONFLICT (id) DO UPDATE SET last_pass_at = excluded.last_pass_at",
+                [_iso(now)],
+            )
+            self._last = now
+        except sqlite3.Error as exc:
+            _log.warning("notify.heartbeat_failed", error_type=type(exc).__name__)
+
+
+@dataclass(frozen=True)
+class DeliveryStatus:
+    #: When a worker last ran, or ``None`` when none ever did.
+    last_pass_at: datetime | None
+    #: Deliveries due for longer than the limit and still not sent.
+    waiting: int
+    #: Deliveries given up in the last day, per channel.
+    dead: dict[str, int] = field(default_factory=dict)
+
+
+def read_delivery_status(
+    state: SqliteState, *, now: datetime, waiting_minutes: float, dead_hours: float = 24.0
+) -> DeliveryStatus:
+    beat = state.sql("SELECT last_pass_at FROM notification_heartbeat WHERE id = 1")
+    # ``next_attempt_at`` is when a row is due: the retry time of a failed
+    # one, the end of quiet hours of a held one. A row being sent carries
+    # its lease there, so one whose worker died counts once the lease is over.
+    waiting = state.sql(
+        "SELECT COUNT(*) AS n FROM notification_deliveries"
+        " WHERE status IN ('pending', 'deferred', 'failed', 'sending') AND next_attempt_at < ?",
+        [_iso(now - timedelta(minutes=waiting_minutes))],
+    )
+    dead = state.sql(
+        "SELECT channel, COUNT(*) AS n FROM notification_deliveries"
+        " WHERE status = 'dead' AND updated_at >= ? GROUP BY channel ORDER BY channel",
+        [_iso(now - timedelta(hours=dead_hours))],
+    )
+    return DeliveryStatus(
+        last_pass_at=datetime.fromisoformat(beat[0]["last_pass_at"]) if beat else None,
+        waiting=int(waiting[0]["n"]),
+        dead={str(r["channel"]): int(r["n"]) for r in dead},
+    )

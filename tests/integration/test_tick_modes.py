@@ -533,6 +533,20 @@ def test_a_rejection_alert_names_holdings_only_to_the_owner(world):
     assert owner and "UP.US" in owner[0]["message"]
 
 
+def test_a_second_rejection_batch_on_the_same_day_notifies_again(world):
+    """REQ-NOTIF-ROUTE-15: the dedupe key names the run."""
+    world.book.quotes.pop("UP.US")
+    first = world.tick(DAY1)
+    second = world.tick(DAY1)
+    keys = {
+        r["dedupe_key"]
+        for r in world.state.sql(
+            "SELECT dedupe_key FROM notification_outbox WHERE dedupe_key LIKE 'rejected:%'"
+        )
+    }
+    assert keys == {f"rejected:{world.live}:{t.tick_id}" for t in (first, second)}
+
+
 # ---- REQ-STRAT-XA-2: the owner decides what happens to a retired strategy's positions --
 
 

@@ -71,6 +71,16 @@ def _fires(rule: Any) -> str:
     return out + (f", ends {rule.expires_on}" if rule.expires_on else "")
 
 
+def _print_when(after: int | None) -> None:
+    """Alerts read daily closes: say when, so nobody waits for a live one."""
+    when = (
+        "no scheduled job checks them"
+        if after is None
+        else (f"checked {after} min after the session close")
+    )
+    console.print(f"Price alerts read daily closes, not live prices: {when}.")
+
+
 @app.command("list")
 def list_rules(user: str = _USER) -> None:
     """A person's rules, with the price each last saw."""
@@ -95,6 +105,7 @@ def list_rules(user: str = _USER) -> None:
             seen or "-",
         )
     console.print(table)
+    _print_when(service.check_after())
 
 
 @app.command("create")
@@ -140,6 +151,7 @@ def create(
         raise typer.BadParameter(str(exc)) from None
     rule = call(lambda: service.create(principal, body))
     console.print(f"[green]created[/green] {rule.id}: {_target(rule)} {rule.condition}")
+    _print_when(rule.check_minutes_after_close)
 
 
 @app.command("delete")

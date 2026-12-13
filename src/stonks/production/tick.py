@@ -99,7 +99,7 @@ from stonks.fx import FxRates, load_fx_rates
 from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
-from stonks.notify.events import Urgency
+from stonks.notify.events import Urgency, batch_key, name_some
 from stonks.portfolio import returns as portfolio_returns
 from stonks.portfolio.explain import TickerDecision
 from stonks.portfolio.explain import explain as explain_decisions
@@ -1148,7 +1148,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 title="Corporate actions deferred",
                 body=(
                     "No bar on or after the ex-date yet, applied once it is ingested: "
-                    + ", ".join(
+                    + name_some(
                         f"{e.ticker} {event_as_dict(e)['kind']} {e.ex_date.isoformat()}"
                         for e in plan.deferred
                     )
@@ -1904,8 +1904,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 portfolio_id,
                 category="order",
                 title="Orders rejected",
-                body=f"The broker rejected {len(rejected)} order(s): {', '.join(rejected)}",
-                key=f"rejected:{portfolio_id}:{as_of.isoformat()}",
+                body=f"The broker rejected {len(rejected)} order(s): {name_some(rejected)}",
+                # the run, so a second batch on one day still notifies
+                key=f"rejected:{portfolio_id}:{tick_id}",
                 deep_link="/orders",
                 urgency="high",
             )
@@ -2038,6 +2039,16 @@ def _check_margin(run: _TickRun, book: TickBook, account: LiveAccountState) -> N
         run.log.error("tick.margin_check_failed", portfolio_id=book.portfolio_id, error=str(exc))
 
 
+def _tickers_of(state: SqliteState, client_ids: Sequence[str]) -> list[str]:
+    """The tickers of these orders, sorted, each once."""
+    marks = ", ".join("?" for _ in client_ids)
+    rows = state.sql(
+        f"SELECT DISTINCT ticker FROM orders WHERE client_id IN ({marks}) ORDER BY ticker",
+        list(client_ids),
+    )
+    return [str(r["ticker"]) for r in rows]
+
+
 def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> BookResult:
     """The startup reconciliation gate is shut: orders of the book are still
     ``unknown`` at the broker, so the book decides nothing this run."""
@@ -2067,9 +2078,11 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             title="Orders not reconciled",
             body=(
                 f"{len(unresolved)} order(s) are in an unknown state at the broker, so the"
-                " book waits for reconciliation: " + ", ".join(list(unresolved)[:10])
+                " book waits for reconciliation: " + name_some(_tickers_of(run.state, unresolved))
             ),
-            key=f"unreconciled:{book.portfolio_id}:{run.as_of.isoformat()}",
+            key=(
+                f"unreconciled:{book.portfolio_id}:{run.as_of.isoformat()}:{batch_key(unresolved)}"
+            ),
             deep_link="/orders",
             urgency="high",
         )
@@ -2137,10 +2150,11 @@ def _write_book_tickets(
         rules=rules,
         previews=_what_if(broker, fresh, run.log),
     )
-    awaiting = sum(t.awaiting_approval for t in written)
+    waiting = [t.id for t in written if t.awaiting_approval]
+    awaiting = len(waiting)
     run.log.info("tick.tickets_written", written=len(written), awaiting_approval=awaiting)
     if awaiting:
-        _notify_awaiting(run, book.portfolio_id, awaiting)
+        _notify_awaiting(run, book.portfolio_id, waiting)
     return {
         "written": len(written),
         "awaiting_approval": awaiting,
@@ -2224,15 +2238,17 @@ def _alert_owner(
         run.log.error("tick.owner_alert_failed", portfolio_id=portfolio_id, error=str(exc))
 
 
-def _notify_awaiting(run: _TickRun, portfolio_id: str, count: int) -> None:
-    """A push to the owner: how many orders wait, and where. No amounts or
-    tickers leave the server. Normal urgency: only halts, rejections,
-    drift and failures bypass quiet hours (owner decision NOTIF8)."""
+def _notify_awaiting(run: _TickRun, portfolio_id: str, ticket_ids: Sequence[str]) -> None:
+    """A push to the owner: how many orders wait, and where, once per batch
+    of tickets. No amounts or tickers leave the server. Normal urgency: only
+    halts, rejections, drift and failures bypass quiet hours (owner decision
+    NOTIF8)."""
     from stonks.notify.events import Audience, Event
     from stonks.notify.router import configured_router
 
     rows = run.state.sql("SELECT name FROM portfolios WHERE id = ?", [portfolio_id])
     name = rows[0]["name"] if rows else portfolio_id
+    count = len(ticket_ids)
     noun = "order waits" if count == 1 else "orders wait"
     try:
         configured_router(run.state).publish(
@@ -2243,7 +2259,7 @@ def _notify_awaiting(run: _TickRun, portfolio_id: str, count: int) -> None:
                 title="Orders wait for your approval",
                 body=f"{count} {noun} for approval in {name}",
                 audience=Audience.owner_of(portfolio_id),
-                dedupe_key=f"tickets:{portfolio_id}:{run.as_of.isoformat()}",
+                dedupe_key=f"tickets:{portfolio_id}:{batch_key(ticket_ids)}",
                 deep_link="/orders/approvals",
                 portfolio_id=portfolio_id,
             )

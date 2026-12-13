@@ -85,7 +85,8 @@ def test_a_run_briefs_only_who_asked_with_read_tools_only(world, settings):
     assert event.audience.user_ids == (alice,)
     # Its own category (REQ-NOTIF-ROUTE-14), so muting it leaves system alerts.
     assert event.category == "briefing" and event.dedupe_key == "briefing:pre_open:2026-03-20"
-    assert event.body.startswith("No halts.")
+    # The push is a teaser: the text stays in the app (REQ-NOTIF-BRIEF-5).
+    assert "No halts" not in event.body and "ready" in event.body
     # the model saw read tools only; the write it asked for never ran
     _, tools, _ = model.requests[0]
     assert "list_halts" in tools and "place_order" not in tools
@@ -93,6 +94,7 @@ def test_a_run_briefs_only_who_asked_with_read_tools_only(world, settings):
     with SqliteState(settings.state.path) as state:
         [conv] = state.sql("SELECT * FROM assistant_conversations WHERE owner_id = ?", [alice])
         assert conv["research_only"] == 1
+        assert event.deep_link == f"/assistant/{conv['id']}"
         assert state.count_rows("orders") == orders_before
 
 

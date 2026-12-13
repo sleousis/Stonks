@@ -248,10 +248,10 @@ def _get(state: SqliteState, choice_id: str) -> RetirementChoice:
 def _notify(
     state: SqliteState, choice: RetirementChoice, *, reminder: bool, publish: Publish | None
 ) -> None:
-    from stonks.notify.events import Audience, Event
+    from stonks.notify.events import Audience, Event, name_some
     from stonks.notify.router import configured_router
 
-    held = ", ".join(choice.tickers)
+    held = name_some(choice.tickers)
     event = Event(
         category="order",
         level="warning",

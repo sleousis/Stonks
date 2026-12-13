@@ -334,3 +334,25 @@ def test_a_rule_past_its_end_date_is_not_checked_and_turns_off(state, lake):
     assert out.expired == 1 and out.fired == 1
     assert not _enabled(state, "pal_old")
     assert [e.title for e in sent] == ["UP.US crossed above 100"]
+
+
+def test_a_firing_names_the_close_it_read():
+    """REQ-NOTIF-PRICE-11: nobody takes it for a live price."""
+    crossed = check(_rule("crosses_above", level=100.0), _obs(101.0), previous_price=99.0)
+    assert crossed is not None
+    assert crossed.detail == "was 99, then 101, on the close of 2026-04-01"
+    moved = check(
+        _rule("moves_pct", pct=10.0, window_days=5),
+        _obs(111.0),
+        previous_price=None,
+        history=_history([100.0] * 9 + [111.0]),
+    )
+    assert moved is not None and moved.detail.endswith("on the close of 2026-04-01")
+
+
+def test_the_check_time_follows_the_scheduled_job():
+    from stonks.scheduling.config import SchedulerConfig, minutes_after_close
+
+    assert minutes_after_close(SchedulerConfig(), "price_alerts") == 40
+    off = [j.model_copy(update={"enabled": False}) for j in SchedulerConfig().jobs]
+    assert minutes_after_close(SchedulerConfig(jobs=off), "price_alerts") is None

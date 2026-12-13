@@ -27,6 +27,11 @@ then starts with ``PAPER`` or ``LIVE``. A signal is stamped for each
 follower by the books their follows name. The feed row keeps the plain
 title and stores the book in its context, so the console shows a stamp.
 
+What the channels send never states an amount of money
+(REQ-NOTIF-TRADE-7, REQ-QUAL-PRIV-9): the outbox title and body go through
+:func:`outgoing_text`. The feed keeps the full text, since it is read
+inside the signed-in console.
+
 Quiet hours are applied at delivery time by the worker, so a change to a
 user's quiet hours affects everything still queued. Title and body are
 redacted (configured secrets, credential query params, bearer tokens)
@@ -44,6 +49,7 @@ from typing import Literal, get_args
 from urllib.parse import quote
 
 from stonks.logging import get_logger
+from stonks.notify.amounts import MARKET_CATEGORIES, hide_amounts
 from stonks.notify.channels import Channel
 from stonks.notify.events import (
     BODY_MAX,
@@ -228,8 +234,8 @@ class NotificationRouter:
                     event.category,
                     event.level,
                     event.urgency,
-                    stamped_title(title, live),
-                    body,
+                    outgoing_text(stamped_title(title, live), event.category),
+                    outgoing_text(body, event.category),
                     event.deep_link,
                     event.strategy_id,
                     event.portfolio_id,
@@ -286,6 +292,19 @@ class NotificationRouter:
                     continue
                 out += [(name, t) for t in channel.targets(self._state, user_id)]
         return out
+
+
+#: Categories about a person's books: a plain ``10123.00`` in their text is a
+#: book's value, so it is hidden with no currency beside it too.
+BOOK_CATEGORIES = frozenset({"signal", "order", "risk", "fill", "briefing"})
+
+
+def outgoing_text(text: str, category: str) -> str:
+    """``text`` as push, email, Telegram and the webhook send it: no amount
+    of money. Market alerts keep their numbers, which are public prices."""
+    if category in MARKET_CATEGORIES:
+        return text
+    return hide_amounts(text, bare=category in BOOK_CATEGORIES)
 
 
 def stamped_title(title: str, live: bool | None) -> str:

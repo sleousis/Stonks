@@ -394,6 +394,9 @@ class HealthConfig(BaseModel):
     # less free than either limit. Never trips the operational halt.
     min_free_disk_pct: float = Field(default=15.0, ge=0, le=100)
     min_free_disk_gb: float = Field(default=20.0, ge=0)
+    # REQ-NOTIF-OPS-2: the report fails when a notification is due for longer
+    # than this, and tells when no delivery worker ran for as long.
+    delivery_waiting_minutes: int = Field(default=5, ge=1)
 
 
 class ProductionConfig(BaseModel):

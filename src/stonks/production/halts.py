@@ -32,6 +32,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from stonks.logging import get_logger
+from stonks.notify.events import name_some
 from stonks.production.health import HealthCheck, HealthReport, check_health
 from stonks.store.state import SqliteState
 
@@ -380,7 +381,7 @@ def sync_operational_halt(
     failing = [c for c in report.failures if c.name.split(":", 1)[0] in OPERATIONAL_CHECKS]
     on = report.checked_at.date()
     if failing:
-        names = ", ".join(sorted(c.name for c in failing)[:10])
+        names = name_some(sorted(c.name for c in failing))
         halt, _ = trip_halt(
             state,
             "operational",
@@ -499,8 +500,10 @@ def _sentence(text: str) -> str:
 
 def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) -> None:
     """Send the ``risk`` notification (high urgency) for a trip: to the
-    portfolio's owner, the user, or the admins for a global halt. A failed
-    send is logged, never raised: the halt is already in force."""
+    portfolio's owner, the user, or the admins for a global halt. The admins
+    also hear of a ``runaway`` halt (too many orders in one run), without
+    whose book it is or why. A failed send is logged, never raised: the halt
+    is already in force."""
     from stonks.notify.events import Audience, Event
     from stonks.notify.router import configured_router
 
@@ -528,7 +531,27 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
         deep_link="/ops/halts",
         portfolio_id=halt.portfolio_id,
     )
-    try:
-        (publish or configured_router(state).publish)(event)
-    except Exception as exc:
-        _log.error("halt.notify_failed", halt_id=halt.id, error=str(exc))
+    events = [event]
+    if halt.kind == "runaway" and audience.kind != "admins":
+        from stonks.notify.router import portfolio_is_real_money
+
+        live = halt.portfolio_id is not None and portfolio_is_real_money(state, halt.portfolio_id)
+        events.append(
+            Event(
+                category="risk",
+                level="error",
+                # the same rule the owner's copy follows (REQ-NOTIF-TRADE-10)
+                urgency="high" if live else "normal",
+                title=halt_title(halt.kind),
+                body="A run tried to send too many orders, so one portfolio's new buys are blocked.",
+                audience=Audience.admins(),
+                # the owner's key: an admin who owns the book hears once
+                dedupe_key=f"halt:{halt.id}",
+                deep_link="/ops/halts",
+            )
+        )
+    for item in events:
+        try:
+            (publish or configured_router(state).publish)(item)
+        except Exception as exc:
+            _log.error("halt.notify_failed", halt_id=halt.id, error=str(exc))
