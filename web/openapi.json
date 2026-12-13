@@ -12515,6 +12515,9 @@
             "title": "Mode",
             "type": "string"
           },
+          "order_efficiency": {
+            "$ref": "#/components/schemas/OrderEfficiencyView"
+          },
           "paused_at": {
             "anyOf": [
               {
@@ -12557,6 +12560,7 @@
           "fault",
           "detail",
           "latency_ms",
+          "order_efficiency",
           "paused_at",
           "your_portfolios",
           "paused_books",
@@ -24563,6 +24567,61 @@
         "title": "OrderDraftView",
         "type": "object"
       },
+      "OrderEfficiencyView": {
+        "description": "Today's order messages against IBKR's Order Efficiency Ratio limit\n(REQ-EXEC-BRK-16): counts only, never an account or an order.",
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "executed": {
+            "title": "Executed",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "number"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "near",
+              "over"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "integer"
+          },
+          "warn_ratio": {
+            "title": "Warn Ratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "submitted",
+          "cancelled",
+          "executed",
+          "ratio",
+          "warn_ratio",
+          "limit",
+          "status"
+        ],
+        "title": "OrderEfficiencyView",
+        "type": "object"
+      },
       "OrderOverrideRequest": {
         "additionalProperties": false,
         "description": "Let one blocked manual order through once (REQ-PORT-PRE-11). The\nnamed rule is left out for that order only and the limit never\nchanges. Every other rule, halt and the kill switch still apply.",
@@ -32639,6 +32698,47 @@
         "title": "PromotionChecklistView",
         "type": "object"
       },
+      "PromotionPreviewView": {
+        "description": "The order preview taken when a portfolio moved up a stage\n(REQ-EXEC-STAGE-9), kept with the gate report of that move.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LivePreviewView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "taken_at": {
+            "format": "date-time",
+            "title": "Taken At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "taken_at"
+        ],
+        "title": "PromotionPreviewView",
+        "type": "object"
+      },
       "PromptHistoryItem": {
         "description": "One prompt you sent, for Up and the history search.",
         "properties": {
@@ -39853,6 +39953,16 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromotionPreviewView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "title": "Reason",

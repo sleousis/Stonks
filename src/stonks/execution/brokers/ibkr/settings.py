@@ -147,6 +147,29 @@ class IbkrHealthSettings(BaseModel):
     calendar: str = "XNYS"
 
 
+class IbkrEfficiencySettings(BaseModel):
+    """``[brokers.ibkr.efficiency]``: the Order Efficiency Ratio alert
+    (REQ-EXEC-BRK-16). IBKR divides a day's order messages by the executed
+    orders plus one, and calls a ratio above 20 excessive."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: IBKR's own limit.
+    limit: float = Field(default=20.0, gt=0)
+    #: The owner is told from this ratio on, before the limit.
+    warn_ratio: float = Field(default=15.0, gt=0)
+    #: No alert on a day with fewer messages: a book waiting for the open
+    #: has sent its orders and filled none, and IBKR does not aim the rule
+    #: at a few hundred orders.
+    min_messages: int = Field(default=100, ge=1)
+
+    @model_validator(mode="after")
+    def _warns_before_the_limit(self) -> IbkrEfficiencySettings:
+        if self.warn_ratio >= self.limit:
+            raise ValueError("[brokers.ibkr.efficiency] warn_ratio must be below limit")
+        return self
+
+
 class IbkrOrderSettings(BaseModel):
     """How the adapter shapes orders (roadmap 19.2)."""
 
@@ -235,6 +258,7 @@ class IbkrBrokerConfig(BaseModel):
     orders: IbkrOrderSettings = Field(default_factory=IbkrOrderSettings)
     gateways: dict[str, IbkrGatewayConfig] = Field(default_factory=dict[str, IbkrGatewayConfig])
     health: IbkrHealthSettings = Field(default_factory=IbkrHealthSettings)
+    efficiency: IbkrEfficiencySettings = Field(default_factory=IbkrEfficiencySettings)
     flex: IbkrFlexSettings = Field(default_factory=IbkrFlexSettings)
     journal: IbkrJournalSettings = Field(default_factory=IbkrJournalSettings)
 
