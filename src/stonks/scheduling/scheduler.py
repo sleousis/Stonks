@@ -519,7 +519,10 @@ class Scheduler:
             return JobOutcome(
                 "failed",
                 {
-                    "error": f"The job timed out after {minutes:g} minutes and was stopped.",
+                    "error": (
+                        f"The job timed out after {minutes:g} minutes. Its work may still "
+                        "finish in the background, and it starts again only after that."
+                    ),
                     "timed_out": True,
                     "timeout_minutes": round(minutes, 3),
                 },
