@@ -14,6 +14,7 @@ import { Sheet } from '../../shared/ui/sheet';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { whenNear } from '../../shared/when-near';
 import { HomeStore } from './home-store';
 import { Sparkline } from '../../shared/chart/sparkline';
 import { t } from '../../core/i18n/translate';
@@ -313,7 +314,9 @@ export class StrategiesCard {
   );
 
   constructor() {
-    this.store.need('follows', 'paper');
+    this.store.need('follows');
+    // One read per followed strategy, and a phone starts well above them.
+    whenNear(() => this.store.need('paper'));
   }
 
   protected readonly rows = computed<Row[]>(() => {

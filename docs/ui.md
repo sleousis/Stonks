@@ -634,6 +634,18 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   that tab closes, the next one takes over. The stream ends every minute
   and the console opens a new one, comparing versions so nothing moved in
   between is missed. The halt state and the Approvals badge listen to it.
+- **Today loads in one call.** A phone pays a round trip for each API call,
+  and Today's shell and sections ask for about 25 small things. On a page
+  load of `/`, `FirstScreenService` (`core/http/first-screen.ts`) opens
+  `GET /api/console/first-screen`. The server runs those ordinary reads with
+  the person's own credential and streams each answer as it is ready, and
+  an interceptor hands each one to the read that asks for it, so services
+  and pages do not know about it. A read the stream skips (an error, over
+  4 s, or past 200 KB in all) goes to its own route as before. Answers are
+  dropped 5 s after the stream ends, on any write, and when the event stream
+  says something moved. To add a read to Today, add its path to
+  `_READS` in `src/stonks/app/first_screen.py`. The paper records of the
+  followed strategies load when that section comes near the window.
 - **One Stop trading pattern (M7).** The kill switch is called "Stop
   trading" everywhere. The strip's button, the command palette and the
   Halts page's "Stop trading…" button all open the one `<app-kill-sheet>`
@@ -2187,13 +2199,28 @@ Measured 2026-09-27. Over plain HTTP/1.1 (six connections, so the chunks
 queue) the same pages score 91 to 96, with LCP near 3 s. Initial JS and CSS:
 472 kB raw, 126 kB transferred (the build warns at 600 kB, fails at 1 MB).
 
-CI checks it on every pull request (REQ-UX-PERF-1): the `perf` job in
+CI checks it whenever every journey runs (each push to main, each night and
+pull requests that touch shared code). The `perf` job in
 `.github/workflows/e2e.yml` runs `tests/e2e/perf_check.py` over the seeded
-stack. It measures Today, Portfolio and Strategies at phone settings (Fast
-4G, 4x CPU, median of 3 runs) and loads each page at 320 px wide. LCP over
-2.5 s, CLS over 0.1, TBT over 200 ms or a page that scrolls sideways at
-320 px is a warning in the job summary. It never fails the build. The
-stack in CI is plain HTTP, so its LCP reads higher than the table above.
+stack. Every budget it misses is a warning in the job summary. It never
+fails the build. The stack in CI is plain HTTP, so its LCP reads higher than
+the table above.
+
+| What | How | Budget |
+|---|---|---|
+| Lighthouse on Today, Portfolio and Strategies | Fast 4G, 4x CPU, median of 3 | LCP 2.5 s, CLS 0.1, TBT 200 ms |
+| The same pages at 320 px wide | scroll width | no sideways scroll |
+| Today, Portfolio, Strategies, Orders, Insights | 5 cold loads, p75 (Today also the median) | LCP 2.5 s, CLS 0.1 |
+| Options and the intraday engine | 5 cold loads, p75 | first content 2.5 s |
+| Health, Schedule, Halts | 5 cold loads over a 4G link with a 120 ms round trip, p75 | first content 2 s |
+| Opening a sheet, switching portfolio, typing in a filter | 4x CPU, 5 times, p75 | next paint 200 ms |
+
+First content is the page's own heading, not the frame around it. Layout
+shift, the number of API calls and the loading state do not depend on how
+fast the runner is, so `tests/e2e/test_web_vitals.py` fails the build on
+them: no main page shifts by 0.1 or more on a throttled phone, Today needs
+at most 3 API calls and 200 KB, and the operator pages show a loading state
+while the API is slow.
 
 What keeps it there:
 
@@ -2213,6 +2240,10 @@ What keeps it there:
   files; Archivo Expanded (22 kB) and Condensed (14 kB) load when a page
   shows a headline or a headline figure, and the Latin Extended files only
   for pages that need them (`unicode-range`).
+- The frame has its final size from the first paint. The session rail holds
+  its full height (two lines on phones: the portfolio, then the status)
+  before anyone is known to be signed in, and `main` is as tall as the rest
+  of the window, so the footer never slides down while a page loads.
 - Nothing jumps as data arrives: the strip holds its phase and trading run
   slots until the schedule is read (`TradingDayService.settled`), Today's
   blotter waits for it too, the setup card holds its place while the guide

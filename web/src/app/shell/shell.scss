@@ -30,7 +30,13 @@
   box-shadow: inset 0 -1px 0 var(--halt-rule);
 }
 
+// As tall as the window less the bar and the rail (with its 1px rule), so the
+// footer stands at the bottom from the first paint and a page that is still
+// loading never pushes it down the screen (REQ-UX-PAGE-8).
 main {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--chrome-h) - var(--rail-h) - 1px);
   min-width: 0;
   max-width: var(--content-max);
   margin: 0 auto;
@@ -41,16 +47,20 @@ main {
 
   // Route enter: a short rise of the page, off under reduced motion.
   > :not(router-outlet) {
+    flex: none;
     animation: page-enter var(--dur-page) var(--ease-out) both;
   }
 
   @include bp.phone {
+    min-height: calc(100dvh - var(--chrome-phone-h) - var(--rail-phone-h) - 1px);
     padding-top: var(--space-5);
   }
 }
 
 // Sign-in and other frameless pages: the page owns its whole layout.
 main.bare {
+  display: block;
+  min-height: 0;
   max-width: none;
   padding: 0;
 
@@ -63,8 +73,9 @@ main.bare {
 .app-footer {
   display: flex;
   justify-content: flex-end;
-  margin-top: var(--space-8);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--rule);
+  // The gap is padding, so `auto` can take the rest of a short page.
+  margin-top: auto;
+  padding-top: calc(var(--space-8) + var(--space-3));
+  background: linear-gradient(var(--rule), var(--rule)) 0 var(--space-8) / 100% 1px no-repeat;
   animation: none;
 }

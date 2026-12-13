@@ -174,14 +174,17 @@ function runTime(iso: string, now: number): string {
         noRun() ||
         stopped() ||
         day ||
-        waiting() ||
+        holding() ||
         portfolios.options().length ||
         canKill()
       ) {
         <div class="strip" [attr.data-tone]="halt?.tone ?? (unknown() ? 'unknown' : 'calm')">
-          <div class="rail">
+          <div class="rail" [class.two-lines]="!portfolios.noBook()">
             @if (portfolios.options().length) {
               <span class="pick"><app-portfolio-picker /></span>
+            } @else if (!portfolios.noBook()) {
+              <!-- Holds the picker's place until the list is read. -->
+              <span class="pick hold" aria-hidden="true"></span>
             }
             @if (halt && narrow()) {
               <!-- Below 640px the halt folds into the rail: this status line and Resume. -->
@@ -209,7 +212,7 @@ function runTime(iso: string, now: number): string {
                   {{ day.event | t }} <span class="num">{{ day.at }}</span>
                 </span>
               </p>
-            } @else if (waiting()) {
+            } @else if (holding()) {
               <!-- Holds the phase's place until the schedule is read, so pages do not jump. -->
               <p class="rail-chip phase hold" aria-hidden="true">
                 <span class="glyph"></span><span class="phase-label">{{ 'Market' | t }}</span>
@@ -252,7 +255,7 @@ function runTime(iso: string, now: number): string {
               <a class="rail-chip next none" [routerLink]="schedulePath()">{{
                 'No trading run scheduled' | t
               }}</a>
-            } @else if (waiting()) {
+            } @else if (holding()) {
               <span class="rail-chip next hold" aria-hidden="true">
                 <span class="job">{{ 'Trading run' | t }}</span>
                 <span class="clock num">0h 00m</span>
@@ -615,6 +618,11 @@ function runTime(iso: string, now: number): string {
         gap: 0 var(--space-2);
         padding: var(--space-2) var(--space-4) 0;
       }
+      /* Both lines stand from the first paint, whatever has been read yet. */
+      .rail.two-lines {
+        align-content: flex-start;
+        min-height: var(--rail-phone-h);
+      }
       .rail-chip.phase,
       .rail-chip.next {
         min-height: var(--touch-min);
@@ -635,7 +643,12 @@ function runTime(iso: string, now: number): string {
         order: 1;
         flex: 1 0 calc(100% - 7rem);
         min-width: 0;
+        min-height: var(--touch-min);
         margin-bottom: var(--space-1);
+      }
+      /* No Stop on this rail: the picker takes the line, the chips go below. */
+      .rail:not(:has(> .stop, > .rail-resume)) > .pick {
+        flex-basis: 100%;
       }
       .stop {
         order: 2;
@@ -766,6 +779,13 @@ export class SessionStrip {
   protected readonly noRun = computed(() => this.day.loaded() && !this.next() && !this.stopped());
   /** Signed in and the schedule not read yet: hold the rail's height. */
   protected readonly waiting = computed(() => this.session.canRead() && !this.day.settled());
+  /**
+   * Also before the console knows who is signed in: the rail has its full
+   * height from the first paint, so nothing under it moves (REQ-UX-PAGE-8).
+   */
+  protected readonly holding = computed(
+    () => this.waiting() || this.session.status() === 'unknown',
+  );
 
   /** Traders and admins can stop trading; admins also reach the Halts and Schedule pages. */
   protected readonly isAdmin = computed(() => this.session.isAdmin());

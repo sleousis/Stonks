@@ -19,6 +19,7 @@ uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
+uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 ```
 
 - **Storage**: random-walk daily bars for N tickers over Y years, stored in the DuckDB bar table, then moved to Parquet. Bytes divided by ticker-years.

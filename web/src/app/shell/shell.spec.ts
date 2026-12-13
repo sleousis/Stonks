@@ -62,6 +62,7 @@ function configureShell(): void {
         useValue: {
           me,
           // No reads: the strip, the bell and the halt poller stay quiet.
+          status: () => 'signed-in',
           canRead: () => false,
           viaSession: () => true,
           passkeyReady: () => false,

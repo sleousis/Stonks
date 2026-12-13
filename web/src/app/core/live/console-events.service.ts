@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, InjectionToken, inject, signal } from '@angular/core';
 
 import { AuthTokenService } from '../auth/auth-token.service';
+import { FirstScreenService } from '../http/first-screen';
 import { SessionService } from '../auth/session.service';
 import type { FetchLike } from '../jobs/jobs.service';
 import { SseParser } from '../jobs/sse-parser';
@@ -89,6 +90,7 @@ export class ConsoleEventsService {
   private readonly retryMs = inject(CONSOLE_RETRY_MS);
   private readonly auth = inject(AuthTokenService);
   private readonly session = inject(SessionService);
+  private readonly firstScreen = inject(FirstScreenService);
 
   private readonly connectedSignal = signal(false);
   private readonly listeners = new Map<ConsoleTopic, Set<() => void>>();
@@ -203,7 +205,9 @@ export class ConsoleEventsService {
             ready = true;
             this.setConnected(true);
             const versions = (data['versions'] ?? {}) as Record<string, string>;
-            // What moved while no stream was open (all of it the first time).
+            // What moved while no stream was open: since Today's first reads on
+            // the first one, or all of it when this page load had none.
+            this.versions ??= this.firstScreen.versions();
             for (const topic of CONSOLE_TOPICS) {
               if (!this.versions || this.versions[topic] !== versions[topic]) this.changed(topic);
             }
@@ -248,6 +252,8 @@ export class ConsoleEventsService {
   }
 
   private dispatch(topic: ConsoleTopic): void {
+    // Something moved: no read may be answered from before it.
+    this.firstScreen.forget();
     for (const fn of this.listeners.get(topic) ?? []) {
       try {
         fn();
