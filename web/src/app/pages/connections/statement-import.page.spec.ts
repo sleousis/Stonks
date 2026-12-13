@@ -72,11 +72,12 @@ describe('StatementImportPage', () => {
 
   afterEach(() => http.verify());
 
-  async function render(imports: unknown[] = [], preset?: string) {
+  async function render(imports: unknown[] = [], preset?: string, mappings: unknown[] = []) {
     const fixture = TestBed.createComponent(StatementImportPage);
     if (preset) fixture.componentRef.setInput('preset', preset);
     fixture.detectChanges();
     (await nextRequest(http, '/api/statement-imports')).flush(page(imports));
+    (await nextRequest(http, '/api/statement-imports/mappings')).flush(mappings);
     (await nextRequest(http, '/api/statement-imports/presets')).flush(DEGIRO_PRESETS);
     await tick();
     fixture.detectChanges();
@@ -366,9 +367,25 @@ describe('StatementImportPage', () => {
       updated_at: '2026-12-12T10:00:00Z',
       last_used_at: null,
     });
+    (await nextRequest(http, '/api/statement-imports/mappings')).flush([]);
     await tick();
     fixture.detectChanges();
     expect(root.textContent).toContain('Read with your saved mapping Broker B.');
+  });
+
+  it('lists the saved mappings and deletes one after asking', async () => {
+    confirm.mockResolvedValue(true);
+    const saved = { id: 'map_1', name: 'Broker B', headers: ['Date', 'Action'] };
+    const fixture = await render([], undefined, [saved]);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Saved mappings');
+    expect(root.textContent).toContain('Date, Action');
+    (root.querySelector('button[aria-label="Delete Broker B"]') as HTMLElement).click();
+    (await nextRequest(http, '/api/statement-imports/mappings/map_1', 'DELETE')).flush(null);
+    (await nextRequest(http, '/api/statement-imports/mappings')).flush([]);
+    await tick();
+    fixture.detectChanges();
+    expect(root.textContent).not.toContain('Saved mappings');
   });
 
   it('reads a DEGIRO export without a mapping and shows what it left out', async () => {

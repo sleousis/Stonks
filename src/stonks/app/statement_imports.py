@@ -94,6 +94,8 @@ RowStatus = Literal["new", "duplicate", "skipped"]
 UndoEffectKind = Literal["later_import", "journal_review"]
 #: ``preset`` value that asks for detection from the headers.
 AUTO = "auto"
+#: Saved column mappings one person may keep.
+MAX_SAVED_MAPPINGS = 50
 #: ``preset`` value that skips the presets: map the columns (or guess them).
 NO_PRESET = "none"
 
@@ -347,7 +349,8 @@ class StatementImportService:
         return [_mapping_view(r) for r in rows]
 
     def save_mapping(self, principal: Principal, body: SavedMappingRequest) -> SavedMappingView:
-        """Keep a column mapping under a name (409 when the name is taken)."""
+        """Keep a column mapping under a name (409 when the name is taken or
+        you already keep :data:`MAX_SAVED_MAPPINGS`)."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         scope = _person(principal)
         now = _iso(self._clock())
@@ -358,6 +361,13 @@ class StatementImportService:
                 [scope.user_id, body.name],
             ):
                 raise ConflictError(f"you already have a mapping named {body.name!r}")
+            kept = state.sql(
+                "SELECT COUNT(*) FROM statement_mappings WHERE user_id = ?", [scope.user_id]
+            )[0][0]
+            if kept >= MAX_SAVED_MAPPINGS:
+                raise ConflictError(
+                    f"You already keep {kept} saved mappings. Delete one before you save another."
+                )
             state.execute(
                 "INSERT INTO statement_mappings (id, user_id, name, headers_json, mapping_json,"
                 " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",

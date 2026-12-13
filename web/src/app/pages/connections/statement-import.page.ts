@@ -13,6 +13,7 @@ import type {
   ColumnMapping,
   StatementImportRequest,
   StatementImportView,
+  SavedMappingView,
   StatementPresetView,
   StatementPreview,
   StatementRowView,
@@ -643,6 +644,34 @@ const MAX_FILE_BYTES = 5_000_000;
         </ul>
       }
     </section>
+
+    <!-- A saved mapping reads later files by itself, so it can be removed here. -->
+    @if (savedMappings().length) {
+      <section class="panel" aria-labelledby="saved-title">
+        <div class="panel-head">
+          <h2 id="saved-title">{{ 'Saved mappings' | t }}</h2>
+        </div>
+        <ul class="panel-body imports">
+          @for (m of savedMappings(); track m.id) {
+            <li class="import">
+              <div class="import-text">
+                <span class="import-name">{{ m.name }}</span>
+                <span class="hint">{{ m.headers.join(', ') }}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                [attr.aria-label]="'Delete {name}' | t: { name: m.name }"
+                [disabled]="!canImport() || !!busy()"
+                (click)="deleteMapping(m)"
+              >
+                {{ 'Delete' | t }}
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -879,13 +908,17 @@ export class StatementImportPage {
   /** The request the shown preview was made from; Import sends only this. */
   private previewed: string | null = null;
   protected readonly error = signal<string | null>(null);
-  protected readonly busy = signal<'preview' | 'commit' | 'undo' | 'save' | null>(null);
+  protected readonly busy = signal<'preview' | 'commit' | 'undo' | 'save' | 'delete' | null>(null);
   /** The saved mapping the last preview was read with. */
   protected readonly savedName = signal<string | null>(null);
   /** The name to save the current mapping under. */
   protected readonly mappingName = signal('');
 
   protected readonly imports = resource({ loader: () => this.api.list() });
+  protected readonly mappings = resource({ loader: () => this.api.mappings() });
+  protected readonly savedMappings = computed<SavedMappingView[]>(() =>
+    this.mappings.hasValue() ? this.mappings.value() : [],
+  );
   protected readonly presets = resource({ loader: () => this.api.presets() });
   protected readonly presetList = computed<StatementPresetView[]>(() =>
     this.presets.hasValue() ? this.presets.value() : [],
@@ -1111,12 +1144,32 @@ export class StatementImportPage {
       });
       this.savedName.set(saved.name);
       this.mappingName.set('');
+      this.mappings.reload();
       this.toasts.success(
         t('The next file with these columns is read with {name}.', { name: saved.name }),
         t('Mapping saved'),
       );
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : t('Could not save the mapping.'));
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  protected async deleteMapping(m: SavedMappingView): Promise<void> {
+    const ok = await this.confirm.confirm({
+      title: t('Delete {name}?', { name: m.name }),
+      message: t('Files with these columns are no longer read with it. Your imports stay.'),
+      confirmLabel: t('Delete'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    this.busy.set('delete');
+    try {
+      await this.api.deleteMapping(m.id);
+      this.mappings.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
     } finally {
       this.busy.set(null);
     }

@@ -124,6 +124,23 @@ def test_a_saved_mapping_reads_the_next_file_of_the_same_broker(client, people):
     assert client.get("/api/statement-imports/mappings", headers=alice).json() == []
 
 
+def test_saved_mappings_are_capped_per_person(client, people, monkeypatch):
+    monkeypatch.setattr("stonks.app.statement_imports.MAX_SAVED_MAPPINGS", 1)
+    body = {"headers": HEADER.strip().split(","), "mapping": MAPPING}
+    for who in ("alice", "bob"):
+        headers = people[who]["headers"]
+        first = client.post(
+            "/api/statement-imports/mappings", json={**body, "name": "One"}, headers=headers
+        )
+        assert first.status_code == 201, first.text
+    over = client.post(
+        "/api/statement-imports/mappings",
+        json={**body, "name": "Two"},
+        headers=people["alice"]["headers"],
+    )
+    assert over.status_code == 409 and "Delete one" in over.json()["detail"]
+
+
 def test_a_saved_mapping_and_a_mapping_together_are_refused(client, people):
     alice = people["alice"]["headers"]
     both = client.post(

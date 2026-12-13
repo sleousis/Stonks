@@ -720,7 +720,7 @@ For a broker with no connection, bring its history in from the CSV file it expor
 - Rows land in `broker_activities` on one CSV connection per person that never syncs, plus a `sync` snapshot of the holdings the trades add up to. Insights, cash flows and tax reports read them like a synced account.
 - Each row has a stable id, so importing the same file twice adds nothing. Two identical fills in one file stay two rows.
 - Undo removes exactly the rows one import added and rebuilds the holdings. It is refused when a later import skipped some of those rows as already imported, or when a journal review is on a trade the import opened. The answer names each effect, and you can confirm to undo anyway (`--confirm`).
-- Save a column mapping under a name, and the next file with the same headers is read with it. Naming a mapping by hand, a broker preset or another saved mapping goes first.
+- Save a column mapping under a name, and the next file with the same headers is read with it. Naming a mapping by hand, a broker preset or another saved mapping goes first. A person keeps at most 50.
 - One person runs at most 3 imports and 10 exports at a time. One more answers 429 with a wait time (`[api] imports_at_once_per_person`, `exports_at_once_per_person`, `busy_retry_after_seconds`).
 - `uv run python -m tools.benchmark imports` times a file of 20,000 rows and warns when the preview takes over 10 s or the commit over 30 s.
 

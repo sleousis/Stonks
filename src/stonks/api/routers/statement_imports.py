@@ -119,7 +119,8 @@ def save_statement_mapping(
 ) -> SavedMappingView:
     """Keep a column mapping under a name, with the header row of the file
     it reads. The next file with the same headers, sent with no mapping, is
-    read with it (409 when the name is taken)."""
+    read with it (409 when the name is taken or 50
+    are kept)."""
     return _service(services).save_mapping(principal, body)
 
 

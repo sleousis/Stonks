@@ -8396,6 +8396,8 @@
   "The next file with the same columns is read with it.": "Το επόμενο αρχείο με τις ίδιες στήλες διαβάζεται με αυτήν.",
   "Save mapping": "Αποθήκευση αντιστοίχισης",
   "The next file with these columns is read with {name}.": "Το επόμενο αρχείο με αυτές τις στήλες διαβάζεται με την {name}.",
+  "Saved mappings": "Αποθηκευμένες αντιστοιχίσεις",
+  "Files with these columns are no longer read with it. Your imports stay.": "Τα αρχεία με αυτές τις στήλες δεν διαβάζονται πια με αυτήν. Οι εισαγωγές σας παραμένουν.",
   "Mapping saved": "Η αντιστοίχιση αποθηκεύτηκε",
   "Could not save the mapping.": "Δεν ήταν δυνατή η αποθήκευση της αντιστοίχισης.",
   "The later import {file} skipped {n} of these rows as already imported. They leave your books too.": "Η μεταγενέστερη εισαγωγή {file} παρέλειψε {n} από αυτές τις γραμμές ως ήδη εισαγμένες. Φεύγουν κι αυτές από τα βιβλία σας.",

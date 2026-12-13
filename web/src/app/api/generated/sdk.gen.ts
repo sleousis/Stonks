@@ -5754,7 +5754,8 @@ export const listStatementMappings = <ThrowOnError extends boolean = false>(opti
  *
  * Keep a column mapping under a name, with the header row of the file
  * it reads. The next file with the same headers, sent with no mapping, is
- * read with it (409 when the name is taken).
+ * read with it (409 when the name is taken or 50
+ * are kept).
  */
 export const saveStatementMapping = <ThrowOnError extends boolean = false>(options: Options<SaveStatementMappingData, ThrowOnError>): RequestResult<SaveStatementMappingResponses, SaveStatementMappingErrors, ThrowOnError> => (options.client ?? client).post<SaveStatementMappingResponses, SaveStatementMappingErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

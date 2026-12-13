@@ -155,6 +155,8 @@ def test_the_imports_section_previews_commits_and_undoes_one_statement(tmp_path)
 
 
 def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    # main sets the process-wide logging, which would leak into later tests.
+    monkeypatch.setattr("stonks.logging.configure_logging", lambda **_: None)
     monkeypatch.setattr(benchmark, "IMPORT_PREVIEW_BUDGET", 0.0)
     monkeypatch.setattr(benchmark, "IMPORT_COMMIT_BUDGET", 0.0)
     assert benchmark.main(["imports", "--count", "20"]) == 0
