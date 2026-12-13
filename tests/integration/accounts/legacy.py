@@ -4,10 +4,14 @@ test the upgrade path of an existing single-owner install."""
 from __future__ import annotations
 
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from stonks.core.protocols import SurvivalReport
+from stonks.registry.store import StrategyRegistry
 from stonks.store import state as state_mod
 from stonks.store.state import SqliteState
 
@@ -33,6 +37,30 @@ def legacy_state(path: Path, monkeypatch: pytest.MonkeyPatch) -> SqliteState:
     monkeypatch.setattr(state_mod, "MIGRATIONS_DIR", real)
     assert ACCOUNTS_VERSION not in state.applied_migrations()
     return state
+
+
+def register_legacy(
+    state: SqliteState,
+    artifacts_dir: Path,
+    strategy: Any,
+    reports: Sequence[SurvivalReport],
+    strategy_id: str | None = None,
+) -> str:
+    """Register into a legacy state DB as its release did. Today's registry
+    writes to a scratch DB of today's schema, then the rows are copied with
+    only the columns the legacy tables have."""
+    with SqliteState(artifacts_dir.parent / "_register.sqlite") as scratch:
+        scratch.migrate()
+        sid = StrategyRegistry(state=scratch, artifacts_dir=artifacts_dir).register(
+            strategy, reports=reports, strategy_id=strategy_id
+        )
+        for table, key in (("strategies", "id"), ("survival_reports", "strategy_id")):
+            columns = [r[1] for r in state.con.execute(f"PRAGMA table_info({table})")]
+            names = ", ".join(columns)
+            marks = ", ".join("?" for _ in columns)
+            for row in scratch.sql(f"SELECT {names} FROM {table} WHERE {key} = ?", [sid]):
+                state.execute(f"INSERT INTO {table} ({names}) VALUES ({marks})", list(row))
+    return sid
 
 
 def migrate_to_current(state: SqliteState) -> None:
