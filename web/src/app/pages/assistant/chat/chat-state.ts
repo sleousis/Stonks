@@ -145,6 +145,8 @@ export interface RunState {
   startedAt: number;
   userMessageId: number;
   answerKey: string;
+  /** The run paused for an update that this one goes on from. */
+  continues?: string;
   /** Loop steps seen so far (STEP_STARTED). */
   steps?: number;
 }
@@ -377,14 +379,20 @@ function upsertTool(
 /** Make sure the running turn has an answer to write into (tool or text may come first). */
 function ensureAnswer(state: ChatState, runId: string | undefined, at: number): ChatState {
   if (findAnswer(state, runId) >= 0 || !state.run) return state;
+  const { continues, userMessageId } = state.run;
+  const half = continues
+    ? state.messages.findIndex((m) => m.role === 'assistant' && m.runId === continues)
+    : -1;
   const answer = newMessage({
     key: state.run.answerKey,
     role: 'assistant',
     runId: state.run.runId,
     streaming: true,
     createdAt: at,
-    parentId: state.run.userMessageId,
+    parentId: (half >= 0 ? state.messages[half].id : null) ?? userMessageId,
   });
+  // The second half of a paused turn goes under the first, which stays.
+  if (half >= 0) return { ...state, messages: [...state.messages.slice(0, half + 1), answer] };
   return { ...state, messages: insertAfterUser(state.messages, state.run.userMessageId, answer) };
 }
 
@@ -483,8 +491,11 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
         userMessageId: event.input.userMessageId,
         answerKey,
       };
+      const parent = event.input.parentRunId;
+      if (s.messages.some((m) => m.runId === parent && m.ending === 'paused_update'))
+        run.continues = parent;
       // A held or failed bubble for this user message is now sent.
-      const messages = continued(s.messages, event.input.parentRunId).map((m) =>
+      const messages = continued(s.messages, parent).map((m) =>
         m.role === 'user' && m.id === event.input.userMessageId && m.local
           ? { ...m, local: null }
           : m,

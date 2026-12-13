@@ -190,16 +190,12 @@ class PortfolioTotalsView(BaseModel):
     """Sums over every active portfolio's latest snapshot, for admins. No
     tickers and no per-person numbers (decision 2026-09-26). Every book is
     converted to ``currency`` (EUR) at the latest FX rate, and paper and
-    real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11)."""
+    real-money books are summed apart and never added together: each sum
+    names its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14)."""
 
     portfolios: int = Field(description="Active portfolios with at least one snapshot.")
     owners: int = Field(description="People who own those portfolios.")
     currency: str = Field(default="EUR", description="The currency of every sum.")
-    cash: float = Field(description="Paper and real money together, in the totals currency.")
-    total_value: float = Field(
-        description="Paper and real money together: each book's value at its latest"
-        " snapshot, in the totals currency."
-    )
     paper: TotalsSplitView = Field(
         default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0),
         description="Paper books only (simulated or broker paper).",
@@ -220,7 +216,7 @@ class PortfolioTotalsView(BaseModel):
     suppressed: bool = Field(
         default=False,
         description="True when too few other people own books for the sums to hide anyone's "
-        "numbers: cash and value then read 0.",
+        "numbers: the paper and live sums then read 0.",
     )
     last_run: LastRunTotalsView | None = Field(
         default=None,
@@ -578,8 +574,6 @@ class PortfolioService:
             portfolios=len(books),
             owners=len(owners),
             currency=split.currency,
-            cash=split.paper.cash + split.live.cash,
-            total_value=split.paper.total_value + split.live.total_value,
             paper=split.paper,
             live=split.live,
             fx_missing=split.fx_missing,
