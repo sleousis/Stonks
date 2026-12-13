@@ -12,7 +12,7 @@ import pytest
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.core.types import Fill, Order
 from stonks.execution.reconcile import reconcile_orders
-from stonks.production.hooks import PortfolioHookContext, run_portfolio_hooks
+from stonks.production.hooks import PortfolioHookContext, registered_hooks, run_portfolio_hooks
 from stonks.production.live.stages import change_stage
 from stonks.production.new_strategy_watch import hits_by_strategy, notify_rule_hits, watched
 from stonks.production.new_strategy_watch_settings import NewStrategyWatchSettings
@@ -202,6 +202,7 @@ def test_a_hit_belongs_to_the_strategies_behind_the_order():
 
 
 def test_the_tick_hook_reports_every_pass_of_the_rules(state, users, ada, book):
+    assert "new_strategy_watch" in {h.name for h in registered_hooks("portfolio")}
     _approve(state, "new", f"user:{ada}")
     context = PortfolioHookContext(
         state=state, tick_id="t1", as_of=MONDAY, portfolio_id=book.id,

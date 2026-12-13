@@ -351,7 +351,7 @@ def _preview_view(pid: str):
             "portfolio_id": pid, "as_of": "2026-09-28", "stage": "sim_paper", "status": "ok",
             "reason": None, "adjustments": [], "account": None, "allocation": 1000.0,
             "what_if_available": False, "transmitted": False, "notes": [],
-            "live": False, "stamp": "PAPER",
+            "mode": "paper", "live": False, "stamp": "PAPER",
             "orders": [
                 {
                     "client_id": "c1", "ticker": "UP.US", "side": "buy", "quantity": 2.0,
