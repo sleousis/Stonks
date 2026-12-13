@@ -112,6 +112,10 @@ class TrailingStopWrapper(InnerStrategyWrapper):
         # per lake: (ticker, bar timestamp) -> inner strategy "in" on that bar
         self._signals: weakref.WeakKeyDictionary[Any, dict] = weakref.WeakKeyDictionary()
 
+    def clause_words(self) -> str:
+        k = float(self.params["k_atr"])
+        return f"with a trailing stop {k:g} average bar ranges below the highest price"
+
     # ---- replay ---------------------------------------------------------------------
 
     def _inner_on(self, ticker: str, ts: Any, lake: Any, memo: dict | None) -> bool:

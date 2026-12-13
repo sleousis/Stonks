@@ -203,7 +203,7 @@ class LeaderboardService:
                 for r in review_states(
                     state,
                     datetime.now(UTC).date(),
-                    self._ctx.settings.registry.review_every_days,
+                    self._ctx.settings.registry.review_days(),
                     strategy_ids=[h.id for h in handles if h.status == "active"],
                 )
                 if r.due
