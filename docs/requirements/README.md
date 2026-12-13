@@ -26,7 +26,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 106 | 44 | 20 | 0 |
+| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 109 | 43 | 18 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 89 | 32 | 27 | 0 |
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 120 | 23 | 27 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 122 | 39 | 31 | 0 |
@@ -38,10 +38,10 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 125 | 38 | 29 | 0 |
 | [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 115 | 55 | 18 | 0 |
 | [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 152 | 43 | 44 | 0 |
-| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 95 | 53 | 17 | 0 |
+| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 96 | 53 | 16 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 64 | 70 | 22 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2973** | **2022** | **832** | **119** | **1605** | **556** | **329** | **483** |
+| **Total** | | **2973** | **2022** | **832** | **119** | **1609** | **555** | **326** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

@@ -165,6 +165,32 @@ class LakeMemberKeyResolver(MemberKeyResolver):
     def resolve(
         self, lake: DuckDBLake, spans: Sequence[MembershipSpan], as_of: date
     ) -> ResolvedMembers:
+        out = ResolvedMembers(spans=[])
+        resolved: list[tuple[MembershipSpan, bool]] = []
+        for origin, span, key, warning in self._keys(lake, spans, as_of):
+            if warning:
+                out.warnings.append(warning)
+            if key != origin:
+                out.renamed[origin] = key
+            resolved.append((MembershipSpan(key, span.start_date, span.end_date), key != origin))
+        out.spans = _merge(resolved)
+        if out.renamed:
+            _log.info("universe.member_keys.resolved", renamed=len(out.renamed))
+        return out
+
+    def keys_at(
+        self, lake: DuckDBLake, pairs: Sequence[tuple[str, date]], as_of: date
+    ) -> list[str]:
+        """The stored key of what each ``(ticker, day)`` named on that day. A
+        one-day span never splits, so the answers line up with ``pairs``."""
+        spans = [MembershipSpan(t, day, day + timedelta(days=1)) for t, day in pairs]
+        return [key for _, _, key, _ in self._keys(lake, spans, as_of)]
+
+    def _keys(
+        self, lake: DuckDBLake, spans: Sequence[MembershipSpan], as_of: date
+    ) -> list[tuple[str, MembershipSpan, str, str | None]]:
+        """``(given ticker, part of its span, stored key, warning)`` in order,
+        a span split at its symbol changes."""
         by_old: dict[str, list[SymbolChange]] = {}
         for change in [*self._changes.changes(), *stored_symbol_changes(lake)]:
             by_old.setdefault(change.old.casefold(), []).append(change)
@@ -182,19 +208,10 @@ class LakeMemberKeyResolver(MemberKeyResolver):
         )
         # a lake that lists no instrument yet cannot tell an unknown symbol apart
         listed = bool(families) or _lists_instruments(lake)
-        out = ResolvedMembers(spans=[])
-        resolved: list[tuple[MembershipSpan, bool]] = []
-        for origin, span in split:
-            key, warning = _pick(span, candidates[span.ticker], coverage, as_of, listed=listed)
-            if warning:
-                out.warnings.append(warning)
-            if key != origin:
-                out.renamed[origin] = key
-            resolved.append((MembershipSpan(key, span.start_date, span.end_date), key != origin))
-        out.spans = _merge(resolved)
-        if out.renamed:
-            _log.info("universe.member_keys.resolved", renamed=len(out.renamed))
-        return out
+        return [
+            (origin, span, *_pick(span, candidates[span.ticker], coverage, as_of, listed=listed))
+            for origin, span in split
+        ]
 
 
 def _apply_changes(
