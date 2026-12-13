@@ -644,9 +644,9 @@ describe('StrategyDetailPage', () => {
     it('lets a trader approve, and leaves stepping back to its author and admins (S10)', async () => {
       await load({ ...DETAIL, can_manage: false }, HISTORY, { passed: true });
       expect(button(LIFECYCLE.live.label)!.disabled).toBe(false);
-      fixture.componentRef.setInput('tab', 'review');
-      await settle();
-      expect(button(LIFECYCLE.stop.label)!.disabled).toBe(true);
+      await openTab('Review');
+      const scope = 'section[aria-labelledby="status-title"]';
+      expect(button(LIFECYCLE.stop.label, scope)!.disabled).toBe(true);
       expect(el.textContent).toContain(
         'Only the person who made this strategy or an admin can do this.',
       );

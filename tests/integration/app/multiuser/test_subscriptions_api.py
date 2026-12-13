@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from stonks.accounts import DEFAULT_PORTFOLIO_ID, PortfolioRepository, Scope
+from stonks.app.strategy_access import REGISTERED_REASON
 from stonks.store.state import SqliteState
 from tests.fixtures.paper import link_connection, seed_paper_days
 from tests.integration.app.stepup import allow_step_up
@@ -588,10 +589,9 @@ def test_comp6_the_follow_and_the_strategy_name_the_author(client, settings, peo
     alice, bob = people["alice"], people["bob"]
     with SqliteState(settings.state.path) as state:
         state.execute(
-            "INSERT INTO status_changes (strategy_id, from_status, to_status, actor, reason,"
-            " override, created_at) VALUES ('bah_active', 'active', 'active', ?, 'noted', 1,"
-            " '2026-01-02')",
-            [f"user:{bob['id']}"],
+            "INSERT INTO status_changes (strategy_id, kind, actor, reason, override, created_at)"
+            " VALUES ('bah_active', 'config', ?, ?, 0, '2026-01-02')",
+            [f"user:{bob['id']}", REGISTERED_REASON],
         )
         [bob_row] = state.sql("SELECT display_name FROM users WHERE id = ?", [bob["id"]])
     detail = client.get("/api/strategies/bah_active", headers=alice["headers"])

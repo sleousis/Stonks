@@ -76,6 +76,10 @@ def test_closing_a_position_never_waits_for_the_notice(app, client, settings, da
         account = service._portfolio(state, _principal(dan), pid)
         short = dataclasses.replace(account, allow_short=True)
         state.execute(
+            "INSERT INTO tick_runs (id, started_at, finished_at, status) VALUES ('t1', ?, ?, 'ok')",
+            ["2026-04-01T22:00:00+00:00", "2026-04-01T22:00:00+00:00"],
+        )
+        state.execute(
             "INSERT INTO portfolio_snapshots (tick_id, as_of, taken_at, cash, positions_json,"
             " total_value, portfolio_id) VALUES ('t1', '2026-04-01', '2026-04-01T22:00:00+00:00',"
             " 1000, ?, 5000, ?)",

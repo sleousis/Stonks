@@ -4,9 +4,10 @@ follow-up).
 A strategy that the owner of ``pf_default`` approves gets a ``pf_default``
 subscription when it has none, always in ``paper``, at every broker
 (REQ-STRAT-GATE-18, owner decision STRAT2). Anyone else's approval changes
-nothing here: approving never starts trading for another person (S10). Switching that follow to approve or auto is a separate
-step by the portfolio owner, through the auto checklist, and is audited
-like any other mode change. SQLite migration 022 did the same once for the
+nothing here: approving never starts trading for another person (S10).
+Switching that follow to approve or auto is a separate step by the portfolio
+owner, through the auto checklist, and is audited like any other mode
+change. SQLite migration 022 did the same once for the
 strategies that were already active.
 
 The row is audited as ``service:system``. A subscription the owner already

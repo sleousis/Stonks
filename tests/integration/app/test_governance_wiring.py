@@ -117,7 +117,8 @@ def test_studio_enable_disable_take_reason_and_override(client):
     assert off.json()["strategy_status"] == "shadow"
     sid = off.json()["registered_strategy_id"]
     history = client.get(f"/api/strategies/{sid}/history").json()["items"]
-    assert [c["actor"] for c in history] == ["user:usr_owner", "user:usr_owner"]
+    changes = [c for c in history if c["kind"] == "status"]
+    assert [c["actor"] for c in changes] == ["user:usr_owner", "user:usr_owner"]
 
 
 def _spec():

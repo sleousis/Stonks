@@ -24,6 +24,7 @@ from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.settings import ConnectionsConfig
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
+from tests.fixtures.paper import accept_documents
 from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH, LOOPBACK, REMOTE
 from tests.integration.auth.helpers import PASSWORD, add_user, make_service, session_principal
@@ -379,6 +380,8 @@ def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, sett
     with _client(app) as c:
         # Bob's private things: a connection, a push device, a notification, a token.
         # Connecting needs a step-up (a session), so Bob's link is made in-process.
+        with SqliteState(path) as state:
+            accept_documents(state, bob_id)
         conn = app.state.services.connections.connect_with_keys(
             session_principal(bob_id, Role.TRADER).scope,
             ConnectWithKeysRequest(

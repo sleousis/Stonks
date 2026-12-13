@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
 
+from stonks.accounts import DEFAULT_OWNER_ID
 from stonks.api import create_app
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
@@ -16,6 +17,7 @@ from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.settings import ConnectionsConfig
 from stonks.mcp.server import build_server
 from stonks.security import KeyRing, SecretBox, generate_key
+from tests.fixtures.paper import accept_documents
 from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH
 from tests.integration.app.test_mcp_server import _api, call, call_error
@@ -47,6 +49,9 @@ def test_client(settings, seeded, fake_source):
         config=ConnectionsConfig(enabled_providers=("fake",)),
         box=SecretBox(KeyRing.parse(f"k1:{generate_key()}")),
     )
+    # A new connection needs the risk notice, for the owner too (Owner S10).
+    with ctx.state() as state:
+        accept_documents(state, DEFAULT_OWNER_ID)
     app = allow_step_up(create_app(settings, services=svc))
     with TestClient(app, client=("127.0.0.1", 50000)) as tc:
         yield tc
