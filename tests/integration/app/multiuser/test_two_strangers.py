@@ -161,6 +161,12 @@ CASES: dict[str, Case] = {
         "POST", "/api/statement-imports", csv_body(portfolio_id="{portfolio}"), status=404
     ),
     "undoStatementImport": Case("POST", "/api/statement-imports/{import}/undo", status=404),
+    "mapStatementSymbol": Case(
+        "POST",
+        "/api/statement-imports/symbols",
+        {"raw_symbol": "NOTICKER", "ticker": "UP.US"},
+        status=404,
+    ),
 }
 
 
@@ -232,6 +238,13 @@ def alice_ids(client, people, settings) -> dict[str, str]:
         )
     made = post("/api/statement-imports", csv_body(new_portfolio=f"{SECRET} broker"), 201)
     ids["import"], ids["portfolio"] = str(made["id"]), made["portfolio_id"]
+    # One imported row nobody found a ticker for, so there is one to map by hand.
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE broker_activities SET ticker = NULL, raw_symbol = 'NOTICKER' WHERE id ="
+            " (SELECT MIN(id) FROM broker_activities WHERE import_id = ? AND ticker IS NOT NULL)",
+            [made["id"]],
+        )
     return ids
 
 
@@ -269,6 +282,7 @@ def test_she_still_sees_all_of_it(client, people, alice_ids):
         "getScreenJobResult",
         "getJob",
         "getCalendar",
+        "mapStatementSymbol",
     ):
         resp = _call(client, alice, CASES[operation], alice_ids)
         assert resp.status_code == 200, (operation, resp.text)
