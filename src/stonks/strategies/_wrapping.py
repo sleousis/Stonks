@@ -207,6 +207,14 @@ class InnerStrategyWrapper(BaseStrategy):
     def inner(self) -> Strategy:
         return self._inner
 
+    def clause_words(self) -> str:
+        """What this wrapper adds, as the end of a sentence that starts with
+        the inner strategy's name (REQ-STRAT-WRAP-6). Subclasses say it in
+        plain words. The default names the wrapper."""
+        from stonks.strategies.words import plain_title
+
+        return f'with "{plain_title(type(self))}"'
+
     #: The wrapper fits a model of its own (a latent regime), besides
     #: whatever its inner strategy fits.
     fits_itself: ClassVar[bool] = False

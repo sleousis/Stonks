@@ -8,13 +8,22 @@
     <p class="title-meta">
       <app-mode-stamp [live]="s.status === 'active' && realMoney()" />
       <span class="meta-note"
-        >{{ kindName() }}.
+        >{{ s.in_words || kindName() }}.
         @if (s.status === 'active' && realMoney()) {
           {{ 'Followers trade real money.' | t }}
         } @else {
           {{ 'Tested on its own paper book.' | t }}
         }
       </span>
+      @if (candidate(); as c) {
+        <app-status-pill
+          class="candidate-badge"
+          status="candidate"
+          tone="info"
+          form="lamp"
+          [label]="'Candidate under test since {date}' | t: { date: date(c.created_at) }"
+        />
+      }
     </p>
   }
   @for (a of actions(); track a.key) {
@@ -320,6 +329,27 @@
                     <span class="count num">{{ timeline().length }}</span>
                   }
                 </h2>
+                @if (canPromote()) {
+                  <span
+                    class="history-files"
+                    role="group"
+                    [attr.aria-label]="'Full history as a file' | t"
+                  >
+                    <app-export-button
+                      kind="strategy-history"
+                      label="CSV"
+                      [strategyId]="s.id"
+                      [ghost]="true"
+                    />
+                    <app-export-button
+                      kind="strategy-history"
+                      label="JSON"
+                      format="json"
+                      [strategyId]="s.id"
+                      [ghost]="true"
+                    />
+                  </span>
+                }
               </header>
               @if (history.error(); as err) {
                 <app-error-state
@@ -530,7 +560,7 @@
 
       @case ('versions') {
         @if (canSeeVersions()) {
-          <app-model-versions-panel [strategyId]="s.id" />
+          <app-model-versions-panel [strategyId]="s.id" (changed)="versions.reload()" />
         }
       }
 
@@ -688,6 +718,16 @@
                     <dd class="text">
                       <span class="class-name">{{ kindName() }}</span>
                     </dd>
+                  </div>
+                  @if (s.in_words) {
+                    <div>
+                      <dt>{{ 'How it trades' | t }}</dt>
+                      <dd class="text">{{ s.in_words }}</dd>
+                    </div>
+                  }
+                  <div>
+                    <dt>{{ 'In use for' | t }}</dt>
+                    <dd class="text">{{ tierWords() }}</dd>
                   </div>
                   <div>
                     <dt>{{ 'Trades' | t }}</dt>

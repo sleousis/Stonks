@@ -571,11 +571,20 @@ mcp = "promote_strategy"
 [[capability]]
 id = "strategies.review"
 domain = "strategies"
-title = "Periodic review of an approved strategy every 90 days (Review due, Mark reviewed)"
+title = "Periodic review of an approved strategy, as often as its tier asks (Review due, Mark reviewed)"
 routes = ["POST /api/strategies/{strategy_id}/review"]
 console = "markStrategyReviewed"
 cli = { limited = "an admin review done on the strategy's page in the console" }
 mcp = { limited = "an admin review done on the strategy's page in the console" }
+
+[[capability]]
+id = "strategies.files"
+domain = "strategies"
+title = "The strategy inventory (CSV) and one strategy's full history (CSV or JSON) as files"
+routes = ["GET /api/strategies/inventory/export", "GET /api/strategies/{strategy_id}/history/export"]
+console = ["exportStrategyInventory", "exportStrategyHistory"]
+cli = { limited = "admins download the files in the console" }
+mcp = { limited = "files for an admin, the assistant reads the same data with its own tools" }
 
 [[capability]]
 id = "lab.lockbox"
