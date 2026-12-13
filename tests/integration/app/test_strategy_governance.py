@@ -157,7 +157,9 @@ def test_asset_classes_override_shows_in_views(services, settings, seeded):
 
 def test_api_promote_is_refused_without_golive(app, client, seeded):
     allow_step_up(app)  # STRAT3: promote needs a fresh second factor
-    resp = client.post(f"/api/strategies/{seeded['shadow_id']}/promote", headers=AUTH)
+    resp = client.post(
+        f"/api/strategies/{seeded['shadow_id']}/promote", json={"reason": "by hand"}, headers=AUTH
+    )
     assert resp.status_code == 409
     assert "go-live" in resp.json()["detail"]
     detail = client.get(f"/api/strategies/{seeded['shadow_id']}").json()
@@ -167,7 +169,9 @@ def test_api_promote_is_refused_without_golive(app, client, seeded):
 
 def test_api_promote_passes_with_golive(app, client, ready_id):
     allow_step_up(app)  # STRAT3: promote needs a fresh second factor
-    resp = client.post(f"/api/strategies/{ready_id}/promote", headers=AUTH)
+    resp = client.post(
+        f"/api/strategies/{ready_id}/promote", json={"reason": "by hand"}, headers=AUTH
+    )
     assert resp.status_code == 200, resp.json()
     body = resp.json()
     assert body["status"] == "active"
@@ -177,7 +181,7 @@ def test_api_promote_passes_with_golive(app, client, ready_id):
 
 @pytest.mark.parametrize("action", ["retire", "shadow"])
 def test_api_demotion_without_reason_is_refused(client, seeded, action):
-    resp = client.post(f"/api/strategies/{seeded['active_id']}/{action}", headers=AUTH)
+    resp = client.post(f"/api/strategies/{seeded['active_id']}/{action}", json={}, headers=AUTH)
     assert resp.status_code == 422
     assert "reason" in resp.json()["detail"]
 

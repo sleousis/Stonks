@@ -168,7 +168,9 @@ def test_trader_puts_own_draft_on_trial_but_not_another_traders(app, settings, a
         resp = c.post(f"/api/studio/drafts/{draft_id}/register", headers=owner)
         assert resp.status_code == 200, resp.text
         assert resp.json()["strategy_status"] == "shadow"
-        approve = c.post(f"/api/studio/drafts/{draft_id}/enable", json={}, headers=owner)
+        approve = c.post(
+            f"/api/studio/drafts/{draft_id}/enable", json={"reason": "by hand"}, headers=owner
+        )
         assert approve.status_code == 403, approve.text
 
 

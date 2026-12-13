@@ -141,3 +141,73 @@ def test_trades_sort_by_a_column_across_every_page(settings, seeded, sort, direc
     )
     pnls = [leg.pnl for leg in [*page.items, *rest.items]]
     assert pnls == pytest.approx(expected)
+
+
+def _audit_rows(settings) -> list[dict]:
+    import json
+
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT * FROM audit_log WHERE action LIKE 'journal.%' ORDER BY id",
+        )
+        return [{**dict(r), "details": json.loads(r["details_json"])} for r in rows]
+
+
+def test_every_journal_write_is_audited_with_old_and_new_values(settings, seeded, service):
+    """REQ-BOOKS-X-8. Free text appears as its length, never as words."""
+    import base64
+    from datetime import date
+
+    from stonks.app.journal import DayNoteRequest, ImageUpload, PlaybookUpdate
+
+    pf = DEFAULT_PORTFOLIO_ID
+    trade_id = service.trades(pf).items[0].trade_id
+    pb = service.create_playbook(OPERATOR, PlaybookCreate(name="Trend", description="buy strength"))
+    service.update_playbook(OPERATOR, pb.id, PlaybookUpdate(name="Momentum", archived=True))
+    service.annotate(OPERATOR, pf, trade_id, AnnotationRequest(tags=["core"], review="secret plan"))
+    service.annotate(OPERATOR, pf, trade_id, AnnotationRequest(tags=["b", "a"], followed_plan=True))
+    service.save_day_note(OPERATOR, pf, date(2026, 3, 30), DayNoteRequest(plan="secret day"))
+    service.save_day_note(OPERATOR, pf, date(2026, 3, 30), DayNoteRequest())
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 16).decode()
+    image = service.add_image(OPERATOR, pf, trade_id, ImageUpload(data=png))
+    service.delete_image(OPERATOR, pf, image.id)
+
+    rows = _audit_rows(settings)
+    assert {r["actor"] for r in rows} == {"service:cli"}
+    seen = [(r["action"], r["target_id"], r["portfolio_id"], r["details"]) for r in rows]
+    trend = {"name": "Trend", "description_chars": 12, "archived": False}
+    first = {
+        "tags": ["core"],
+        "mistakes": [],
+        "playbook_id": None,
+        "followed_plan": None,
+        "review_chars": 11,
+    }
+    second = {**first, "tags": ["a", "b"], "followed_plan": True, "review_chars": 0}
+    note = {"plan_chars": 10, "review_chars": 0}
+    shot = {"trade_id": trade_id, "size_bytes": 24}
+    assert seen == [
+        ("journal.playbook.create", pb.id, None, {"old": None, "new": trend}),
+        (
+            "journal.playbook.update",
+            pb.id,
+            None,
+            {"old": trend, "new": {**trend, "name": "Momentum", "archived": True}},
+        ),
+        ("journal.review", str(trade_id), pf, {"old": None, "new": first}),
+        ("journal.review", str(trade_id), pf, {"old": first, "new": second}),
+        ("journal.day_note", "2026-03-30", pf, {"old": None, "new": note}),
+        ("journal.day_note", "2026-03-30", pf, {"old": note, "new": None}),
+        ("journal.image.add", image.id, pf, {"old": None, "new": shot}),
+        ("journal.image.delete", image.id, pf, {"old": shot, "new": None}),
+    ]
+    assert "secret" not in str(rows)
+
+
+def test_a_refused_review_leaves_no_audit_row(settings, seeded, service):
+    trade_id = service.trades(DEFAULT_PORTFOLIO_ID).items[0].trade_id
+    with pytest.raises(NotFoundError):
+        service.annotate(
+            OPERATOR, DEFAULT_PORTFOLIO_ID, trade_id, AnnotationRequest(playbook_id="pbk_nope")
+        )
+    assert _audit_rows(settings) == []

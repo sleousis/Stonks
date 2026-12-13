@@ -60,6 +60,14 @@ export function ticketRuns(
   return [...byKey.values()];
 }
 
+/**
+ * The reason an approval here records. Approving takes the order as the
+ * strategy suggested it, and one waiting order approves in two taps
+ * (REQ-UX-TODAY-3), so the console says that instead of asking for words.
+ * Not translated: the audit log is one language.
+ */
+export const APPROVED_AS_SUGGESTED = 'Approved in the console as the strategy suggested it.';
+
 /** "Buy AAPL.US", or "3 orders in Main" for a whole run. */
 export function ticketsWhat(tickets: readonly TicketView[], portfolioName: string): string {
   if (tickets.length === 1) {
@@ -128,7 +136,10 @@ export class TicketActions {
     const what = ticketsWhat(tickets, portfolioName);
     if (!(await this.stepUp.ensure(t('Approve {what}.', { what })))) return 'declined';
     try {
-      const done = await this.api.approve(tickets.map((ticket) => ticket.id));
+      const done = await this.api.approve(
+        tickets.map((ticket) => ticket.id),
+        APPROVED_AS_SUGGESTED,
+      );
       this.toasts.success(
         tickets.length === 1
           ? t('{what} is approved. It goes to your broker before the open.', { what })

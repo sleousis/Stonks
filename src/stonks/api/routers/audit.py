@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
@@ -46,6 +46,13 @@ class AuditEntryView(BaseModel):
     portfolio_id: str | None
     portfolio_name: str | None
     ip: str | None
+    credential_kind: str | None = Field(
+        description="How the actor came in: session, token, legacy (the shared token), "
+        "assistant, telegram or cli. Null for old rows, the scheduler and background work."
+    )
+    credential_id: str | None = Field(
+        description="The token id, or the start of the session's stored hash."
+    )
     #: The recorded details as JSON text.
     details: str
 

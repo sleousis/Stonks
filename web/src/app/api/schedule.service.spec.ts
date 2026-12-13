@@ -27,9 +27,9 @@ describe('ScheduleService', () => {
   });
 
   it('runs a job now', async () => {
-    const started = schedule.runNow('tick', { as_of: '2026-09-25' });
+    const started = schedule.runNow('tick', { reason: 'missed', as_of: '2026-09-25' });
     const req = await nextRequest(controller, '/api/schedule/tick/run-now', 'POST');
-    expect(req.request.body).toEqual({ as_of: '2026-09-25' });
+    expect(req.request.body).toEqual({ reason: 'missed', as_of: '2026-09-25' });
     req.flush({ job: 'tick', run_key: 'manual:x', as_of: '2026-09-25', status: 'started' });
     expect((await started).run_key).toBe('manual:x');
   });

@@ -161,8 +161,8 @@ export class AssistantService {
   }
 
   /** Unfreeze after a burst of writes (asks for a fresh second factor). */
-  clearFreeze() {
-    return unwrap(clearAssistantFreeze());
+  clearFreeze(reason: string) {
+    return unwrap(clearAssistantFreeze({ query: { reason } }));
   }
 
   /** The recorded turns of a conversation, for the trace sheet. */

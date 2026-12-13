@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from stonks.accounts import NotFound, UserRepository
+from stonks.accounts.credential import acting_through
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError
 from stonks.app.halts import HaltService, KillSwitchRequest
@@ -102,7 +103,12 @@ class CommandHandler:
     # ---- entry point ------------------------------------------------------------------
 
     def handle(self, update: TelegramUpdate) -> str | None:
-        """The reply to one message, or ``None`` to stay silent."""
+        """The reply to one message, or ``None`` to stay silent. Audit rows
+        it writes say they came through Telegram."""
+        with acting_through("telegram"):
+            return self._handle(update)
+
+    def _handle(self, update: TelegramUpdate) -> str | None:
         if update.chat_type != "private":
             return "Stonks only answers private chats."
         text = update.text.strip()

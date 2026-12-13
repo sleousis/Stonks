@@ -94,6 +94,22 @@ app.add_typer(ops_app, name="backup")
 app.add_typer(universe_app, name="universe")
 
 
+#: Commands that run the app for other people: their own rows say how each
+#: request came in, and the scheduler's have no credential.
+_SERVERS = frozenset({"serve", "mcp", "schedule"})
+
+
+@app.callback()
+def _root(ctx: typer.Context) -> None:
+    """Stonks CLI"""
+    from stonks.accounts.credential import set_process_credential
+
+    if ctx.invoked_subcommand not in _SERVERS:
+        # Every audit row this command writes says it came from the shell.
+        set_process_credential("cli")
+        ctx.call_on_close(lambda: set_process_credential(None))
+
+
 @app.command(
     "schedule",
     context_settings={
@@ -961,13 +977,10 @@ def registry_show(strategy_id: str) -> None:
 
 
 def _cli_actor() -> str:
-    """``cli:<os user>``: who a CLI status change is logged under."""
-    import getpass
+    """``cli:<os user>``: who this command is audited under."""
+    from stonks.cli_common import shell_actor_name
 
-    try:
-        return f"cli:{getpass.getuser()}"
-    except Exception:  # no login name (some containers / services)
-        return "cli"
+    return shell_actor_name()
 
 
 def _reason_option() -> typer.models.OptionInfo:
@@ -1169,6 +1182,7 @@ def tick(
         from stonks.cli_forward import forward
 
         body = request.model_dump(mode="json", exclude_none=True)
+        body.setdefault("reason", "started from the shell")
         forward(settings, "/api/ticks", body, what="trading run")
         return
     state, registry = _open_registry(settings)

@@ -29,7 +29,7 @@ router = APIRouter(
 
 #: Optional body: the routes answer 409 (promotion refused by the go-live
 #: gate) or 422 (missing reason, short override reason) without one.
-StatusBody = Annotated[StatusChangeRequest | None, Body()]
+StatusBody = StatusChangeRequest
 _promote = [Depends(require_permission(Permission.STRATEGY_PROMOTE))]
 #: Approving can start real-money trading for followers: a fresh second
 #: factor on the server, so API tokens get 403 ``step_up_required``.
@@ -100,11 +100,10 @@ def _change(
     principal: Principal,
     strategy_id: str,
     status: StrategyStatus,
-    body: StatusChangeRequest | None,
+    body: StatusChangeRequest,
 ):
     """The audit actor is the caller (``user:<id>``); ``body.actor`` is
     accepted for old clients and ignored."""
-    body = body or StatusChangeRequest()
     return services.strategies.set_status(
         strategy_id,
         status,
@@ -121,7 +120,7 @@ def _change(
     dependencies=_go_live,
 )
 def promote(
-    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody
 ) -> StrategyDetail:
     """Move to ``active``. Needs a passing go-live check (409 with the
     failing checks otherwise), or ``override`` with a ``reason`` of at
@@ -137,7 +136,7 @@ def promote(
     dependencies=_promote,
 )
 def retire(
-    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody
 ) -> StrategyDetail:
     """Move to ``retired``; needs a ``reason`` (422 without one)."""
     return _change(services, principal, strategy_id, "retired", body)
@@ -150,7 +149,7 @@ def retire(
     dependencies=_promote,
 )
 def shadow(
-    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody
 ) -> StrategyDetail:
     """Move to ``shadow``; needs a ``reason`` (422 without one)."""
     return _change(services, principal, strategy_id, "shadow", body)

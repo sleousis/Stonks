@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from stonks.api.audit_trail import AuditTrailMiddleware
 from stonks.api.csp import SecurityHeadersMiddleware
 from stonks.api.deps import (
     CSRF_HEADER,
@@ -150,7 +151,8 @@ def create_app(
     # Middleware: last added runs first. Security headers wrap everything,
     # then the host check (DNS-rebinding guard for the open-on-loopback
     # reads), then CORS, then logging, then the body cap, then the
-    # Idempotency-Key replay closest to the routes.
+    # Idempotency-Key replay, then the audit trail closest to the routes.
+    app.add_middleware(AuditTrailMiddleware)
     app.add_middleware(IdempotencyMiddleware)
 
     def body_limits() -> tuple[int, int]:

@@ -503,8 +503,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}/versions/history` | Version History | sign-in |  | [Page_VersionEventView_](#page_versioneventview_) |
 | GET | `/api/strategies/{strategy_id}/versions/{version}/calibration` | Model Calibration | sign-in |  | [CalibrationView](#calibrationview) |
 | GET | `/api/strategies/{strategy_id}/versions/{version}/check` | Check Swap | sign-in |  | [SwapReportView](#swapreportview) |
-| POST | `/api/strategies/{strategy_id}/versions/{version}/reject` | Reject Version | `strategy.promote` | [VersionChangeRequest](#versionchangerequest) \| null | [ModelVersionView](#modelversionview) |
-| POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.go_live` | [VersionChangeRequest](#versionchangerequest) \| null | [ModelVersionView](#modelversionview) |
+| POST | `/api/strategies/{strategy_id}/versions/{version}/reject` | Reject Version | `strategy.promote` | [VersionChangeRequest](#versionchangerequest) | [ModelVersionView](#modelversionview) |
+| POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.go_live` | [VersionChangeRequest](#versionchangerequest) | [ModelVersionView](#modelversionview) |
 
 ## notifications endpoints
 
@@ -571,7 +571,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/orders/{client_id}/change` | Change Manual Order | `portfolio.trade` | [ManualOrderChange](#manualorderchange) | [ManualOrderResult](#manualorderresult) |
 | GET | `/api/tickets` | List Tickets | sign-in |  | [Page_TicketView_](#page_ticketview_) |
 | POST | `/api/tickets/approve` | Approve Tickets | `orders.approve` | [TicketApproval](#ticketapproval) | [TicketList](#ticketlist) |
-| POST | `/api/tickets/submit` | Submit Tickets | `operations.run` |  | [TicketSubmitResult](#ticketsubmitresult) |
+| POST | `/api/tickets/submit` | Submit Tickets | `operations.run` | [TicketSubmitRequest](#ticketsubmitrequest) | [TicketSubmitResult](#ticketsubmitresult) |
 | GET | `/api/tickets/summary` | Ticket Summary | sign-in |  | [TicketSummary](#ticketsummary) |
 | GET | `/api/tickets/{ticket_id}` | Get Ticket | sign-in |  | [TicketView](#ticketview) |
 | POST | `/api/tickets/{ticket_id}/reject` | Reject Ticket | `portfolio.trade` | [TicketRejection](#ticketrejection) | [TicketView](#ticketview) |
@@ -742,10 +742,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}` | Get Strategy | sign-in |  | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/golive` | Get Golive | sign-in |  | [GoLiveReport](#golivereport) |
 | GET | `/api/strategies/{strategy_id}/history` | Get Strategy History | sign-in |  | [Page_StatusChangeView_](#page_statuschangeview_) |
-| POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
-| POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/review` | Mark Reviewed | `strategy.promote` | [ReviewRequest](#reviewrequest) \| null | [StrategyDetail](#strategydetail) |
-| POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/tearsheet` | Get Tear Sheet | sign-in |  | [TearSheetView](#tearsheetview) |
 
 ## stream endpoints
@@ -767,8 +767,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/studio/drafts/{draft_id}` | Update Draft | `lab.run` | [DraftUpdate](#draftupdate) | [Draft](#draft) |
 | DELETE | `/api/studio/drafts/{draft_id}` | Delete Draft | `lab.run` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
-| POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
-| POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
+| POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
+| POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
@@ -1191,6 +1191,8 @@ What the chat page needs to know before the first send.
 | `actor` | string | yes |  |
 | `actor_name` | string \| null | yes |  |
 | `created_at` | string | yes |  |
+| `credential_id` | string \| null | yes | The token id, or the start of the session's stored hash. |
+| `credential_kind` | string \| null | yes | How the actor came in: session, token, legacy (the shared token), assistant, telegram or cli. Null for old rows, the scheduler and background work. |
 | `details` | string | yes |  |
 | `id` | integer | yes |  |
 | `ip` | string \| null | yes |  |
@@ -7646,6 +7648,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirmation` | string | yes |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### RestoreResultView
 
@@ -7856,7 +7859,7 @@ One order the risk policy clipped or dropped.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `limits` | object | yes |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### RiskLimitsView
 
@@ -8043,7 +8046,7 @@ Type: "viewer" \| "trader" \| "admin"
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
 | `confirmation` | string \| null | no |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### RunNowView
 
@@ -8838,13 +8841,13 @@ A broker export Stonks reads without a mapping.
 
 ### StatusChangeRequest
 
-Body of a status-change route (promote / retire / shadow, Studio enable / disable). Demotions need ``reason``; a promotion without a passing go-live check needs ``override`` plus a ``reason`` of at least 20 characters.
+Body of a status-change route (promote / retire / shadow, Studio enable / disable). Every change needs a ``reason``; a promotion without a passing go-live check needs ``override`` plus a ``reason`` of at least 20 characters.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `actor` | string \| null | no |  |
 | `override` | boolean | no |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the status history and the audit log. |
 
 ### StatusChangeView
 
@@ -9555,6 +9558,7 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" \| null | no |  |
 | `bars_due_at` | date-time \| null | no | Buy only tickers whose latest session that closed by this time has its daily bar in the lake (scheduled ticks send their fire time). Tickers whose bar is missing are marked and sellable, not buyable. |
 | `dry_run` | boolean | no |  |
+| `reason` | string \| null | no | Why the run starts by hand, kept in the audit log. Needed unless dry_run. |
 | `scoped` | boolean \| null | no | Trade only the tick's tickers and leave other holdings alone, not even selling them. Default: true when tickers or asset_class narrow the universe. |
 | `tickers` | list[string] \| null | no |  |
 
@@ -9623,6 +9627,7 @@ What a test notification queued: its feed id and one delivery per enabled channe
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
 | `ticket_ids` | list[string] | yes |  |
 
 ### TicketList
@@ -9636,6 +9641,14 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `reason` | string | yes |  |
+
+### TicketSubmitRequest
+
+Send the approved tickets now instead of at the next scheduled run.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### TicketSubmitResult
 
@@ -10222,12 +10235,12 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 
 ### VersionChangeRequest
 
-Body of a swap or a reject. A reject needs ``reason``. A swap without a passing check needs ``override`` plus a ``reason`` of at least 20 characters.
+Body of a swap or a reject. Both need a ``reason``. A swap without a passing check needs ``override`` plus a ``reason`` of at least 20 characters.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `override` | boolean | no |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the status history and the audit log. |
 
 ### VersionEventView
 

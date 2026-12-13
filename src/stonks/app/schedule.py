@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from stonks.accounts import AuditLog, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.reasons import Reason
 from stonks.logging import get_logger
 from stonks.scheduling import delivery
 from stonks.scheduling.calendar import US_CALENDAR, get_calendar
@@ -75,8 +76,8 @@ class LivePortfolioRef(BaseModel):
 class RunNowRequest(BaseModel):
     #: The date the run is for; default today (UTC).
     as_of: date | None = None
-    #: Why, kept in the audit log. Needed when the job touches real money.
-    reason: str | None = Field(default=None, max_length=500)
+    #: Why it runs outside the schedule, kept in the audit log.
+    reason: Reason
     #: Exactly ``RUN LIVE JOB`` when the job touches real money
     #: (``live_portfolios`` on the job is not empty).
     confirmation: str | None = Field(default=None, max_length=64)
@@ -620,16 +621,12 @@ class ScheduleService:
         if spec is None:
             raise NotFoundError(f"no scheduled job {job!r}")
         live = self._live_portfolios() if spec.action in LIVE_ORDER_ACTIONS else []
-        reason = (request.reason or "").strip()
         if live:
             names = ", ".join(f"{p.name} ({p.id})" for p in live)
             if (request.confirmation or "").strip() != RUN_LIVE_PHRASE:
                 raise ValidationError(
-                    f"{job} sends real-money orders for {names}: "
-                    f"type {RUN_LIVE_PHRASE!r} and give a reason"
+                    f"{job} sends real-money orders for {names}: type {RUN_LIVE_PHRASE!r}"
                 )
-            if not reason:
-                raise ValidationError(f"{job} sends real-money orders for {names}: give a reason")
         now = self._clock()
         as_of = request.as_of or now.date()
         fire = Fire(now, as_of, f"{MANUAL_PREFIX}{now.isoformat()}")
@@ -652,7 +649,7 @@ class ScheduleService:
                     details={
                         "as_of": as_of.isoformat(),
                         "run_key": fire.key,
-                        **({"reason": reason} if reason else {}),
+                        "reason": request.reason,
                         **({"live_portfolios": [p.id for p in live]} if live else {}),
                     },
                 )

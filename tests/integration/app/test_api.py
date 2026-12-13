@@ -104,7 +104,9 @@ def test_mutating_routes_fail_closed_without_configured_token(settings, seeded, 
     settings.api = settings.api.model_copy(update={"token": None, "allowed_hosts": ["testserver"]})
     app = create_app(settings)
     with TestClient(app, client=LOOPBACK) as c:
-        resp = c.post("/api/strategies/bah_shadow/promote", headers=AUTH)
+        resp = c.post(
+            "/api/strategies/bah_shadow/promote", json={"reason": "by hand"}, headers=AUTH
+        )
         assert resp.status_code == 503
         assert "STONKS_API_TOKEN" in resp.json()["detail"]
 
@@ -175,16 +177,26 @@ def test_strategy_status_routes(app, client, seeded):
     from tests.integration.app.stepup import allow_step_up
 
     sid = seeded["shadow_id"]
-    token = client.post(f"/api/strategies/{sid}/promote", headers=AUTH)
+    token = client.post(f"/api/strategies/{sid}/promote", json={"reason": "by hand"}, headers=AUTH)
     assert (token.status_code, token.json()["code"]) == (403, "step_up_required")
     allow_step_up(app)
-    assert client.post(f"/api/strategies/{sid}/promote", headers=AUTH).status_code == 409
+    assert (
+        client.post(
+            f"/api/strategies/{sid}/promote", json={"reason": "by hand"}, headers=AUTH
+        ).status_code
+        == 409
+    )
     for action in ("retire", "shadow"):
         resp = client.post(f"/api/strategies/{seeded['active_id']}/{action}", headers=AUTH)
         assert resp.status_code == 422
     assert client.get(f"/api/strategies/{sid}").json()["status"] == "shadow"
     assert client.get(f"/api/strategies/{seeded['active_id']}").json()["status"] == "active"
-    assert client.post("/api/strategies/missing/promote", headers=AUTH).status_code == 404
+    assert (
+        client.post(
+            "/api/strategies/missing/promote", json={"reason": "by hand"}, headers=AUTH
+        ).status_code
+        == 404
+    )
 
 
 def test_market_routes(client):

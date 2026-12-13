@@ -38,11 +38,13 @@ from stonks.accounts import (
     AuditLog,
     NotFound,
     Role,
+    Scope,
     User,
     UserRepository,
     sign_in_gate,
 )
 from stonks.accounts.consents import ConsentService, ConsentStatus
+from stonks.accounts.credential import Credential
 from stonks.accounts.models import UiLanguage
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
@@ -549,6 +551,16 @@ class AuthService:
             if last_used is None or now - last_used >= _TOUCH_EVERY:
                 state.execute(
                     "UPDATE api_tokens SET last_used_at = ? WHERE id = ?", [_iso(now), token_id]
+                )
+            if last_used is None or last_used.date() != now.date():
+                # One row per token and day says the token is in use. Each
+                # write it makes has its own row (REQ-QUAL-SEC-19).
+                AuditLog(state).record(
+                    Scope(user_id=user.id, role=user.role, kind=user.kind).actor,
+                    "auth.token.use",
+                    "api_token",
+                    token_id,
+                    credential=Credential("token", token_id),
                 )
         return Principal.create(
             user_id=user.id,

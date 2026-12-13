@@ -124,10 +124,10 @@ Free a little room first. SQLite and DuckDB need some space just to roll back or
    uv run stonks backup verify <backup-id>
    ```
 
-   The lake must not be held by another writer. Stop `stonks serve` for it, or run the scheduler's `backup` job: `uv run stonks schedule run-now backup`.
+   The lake must not be held by another writer. Stop `stonks serve` for it, or run the scheduler's `backup` job: `uv run stonks schedule run-now backup --reason "<why>"`.
 
 3. Rerun what failed. A failed scheduled run is never retried by itself:
-   - Ingest: `uv run stonks schedule run-now ingest_prices`, or see [data-stale.md](data-stale.md).
+   - Ingest: `uv run stonks schedule run-now ingest_prices --reason "<why>"`, or see [data-stale.md](data-stale.md).
    - Tick: follow [tick-failed.md](tick-failed.md). Reconcile live books first with `uv run stonks live reconcile --portfolio <id>`.
    - Backfill: `uv run stonks ingest backfill retry`, then `run`.
 

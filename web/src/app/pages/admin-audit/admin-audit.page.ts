@@ -31,6 +31,26 @@ export function actorLabel(row: Pick<AuditEntryView, 'actor' | 'actor_name'>): s
   return row.actor;
 }
 
+/** How the person came in, in words (REQ-API-AUTH-15). */
+const CREDENTIALS: Record<string, string> = {
+  session: msg('Console sign-in'),
+  token: msg('API token'),
+  legacy: msg('Shared API token'),
+  assistant: msg('Assistant'),
+  telegram: 'Telegram',
+  cli: msg('On the server'),
+};
+
+/** "API token tok_1a2b": the id tells two tokens of one person apart. */
+export function credentialLabel(
+  row: Pick<AuditEntryView, 'credential_kind' | 'credential_id'>,
+): string {
+  const kind = row.credential_kind;
+  if (!kind) return '';
+  const label = t(CREDENTIALS[kind] ?? kind);
+  return kind === 'token' && row.credential_id ? `${label} ${row.credential_id}` : label;
+}
+
 /** Internal ids never show on a page (vocabulary: Error titles); the CSV keeps them. */
 const ID = /\b(?:sub|pf|tk)_[0-9a-f]{6,}\b/g;
 
@@ -145,6 +165,14 @@ export class AdminAuditPage {
       key: 'target',
       label: msg('Object'),
       value: objectLabel,
+      sortable: false,
+      mobile: 'show',
+      help: false,
+    },
+    {
+      key: 'credential',
+      label: msg('Signed in with'),
+      value: credentialLabel,
       sortable: false,
       mobile: 'show',
       help: false,

@@ -11,6 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts.audit import AuditLog
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -61,6 +62,11 @@ class TickRequest(BaseModel):
         ),
     )
 
+    reason: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Why the run starts by hand, kept in the audit log. Needed unless dry_run.",
+    )
     bars_due_at: datetime | None = Field(
         default=None,
         description=(
@@ -189,6 +195,28 @@ class TickService:
             return None
         with self._ctx.state() as state:
             return {p.id for p in PortfolioRepository(state).list(scope)}
+
+    def start(self, principal: Principal, request: TickRequest) -> Job:
+        """Queue a tick a person or a token asked for, with an audit row. A
+        run that may place orders needs a ``reason`` (REQ-API-WRITE-4)."""
+        reason = (request.reason or "").strip()
+        if not reason and not request.dry_run:
+            raise ValidationError("a trading run places orders: give a reason")
+        job = self.submit(request)
+        with self._ctx.state() as state:
+            AuditLog(state).record(
+                principal.actor,
+                "tick.start",
+                "job",
+                job.id,
+                details={
+                    "dry_run": request.dry_run,
+                    "as_of": request.as_of,
+                    "tickers": len(request.tickers or []),
+                    **({"reason": reason} if reason else {}),
+                },
+            )
+        return job
 
     def submit(self, request: TickRequest) -> Job:
         if not request.tickers and not self._ctx.settings.production.universe:

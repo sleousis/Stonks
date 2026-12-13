@@ -49,11 +49,11 @@ export class OperationsService {
    * Starts a staged restore into a new folder (the live data is never
    * touched). Needs a fresh second factor. Returns the job, then read `restoreResult`.
    */
-  restoreBackup(backupId: string) {
+  restoreBackup(backupId: string, reason: string) {
     return unwrap(
       restoreBackup({
         path: { backup_id: backupId },
-        body: { confirmation: restoreConfirmation(backupId) },
+        body: { confirmation: restoreConfirmation(backupId), reason },
       }),
     );
   }

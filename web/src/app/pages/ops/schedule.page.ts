@@ -550,7 +550,6 @@ export class SchedulePage {
       message: `${options.message} ${t('It sends real-money orders for {names}.', { names })}`,
       tone: 'danger',
       typedConfirmation: RUN_LIVE_PHRASE,
-      reason: { hint: t('Why it runs outside the schedule. Kept in the audit log.') },
     };
   }
 
@@ -597,17 +596,16 @@ export class SchedulePage {
       return;
     }
     const live = !!job.live_portfolios?.length;
-    const reason = live
-      ? await this.confirm.confirmWithReason(options)
-      : (await this.confirm.confirm(options))
-        ? ''
-        : null;
+    const reason = await this.confirm.confirmWithReason({
+      ...options,
+      reason: { hint: t('Why it runs outside the schedule. Kept in the audit log.') },
+    });
     if (reason === null) return;
     this.running.set(job.name);
     try {
       const started = await this.scheduleApi.runNow(
         job.name,
-        live ? { reason, confirmation: RUN_LIVE_PHRASE } : {},
+        live ? { reason, confirmation: RUN_LIVE_PHRASE } : { reason },
       );
       this.toasts.success(
         t('Started the {job} for {date}.', {
@@ -643,7 +641,7 @@ export class SchedulePage {
 
   async restore(backup: BackupView): Promise<void> {
     if (this.busyBackup() || !this.canRestore()) return;
-    const ok = await this.confirm.confirm({
+    const reason = await this.confirm.confirmWithReason({
       title: t('Restore the backup from {when}?', { when: this.when(backup.created_at) }),
       message: t(
         'Copies this backup into a new folder on the server and checks it. The live data is never touched. Switching to the restored copy is a separate step, explained when it finishes.',
@@ -651,15 +649,16 @@ export class SchedulePage {
       confirmLabel: t('Restore'),
       tone: 'danger',
       typedConfirmation: restoreConfirmation(backup.id),
+      reason: { hint: t('Kept in the audit log.') },
     });
-    if (!ok) return;
+    if (reason === null) return;
     if (!(await this.stepUp.ensure(t('Restore a backup')))) return;
     this.busyBackup.set(backup.id);
     this.restored.reset();
     try {
       // A stale second factor comes back as 403 step_up_required: the session
       // interceptor prompts for a code and retries once.
-      const job = await this.ops.restoreBackup(backup.id);
+      const job = await this.ops.restoreBackup(backup.id, reason);
       this.restoreRun()?.stop();
       const handle = this.jobs.track(job.id, this.destroyRef);
       this.restoreRun.set(handle);

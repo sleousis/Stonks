@@ -17,6 +17,7 @@ import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeTax } from '../../../testing/fake-tax';
 import { book } from '../../../testing/portfolio-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { APPROVED_AS_SUGGESTED } from './ticket-actions';
 import { TicketsPage } from './tickets.page';
 
 function ticket(over: Partial<TicketView> = {}): TicketView {
@@ -210,7 +211,10 @@ describe('TicketsPage', () => {
     button(el, 'Approve', 1).click();
     const req = await nextRequest(controller, '/api/tickets/approve', 'POST');
     expect(stepUp).toHaveBeenCalledWith('Approve Buy AAPL.US.');
-    expect(req.request.body).toEqual({ ticket_ids: ['tkt_0000000000000001'] });
+    expect(req.request.body).toEqual({
+      ticket_ids: ['tkt_0000000000000001'],
+      reason: APPROVED_AS_SUGGESTED,
+    });
     req.flush({ items: [ticket({ status: 'approved', decided_by: 'user:usr_t' })] });
     await tick();
     fixture.detectChanges();
@@ -253,6 +257,7 @@ describe('TicketsPage', () => {
     expect(options.ticket?.lines.find((l) => l.label === 'Orders')?.value).toBe('2');
     expect(req.request.body).toEqual({
       ticket_ids: ['tkt_0000000000000001', 'tkt_0000000000000002'],
+      reason: APPROVED_AS_SUGGESTED,
     });
     req.flush({
       items: [ticket({ status: 'approved' }), { ...MSFT, status: 'approved' }],

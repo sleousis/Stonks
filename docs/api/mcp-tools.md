@@ -2895,7 +2895,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 
 Queue one production tick (rank active strategies, then trade the winner).
 Dry run by default. Without confirm=true returns a preview and queues
-nothing. A real tick (dry_run=false) is refused unless GET /api/brokers
+nothing. A real tick (dry_run=false) needs a reason and is refused unless GET /api/brokers
 reports a simulated or paper broker.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
@@ -2907,6 +2907,7 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 | `as_of` | date \| null | no | `null` | YYYY-MM-DD; default today |
 | `tickers` | list[string] \| null | no | `null` | override [production].universe |
 | `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" \| null | no | `null` |  |
+| `reason` | string \| null | no | `null` | why (logged in the audit trail); required for demotions and overrides |
 
 ### `save_screen_as_universe`
 

@@ -167,11 +167,15 @@ def test_backtest_register_enable_disable_flow(app, client):
     # enabling is a promotion: a bare token lacks the fresh second factor
     # (STRAT3), and a fresh session is still gated by go-live (BL-24):
     # refused without a paper period and no override in the body
-    token_on = client.post(f"/api/studio/drafts/{draft['id']}/enable", headers=AUTH)
+    token_on = client.post(
+        f"/api/studio/drafts/{draft['id']}/enable", json={"reason": "by hand"}, headers=AUTH
+    )
     assert token_on.status_code == 403
     assert token_on.json()["code"] == "step_up_required"
     allow_step_up(app)
-    on = client.post(f"/api/studio/drafts/{draft['id']}/enable", headers=AUTH)
+    on = client.post(
+        f"/api/studio/drafts/{draft['id']}/enable", json={"reason": "by hand"}, headers=AUTH
+    )
     assert on.status_code == 409
     assert "go-live" in on.json()["detail"]
     assert client.get(f"/api/strategies/{sid}").json()["status"] == "shadow"
@@ -234,6 +238,8 @@ def test_code_drafts_are_403_when_disabled(client, settings):
         body = (
             {"universe": ["UP.US"], "start": "2025-11-01", "end": "2026-04-01"}
             if suffix in ("/backtests", "/lab-runs")
+            else {"reason": "by hand"}
+            if suffix in ("/enable", "/disable")
             else {}
         )
         r = client.request(

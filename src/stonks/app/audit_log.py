@@ -35,6 +35,8 @@ CSV_HEADER = (
     "portfolio_id",
     "portfolio_name",
     "ip",
+    "credential_kind",
+    "credential_id",
     "details",
 )
 
@@ -95,6 +97,11 @@ class AuditRow:
     portfolio_id: str | None
     portfolio_name: str | None
     ip: str | None
+    #: How the actor came in: session, token, legacy, assistant, telegram or
+    #: cli. None for old rows, the scheduler and background work.
+    credential_kind: str | None
+    #: The token id, or the start of the session's hash.
+    credential_id: str | None
     details: str
 
 
@@ -177,6 +184,8 @@ class AuditLogService:
                         row.portfolio_id,
                         row.portfolio_name,
                         row.ip,
+                        row.credential_kind,
+                        row.credential_id,
                         row.details,
                     )
                 offset += len(rows)
@@ -195,5 +204,7 @@ def _row(r: Any) -> AuditRow:
         portfolio_id=r["portfolio_id"],
         portfolio_name=r["portfolio_name"],
         ip=r["ip"],
+        credential_kind=r["credential_kind"],
+        credential_id=r["credential_id"],
         details=r["details_json"] or "{}",
     )

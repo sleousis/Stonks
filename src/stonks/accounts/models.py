@@ -295,6 +295,10 @@ class AuditEntry:
     details: dict[str, Any]
     ip: str | None
     created_at: str
+    #: How the actor came in (``session``, ``token``, ``cli``, ...), and the
+    #: token id or the start of the session hash (REQ-API-AUTH-15).
+    credential_kind: str | None = None
+    credential_id: str | None = None
 
     @classmethod
     def from_row(cls, row: Any) -> AuditEntry:
@@ -308,4 +312,6 @@ class AuditEntry:
             details=json.loads(row["details_json"] or "{}"),
             ip=row["ip"],
             created_at=row["created_at"],
+            credential_kind=row["credential_kind"],
+            credential_id=row["credential_id"],
         )

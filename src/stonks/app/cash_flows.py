@@ -158,7 +158,11 @@ class CashFlowService:
                     "portfolio",
                     portfolio_id,
                     portfolio_id=portfolio_id,
-                    details={"amount": body.amount, "flow_date": day.isoformat()},
+                    details={
+                        "id": cur.lastrowid,
+                        "amount": body.amount,
+                        "flow_date": day.isoformat(),
+                    },
                 )
             flow_id = int(cur.lastrowid or 0)
         return CashFlowView(

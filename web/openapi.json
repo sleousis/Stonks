@@ -1430,6 +1430,30 @@
             "title": "Created At",
             "type": "string"
           },
+          "credential_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The token id, or the start of the session's stored hash.",
+            "title": "Credential Id"
+          },
+          "credential_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the actor came in: session, token, legacy (the shared token), assistant, telegram or cli. Null for old rows, the scheduler and background work.",
+            "title": "Credential Kind"
+          },
           "details": {
             "title": "Details",
             "type": "string"
@@ -1510,6 +1534,8 @@
           "portfolio_id",
           "portfolio_name",
           "ip",
+          "credential_kind",
+          "credential_id",
           "details"
         ],
         "title": "AuditEntryView",
@@ -34612,10 +34638,18 @@
             "maxLength": 100,
             "title": "Confirmation",
             "type": "string"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
-          "confirmation"
+          "confirmation",
+          "reason"
         ],
         "title": "RestoreRequest",
         "type": "object"
@@ -35487,20 +35521,16 @@
             "type": "object"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
-          "limits"
+          "limits",
+          "reason"
         ],
         "title": "RiskLimitsUpdate",
         "type": "object"
@@ -36630,18 +36660,16 @@
             "title": "Confirmation"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "RunNowRequest",
         "type": "object"
       },
@@ -40576,7 +40604,7 @@
       },
       "StatusChangeRequest": {
         "additionalProperties": false,
-        "description": "Body of a status-change route (promote / retire / shadow, Studio\nenable / disable). Demotions need ``reason``; a promotion without a\npassing go-live check needs ``override`` plus a ``reason`` of at least\n20 characters.",
+        "description": "Body of a status-change route (promote / retire / shadow, Studio\nenable / disable). Every change needs a ``reason``; a promotion without\na passing go-live check needs ``override`` plus a ``reason`` of at least\n20 characters.",
         "properties": {
           "actor": {
             "anyOf": [
@@ -40597,18 +40625,16 @@
             "type": "boolean"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the status history and the audit log.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "StatusChangeRequest",
         "type": "object"
       },
@@ -44412,6 +44438,19 @@
             "title": "Dry Run",
             "type": "boolean"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run starts by hand, kept in the audit log. Needed unless dry_run.",
+            "title": "Reason"
+          },
           "scoped": {
             "anyOf": [
               {
@@ -44873,6 +44912,13 @@
       "TicketApproval": {
         "additionalProperties": false,
         "properties": {
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
           "ticket_ids": {
             "items": {
               "pattern": "^tkt_[a-f0-9]{8,32}$",
@@ -44885,7 +44931,8 @@
           }
         },
         "required": [
-          "ticket_ids"
+          "ticket_ids",
+          "reason"
         ],
         "title": "TicketApproval",
         "type": "object"
@@ -44920,6 +44967,24 @@
           "reason"
         ],
         "title": "TicketRejection",
+        "type": "object"
+      },
+      "TicketSubmitRequest": {
+        "additionalProperties": false,
+        "description": "Send the approved tickets now instead of at the next scheduled run.",
+        "properties": {
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "TicketSubmitRequest",
         "type": "object"
       },
       "TicketSubmitResult": {
@@ -47792,7 +47857,7 @@
       },
       "VersionChangeRequest": {
         "additionalProperties": false,
-        "description": "Body of a swap or a reject. A reject needs ``reason``. A swap without\na passing check needs ``override`` plus a ``reason`` of at least 20\ncharacters.",
+        "description": "Body of a swap or a reject. Both need a ``reason``. A swap\nwithout a passing check needs ``override`` plus a ``reason`` of at least\n20 characters.",
         "properties": {
           "override": {
             "default": false,
@@ -47800,18 +47865,16 @@
             "type": "boolean"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the status history and the audit log.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "VersionChangeRequest",
         "type": "object"
       },
@@ -53588,8 +53651,23 @@
     },
     "/api/assistant/freeze": {
       "delete": {
-        "description": "Unfreeze your assistant after a burst of writes. Needs a fresh\nsecond factor.",
+        "description": "Unfreeze your assistant after a burst of writes. Needs a ``reason``\nand a fresh second factor.",
         "operationId": "clearAssistantFreeze",
+        "parameters": [
+          {
+            "description": "Why, kept in the audit log.",
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "description": "Why, kept in the audit log.",
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -89412,7 +89490,7 @@
     },
     "/api/schedule/{job}/run-now": {
       "post": {
-        "description": "Run a scheduled job now (a ``manual:`` run, audited). It runs in the\nbackground; its row shows up in ``GET /api/schedule``.",
+        "description": "Run a scheduled job now (a ``manual:`` run, audited with its ``reason``). It runs in the\nbackground; its row shows up in ``GET /api/schedule``.",
         "operationId": "runScheduledJobNow",
         "parameters": [
           {
@@ -93503,18 +93581,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -93609,18 +93680,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -93821,18 +93885,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -94460,18 +94517,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/VersionChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/VersionChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -94577,18 +94627,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/VersionChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/VersionChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -95670,18 +95713,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -95786,18 +95822,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -99027,7 +99056,7 @@
     },
     "/api/tickets/approve": {
       "post": {
-        "description": "Approve tickets that wait for you, all or none. Needs a fresh second\nfactor. Approved tickets are sent in their submit window.",
+        "description": "Approve tickets that wait for you, all or none. Needs a ``reason``\nand a fresh second factor. Approved tickets are sent in their submit window.",
         "operationId": "approveTickets",
         "requestBody": {
           "content": {
@@ -99115,8 +99144,18 @@
     },
     "/api/tickets/submit": {
       "post": {
-        "description": "Send the approved tickets inside their window now (the live_submit\njob does this before each open).",
+        "description": "Send the approved tickets inside their window now (the live_submit\njob does this before each open). Needs a ``reason``.",
         "operationId": "submitTickets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -99587,7 +99626,7 @@
         ]
       },
       "post": {
-        "description": "Queue a production tick (``dry_run`` ranks and logs only).",
+        "description": "Queue a production tick (``dry_run`` ranks and logs only). A run that\nis not a dry run needs a ``reason`` (422 without one).",
         "operationId": "startTick",
         "requestBody": {
           "content": {

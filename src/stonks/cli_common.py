@@ -55,6 +55,16 @@ class ExitCode(IntEnum):
     INTERRUPTED = 130
 
 
+def shell_actor_name() -> str:
+    """``cli:<os user>``: who a shell command is audited under."""
+    import getpass
+
+    try:
+        return f"cli:{getpass.getuser()}"
+    except Exception:  # no login name (some containers and services)
+        return "cli"
+
+
 def shell_context(
     *, migrate_state: bool = True, migrate_lake: bool = False, settings: Any = None
 ) -> AppContext:

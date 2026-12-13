@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from stonks.accounts.audit import AuditLog
+from stonks.accounts.credential import Credential
 from stonks.assistant.model import ChatMessage, Role, ToolCall
 from stonks.store.state import SqliteState
 
@@ -462,18 +464,18 @@ class ConversationStore:
             )
             # The write rate limit counts these audit rows, which outlive the
             # conversation (deleting it must not reset the limit).
-            state.execute(
-                "INSERT INTO audit_log (actor, action, target_kind, target_id, details_json,"
-                " created_at) SELECT 'user:' || owner_id, ?, 'assistant_action', ?, ?, ?"
-                " FROM assistant_conversations WHERE id = ?",
-                [
+            for owner in state.sql(
+                "SELECT owner_id FROM assistant_conversations WHERE id = ?", [conversation_id]
+            ):
+                AuditLog(state).record(
+                    f"user:{owner['owner_id']}",
                     WRITE_AUDIT_ACTION,
+                    "assistant_action",
                     aid,
-                    json.dumps({"tool": tool_name, "conversation_id": conversation_id}),
-                    now,
-                    conversation_id,
-                ],
-            )
+                    details={"tool": tool_name, "conversation_id": conversation_id},
+                    credential=Credential("assistant"),
+                    at=datetime.fromisoformat(now),
+                )
         action = PendingAction(
             aid, conversation_id, tool_call_id, tool_name, arguments, "pending", None, now, None
         )

@@ -36,12 +36,32 @@ def test_next_lists_jobs(config, capsys):
     assert "hourly" in out and "every 60 min" in out
 
 
+WHY = ("--reason", "missed the fire")
+
+
+def test_run_now_needs_a_reason_and_is_audited(config, tmp_path):
+    """REQ-OPS-XC-8."""
+    import json
+
+    from stonks.store.state import SqliteState
+
+    with pytest.raises(SystemExit):
+        main(["--config", str(config), "run-now", "hourly"])
+    assert main(["--config", str(config), "run-now", "hourly", *WHY]) == 0
+    [path] = (tmp_path / "data").rglob("state.sqlite")
+    with SqliteState(path) as state:
+        [row] = state.sql("SELECT * FROM audit_log WHERE action = 'schedule.run_now'")
+    assert row["actor"].startswith("cli") and row["credential_kind"] == "cli"
+    assert row["target_id"] == "hourly"
+    assert json.loads(row["details_json"])["reason"] == "missed the fire"
+
+
 def test_run_now_then_runs(config, capsys):
-    assert main(["--config", str(config), "run-now", "hourly", "--as-of", "2026-09-25"]) == 0
+    assert main(["--config", str(config), "run-now", "hourly", "--as-of", "2026-09-25", *WHY]) == 0
     assert "succeeded" in capsys.readouterr().out
     assert main(["--config", str(config), "runs"]) == 0
     assert "manual:" in capsys.readouterr().out
-    assert main(["--config", str(config), "run-now", "nope"]) == EXIT_USAGE
+    assert main(["--config", str(config), "run-now", "nope", *WHY]) == EXIT_USAGE
 
 
 def test_run_refuses_a_second_instance(config, tmp_path, capsys):
@@ -118,7 +138,7 @@ def test_run_now_refuses_a_job_with_a_running_row(config, tmp_path, capsys):
             " 'service:scheduler', 'i1', ?)",
             [started.isoformat(), started.isoformat()],
         )
-    code = main(["--config", str(config), "run-now", "hourly"])
+    code = main(["--config", str(config), "run-now", "hourly", *WHY])
     err = capsys.readouterr().err
     assert code == EXIT_ALREADY_RUNNING
     assert "already running" in err and started.strftime("%Y-%m-%d %H:%M UTC") in err

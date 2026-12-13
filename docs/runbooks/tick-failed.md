@@ -101,7 +101,7 @@ Rerun only after the cause is fixed. Use the same `as_of` as the failed tick.
 3. Rerun the tick. Through the scheduler, so the scheduled rules (backend, due bars) apply:
 
    ```bash
-   uv run stonks schedule run-now tick --as-of <YYYY-MM-DD>
+   uv run stonks schedule run-now tick --as-of <YYYY-MM-DD> --reason "<why>"
    ```
 
    With no scheduler and nothing holding the lake, `uv run stonks tick --as-of <YYYY-MM-DD>` does the same. While `stonks serve` runs, use `run-now` (the `api` backend) or `POST /api/schedule/tick/run-now`, never a CLI tick next to the server.

@@ -26,8 +26,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.reasons import Reason
 from stonks.core.progress import step
-from stonks.ops.audit import BackupAction, Outcome, audit_backup
+from stonks.ops.audit import PRUNE_REASON, BackupAction, Outcome, audit_backup
 from stonks.ops.backup import (
     BackupError,
     DataPaths,
@@ -75,6 +76,7 @@ class RestoreRequest(BaseModel):
 
     #: Type ``RESTORE <backup id>`` exactly.
     confirmation: str = Field(max_length=100)
+    reason: Reason
 
 
 class RestoreResultView(BaseModel):
@@ -140,7 +142,13 @@ class BackupService:
             actor, "backup.create", backup_id, "succeeded", {**job, "pruned": result.pruned}
         )
         for old in result.pruned:
-            self._audit(actor, "backup.prune", old, "succeeded", {**job, "kept": backup_id})
+            self._audit(
+                actor,
+                "backup.prune",
+                old,
+                "succeeded",
+                {**job, "kept": backup_id, "reason": PRUNE_REASON},
+            )
         return BackupResultView(backup_id=backup_id, pruned=result.pruned)
 
     # ---- backups on disk -------------------------------------------------------------
@@ -175,12 +183,20 @@ class BackupService:
         if request.confirmation.strip() != restore_phrase(backup_id):
             raise ValidationError(f"type {restore_phrase(backup_id)!r} to restore this backup")
         self._path(backup_id)
-        params = {"backup_id": backup_id, "actor": _actor_of(owner_id, SYSTEM_ACTOR)}
+        params = {
+            "backup_id": backup_id,
+            "actor": _actor_of(owner_id, SYSTEM_ACTOR),
+            "reason": request.reason,
+        }
         return self._runner.submit(RESTORE_JOB, params, owner_id=owner_id)
 
-    def restore(self, backup_id: str, *, actor: str = SYSTEM_ACTOR) -> RestoreResultView:
+    def restore(
+        self, backup_id: str, *, actor: str = SYSTEM_ACTOR, reason: str | None = None
+    ) -> RestoreResultView:
         """Restore into a new folder beside the backups; audited under
-        ``actor`` whether it works or not (REQ-OPS-BAK-20)."""
+        ``actor`` with the ``reason`` whether it works or not
+        (REQ-OPS-BAK-20, REQ-OPS-XC-8)."""
+        why = {"reason": reason} if reason else {}
         try:
             source = self._path(backup_id)
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -196,9 +212,11 @@ class BackupService:
             except RestoreError as exc:
                 raise ValidationError(str(exc)) from None
         except Exception as exc:
-            self._audit(actor, "backup.restore", backup_id, "failed", {"error": str(exc)})
+            self._audit(actor, "backup.restore", backup_id, "failed", {**why, "error": str(exc)})
             raise
-        self._audit(actor, "backup.restore", backup_id, "succeeded", {"data_dir": str(data_dir)})
+        self._audit(
+            actor, "backup.restore", backup_id, "succeeded", {**why, "data_dir": str(data_dir)}
+        )
         return RestoreResultView(
             backup_id=backup_id,
             data_dir=str(data_dir),
@@ -254,7 +272,7 @@ class BackupService:
         backup_id = str(params["backup_id"])
         actor = str(params.get("actor") or SYSTEM_ACTOR)
         with step("restore", "Restoring", detail=backup_id):
-            return self.restore(backup_id, actor=actor)
+            return self.restore(backup_id, actor=actor, reason=params.get("reason"))
 
 
 def _actor_of(owner_id: str | None, default: str) -> str:

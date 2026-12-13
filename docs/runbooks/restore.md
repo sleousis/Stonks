@@ -54,7 +54,7 @@ It re-hashes every file, runs SQLite's `integrity_check`, opens the lake read-on
 3. Restore into an empty data folder:
 
    ```bash
-   uv run python -m stonks.ops restore stonks-20260926T220000Z --data-dir /srv/stonks/data-restored
+   uv run python -m stonks.ops restore stonks-20260926T220000Z --data-dir /srv/stonks/data-restored --reason "<why>"
    ```
 
    Without `--data-dir` the restore goes to the configured paths (`STONKS_DATA_DIR` or `[lake]`, `[state]`, `[registry]`). It refuses when they already hold data.

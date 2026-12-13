@@ -22,6 +22,7 @@ from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.reasons import LongReason
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategy_names import draft_refs, strategy_display_name
 from stonks.core.protocols import Strategy
@@ -125,13 +126,13 @@ class StatusChangeView(BaseModel):
 
 class StatusChangeRequest(BaseModel):
     """Body of a status-change route (promote / retire / shadow, Studio
-    enable / disable). Demotions need ``reason``; a promotion without a
-    passing go-live check needs ``override`` plus a ``reason`` of at least
+    enable / disable). Every change needs a ``reason``; a promotion without
+    a passing go-live check needs ``override`` plus a ``reason`` of at least
     20 characters."""
 
     model_config = ConfigDict(extra="forbid")
 
-    reason: str | None = Field(default=None, max_length=2_000)
+    reason: LongReason
     override: bool = False
     #: Deprecated and ignored: the audit actor is always the signed-in
     #: caller. Still accepted so old clients don't get a 422.
@@ -501,6 +502,8 @@ def change_status(
                     golive_report=report,
                     override=override,
                 )
+                if change is not None:
+                    _audit_status(state, change)
                 if change is not None and status == "active":
                     # the default book follows every active strategy, in
                     # paper at every broker (REQ-STRAT-GATE-18)
@@ -535,6 +538,23 @@ def change_status(
             golive_passed=change.golive_passed,
         )
     return change
+
+
+def _audit_status(state: Any, change: StatusChange) -> None:
+    """The ``audit_log`` twin of the ``status_changes`` row: who, through
+    which credential, from what to what and why (REQ-QUAL-LIFT-2)."""
+    AuditLog(state).record(
+        change.actor,
+        "strategy.status",
+        "strategy",
+        change.strategy_id,
+        details={
+            "old": change.from_status,
+            "new": change.to_status,
+            "reason": change.reason,
+            "override": change.override,
+        },
+    )
 
 
 def _failed_checks(report: Any) -> list[str]:
