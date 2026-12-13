@@ -305,6 +305,40 @@ def test_screenshots_must_be_real_images_of_at_most_5_mb(app, people):
         assert viewer.status_code == 403
 
 
+def test_a_screenshot_is_png_or_jpeg_and_a_big_one_is_refused_unread(app, people):
+    """REQ-BOOKS-LIM-4: the declared length alone is enough to refuse it."""
+    url = f"/api/journal/trades/{people['trade_a']}/images"
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        webp = b"RIFF\x00\x00\x00\x00WEBP" + b"\x00" * 32
+        refused = c.post(url, json={"data": _b64(webp)}, headers=people["alice"])
+        assert refused.status_code == 422 and "PNG or JPEG" in refused.json()["detail"]
+        jpeg = c.post(url, json={"data": _b64(b"\xff\xd8\xff" + b"0" * 9)}, headers=people["alice"])
+        assert jpeg.json()["content_type"] == "image/jpeg"
+        huge = c.post(
+            url,
+            content=b"{",
+            headers=people["alice"]
+            | {"content-type": "application/json", "content-length": str(7 * 1024 * 1024)},
+        )
+        assert huge.status_code == 413
+        assert huge.json()["detail"] == "a screenshot is at most 5 MB"
+        assert len(c.get(url, headers=people["alice"]).json()) == 1
+
+
+def test_costly_mistakes_are_the_portfolios_own(app, people):
+    """REQ-BOOKS-JRN-20 (the rule itself: tests/unit/test_journal_analytics.py)."""
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        got = c.get("/api/journal/mistakes", headers=people["alice"])
+        assert got.status_code == 200, got.text
+        assert got.json()["flags"] == [] and got.json()["portfolio_id"] == people["pf_a"]
+        other = c.get(
+            "/api/journal/mistakes",
+            params={"portfolio_id": people["pf_a"]},
+            headers=people["bob"],
+        )
+        assert other.status_code == 404
+
+
 def test_trades_carry_their_return_series(app, people, settings):
     """REQ-BOOKS-INT-1: trades entered before the move to real money read
     paper, and the list filters by series."""

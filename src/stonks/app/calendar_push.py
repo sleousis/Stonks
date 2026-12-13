@@ -31,6 +31,7 @@ from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.upstream import call_upstream
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.calendars.ical import calendar_items
@@ -130,6 +131,15 @@ class CalendarPushService:
             runner.register(CALENDAR_PUSH_JOB, self._handle_push, restart="wait")
 
     # ---- helpers ------------------------------------------------------------
+
+    def _upstream[T](self, provider: CalendarPushProvider, fn: Callable[[], T]) -> T:
+        """``fn`` with the request deadline for vendor calls (REQ-API-ERR-12):
+        503 ``upstream_unavailable`` naming the provider after 10 s."""
+        return call_upstream(
+            provider.label or provider.name,
+            fn,
+            timeout=self._ctx.settings.api.upstream_timeout_seconds,
+        )
 
     def _provider(self, name: str) -> CalendarPushProvider:
         return self._factory(name, self._ctx.settings.calendar_push)
@@ -238,7 +248,9 @@ class CalendarPushService:
         if redirect is None or box is None:
             raise ConflictError(self._why_unavailable(provider) or "not available")
         try:
-            token = provider.exchange(code=code, redirect_uri=redirect)
+            token = self._upstream(
+                provider, lambda: provider.exchange(code=code, redirect_uri=redirect)
+            )
         except PushError as exc:
             raise ConflictError(str(exc)) from None
         sealed = box.seal(token.encode(), aad=_aad(principal.user_id, name)).token
@@ -260,8 +272,10 @@ class CalendarPushService:
         link = self._link(principal.user_id)
         if link is None:
             raise NotFoundError("connect a calendar first")
+        provider = self._provider(link["provider"])
+        refresh = self._refresh_token(link)
         try:
-            found = self._provider(link["provider"]).calendars(self._refresh_token(link))
+            found = self._upstream(provider, lambda: provider.calendars(refresh))
         except PushError as exc:
             raise ConflictError(str(exc)) from None
         return [PushCalendarView(id=c.id, name=c.name, primary=c.primary) for c in found]

@@ -33,6 +33,11 @@ class RecordedFlow:
     currency: str = "USD"
     #: The currency of the account the flow landed in.
     account_currency: str = "USD"
+    #: What was paid when it was in another currency, and the stored rate
+    #: that turned it into ``amount`` (a recorded flow only).
+    original_amount: float | None = None
+    original_currency: str | None = None
+    fx_rate: float | None = None
 
     @property
     def signed(self) -> float:
@@ -55,7 +60,8 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
     base = _code(found[0]["base_currency"] if found else None, "USD")
     if _has_table(state, "portfolio_cash_flows"):
         for r in state.sql(
-            "SELECT id, flow_date, kind, amount, note FROM portfolio_cash_flows"
+            "SELECT id, flow_date, kind, amount, note, original_amount, original_currency,"
+            " fx_rate FROM portfolio_cash_flows"
             " WHERE portfolio_id = ? ORDER BY flow_date, id",
             [portfolio_id],
         ):
@@ -69,6 +75,9 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
                     id=int(r["id"]),
                     currency=base,
                     account_currency=base,
+                    original_amount=r["original_amount"],
+                    original_currency=r["original_currency"],
+                    fx_rate=r["fx_rate"],
                 )
             )
     if _has_table(state, "broker_activities"):

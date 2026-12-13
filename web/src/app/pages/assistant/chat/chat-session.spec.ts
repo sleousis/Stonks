@@ -455,6 +455,35 @@ describe('ChatSession', () => {
     expect(session.queue().items.map((q) => q.text)).toEqual(['first, better']);
   });
 
+  it.each([
+    ['Save', 'updateQueueItem', (s: ChatSession) => s.editQueueItem('q1', 'better')],
+    ['Cancel', 'releaseQueueItem', (s: ChatSession) => s.releaseQueueItem('q1')],
+  ] as const)(
+    'CHAT-QUEUE-2: %s waits for the edit hold, so a late hold cannot lock the row',
+    async (_name, call, finish) => {
+      // ACHAT-E2E-30 on CI: the hold landed after the save and kept the saved
+      // row waiting for the whole five minute lease.
+      await session.open('cnv_1', 'cnv_1');
+      let held!: () => void;
+      api['holdQueueItem'].mockImplementationOnce(() => new Promise<void>((r) => (held = r)));
+      const hold = session.holdQueueItem('q1');
+      const done = finish(session);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(api[call]).not.toHaveBeenCalled();
+      held();
+      await Promise.all([hold, done]);
+      expect(api[call]).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('CHAT-QUEUE-2: a hold that fails does not block the save', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    api['holdQueueItem'].mockRejectedValueOnce(new Error('gone'));
+    const hold = session.holdQueueItem('q1');
+    await Promise.all([hold, session.editQueueItem('q1', 'better')]);
+    expect(api['updateQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1', 'better');
+  });
+
   it('CHAT-QUEUE-2: a row removed before the server has it is removed there too', async () => {
     // ACHAT-E2E-30 on CI: Remove came while the row was still local, so the
     // server kept it and ran it after the edited row.

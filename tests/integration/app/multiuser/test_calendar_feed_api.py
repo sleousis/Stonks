@@ -223,3 +223,39 @@ def test_push_is_unavailable_until_the_operator_sets_google_up(client, people):
     assert "not set up" in status[0]["unavailable_reason"]
     started = client.post("/api/calendars/push/google/connect", headers=people["alice"]["headers"])
     assert started.status_code == 409
+
+
+def test_a_slow_calendar_provider_answers_503_naming_it(client, people, google, settings):
+    # REQ-API-ERR-12: a vendor call inside a request has a deadline.
+    import threading
+
+    alice = people["alice"]["headers"]
+    assert _connect(client, alice) == "/calendar?push=connected"
+    settings.api.upstream_timeout_seconds = 0.2
+    release = threading.Event()
+    google.calendars = lambda refresh_token: release.wait(5) and []  # type: ignore[method-assign]
+    try:
+        resp = client.get("/api/calendars/push/calendars", headers=alice)
+    finally:
+        release.set()
+    assert resp.status_code == 503
+    body = resp.json()
+    assert body["code"] == "upstream_unavailable"
+    assert body["provider"] == "Google Calendar"
+    assert "refresh-" not in resp.text
+
+
+def test_a_slow_consent_exchange_fails_the_connect_without_hanging(
+    client, people, google, settings
+):
+    import threading
+
+    settings.api.upstream_timeout_seconds = 0.2
+    release = threading.Event()
+    google.exchange = lambda **kw: release.wait(5) and "x"  # type: ignore[method-assign]
+    try:
+        location = _connect(client, people["alice"]["headers"])
+    finally:
+        release.set()
+    assert location.startswith("/calendar?push=failed")
+    assert "Google+Calendar" in location
