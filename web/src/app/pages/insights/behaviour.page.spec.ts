@@ -95,6 +95,8 @@ describe('BehaviourPage', () => {
     const el = await render(report());
     const text = el.textContent ?? '';
     expect(text).toContain('Closed trades');
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
     expect(text).toContain('33%');
     expect(text).toContain('You hold losers 5 times longer than winners.');
     expect(text).toContain('Against the strategies');
