@@ -124,8 +124,8 @@ describe('DraftCompare', () => {
       t.querySelector('th')?.textContent?.includes('Sharpe'),
     )!;
     expect([...sharpe.querySelectorAll('td')].map((t) => t.textContent!.trim())).toEqual([
-      '2.00 (23 tries)',
-      '3.00 (23 tries)',
+      '2 (23 tries)',
+      '3 (23 tries)',
     ]);
     const differs = [...el.querySelectorAll('tr.differs th')].map((t) => t.textContent!);
     expect(differs).toHaveLength(1);

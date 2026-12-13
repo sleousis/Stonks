@@ -39,7 +39,7 @@ export interface CompareGroup {
   marks?: boolean;
 }
 
-/** "1.20 (12 tries)": a Sharpe ratio never stands without its try count (P2). */
+/** "1.2 (12 tries)": a Sharpe ratio never stands without its try count (P2). */
 export function sharpeWithTries(
   sharpe: number | null | undefined,
   tries: number | null | undefined,

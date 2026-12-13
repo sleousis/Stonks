@@ -73,11 +73,15 @@ class _History:
 
     def __init__(self, df: pd.DataFrame) -> None:
         self.frame = df.reset_index(drop=True)
+
+        def column(name: str) -> list[Any]:
+            return list(df[name]) if name in df else []
+
         self.available = np.array(
-            [np.datetime64(d, "D") for d in df.get("available_date", [])], dtype="datetime64[D]"
+            [np.datetime64(d, "D") for d in column("available_date")], dtype="datetime64[D]"
         )
-        self.period_end = list(df.get("period_end", []))
-        self.frequency = np.asarray(df.get("frequency", []), dtype=object)
+        self.period_end = column("period_end")
+        self.frequency = np.asarray(column("frequency"), dtype=object)
         self.memo: dict[bytes, Any] = {}
 
     def visible(self, as_of: date) -> np.ndarray:
@@ -163,10 +167,10 @@ class FundamentalsReader:
         if gross_profit is None and revenue is not None and cost_of_revenue is not None:
             gross_profit = revenue - abs(cost_of_revenue)
         fcf = cash.get("free_cash_flow")
-        if fcf is None and cash.get("operating_cash_flow") is not None:
-            capex = cash.get("capital_expenditures")
-            if capex is not None:
-                fcf = cash["operating_cash_flow"] - abs(capex)
+        operating = cash.get("operating_cash_flow")
+        capex = cash.get("capital_expenditures")
+        if fcf is None and operating is not None and capex is not None:
+            fcf = operating - abs(capex)
 
         market_cap = None
         if price is None:
@@ -200,7 +204,8 @@ class FundamentalsReader:
             read = getattr(lake, "get_statement_history", None)
             if not callable(read):  # a bars-only lake: no company figures
                 return _History(pd.DataFrame())
-            hist = _History(read(table, ticker, missing_filing_lag_days=self._lag_days))
+            rows = read(table, ticker, missing_filing_lag_days=self._lag_days)
+            hist = _History(cast(pd.DataFrame, rows))
             per_lake[key] = hist
         return hist
 

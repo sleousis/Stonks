@@ -121,7 +121,7 @@ describe('LabComparePage', () => {
       ['20', '20'],
       ['140', '140'],
     ]);
-    expect(cells('Sharpe')).toEqual([['1.10 (140 tries)', '0.50 (140 tries)']]);
+    expect(cells('Sharpe')).toEqual([['1.1 (140 tries)', '0.5 (140 tries)']]);
     const text = el.querySelector('app-compare-results')!.textContent!;
     expect(text).toContain('Not run'); // mcpt ran in one of them only
     expect(text).toContain('Passed');

@@ -360,7 +360,8 @@ def _collect_tables(strategy: Any, params: dict[str, Any], found: set[str], dept
     by_params = getattr(strategy, "data_tables_for", None)
     if callable(by_params):
         with suppress(ValueError):  # params it refuses: its own tables count
-            found.update(str(t) for t in by_params(params))
+            tables: Any = by_params(params)
+            found.update(str(t) for t in tables)
     defaults: dict[str, Any] = {}
     if callable(getattr(strategy, "parameter_spec", None)):
         try:

@@ -87,17 +87,6 @@ function finishedHandle(jobId: string, status: 'succeeded' | 'failed' = 'succeed
   };
 }
 
-/** The compare section has its own spec (draft-compare.spec.ts). */
-const NO_BACKTESTS = {
-  items: [],
-  total: 0,
-  limit: 50,
-  offset: 0,
-  n_backtests: 0,
-  n_lab_trials: 0,
-  n_tries: 0,
-};
-
 const labAllowed = signal(true);
 const admin = signal(false);
 /** The server's lockbox start in these tests: the default, 12 months back. */
@@ -146,15 +135,14 @@ describe('DraftTest', () => {
       { name: 'quick', tests: ['oos', 'period_stability'], options: {} },
       { name: 'promotion', tests: ['oos', 'walk_forward', 'mcpt'], options: {} },
     ]);
-    controller
-      .match((r) => r.url.endsWith('/backtests') && r.method === 'GET')
-      .forEach((r) => r.flush(NO_BACKTESTS));
     await settle();
   });
 
   afterEach(() => {
     labAllowed.set(true);
     admin.set(false);
+    // The compare section loads its list: draft-compare.spec.ts covers it.
+    controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
     controller.verify();
   });
 

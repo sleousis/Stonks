@@ -22,9 +22,9 @@ const B: CompareSide = { ...A, name: 'Backtest 2', equity: line(20_000, 19_000) 
 
 describe('sharpeWithTries', () => {
   it('never shows a Sharpe ratio without its try count', () => {
-    expect(sharpeWithTries(1.2, 12)).toBe('1.20 (12 tries)');
-    expect(sharpeWithTries(1.2, 1)).toBe('1.20 (1 try)');
-    expect(sharpeWithTries(1.2, null)).toBe('1.20 (tries not known)');
+    expect(sharpeWithTries(1.2, 12)).toBe('1.2 (12 tries)');
+    expect(sharpeWithTries(1.2, 1)).toBe('1.2 (1 try)');
+    expect(sharpeWithTries(1.2, null)).toBe('1.2 (tries not known)');
     expect(sharpeWithTries(null, 12)).toBe('–');
   });
 });
