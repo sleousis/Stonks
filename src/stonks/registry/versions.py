@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from stonks.core.protocols import Strategy
+from stonks.registry.integrity import bundle_sha256
 from stonks.registry.store import (
     MIN_OVERRIDE_REASON_CHARS,
     GovernanceError,
@@ -74,6 +75,8 @@ class ModelVersion:
     updated_at: str
     #: The raw error of a failed fit, for admins only.
     error_detail: str | None = None
+    #: The hash of its bundle when it was stored, ``None`` on older rows.
+    artifact_sha256: str | None = None
 
     @property
     def book_id(self) -> str:
@@ -173,9 +176,12 @@ class ModelVersionRegistry:
         return [_event_from_row(r) for r in rows]
 
     def load(self, strategy_id: str, version: int) -> Strategy:
-        """The strategy with this version's fitted state."""
+        """The strategy with this version's fitted state. Raises
+        ``ArtifactChangedError`` when its files changed since they were
+        stored (REQ-STRAT-REG-18)."""
         handle = self._strategies._get_handle(strategy_id)
         target = self.get(strategy_id, version)
+        self._verify(target)
         module_name, cls_name = handle.class_path.split(":", 1)
         cls = getattr(importlib.import_module(module_name), cls_name)
         loader = getattr(cls, "load", None)
@@ -203,7 +209,8 @@ class ModelVersionRegistry:
         """Record version 1 (the registered artifact) as live when the
         strategy has no versions yet. ``KeyError`` for an unknown id."""
         rows = self._state.sql(
-            "SELECT artifact_path, created_at FROM strategies WHERE id = ?", [strategy_id]
+            "SELECT artifact_path, artifact_sha256, created_at FROM strategies WHERE id = ?",
+            [strategy_id],
         )
         if not rows:
             raise KeyError(strategy_id)
@@ -222,6 +229,7 @@ class ModelVersionRegistry:
                 "live",
                 created_by=SYSTEM_ACTOR,
                 created_at=rows[0]["created_at"] or now,
+                sha256=rows[0]["artifact_sha256"],
             )
             self._log(
                 strategy_id, 1, "baseline", None, "live", SYSTEM_ACTOR, "registered fit", now=now
@@ -244,6 +252,8 @@ class ModelVersionRegistry:
         candidates of the strategy are superseded in the same transaction."""
         actor_ = _require(actor, "an actor")
         now = self._now_iso()
+        # hashed before the transaction: a large model takes a moment to read
+        sha256 = bundle_sha256(self._strategies.resolve_artifact_path(artifact_path))
         with self._state.transaction():
             self._require_strategy(strategy_id, allow_retired=False)
             for old in self._rows(strategy_id, "candidate"):
@@ -268,6 +278,7 @@ class ModelVersionRegistry:
                 train_start=train_start,
                 train_end=train_end,
                 fit=fit,
+                sha256=sha256,
             )
             self._log(strategy_id, version, "candidate", None, "candidate", actor_, reason, now=now)
         return self.get(strategy_id, version)
@@ -332,6 +343,7 @@ class ModelVersionRegistry:
                 raise GovernanceError(
                     f"{strategy_id} v{version} is {target.status}, only a candidate can swap in"
                 )
+            self._verify(target)  # a changed bundle never goes live, override or not
             reason_, passed = _check_swap(strategy_id, version, reason, check_report, override)
             current = self.live(strategy_id)
             now = self._now_iso()
@@ -362,12 +374,14 @@ class ModelVersionRegistry:
             )
             self._set(strategy_id, version, "live", now)
             (row,) = self._state.sql(
-                "SELECT artifact_path FROM model_versions WHERE strategy_id = ? AND version = ?",
+                "SELECT artifact_path, artifact_sha256 FROM model_versions"
+                " WHERE strategy_id = ? AND version = ?",
                 [strategy_id, version],
             )
             self._state.execute(
-                "UPDATE strategies SET artifact_path = ?, updated_at = ? WHERE id = ?",
-                [row["artifact_path"], now, strategy_id],
+                "UPDATE strategies SET artifact_path = ?, artifact_sha256 = ?, updated_at = ?"
+                " WHERE id = ?",
+                [row["artifact_path"], row["artifact_sha256"], now, strategy_id],
             )
         return event
 
@@ -389,6 +403,14 @@ class ModelVersionRegistry:
         return event
 
     # ---- internals ---------------------------------------------------------
+
+    def _verify(self, version: ModelVersion) -> None:
+        self._strategies.verify_files(
+            version.strategy_id,
+            f"strategy {version.strategy_id!r} v{version.version}",
+            version.artifact_path,
+            version.artifact_sha256,
+        )
 
     def _require_strategy(self, strategy_id: str, *, allow_retired: bool) -> None:
         rows = self._state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
@@ -419,13 +441,15 @@ class ModelVersionRegistry:
         fit: Mapping[str, Any] | None = None,
         error: str | None = None,
         error_detail: str | None = None,
+        sha256: str | None = None,
     ) -> None:
         self._state.execute(
             """
             INSERT INTO model_versions
                 (strategy_id, version, artifact_path, status, train_start, train_end,
-                 fit_json, error, error_detail, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 fit_json, error, error_detail, created_by, created_at, updated_at,
+                 artifact_sha256)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 strategy_id,
@@ -440,6 +464,7 @@ class ModelVersionRegistry:
                 created_by,
                 created_at,
                 created_at,
+                sha256,
             ],
         )
 
@@ -503,6 +528,7 @@ class ModelVersionRegistry:
             created_by=row["created_by"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            artifact_sha256=row["artifact_sha256"],
         )
 
     def _now_iso(self) -> str:

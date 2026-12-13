@@ -402,7 +402,7 @@ def _view(v: ModelVersion, *, admin: bool = False) -> ModelVersionView:
 
 
 def _event_view(e: VersionEvent, *, admin: bool = False) -> VersionEventView:
-    # Failures logged before migration 096 hold the raw error as their reason.
+    # Failures logged before migration 097 hold the raw error as their reason.
     reason = e.reason if admin or e.kind != "fail" else FIT_FAILED_MESSAGE
     return VersionEventView(
         id=e.id,

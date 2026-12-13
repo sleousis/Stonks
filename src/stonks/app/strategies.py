@@ -29,8 +29,10 @@ from stonks.core.protocols import Strategy
 from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
+from stonks.registry.materiality import MaterialityTier
 from stonks.registry.reviews import ReviewState, record_review, review_states
 from stonks.registry.store import (
+    ArtifactChangedError,
     GovernanceError,
     PromotionRefused,
     StatusChange,
@@ -155,10 +157,14 @@ class StrategyReviewView(BaseModel):
     last_reviewed_at: date | None = None
     last_reviewed_by: str | None = None
     #: Set while the strategy is approved: the last review (or the
-    #: approval) plus ``[registry] review_every_days``.
+    #: approval) plus ``every_days``.
     next_review_on: date | None = None
     #: The next review date has passed: "Review due". Trading goes on.
     due: bool = False
+    #: How much hangs on it, from who follows it (REQ-STRAT-INV-7).
+    tier: MaterialityTier = "research"
+    #: Days between reviews at this tier (``[registry] review_every_days*``).
+    every_days: int | None = None
 
     @classmethod
     def of(cls, state: ReviewState) -> StrategyReviewView:
@@ -168,6 +174,8 @@ class StrategyReviewView(BaseModel):
             last_reviewed_by=state.last_reviewed_by,
             next_review_on=state.next_review_on,
             due=state.due,
+            tier=state.tier,
+            every_days=state.every_days,
         )
 
 
@@ -189,6 +197,9 @@ class StrategySummary(BaseModel):
     #: What kind of strategy it is, in the Lab's words ("Moving average
     #: trend"), or "" when its class cannot be loaded.
     kind: str = ""
+    #: A wrapped strategy in words, from the inside out ("Momentum, only when
+    #: the market is above its 200-day average"), or "" when nothing wraps it.
+    in_words: str = ""
     #: It learns from data, so it has model versions to refit (roadmap 22.6).
     retrainable: bool = False
     class_path: str
@@ -347,8 +358,8 @@ class StrategyService:
 
     def mark_reviewed(self, strategy_id: str, *, actor: str, notes: str = "") -> StrategyDetail:
         """Record an admin's periodic review of an approved strategy
-        (REQ-STRAT-MON-4): the next review is due ``review_every_days``
-        from now. Only an approved strategy is reviewed."""
+        (REQ-STRAT-MON-4): the next review is due after its tier's
+        number of days. Only an approved strategy is reviewed."""
         with self._ctx.state() as state:
             rows = state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
             if not rows:
@@ -364,7 +375,7 @@ class StrategyService:
 
     def _reviews(self, state: Any, ids: list[str]) -> dict[str, StrategyReviewView]:
         today = datetime.now(UTC).date()
-        every = self._ctx.settings.registry.review_every_days
+        every = self._ctx.settings.registry.review_days()
         return {
             r.strategy_id: StrategyReviewView.of(r)
             for r in review_states(state, today, every, strategy_ids=ids)
@@ -412,6 +423,10 @@ class StrategyService:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}")
             try:
                 return registry.load(strategy_id)
+            except KeyError:
+                raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
+            except ArtifactChangedError as exc:
+                raise ConflictError(str(exc)) from None
             except Exception as exc:
                 _log.warning(
                     "strategy.load_failed", strategy_id=strategy_id, error_type=type(exc).__name__
@@ -453,13 +468,14 @@ class StrategyService:
         from stonks.starter import starter_info
 
         meta = _describe(h.class_path, h.params)
-        kind, retrainable = _class_facts(h.class_path, h.params)
+        kind, retrainable, in_words = _class_facts(h.class_path, h.params)
         starter = starter_info(h.id)
         return StrategySummary(
             id=h.id,
             name=strategy_display_name(h.id, draft_name=draft[1] if draft else None),
             draft_id=draft[0] if draft else None,
             kind=kind,
+            in_words=in_words,
             retrainable=retrainable,
             class_path=h.class_path,
             status=h.status,  # type: ignore[arg-type]
@@ -610,24 +626,26 @@ def _change_view(c: StatusChange) -> StatusChangeView:
     )
 
 
-def _class_facts(class_path: str, params: dict[str, Any]) -> tuple[str, bool]:
-    """The class's plain title (as the Lab names it) and whether it learns
-    from data; ``("", False)`` when the class cannot be loaded."""
+def _class_facts(class_path: str, params: dict[str, Any]) -> tuple[str, bool, str]:
+    """The class's plain title (as the Lab names it), whether it learns from
+    data and its wrapper chain in words; ``("", False, "")`` when the class
+    cannot be loaded."""
     import importlib
 
-    from stonks.app.catalog import plain_title
     from stonks.lifecycle.retrain import is_retrainable
+    from stonks.strategies.words import plain_title, strategy_words
 
     try:
         module_name, cls_name = class_path.split(":", 1)
         cls = getattr(importlib.import_module(module_name), cls_name)
     except Exception:
-        return "", False
+        return "", False, ""
     try:
-        retrainable = is_retrainable(cls(dict(params)))
+        instance = cls(dict(params))
+        retrainable, in_words = is_retrainable(instance), strategy_words(instance)
     except Exception:
-        retrainable = False
-    return plain_title(cls), retrainable
+        retrainable, in_words = False, ""
+    return plain_title(cls), retrainable, in_words
 
 
 def _describe(class_path: str, params: dict[str, Any]) -> StrategyMetadata:

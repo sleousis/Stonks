@@ -30,6 +30,7 @@ from stonks.core.paths import resolve_stored_path
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.registry.artifact import ArtifactBundle, trusted_bundle
 from stonks.registry.ids import check_name, generated_id
+from stonks.registry.integrity import bundle_sha256
 from stonks.store.state import SqliteState
 
 _ALLOWED_STATUSES = ("active", "shadow", "retired")
@@ -49,6 +50,25 @@ class GovernanceError(ValueError):
 class PromotionRefused(GovernanceError):
     """Promotion to ``active`` without a passing go-live report and without
     an override."""
+
+
+class ArtifactChangedError(GovernanceError):
+    """The files of a stored bundle no longer match their recorded hash
+    (REQ-STRAT-REG-18). The message is plain words and holds no path."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(
+            f"the saved files of {what} changed since they were stored, so it was not loaded. "
+            "Restore them from a backup, or register the strategy again."
+        )
+
+
+def verify_bundle(what: str, folder: Path, expected: str | None) -> None:
+    """Raise :class:`ArtifactChangedError` when the bundle in ``folder`` is
+    not the one whose hash was stored. ``expected`` is ``None`` for a bundle
+    stored before hashes were kept: it passes."""
+    if expected is not None and bundle_sha256(folder) != expected:
+        raise ArtifactChangedError(what)
 
 
 @dataclass(frozen=True)
@@ -77,6 +97,8 @@ class StrategyHandle:
     status: str
     created_at: str
     updated_at: str
+    #: The hash of the bundle when it was stored, ``None`` on older rows.
+    artifact_sha256: str | None = None
 
 
 class StrategyRegistry:
@@ -134,12 +156,21 @@ class StrategyRegistry:
             self._state.execute(
                 """
                 INSERT INTO strategies
-                    (id, class_path, params_json, artifact_path, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'shadow', ?, ?)
+                    (id, class_path, params_json, artifact_path, artifact_sha256, status,
+                     created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'shadow', ?, ?)
                 """,
                 # Relative to the artifacts folder (TO-09), so a restore
                 # into another data folder still finds the bundle.
-                [sid, class_path, json.dumps(params, sort_keys=True), sid, now, now],
+                [
+                    sid,
+                    class_path,
+                    json.dumps(params, sort_keys=True),
+                    sid,
+                    bundle_sha256(artifact_path),
+                    now,
+                    now,
+                ],
             )
             for r in reports:
                 self._state.execute(
@@ -245,10 +276,42 @@ class StrategyRegistry:
                 created_at=self._now_iso(),
             )
 
+    def record_missing_hashes(self) -> list[str]:
+        """Record the hash of every bundle stored before hashes were kept,
+        as its files are now (REQ-STRAT-REG-18). Each is written once and
+        never replaced. The strategy ids written for."""
+        done: set[str] = set()
+        for table, key in (("strategies", "id"), ("model_versions", "strategy_id")):
+            rows = self._state.sql(
+                f"SELECT rowid AS n, {key} AS sid, artifact_path FROM {table}"
+                " WHERE artifact_sha256 IS NULL AND artifact_path IS NOT NULL"
+            )
+            for row in rows:
+                sha = bundle_sha256(self.resolve_artifact_path(row["artifact_path"]))
+                if sha is None:
+                    continue
+                cur = self._state.execute(
+                    f"UPDATE {table} SET artifact_sha256 = ?"
+                    " WHERE rowid = ? AND artifact_path = ? AND artifact_sha256 IS NULL",
+                    [sha, row["n"], row["artifact_path"]],
+                )
+                if cur.rowcount:
+                    done.add(str(row["sid"]))
+        return sorted(done)
+
     # ---- reads -------------------------------------------------------------
 
     def load(self, strategy_id: str) -> Strategy:
+        """The strategy with its stored params and fitted state. Raises
+        :class:`ArtifactChangedError` before any of it is read when the
+        bundle is not the one that was stored."""
         handle = self._get_handle(strategy_id)
+        self.verify_files(
+            strategy_id,
+            f"strategy {strategy_id!r}",
+            handle.artifact_path,
+            handle.artifact_sha256,
+        )
         module_name, cls_name = handle.class_path.split(":", 1)
         module = importlib.import_module(module_name)
         cls = getattr(module, cls_name)
@@ -338,6 +401,8 @@ class StrategyRegistry:
                 status=row["status"],
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
+                # a state DB read before its migration has no such column
+                artifact_sha256=dict(row).get("artifact_sha256"),
             )
             for row in self._state.sql(query, params or [])
         ]
@@ -362,6 +427,14 @@ class StrategyRegistry:
         (:func:`~stonks.registry.artifact.trusted_bundle`). Every loader
         of fitted state calls this first."""
         return trusted_bundle(self._artifacts_dir, strategy_id, path)
+
+    def verify_files(self, strategy_id: str, what: str, path: Path, sha256: str | None) -> None:
+        """Check where the bundle is, then what it holds. The folder comes
+        first: the hash reads every file, and must not follow a link out of
+        the artifacts folder. A missing folder is left to the hash."""
+        if path.is_dir():
+            self.trusted_path(strategy_id, path)
+        verify_bundle(what, path, sha256)
 
     def _now_iso(self) -> str:
         if self._clock is None:
