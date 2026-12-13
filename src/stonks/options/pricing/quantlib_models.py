@@ -16,6 +16,15 @@ rate, dividend yield and variance by ``time / (n / 365)``. Under constant
 parameters that time change leaves the price unchanged, so a fractional
 tenor prices exactly. American Greeks are finite differences of that
 price.
+
+Known discrete dividends (``inputs.cash_dividends``) switch every
+American model to QuantLib's finite-difference engine with the dividend
+schedule (``FdBlackScholesVanillaEngine``, ``FD_GRID`` steps in time and
+space). The spot drops by each dividend on its ex-date, so a call can be
+exercised just before it (REQ-ADV-OPTPRICE-8). The rest of
+``dividend_yield`` (a trailing yield beyond the known dividends) stays a
+continuous yield. The approximations above cannot take a discrete
+dividend, which is why they step aside.
 """
 
 from __future__ import annotations
@@ -38,6 +47,8 @@ from stonks.options.pricing.base import (
 
 #: Steps of the binomial tree.
 STEPS = 801
+#: Time and space steps of the finite-difference engine (discrete dividends).
+FD_GRID = 200
 _EVALUATION_DATE = ql.Date(2, 1, 2001)
 
 
@@ -163,10 +174,16 @@ class _QuantLibAmerican(PricingModel):
         ql.Settings.instance().evaluationDate = _EVALUATION_DATE
         day_count = ql.Actual365Fixed()
         expiry = _EVALUATION_DATE + days
+        cash = inputs.cash_dividends
+        q = max(inputs.dividend_yield - inputs.cash_dividend_yield(), 0.0) if cash else None
         process = ql.BlackScholesMertonProcess(
             ql.QuoteHandle(ql.SimpleQuote(inputs.spot)),
             ql.YieldTermStructureHandle(
-                ql.FlatForward(_EVALUATION_DATE, inputs.dividend_yield * scale, day_count)
+                ql.FlatForward(
+                    _EVALUATION_DATE,
+                    (inputs.dividend_yield if q is None else q) * scale,
+                    day_count,
+                )
             ),
             ql.YieldTermStructureHandle(
                 ql.FlatForward(_EVALUATION_DATE, inputs.rate * scale, day_count)
@@ -179,7 +196,17 @@ class _QuantLibAmerican(PricingModel):
             ql.PlainVanillaPayoff(_option_type(inputs.right), inputs.strike),
             ql.AmericanExercise(_EVALUATION_DATE, expiry),
         )
-        option.setPricingEngine(self.engine(process))
+        if cash:
+            # Ex-dates move with the same time change as the tenor.
+            ex_days = [min(max(round(t / scale * 365.0), 1), days) for t, _ in cash]
+            schedule = ql.DividendVector(
+                [_EVALUATION_DATE + d for d in ex_days], [a for _, a in cash]
+            )
+            option.setPricingEngine(
+                ql.FdBlackScholesVanillaEngine(process, schedule, FD_GRID, FD_GRID)
+            )
+        else:
+            option.setPricingEngine(self.engine(process))
         try:
             value = float(option.NPV())
         except RuntimeError:

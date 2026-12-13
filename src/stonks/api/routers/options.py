@@ -7,15 +7,23 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Response
+from fastapi import APIRouter, Path, Query, Response
 
-from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import (
+    OptionalPrincipalDep,
+    PageDep,
+    PortfolioIdDep,
+    PrincipalDep,
+    ServicesDep,
+    needs,
+)
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.options import (
     OPTIONS_BACKTEST_JOB,
+    CoveredCallsView,
     OptionChainView,
     OptionPayoffRequest,
     OptionPayoffView,
@@ -101,6 +109,25 @@ def get_payoff(body: OptionPayoffRequest, services: ServicesDep) -> OptionPayoff
     to expiry, and its profit at expiry over a range of underlying prices,
     with max loss, max gain and breakevens. A read sent as a POST."""
     return services.options.payoff(body)
+
+
+@router.get(
+    "/covered-calls",
+    response_model=CoveredCallsView,
+    operation_id="getCoveredCallYields",
+    dependencies=needs(Permission.READ),
+)
+def get_covered_calls(
+    services: ServicesDep,
+    portfolio_id: PortfolioIdDep,
+    delta: Annotated[float, Query(gt=0.0, lt=1.0)] = 0.30,
+    dte: Annotated[int, Query(ge=7, le=60)] = 30,
+) -> CoveredCallsView:
+    """Covered call yield on your holdings: for each stock the portfolio
+    holds, the call nearest ``delta`` and ``dte`` days on its latest stored
+    chain, its bid as premium, the yield over the spot and per year, and
+    the contracts the shares cover. Research only, nothing is sold."""
+    return services.options.covered_calls(portfolio_id, delta=delta, dte=dte)
 
 
 @router.post(
