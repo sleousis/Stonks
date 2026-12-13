@@ -3,12 +3,14 @@ import {
   Component,
   computed,
   inject,
+  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 
 import { CashFlowsService } from '../../api/cash-flows.service';
 import { InsightsService } from '../../api/insights.service';
+import { TaxService } from '../../api/tax.service';
 import type { CashFlowView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -16,11 +18,13 @@ import { formatDate, formatMoney, isoDay } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { ExportButton } from '../../shared/ui/export-button';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { currencyChoices } from './currencies';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -38,6 +42,22 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
   return f.kind === 'withdrawal' ? -f.amount : f.amount;
 }
 
+/** "€1,000.00 at 1.25" for a flow paid in another currency, else nothing. */
+export function paidText(
+  f: Pick<CashFlowView, 'original_amount' | 'original_currency' | 'fx_rate'>,
+): string {
+  if (f.original_amount == null || !f.original_currency || f.fx_rate == null) return '';
+  return t('{amount} at {rate}', {
+    amount: formatMoney(f.original_amount, { currency: f.original_currency }),
+    rate: rateText(f.fx_rate),
+  });
+}
+
+/** An exchange rate, up to six decimals, with no trailing zeros. */
+function rateText(rate: number): string {
+  return String(Number(rate.toFixed(6)));
+}
+
 /**
  * Deposits and withdrawals of the picked portfolio as a ledger, and a form
  * to record one (F20: the two returns live on Overview, with one help tip).
@@ -51,6 +71,7 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
   imports: [
     BookStamp,
     TranslatePipe,
+    ExportButton,
     PageHeader,
     InsightsNav,
     NoBook,
@@ -64,6 +85,14 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
   ],
   template: `
     <app-page-header [title]="'Cash flows' | t" [description]="standfirst()">
+      @if (book() === 'ready') {
+        <app-export-button
+          actions
+          kind="cash-flows"
+          [label]="'Cash flows CSV' | t"
+          [ghost]="true"
+        />
+      }
       <app-book-stamp stamp />
     </app-page-header>
     <app-insights-nav />
@@ -138,7 +167,7 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
                 <app-segmented [label]="'Kind' | t" [options]="kinds" [(value)]="kind" />
                 <div class="field">
                   <label for="flow-amount">{{
-                    'Amount ({currency})' | t: { currency: currency() }
+                    'Amount ({currency})' | t: { currency: paidIn() }
                   }}</label>
                   <input
                     id="flow-amount"
@@ -155,10 +184,32 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
                   />
                   @if (amountError(); as e) {
                     <span id="flow-amount-error" class="error">{{ e }}</span>
-                  } @else if (kind() === 'withdrawal' && cashText()) {
+                  } @else if (kind() === 'withdrawal' && !foreign() && cashText()) {
                     <span class="hint">{{
                       'At most {amount}, the cash in this portfolio.'
                         | t: { amount: cashText() ?? '' }
+                    }}</span>
+                  }
+                </div>
+                <div class="field">
+                  <label for="flow-currency">{{ 'Currency' | t }}</label>
+                  <select
+                    id="flow-currency"
+                    class="input"
+                    [disabled]="!canManage()"
+                    [attr.aria-describedby]="foreign() ? 'flow-currency-hint' : null"
+                    (change)="paidIn.set($any($event.target).value)"
+                  >
+                    @for (c of currencies(); track c.code) {
+                      <option [value]="c.code" [selected]="c.code === paidIn()">
+                        {{ c.code }} {{ c.name | t }}
+                      </option>
+                    }
+                  </select>
+                  @if (foreign()) {
+                    <span id="flow-currency-hint" class="hint">{{
+                      'Converted to {currency} at the stored rate of that day. The rate is kept with the entry.'
+                        | t: { currency: currency() }
                     }}</span>
                   }
                 </div>
@@ -221,6 +272,7 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
 export class CashFlowsPage {
   private readonly api = inject(CashFlowsService);
   private readonly insightsApi = inject(InsightsService);
+  private readonly tax = inject(TaxService);
   private readonly ctx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
   private readonly confirm = inject(ConfirmService);
@@ -293,6 +345,10 @@ export class CashFlowsPage {
   protected readonly kinds = FLOW_KINDS;
   protected readonly kind = signal<FlowKind>('deposit');
   protected readonly amount = signal('');
+  /** The currency the money was paid in: the portfolio's own unless picked. */
+  protected readonly paidIn = linkedSignal(() => this.currency());
+  protected readonly currencies = computed(() => currencyChoices(this.currency()));
+  protected readonly foreign = computed(() => this.paidIn() !== this.currency());
   protected readonly day = signal('');
   protected readonly note = signal('');
   protected readonly amountError = signal<string | null>(null);
@@ -317,7 +373,14 @@ export class CashFlowsPage {
       priority: 1,
       hoist: 'never',
       value: signedAmount,
-      currency: () => this.currency(),
+      currency: (f) => f.currency,
+    },
+    {
+      // What was paid in another currency, and the rate used (REQ-BOOKS-CF-8).
+      key: 'original_amount',
+      label: msg('Paid'),
+      priority: 3,
+      value: paidText,
     },
     {
       key: 'kind',
@@ -421,15 +484,37 @@ export class CashFlowsPage {
     }
     const kind = this.kind();
     const cash = this.cash();
-    if (kind === 'withdrawal' && cash != null && amount > cash + 1e-9) {
+    const foreign = this.foreign();
+    if (kind === 'withdrawal' && !foreign && cash != null && amount > cash + 1e-9) {
       this.amountError.set(
         t('You can withdraw at most {amount}, the cash in it.', { amount: this.cashText() ?? '' }),
       );
       return;
     }
     this.amountError.set(null);
-    const money = formatMoney(amount, { currency: this.currency() });
+    const currency = this.paidIn();
+    const money = formatMoney(amount, { currency });
     const day = this.day() || this.today;
+    let converted: { label: string; value: string }[] = [];
+    if (foreign) {
+      const rate = await this.rate(currency, day);
+      if (rate == null) {
+        this.amountError.set(
+          t('No exchange rate from {from} to {to} is stored for that day. Record it in {to}.', {
+            from: currency,
+            to: this.currency(),
+          }),
+        );
+        return;
+      }
+      converted = [
+        { label: t('Exchange rate'), value: rateText(rate) },
+        {
+          label: t('In {currency}', { currency: this.currency() }),
+          value: formatMoney(amount * rate, { currency: this.currency() }),
+        },
+      ];
+    }
     const ok = await this.confirm.confirm({
       title:
         kind === 'deposit'
@@ -446,6 +531,7 @@ export class CashFlowsPage {
         lines: [
           { label: t('Portfolio'), value: p.name },
           { label: t('Amount'), value: money },
+          ...converted,
           { label: t('Date'), value: formatDate(day) },
         ],
       },
@@ -456,6 +542,7 @@ export class CashFlowsPage {
       await this.api.record(p.id, {
         kind,
         amount,
+        ...(foreign ? { currency } : {}),
         flow_date: this.day() || null,
         note: this.note().trim() || null,
       });
@@ -473,6 +560,15 @@ export class CashFlowsPage {
       // The error interceptor already showed the API's message.
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /** The rate the server will use, or null when none is stored. */
+  private async rate(from: string, day: string): Promise<number | null> {
+    try {
+      return (await this.tax.fxRate(from, this.currency(), day)).rate;
+    } catch {
+      return null;
     }
   }
 }

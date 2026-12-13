@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import io
+import zipfile
 
 import pandas as pd
 import pytest
@@ -73,6 +74,7 @@ def test_settings_default_update_and_audit(client, people, book, settings):
         "locked": False,
         "exemption": None,
         "adviser_note": None,
+        "matching_rule": None,
     }
     put = client.put(
         "/api/tax/settings",
@@ -242,6 +244,7 @@ def test_open_lots_csv(client, people, book):
     )
     assert late[0]["holding_period"] == "long"
     assert late[0]["price"] == "200.000000"
+    assert late[0]["price_date"] <= "2026-04-01" and rows[0]["price_date"] == ""
     assert late[0]["unrealized_gain"] == "640.00"
     before = _rows(
         client.get("/api/tax/exports/lots", params=q | {"as_of": "2025-01-31"}, headers=alice).text
@@ -348,6 +351,14 @@ def test_trade_preview_and_year_estimate(client, people, book):
     assert got["proceeds"] == 8 * 130.0
     assert got["after_tax_proceeds"] == got["proceeds"] - got["estimated_tax"]
     assert got["rates"]["long_term"] > 0
+    # REQ-BOOKS-X-12: your own price has no date, a stored close has its day
+    assert got["price_as_of"] is None
+    closed = client.get(
+        "/api/tax/preview",
+        params={"portfolio_id": pid, "ticker": "UP.US", "side": "sell", "quantity": 1},
+        headers=alice["headers"],
+    )
+    assert closed.status_code == 200 and closed.json()["price_as_of"] is not None
     buy = client.get(
         "/api/tax/preview",
         params={"portfolio_id": pid, "ticker": "UP.US", "side": "buy", "quantity": 1,
@@ -476,3 +487,121 @@ def test_dividend_year_shows_sdc_for_a_domiciled_owner_only(client, people, book
         "/api/tax/dividends", params={**q, "year": 2025}, headers=people["bob"]["headers"]
     )
     assert bob.status_code == 404
+
+
+# ---- UK share matching and the yearly tax pack (REQ-BOOKS-TAX-21, -22) --------------
+
+
+def test_the_uk_jurisdiction_matches_shares_and_names_the_rule(client, people, book):
+    """The 2 shares bought back within 30 days supply 2 of the 12 sold, the
+    rest takes the pool's average cost. The lot method has no say."""
+    alice = people["alice"]["headers"]
+    q = {"portfolio_id": book["pid"]}
+    body = {"jurisdiction": "uk", "lot_method": "specific"}
+    put = client.put("/api/tax/settings", params=q, json=body, headers=alice)
+    assert put.status_code == 200, put.text
+    assert "section 104" in put.json()["matching_rule"]
+    got = client.get("/api/tax/exports/gains", params=q | {"year": 2025}, headers=alice)
+    rows = _rows(got.text)
+    assert [(r["matching"], r["quantity"], r["cost_basis"], r["gain"]) for r in rows] == [
+        ("thirty_days", "2", "190.00", "-10.00"),
+        ("section_104", "10", "1100.00", "-200.00"),
+    ]
+    lots = client.get("/api/tax/exports/lots", params=q | {"as_of": "2025-09-30"}, headers=alice)
+    (pool,) = _rows(lots.text)
+    assert (pool["matching"], pool["quantity"], pool["cost_basis"]) == (
+        "section_104",
+        "10",
+        "1100.00",
+    )
+    sell = {"ticker": "UP.US", "side": "sell", "quantity": 5, "price": 120.0}
+    preview = client.get("/api/tax/preview", params=q | sell, headers=alice).json()
+    (lot,) = preview["lots"]
+    assert (lot["matching"], lot["cost_basis"], lot["gain"]) == ("section_104", 550.0, 50.0)
+
+
+def _pack(client, pid: str, year: int, headers) -> dict[str, str]:
+    got = client.get(
+        "/api/tax/exports/pack", params={"portfolio_id": pid, "year": year}, headers=headers
+    )
+    assert got.status_code == 200, got.text
+    assert got.headers["content-type"] == "application/zip"
+    assert f"tax-pack-{pid}-{year}.zip" in got.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(got.content)) as z:
+        return {n: z.read(n).decode("utf-8") for n in z.namelist()}
+
+
+def test_the_tax_pack_holds_every_yearly_file(client, people, book, settings):
+    alice = people["alice"]
+    pid = book["pid"]
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE fills SET fee = 1.5 WHERE id = ?", [book["fills"]["o1"]])
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, status, created_at,"
+            " updated_at) VALUES ('c1', ?, 'fake', 'active', 't', 't')",
+            [alice["id"]],
+        )
+        for pid_, kind, amount, ccy, day, text in [
+            ("a1", "fee", -4.0, "USD", "2025-05-01", "=data fee"),
+            ("a2", "interest", 2.5, "CHF", "2025-06-01", "cash interest"),
+            ("a3", "interest", 9.0, "USD", "2024-06-01", "another year"),
+        ]:
+            state.execute(
+                "INSERT INTO broker_activities (connection_id, portfolio_id, external_account_id,"
+                " provider_activity_id, kind, amount, currency, trade_date, description, synced_at)"
+                " VALUES ('c1', ?, 'x', ?, ?, ?, ?, ?, ?, 't')",
+                [pid, pid_, kind, amount, ccy, day, text],
+            )
+        for kind, ticker, amount in [("borrow_fee", "UP.US", -3.0), ("debit_interest", None, -1.0)]:
+            state.execute(
+                "INSERT INTO financing_charges (portfolio_id, as_of, ticker, kind, amount, days,"
+                " recorded_at) VALUES (?, '2025-07-01', ?, ?, ?, 1, 't')",
+                [pid, ticker, kind, amount],
+            )
+    files = _pack(client, pid, 2025, alice["headers"])
+    assert sorted(files) == [
+        "README.txt",
+        "dividends-2025.csv",
+        "fees-2025.csv",
+        "gains-2025.csv",
+        "interest-2025.csv",
+        "open-lots-2025-12-31.csv",
+    ]
+    fees = _rows(files["fees-2025.csv"])
+    assert [(r["day"], r["source"], r["amount_base"], r["in_gains"]) for r in fees] == [
+        ("2025-01-02", "trade", "1.50", "yes"),
+        ("2025-05-01", "broker", "4.00", "no"),
+        ("2025-07-01", "financing", "3.00", "no"),
+    ]
+    assert fees[1]["description"] == "'=data fee"  # no spreadsheet formula
+    interest = _rows(files["interest-2025.csv"])
+    assert [(r["source"], r["amount"], r["amount_base"]) for r in interest] == [
+        ("broker", "2.50", ""),  # no CHF rate is stored: left empty, never guessed
+        ("financing", "-1.00", "-1.00"),
+    ]
+    readme = files["README.txt"]
+    assert "not tax advice" in readme and "Base currency: USD" in readme
+    assert "interest-2025.csv" in readme and "1 with no USD amount" in readme
+    # the same bytes as the single files
+    gains = client.get(
+        "/api/tax/exports/gains",
+        params={"portfolio_id": pid, "year": 2025},
+        headers=alice["headers"],
+    )
+    assert files["gains-2025.csv"] == gains.text
+
+
+def test_the_tax_pack_of_the_running_year_and_its_refusals(client, people, book):
+    from datetime import UTC, datetime
+
+    today = datetime.now(UTC).date()
+    alice = people["alice"]["headers"]
+    files = _pack(client, book["pid"], today.year, alice)
+    assert f"open-lots-{today.isoformat()}.csv" in files
+    if (today.month, today.day) != (12, 31):
+        assert "still runs" in files["README.txt"]
+    q = {"portfolio_id": book["pid"], "year": today.year + 1}
+    assert client.get("/api/tax/exports/pack", params=q, headers=alice).status_code == 422
+    q["year"] = 2025
+    bob = people["bob"]["headers"]
+    assert client.get("/api/tax/exports/pack", params=q, headers=bob).status_code == 404

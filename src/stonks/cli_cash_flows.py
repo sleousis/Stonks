@@ -44,6 +44,9 @@ def _target(context: Any, user: str | None, portfolio: str | None) -> tuple[Any,
 def record(
     kind: str = typer.Option(..., "--kind", help="deposit | withdrawal"),
     amount: float = typer.Option(..., "--amount", help="a positive amount"),
+    currency: str | None = typer.Option(
+        None, "--currency", help="currency of the amount; default the portfolio's base currency"
+    ),
     on: str | None = typer.Option(None, "--date", help="YYYY-MM-DD; default today"),
     note: str | None = typer.Option(None, "--note"),
     portfolio: str | None = _PORTFOLIO,
@@ -58,13 +61,26 @@ def record(
         body = CashFlowCreate(
             kind=kind,  # type: ignore[arg-type]
             amount=amount,
+            currency=currency.upper() if currency else None,
             flow_date=date.fromisoformat(on) if on else None,
             note=note,
         )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
     view = call(lambda: service.record(scope, pid, body))
-    Console().print(f"recorded {view.kind} of {view.amount:,.2f} on {view.flow_date} ({pid})")
+    paid = _paid(view)
+    Console().print(
+        f"recorded {view.kind} of {view.amount:,.2f} {view.currency}"
+        + (f" ({paid})" if paid else "")
+        + f" on {view.flow_date} ({pid})"
+    )
+
+
+def _paid(view: Any) -> str:
+    """``500.00 EUR at 1.1``, or nothing for a flow in the base currency."""
+    if view.original_amount is None:
+        return ""
+    return f"{view.original_amount:,.2f} {view.original_currency} at {view.fx_rate:g}"
 
 
 @app.command("reverse")
@@ -96,7 +112,8 @@ def list_flows(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> 
         Console().print("no deposits or withdrawals")
         return
     table = Table(title=f"cash flows ({pid})")
-    for col in ("id", "date", "kind", "amount", "source", "corrects", "corrected by", "note"):
+    columns = ("id", "date", "kind", "amount", "currency", "paid", "source", "corrects")
+    for col in (*columns, "corrected by", "note"):
         table.add_column(col)
     for f in flows:
         table.add_row(
@@ -104,6 +121,8 @@ def list_flows(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> 
             f.flow_date.isoformat(),
             f.kind,
             f"{f.amount:,.2f}",
+            f.currency,
+            _paid(f),
             f.source,
             str(f.reverses_id or ""),
             str(f.reversed_by or ""),

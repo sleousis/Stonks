@@ -117,8 +117,9 @@ def export_snapshots(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Res
 def export_pnl(
     services: ServicesDep, portfolio_id: PortfolioIdDep, since: date | None = None
 ) -> Response:
-    """Daily value, change in value and drawdown, oldest first, and the TWR
-    from the first row to each row with the dates it covers."""
+    """Daily value, change in value and drawdown, oldest first, in the
+    portfolio's base currency, and the TWR from the first row to each row
+    with the dates it covers."""
     return _csv(_service(services).pnl(portfolio_id, since=since), "pnl", portfolio_id)
 
 
@@ -140,6 +141,35 @@ def export_period_report(
     realised and unrealised P&L, fees, dividends, largest drawdown)."""
     body = _service(services).period_report(portfolio_id, period, benchmark)
     return _csv(body, "period-report", f"{portfolio_id}-{period}")
+
+
+@router.get(
+    "/positions",
+    operation_id="exportPositions",
+    response_class=Response,
+    responses=_CSV,
+    summary="Positions as CSV",
+)
+def export_positions(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Response:
+    """What one of your portfolios holds now, at the latest close, with a
+    last row for its cash."""
+    return _csv(_service(services).positions(portfolio_id), "positions", portfolio_id)
+
+
+@router.get(
+    "/cash-flows",
+    operation_id="exportCashFlows",
+    response_class=Response,
+    responses=_CSV,
+    summary="Deposits and withdrawals as CSV",
+)
+def export_cash_flows(
+    services: ServicesDep, principal: PrincipalDep, portfolio_id: PortfolioIdDep
+) -> Response:
+    """Every deposit and withdrawal of one of your portfolios, oldest first,
+    with the rate used when one was in another currency."""
+    body = _service(services).cash_flows(principal, portfolio_id)
+    return _csv(body, "cash-flows", portfolio_id)
 
 
 @router.get(

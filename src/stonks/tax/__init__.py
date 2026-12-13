@@ -12,7 +12,9 @@ from stonks.tax.export import (
     to_csv,
 )
 from stonks.tax.lots import (
+    CostPart,
     Disposal,
+    Matching,
     OpenLot,
     TaxFill,
     TaxSettings,
@@ -25,8 +27,10 @@ __all__ = [
     "DIVIDEND_COLUMNS",
     "GAINS_COLUMNS",
     "OPEN_LOT_COLUMNS",
+    "CostPart",
     "Disposal",
     "DividendEvent",
+    "Matching",
     "OpenLot",
     "TaxFill",
     "TaxSettings",

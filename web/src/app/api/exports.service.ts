@@ -3,12 +3,14 @@ import { Injectable, inject } from '@angular/core';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { toApiError } from '../core/http/api-error';
 import {
+  exportCashFlows,
   exportFills,
   exportJournal,
   exportLabTrials,
   exportOrders,
   exportPeriodReport,
   exportPnl,
+  exportPositions,
   exportRoundTrips,
   exportSnapshots,
 } from './generated/sdk.gen';
@@ -21,6 +23,8 @@ export type ExportKind =
   | 'snapshots'
   | 'pnl'
   | 'period-report'
+  | 'positions'
+  | 'cash-flows'
   | 'lab-trials';
 
 /**
@@ -38,7 +42,7 @@ export interface CsvFile {
 
 /**
  * CSV downloads of the picked portfolio (orders, fills, journal, round
- * trips, snapshots, P&L, period reports) and of the lab's trial results. They ride on the session like any
+ * trips, snapshots, P&L, positions, cash flows, period reports) and of the lab's trial results. They ride on the session like any
  * other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
@@ -79,6 +83,12 @@ export class ExportsService {
             ...AS_BLOB,
           }),
         );
+        break;
+      case 'positions':
+        data = await unwrapBlob(exportPositions({ query: portfolio, ...AS_BLOB }));
+        break;
+      case 'cash-flows':
+        data = await unwrapBlob(exportCashFlows({ query: portfolio, ...AS_BLOB }));
         break;
       case 'lab-trials':
         data = await unwrapBlob(
