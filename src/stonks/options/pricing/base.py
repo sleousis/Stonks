@@ -13,6 +13,12 @@ Units
 -----
 - ``time`` is in years (Actual/365 calendar time).
 - ``rate`` and ``dividend_yield`` are continuously compounded, per year.
+- ``cash_dividends`` are the known discrete dividends before expiry as
+  ``(time to the ex-date in years, cash per share)``. Their present value
+  is already inside ``dividend_yield`` (the escrowed yield), so a model
+  that ignores them still prices the right European value. The American
+  models use them to model the early exercise just before an ex-date
+  (REQ-ADV-OPTPRICE-8).
 - ``vol`` is a decimal (0.20 is 20%).
 - :class:`Greeks` are per share of the underlying: ``vega`` per 1.00 of
   vol (divide by 100 for one vol point, :attr:`Greeks.vega_per_point`),
@@ -63,6 +69,7 @@ class PricingInputs:
     rate: float = 0.0
     dividend_yield: float = 0.0
     vol: float = 0.2
+    cash_dividends: tuple[tuple[float, float], ...] = ()
 
     def __post_init__(self) -> None:
         if self.right not in ("call", "put"):
@@ -77,6 +84,20 @@ class PricingInputs:
             raise ValueError(f"vol must be non-negative, got {self.vol}")
         if not (math.isfinite(self.rate) and math.isfinite(self.dividend_yield)):
             raise ValueError("rate and dividend_yield must be finite")
+        for when, amount in self.cash_dividends:
+            if not (math.isfinite(when) and 0 < when <= self.time):
+                raise ValueError(f"a cash dividend must go ex inside (0, time], got {when}")
+            if not (math.isfinite(amount) and amount >= 0):
+                raise ValueError(f"a cash dividend must be non-negative, got {amount}")
+
+    def cash_dividend_yield(self) -> float:
+        """The part of ``dividend_yield`` the cash dividends stand for: the
+        ``q`` with ``S exp(-q T) = S - PV(cash dividends)``."""
+        if not self.cash_dividends or self.time <= 0:
+            return 0.0
+        pv = sum(a * math.exp(-self.rate * t) for t, a in self.cash_dividends)
+        pv = min(pv, self.spot * 0.999)
+        return -math.log1p(-pv / self.spot) / self.time
 
     @property
     def intrinsic(self) -> float:
@@ -86,6 +107,24 @@ class PricingInputs:
 
     def with_vol(self, vol: float) -> PricingInputs:
         return replace(self, vol=vol)
+
+    def aged(self, years: float) -> PricingInputs:
+        """The same option ``years`` later: less time, and the cash
+        dividends that went ex in between dropped."""
+        time = max(self.time - years, 0.0)
+        kept = tuple((t - years, a) for t, a in self.cash_dividends if t - years > 0)
+        return self.moved(time=time, cash_dividends=kept)
+
+    def moved(self, **changes: Any) -> PricingInputs:
+        """The inputs with ``changes``, holding the cash dividends and the
+        yield beyond them. ``dividend_yield`` stands for the cash dividends
+        at one spot, rate and time, so a plain ``replace`` of one of those
+        would turn part of the cash into a continuous yield."""
+        moved = replace(self, **changes)
+        if not self.cash_dividends:
+            return moved
+        beyond = self.dividend_yield - self.cash_dividend_yield()
+        return replace(moved, dividend_yield=beyond + moved.cash_dividend_yield())
 
 
 @dataclass(frozen=True)
@@ -176,9 +215,9 @@ def finite_difference_greeks(
     price_fn: Callable[[PricingInputs], float], inputs: PricingInputs
 ) -> Greeks:
     ds = inputs.spot * _SPOT_BUMP
-    up = price_fn(replace(inputs, spot=inputs.spot + ds))
+    up = price_fn(inputs.moved(spot=inputs.spot + ds))
     mid = price_fn(inputs)
-    down = price_fn(replace(inputs, spot=inputs.spot - ds))
+    down = price_fn(inputs.moved(spot=inputs.spot - ds))
     delta = (up - down) / (2 * ds)
     gamma = (up - 2 * mid + down) / (ds * ds)
     dv = min(_VOL_BUMP, inputs.vol) if inputs.vol > 0 else _VOL_BUMP
@@ -187,11 +226,11 @@ def finite_difference_greeks(
         - price_fn(replace(inputs, vol=max(inputs.vol - dv, 0.0)))
     ) / (inputs.vol + dv - max(inputs.vol - dv, 0.0))
     rho = (
-        price_fn(replace(inputs, rate=inputs.rate + _RATE_BUMP))
-        - price_fn(replace(inputs, rate=inputs.rate - _RATE_BUMP))
+        price_fn(inputs.moved(rate=inputs.rate + _RATE_BUMP))
+        - price_fn(inputs.moved(rate=inputs.rate - _RATE_BUMP))
     ) / (2 * _RATE_BUMP)
     if inputs.time > _TIME_BUMP:
-        theta = (price_fn(replace(inputs, time=inputs.time - _TIME_BUMP)) - mid) / _TIME_BUMP
+        theta = (price_fn(inputs.aged(_TIME_BUMP)) - mid) / _TIME_BUMP
     else:
         theta = (inputs.intrinsic - mid) / max(inputs.time, _TIME_BUMP)
     return Greeks(delta=delta, gamma=gamma, vega=vega, theta=theta, rho=rho)
