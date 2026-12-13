@@ -1101,7 +1101,7 @@ flowchart LR
 |---|---|---|
 | Going live | `/going-live?portfolio=` | The checklist of every step from paper to real money for one portfolio, in order, each done or not with a link (F52) |
 | Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Options live: off" by default) with the options approval level |
-| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, and the auto strategies it paused |
+| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, today's order messages per filled order against the broker's limit, and the auto strategies it paused |
 
 ```mermaid
 flowchart LR

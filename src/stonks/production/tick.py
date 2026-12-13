@@ -1812,6 +1812,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 outcomes=outcomes,
                 subscription_ids=book.subscription_ids,
                 scoped=run.scoped,
+                adjustments=tuple(risk_adjustments),
             ),
             log,
         )
