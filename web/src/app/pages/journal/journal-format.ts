@@ -48,6 +48,8 @@ const EXITS: Record<string, string> = {
   signal: msg('Strategy signal'),
   exit_no_pick: msg('No new pick'),
   risk_rule: msg('Risk rule'),
+  // A halt's flatten order, never "By hand" (REQ-BOOKS-INT-3).
+  halt: msg('Halt'),
   manual: msg('By hand'),
 };
 
@@ -67,6 +69,33 @@ export function sleeveLabel(sleeve: string, name?: string | null): string {
   if (sleeve === 'manual') return t('By hand');
   if (sleeve === 'unattributed') return t('No strategy');
   return strategyDisplayName(sleeve, { name });
+}
+
+const SOURCES: Record<string, string> = {
+  broker: msg('Synced from your broker'),
+  import: msg('Imported from a statement'),
+};
+
+/** Where an outside trade came from, or null for an order placed in Stonks. */
+export function sourceLabel(source: string | null | undefined): string | null {
+  const label = source ? SOURCES[source] : undefined;
+  return label ? t(label) : null;
+}
+
+const NO_EXCURSIONS: Record<string, string> = {
+  no_bars: msg('No daily prices are stored for this ticker, so the moves are not shown.'),
+  partial_bars: msg(
+    'Daily prices are missing for part of this trade, so the moves are not shown rather than guessed.',
+  ),
+  other_currency: msg(
+    'The trade is priced in another currency than the stored prices, so the moves are not shown.',
+  ),
+};
+
+/** Why worst move, best move and exit efficiency are empty, or null when they are known. */
+export function excursionsNote(reason: string | null | undefined): string | null {
+  const label = reason ? NO_EXCURSIONS[reason] : undefined;
+  return label ? t(label) : null;
 }
 
 export function planLabel(followed: boolean | null | undefined): string {

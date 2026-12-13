@@ -245,9 +245,15 @@ class BehaviourView(BaseModel):
 
     portfolio_id: str
     since: date | None
-    trades: int = Field(description="Closed round trips.")
+    trades: int = Field(description="Closed round trips: what the report is based on.")
     open_positions: int
-    win_rate: float | None
+    win_rate: float | None = Field(
+        description="Null for fewer than min_rate_trades closed trades, as in every group."
+    )
+    min_rate_trades: int = Field(
+        default=5,
+        description="The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13).",
+    )
     total_pnl: float
     avg_win: float | None
     avg_loss: float | None
@@ -485,6 +491,7 @@ class InsightsService:
             trades=report.trades,
             open_positions=report.open_positions,
             win_rate=report.win_rate,
+            min_rate_trades=report.min_rate_trades,
             total_pnl=report.total_pnl,
             avg_win=report.avg_win,
             avg_loss=report.avg_loss,
@@ -519,25 +526,9 @@ class InsightsService:
                 " WHERE f.portfolio_id = ? AND o.origin = 'manual'",
                 [portfolio_id],
             )
-            own = state.sql(
-                "SELECT f.ticker, f.quantity, substr(f.filled_at, 1, 10) AS day, o.side"
-                " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
-                " WHERE f.portfolio_id = ?",
-                [portfolio_id],
-            )
-            from stonks.connections.activity_match import matched_import_ids
+            from stonks.connections.outside_trades import outside_trades
 
-            doubled = matched_import_ids(state, portfolio_id)
-            synced = [
-                r
-                for r in state.sql(
-                    "SELECT id, ticker, quantity, price, fee, trade_date FROM broker_activities"
-                    " WHERE portfolio_id = ? AND kind = 'trade' AND ticker IS NOT NULL"
-                    " AND quantity IS NOT NULL AND price IS NOT NULL",
-                    [portfolio_id],
-                )
-                if int(r["id"]) not in doubled
-            ]
+            synced = [t for t in outside_trades(state, portfolio_id) if t.ticker]
         from stonks.core.instruments import InstrumentBook
 
         # an option fill's price is per share: a trip counts it per contract
@@ -555,22 +546,17 @@ class InsightsService:
             )
             for r in manual
         ]
-        known = {(r["ticker"], r["side"], round(float(r["quantity"]), 6), r["day"]) for r in own}
-        for r in synced:
-            qty = float(r["quantity"])
-            side = "buy" if qty > 0 else "sell"
-            day = str(r["trade_date"])[:10]
-            if abs(qty) <= 1e-9 or (r["ticker"], side, round(abs(qty), 6), day) in known:
-                continue
+        for t in synced:
+            ticker = str(t.ticker)
             out.append(
                 BehaviourFill(
-                    id=f"activity:{r['id']}",
-                    ticker=r["ticker"],
-                    side=side,
-                    quantity=abs(qty),
-                    price=float(r["price"]) * per_unit(r["ticker"]),
-                    fee=abs(float(r["fee"] or 0.0)),
-                    filled_at=_utc_time(str(r["trade_date"])),
+                    id=f"activity:{t.activity_id}",
+                    ticker=ticker,
+                    side=t.side,
+                    quantity=t.quantity,
+                    price=t.price * per_unit(ticker),
+                    fee=t.fee,
+                    filled_at=t.traded_at,
                     source="broker",
                 )
             )
