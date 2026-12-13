@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import requests
 
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.config import BrokersConfig, Settings, load_settings
@@ -93,6 +94,7 @@ def test_make_broker_alpaca_with_injected_client(monkeypatch):
     class Spy:
         def __init__(self, *args, **kwargs):
             captured.update(kwargs)
+            self._session = requests.Session()
 
     monkeypatch.setattr("stonks.execution.brokers.alpaca.TradingClient", Spy)
     settings = Settings(brokers={"kind": "alpaca"})

@@ -11,6 +11,7 @@ from datetime import date
 
 import pandas as pd
 import pytest
+import requests
 
 import stonks.production.tick as tick_mod
 from stonks.config import Settings
@@ -244,9 +245,9 @@ def test_builder_alpaca_factory_connects_lazily_with_env_keys(no_alpaca_env, mon
 
     monkeypatch.setenv("ALPACA_API_KEY", "k")
     monkeypatch.setenv("ALPACA_SECRET_KEY", "s")
-    monkeypatch.setattr(
-        "stonks.execution.brokers.alpaca.TradingClient", lambda *a, **k: FakeClient()
-    )
+    client = FakeClient()
+    client._session = requests.Session()  # pyright: ignore[reportAttributeAccessIssue]
+    monkeypatch.setattr("stonks.execution.brokers.alpaca.TradingClient", lambda *a, **k: client)
     runtime = build_tick_runtime(Settings(brokers={"kind": "alpaca"}), ["UP.US"])
     assert isinstance(runtime.broker_factory(None), AlpacaBroker)
 
