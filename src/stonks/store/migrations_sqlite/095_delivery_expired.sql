@@ -7,10 +7,10 @@
 --    indexes and the AUTOINCREMENT counter stay. Nothing references it.
 -- 2. notification_heartbeat: when a delivery worker last ran, one row.
 
-CREATE TEMP TABLE _seq_094 AS
+CREATE TEMP TABLE _seq_095 AS
     SELECT name, seq FROM sqlite_sequence WHERE name = 'notification_deliveries';
 
-CREATE TABLE notification_deliveries_094 (
+CREATE TABLE notification_deliveries_095 (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     notification_id INTEGER NOT NULL REFERENCES notification_outbox(id) ON DELETE CASCADE,
     user_id         TEXT NOT NULL,
@@ -30,7 +30,7 @@ CREATE TABLE notification_deliveries_094 (
     UNIQUE (notification_id, channel, target_id)
 );
 
-INSERT INTO notification_deliveries_094 (id, notification_id, user_id, channel, target_id,
+INSERT INTO notification_deliveries_095 (id, notification_id, user_id, channel, target_id,
     status, attempts, deferred, next_attempt_at, last_error, sent_at, created_at, updated_at,
     claimed_by)
 SELECT id, notification_id, user_id, channel, target_id, status, attempts, deferred,
@@ -40,16 +40,16 @@ FROM notification_deliveries;
 DROP INDEX IF EXISTS idx_deliveries_due;
 DROP INDEX IF EXISTS idx_deliveries_user;
 DROP TABLE notification_deliveries;
-ALTER TABLE notification_deliveries_094 RENAME TO notification_deliveries;
+ALTER TABLE notification_deliveries_095 RENAME TO notification_deliveries;
 
 CREATE INDEX IF NOT EXISTS idx_deliveries_due
     ON notification_deliveries(status, next_attempt_at);
 CREATE INDEX IF NOT EXISTS idx_deliveries_user ON notification_deliveries(user_id, id);
 
-DELETE FROM sqlite_sequence WHERE name IN ('notification_deliveries', 'notification_deliveries_094');
-INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_094;
+DELETE FROM sqlite_sequence WHERE name IN ('notification_deliveries', 'notification_deliveries_095');
+INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_095;
 
-DROP TABLE _seq_094;
+DROP TABLE _seq_095;
 
 CREATE TABLE notification_heartbeat (
     id           INTEGER PRIMARY KEY CHECK (id = 1),
