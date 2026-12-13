@@ -9,8 +9,6 @@ import pytest
 import yaml
 
 WORKFLOWS = sorted((Path(__file__).parents[2] / ".github" / "workflows").glob("*.yml"))
-#: Actions published by GitHub itself; everything else is pinned to a commit.
-FIRST_PARTY = ("actions/", "github/")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -38,11 +36,13 @@ def test_every_workflow_starts_from_a_read_only_token(path):
 
 
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
-def test_third_party_actions_are_pinned_to_a_commit(path):
-    """A moved tag on a third-party action would run new code with this
-    repository's secrets and write tokens. Dependabot bumps the pins."""
+def test_every_action_is_pinned_to_a_commit(path):
+    """A moved tag would run new code with this repository's secrets and
+    write tokens. GitHub's own actions are pinned too, which OpenSSF
+    Scorecard's Pinned-Dependencies check asks for (REQ-QUAL-SEC-16).
+    Dependabot bumps the pins."""
     for uses in _uses(_load(path)):
-        if uses.startswith(FIRST_PARTY):
+        if uses.startswith("./"):
             continue
         ref = uses.rsplit("@", 1)[1]
         assert SHA.match(ref), f"{path.name}: pin {uses} to a full commit SHA"
@@ -58,9 +58,39 @@ def test_every_pin_names_its_tag(path):
     it points at in a trailing comment, which Dependabot updates with it."""
     for line in path.read_text(encoding="utf-8").splitlines():
         m = PINNED_LINE.search(line)
-        if not m or m["action"].startswith(FIRST_PARTY):
+        if not m or m["action"].startswith("./"):
             continue
         assert re.search(r"#\s*v\d", m["rest"]), f"{path.name}: name the tag of {m['action']}"
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+def test_write_scopes_live_on_the_job_that_needs_them(path):
+    """Least privilege (REQ-QUAL-SEC-16): a job that writes names each scope
+    it widens, and never asks for write-all."""
+    for name, job in _load(path)["jobs"].items():
+        permissions = job.get("permissions", {})
+        assert permissions != "write-all", f"{path.name}:{name} asks for write-all"
+        if isinstance(permissions, dict):
+            assert set(permissions.values()) <= {"read", "write", "none"}
+
+
+def test_scorecard_runs_weekly_on_main_and_publishes():
+    """OpenSSF Scorecard scores the repo weekly and on each push to main, and
+    publishes the result so the badge and the public API show it."""
+    scorecard = _load(Path(__file__).parents[2] / ".github" / "workflows" / "scorecard.yml")
+    on = scorecard[True] if True in scorecard else scorecard["on"]
+    assert on["push"]["branches"] == ["main"]
+    assert "schedule" in on
+    assert "pull_request" not in on
+    job = scorecard["jobs"]["analysis"]
+    assert job["permissions"] == {
+        "contents": "read",
+        "security-events": "write",
+        "id-token": "write",
+        "actions": "read",
+    }
+    step = next(s for s in job["steps"] if "scorecard-action" in s.get("uses", ""))
+    assert step["with"]["publish_results"] is True
 
 
 def test_a_release_only_ships_commits_that_are_on_main():
@@ -111,3 +141,18 @@ def test_pages_artifact_keeps_the_dotfiles_the_build_writes():
                 assert hidden or not writes_dotfile, (
                     f"{path.name}: a dotfile in {site} never reaches the Pages artifact"
                 )
+
+
+def test_ci_checks_the_guide_commands_on_code_and_guide_changes():
+    """REQ-API-DOCS-11: a guide edit or a CLI change runs tools.cli_snippets,
+    and the required test check fails when it does."""
+    ci = _load(ROOT / ".github" / "workflows" / "ci.yml")
+    lint = ci["jobs"]["lint"]
+    assert "outputs.guides == 'true'" in lint["if"]
+    assert any(
+        "tools.cli_snippets" in step.get("run", "") and "if" not in step for step in lint["steps"]
+    )
+    gate = ci["jobs"]["test"]["steps"][0]["run"]
+    docs_only = gate.split('if [ "$CODE" != true ]', 1)[1].split("exit 0", 1)[0]
+    assert '"$LINT" = failure' in docs_only
+    assert ci["jobs"]["changes"]["outputs"]["guides"] == "${{ steps.diff.outputs.guides }}"
