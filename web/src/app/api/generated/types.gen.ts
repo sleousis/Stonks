@@ -3812,6 +3812,14 @@ export type CoverageRow = {
      */
     rows: number;
     /**
+     * Run Id
+     */
+    run_id?: number | null;
+    /**
+     * Source
+     */
+    source?: string | null;
+    /**
      * Ticker
      */
     ticker: string;
@@ -19631,6 +19639,14 @@ export type RestoreResultView = {
      * State Migrations Applied
      */
     state_migrations_applied: Array<number>;
+    /**
+     * Tokens Revoked
+     */
+    tokens_revoked?: number;
+    /**
+     * Tokens Working
+     */
+    tokens_working?: number;
 };
 
 /**
@@ -26793,9 +26809,17 @@ export type VerifyReportView = {
      */
     restated_tickers?: Array<string>;
     /**
+     * Restored Since Run
+     */
+    restored_since_run?: string | null;
+    /**
      * Run Id
      */
     run_id: string | null;
+    /**
+     * Run On Restored Lake
+     */
+    run_on_restored_lake?: string | null;
     /**
      * Score Delta
      */

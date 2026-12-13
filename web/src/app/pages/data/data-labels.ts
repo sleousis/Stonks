@@ -20,6 +20,18 @@ export function sourceLabel(id: string | null | undefined): string {
   return SOURCE_LABELS[id] ?? humanize(id);
 }
 
+/** Who last wrote a price series: a provider, the live feed, or Stonks itself. */
+export function writerLabel(source: string): string {
+  if (source === 'stream') return t('Live prices');
+  if (source === 'quarantine_release') return t('A price an admin released');
+  if (source === 'unknown') return t('Not recorded');
+  const [kind, from] = source.split(':');
+  if (kind === 'aggregate' && from) {
+    return t('Built from stored prices ({interval})', { interval: intervalLabel(from) });
+  }
+  return sourceLabel(source);
+}
+
 /** Exchange codes our data uses, in words. An unknown code shows as it is. */
 export const EXCHANGE_LABELS: Readonly<Record<string, string>> = {
   AS: msg('Amsterdam'),
