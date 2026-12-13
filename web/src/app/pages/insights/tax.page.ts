@@ -32,6 +32,7 @@ import { LotPicks } from './lot-picks';
 import { TaxYearCard } from './tax-year-card';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 type Jurisdiction = TaxSettingsView['jurisdiction'];
 type LotMethod = TaxSettingsView['lot_method'];
@@ -78,6 +79,7 @@ const CURRENCY = /^[A-Z]{3}$/;
   selector: 'app-tax-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     RouterLink,
     HelpTip,
@@ -98,7 +100,9 @@ const CURRENCY = /^[A-Z]{3}$/;
         'How sales pick their lots, and the yearly files for you or your accountant. Not tax advice.'
           | t
       "
-    />
+    >
+      <app-book-stamp stamp />
+    </app-page-header>
     <app-insights-nav />
 
     @if (book() === 'none') {
