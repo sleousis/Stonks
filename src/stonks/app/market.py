@@ -84,6 +84,10 @@ class CoverageRow(BaseModel):
     first_bar: datetime
     last_bar: datetime
     rows: int
+    #: The source that last wrote the series (`eodhd`, `yahoo`, `stream`,
+    #: `aggregate:1h`, ...) and its ingest run. Null when nobody recorded it.
+    source: str | None = None
+    run_id: int | None = None
 
 
 class DataCoverage(BaseModel):
@@ -265,7 +269,9 @@ class MarketDataService:
                 f"SELECT * FROM ({base}) s{where} ORDER BY {order} LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
-        return Page[CoverageRow](items=_coverage_rows(df), total=total, limit=limit, offset=offset)
+            writers = lake.bar_last_writes([str(t) for t in df["ticker"].unique()])
+        items = _coverage_rows(df, writers)
+        return Page[CoverageRow](items=items, total=total, limit=limit, offset=offset)
 
     # ---- breadth (roadmap 23.14) -----------------------------------------------
 
@@ -415,7 +421,17 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def _coverage_rows(df: pd.DataFrame) -> list[CoverageRow]:
+def _coverage_rows(df: pd.DataFrame, writers: pd.DataFrame) -> list[CoverageRow]:
+    last = {
+        (t, i): (s, None if pd.isna(run) else int(run))
+        for t, i, s, run in zip(
+            writers["ticker"],
+            writers["interval"],
+            writers["source"],
+            writers["run_id"],
+            strict=True,
+        )
+    }
     return [
         CoverageRow(
             ticker=r["ticker"],
@@ -423,6 +439,8 @@ def _coverage_rows(df: pd.DataFrame) -> list[CoverageRow]:
             first_bar=_utc(_pydatetime(r["first_bar"])),
             last_bar=_utc(_pydatetime(r["last_bar"])),
             rows=int(r["rows"]),
+            source=last.get((r["ticker"], r["interval"]), (None, None))[0],
+            run_id=last.get((r["ticker"], r["interval"]), (None, None))[1],
         )
         for r in df.to_dict(orient="records")
     ]
