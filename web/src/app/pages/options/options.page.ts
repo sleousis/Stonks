@@ -37,6 +37,9 @@ import {
 import { SessionService } from '../../core/auth/session.service';
 import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { PayoffDiagram } from './payoff-diagram';
+import { CoveredCallsCard } from './covered-calls-card';
+import { StressTable } from './stress-table';
+import { GuideLink } from '../../shared/ui/guide-link';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ResearchOnly } from '../../shared/ui/research-only';
@@ -80,6 +83,9 @@ const DEFAULTS: Record<string, number> = {
     ErrorState,
     EmptyState,
     PayoffDiagram,
+    StressTable,
+    CoveredCallsCard,
+    GuideLink,
     OptionsBacktest,
   ],
   templateUrl: './options.page.html',
@@ -135,6 +141,11 @@ export class OptionsPage {
     const { calls, puts } = this.layout();
     return new Map([...calls, ...puts].map((c) => [c.key, chainDigits(rows, c)]));
   });
+  /** The chain's currency, for money on the stress grid. */
+  protected readonly chainCurrency = computed(() =>
+    this.chain.hasValue() ? (this.chain.value().currency ?? null) : null,
+  );
+
   /** Bid and ask are in the chain's currency, named once under their header. */
   protected readonly currencySub = computed(() =>
     this.chain.hasValue() ? currencyLabel(this.chain.value().currency ?? 'USD') : null,
