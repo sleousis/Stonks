@@ -8,7 +8,7 @@ import sys
 import threading
 import uuid
 from collections.abc import Iterator, MutableMapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import IO, Any
 
@@ -32,7 +32,9 @@ class RotatingLogFile:
     the file moves to ``.1``, ``.1`` to ``.2`` and so on, keeping ``files``
     files in all. One lock serializes writers, so lines from many threads
     stay whole. A rename the OS refuses (Windows, while another program
-    holds the file open) is tried again at the next line. Logging goes on."""
+    holds the file open) is tried again at the next line, and no older file
+    moves until the live one has. A line the disk refuses (full) is dropped:
+    logging never raises into the app."""
 
     def __init__(self, path: str | Path, *, max_bytes: int, files: int) -> None:
         self.path = Path(path)
@@ -44,13 +46,17 @@ class RotatingLogFile:
         self._size = self.path.stat().st_size if self.path.exists() else 0
 
     def write(self, text: str) -> int:
+        size = len(text.encode("utf-8", "replace"))
         with self._lock:
-            if self._size and self._size + len(text) > self.max_bytes:
-                self._rotate()
-            stream = self._open()
-            stream.write(text)
-            stream.flush()
-            self._size += len(text.encode("utf-8", "replace"))
+            try:
+                if self._size and self._size + size > self.max_bytes:
+                    self._rotate()
+                stream = self._open()
+                stream.write(text)
+                stream.flush()
+                self._size += size
+            except OSError:
+                self._drop_stream()
         return len(text)
 
     def flush(self) -> None:
@@ -64,6 +70,13 @@ class RotatingLogFile:
                 self._stream.close()
                 self._stream = None
 
+    def _drop_stream(self) -> None:
+        """Forget a stream that failed, so the next line opens a fresh one."""
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            with suppress(OSError):
+                stream.close()
+
     def _open(self) -> IO[str]:
         if self._stream is None:
             self._stream = self.path.open("a", encoding="utf-8", errors="replace")
@@ -73,20 +86,28 @@ class RotatingLogFile:
         if self._stream is not None:
             self._stream.close()
             self._stream = None
-        try:
-            if self.files == 1:
+        if self.files == 1:
+            with suppress(OSError):
                 self.path.open("w").close()
-            else:
-                for i in range(self.files - 1, 0, -1):
-                    older = self.path.with_name(f"{self.path.name}.{i}")
-                    if i == self.files - 1 and older.exists():
-                        older.unlink()
-                    elif older.exists():
-                        os.replace(older, self.path.with_name(f"{self.path.name}.{i + 1}"))
-                os.replace(self.path, self.path.with_name(f"{self.path.name}.1"))
+                self._size = 0
+            return
+        # The live file moves aside first: when it is in use nothing else
+        # has moved, and the next line tries again.
+        aside = self._numbered("rotating")
+        try:
+            os.replace(self.path, aside)
         except OSError:
-            return  # in use: keep appending, try again at the next line
+            return
         self._size = 0
+        # A file that cannot move is overwritten by the next one down.
+        for i in range(self.files - 2, 0, -1):
+            with suppress(OSError):
+                os.replace(self._numbered(i), self._numbered(i + 1))
+        with suppress(OSError):
+            os.replace(aside, self._numbered(1))
+
+    def _numbered(self, suffix: int | str) -> Path:
+        return self.path.with_name(f"{self.path.name}.{suffix}")
 
 
 def configure_logging(

@@ -83,6 +83,45 @@ def test_a_rename_that_fails_keeps_logging(tmp_path, monkeypatch):
     assert "after" in "".join((tmp_path / n).read_text() for n in _files(path))
 
 
+def test_a_refused_rename_of_the_live_file_keeps_every_older_file(tmp_path, monkeypatch):
+    """Only the live file is in use: the older files must not move up one
+    place (and off the end) at every line."""
+    import os
+
+    path = tmp_path / "app.log"
+    (tmp_path / "app.log.1").write_text("one\n")
+    (tmp_path / "app.log.2").write_text("two\n")
+    log = RotatingLogFile(path, max_bytes=20, files=3)
+    real = os.replace
+
+    def refuse_live(src, dst):
+        if str(src) == str(path):
+            raise PermissionError("in use")
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", refuse_live)
+    for _ in range(5):
+        log.write("0123456789\n")
+    log.close()
+    assert (tmp_path / "app.log.1").read_text() == "one\n"
+    assert (tmp_path / "app.log.2").read_text() == "two\n"
+
+
+def test_a_full_disk_never_raises_into_the_app(tmp_path, monkeypatch):
+    path = tmp_path / "app.log"
+    log = RotatingLogFile(path, max_bytes=1000, files=3)
+
+    def full():
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(log, "_open", full)
+    assert log.write("lost\n") == 5
+    monkeypatch.undo()
+    log.write("back\n")
+    log.close()
+    assert path.read_text() == "back\n"
+
+
 def test_configure_logging_writes_json_lines_to_the_file(tmp_path):
     import structlog
 

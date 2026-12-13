@@ -48,6 +48,39 @@ flowchart LR
 - The drain shows with origin `signal`. Once drained the app leaves as a stopped process, never with the restart code 75, so Compose does not start the old image again.
 - `stonks serve --reload` (development) keeps the old behaviour.
 
+### Exit codes
+
+Every `stonks` command ends with one of these codes, so a script or a scheduled task can tell what happened. `ExitCode` in `src/stonks/cli_common.py` is the same table, and a test keeps the two in step.
+
+<!-- exit-codes:start -->
+| Code | Meaning | What to do |
+|---|---|---|
+| `0` | It worked. | Nothing. |
+| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
+| `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
+| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Send the command through the app (`--server`, the console or the API), or free the port. |
+| `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
+| `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
+<!-- exit-codes:end -->
+
+### Delivery numbers (DORA)
+
+The Deploys view shows the four DORA numbers for the last 30 days. For a month by month view, run this on the PC:
+
+```bash
+uv run python -m tools.dora_report              # the last 12 months, as a table
+uv run python -m tools.dora_report --months 6 --json
+```
+
+It reads `history.jsonl` in the deploy home (`--home` picks another one) and never writes. Each row is a calendar month in UTC:
+
+| Column | Meaning |
+|---|---|
+| Releases | Deploys that reached the app, failed ones included. Skipped, superseded, docs-only deploys and restarts do not count. |
+| Lead time | Median time from the merge to main to the release running. |
+| Failed and change failure rate | Releases the gate rolled back, that failed down, that someone rolled back by hand, or that a fix replaced within 24 hours. A fix is a deploy whose title starts with "Fix" or "Hotfix". |
+| Time to restore | Median time from a failed release to the deploy or rollback that ended the failure. |
+
 ## The daily loop
 
 ```mermaid
@@ -245,11 +278,11 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy, fails the health job, sends an alert or opens a halt. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
 | `disk_space` (Disk space) | The disk that holds the lake has less than N percent or less than N GB free, on every install, Windows included. It never opens the operational halt. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). | `min_free_disk_pct` (15), `min_free_disk_gb` (20) |
-| `scheduler_heartbeat` | A scheduler has run here and its heartbeat is older than N minutes, or it stopped. A scheduled run in progress counts as alive, because the heartbeat is written between jobs. No check with `[scheduler] enabled = false`. It never opens the operational halt (REQ-OPS-HLT-14). | `scheduler_heartbeat_minutes` (5) |
-| `missed_fires` | A warning: a scheduled run in the last N hours started more than M minutes after its time. The usual cause is a PC that slept or an app that was down (REQ-OPS-DEP-20). | `late_fire_lookback_hours` (24), `late_fire_minutes` (30) |
-| `access_rates` | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
-| `vendor_budget` | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
-| `deploys` | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
+| `scheduler_heartbeat` (Scheduler heartbeat) | A scheduler has run here and its heartbeat is older than N minutes, or it stopped. The heartbeat has its own thread, so a long job keeps it fresh. No check with `[scheduler] enabled = false`. It never opens the operational halt (REQ-OPS-HLT-14). | `scheduler_heartbeat_minutes` (5) |
+| `missed_fires` (Late scheduled runs) | A warning: a scheduled run in the last N hours started more than M minutes after its time. The usual cause is a PC that slept or an app that was down (REQ-OPS-DEP-20). | `late_fire_lookback_hours` (24), `late_fire_minutes` (30) |
+| `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
+| `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
+| `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 

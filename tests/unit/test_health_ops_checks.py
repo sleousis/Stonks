@@ -75,18 +75,19 @@ def test_a_stopped_scheduler_fails(state):
     assert not check.ok and "stopped" in check.detail
 
 
-def test_a_scheduled_run_in_progress_counts_as_alive(state):
-    # The heartbeat is written between jobs, so a long run is no silence.
+def test_a_run_left_running_never_hides_a_dead_scheduler(state):
+    # The heartbeat is written from its own thread while a job runs, so an
+    # old one means the process died, whatever its last run still says.
     _instance(state, heartbeat=NOW - timedelta(minutes=40))
     _run(
         state,
         "tick",
         due=NOW - timedelta(minutes=41),
-        started=NOW - timedelta(minutes=40),
+        started=NOW - timedelta(minutes=41),
         status="running",
     )
     check = scheduler_heartbeat_check(state, HealthConfig(), NOW)
-    assert check.ok and "running" in check.detail
+    assert not check.ok and check.alert_key == "no heartbeat"
 
 
 def test_the_limit_is_configurable(state):

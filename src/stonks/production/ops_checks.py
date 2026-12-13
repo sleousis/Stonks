@@ -2,8 +2,9 @@
 
 - ``scheduler_heartbeat`` (REQ-OPS-HLT-14): fails when the scheduler's
   heartbeat is older than ``scheduler_heartbeat_minutes`` or the scheduler
-  stopped. No check before any scheduler ran here. A scheduled run in
-  progress counts as alive, because the heartbeat is written between jobs.
+  stopped. Passes before any scheduler ran here. The heartbeat has its own
+  thread, so a long job keeps it fresh and a run left ``running`` by a
+  crash never hides a dead scheduler.
 - ``missed_fires`` (REQ-OPS-DEP-20): warns when a scheduled run started
   more than ``late_fire_minutes`` after its time within
   ``late_fire_lookback_hours``. The usual cause is a machine that slept.
@@ -37,13 +38,6 @@ def scheduler_heartbeat_check(
     )
     if not rows:
         return HealthCheck(name=name, ok=True, detail="no scheduler has run here yet")
-    running = state.sql(
-        "SELECT job_name FROM scheduled_runs WHERE status = 'running' ORDER BY started_at LIMIT 1"
-    )
-    if running:
-        return HealthCheck(
-            name=name, ok=True, detail=f"running the scheduled job {running[0]['job_name']}"
-        )
     if rows[0]["stopped_at"]:
         stopped = _parse(rows[0]["stopped_at"])
         return HealthCheck(
