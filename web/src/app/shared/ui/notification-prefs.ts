@@ -19,6 +19,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { ApiError } from '../../core/http/api-error';
+import { channelLabel } from '../channel-labels';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
 
@@ -54,13 +55,6 @@ const CATEGORIES: readonly { value: Category; label: string; hint: string; admin
     admins: true,
   },
 ];
-
-const CHANNEL_LABELS: Record<string, string> = {
-  webpush: msg('Push'),
-  email: msg('Email'),
-  webhook: msg('Webhook'),
-  telegram: 'Telegram',
-};
 
 /** The in-app feed always gets everything; it is not a switch. */
 const ALWAYS_ON = 'inapp';
@@ -781,9 +775,7 @@ export class NotificationPrefs {
   protected readonly webhookUrl = signal('');
   protected readonly webhookError = signal<string | null>(null);
 
-  protected channelLabel(channel: string): string {
-    return t(CHANNEL_LABELS[channel] ?? channel);
-  }
+  protected readonly channelLabel = channelLabel;
 
   protected isOn(category: Category, channel: string): boolean {
     const found = this.view()?.preferences.find(
