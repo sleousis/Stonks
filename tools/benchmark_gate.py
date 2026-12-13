@@ -11,10 +11,17 @@ runner does not read as a slower Stonks. The baseline
 machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
 
 - ``tick`` fails the gate past 1.25 times its baseline (REQ-OPS-PERF-7).
+- ``tick_20_strategies`` and ``tick_20_portfolios`` fail it past 1.25 times
+  and warn past 5 seconds (REQ-OPS-PERF-2).
 - ``ingest`` fails it past 1.5 times (REQ-DATA-STORE-16).
 - ``risk``, ``tickets`` and ``registry`` only warn, past 1.5 times or past
   their own budget (REQ-PORT-RULE-23, REQ-EXEC-TKT-17, REQ-STRAT-LIM-10,
   owner decision EXEC11: a benchmark warns and never blocks a release).
+- ``tick_full`` (REQ-QUAL-PERF-5), ``reads_p95`` and ``reads_p99``
+  (REQ-QUAL-PERF-1), ``kill_switch``, ``ticket_approval``, ``preview_paper``
+  and ``preview_live`` (REQ-QUAL-PERF-2) only warn too (owner decision
+  QUAL11). The API cases share one server run each, and the live preview's
+  broker answers at once, so the case times Stonks and not the broker.
 
 A case over its limit is measured once more, calibration included, and
 keeps its better time, so one noisy moment on a shared runner does not fail
@@ -25,6 +32,7 @@ A machine with no baseline passes with a notice.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import platform
@@ -68,6 +76,38 @@ def _tick() -> float:
     return bench_tick_once(5, 1, n_tickers=30, ticks=5)["tick_seconds_min"]
 
 
+def _tick_20_strategies() -> float:
+    from tools.benchmark import bench_tick_once
+
+    return bench_tick_once(20, 1, n_tickers=30, ticks=4)["tick_seconds_min"]
+
+
+def _tick_20_portfolios() -> float:
+    from tools.benchmark import bench_tick_once
+
+    return bench_tick_once(5, 20, n_tickers=30, ticks=4)["tick_seconds_min"]
+
+
+def _tick_full() -> float:
+    from tools.benchmark import bench_tick_full
+
+    return bench_tick_full()["tick_seconds_min"]
+
+
+@functools.cache
+def _reads() -> dict[str, Any]:
+    from tools.bench_api import bench_reads
+
+    return bench_reads(20, seconds=20.0)
+
+
+@functools.cache
+def _actions() -> dict[str, Any]:
+    from tools.bench_api import bench_actions
+
+    return bench_actions(20, batch=50)
+
+
 def _ingest() -> float:
     from tools.benchmark import bench_ingest
 
@@ -94,10 +134,20 @@ def _registry() -> float:
 
 CASES: tuple[Case, ...] = (
     Case("tick", 1.25, blocks=True, budget=None, measure=_tick),
+    Case("tick_20_strategies", 1.25, blocks=True, budget=5.0, measure=_tick_20_strategies),
+    Case("tick_20_portfolios", 1.25, blocks=True, budget=5.0, measure=_tick_20_portfolios),
+    Case("tick_full", 1.5, blocks=False, budget=300.0, measure=_tick_full),
     Case("ingest", 1.5, blocks=True, budget=None, measure=_ingest),
     Case("risk", 1.5, blocks=False, budget=1.0, measure=_risk),
     Case("tickets", 1.5, blocks=False, budget=2.0, measure=_tickets),
     Case("registry", 1.5, blocks=False, budget=1.0, measure=_registry),
+    Case("reads_p95", 1.5, False, 0.15, lambda: _reads()["p95_ms"] / 1000),
+    # The slowest 1 in 100 swings more from run to run.
+    Case("reads_p99", 2.0, False, 0.5, lambda: _reads()["p99_ms"] / 1000),
+    Case("kill_switch", 1.5, False, 1.0, lambda: _actions()["kill_switch"]["p95_seconds"]),
+    Case("ticket_approval", 1.5, False, 2.0, lambda: _actions()["ticket_approval"]["p95_seconds"]),
+    Case("preview_paper", 1.5, False, 2.0, lambda: _actions()["preview_paper"]["p95_seconds"]),
+    Case("preview_live", 1.5, False, 5.0, lambda: _actions()["preview_live"]["p95_seconds"]),
 )
 
 

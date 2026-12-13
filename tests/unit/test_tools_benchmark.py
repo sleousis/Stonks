@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import time
 import urllib.error
 
 import pytest
 
-from tools import api_load, benchmark
+from tools import api_load, bench_api, benchmark
 
 
 def test_percentile_interpolates():
@@ -45,6 +47,64 @@ def test_run_load_cycles_paths_across_clients():
     assert {"/a", "/boom"} <= set(seen)
     assert result.errors == seen.count("/boom")
     assert result.requests == len(seen)
+
+
+def test_clients_do_not_click_in_step():
+    """20 clients that start together and pause alike would queue behind
+    each other, which measures the burst and not the server."""
+    starts: list[float] = []
+
+    def fetch(_path: str) -> None:
+        starts.append(time.perf_counter())
+
+    result = api_load.run_load(
+        "http://unused", clients=8, seconds=0.3, think_seconds=0.2, paths=["/a"], fetch=fetch
+    )
+    assert max(starts[:8]) - min(starts[:8]) > 0.05
+    assert set(result.p95_ms_by_path) == {"/a"}
+
+
+def test_each_client_reads_as_its_own_person():
+    """REQ-QUAL-PERF-1: 20 clients are 20 signed-in people, not one."""
+    used: set[str] = set()
+
+    def make_fetch(_base, headers, _timeout):
+        return lambda _path: used.add(headers["Cookie"])
+
+    people = [{"Cookie": f"stonks_session=s{i}"} for i in range(3)]
+    result = api_load.run_load(
+        "http://unused",
+        clients=3,
+        seconds=0.2,
+        think_seconds=0.01,
+        people=people,
+        make_fetch=make_fetch,
+    )
+    assert used == {p["Cookie"] for p in people}
+    assert result.errors == 0
+
+
+def test_timed_leaves_the_warm_up_out():
+    answers = iter([9.0, 1.0, 2.0, 3.0])
+    out = bench_api.timed(3, lambda: next(answers))
+    assert out["p50_seconds"] == 2.0
+    assert out["max_seconds"] == 3.0
+    assert 2.0 < out["p95_seconds"] <= 3.0
+
+
+def test_failed_reads_stop_the_benchmark(monkeypatch):
+    @contextlib.contextmanager
+    def no_server(env=None):
+        yield type("S", (), {"base_url": "http://unused"})()
+
+    monkeypatch.setattr(bench_api, "seeded_server", no_server)
+    monkeypatch.setattr(bench_api, "add_trader", lambda *_: ("u", "p"))
+    monkeypatch.setattr(bench_api, "sign_in", lambda *_: {})
+    monkeypatch.setattr(
+        bench_api, "run_load", lambda *a, **k: api_load.summarize([5.0], errors=1, seconds=1.0)
+    )
+    with pytest.raises(RuntimeError, match="1 of 2 reads failed"):
+        bench_api.bench_reads(2, 0.1)
 
 
 def test_api_load_main_prints_a_summary(monkeypatch, capsys):
@@ -141,5 +201,5 @@ def test_the_registry_section_reads_the_right_rows(tmp_path):
 
 
 def test_the_parser_knows_the_throughput_sections():
-    for section in ("ingest", "risk", "tickets", "registry"):
+    for section in ("ingest", "risk", "tickets", "registry", "tick-full", "reads", "actions"):
         assert benchmark.build_parser().parse_args([section]).section == section

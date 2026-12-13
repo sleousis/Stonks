@@ -11,6 +11,9 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark risk [--positions 100]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
+    uv run python -m tools.benchmark tick-full
+    uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
+    uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
 
 Sections:
 
@@ -30,10 +33,16 @@ Sections:
   time excluded (REQ-EXEC-TKT-17).
 - ``registry``: read times and row checks of the registry with N strategies
   and M model versions each (REQ-STRAT-LIM-10).
+- ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
+  (REQ-QUAL-PERF-5).
+- ``reads``: read latency with 20 signed-in people at once
+  (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
+- ``actions``: kill switch, ticket approval and order preview over HTTP
+  (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
 
-``tools/benchmark_gate.py`` runs small versions of tick, ingest, risk,
-tickets and registry in CI and compares them with a stored baseline
-(REQ-OPS-PERF-7).
+``tools/benchmark_gate.py`` runs the tick, ingest, risk, tickets, registry,
+reads and actions sections in CI and compares them with a stored baseline
+(REQ-OPS-PERF-7, REQ-OPS-PERF-2).
 """
 
 from __future__ import annotations
@@ -293,6 +302,11 @@ def bench_tick(
         bench_tick_once(mid, p, n_tickers=n_tickers, ticks=ticks) for p in portfolios if p != 1
     ]
     return runs
+
+
+def bench_tick_full(ticks: int = 2) -> dict[str, Any]:
+    """The largest install the tick must serve (REQ-QUAL-PERF-5)."""
+    return bench_tick_once(20, 50, n_tickers=500, ticks=ticks)
 
 
 # ---- lab ------------------------------------------------------------------------------
@@ -945,7 +959,19 @@ def _ints(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()]
 
 
-SECTIONS = ("storage", "tick", "lab", "api", "ingest", "risk", "tickets", "registry")
+SECTIONS = (
+    "storage",
+    "tick",
+    "lab",
+    "api",
+    "ingest",
+    "risk",
+    "tickets",
+    "registry",
+    "tick-full",
+    "reads",
+    "actions",
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -965,10 +991,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--budget", type=int, default=10, help="lab: tuning trials")
     parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
     parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
-    parser.add_argument("--clients", type=int, default=4, help="api: concurrent clients")
+    parser.add_argument(
+        "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
+    )
     parser.add_argument("--positions", type=int, default=100, help="risk: positions in the book")
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
+    parser.add_argument("--samples", type=int, default=40, help="actions: calls timed of each")
+    parser.add_argument(
+        "--broker-seconds", type=float, default=0.25, help="actions: time of one broker call"
+    )
     parser.add_argument(
         "--count",
         type=int,
@@ -996,7 +1028,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             [p for p in args.presets.split(",") if p], budget=args.budget, workers=args.workers
         )
     if "api" in wanted:
-        report["api"] = bench_api(seconds=args.seconds, clients=args.clients)
+        report["api"] = bench_api(seconds=args.seconds, clients=args.clients or 4)
     if "ingest" in wanted:
         report["ingest"] = bench_ingest(args.count or 5000)
     if "risk" in wanted:
@@ -1005,6 +1037,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["tickets"] = bench_tickets(args.batch)
     if "registry" in wanted:
         report["registry"] = bench_registry(args.count or 10_000, args.versions)
+    if "tick-full" in wanted:
+        report["tick_full"] = bench_tick_full()
+    if "reads" in wanted:
+        from tools.bench_api import bench_reads
+
+        report["reads"] = bench_reads(args.clients or 20, args.seconds)
+    if "actions" in wanted:
+        from tools.bench_api import bench_actions
+
+        report["actions"] = bench_actions(
+            args.samples, batch=args.batch, broker_seconds=args.broker_seconds
+        )
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

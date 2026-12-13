@@ -30,6 +30,33 @@ def test_the_limits_match_the_requirements():
     assert by_name["registry"].budget == 1.0  # REQ-STRAT-LIM-10
 
 
+def test_the_latency_and_tick_targets_are_cases():
+    by_name = {c.name: c for c in gate.CASES}
+    for name in ("tick_20_strategies", "tick_20_portfolios"):  # REQ-OPS-PERF-2
+        assert by_name[name].blocks and by_name[name].limit == 1.25
+        assert by_name[name].budget == 5.0
+    budgets = {
+        "tick_full": 300.0,  # REQ-QUAL-PERF-5
+        "reads_p95": 0.15,  # REQ-QUAL-PERF-1
+        "reads_p99": 0.5,
+        "kill_switch": 1.0,  # REQ-QUAL-PERF-2
+        "ticket_approval": 2.0,
+        "preview_paper": 2.0,
+        "preview_live": 5.0,
+    }
+    for name, budget in budgets.items():  # QUAL11: warn, never block
+        assert by_name[name].budget == budget and not by_name[name].blocks
+
+
+def test_the_api_cases_read_one_shared_run(monkeypatch):
+    by_name = {c.name: c for c in gate.CASES}
+    monkeypatch.setattr(gate, "_reads", lambda: {"p95_ms": 120.0, "p99_ms": 400.0})
+    monkeypatch.setattr(gate, "_actions", lambda: {"kill_switch": {"p95_seconds": 0.02}})
+    assert by_name["reads_p95"].measure() == pytest.approx(0.12)
+    assert by_name["reads_p99"].measure() == pytest.approx(0.4)
+    assert by_name["kill_switch"].measure() == 0.02
+
+
 def test_a_blocking_case_over_its_limit_fails():
     run = gate.Run(calibration=1.0, seconds={"tick": 1.3, "risk": 0.5})
     base = {"calibration": 1.0, "units": {"tick": 1.0, "risk": 0.5}}
