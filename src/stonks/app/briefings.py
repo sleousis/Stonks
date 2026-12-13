@@ -3,32 +3,46 @@ close (roadmap 23.8). The rules live in :mod:`stonks.assistant.briefings`.
 
 A briefing is one assistant turn per person, in a research-only
 conversation of its own, as that person with the ``read`` scope only. The
-answer (grounding-checked like any reply) goes out through the
-notification router: the feed, Web Push, email and Telegram."""
+answer (grounding-checked like any reply) stays in that conversation, and
+the notification router sends a one-line teaser that opens it: the feed,
+Web Push, email and Telegram never carry an amount (REQ-NOTIF-BRIEF-5).
+
+When the model server does not answer, nobody gets a briefing and the
+admins hear it once that day (REQ-NOTIF-BRIEF-9)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import quote
 
+import anyio
 from pydantic import BaseModel
 
+from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.app.assistant import AssistantService
 from stonks.app.context import AppContext
 from stonks.assistant import briefings
-from stonks.assistant.briefings import BriefingKind, BriefingPrefs
+from stonks.assistant.briefings import BriefingBook, BriefingKind, BriefingPrefs
+from stonks.assistant.chat_store import ChatStore
 from stonks.assistant.guard import Gate
 from stonks.assistant.loop import AgentLoop
 from stonks.assistant.store import ConversationStore
 from stonks.auth import ApiScope, Permission, Principal, require
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
+from stonks.production.live.stamp import BookStamps
 
 _log = get_logger("stonks.app.briefings")
 
 Publish = Callable[[Event], Any]
+
+#: The run's ``skipped`` reason while the model server does not answer.
+MODEL_DOWN = "the model is not reachable"
+#: Longest wait for the model server's sign of life before a run.
+PING_SECONDS = 15.0
 
 
 class BriefingPrefsView(BaseModel):
@@ -107,21 +121,67 @@ class BriefingService:
         with self._ctx.state() as state:
             people = briefings.subscribers(state, kind)
             users = {uid: UserRepository(state).get(uid) for uid in people}
+        if people and not await self._model_up():
+            self._tell_admins(day)
+            return view.model_copy(update={"people": len(people), "skipped": MODEL_DOWN})
         sent = failed = 0
         for uid, user in users.items():
             try:
-                text = await self._brief(app, user, kind, day)
-                if text:
-                    self._deliver(uid, kind, day, text)
+                conversation_id = await self._brief(app, user, kind, day)
+                if conversation_id:
+                    self._deliver(uid, kind, day, conversation_id)
                     sent += 1
-                else:
-                    failed += 1
+                    continue
+                failed += 1
             except Exception as exc:  # one person's failure never stops the others
                 failed += 1
                 _log.warning("briefing.failed", user_id=uid, kind=kind, error=type(exc).__name__)
+            if not await self._model_up():  # it went away during the run
+                self._tell_admins(day)
+                failed = len(people) - sent
+                break
         return view.model_copy(update={"people": len(people), "sent": sent, "failed": failed})
 
-    async def _brief(self, app: Any, user: Any, kind: BriefingKind, day: date) -> str:
+    async def _model_up(self) -> bool:
+        """Whether the model server answers now."""
+        try:
+            with anyio.fail_after(PING_SECONDS):
+                await self._assistant.model_factory(self._assistant.config).ping()
+        except Exception as exc:  # any failure means no briefing can be written
+            _log.warning("briefing.model_down", error=type(exc).__name__)
+            return False
+        return True
+
+    def _tell_admins(self, day: date) -> None:
+        """Once a day, whichever briefing finds the model down first."""
+        self._send(
+            Event(
+                category="system",
+                title="Briefings were not sent",
+                body=(
+                    "The assistant's model server does not answer, so nobody got a briefing."
+                    " Start it and check the assistant's model address."
+                ),
+                audience=Audience.admins(),
+                level="warning",
+                dedupe_key=f"briefing_model_down:{day.isoformat()}",
+                deep_link="/health",
+            )
+        )
+
+    def _books(self, user: Any) -> list[BriefingBook]:
+        """The person's portfolios with their PAPER or LIVE stamp."""
+        with self._ctx.state() as state:
+            stamps = BookStamps(state, self._ctx.settings)
+            return [
+                BriefingBook(" ".join(p.name.split()), stamps.get(p.id).label)
+                for p in PortfolioRepository(state).list(Scope.for_user(user))
+                if p.status != "archived"
+            ]
+
+    async def _brief(self, app: Any, user: Any, kind: BriefingKind, day: date) -> str | None:
+        """Write the briefing. The id of its conversation, or ``None`` when
+        the model gave no answer."""
         cfg = self._assistant.config
         # read scope only and a research-only gate: no write can happen
         principal = Principal.create(
@@ -132,6 +192,7 @@ class BriefingService:
             mfa_fresh=False,
             via="assistant",
         )
+        books = self._books(user)
         store = ConversationStore(self._ctx.state)
         title = f"{briefings.TITLES[kind]} {day.isoformat()}"
         conv = store.create(user.id, title, research_only=True)
@@ -144,23 +205,35 @@ class BriefingService:
             gate=Gate(research_only=True, order_tools=False, reason="briefing"),
             owner_id=user.id,
         )
+        answered = True
         try:
-            async for _ in loop.send(conv.id, briefings.PROMPTS[kind]):
-                pass
+            async for event in loop.send(conv.id, briefings.prompt_for(kind, books)):
+                if event.kind == "error":  # out of time, out of steps, the model failed
+                    answered = False
         finally:
             await bridge.aclose()
         answers = [m for m in store.messages(conv.id) if m.role == "assistant" and m.content]
-        return answers[-1].content.strip() if answers else ""
+        if not answered or not answers or not answers[-1].content.strip():
+            return None
+        text = briefings.with_stamps(answers[-1].content, books)
+        if text != answers[-1].content:
+            ChatStore(self._ctx.state).update_message(answers[-1].id, content=text)
+        return conv.id
 
-    def _deliver(self, user_id: str, kind: BriefingKind, day: date, text: str) -> None:
+    def _deliver(self, user_id: str, kind: BriefingKind, day: date, conversation_id: str) -> None:
+        """A teaser only: the briefing names holdings and amounts, so its text
+        stays in the app, in its own conversation (REQ-NOTIF-BRIEF-5)."""
         event = Event(
             category="briefing",  # its own switches (REQ-NOTIF-ROUTE-14)
             title=f"{briefings.TITLES[kind]}: your briefing",
-            body=text,
+            body="Your briefing is ready. Open it to read it.",
             audience=Audience.users(user_id),
             dedupe_key=f"briefing:{kind}:{day.isoformat()}",
-            deep_link="/assistant",
+            deep_link=f"/assistant/{quote(conversation_id, safe='')}",
         )
+        self._send(event)
+
+    def _send(self, event: Event) -> None:
         if self._publish is not None:
             self._publish(event)
             return

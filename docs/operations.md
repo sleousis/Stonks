@@ -967,6 +967,11 @@ it reaches the feed, push, email and Telegram as your alert settings say.
   `briefing_post_close` (close plus 100 minutes) call
   `POST /api/assistant/briefings/run`. They skip while briefings are off,
   and on the `local` backend, which has no assistant.
+- The alert is one line with no amounts. It opens the briefing's own
+  conversation, where the full text is.
+- The briefing names each of your portfolios with its PAPER or LIVE stamp.
+- When the model does not answer, nobody gets a briefing and admins get one
+  alert that day.
 
 ### Why did or didn't we trade
 

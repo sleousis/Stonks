@@ -26,6 +26,7 @@ from stonks.app.assistant_views import (
     MetricsRowView,
     RemoteModelView,
 )
+from stonks.assistant import chat_retention
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.chat_store import now_iso
 from stonks.assistant.privacy import scrub
@@ -396,33 +397,12 @@ class ChatAdminMixin:
 
     def purge(self, *, now: datetime | None = None) -> int:
         """Delete chats past Recently deleted, and old chats past retention
-        (the person's own, else the server's). Writes a tombstone each."""
+        (the person's own, else the server's), with a tombstone each. Then the
+        files no chat uses and old reported answers (docs/retention.md)."""
         now = now or datetime.now(UTC)
         cfg = self.config
-        deleted_cut = (now - timedelta(days=cfg.deleted_retention_days)).isoformat(
-            timespec="seconds"
-        )
         with self._ctx.state() as state:
-            ids = [
-                (r["id"], r["owner_id"])
-                for r in state.sql(
-                    "SELECT id, owner_id FROM assistant_conversations"
-                    " WHERE deleted_at IS NOT NULL AND deleted_at <= ?",
-                    [deleted_cut],
-                )
-            ]
-            for r in state.sql(
-                "SELECT c.id, c.owner_id, c.updated_at, p.retention_days FROM"
-                " assistant_conversations c LEFT JOIN assistant_prefs p ON p.user_id = c.owner_id"
-                " WHERE c.deleted_at IS NULL AND c.pinned_at IS NULL"
-            ):
-                days = (
-                    r["retention_days"] if r["retention_days"] is not None else cfg.retention_days
-                )
-                if days and r["updated_at"] <= (now - timedelta(days=days)).isoformat(
-                    timespec="seconds"
-                ):
-                    ids.append((r["id"], r["owner_id"]))
+            ids = chat_retention.due_chats(state, cfg, now)
         purged = 0
         for cid, owner in ids:
             with self._ctx.state() as state:
@@ -435,6 +415,11 @@ class ChatAdminMixin:
                 continue  # never under a running turn
             self._purge_one(cid, owner, now)
             purged += 1
+        with self._ctx.state() as state:
+            files = chat_retention.due_files(state, cfg, now)
+            chat_retention.purge_cases(state, cfg, now)
+        for file_id, owner in files:
+            self.attachments.delete(owner, file_id)
         return purged
 
     def purge_now(self, principal: Principal, conversation_id: str) -> None:
@@ -462,9 +447,7 @@ class ChatAdminMixin:
 
     def _purge_one(self, cid: str, owner: str, now: datetime) -> None:
         with self._ctx.state() as state:
-            files = state.sql(
-                "SELECT id FROM assistant_attachments WHERE conversation_id = ?", [cid]
-            )
+            files = chat_retention.chat_files(state, cid)
             counts = {
                 "messages": state.sql(
                     "SELECT COUNT(*) FROM assistant_messages WHERE conversation_id = ?", [cid]
@@ -472,7 +455,7 @@ class ChatAdminMixin:
                 "attachments": len(files),
             }
         for f in files:
-            self.attachments.delete(owner, f["id"])
+            self.attachments.delete(owner, f)
         with self._ctx.state() as state, state.transaction():
             state.execute(
                 "INSERT OR REPLACE INTO assistant_purges (conversation_id, owner_id, purged_at,"

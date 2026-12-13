@@ -28,6 +28,7 @@ flowchart LR
 | `log_files` | `*.log` files in `log_dirs` (default: `logs/` and `engine/` next to the state file) | yes | 90 days (`log_days`) | the retention job. Container logs are rotated by Docker (10 MB, 5 files). |
 | `quarantined_bars` | `quarantined_bars` (lake) | no | 2 years (`quarantine_days`) | the retention job |
 | `ingest_runs` | finished `ingest_runs` rows (lake) | no | 2 years (`ingest_run_days`) | the retention job. A running row is never pruned. |
+| `assistant_chats` | `assistant_conversations` with their messages and files, reported answers in `assistant_cases` (state) | yes | 180 days after the last message (`[assistant] retention_days`, or the days the person chose), 7 days in Recently deleted (`deleted_retention_days`). A pinned chat stays. A file that was never sent goes after 7 days. A reported answer goes after 180 days unless an admin made it an eval case, which holds no personal data. | the daily `assistant_purge` job on the server (04:30 UTC), which never cuts a running answer. It leaves a line with the chat id and counts, no text. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
 Two rules live elsewhere:

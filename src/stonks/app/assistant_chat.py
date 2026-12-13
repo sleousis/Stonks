@@ -32,6 +32,7 @@ from stonks.app.assistant_chat_build import (
     versions,
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
+from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
     AssistantStatusView,
@@ -76,7 +77,13 @@ from stonks.app.context import AppContext
 from stonks.app.pagination import Page, PageWindow, page_of
 from stonks.assistant import catalog, guard, suggested
 from stonks.assistant.agui import heartbeat_frame, sse_frame, to_agui
-from stonks.assistant.chat_loop import ChatTurn, SessionRevoked, TurnInput, TurnState
+from stonks.assistant.chat_loop import (
+    PAUSED_UPDATE,
+    ChatTurn,
+    SessionRevoked,
+    TurnInput,
+    TurnState,
+)
 from stonks.assistant.chat_store import (
     ChatStore,
     ConversationNotFound,
@@ -138,7 +145,7 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
+class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatUpdateMixin):
     def __init__(self, context: AppContext, legacy: Any = None) -> None:
         self._ctx = context
         self._legacy = legacy
@@ -154,6 +161,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             builder=self._build_turn,
             finisher=self._finished,
             on_idle=self._dispatch,
+            pause_data=self.pause_data,
         )
         self.runtime.gate = self._model_gate
         #: Set by ``Services.create``: the ASGI app the tools call in process.
@@ -189,7 +197,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     @asynccontextmanager
     async def serve(self) -> AsyncIterator[AssistantChatService]:
         """Run the turn runtime for the app's lifetime (the API lifespan)."""
-        async with self.runtime.serve():
+        async with self.runtime.serve(), self.accept_continues():
             yield self
 
     @asynccontextmanager
@@ -966,10 +974,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         #: a queued message chains on the leaf when it starts, unless it edits
         explicit_parent = body.edit_of is not None or body.parent_id is not None
         refs = [r.model_dump() for r in body.context_refs]
+        if not self.runtime.draining and self.store.paused_for_update(owner):
+            self._dispatch(owner)  # the paused turn goes first, this one waits for it
         busy = (
             self.store.running_turn(owner) is not None
             or bool(self.store.queued(conv.id))
             or conv.queue_hold is not None
+            or bool(self.store.paused_for_update(owner))
         )
         if busy and body.deliver == "steer" and body.edit_of is None:
             return self._steer(principal, conv, body, refs)
@@ -1300,6 +1311,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 continue_text=plan.extra.get("continue_text"),
                 notes=tuple(plan.extra.get("notes", ())),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
+                carried=plan.extra.get("carried"),
             ),
             store=self.store,
             model=await self._model(thinking, cfg),
@@ -1326,6 +1338,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         emit: Callable[[ChatEvent], None],
     ) -> None:
         """Keep the turn's ending and changes on its last assistant message."""
+        if ending == PAUSED_UPDATE:
+            return  # the second half, after the update, writes them once
         mid = state.text_message_id or state.step_message_id
         if mid is None:
             return
@@ -1373,8 +1387,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             self.maybe_title(plan.conversation_id, plan.owner_id)
 
     def _dispatch(self, owner_id: str) -> None:
-        """The person's slot is free: start their oldest queued message."""
+        """The person's slot is free: go on with a turn an update paused,
+        else start their oldest queued message. While the app prepares to
+        restart one of them is kept as paused, and the rest wait behind it."""
         if self.store.running_turn(owner_id) is not None:
+            return
+        if self.store.paused_for_update(owner_id) and (
+            self.runtime.draining or self.continue_paused(owner_id)
+        ):
             return
         item = self.store.next_queued_for(owner_id)
         if item is None:
@@ -1564,6 +1584,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         It returns once the stop is acknowledged (``stonks.stop_ack``); the
         run's RUN_FINISHED ends it."""
         turn = self._owned_turn(principal, turn_id)
+        # Stop on a turn paused for an update: it does not go on.
+        self.store.settle_paused(turn_id, status="stopped", outcome="stopped")
         if turn.status != "running":
             return TurnStopView(turn_id=turn_id, stopping=False)
         stopped = await self.runtime.stop(turn_id, wait=False)
@@ -1576,9 +1598,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         self, principal: Principal, turn_id: str, kind: str, client_message_id: str | None
     ) -> TurnAccepted:
         turn = self._owned_turn(principal, turn_id)
-        conv = self._owned(principal, turn.conversation_id)
         if turn.status == "running":
             raise ChatError("That answer is still running.", code="busy", status=409)
+        # A person who asks again takes the paused turn's place.
+        self.store.settle_paused(turn.id, status="paused", outcome="continued")
+        conv = self._owned(principal, turn.conversation_id)
         if kind in ("retry", "refresh"):
             notes = ()
             if kind == "refresh":

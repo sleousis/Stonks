@@ -740,6 +740,64 @@ class ChatStore:
             usage=usage,
         )
 
+    def paused_for_update(self, owner_id: str | None = None) -> list[TurnRow]:
+        """Turns a restart paused that did not go on yet, oldest first."""
+        where, args = ("", []) if owner_id is None else (" AND owner_id = ?", [owner_id])
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_turns WHERE status = 'paused'"
+                f" AND outcome = 'paused_update'{where} ORDER BY started_at, rowid",
+                args,
+            )
+        return [_turn(r) for r in rows]
+
+    def settle_paused(self, turn_id: str, *, status: str, outcome: str) -> bool:
+        """A paused turn goes on or is dropped, once: False when it was
+        settled already. Its empty "Paused for an update" answer goes, and
+        its other messages lose the paused ending."""
+        with self._open() as state, state.transaction():
+            done = state.execute(
+                "UPDATE assistant_turns SET status = ?, outcome = ? WHERE id = ?"
+                " AND status = 'paused' AND outcome = 'paused_update'",
+                [status, outcome, turn_id],
+            ).rowcount
+            if not done:
+                return False
+            rows = state.sql(
+                "SELECT id, conversation_id, parent_id, content, tool_calls_json, meta_json"
+                " FROM assistant_messages WHERE turn_id = ? AND role = 'assistant'",
+                [turn_id],
+            )
+            for r in rows:
+                meta = json.loads(r["meta_json"] or "{}")
+                if meta.pop("placeholder", False) and not r["content"]:
+                    state.execute(
+                        "UPDATE assistant_conversations SET active_leaf_id = ?"
+                        " WHERE id = ? AND active_leaf_id = ?",
+                        [r["parent_id"], r["conversation_id"], r["id"]],
+                    )
+                    state.execute(
+                        "UPDATE assistant_messages SET parent_id = ? WHERE parent_id = ?",
+                        [r["parent_id"], r["id"]],
+                    )
+                    state.execute("DELETE FROM assistant_messages WHERE id = ?", [r["id"]])
+                elif meta.get("ending") == "paused_update":
+                    meta["ending"] = None if status == "paused" else status
+                    state.execute(
+                        "UPDATE assistant_messages SET meta_json = ? WHERE id = ?",
+                        [_j(meta), r["id"]],
+                    )
+        return True
+
+    def pause_again(self, turn_id: str) -> None:
+        """A settled turn could not start its second half: it stays paused."""
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_turns SET outcome = 'paused_update' WHERE id = ?"
+                " AND status = 'paused' AND outcome = 'continued'",
+                [turn_id],
+            )
+
     def turns_of(self, conversation_id: str) -> list[TurnRow]:
         with self._open() as state:
             rows = state.sql(

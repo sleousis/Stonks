@@ -47,6 +47,8 @@ class RetentionContext:
     dry_run: bool = False
     #: Sends a notification (the router in production).
     publish: Callable[[Event], None] | None = None
+    #: The ``[assistant]`` settings, which say how long chats are kept.
+    assistant: Any = None
 
     def naive_now(self) -> datetime:
         """``now`` as naive UTC, how the lake stores timestamps."""
@@ -75,6 +77,11 @@ class RetentionRule(ABC):
     @abstractmethod
     def keep(self, settings: RetentionSettings) -> str:
         """How long the records are kept, in words ("10 years")."""
+
+    def keep_in(self, settings: Any) -> str:
+        """:meth:`keep` from the full ``Settings``, for a rule whose days are
+        set outside ``[retention]``."""
+        return self.keep(settings.retention)
 
     @abstractmethod
     def apply(self, ctx: RetentionContext) -> dict[str, int]:

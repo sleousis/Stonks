@@ -70,7 +70,7 @@ class RetentionService:
     def table(self, principal: Principal) -> list[RetentionTableRow]:
         """The retention table with the current settings (docs/retention.md)."""
         require(principal, Permission.SETTINGS_READ)
-        return retention_table(self._ctx.settings.retention)
+        return retention_table(self._ctx.settings)
 
     def run(self, principal: Principal | None, request: RetentionRequest) -> RetentionRunView:
         """Apply every rule now (admins; the scheduler passes ``None``
@@ -98,7 +98,7 @@ def retention_table(settings: Any) -> list[RetentionTableRow]:
             store=r.store,
             tables=list(r.tables),
             personal=r.personal,
-            keep=r.keep(settings),
+            keep=r.keep_in(settings),
             removed_by=r.removed_by,
         )
         for r in retention_rules()

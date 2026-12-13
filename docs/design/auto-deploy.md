@@ -364,7 +364,7 @@ When all are Quiet the state becomes `drained` and the app writes the **restart 
 
 ### 12.6 Chat streams (CD-53)
 
-- A turn in progress gets 2 minutes to finish. After that the agent loop stops at its next step boundary (after a model reply or a tool result is stored, never inside a tool call), saves the turn, and the stream sends `event: paused` with `{conversation_id, turn_id, resume_after: "update"}` and closes.
+- A turn in progress gets 2 minutes to finish. After that the agent loop stops before its next model step (every tool result is stored by then, never inside a tool call), saves the turn as paused, and the run's stream sends `stonks.paused` with `{runId, resumeAfter: "update"}` and ends with `paused_update`.
 - The console shows "Paused for an update, continues by itself" under the message and reconnects after the restart. The turn continues from the saved step on the server, so a tool that already ran (and a drafted order) is never run again.
 - A message sent while draining is stored with the turn marked waiting; the console shows it as sent with "Answered after the update".
 - This touches the agent loop that `feat/agentic-chat` is changing. Lane B builds the participant against whatever is on `main` when it starts, and the chat rows in `assistant-chat.md` get a cross-reference.
@@ -407,7 +407,7 @@ Lane B shipped the drain with these choices. Each is narrower than the plan abov
 | `held` and `parked` job statuses | Rows stay `queued`; `jobs.held_at`, `jobs.parked_at` and `jobs.resume_json` mark them (migration 081) | No rebuild of the `status` CHECK on a large table |
 | Lab runs park and feed finished trials back to the tuner | With `long_jobs = "checkpoint"` a lab run is asked to stop at its next trial and parks; after the start it runs again from the beginning | Trial reuse needs tuner support that is not there yet. The default `wait` never stops a lab run. |
 | Orders during a drain become held drafts | A manual order or a change is refused with 409: "Stonks is updating. Your order was not sent. Confirm it again after the update." | Nothing is sent late, and nothing is stored that could be sent by mistake (P49) |
-| A paused chat turn continues on the server | The stream stops between two events with `event: paused`; the message is sent again after the update | No server-side continuation exists yet. A tool never stops in the middle. |
+| A paused chat turn continues on the server | It does, for the chat (`app/assistant_chat_update.py`). The old `/api/assistant` message stream still stops between two events with `event: paused` and asks for the message again | That stream is deprecated and the console does not use it. |
 | A Telegram participant | None: the bot poller stops with the normal shutdown and keeps its offset | It holds nothing a restart can lose |
 | CD-61, sign-out of Windows | Not handled. A sign-out or a forced shutdown still ends the app at once; the next start records it as a crash. | Unproven that a hidden process gets the console events. Sign out only after Prepare for restart shows Drained. |
 

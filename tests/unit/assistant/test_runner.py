@@ -546,3 +546,68 @@ def test_one_model_call_at_a_time_across_people(tmp_path):
 
 def test_model_error_class_is_a_model_error():
     assert issubclass(ModelError, Exception)
+
+
+def test_a_drain_lets_a_turn_finish_inside_its_grace(tmp_path):
+    h = harness(tmp_path, FakeChatModel(turns=[Script(text="Cash 1000.", delay=0.1)]))
+    cid = h.conversation()
+
+    async def go():
+        async with h.runtime.serve():
+            tid, _ = h.start(cid)
+            h.runtime.begin_drain(60)
+            assert h.runtime.live() == [cid]
+            await h.runtime.wait(tid)
+        return tid
+
+    tid = run(go)
+    assert h.store.turn(tid).outcome == "answered"
+    assert "stonks.paused" not in types(h.wire(cid))
+
+
+def test_after_the_grace_a_turn_pauses_before_its_next_model_call(tmp_path):
+    model = FakeChatModel(
+        turns=[Script(calls=(call("get_portfolio", id="c1"),)), Script(text="Cash 1000.")]
+    )
+    h = harness(tmp_path, model, bridge=FakeBridge(delay=0.2))
+    cid = h.conversation()
+
+    async def go():
+        async with h.runtime.serve():
+            tid, mid = h.start(cid)
+            await until(lambda: h.bridge.calls)
+            h.runtime.begin_drain(0)
+            await h.runtime.wait(tid)
+            paused = h.store.turn(tid)
+            assert paused.status == "paused" and paused.outcome == "paused_update"
+            saved = paused.extra["flags"]["after_update"]
+            # the second half starts at the tool's answer, with no second call
+            h.runtime.lift_drain()
+            assert h.store.settle_paused(tid, status="paused", outcome="continued")
+            assert not h.store.settle_paused(tid, status="paused", outcome="continued")
+            assert h.store.conversation(cid).active_leaf_id == saved["parent_id"]
+            return tid
+
+    tid = run(go)
+    assert len(model.requests) == 1 and h.bridge.finished == ["get_portfolio"]
+    assert types(h.wire(cid))[-2:] == ["stonks.paused", "RUN_FINISHED"]
+    assert _ending(h.wire(cid)) == ("success", "paused_update")
+    assert [m.role for m in h.store.all_messages(cid)] == ["user", "assistant", "tool"]
+    assert h.store.paused_for_update() == []
+    assert h.store.turn(tid).outcome == "continued"
+
+
+def test_the_second_half_knows_what_the_first_one_did():
+    from stonks.assistant.chat_loop import TurnState
+
+    first = TurnState(
+        external_seen=True,
+        tool_payloads=[{"toolCallId": "c1", "tool": "create_price_alert", "result": {"x": 1}}],
+        changes=[{"summary": "Alert made", "toolCallId": "c1"}],
+        draft_ids=["odr_1"],
+    )
+    second = TurnState.start(7, json.loads(json.dumps(first.carry())))
+    assert second.leaf_id == 7 and second.external_seen
+    assert second.tool_payloads == [{"toolCallId": "c1", "tool": "create_price_alert"}]
+    assert second.changes == first.changes and second.draft_ids == ["odr_1"]
+    assert TurnState.start(7).external_seen is False

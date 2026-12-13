@@ -11,7 +11,10 @@ lifespan). Each turn is a task in its task group with its own cancel scope:
   outcome and the terminal event written, the person's slot released and
   the next queued message started;
 - a confirm card or a question ends the run at once (D5): the model and the
-  slot are free while the person reads.
+  slot are free while the person reads;
+- before a restart (:meth:`AssistantRuntime.begin_drain`) a running turn gets
+  a grace period, then stops before its next model call with a ``paused``
+  event and is kept with what it needs to go on (REQ-OPS-CD-53).
 """
 
 from __future__ import annotations
@@ -26,7 +29,13 @@ from typing import Any
 import anyio
 from anyio.abc import TaskGroup
 
-from stonks.assistant.chat_loop import ChatTurn, SessionRevoked, TurnDeadline, TurnState
+from stonks.assistant.chat_loop import (
+    PAUSED_UPDATE,
+    ChatTurn,
+    SessionRevoked,
+    TurnDeadline,
+    TurnState,
+)
 from stonks.assistant.chat_store import ChatStore, now_iso
 from stonks.assistant.errors import Failure, classify, detail
 from stonks.assistant.errors import failure as failure_of
@@ -44,6 +53,9 @@ HOLD_FOR: dict[str, str] = {
     "awaiting_input": "question",
     "stopped": "stopped",
 }
+
+#: What an older client shows for a paused turn (the console has its own copy).
+PAUSED_TEXT = "Paused for an update, continues by itself"
 
 SWEEP_SECONDS = 30.0
 FLUSH_SECONDS = 0.05
@@ -68,6 +80,8 @@ TurnBuilder = Callable[
 ]
 #: After a turn: ``(plan, state, ending)``, for grounding, outcome and drafts.
 TurnFinisher = Callable[[TurnPlan, TurnState, str, Callable[[ChatEvent], None]], Awaitable[None]]
+#: What a paused turn needs to go on after the restart (plain JSON).
+PauseData = Callable[[TurnPlan, TurnState], dict[str, Any]]
 
 
 @dataclass
@@ -82,6 +96,8 @@ class _Running:
     steer_requested: bool = False
     #: Stopped so a steered message starts a new turn: the queue is not held.
     restart: bool = False
+    #: Started while the app prepares to restart: kept, answered after it.
+    held: bool = False
 
 
 #: A model slot hold for one model call: ``gate(owner_id, emit, conversation_id)``.
@@ -101,6 +117,7 @@ class AssistantRuntime:
         finisher: TurnFinisher | None = None,
         on_idle: Callable[[str], None] | None = None,
         structured_wait: Callable[[], float] = lambda: 600.0,
+        pause_data: PauseData | None = None,
     ) -> None:
         self.store = store
         self.events = events
@@ -112,6 +129,9 @@ class AssistantRuntime:
         self._finisher = finisher
         self.on_idle = on_idle
         self._structured_wait = structured_wait
+        self._pause_data = pause_data
+        #: Monotonic time from which running turns pause; None: no restart.
+        self._pause_at: float | None = None
         self._tg: TaskGroup | None = None
         self._running: dict[str, _Running] = {}
         self.metrics: dict[str, Any] = {
@@ -167,11 +187,35 @@ class AssistantRuntime:
     def is_running(self, turn_id: str) -> bool:
         return turn_id in self._running
 
+    # ---- a restart (REQ-OPS-CD-53) -------------------------------------------------
+    # Called from the drain's thread: they only read and set plain values.
+
+    def begin_drain(self, grace_seconds: float) -> None:
+        """The app wants to restart: turns running now may go on for
+        ``grace_seconds``, then pause at their next step; a turn started from
+        now on is kept for after the restart."""
+        self._pause_at = time.monotonic() + max(0.0, grace_seconds)
+
+    def lift_drain(self) -> None:
+        self._pause_at = None
+
+    @property
+    def draining(self) -> bool:
+        return self._pause_at is not None
+
+    def live(self) -> list[str]:
+        """The conversation of every turn running now."""
+        return [r.plan.conversation_id for r in list(self._running.values())]
+
+    def _pause_due(self, running: _Running) -> bool:
+        at = self._pause_at
+        return at is not None and (running.held or time.monotonic() >= at)
+
     def launch(self, plan: TurnPlan) -> None:
         """Start a turn whose row is already ``running``."""
         if self._tg is None:
             raise RuntimeError("the assistant runtime is not started")
-        running = _Running(plan, anyio.CancelScope())
+        running = _Running(plan, anyio.CancelScope(), held=self.draining)
         self._running[plan.turn_id] = running
         self._tg.start_soon(self._run, running)
 
@@ -309,6 +353,7 @@ class AssistantRuntime:
         turn: ChatTurn | None = None
         cleanup: Callable[[], Awaitable[None]] | None = None
         failure: BaseException | None = None
+        paused_early = False
         started = time.monotonic()
 
         @asynccontextmanager
@@ -338,10 +383,16 @@ class AssistantRuntime:
                         **({"parentRunId": plan.parent_turn_id} if plan.parent_turn_id else {}),
                     },
                 )
-                turn, cleanup = await self._builder(plan, emit, slot)
-                running.turn = turn
-                turn.take_steered = lambda leaf: self._take_steered(running, leaf)
-                await turn.run()
+                # An answered card still does its action now: the person said
+                # yes to it now, not after the restart.
+                if "resume" not in plan.extra and self._pause_due(running):
+                    paused_early = True
+                else:
+                    turn, cleanup = await self._builder(plan, emit, slot)
+                    running.turn = turn
+                    turn.take_steered = lambda leaf: self._take_steered(running, leaf)
+                    turn.pause_due = lambda: self._pause_due(running)
+                    await turn.run()
             except anyio.get_cancelled_exc_class():
                 raise
             except Exception as exc:
@@ -349,7 +400,9 @@ class AssistantRuntime:
         # the end of every turn, whatever happened: never cut short
         with anyio.CancelScope(shield=True):
             try:
-                await self._finish(plan, turn, running, failure, run_event, started)
+                await self._finish(
+                    plan, turn, running, failure, run_event, started, paused_early=paused_early
+                )
             except Exception as exc:  # the end must never raise
                 _log.error("assistant.finish_failed", turn_id=plan.turn_id, error=detail(exc))
                 self._release(plan, "failed", "internal")
@@ -376,8 +429,12 @@ class AssistantRuntime:
         failure: BaseException | None,
         run_event: Callable[[str, dict[str, Any]], None],
         started: float,
+        *,
+        paused_early: bool = False,
     ) -> None:
-        state = turn.state if turn is not None else TurnState()
+        state = turn.state if turn is not None else TurnState(leaf_id=plan.parent_id)
+        if paused_early:
+            state.ending = PAUSED_UPDATE
         error: Failure | None = None
         error_detail: str | None = None
         if running.stop_requested and failure is None:
@@ -406,6 +463,14 @@ class AssistantRuntime:
             self._cancel_open_calls(turn)
         if error is not None:
             self._keep_error(plan, state, error)
+        paused = ending == PAUSED_UPDATE
+        after_update: dict[str, Any] | None = None
+        if paused:
+            after_update = {
+                **(self._pause_data(plan, state) if self._pause_data is not None else {}),
+                "parent_id": state.leaf_id,
+            }
+            self._keep_pause(plan, state)
         if self._finisher is not None and turn is not None:
             try:
                 with anyio.move_on_after(5):
@@ -419,7 +484,7 @@ class AssistantRuntime:
             else None
         )
         status = "failed" if error else ("stopped" if ending == "stopped" else "done")
-        if ending in ("awaiting_confirm", "awaiting_input"):
+        if paused or ending in ("awaiting_confirm", "awaiting_input"):
             status = "paused"
         self.store.finish_turn(
             plan.turn_id,
@@ -440,7 +505,11 @@ class AssistantRuntime:
                 "tool_ms": state.tool_ms,
                 "model_digest": state.model_digest,
             },
-            flags={"stopped": ending == "stopped", "context_dropped": state.context_dropped},
+            flags={
+                "stopped": ending == "stopped",
+                "context_dropped": state.context_dropped,
+                **({"after_update": after_update} if after_update is not None else {}),
+            },
         )
         self._record(ending, ttft_ms, tps, state.load_ms)
         assistant_id = state.text_message_id or state.step_message_id
@@ -470,6 +539,11 @@ class AssistantRuntime:
                 },
             )
         else:
+            if paused:
+                run_event(
+                    "paused",
+                    {"runId": plan.turn_id, "resumeAfter": "update", "text": PAUSED_TEXT},
+                )
             run_event(
                 "done", {"ending": ending, "assistantMessageId": assistant_id, "usage": usage}
             )
@@ -477,7 +551,7 @@ class AssistantRuntime:
         hold = HOLD_FOR.get(ending) or ("error" if error else None)
         if running.restart and ending == "stopped":
             hold = None  # stopped for a steered message: it starts next
-        if state.draft_ids and hold is None:
+        if state.draft_ids and hold is None and not paused:
             hold = "suggested_order"
         waiting = bool(self.store.queued(plan.conversation_id))
         if hold is not None and (waiting or hold in ("card", "question")):
@@ -507,6 +581,18 @@ class AssistantRuntime:
             )
             state.step_message_id = mid
         self.store.update_message(mid, meta={"error": {"code": f.code, "message": f.message}})
+
+    def _keep_pause(self, plan: TurnPlan, state: TurnState) -> None:
+        """An empty answer that says the turn is paused, so a reload shows it
+        too. It goes when the turn goes on (``ChatStore.settle_paused``)."""
+        state.step_message_id = state.text_message_id = self.store.add_message(
+            plan.conversation_id,
+            "assistant",
+            "",
+            parent_id=state.leaf_id,
+            turn_id=plan.turn_id,
+            meta={"placeholder": True, "ending": PAUSED_UPDATE},
+        )
 
     def _close_partial(self, turn: ChatTurn, ending: str, failed: bool) -> None:
         s = turn.state

@@ -150,7 +150,7 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-PRIV-7 | The console loads no third-party script, font or tracker. | must | existing: CSP allows own origin only (`docs/security.md:141-147`). | GDPR Art. 25 |
 | REQ-QUAL-PRIV-8 | A personal-data breach runbook names who decides, how affected users are told, and the 72 hour notice to the authority. | should | new: no breach runbook in `docs/runbooks/`. | GDPR Art. 33, 34 |
 | REQ-QUAL-PRIV-9 | Push, Telegram and email texts carry no amounts or holdings unless the user opts in. | must | partial: notif TRADE-7. | GDPR Art. 25 |
-| REQ-QUAL-PRIV-10 | The assistant sends prompts only to the configured model endpoint and keeps chats only as long as the retention table says. | must | partial: local model by default (`docs/security.md:218`); chat retention is new. | GDPR Art. 5, AIACT |
+| REQ-QUAL-PRIV-10 | The assistant sends prompts only to the configured model endpoint and keeps chats only as long as the retention table says. | must | existing: the model clients use the configured address and follow no redirect, and a model outside the network waits for an admin (`src/stonks/assistant/model.py`, `src/stonks/assistant/ollama.py`, `check_remote`). Chats, unused files and reported answers go on the days in `docs/retention.md` (`src/stonks/assistant/chat_retention.py`, rule `src/stonks/retention/rules/chats.py`, the daily `assistant_purge` job). Tests: `tests/unit/assistant/test_prompt_destination.py`, `tests/integration/app/multiuser/test_assistant_chat_admin.py`. | GDPR Art. 5, AIACT |
 
 ## 6. Accessibility (A11Y), WCAG 2.2 AA
 

@@ -9,14 +9,16 @@ import anyio
 import pytest
 from fastapi.testclient import TestClient
 
-from stonks.accounts import Role
+from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.api import create_app
 from stonks.app.briefings import BriefingPrefsUpdate
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.assistant import briefings
-from stonks.assistant.briefings import BriefingPrefs
+from stonks.assistant.briefings import BriefingBook, BriefingPrefs
 from stonks.assistant.fake import FakeChatModel, Script, call
+from stonks.assistant.model import ModelError
+from stonks.production.live.stamp import BookStamps
 from stonks.scheduling.jobs import briefing_outcome
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
@@ -85,7 +87,9 @@ def test_a_run_briefs_only_who_asked_with_read_tools_only(world, settings):
     assert event.audience.user_ids == (alice,)
     # Its own category (REQ-NOTIF-ROUTE-14), so muting it leaves system alerts.
     assert event.category == "briefing" and event.dedupe_key == "briefing:pre_open:2026-03-20"
-    assert event.body.startswith("No halts.")
+    # The push is a teaser: the text stays in the app (REQ-NOTIF-BRIEF-5).
+    assert "No halts" not in event.body and "ready" in event.body
+    assert not any(c.isdigit() for c in event.title + event.body)
     # the model saw read tools only; the write it asked for never ran
     _, tools, _ = model.requests[0]
     assert "list_halts" in tools and "place_order" not in tools
@@ -93,6 +97,7 @@ def test_a_run_briefs_only_who_asked_with_read_tools_only(world, settings):
     with SqliteState(settings.state.path) as state:
         [conv] = state.sql("SELECT * FROM assistant_conversations WHERE owner_id = ?", [alice])
         assert conv["research_only"] == 1
+        assert event.deep_link == f"/assistant/{conv['id']}"
         assert state.count_rows("orders") == orders_before
 
 
@@ -121,3 +126,88 @@ def test_prefs_routes(world):
         assert put.status_code == 200 and put.json()["post_close"] is True
         run = c.post("/api/assistant/briefings/run", json={"kind": "pre_open"}, headers=headers)
         assert run.status_code == 403
+
+
+def _answer(settings, owner: str) -> str:
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT m.content FROM assistant_messages m JOIN assistant_conversations c"
+            " ON c.id = m.conversation_id WHERE c.owner_id = ? AND m.role = 'assistant'"
+            " ORDER BY m.id",
+            [owner],
+        )
+    return rows[-1]["content"]
+
+
+def test_a_briefing_names_each_portfolio_with_its_stamp(world, settings, monkeypatch):
+    svc, app, model, sent, alice, _ = world
+    with SqliteState(settings.state.path) as state:
+        repo = PortfolioRepository(state)
+        scope = Scope.for_user(UserRepository(state).get(alice))
+        repo.create(scope, name="Main book")
+        live = repo.create(scope, name="Real one")
+        briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
+    monkeypatch.setattr(BookStamps, "_read_live", lambda self, pid: pid == live.id)
+    anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    prompt = next(m.content for m in model.requests[0][0] if m.role == "user")
+    assert "Main book (PAPER)" in prompt and "Real one (LIVE)" in prompt
+    # the model left them out, so the stored briefing says it first
+    assert _answer(settings, alice).startswith("Portfolios: ")
+    assert "Main book (PAPER)" in _answer(settings, alice)
+    assert "Real one (LIVE)" in _answer(settings, alice)
+    assert len(sent) == 1 and "Main book" not in sent[0].body
+
+
+def test_stamps_in_the_answer_are_kept_and_wrong_ones_corrected():
+    books = [BriefingBook("Main", "PAPER"), BriefingBook("IBKR", "LIVE")]
+    good = "**Main** (PAPER) is flat.\nIBKR (LIVE) is up."
+    assert briefings.with_stamps(good, books) == good
+    wrong = "Main (LIVE) is flat. IBKR (LIVE) is up."
+    assert briefings.with_stamps(wrong, books).startswith("Portfolios: Main (PAPER), IBKR (LIVE).")
+    assert briefings.with_stamps("Nothing.", []) == "Nothing."
+    assert briefings.prompt_for("pre_open", []) == briefings.PROMPTS["pre_open"]
+
+
+def test_a_model_that_is_down_sends_nothing_and_tells_admins_once_a_day(world, settings):
+    svc, app, model, _, alice, bob = world
+    svc.briefings._publish = None  # the real router: it keeps the once-a-day rule
+    ada = add_user(settings.state.path, "ada@example.com", Role.ADMIN)
+    with SqliteState(settings.state.path) as state:
+        for uid in (alice, bob):
+            briefings.set_prefs(state, uid, BriefingPrefs(pre_open=True, post_close=True))
+    model.offline = "refused"
+    for kind in ("pre_open", "post_close"):
+        view = anyio.run(svc.briefings.run, app, kind, DAY)
+        assert (view.people, view.sent) == (2, 0)
+        assert view.skipped == "the model is not reachable"
+    assert briefing_outcome(view.model_dump(mode="json")).status == "skipped"
+    assert model.requests == []
+    with SqliteState(settings.state.path) as state:
+        assert state.count_rows("assistant_conversations") == 0
+        rows = state.sql("SELECT user_id, title FROM alerts WHERE user_id = ?", [ada])
+        assert [r["title"] for r in rows] == ["Briefings were not sent"]
+        assert not state.sql("SELECT 1 FROM alerts WHERE user_id IN (?, ?)", [alice, bob])
+    anyio.run(svc.briefings.run, app, "pre_open", date(2026, 3, 23))
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT 1 FROM alerts WHERE user_id = ?", [ada])
+    assert len(rows) == 2, "the next day says it again"
+
+
+def test_a_model_lost_during_the_run_stops_it(world, settings):
+    svc, app, model, sent, alice, bob = world
+    with SqliteState(settings.state.path) as state:
+        for uid in (alice, bob):
+            briefings.set_prefs(state, uid, BriefingPrefs(pre_open=True))
+    model.turns = [Script(error="gone")]
+    pings = iter([None, "gone"])
+
+    async def ping() -> None:
+        if (problem := next(pings)) is not None:
+            raise ModelError(problem)
+
+    model.ping = ping
+    view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    assert (view.sent, view.failed) == (0, 2)
+    assert len(model.requests) == 1, "the second person was not tried"
+    [event] = sent
+    assert event.audience.kind == "admins"

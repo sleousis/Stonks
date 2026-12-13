@@ -79,6 +79,8 @@ CANCELLED = {"ok": False, "error": "cancelled"}
 NOT_RUN = "Not run: "
 NOT_OFFERED = "Not run: the tool {name!r} is not available in this chat."
 BAD_JSON = "Not run: the tool arguments were not valid JSON."
+#: The ending of a turn the app paused to restart (REQ-OPS-CD-53).
+PAUSED_UPDATE = "paused_update"
 SKIPPED = "Not run: an earlier action in this step waits for the person."
 RESEARCH_ONLY = "Not run: the assistant is research only right now, so it cannot change anything."
 TIMED_OUT = "The tool did not answer within {seconds:g} s."
@@ -147,6 +149,9 @@ class TurnInput:
     notes: tuple[str, ...] = ()
     #: Steps already used (keep going adds more).
     extra_steps: int = 0
+    #: What the first half of a turn paused for an update had done
+    #: (:meth:`TurnState.carry`).
+    carried: dict[str, Any] | None = None
     #: Tools the person allowed for the rest of this chat ("don't ask again").
     allowed_tools: frozenset[str] = frozenset()
 
@@ -200,6 +205,31 @@ class TurnState:
     #: The prompt tokens of the last model call (context use).
     last_prompt_tokens: int = 0
 
+    def carry(self) -> dict[str, Any]:
+        """What the second half of a paused turn must still know, as plain
+        JSON: the tools that answered (the claim check), the changes and
+        drafts (the outcome line), and that external text was read (reads
+        only from then on, CHAT-SAFE-5). Never a tool's result."""
+        return {
+            "external_seen": self.external_seen,
+            "tools": [{k: p[k] for k in ("toolCallId", "tool")} for p in self.tool_payloads],
+            "changes": self.changes,
+            "not_checked": self.not_checked,
+            "draft_ids": self.draft_ids,
+        }
+
+    @classmethod
+    def start(cls, leaf_id: int | None, carried: dict[str, Any] | None = None) -> TurnState:
+        c = carried or {}
+        return cls(
+            leaf_id=leaf_id,
+            external_seen=bool(c.get("external_seen")),
+            tool_payloads=list(c.get("tools", [])),
+            changes=list(c.get("changes", [])),
+            not_checked=list(c.get("not_checked", [])),
+            draft_ids=list(c.get("draft_ids", [])),
+        )
+
 
 def _status(phase: str, **extra: Any) -> dict[str, Any]:
     return {"phase": phase, "startedAt": int(time.time() * 1000), **extra}
@@ -234,7 +264,7 @@ class ChatTurn:
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
     ) -> None:
         self.input = turn
-        self.state = TurnState(leaf_id=turn.parent_id)
+        self.state = TurnState.start(turn.parent_id, turn.carried)
         self._store = store
         self._model = model
         self._bridge = bridge
@@ -268,6 +298,9 @@ class ChatTurn:
         self._wall_ms = wall_ms
         #: Set by the runtime: pulls messages sent with "send now" into the turn.
         self.take_steered: TakeSteered | None = None
+        #: Set by the runtime: true when the app wants to restart, so the turn
+        #: pauses before its next model call (REQ-OPS-CD-53).
+        self.pause_due: Callable[[], bool] = lambda: False
         self._started = clock()
         #: Calls whose TOOL_CALL_START went out while the model streamed.
         self._started_calls: set[str] = set()
@@ -371,6 +404,14 @@ class ChatTurn:
         turn: ModelTurn | None = None
         repeated = False
         async with self._slot():
+            # Every tool call so far has its answer stored and the model has
+            # not started: the one point where a turn can stop and go on
+            # later without doing anything twice. A call with a one-time
+            # note (a retry, the last summary) finishes instead.
+            if not extra and self.pause_due():
+                self.state.model_calls -= 1
+                self.state.ending = PAUSED_UPDATE
+                return None
             # the phase follows what really arrives (thinking, a tool, text)
             self.status("queued", ahead=0)
             self._begin_call()

@@ -445,6 +445,20 @@ function summaryOf(
 }
 
 /**
+ * A turn paused for an update goes on as a new run: its first half loses the
+ * "Paused" line, and an answer that had nothing yet makes room.
+ */
+function continued(
+  messages: readonly ChatMessage[],
+  parentRunId: string | undefined,
+): ChatMessage[] {
+  return messages.flatMap((m) => {
+    if (!parentRunId || m.runId !== parentRunId || m.ending !== 'paused_update') return [m];
+    return m.parts.length ? [{ ...m, ending: null }] : [];
+  });
+}
+
+/**
  * The pure reducer over the AG-UI events of Appendix A (spec 9.2). Events at
  * or below `lastSeq` are replays and are ignored, so a reattach never shows
  * text twice (CHAT-FAIL-4). Order comes from the server's seq, never the
@@ -470,7 +484,7 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
         answerKey,
       };
       // A held or failed bubble for this user message is now sent.
-      const messages = s.messages.map((m) =>
+      const messages = continued(s.messages, event.input.parentRunId).map((m) =>
         m.role === 'user' && m.id === event.input.userMessageId && m.local
           ? { ...m, local: null }
           : m,

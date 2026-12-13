@@ -143,3 +143,92 @@ def test_the_purge_removes_old_deleted_chats_with_a_tombstone(app, client, peopl
             "SELECT counts_json FROM assistant_purges WHERE conversation_id = ?", [cid]
         )
     assert json.loads(tomb[0]["counts_json"])["messages"] >= 2
+
+
+def _file(state, file_id: str, owner: str, at: str) -> None:
+    state.execute(
+        "INSERT INTO assistant_attachments (id, owner_id, conversation_id, kind, name, mime,"
+        " size_bytes, sha256, rel_path, created_at)"
+        " VALUES (?, ?, NULL, 'text', 'a.txt', 'text/plain', 1, ?, ?, ?)",
+        [file_id, owner, file_id, f"gone/{file_id}.txt", at],
+    )
+
+
+def test_the_purge_follows_the_retention_table(app, client, people, model, settings):
+    """REQ-QUAL-PRIV-10: chats, unused files and reported answers go on time,
+    and the retention table's check agrees before and after."""
+    from stonks.retention import RetentionContext, retention_rules
+
+    owner = people["alice"]["id"]
+    alice = people["alice"]["headers"]
+    old_chat, pinned, fresh = (_answered(app, client, alice, model) for _ in range(3))
+    chat = app.state.services.assistant_chat
+    chat.config.retention_days = 30
+    settings.assistant.retention_days = 30
+    old = (datetime.now(UTC) - timedelta(days=31)).isoformat(timespec="seconds")
+    recent = datetime.now(UTC).isoformat(timespec="seconds")
+    rule = next(r for r in retention_rules() if r.id == "assistant_chats")
+
+    def due() -> int:
+        with SqliteState(settings.state.path) as state:
+            ctx = RetentionContext(
+                settings=settings.retention,
+                now=datetime.now(UTC),
+                state=state,
+                assistant=settings.assistant,
+            )
+            return rule.apply(ctx)["due"]
+
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE assistant_conversations SET updated_at = ? WHERE id IN (?, ?)",
+            [old, old_chat, pinned],
+        )
+        state.execute(
+            "UPDATE assistant_conversations SET pinned_at = ? WHERE id = ?", [old, pinned]
+        )
+        _file(state, "att_unsent", owner, old)
+        _file(state, "att_new", owner, recent)
+        _file(state, "att_sent_old", owner, old)
+        _file(state, "att_sent_fresh", owner, old)
+        for cid, att in ((old_chat, "att_sent_old"), (fresh, "att_sent_fresh")):
+            state.execute(
+                "UPDATE assistant_messages SET attachments_json = ?"
+                " WHERE conversation_id = ? AND role = 'user'",
+                [json.dumps([att]), cid],
+            )
+        for case, status, at in (
+            ("cas_old", "new", old),
+            ("cas_promoted", "promoted", old),
+            ("cas_new", "new", recent),
+        ):
+            state.execute(
+                "INSERT INTO assistant_cases (id, user_id, frozen_json, status, created_at)"
+                " VALUES (?, ?, '{}', ?, ?)",
+                [case, owner, status, at],
+            )
+    assert due() == 3  # one chat, one unsent file, one reported answer
+    assert chat.purge() == 1
+    assert due() == 0
+    with SqliteState(settings.state.path) as state:
+        chats = {r["id"] for r in state.sql("SELECT id FROM assistant_conversations")}
+        files = {r["id"] for r in state.sql("SELECT id FROM assistant_attachments")}
+        cases = {r["id"] for r in state.sql("SELECT id FROM assistant_cases")}
+    assert chats == {pinned, fresh}
+    assert files == {"att_new", "att_sent_fresh"}
+    assert cases == {"cas_promoted", "cas_new"}
+
+
+def test_the_retention_table_shows_the_chat_days_in_use(settings):
+    from stonks.app.data_rules import retention_table
+
+    settings.assistant.retention_days = 45
+    settings.assistant.deleted_retention_days = 3
+    row = next(r for r in retention_table(settings) if r.rule == "assistant_chats")
+    assert (
+        row.keep.startswith("45 days after the last message") and "3 days in Recently" in row.keep
+    )
+    assert row.personal and "assistant_purge" in row.removed_by
+    settings.assistant.retention_days = 0
+    row = next(r for r in retention_table(settings) if r.rule == "assistant_chats")
+    assert row.keep.startswith("no limit")

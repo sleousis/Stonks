@@ -35,7 +35,7 @@ def show() -> None:
     from stonks.app.data_rules import retention_table
 
     table = Table("rule", "records", "kept", "removed by")
-    for row in retention_table(_context().settings.retention):
+    for row in retention_table(_context().settings):
         table.add_row(row.rule, ", ".join(row.tables), row.keep, row.removed_by)
     Console().print(table)
 
