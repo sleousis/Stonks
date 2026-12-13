@@ -8,6 +8,7 @@ import { DataTable, TableCell, type TableColumn } from '../ui/data-table/data-ta
 import { StatTile } from '../ui/stat-tile';
 import { numOrNa, pctOrNa } from './result-figures';
 import { ValueText } from '../ui/value-text';
+import { ResearchOnly } from '../ui/research-only';
 
 /** One plain sentence under the table: what IC means. */
 export const IC_EXPLANATION = msg(
@@ -35,9 +36,11 @@ export function signalIcEmptyText(r: Pick<SignalIcView, 'note' | 'n_tickers'>): 
 @Component({
   selector: 'app-signal-ic-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText, DataTable, TableCell, StatTile, TranslatePipe],
+  imports: [ResearchOnly, ValueText, DataTable, TableCell, StatTile, TranslatePipe],
   template: `
     @let r = result();
+    <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
+    <app-research-only kind="simulated" />
     @if (r.status !== 'ok') {
       <p class="note" role="status">{{ emptyText() }}</p>
     } @else {
