@@ -41,7 +41,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 95 | 53 | 17 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 61 | 73 | 22 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2973** | **2022** | **832** | **119** | **1575** | **574** | **341** | **483** |
+| **Total** | | **2973** | **2022** | **832** | **119** | **1581** | **573** | **336** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
