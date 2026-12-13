@@ -302,3 +302,30 @@ def test_the_first_portfolio_wins_a_same_second_tie(client, people, market, sett
     assert client.post("/api/screener/run", json=body, headers=alice).json()["base_currency"] == (
         "EUR"
     )
+
+
+def test_a_screen_too_slow_for_a_request_asks_for_the_job(client, people, market, settings):
+    """REQ-UNIV-XC-2: refused with a reason, and the job has no such limit."""
+    settings.screener.request_seconds = 0.000001
+    vic = people["vic"]["headers"]
+    body = {"spec": {"sort_by": "return_12m"}, "as_of": AS_OF}
+    for path in ("run", "size"):
+        res = client.post(f"/api/screener/{path}", json=body, headers=vic)
+        assert res.status_code == 409, res.text
+        assert res.json()["code"] == "needs_job"
+        assert "background job" in res.json()["detail"]
+    queued = client.post("/api/screener/jobs", json=body, headers=vic)
+    job = client.app.state.services.runner.wait(queued.json()["id"], timeout=30)
+    assert job.status == "succeeded", job.error
+
+
+def test_the_saved_screens_cap_is_a_plain_409(client, people, market, monkeypatch):
+    from stonks.app import screener as module
+
+    monkeypatch.setattr(module, "MAX_SCREENS", 1)
+    alice = people["alice"]["headers"]
+    first = client.post("/api/screener/screens", json={"name": "A", "spec": {}}, headers=alice)
+    assert first.status_code == 201
+    over = client.post("/api/screener/screens", json={"name": "B", "spec": {}}, headers=alice)
+    assert over.status_code == 409
+    assert "at most 1 saved screens" in over.json()["detail"]

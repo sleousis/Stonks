@@ -335,6 +335,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  needs_job: {
+    status: 409,
+    meaning: 'This takes longer than a request may.',
+    action: 'Start it as a background job. The detail names the route.',
+    refusal: false,
+    generic: false,
+  },
   not_authenticated: {
     status: 401,
     meaning: 'You are signed out.',

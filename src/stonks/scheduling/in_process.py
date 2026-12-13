@@ -378,10 +378,7 @@ def in_process_api_housekeeping(ctx: RunContext) -> JobOutcome:
 @IN_PROCESS_ACTIONS.register("screen_alerts")
 def in_process_screen_alerts(ctx: RunContext) -> JobOutcome:
     """Every due screen alert of every person on the day's data."""
-    from stonks.app.screen_alerts import ScreenAlertService
-
-    service = ScreenAlertService(_executor(ctx).services.context)
-    out = service.evaluate(as_of=ctx.fire.as_of)
+    out = _executor(ctx).services.screen_alerts.evaluate(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
 
 

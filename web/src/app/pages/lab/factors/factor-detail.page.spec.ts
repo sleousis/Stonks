@@ -48,11 +48,24 @@ function job(id: string, kind: string, patch: Partial<Job> = {}): Job {
   };
 }
 
+const VALUES = {
+  factor_id: 'mom_12_1',
+  as_of: '2026-09-25',
+  direction: 1,
+  values: [
+    { ticker: 'AAA.US', value: 0.31, rank: 1 },
+    { ticker: 'BBB.US', value: -0.02, rank: 2 },
+  ],
+  missing: ['CCC.US'],
+};
+
 describe('FactorDetailPage', () => {
   let fixture: ComponentFixture<FactorDetailPage>;
   let controller: HttpTestingController;
   let el: HTMLElement;
   let posted: Record<string, unknown>;
+  /** The server refuses the values inside a request (409 `needs_job`). */
+  let valuesNeedJob = false;
   /** The stored universes the page reads; empty for a fresh install. */
   let universes: unknown[] = [];
 
@@ -87,7 +100,10 @@ describe('FactorDetailPage', () => {
     await settle();
   }
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    valuesNeedJob = false;
+    controller.verify();
+  });
 
   function respond(req: TestRequest): void {
     const path = new URL(req.request.urlWithParams, 'http://localhost').pathname;
@@ -97,16 +113,15 @@ describe('FactorDetailPage', () => {
         case '/api/factors/check':
           return req.flush({ ok: true, canonical: '$close / Ref($close, 5)', lookback_bars: 5 });
         case '/api/factors/values':
-          return req.flush({
-            factor_id: 'mom_12_1',
-            as_of: '2026-09-25',
-            direction: 1,
-            values: [
-              { ticker: 'AAA.US', value: 0.31, rank: 1 },
-              { ticker: 'BBB.US', value: -0.02, rank: 2 },
-            ],
-            missing: ['CCC.US'],
-          });
+          if (valuesNeedJob) {
+            return req.flush(
+              { status: 409, code: 'needs_job', detail: 'Run it as a background job.' },
+              { status: 409, statusText: 'Conflict' },
+            );
+          }
+          return req.flush(VALUES);
+        case '/api/factors/values/jobs':
+          return req.flush(job('fv-1', 'factor_values', { status: 'queued', progress: 0 }));
         case '/api/factors/tearsheets':
           return req.flush(job('ts-1', 'factor_tearsheet', { status: 'queued', progress: 0 }));
         case '/api/lab/runs':
@@ -124,6 +139,10 @@ describe('FactorDetailPage', () => {
         return req.flush(page([WATCHLIST]));
       case '/api/catalog/strategies':
         return req.flush([...CATALOG, FACTOR_CLASS]);
+      case '/api/jobs/fv-1':
+        return req.flush(job('fv-1', 'factor_values'));
+      case '/api/factors/values/jobs/fv-1/result':
+        return req.flush(VALUES);
       case '/api/jobs/ts-1':
         return req.flush(job('ts-1', 'factor_tearsheet'));
       case '/api/factors/tearsheets/ts-1/result':
@@ -214,6 +233,19 @@ describe('FactorDetailPage', () => {
     const rows = [...values.querySelectorAll('tbody tr')].map((r) => r.textContent!);
     expect(rows[0]).toContain('AAA.US');
     expect(values.textContent).toContain('No value for 1 name: CCC.US');
+  });
+
+  it('reads the values through a job when the server asks for one', async () => {
+    valuesNeedJob = true;
+    await open('mom_12_1');
+    const values = panel('Values on a date');
+    pick(basket(), '#fd-universe', 'sp40');
+    submit(values);
+    await settle();
+    expect(posted['/api/factors/values/jobs']).toEqual(posted['/api/factors/values']);
+    expect(values.querySelector('tbody tr')!.textContent).toContain('AAA.US');
+    expect(values.querySelector('app-error-state')).toBeNull();
+    expect(values.querySelector('app-job-progress')).toBeNull();
   });
 
   it('runs a tear sheet on typed tickers and shows the result', async () => {

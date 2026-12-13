@@ -57,7 +57,7 @@ def run_screen(
 ) -> ScreenResult:
     """Run a screen (or one of your saved ones) on the lake as it was on
     ``as_of`` (default today). Only data known on that day counts."""
-    return services.screener.run(principal, body)
+    return services.screener.run(principal, body, bounded=True)
 
 
 @router.post(
@@ -71,7 +71,7 @@ def size_screen(
 ) -> ScreenSize:
     """Count a screen's candidates before running it (no metric is read):
     over the cap it would fail, above the job threshold run it as a job."""
-    return services.screener.size(principal, body)
+    return services.screener.size(principal, body, bounded=True)
 
 
 @router.post(

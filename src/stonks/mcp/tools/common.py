@@ -273,6 +273,17 @@ class ToolContext:
     ) -> Any:
         return await self.call(self.api.post(path, body), hints)
 
+    async def post_or_job(self, path: str, body: dict[str, Any], job_path: str) -> dict[str, Any]:
+        """POST ``path``. When the API says the work needs a background job
+        (``needs_job``), start it at ``job_path`` and return the job."""
+        try:
+            return await self.api.post(path, body)
+        except ApiError as exc:
+            if exc.code != "needs_job":
+                raise ToolError(self.api.redact(str(exc))) from None
+        job = await self.post(job_path, body)
+        return {"job": job, "next": "too slow for one call: use wait_for_job with this job's id"}
+
     async def patch(self, path: str, body: dict[str, Any], *, hints: Hints | None = None) -> Any:
         return await self.call(self.api.patch(path, body), hints)
 

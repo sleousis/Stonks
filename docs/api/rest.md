@@ -335,6 +335,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
 | POST | `/api/factors/values` | Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [FactorValuesView](#factorvaluesview) |
+| POST | `/api/factors/values/jobs` | Start Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [Job](#job) |
+| GET | `/api/factors/values/jobs/{job_id}/result` | Get Factor Values Result | `data.read` |  | [FactorValuesView](#factorvaluesview) |
 | GET | `/api/factors/{factor_id}` | Get Factor | sign-in |  | [FactorView](#factorview) |
 
 ## fx endpoints
@@ -491,6 +493,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/coverage` | List Coverage | sign-in |  | [Page_CoverageRow_](#page_coveragerow_) |
 | GET | `/api/market/data-coverage` | Get Data Coverage | sign-in |  | [DataCoverage](#datacoverage) |
 | GET | `/api/market/indices` | List Indices | sign-in |  | list[[IndexView](#indexview)] |
+| POST | `/api/market/indices/{index_id}/fetch` | Start Index Fetch | `lab.run` |  | [Job](#job) |
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
@@ -674,8 +677,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/screener/alerts` | List Screen Alerts | sign-in |  | [Page_ScreenAlertView_](#page_screenalertview_) |
-| POST | `/api/screener/alerts/evaluate` | Evaluate Screen Alerts | `operations.run` | [ScreenAlertRunRequest](#screenalertrunrequest) \| null | [ScreenAlertRunView](#screenalertrunview) |
+| POST | `/api/screener/alerts/evaluate` | Evaluate Screen Alerts | `operations.run` | [ScreenAlertRunRequest](#screenalertrunrequest) \| null | [Job](#job) |
 | GET | `/api/screener/alerts/events` | List Screen Alert Events | sign-in |  | [Page_ScreenAlertEventView_](#page_screenalerteventview_) |
+| GET | `/api/screener/alerts/runs/{job_id}/result` | Get Screen Alert Run Result | `operations.run` |  | [ScreenAlertRunView](#screenalertrunview) |
 | POST | `/api/screener/jobs` | Submit Screen Job | `data.read` | [ScreenRunRequest](#screenrunrequest) | [Job](#job) |
 | GET | `/api/screener/jobs/{job_id}/result` | Get Screen Job Result | `data.read` |  | [ScreenResult](#screenresult) |
 | GET | `/api/screener/metrics` | List Metrics | sign-in |  | list[[MetricView](#metricview)] |
@@ -924,6 +928,7 @@ it leaves a `request.refused` row in the audit log.
 | `model_first_byte_timeout` | 504 | The assistant's model did not start answering in time. | Try again, or pick a smaller model. |
 | `monitor_unavailable` | 503 | The platform monitor cannot be read now. | Try again in a minute. |
 | `name_invalid` | 422 | The name is not allowed. | Pick another name. |
+| `needs_job` | 409 | This takes longer than a request may. | Start it as a background job. The detail names the route. |
 | `not_authenticated` | 401 | You are signed out. | Sign in again. |
 | `not_configured` | 503 | A setting or key this needs is missing on the server. | Ask your admin to set it up. |
 | `not_deleted` | 409 | The item could not be deleted now. | Try again in a moment. |

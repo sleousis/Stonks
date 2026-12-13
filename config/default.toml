@@ -529,6 +529,10 @@ months = 12
 # computes every time. A panel is dropped as soon as the data it read changes.
 cache = "parquet"
 # cache_dir = "data/factor_panels"  # omit: factor_panels next to the lake file
+# Factor values on a date run inside the request up to values_job_tickers
+# names and request_seconds seconds. Anything bigger runs as a job.
+values_job_tickers = 1000
+request_seconds = 2
 
 [deploy]
 # Automatic deploys of main on the home PC (docs/deploy.md, "Automatic deploys
@@ -557,6 +561,14 @@ max_candidates = 10000
 job_threshold = 1000
 cache_seconds = 300
 cache_entries = 32
+# A screen slower than request_seconds runs as a background job instead.
+request_seconds = 2
+# Screen alerts: how many one person may hold, the seconds one screen may run
+# before it is cut off, and the seconds the whole run may take (the tick
+# starts three minutes after it).
+max_alerts = 20
+alert_seconds = 30
+alert_run_seconds = 120
 
 [calendar_push]
 # Push earnings and ex-dividend dates into a Google Calendar the person

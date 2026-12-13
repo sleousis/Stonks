@@ -10,7 +10,15 @@ import pytest
 
 from stonks.accounts import Role, UserRepository
 from stonks.notify.events import Event
-from stonks.screener.alerts import finding_event, is_due, load_alerts, run_screen_alerts
+from stonks.scheduling.config import default_jobs
+from stonks.screener.alerts import (
+    ScreenAlertFinding,
+    finding_event,
+    is_due,
+    load_alerts,
+    run_screen_alerts,
+)
+from stonks.screener.settings import ScreenerSettings
 from stonks.screener.spec import ScreenSpec
 from stonks.store.state import SqliteState
 
@@ -167,3 +175,67 @@ def test_the_event_names_at_most_a_few_tickers():
     assert event.title == "9 new names in Momentum"
     assert event.body.startswith("T0.US, T1.US, T2.US, T3.US, T4.US and 4 more")
     assert event.dedupe_key == "screen:scr_1:2026-09-28"
+
+
+# ---- research only, bounded in time (REQ-UNIV-SALRT-7, REQ-UNIV-SALRT-8) -----------------
+
+
+def test_the_text_says_research_match_and_never_nudges():
+    event = finding_event(
+        ScreenAlertFinding("scr_1", "usr_1", "Cheap", MONDAY, ("AAA.US", "BBB.US"), 7)
+    )
+    assert event.body == (
+        "AAA.US, BBB.US now match. 7 match in all. This is a research match, not a signal to trade."
+    )
+    words = set(f"{event.title} {event.body}".lower().replace(".", " ").split())
+    assert not words & {"buy", "sell", "order", "orders", "now!", "opportunity", "recommend"}
+    # It opens the screen, never an order ticket.
+    assert event.deep_link == "/screener?screen=scr_1"
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_the_run_stops_at_its_budget_and_the_missed_alert_goes_first_next_time(state, owner):
+    for i in (1, 2, 3):
+        _screen(state, owner, sid=f"scr_{i}", name=f"S{i}")
+        state.execute(
+            "UPDATE screen_alerts SET updated_at = ? WHERE screen_id = ?",
+            [f"2026-09-2{i}T00:00:00+00:00", f"scr_{i}"],
+        )
+    clock = Clock()
+    ran: list[str] = []
+
+    def run(spec: ScreenSpec, as_of: date) -> list[str]:
+        ran.append("x")
+        clock.now += 60
+        return ["AAA.US"]
+
+    kwargs = {"publish": lambda e: None, "run_seconds": 100, "monotonic": clock}
+    out = run_screen_alerts(state, as_of=MONDAY, run=run, now=NOW, **kwargs)
+    assert (out.ran, out.failed) == (2, 1) and len(ran) == 2
+    errors = {
+        r["screen_id"]: r["last_error"]
+        for r in state.sql("SELECT screen_id, last_error FROM screen_alerts")
+    }
+    assert errors["scr_1"] is None and errors["scr_2"] is None
+    assert "ran out of time" in errors["scr_3"]
+    # The one that had no turn is first in line the next day.
+    assert next(r.screen_id for r in load_alerts(state)) == "scr_3"
+
+
+def test_the_default_budget_fits_between_the_job_and_the_tick():
+    offsets = {j.name: j.trigger.offset_minutes for j in default_jobs() if j.name in SLOT}
+    gap = (offsets["tick"] - offsets["screen_alerts"]) * 60
+    s = ScreenerSettings()
+    assert s.max_alerts == 20
+    # The last screen may start just before the budget ends.
+    assert s.alert_run_seconds + s.alert_seconds < gap
+
+
+SLOT = ("screen_alerts", "tick")

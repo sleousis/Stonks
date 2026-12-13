@@ -67,6 +67,11 @@ class UniverseView(BaseModel):
     mine: bool = False
 
 
+#: Size caps (REQ-UNIV-OPEN-2). There is no cap per person (Owner S6).
+MAX_LIST_CSV_MB = 10
+MAX_INDEX_IMPORT_MB = 20
+
+
 class UniverseSharing(BaseModel):
     """The one "shared with everyone" switch (Owner UNIV1)."""
 
@@ -84,7 +89,8 @@ class UniverseUpdate(BaseModel):
     spec: dict[str, Any] = Field(default_factory=dict)
     #: ``list`` only: CSV text with a ``ticker`` column and optional
     #: ``start_date`` / ``end_date`` columns; replaces ``spec``.
-    csv: str | None = Field(default=None, max_length=5_000_000)
+    #: At most 10 MB (409 over it).
+    csv: str | None = None
     #: Why. Needed only for the universe the daily tick trades (Owner
     #: UNIV2); kept in the audit log either way.
     reason: str | None = Field(default=None, max_length=500)
@@ -161,7 +167,8 @@ class IndexHistoryImport(BaseModel):
 
     index_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")
     format: Literal["csv", "json"] = "csv"
-    content: str = Field(min_length=1, max_length=20_000_000)
+    #: At most 20 MB (409 over it).
+    content: str = Field(min_length=1)
     #: Why; needed when the trading universe follows this index (UNIV2).
     reason: str | None = Field(default=None, max_length=500)
 
@@ -181,9 +188,18 @@ def _spec_of(d: UniverseDefinition) -> dict[str, Any]:
     return {"kind": d.kind, "name": d.name, "spec": d.spec}
 
 
+def _check_size(text: str, cap_mb: int, what: str) -> None:
+    """A file over its cap is a plain 409 that names the cap
+    (REQ-UNIV-OPEN-2)."""
+    if len(text) > cap_mb * 1_000_000 or len(text.encode()) > cap_mb * 1_000_000:
+        raise ConflictError(f"{what} can be at most {cap_mb} MB. Split it into smaller files")
+
+
 def _definition_of(universe_id: str, request: UniverseUpdate) -> UniverseDefinition:
     """The validated definition a create or update asks for (422 when not)."""
     spec = request.spec
+    if request.csv is not None:
+        _check_size(request.csv, MAX_LIST_CSV_MB, "a ticker list")
     try:
         if request.csv is not None:
             spec = parse_list_csv(request.csv)
@@ -394,6 +410,7 @@ class UniverseService:
             if trading
             else (request.reason or None)
         )
+        _check_size(request.content, MAX_INDEX_IMPORT_MB, "an index history file")
         try:
             history = parse_index_history(
                 request.content, request.format, index_id=request.index_id

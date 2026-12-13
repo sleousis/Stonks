@@ -504,7 +504,8 @@ Factors (`pages/lab/factors/`, `api/factors.service.ts`):
   shows the canonical form and the warm-up, or why the formula is refused.
 - Below either one sit three tools. Each picks its names with
   `<app-basket-picker>`: a stored universe, a watchlist or typed tickers.
-  - Values on a date: `POST /api/factors/values`, best first.
+  - Values on a date: `POST /api/factors/values`, best first. On 409
+    `needs_job` the same request runs as a job with progress and Cancel.
   - Tear sheet: a job followed over SSE, then
     `<app-factor-tearsheet-result>`. It shows tiles, IC per horizon, a bar
     per bucket, cumulative returns per bucket and top minus bottom, IC by

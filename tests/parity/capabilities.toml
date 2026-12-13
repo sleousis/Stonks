@@ -104,11 +104,15 @@ mcp = "search_instruments"
 [[capability]]
 id = "market.indices"
 domain = "data"
-title = "List market indices and add an index's members to a ticker list"
-routes = ["GET /api/market/indices", "GET /api/market/indices/{index_id}/members"]
-console = ["listIndices", "getIndexMembers"]
+title = "List market indices, fetch one that is not stored, and add its members to a ticker list"
+routes = [
+  "GET /api/market/indices",
+  "GET /api/market/indices/{index_id}/members",
+  "POST /api/market/indices/{index_id}/fetch",
+]
+console = ["listIndices", "getIndexMembers", "startIndexFetch"]
 cli = { limited = "the CLI names an index through stonks universe create --kind index" }
-mcp = ["list_indices", "get_index_members"]
+mcp = ["list_indices", "get_index_members", "fetch_index"]
 
 [[capability]]
 id = "market.bars"
@@ -379,8 +383,12 @@ mcp = "check_factor_expression"
 id = "factors.values"
 domain = "lab"
 title = "Factor values across a universe at a date, ranked"
-routes = ["POST /api/factors/values"]
-console = "getFactorValues"
+routes = [
+  "POST /api/factors/values",
+  "POST /api/factors/values/jobs",
+  "GET /api/factors/values/jobs/{job_id}/result",
+]
+console = ["getFactorValues", "startFactorValues", "getFactorValuesResult"]
 cli = "stonks factors values"
 mcp = "get_factor_values"
 
@@ -2758,7 +2766,7 @@ routes = [
 ]
 console = ["sizeScreen", "submitScreenJob", "getScreenJobResult"]
 cli = { limited = "the CLI runs a screen directly, with the same candidate cap" }
-mcp = { limited = "run_screen runs directly, with the same candidate cap" }
+mcp = { limited = "run_screen starts the job by itself when the screen is too slow" }
 
 [[capability]]
 id = "screener.screens"
@@ -2821,7 +2829,10 @@ mcp = "list_screen_alert_events"
 id = "screener.alerts_run"
 domain = "operations"
 title = "Run every due screen alert now (the scheduler's screen_alerts job)"
-routes = ["POST /api/screener/alerts/evaluate"]
+routes = [
+  "POST /api/screener/alerts/evaluate",
+  "GET /api/screener/alerts/runs/{job_id}/result",
+]
 console = { limited = "an operator job the scheduler runs after each price update" }
 cli = "stonks screener alerts-run"
 mcp = { limited = "an operator job the scheduler runs after each price update" }

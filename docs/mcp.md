@@ -238,7 +238,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_cost_models` | `GET /api/lab/cost-models` |
 | `list_factors`, `get_factor` (the factor library, see [factors](factors.md)) | `GET /api/factors[/{id}]` |
 | `check_factor_expression` (parses a formula, saves nothing) | `POST /api/factors/check` |
-| `get_factor_values` (values at a date, best first) | `POST /api/factors/values` |
+| `get_factor_values` (values at a date, best first; a big universe returns a job) | `POST /api/factors/values` |
 | `list_jobs`, `get_job` | `GET /api/jobs[/{id}]` |
 | `wait_for_job` (polls, then fetches the typed result) | `GET /api/jobs/{id}` + result route |
 | `list_studio_templates`, `get_rule_schema`, `get_studio_capabilities` | `GET /api/studio/templates`, `/schema`, `/capabilities` |
@@ -255,7 +255,8 @@ List-shaped responses come back as `{"items": [...]}`.
 `wait_for_job` returns `{"timed_out", "job", "result"}`. Once the job
 succeeded, `result` is the typed result from `/api/lab/backtests/{id}/result`,
 `/api/lab/runs/{id}/result`, `/api/lab/sweeps/{id}/result`,
-`/api/lab/signal-ic/{id}/result`, `/api/factors/tearsheets/{id}/result`, `/api/lab/ensure/{id}/result`,
+`/api/lab/signal-ic/{id}/result`, `/api/factors/tearsheets/{id}/result`,
+`/api/factors/values/jobs/{id}/result`, `/api/screener/jobs/{id}/result`, `/api/lab/ensure/{id}/result`,
 `/api/ingest/jobs/{id}/result` or `/api/ticks/jobs/{id}/result` (by job kind). Studio jobs have no typed route,
 so their `result` is the job's own. Otherwise `result` is `null`.
 

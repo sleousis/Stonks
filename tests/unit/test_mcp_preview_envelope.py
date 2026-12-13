@@ -249,6 +249,7 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
     ),
     ("update_universe", "update_universe", {"universe_id": "u1", "kind": "rule", "name": "U"}),
     ("refresh_universe", "refresh_universe", {"universe_id": "u1"}),
+    ("fetch_index", "fetch_index", {"index_id": "sp500"}),
     (
         "ensure_universe_data",
         "ensure_universe_data",

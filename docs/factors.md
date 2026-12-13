@@ -245,8 +245,11 @@ Two more rules keep it point in time (22.10):
 | `GET /api/factors`, `GET /api/factors/{id}` | `list_factors`, `get_factor` |
 | `POST /api/factors/check` | `check_factor_expression` |
 | `POST /api/factors/values` | `get_factor_values` |
+| `POST /api/factors/values/jobs`, `GET /api/factors/values/jobs/{job_id}/result` | `get_factor_values` starts it when needed |
 | `POST /api/factors/tearsheets`, `GET /api/factors/tearsheets/{job_id}/result` | `run_factor_tearsheet` |
 
 Reads need `data.read`. Tear sheets are jobs and need `lab.run`.
+
+Values on a date cover at most 5,000 names. Above `[factors] values_job_tickers` (1,000) names, or after `request_seconds` (2), the request answers 409 `needs_job`. The same values then run as the `factor_values` job, which shows progress and can be cancelled. The console and the MCP tool do this by themselves.
 
 In the console, **Lab, More tools, Factors** has the library, a page per factor and a formula editor. Each shows values on a date, runs a tear sheet and starts a lab run of the `factor` strategy. See `docs/ui.md`.

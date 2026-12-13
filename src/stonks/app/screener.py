@@ -4,7 +4,9 @@ into a stored universe for the lab (roadmap 20.8).
 - Running a screen and reading saved screens need ``data.read``. A screen
   over ``[screener] max_candidates`` is a 422 that says how to narrow it.
   ``size`` counts the candidates first, and a big screen runs as the
-  ``screen_run`` background job with progress (roadmap 20.11). Results are
+  ``screen_run`` background job with progress (roadmap 20.11). A screen
+  inside a request stops after ``request_seconds`` and is refused with
+  ``needs_job`` (REQ-UNIV-XC-2). Results are
   reused for a short time per spec and date. Saving,
   changing and deleting one need ``portfolio.manage`` (your own workspace,
   like watchlists). Another person's screen reads as missing (404).
@@ -21,6 +23,7 @@ import json
 import secrets
 import sqlite3
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, Self
 
@@ -28,12 +31,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NeedsJobError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
+from stonks.core.timebox import TimeLimitExceeded, time_limit
 from stonks.logging import get_logger
 from stonks.screener import (
     ScreenResult,
@@ -46,6 +50,7 @@ from stonks.screener.cache import ScreenCache
 from stonks.screener.engine import Progress, candidates
 from stonks.screener.metrics.base import MetricGroup, MetricUnit
 from stonks.screener.settings import ScreenerSettings
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
@@ -57,6 +62,12 @@ MAX_SNAPSHOT = 5000
 DEFAULT_RULE_DAYS = 365
 #: The background job that runs a large screen (roadmap 20.11).
 SCREEN_RUN_JOB = "screen_run"
+
+#: The ``needs_job`` message of a screen that is too slow for a request.
+_RUN_AS_JOB = (
+    "This screen takes longer than a request may. Run it as a background job "
+    "(POST /api/screener/jobs), or narrow it."
+)
 
 _log = get_logger("stonks.app.screener")
 
@@ -241,25 +252,34 @@ class ScreenerService:
             for m in all_metrics()
         ]
 
-    def run(self, principal: Principal, request: ScreenRunRequest) -> ScreenResult:
+    def run(
+        self, principal: Principal, request: ScreenRunRequest, *, bounded: bool = False
+    ) -> ScreenResult:
         """Run a screen now. 422 over the candidate cap. A repeat of the same
         spec and date within ``[screener] cache_seconds`` is served from
-        the cache."""
+        the cache. ``bounded`` (a request) raises :class:`NeedsJobError` once
+        ``request_seconds`` have passed."""
         require(principal, Permission.READ)
         spec, as_of = self._resolve(principal, request)
-        return self._run(spec, as_of)
+        return self._run(spec, as_of, too_slow=_RUN_AS_JOB if bounded else None)
 
-    def size(self, principal: Principal, request: ScreenRunRequest) -> ScreenSize:
+    def size(
+        self, principal: Principal, request: ScreenRunRequest, *, bounded: bool = False
+    ) -> ScreenSize:
         """Count the candidates (no metric is read) and say whether the
-        screen is over the cap or big enough for the background job."""
+        screen is over the cap or big enough for the background job.
+        ``bounded`` as in :meth:`run`."""
         require(principal, Permission.READ)
         spec, as_of = self._resolve(principal, request)
         settings = self._settings()
         with self._ctx.lake() as lake:
             try:
-                count = len(candidates(lake, spec, as_of))
+                with self._limit(lake, _RUN_AS_JOB if bounded else None):
+                    count = len(candidates(lake, spec, as_of))
             except KeyError as exc:
                 raise NotFoundError(str(exc.args[0]) if exc.args else str(exc)) from None
+            except TimeLimitExceeded:
+                raise NeedsJobError(_RUN_AS_JOB) from None
         over = count > settings.max_candidates
         return ScreenSize(
             as_of=as_of,
@@ -312,22 +332,41 @@ class ScreenerService:
                 screening.detail(message)
                 ctx.progress(fraction, message)
 
-            return self._run(spec, as_of, progress=progress)
+            return self._run(spec, as_of, progress=progress, job=ctx)
 
-    def _run(self, spec: ScreenSpec, as_of: date, progress: Progress | None = None) -> ScreenResult:
+    def _limit(self, lake: DuckDBLake, too_slow: str | None) -> AbstractContextManager[None]:
+        if too_slow is None:
+            return nullcontext()
+        return time_limit(self._settings().request_seconds, lake.interrupt)
+
+    def _run(
+        self,
+        spec: ScreenSpec,
+        as_of: date,
+        progress: Progress | None = None,
+        *,
+        too_slow: str | None = None,
+        job: JobContext | None = None,
+    ) -> ScreenResult:
+        """``too_slow``: stop after ``request_seconds`` and say this.
+        A cancel of ``job`` stops the query that is running."""
         hit = self._cache.get(spec, as_of)
         if hit is not None:
             _log.info("screener.cache_hit", as_of=as_of.isoformat())
             return hit.model_copy(update={"cached": True})
         with self._ctx.lake() as lake:
+            stop = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             try:
-                result = run_screen(
-                    lake,
-                    spec,
-                    as_of,
-                    max_candidates=self._settings().max_candidates,
-                    progress=progress,
-                )
+                with stop, self._limit(lake, too_slow):
+                    result = run_screen(
+                        lake,
+                        spec,
+                        as_of,
+                        max_candidates=self._settings().max_candidates,
+                        progress=progress,
+                    )
+            except TimeLimitExceeded:
+                raise NeedsJobError(too_slow or "") from None
             except KeyError as exc:
                 raise NotFoundError(str(exc.args[0]) if exc.args else str(exc)) from None
             except TooManyCandidates as exc:
@@ -363,7 +402,9 @@ class ScreenerService:
                 ][0]
             )
             if count >= MAX_SCREENS:
-                raise ValidationError(f"you can keep at most {MAX_SCREENS} screens")
+                raise ConflictError(
+                    f"you can keep at most {MAX_SCREENS} saved screens. Delete one first"
+                )
             self._check_name(state, principal, body.name, None)
             state.execute(
                 "INSERT INTO screens (id, owner_id, name, spec_json, created_at, updated_at)"
@@ -420,7 +461,12 @@ class ScreenerService:
                 spec=body,
             )
         else:
-            result = self._run(spec, self._today())
+            result = self._run(
+                spec,
+                self._today(),
+                too_slow="This screen is too slow to save as today's matches. Save it as a "
+                "rule, which runs as a background job, or narrow it.",
+            )
             tickers = [r.ticker for r in result.rows]
             if not tickers:
                 raise ValidationError("the screen matched no ticker today")

@@ -45,6 +45,14 @@ class ConflictError(AppError):
     code = "conflict"
 
 
+class NeedsJobError(ConflictError):
+    """The work takes longer than a request may (REQ-UNIV-XC-2). The message
+    names the route that runs it as a background job (HTTP 409)."""
+
+    title = "Run it as a job"
+    code = "needs_job"
+
+
 class ConfigurationError(AppError):
     """A required setting (API key, token, ...) is missing."""
 

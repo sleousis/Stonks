@@ -228,6 +228,7 @@ flowchart LR
   S[POST /size] -->|over the cap| X[Stop: narrow the screen]
   S -->|above the job threshold| J[POST /jobs: background job with progress]
   S -->|small| R[POST /run]
+  R -->|slower than request_seconds| J
   J --> Res[GET /jobs/ID/result]
   R --> C[(Result cache: spec and date)]
   J --> C
@@ -235,6 +236,7 @@ flowchart LR
 
 - **A candidate cap.** When the rule keeps more than `max_candidates` names, the screen stops before it reads any metric. The API answers 422 with the count, the cap and how to narrow it: a universe, asset classes, sectors, exchanges, `min_price` or `min_adv`.
 - **A background job.** `POST /api/screener/size` counts the candidates and says `use_job` above `job_threshold`. `POST /api/screener/jobs` queues the `screen_run` job. Follow it at `/api/jobs/{id}` or its event stream, with one progress step per metric, and cancel it there. Read the rows at `GET /api/screener/jobs/{id}/result`. The console does this by itself above the threshold.
+- **A time limit in a request.** A screen that is still running after `request_seconds` is stopped and answered with 409 `needs_job`. The console and the MCP tool then start the job. The job has no such limit, and cancelling it stops the query that is running.
 - **A short cache.** The same spec on the same date returns the stored result for `cache_seconds`, marked `cached: true`. A new ingest shows up once that time has passed.
 
 Metrics come from a few set-based DuckDB queries over all candidates at once, never a loop per ticker. The point-in-time rules above do not change, and a test checks the batched values against the old per-ticker ones and against data that arrives after the date.
@@ -247,11 +249,15 @@ max_candidates = 10000
 job_threshold = 1000
 cache_seconds = 300   # 0 turns the cache off
 cache_entries = 32
+request_seconds = 2     # slower screens run as a job
+max_alerts = 20         # screen alerts per person
+alert_seconds = 30      # one alert's screen is cut off after this
+alert_run_seconds = 120 # the whole alert run
 ```
 
 ### Saved screens and universes
 
-Saved screens belong to one person, like watchlists. Another person's screen is a 404.
+Saved screens belong to one person, like watchlists. Another person's screen is a 404. A person keeps at most 100.
 
 Save a screen as a universe in one of two modes:
 
@@ -279,7 +285,9 @@ Running a screen, as a job too, needs `data.read`. Saving one needs `portfolio.m
 
 A saved screen can run daily or weekly after the price update and notify you about names that newly match (roadmap 23.17). The first run only notes the matches. See [operations](operations.md#screen-alerts).
 
-- API: `GET /api/screener/alerts`, `GET /api/screener/alerts/events`, `GET|PUT|DELETE /api/screener/screens/{id}/alert`, and `POST /api/screener/alerts/evaluate` for the operator.
+An alert is a research match, not a signal, and the message says so. It never places or drafts an order. A test fails if the code of screens, universes, factors or calendars imports the code that trades. A person holds at most 20 alerts.
+
+- API: `GET /api/screener/alerts`, `GET /api/screener/alerts/events`, `GET|PUT|DELETE /api/screener/screens/{id}/alert`, and `POST /api/screener/alerts/evaluate` for the operator. It queues the `screen_alerts_run` job, and `GET /api/screener/alerts/runs/{id}/result` has its counts.
 - MCP: `list_screen_alerts`, `list_screen_alert_events`, `set_screen_alert` and the guarded `delete_screen_alert`.
 - Changing an alert needs `notifications.manage`.
 
@@ -287,6 +295,21 @@ A saved screen can run daily or weekly after the price update and notify you abo
 ### Money in one currency
 
 Price, dollar volume and market cap compare in one base currency, so a London name in pence and a US name in dollars sort together. The default is your first portfolio's currency; a screen can name another with `base_currency`. Values convert at the FX rate known on the screen date (`stonks ingest fx`), pence and other minor units scale to the major unit first, and a ticker with no rate is left out of the money metric and named in `fx_missing`. The rule's `min_price` and `min_adv` still compare in each instrument's own currency.
+
+## Size limits
+
+There is no limit per person on universes or jobs. Only sizes are capped, and a refusal is a 409 that names the cap:
+
+| What | Cap |
+|---|---|
+| Saved screens | 100 per person |
+| Screen alerts | 20 per person (`[screener] max_alerts`) |
+| A ticker list as CSV | 10 MB |
+| An index history import | 20 MB |
+
+## Reading an index
+
+`GET /api/market/indices/{id}/members` reads the stored history and never calls a vendor. An index that is not stored answers 409 `needs_job`. `POST /api/market/indices/{id}/fetch` (needs `lab.run`) queues the `index_fetch` job, which draws from the one daily vendor budget and keeps the reserve for the daily run and the backfill. The console's **Add from** picker does both steps. The MCP tool is `fetch_index` with `confirm=true`.
 
 ## Adding a kind or an index source
 

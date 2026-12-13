@@ -13,6 +13,7 @@ from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.factors import (
     FACTOR_TEARSHEET_JOB,
+    FACTOR_VALUES_JOB,
     ExpressionCheckRequest,
     ExpressionCheckView,
     FactorCatalogView,
@@ -67,8 +68,39 @@ def check_expression(body: ExpressionCheckRequest, services: ServicesDep) -> Exp
 )
 def factor_values(body: FactorValuesRequest, services: ServicesDep) -> FactorValuesView:
     """Each universe name's factor value known at the close of ``as_of``,
-    best first in the factor's direction."""
-    return services.factors.values(body)
+    best first in the factor's direction. Over ``[factors]
+    values_job_tickers`` names, or once it takes longer than a request may,
+    the answer is a 409 ``needs_job``: start it at
+    ``POST /api/factors/values/jobs``."""
+    return services.factors.values(body, bounded=True)
+
+
+@router.post(
+    "/values/jobs",
+    **JOB_CREATED,
+    operation_id="startFactorValues",
+    dependencies=needs(Permission.READ),
+)
+def start_factor_values(
+    body: FactorValuesRequest, services: ServicesDep, principal: PrincipalDep, response: Response
+) -> Job:
+    """The same values as a background job you can follow and cancel, for a
+    big universe or a slow formula (at most 5,000 names). Read them at
+    ``GET /api/factors/values/jobs/{job_id}/result``."""
+    return accepted(services.factors.submit_values(body, owner_id=principal.user_id), response)
+
+
+@router.get(
+    "/values/jobs/{job_id}/result",
+    response_model=FactorValuesView,
+    operation_id="getFactorValuesResult",
+    dependencies=needs(Permission.READ),
+)
+def get_factor_values_result(
+    job_id: str, services: ServicesDep, principal: PrincipalDep
+) -> FactorValuesView:
+    """The values of a succeeded job (409 until it has succeeded)."""
+    return services.jobs.typed_result(job_id, FACTOR_VALUES_JOB, FactorValuesView, principal)
 
 
 @router.post(

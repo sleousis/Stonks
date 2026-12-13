@@ -145,42 +145,78 @@ def test_members_from_stored_history(client, people):
     assert TinySource.calls == []
 
 
-def test_fetch_stores_then_answers(client, people):
-    res = client.get("/api/market/indices/tiny/members", headers=people["alice"]["headers"])
+def _fetch(client, who, index_id: str):
+    return client.post(f"/api/market/indices/{index_id}/fetch", headers=who["headers"])
+
+
+def _wait(client, res):
+    assert res.status_code == 202, res.text
+    assert res.json()["kind"] == "index_fetch"
+    return client.app.state.services.runner.wait(res.json()["id"], timeout=30)
+
+
+def test_reading_an_unstored_index_never_calls_the_vendor(client, people):
+    for who in ("vic", "alice"):
+        res = client.get("/api/market/indices/tiny/members", headers=people[who]["headers"])
+        assert res.status_code == 409
+        assert res.json()["code"] == "needs_job"
+        assert "not stored yet" in res.json()["detail"]
+    assert TinySource.calls == []
+
+
+def test_the_fetch_job_stores_then_the_members_answer(client, people):
+    job = _wait(client, _fetch(client, people["alice"], "tiny"))
+    assert job.status == "succeeded", job.error
+    res = client.get("/api/market/indices/tiny/members", headers=people["vic"]["headers"])
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["tickers"] == ["AAA.US", "BBB.US", "CCC.US"]
     assert body["source"] == "tiny_source"
     assert body["name"] == "Tiny Three"
-    # stored now: the next read and the list use the lake, no second fetch
-    again = client.get("/api/market/indices/tiny/members", headers=people["vic"]["headers"])
-    assert again.json()["tickers"] == body["tickers"]
-    assert TinySource.calls == ["tiny"]
     tiny = next(r for r in _list(client, people["vic"]) if r["id"] == "tiny")
     assert tiny["stored"] is True and tiny["members"] == 3
+    # stored now: a second fetch is free
+    again = _wait(client, _fetch(client, people["alice"], "tiny"))
+    assert again.status == "succeeded"
+    assert TinySource.calls == ["tiny"]
 
 
 def test_fetch_needs_lab_run(client, people):
-    res = client.get("/api/market/indices/tiny/members", headers=people["vic"]["headers"])
-    assert res.status_code == 403
-    assert "vendor" in res.json()["detail"]
+    assert _fetch(client, people["vic"], "tiny").status_code == 403
     assert TinySource.calls == []
 
 
 def test_unknown_index_is_404(client, people):
-    res = client.get("/api/market/indices/nope/members", headers=people["alice"]["headers"])
+    alice = people["alice"]
+    res = client.get("/api/market/indices/nope/members", headers=alice["headers"])
     assert res.status_code == 404
+    assert _fetch(client, alice, "nope").status_code == 404
 
 
-def test_vendor_failure_is_502(client, people):
-    res = client.get("/api/market/indices/broken/members", headers=people["alice"]["headers"])
-    assert res.status_code == 502
-    assert "the vendor said no" in res.json()["detail"]
+def test_vendor_failure_fails_the_job_in_plain_words(client, people):
+    job = _wait(client, _fetch(client, people["alice"], "broken"))
+    assert job.status == "failed"
+    assert "the vendor said no" in (job.error or "")
 
 
 def test_no_configured_source_is_503(client, people):
-    res = client.get("/api/market/indices/unset/members", headers=people["alice"]["headers"])
-    assert res.status_code == 503
+    assert _fetch(client, people["alice"], "unset").status_code == 503
+
+
+def test_a_fetch_stops_short_of_the_vendor_reserve(client, people, fake_source, monkeypatch):
+    """REQ-UNIV-OPEN-4: the tick and the backfill keep their reserve."""
+    from stonks.ingest.sources.base import ApiUsage
+
+    monkeypatch.setattr(TinySource, "data_source_id", "eodhd", raising=False)
+    monkeypatch.setattr(
+        fake_source,
+        "fetch_usage",
+        lambda: ApiUsage(used_today=95, daily_limit=100),
+        raising=False,
+    )
+    job = _wait(client, _fetch(client, people["alice"], "tiny"))
+    assert job.status == "failed" and "data calls" in (job.error or "")
+    assert TinySource.calls == []
 
 
 def test_offers_from_the_real_registry():

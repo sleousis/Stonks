@@ -3,13 +3,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
-from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.indices import IndexMembersView, IndexView
 from stonks.app.instrument import InstrumentOverview
+from stonks.app.jobs import Job
 from stonks.app.market import (
     DEFAULT_BAR_LIMIT,
     MAX_BAR_LIMIT,
@@ -31,6 +33,8 @@ router = APIRouter(
     tags=["market"],
     responses=PROBLEM_RESPONSES,
 )
+
+IndexId = Annotated[str, Path(max_length=64, pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")]
 
 
 @router.get("/instruments", response_model=Page[InstrumentView], operation_id="listInstruments")
@@ -80,32 +84,38 @@ def get_instrument_overview(
 def list_indices(services: ServicesDep) -> list[IndexView]:
     """Indices to add tickers from: every index whose history is stored,
     with its member count today, then the indices a source can fetch
-    (``stored`` false: reading their members uses vendor calls once)."""
+    (``stored`` false: they need a fetch first, which uses vendor calls once)."""
     return services.indices.list()
-
-
-_FETCH_RESPONSES: dict[int | str, dict[str, object]] = {
-    403: {"model": ProblemDetails, "description": "Fetching the index needs lab.run"},
-    502: {"model": ProblemDetails, "description": "The index source failed"},
-}
 
 
 @router.get(
     "/indices/{index_id}/members",
     response_model=IndexMembersView,
     operation_id="getIndexMembers",
-    responses=_FETCH_RESPONSES,
 )
 def get_index_members(
     services: ServicesDep,
-    principal: PrincipalDep,
-    index_id: Annotated[str, Path(max_length=64, pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")],
+    index_id: IndexId,
     as_of: Annotated[date | None, Query(description="Members on this day. Default: today.")] = None,
 ) -> IndexMembersView:
-    """The index's members on a day, from the stored history. An index
-    that is not stored yet is fetched from its source and stored first,
-    which needs ``lab.run`` (403 otherwise, 502 when the source fails)."""
-    return services.indices.members(index_id, principal, as_of=as_of)
+    """The index's members on a day, from the stored history. It never calls
+    a vendor: an index that is not stored yet is a 409 ``needs_job``, and
+    ``POST /api/market/indices/{index_id}/fetch`` stores it."""
+    return services.indices.members(index_id, as_of=as_of)
+
+
+@router.post(
+    "/indices/{index_id}/fetch",
+    **JOB_CREATED,
+    operation_id="startIndexFetch",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def start_index_fetch(
+    services: ServicesDep, principal: PrincipalDep, index_id: IndexId, response: Response
+) -> Job:
+    """Queue the fetch of an index that is not stored yet. It uses vendor
+    calls from the one daily budget. Then read the members."""
+    return accepted(services.indices.submit_fetch(index_id, principal), response)
 
 
 @router.get("/bars", response_model=BarSeries, operation_id="getBars")

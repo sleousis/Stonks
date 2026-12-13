@@ -68,6 +68,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Check the API reference for the right method."),
     _E("conflict", 409, "The item is not in a state that allows this.",
        "Reload to see its current state, then try again."),
+    _E("needs_job", 409, "This takes longer than a request may.",
+       "Start it as a background job. The detail names the route."),
     _E("too_large", 413, "The request body or file is over the size limit.",
        "Send a smaller file or split the request."),
     _E("unsupported", 415, "This file type is not accepted.",

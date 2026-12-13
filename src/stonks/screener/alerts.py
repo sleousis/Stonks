@@ -12,8 +12,11 @@ category switch apply. It only notifies: nothing trades.
 - ``daily`` alerts run on every run of the job, ``weekly`` ones on their
   weekday only. An alert runs at most once per day (``last_as_of``), so a
   rerun of the job is harmless.
-- A screen that fails (too many candidates, a deleted universe) records
-  ``last_error`` and the other alerts still run.
+- A screen that fails (too many candidates, a deleted universe, over its
+  time limit) records ``last_error`` and the other alerts still run.
+- The whole run has a time budget (``run_seconds``), so it ends before the
+  next scheduled job. Alerts it does not reach record why and go first in
+  the next run: alerts run in the order they were last tried.
 
 The screen itself runs through ``run``, so the scheduler backends and the
 API service pass their own way of reaching the lake.
@@ -22,11 +25,14 @@ API service pass their own way of reaching the lake.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
+from stonks.core.cancel import checkpoint
+from stonks.core.progress import step
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.screener.spec import ScreenSpec
@@ -38,6 +44,11 @@ Cadence = Literal["daily", "weekly"]
 #: Runs one screen on a day and returns the tickers it matched.
 Runner = Callable[[ScreenSpec, date], Sequence[str]]
 Publish = Callable[[Event], Any]
+
+#: Said in every notification (REQ-UNIV-SALRT-7, PRODUCT.md: no nudging).
+RESEARCH_ONLY = "This is a research match, not a signal to trade."
+#: ``last_error`` of an alert the run had no time left for.
+NOT_REACHED = "The alert run ran out of time before this screen. It goes first in the next run."
 
 #: Tickers named in a notification; the rest are counted.
 NAMED_IN_EVENT = 5
@@ -98,12 +109,15 @@ def is_due(rule: ScreenAlertRule, as_of: date) -> bool:
 
 
 def load_alerts(state: SqliteState) -> list[ScreenAlertRule]:
-    """Every enabled alert of an active person, with its screen."""
+    """Every enabled alert of an active person, with its screen, the one
+    tried longest ago first (``updated_at``), so a run that is out of time
+    never skips the same alert twice in a row."""
     rows = state.sql(
         "SELECT a.screen_id, a.owner_id, a.cadence, a.weekday, a.last_as_of, s.name,"
         " s.spec_json FROM screen_alerts a JOIN screens s ON s.id = a.screen_id"
         " JOIN users u ON u.id = a.owner_id"
-        " WHERE a.enabled = 1 AND u.status = 'active' ORDER BY a.created_at, a.screen_id"
+        " WHERE a.enabled = 1 AND u.status = 'active' ORDER BY a.updated_at, a.created_at,"
+        " a.screen_id"
     )
     out: list[ScreenAlertRule] = []
     for r in rows:
@@ -133,59 +147,75 @@ def run_screen_alerts(
     run: Runner,
     publish: Publish,
     now: datetime | None = None,
+    run_seconds: float | None = None,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> ScreenAlertRunSummary:
     """Run every due alert on ``as_of`` and notify about names that newly
-    match. Idempotent per alert and day."""
+    match. Idempotent per alert and day. No alert starts once
+    ``run_seconds`` have passed (``None``: no budget), and ``run`` bounds
+    each screen."""
+    began = monotonic()
     now = now or datetime.now(UTC)
     rules = load_alerts(state)
     ran = baselines = fired = published = failed = 0
     findings: list[ScreenAlertFinding] = []
-    for rule in rules:
-        if not is_due(rule, as_of):
-            continue
-        try:
-            tickers = sorted({str(t) for t in run(rule.spec, as_of)})
-        except Exception as exc:  # one broken screen must not stop the others
-            failed += 1
-            _record_error(state, rule.screen_id, str(exc) or type(exc).__name__, now)
-            _log.warning("screen_alerts.run_failed", screen_id=rule.screen_id, error=str(exc))
-            continue
-        ran += 1
-        with state.transaction():
-            previous = {
-                r["ticker"]
-                for r in state.sql(
-                    "SELECT ticker FROM screen_alert_matches WHERE screen_id = ?",
-                    [rule.screen_id],
+    due = [rule for rule in rules if is_due(rule, as_of)]
+    with step("screens", "Running the screen alerts", total=len(due), unit="screen") as running:
+        for done, rule in enumerate(due):
+            running.update(done=done)
+            checkpoint()  # a cancelled job stops between two screens
+            if run_seconds is not None and monotonic() - began >= run_seconds:
+                for missed in due[done:]:
+                    failed += 1
+                    _record_error(state, missed.screen_id, NOT_REACHED, None)
+                _log.warning(
+                    "screen_alerts.out_of_time", run_seconds=run_seconds, missed=len(due) - done
                 )
-            }
-            finding: ScreenAlertFinding | None = None
-            if rule.last_as_of is None:
-                baselines += 1
-            else:
-                new = tuple(t for t in tickers if t not in previous)
-                if new:
-                    finding = ScreenAlertFinding(
-                        screen_id=rule.screen_id,
-                        owner_id=rule.owner_id,
-                        name=rule.name,
-                        as_of=as_of,
-                        new=new,
-                        matched=len(tickers),
+                break
+            try:
+                tickers = sorted({str(t) for t in run(rule.spec, as_of)})
+            except Exception as exc:  # one broken screen must not stop the others
+                checkpoint()  # a cancel interrupts the query: that is no screen error
+                failed += 1
+                _record_error(state, rule.screen_id, str(exc) or type(exc).__name__, now)
+                _log.warning("screen_alerts.run_failed", screen_id=rule.screen_id, error=str(exc))
+                continue
+            ran += 1
+            with state.transaction():
+                previous = {
+                    r["ticker"]
+                    for r in state.sql(
+                        "SELECT ticker FROM screen_alert_matches WHERE screen_id = ?",
+                        [rule.screen_id],
                     )
-                    if not _record_event(state, finding, now):
-                        finding = None
-            _replace_matches(state, rule.screen_id, previous, tickers, as_of)
-            state.execute(
-                "UPDATE screen_alerts SET last_as_of = ?, last_error = NULL, updated_at = ?"
-                " WHERE screen_id = ?",
-                [as_of.isoformat(), _iso(now), rule.screen_id],
-            )
-        if finding is not None:
-            fired += 1
-            findings.append(finding)
-            if _publish(publish, finding):
-                published += 1
+                }
+                finding: ScreenAlertFinding | None = None
+                if rule.last_as_of is None:
+                    baselines += 1
+                else:
+                    new = tuple(t for t in tickers if t not in previous)
+                    if new:
+                        finding = ScreenAlertFinding(
+                            screen_id=rule.screen_id,
+                            owner_id=rule.owner_id,
+                            name=rule.name,
+                            as_of=as_of,
+                            new=new,
+                            matched=len(tickers),
+                        )
+                        if not _record_event(state, finding, now):
+                            finding = None
+                _replace_matches(state, rule.screen_id, previous, tickers, as_of)
+                state.execute(
+                    "UPDATE screen_alerts SET last_as_of = ?, last_error = NULL, updated_at = ?"
+                    " WHERE screen_id = ?",
+                    [as_of.isoformat(), _iso(now), rule.screen_id],
+                )
+            if finding is not None:
+                fired += 1
+                findings.append(finding)
+                if _publish(publish, finding):
+                    published += 1
     summary = ScreenAlertRunSummary(
         alerts=len(rules),
         ran=ran,
@@ -209,7 +239,7 @@ def finding_event(finding: ScreenAlertFinding) -> Event:
     return Event(
         category="screen_alert",
         title=f"{count} new {noun} in {finding.name}",
-        body=f"{body} now match. {finding.matched} match in all.",
+        body=f"{body} now match. {finding.matched} match in all. {RESEARCH_ONLY}",
         audience=Audience.users(finding.owner_id),
         dedupe_key=f"screen:{finding.screen_id}:{finding.as_of.isoformat()}",
         deep_link=f"/screener?screen={finding.screen_id}",
@@ -249,10 +279,12 @@ def _record_event(state: SqliteState, finding: ScreenAlertFinding, now: datetime
     return bool(cur.rowcount)
 
 
-def _record_error(state: SqliteState, screen_id: str, error: str, now: datetime) -> None:
+def _record_error(state: SqliteState, screen_id: str, error: str, now: datetime | None) -> None:
+    """``now=None``: the alert was not tried, so it keeps its place in line."""
     state.execute(
-        "UPDATE screen_alerts SET last_error = ?, updated_at = ? WHERE screen_id = ?",
-        [error[:500], _iso(now), screen_id],
+        "UPDATE screen_alerts SET last_error = ?, updated_at = COALESCE(?, updated_at)"
+        " WHERE screen_id = ?",
+        [error[:500], _iso(now) if now is not None else None, screen_id],
     )
 
 

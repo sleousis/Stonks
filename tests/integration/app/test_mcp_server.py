@@ -267,6 +267,7 @@ GUARDED_TOOLS = {
     "create_universe",
     "update_universe",
     "refresh_universe",
+    "fetch_index",
     "ensure_universe_data",
     "delete_universe",
     "import_index_history",
