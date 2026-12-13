@@ -406,6 +406,18 @@ class AcceptedView(BaseModel):
 class PasswordResetByLinkRequest(_Secret):
     token: str = Field(min_length=1, max_length=TOKEN_MAX)
     password: str = Field(min_length=1, max_length=1024)
+    #: A code from the authenticator app, when the account has one.
+    code: str | None = Field(default=None, max_length=16)
+    #: Or a recovery code instead.
+    recovery_code: str | None = Field(default=None, max_length=64)
+
+
+class MfaRecoveryView(BaseModel):
+    """A request to reset a lost second factor (REQ-ACCT-REG-15)."""
+
+    #: When the reset takes effect (the first sign-in after it), or null
+    #: when nothing waits.
+    due_at: str | None = None
 
 
 class LegalDocumentView(BaseModel):
@@ -713,9 +725,52 @@ def reset_password_by_link(
     body: PasswordResetByLinkRequest, request: Request, signup: SignupDep
 ) -> Response:
     """Set a new password with a reset link's token. Signs out every
-    session and revokes every API token. The second factor stays. 400
-    ``link_used`` or ``link_invalid``; 422 password errors."""
-    signup.reset_password(body.token, body.password, ip=client_ip(request))
+    session and revokes every API token. The second factor stays: an
+    account that has one also sends ``code`` or ``recovery_code``, else
+    401 ``second_factor_required`` (401 ``invalid_credentials`` for a
+    wrong one). 400 ``link_used`` or ``link_invalid``; 422 password
+    errors."""
+    signup.reset_password(
+        body.token,
+        body.password,
+        code=body.code,
+        recovery_code=body.recovery_code,
+        ip=client_ip(request),
+    )
+    return Response(status_code=204)
+
+
+@public_router.post(
+    "/mfa/recovery", status_code=202, response_model=AcceptedView, operation_id="requestMfaRecovery"
+)
+def request_mfa_recovery(request: Request, session: SessionDep, signup: SignupDep) -> AcceptedView:
+    """Lost the authenticator and the recovery codes: from the code screen
+    (after the password), mail a link that confirms a reset of two-step
+    sign-in. Self-registered accounts only (409 otherwise: ask an admin);
+    409 ``email_unavailable`` when this server can't send email."""
+    signup.request_mfa_recovery(session, ip=client_ip(request))
+    return AcceptedView()
+
+
+@public_router.post(
+    "/mfa/recovery/confirm", response_model=MfaRecoveryView, operation_id="confirmMfaRecovery"
+)
+def confirm_mfa_recovery(
+    body: TokenRequest, request: Request, signup: SignupDep
+) -> MfaRecoveryView:
+    """Spend the link. The reset waits (72 hours by default) and takes
+    effect at the first sign-in after ``due_at``; every channel of the
+    account is told, and any signed-in session may cancel it. 400
+    ``link_used`` or ``link_invalid``."""
+    return MfaRecoveryView(due_at=signup.confirm_mfa_recovery(body.token, ip=client_ip(request)))
+
+
+@public_router.post("/alert-email/confirm", status_code=204, operation_id="confirmAlertEmail")
+def confirm_alert_email(body: TokenRequest, request: Request, services: ServicesDep) -> Response:
+    """Spend the link mailed to a new alert address: alert emails go there
+    from now on (REQ-NOTIF-MAIL-8). Never signs in. 400 ``link_used`` or
+    ``link_invalid``."""
+    services.notifications.confirm_alert_email(body.token, ip=client_ip(request))
     return Response(status_code=204)
 
 
@@ -826,6 +881,30 @@ def change_password(
     """Change your password (fresh second factor needed). Your other
     sessions are signed out."""
     auth.change_password(principal, body.current_password, body.new_password, ip=client_ip(request))
+    return Response(status_code=204)
+
+
+@router.get(
+    "/mfa/recovery",
+    response_model=MfaRecoveryView,
+    operation_id="getMfaRecovery",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def get_mfa_recovery(principal: PrincipalDep, signup: SignupDep) -> MfaRecoveryView:
+    """A waiting reset of your two-step sign-in, if someone asked for one."""
+    return MfaRecoveryView(due_at=signup.mfa_recovery_due(principal))
+
+
+@router.delete(
+    "/mfa/recovery",
+    status_code=204,
+    operation_id="cancelMfaRecovery",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def cancel_mfa_recovery(request: Request, principal: PrincipalDep, signup: SignupDep) -> Response:
+    """Cancel a waiting reset of your two-step sign-in. Only from a
+    signed-in browser session."""
+    signup.cancel_mfa_recovery(principal, ip=client_ip(request))
     return Response(status_code=204)
 
 

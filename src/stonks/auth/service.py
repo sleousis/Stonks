@@ -61,9 +61,11 @@ from stonks.auth.errors import (
     MfaRequired,
     NotAuthenticated,
     PermissionDenied,
+    SecondFactorNeeded,
     StepUpRequired,
     TooManyAttempts,
 )
+from stonks.auth.mfa_recovery import RecoveryRequests
 from stonks.auth.notices import (
     NEW_DEVICE_DAYS,
     SecurityNotice,
@@ -629,6 +631,7 @@ class AuthService:
                         ip=ip,
                     )
                 raise AccountNotReady(code)
+            self._apply_due_recovery(state, user.id, ip=ip)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
             passkey = enrolled and bool(self._known_passkeys(state, user.id))
             with state.transaction():
@@ -838,32 +841,9 @@ class AuthService:
             if row["mfa_enrolled_at"] is None:
                 self._release(state, attempt)
                 raise ConflictError("no second factor is set up yet; enrol first")
-            method: MfaMethod
-            if code:
-                box = self._secret_box()
-                secret = self._open_secret(box, row["totp_secret_enc"], info.user.id)
-                step = self._totp.verify(
-                    secret, code, last_step=row["totp_last_step"], at=self._now()
-                )
-                # Claim the step atomically: of two parallel checks of one
-                # code, only the one whose update lands is accepted.
-                if step is not None:
-                    claimed = state.execute(
-                        "UPDATE users SET totp_last_step = ? WHERE id = ?"
-                        " AND (totp_last_step IS NULL OR totp_last_step < ?)",
-                        [step, info.user.id, step],
-                    )
-                    if claimed.rowcount != 1:
-                        step = None
-                ok, method = step is not None, "totp"
-            else:
-                code_hash = hash_code(recovery_code or "")
-                used = state.execute(
-                    "UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ?"
-                    " AND used_at IS NULL",
-                    [_iso(self._now()), info.user.id, code_hash],
-                )
-                ok, method, step = used.rowcount == 1, "recovery_code", None
+            ok, method = self._spend_factor(
+                state, info.user.id, row, code=code, recovery_code=recovery_code
+            )
             if not ok:
                 AuditLog(state).record(
                     f"user:{info.user.id}",
@@ -896,6 +876,80 @@ class AuthService:
         return MfaResult(
             session=session, recovery_codes=None, method=method, recovery_codes_left=left
         )
+
+    def _spend_factor(
+        self,
+        state: SqliteState,
+        user_id: str,
+        row: Any,
+        *,
+        code: str | None,
+        recovery_code: str | None,
+    ) -> tuple[bool, MfaMethod]:
+        """Check a TOTP code (claiming its step) or spend a recovery code."""
+        if code:
+            box = self._secret_box()
+            secret = self._open_secret(box, row["totp_secret_enc"], user_id)
+            step = self._totp.verify(secret, code, last_step=row["totp_last_step"], at=self._now())
+            # Claim the step atomically: of two parallel checks of one
+            # code, only the one whose update lands is accepted.
+            if step is not None:
+                claimed = state.execute(
+                    "UPDATE users SET totp_last_step = ? WHERE id = ?"
+                    " AND (totp_last_step IS NULL OR totp_last_step < ?)",
+                    [step, user_id, step],
+                )
+                if claimed.rowcount != 1:
+                    step = None
+            return step is not None, "totp"
+        used = state.execute(
+            "UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ?"
+            " AND used_at IS NULL",
+            [_iso(self._now()), user_id, hash_code(recovery_code or "")],
+        )
+        return used.rowcount == 1, "recovery_code"
+
+    def check_reset_factor(
+        self,
+        user_id: str,
+        *,
+        code: str | None,
+        recovery_code: str | None,
+        ip: str | None = None,
+    ) -> MfaMethod | None:
+        """The second factor of a password reset (REQ-ACCT-REG-8): None when
+        the account has none, else the method that passed. Counts toward
+        the same second-factor limit as a sign-in. Raises
+        :class:`SecondFactorNeeded` when neither code was sent and
+        :class:`InvalidCredentials` for a wrong one."""
+        with self._state() as state:
+            row = self._auth_row(state, user_id)
+            if row["mfa_enrolled_at"] is None:
+                return None
+            if not code and not recovery_code:
+                raise SecondFactorNeeded()
+            if code and recovery_code:
+                raise ValidationError("send exactly one of code or recovery_code")
+            user = UserRepository(state).get(user_id)
+            key = (user.email or user.id).lower()
+            attempt = self._reserve(state, key, ip, "mfa")
+            ok, method = self._spend_factor(
+                state, user_id, row, code=code, recovery_code=recovery_code
+            )
+            with state.transaction():
+                if ok:
+                    self._succeeded(state, attempt)
+                AuditLog(state).record(
+                    f"user:{user_id}",
+                    "auth.mfa.reset_check" if ok else "auth.mfa.failed",
+                    "user",
+                    user_id,
+                    details={"method": method, "reason": "password_reset"},
+                    ip=ip,
+                )
+            if not ok:
+                raise InvalidCredentials("wrong code")
+            return method
 
     def _sign_in_notice(
         self,
@@ -1640,18 +1694,40 @@ class AuthService:
     def _reset_mfa(self, actor: str, user_id: str, *, ip: str | None = None) -> None:
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
-            self._notify(state, SecurityNotice(user_id, "mfa_reset"))
-            state.execute(
-                "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
-                " totp_last_step = NULL WHERE id = ?",
-                [user_id],
-            )
-            state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user_id])
-            state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
-            self._revoke_all(state, user_id)
-            self._revoke_tokens(state, user_id)
-            self._drop_telegram(state, user_id, actor=actor, reason="mfa_reset")
+            self._clear_mfa(state, user_id, actor=actor)
+            # Any waiting self-service request is moot now.
+            RecoveryRequests(state).cancel(user_id, actor=actor, now=self._now())
             AuditLog(state).record(actor, "auth.mfa.reset", "user", user_id, ip=ip)
+
+    def _clear_mfa(self, state: SqliteState, user_id: str, *, actor: str) -> None:
+        """Clear the second factor in the caller's transaction: the person
+        sets up a new one at the next sign-in. Sessions, API tokens and the
+        Telegram link go too."""
+        self._notify(state, SecurityNotice(user_id, "mfa_reset"))
+        state.execute(
+            "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
+            " totp_last_step = NULL WHERE id = ?",
+            [user_id],
+        )
+        state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user_id])
+        state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
+        self._revoke_all(state, user_id)
+        self._revoke_tokens(state, user_id)
+        self._drop_telegram(state, user_id, actor=actor, reason="mfa_reset")
+
+    def _apply_due_recovery(self, state: SqliteState, user_id: str, *, ip: str | None) -> None:
+        """A confirmed request to reset a lost second factor whose wait is
+        over (REQ-ACCT-REG-15) takes effect at this sign-in: the password
+        was just checked, and the person sets up a new authenticator next."""
+        with state.transaction():
+            due = RecoveryRequests(state).take_due(user_id, now=self._now())
+            if due is None:
+                return
+            actor = f"user:{user_id}"
+            self._clear_mfa(state, user_id, actor=actor)
+            AuditLog(state).record(
+                actor, "auth.mfa.recovered", "user", user_id, details={"request": due.id}, ip=ip
+            )
 
     @staticmethod
     def _human(repo: UserRepository, user_id: str) -> User:

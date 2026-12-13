@@ -61,6 +61,17 @@ class MfaRequired(AuthError):
         return {"next_step": self.next_step} if self.next_step else {}
 
 
+class SecondFactorNeeded(AuthError):
+    """A password reset on an account with a second factor needs a code
+    or a recovery code too (REQ-ACCT-REG-8). Only the holder of the reset
+    link learns this."""
+
+    code = "second_factor_required"
+
+    def __init__(self) -> None:
+        super().__init__("enter a code from your authenticator app or a recovery code")
+
+
 class PermissionDenied(AuthError):
     title = "Forbidden"
     http_status = 403

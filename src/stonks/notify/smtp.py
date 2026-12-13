@@ -58,8 +58,11 @@ class EmailChannel(Channel):
         return cls(settings.smtp, base_url=settings.outbox.public_base_url)
 
     def resolve(self, state: SqliteState, user_id: str, target_id: str) -> str | None:
-        rows = state.sql("SELECT email FROM users WHERE id = ?", [user_id])
-        return rows[0]["email"] if rows and rows[0]["email"] else None
+        """The confirmed alert address, else the account address. An address
+        that waits for its confirmation link gets nothing (REQ-NOTIF-MAIL-8)."""
+        from stonks.notify.prefs import PreferenceStore
+
+        return PreferenceStore(state).alert_address(user_id)
 
     def _compose(self, message: Message, recipient: str) -> EmailMessage:
         msg = EmailMessage()

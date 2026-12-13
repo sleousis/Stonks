@@ -1,9 +1,11 @@
 """``TransactionalMailer``: account emails (REQ-ACCT-SIGNUP-33).
 
 Confirm your email (S1), your account is ready (S2), someone tried to sign
-up with your address (S3) and reset your password (S4). They are not
-notifications: they ignore preferences, quiet hours and dedupe, and go to
-email only.
+up with your address (S3) and reset your password (S4), plus the security
+mails (new device, reset done, second factor reset, account deleted), the
+lost second factor request (REQ-ACCT-REG-15) and the alert address check
+(REQ-NOTIF-MAIL-8). They are not notifications: they ignore preferences,
+quiet hours and dedupe, and go to email only (REQ-ACCT-REG-18).
 
 :class:`QueuedMailer` writes each one to ``account_emails`` inside the
 caller's transaction (so a sign-up and its email commit together), with the
@@ -33,7 +35,9 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.signup.mailer")
 
-EmailPurpose = Literal["verify", "already_registered", "approved", "reset"]
+EmailPurpose = Literal[
+    "verify", "already_registered", "approved", "reset", "security", "recovery", "alert_email"
+]
 Clock = Callable[[], datetime]
 
 _AAD = "account_emails.body"
@@ -90,6 +94,51 @@ def reset_email(link: str, minutes: float) -> AccountEmail:
         f"Use this link to choose a new password:\n{link}\n\n"
         f"It works for {_minutes(minutes)}. If you didn't ask, ignore this email. "
         "Your password stays the same.\n",
+    )
+
+
+def security_email(title: str, body: str, link: str) -> AccountEmail:
+    """A security mail (REQ-ACCT-REG-18): sent even when email alerts are
+    off, because the person must hear about it."""
+    return AccountEmail(
+        "security",
+        f"Stonks: {title}",
+        f"{title}.\n\n{body}\n\nCheck your account: {link}\n\n"
+        "You get this security email even when email alerts are off.\n",
+    )
+
+
+def account_deleted_email(name: str) -> AccountEmail:
+    return AccountEmail(
+        "security",
+        "Your Stonks account was deleted",
+        f"Hi {name},\n\nYour Stonks account was deleted. Your sign-in, settings and"
+        " personal data are gone.\n\nIf you didn't ask for this, contact the person who"
+        " runs this Stonks server.\n",
+    )
+
+
+def recovery_email(link: str, hours: float, wait_hours: float) -> AccountEmail:
+    return AccountEmail(
+        "recovery",
+        "Confirm the reset of your Stonks two-step sign-in",
+        "Someone who knows your password said the authenticator app and the recovery"
+        " codes are lost.\n\n"
+        f"Confirm with this link to reset two-step sign-in:\n{link}\n\n"
+        f"The link works for {_hours(hours)}. After you confirm, the reset waits"
+        f" {_hours(wait_hours)}, and you can cancel it from any signed-in session in that"
+        " time. If this wasn't you, ignore this email and change your password.\n",
+    )
+
+
+def alert_email_confirm(name: str, link: str, hours: float) -> AccountEmail:
+    return AccountEmail(
+        "alert_email",
+        "Confirm this address for Stonks alerts",
+        f"{name} asked Stonks to send alerts to this address.\n\n"
+        f"Confirm with this link:\n{link}\n\n"
+        f"The link works for {_hours(hours)}. Until then, no alert goes to this address."
+        " If you don't know this person, ignore this email and nothing will be sent.\n",
     )
 
 
@@ -171,6 +220,36 @@ class QueuedMailer(TransactionalMailer):
                 now,
             ],
         )
+
+
+def queue_security_email(
+    mailer: TransactionalMailer,
+    state: SqliteState,
+    user_id: str,
+    title: str,
+    body: str,
+    path: str,
+) -> bool:
+    """Queue a security email to the account's own address, whatever the
+    alert preferences say (REQ-ACCT-REG-18). False when this server can't
+    send email or the account has no address. A failure is logged, never
+    raised: the change that caused it must stand."""
+    try:
+        if not mailer.available:
+            return False
+        rows = state.sql("SELECT email FROM users WHERE id = ? AND deleted_at IS NULL", [user_id])
+        if not rows or not rows[0]["email"]:
+            return False
+        mailer.queue(
+            state,
+            user_id=user_id,
+            to=rows[0]["email"],
+            email=security_email(title, body, mailer.link(path)),
+        )
+        return True
+    except Exception as exc:
+        _log.error("signup.security_email_failed", error_type=type(exc).__name__)
+        return False
 
 
 def env_box() -> SecretBox | None:

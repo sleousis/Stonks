@@ -158,6 +158,10 @@ class Event:
     #: That book trades real money (LIVE) or not (PAPER). The router fills
     #: it from the portfolio; ``None`` for an event about no book.
     live: bool | None = None
+    #: Channels that must not carry this event because it already went out
+    #: another way (a security notice already queued as a security email,
+    #: REQ-ACCT-REG-18). The in-app feed always gets its row.
+    skip_channels: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.category not in CATEGORIES:

@@ -52,6 +52,12 @@ describe('ProfilePage', () => {
     )) {
       req.flush(page([]));
     }
+    // A waiting second factor reset; tested in profile-mfa-recovery.spec.ts.
+    for (const req of controller.match(
+      (r) => r.method === 'GET' && r.url === '/api/auth/mfa/recovery',
+    )) {
+      req.flush({ due_at: null });
+    }
     for (const req of controller.match((r) => r.url.startsWith('/api/account/exports'))) {
       req.flush(page([]));
     }

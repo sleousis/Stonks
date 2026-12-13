@@ -107,4 +107,60 @@ describe('password reset pages (5.9, REQ-ACCT-SIGNUP-23)', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('This link was already used.');
   });
+
+  it('reset: an account with a second factor also asks for a code (REQ-ACCT-REG-8)', async () => {
+    setup('t=rst');
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#reset-code')).toBeNull();
+    type(el, '#reset-new', 'a brand new long sentence');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    (await nextRequest(controller, '/api/auth/password/reset', 'POST')).flush(
+      problem(401, 'second_factor_required: x'),
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('#reset-code')).not.toBeNull();
+    expect(el.textContent).toContain('A new password never skips two-step sign-in.');
+    type(el, '#reset-code', '123456');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const req = await nextRequest(controller, '/api/auth/password/reset', 'POST');
+    expect(req.request.body).toEqual({
+      token: 'rst',
+      password: 'a brand new long sentence',
+      code: '123456',
+    });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Password changed. Sign in with your new password.');
+  });
+
+  it('reset: a recovery code can stand in for the app code', async () => {
+    setup('t=rst');
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    type(el, '#reset-new', 'a brand new long sentence');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    (await nextRequest(controller, '/api/auth/password/reset', 'POST')).flush(
+      problem(401, 'second_factor_required: x'),
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await tick();
+    fixture.detectChanges();
+    const toggle = [...el.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Use a recovery code'),
+    )!;
+    toggle.click();
+    fixture.detectChanges();
+    type(el, '#reset-code', 'aaaa-bbbb');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const req = await nextRequest(controller, '/api/auth/password/reset', 'POST');
+    expect(req.request.body.recovery_code).toBe('aaaa-bbbb');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+  });
 });

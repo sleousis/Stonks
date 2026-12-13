@@ -335,6 +335,14 @@
               {{ busy() ? ('Checking…' | t) : ('Continue' | t) }}
             </button>
           </form>
+          @if (recoverySent()) {
+            <p class="callout" role="status" data-testid="recovery-sent">
+              {{
+                'Check your email and open the link. Two-step sign-in resets after the wait the email names, unless a signed-in device cancels it.'
+                  | t
+              }}
+            </p>
+          }
           <div class="links">
             <button type="button" class="text-link" (click)="toggleRecovery()">
               {{
@@ -343,6 +351,17 @@
                   : ('Lost your phone? Use a recovery code' | t)
               }}
             </button>
+            @if (useRecovery() && !recoverySent()) {
+              <button
+                type="button"
+                class="text-link"
+                data-testid="lost-both"
+                [disabled]="busy()"
+                (click)="requestRecovery()"
+              >
+                {{ 'Lost the recovery codes too? Reset two-step sign-in by email' | t }}
+              </button>
+            }
             <button type="button" class="text-link quiet" (click)="startOver()">
               {{ 'Start over' | t }}
             </button>

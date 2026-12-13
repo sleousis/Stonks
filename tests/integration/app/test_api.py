@@ -84,6 +84,8 @@ def test_every_mutating_route_requires_token(app, client):
         "/api/auth/signup/resend",
         "/api/auth/password/forgot",
         "/api/auth/password/reset",
+        "/api/auth/mfa/recovery/confirm",
+        "/api/auth/alert-email/confirm",
     }
     mutating = [
         (m, p)

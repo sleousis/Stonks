@@ -23,6 +23,11 @@ at. Every portfolio's orders and fills (simulated ones are archived and
 renamed ``Deleted portfolio <id>``) for the tax and journal history; the
 feed (``alerts``); ``audit_log`` and ``consents`` (append only); registered
 strategies in the shared catalog.
+
+With a mailer, the person gets one last security email at the address the
+account had, saying the account was deleted (REQ-ACCT-REG-18). It is
+queued without a user id, so the erasure does not take it away, and the
+address leaves the queue once it is sent.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.models import NotFound, User
@@ -38,6 +44,9 @@ from stonks.accounts.users import UserRepository
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.signup.mailer import TransactionalMailer
 
 _log = get_logger("stonks.accounts.erasure")
 
@@ -51,6 +60,7 @@ _PERSONAL: tuple[tuple[str, str], ...] = (
     ("recovery_codes", "user_id"),
     ("account_tokens", "user_id"),
     ("account_emails", "user_id"),
+    ("mfa_recovery_requests", "user_id"),
     ("usage_counters", "user_id"),
     ("push_subscriptions", "user_id"),
     ("notification_settings", "user_id"),
@@ -119,10 +129,12 @@ class AccountErasure:
         *,
         clock: Clock | None = None,
         data_dir: Path | None = None,
+        mailer: TransactionalMailer | None = None,
     ) -> None:
         self._state = state
         self._clock = clock or (lambda: datetime.now(UTC))
         self._data_dir = data_dir
+        self._mailer = mailer
 
     # ---- checks ----------------------------------------------------------------
 
@@ -212,6 +224,8 @@ class AccountErasure:
                 " risk_policy_json = '{}' WHERE id = ?",
                 [DELETED_NAME, now, user_id],
             )
+            if not replay:
+                self._farewell(user)
             AuditLog(self._state).record(
                 actor,
                 "account.deleted",
@@ -227,6 +241,24 @@ class AccountErasure:
                 path.unlink(missing_ok=True)
 
     # ---- helpers -------------------------------------------------------------------
+
+    def _farewell(self, user: User) -> None:
+        """The account deleted email, to the address the account had."""
+        mailer = self._mailer
+        if mailer is None or not user.email:
+            return
+        from stonks.signup.mailer import account_deleted_email
+
+        try:
+            if mailer.available:
+                mailer.queue(
+                    self._state,
+                    user_id=None,
+                    to=user.email,
+                    email=account_deleted_email(user.display_name),
+                )
+        except Exception as exc:  # the deletion stands without its email
+            _log.error("account.farewell_failed", error_type=type(exc).__name__)
 
     def _columns(self, table: str) -> set[str]:
         return {r["name"] for r in self._state.sql(f"PRAGMA table_info('{table}')")}

@@ -107,6 +107,14 @@ class WebhookUpdate(BaseModel):
     url: SecretStr | None = Field(default=None, max_length=WEBHOOK_MAX)
 
 
+class AlertEmailUpdate(BaseModel):
+    """Another address for alert emails. It gets a confirmation link and no
+    alert until someone opens it (REQ-NOTIF-MAIL-8). Your account address
+    takes effect at once."""
+
+    address: str = Field(min_length=3, max_length=320)
+
+
 class MarkReadRequest(BaseModel):
     #: Notification ids to mark read; omitted: all of them.
     ids: list[int] | None = Field(default=None, max_length=FEED_LIMIT_MAX)
@@ -187,6 +195,12 @@ class PreferencesView(BaseModel):
     webhook_signed: bool = False
     #: The signing secret, only in the answer that set the webhook. Shown once.
     webhook_signing_secret: str | None = None
+    #: A confirmed alert address other than your account's, or null: alert
+    #: emails go to the account address.
+    alert_email: str | None = None
+    #: An alert address that waits for its confirmation link. Nothing goes
+    #: there until it is confirmed.
+    alert_email_pending: str | None = None
 
 
 class FeedItemView(BaseModel):
@@ -282,6 +296,8 @@ def _prefs(p: notify.NotificationPreferences) -> PreferencesView:
         economic_alerts=_economic(p.economic_alerts),
         webhook_signed=p.webhook_signed,
         webhook_signing_secret=p.new_webhook_secret,
+        alert_email=p.alert_email,
+        alert_email_pending=p.alert_email_pending,
     )
 
 
@@ -396,6 +412,20 @@ class NotificationsAppService:
         url = request.url.get_secret_value() if request.url is not None else None
         with self._state() as state:
             return _prefs(notify.set_webhook(state, scope, url))
+
+    def set_alert_email(self, scope: Scope, request: AlertEmailUpdate) -> PreferencesView:
+        from stonks.signup.mailer import mailer_from_env
+
+        with self._state() as state:
+            return _prefs(notify.set_alert_email(state, scope, request.address, mailer_from_env()))
+
+    def clear_alert_email(self, scope: Scope) -> PreferencesView:
+        with self._state() as state:
+            return _prefs(notify.clear_alert_email(state, scope))
+
+    def confirm_alert_email(self, token: str, *, ip: str | None = None) -> None:
+        with self._state() as state:
+            notify.confirm_alert_email(state, token, ip=ip)
 
     def rotate_webhook_secret(self, scope: Scope) -> WebhookSecretView:
         with self._state() as state:

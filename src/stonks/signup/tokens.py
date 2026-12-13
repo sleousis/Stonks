@@ -19,7 +19,7 @@ from typing import Literal
 
 from stonks.store.state import SqliteState
 
-Purpose = Literal["verify_email", "reset_password"]
+Purpose = Literal["verify_email", "reset_password", "mfa_recovery", "alert_email"]
 Clock = Callable[[], datetime]
 
 #: Longest token the API accepts (43 characters for 32 bytes).

@@ -41,6 +41,9 @@ PUBLIC_UNSAFE = {
     ("POST", "/api/auth/signup/resend"),
     ("POST", "/api/auth/password/forgot"),
     ("POST", "/api/auth/password/reset"),
+    # Links that prove a mailbox: no session (REQ-ACCT-REG-15, REQ-NOTIF-MAIL-8).
+    ("POST", "/api/auth/mfa/recovery/confirm"),
+    ("POST", "/api/auth/alert-email/confirm"),
 }
 
 

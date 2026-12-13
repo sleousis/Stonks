@@ -60,6 +60,22 @@ export const routes: Routes = withConsent([
     data: { public: true, bare: true },
     loadChildren: () => import('./pages/password/password.routes'),
   },
+  // Emailed links that prove a mailbox: a lost second factor reset
+  // (REQ-ACCT-REG-15) and a new alert address (REQ-NOTIF-MAIL-8).
+  {
+    path: 'recovery/confirm',
+    title: msg('Reset two-step sign-in'),
+    data: { public: true, bare: true, kind: 'mfa-recovery' },
+    loadComponent: () =>
+      import('./pages/link-confirm/link-confirm.page').then((m) => m.LinkConfirmPage),
+  },
+  {
+    path: 'alert-email/confirm',
+    title: msg('Confirm the alert address'),
+    data: { public: true, bare: true, kind: 'alert-email' },
+    loadComponent: () =>
+      import('./pages/link-confirm/link-confirm.page').then((m) => m.LinkConfirmPage),
+  },
   {
     path: 'legal',
     data: { public: true, bare: true },

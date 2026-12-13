@@ -15,6 +15,7 @@ from stonks.auth.errors import StepUpRequired
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.quotas.service import QuotaService, QuotaUse
+from stonks.signup.mailer import TransactionalMailer, mailer_from_env
 
 DELETE_PHRASE = "DELETE"
 
@@ -63,6 +64,11 @@ class AccountService:
 
     # ---- deletion ------------------------------------------------------------------
 
+    @staticmethod
+    def _mailer() -> TransactionalMailer:
+        """The account email queue (the account deleted email)."""
+        return mailer_from_env()
+
     def deletion_blockers(self, principal: Principal) -> dict:
         """What stops the person deleting the account now (the dialog
         shows it before they type the phrase)."""
@@ -84,6 +90,6 @@ class AccountService:
         if confirm != DELETE_PHRASE:
             raise ValidationError("type DELETE to confirm")
         with self._ctx.state() as state:
-            AccountErasure(state, data_dir=data_dir(self._ctx)).erase(
+            AccountErasure(state, data_dir=data_dir(self._ctx), mailer=self._mailer()).erase(
                 principal.user_id, actor=principal.actor, by="self", ip=ip
             )

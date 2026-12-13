@@ -54,7 +54,28 @@ Without email, sign-up still works, but every new account waits for an admin, wh
 
 A reset link also confirms the email, but never skips approval mode. Changing a password or disabling an account revokes its open links.
 
-Links work once. A confirm link lasts `verify_link_hours` (24), a reset link `reset_link_minutes` (30). A new link replaces the old one.
+Links work once. A confirm link lasts `verify_link_hours` (24), a reset link `reset_link_minutes` (30). A new link replaces the old one. Resend sends at most `resend_per_hour` (5) confirm links an hour. Past that the answer is the same and no link goes out.
+
+A reset never skips the second factor. When the account has an authenticator, the reset page also asks for a code or a recovery code, and the link stays usable until both pass. Sign-in after a reset still asks for the code.
+
+### Lost the authenticator and the recovery codes
+
+A person who signed up themselves and lost both can start a reset from the code screen of sign-in ("Lost the recovery codes too?"). It works like this:
+
+1. Stonks mails a link to the account address. It works for `recovery_link_hours` (24).
+2. Opening the link starts a wait of `recovery_wait_hours` (72). The account is told at once on every channel: a security email, the feed, push and Telegram.
+3. During the wait, anyone signed in to the account can cancel the reset from Profile, Security.
+4. After the wait, the next sign-in with the password clears the second factor, and the person sets up a new authenticator.
+
+An account an admin made asks the admin instead (`stonks users reset-2fa`).
+
+### Security emails
+
+Security emails go out even when email alerts are off: a sign-in from a new device, a password change or reset, a second factor reset, a lost second factor request and an account deletion. The event still reaches the feed, push and Telegram as usual, without a second email. No marketing email is ever sent.
+
+### Another address for alerts
+
+In Notifications, More channels, a person can send alert emails to another address. That address first gets a confirmation link, and no alert goes there until someone opens it. Until then alerts keep going to the address in use. Choosing the account address again needs no link.
 
 ## Abuse protection
 
@@ -105,4 +126,4 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 
 ## Error codes
 
-`signup_closed`, `captcha_failed`, `rate_limited`, `email_invalid`, `email_domain_blocked`, `name_invalid`, `password_too_short`, `password_too_long`, `password_common`, `consent_missing`, `link_used`, `link_invalid`, `email_unavailable`, `email_unverified`, `awaiting_approval`, `consent_required`, `quota_exceeded`, `real_money_locked`, `last_admin`, `live_portfolio`. Field errors are 422 with `errors: [{field, code, message}]`.
+`signup_closed`, `captcha_failed`, `rate_limited`, `email_invalid`, `email_domain_blocked`, `name_invalid`, `password_too_short`, `password_too_long`, `password_common`, `consent_missing`, `link_used`, `link_invalid`, `second_factor_required`, `email_unavailable`, `email_unverified`, `awaiting_approval`, `consent_required`, `quota_exceeded`, `real_money_locked`, `last_admin`, `live_portfolio`. Field errors are 422 with `errors: [{field, code, message}]`.

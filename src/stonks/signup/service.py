@@ -29,10 +29,11 @@ from stonks.accounts.consents import ConsentService
 from stonks.accounts.models import ApprovalReason
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, RateLimitedError
+from stonks.auth.mfa_recovery import RecoveryRequests
 from stonks.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.auth.service import AuthService
+from stonks.auth.service import AuthService, SessionInfo
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.signup import mailer as mails
@@ -40,7 +41,7 @@ from stonks.signup.captcha import CaptchaVerifier, build_verifier
 from stonks.signup.email_policy import DefaultEmailPolicy, EmailDomainPolicy, EmailRejected
 from stonks.signup.errors import CaptchaFailed, EmailUnavailable, LinkRefused, SignupClosed
 from stonks.signup.limits import SignupLimits
-from stonks.signup.mailer import TransactionalMailer
+from stonks.signup.mailer import TransactionalMailer, queue_security_email
 from stonks.signup.settings import SignupMode, SignupSettings, effective_mode
 from stonks.signup.tokens import AccountTokens, LinkError
 from stonks.store.state import SqliteState
@@ -62,6 +63,8 @@ VERIFY_PATH = "/signup/verify#t="
 RESET_PATH = "/password/reset#t="
 SIGN_IN_PATH = "/login"
 FORGOT_PATH = "/password/forgot"
+RECOVERY_PATH = "/recovery/confirm#t="
+PROFILE_SECURITY_PATH = "/profile#security"
 SIGNUPS_LINK = "/admin/users?view=signups"
 
 
@@ -472,8 +475,22 @@ class SignupService:
             ):
                 limits.record("email_send", email=address)
                 return
+            if self._links_last_hour(state, user.id, "verify_email") >= s.resend_per_hour:
+                # REQ-ACCT-REG-2: at most this many links an hour. The usual
+                # answer, nothing sent (never a 429, review L4).
+                limits.record("email_send", email=address)
+                return
             with state.transaction():
                 self._send_verify(state, s, user.id, address, user.display_name)
+
+    def _links_last_hour(self, state: SqliteState, user_id: str, purpose: str) -> int:
+        since = _iso(self._now() - timedelta(hours=1))
+        row = state.sql(
+            "SELECT COUNT(*) AS n FROM account_tokens WHERE user_id = ? AND purpose = ?"
+            " AND created_at > ?",
+            [user_id, purpose, since],
+        )
+        return int(row[0]["n"])
 
     # ---- password reset ----------------------------------------------------------
 
@@ -509,13 +526,23 @@ class SignupService:
                     mails.reset_email(self.mailer.link(RESET_PATH + token), s.reset_link_minutes),
                 )
 
-    def reset_password(self, token: str, password: str, *, ip: str | None = None) -> None:
+    def reset_password(
+        self,
+        token: str,
+        password: str,
+        *,
+        code: str | None = None,
+        recovery_code: str | None = None,
+        ip: str | None = None,
+    ) -> None:
         """Spend a reset link and set the new password. Signs out every
         session, revokes every API token and drops the Telegram link. The
-        second factor stays."""
+        second factor stays, and an account that has one must also send a
+        code or a recovery code (REQ-ACCT-REG-8): a reset link alone never
+        opens the account."""
         with self._state() as state:
-            # Check the password before the link is spent, so a rejected
-            # password doesn't use up the link.
+            # Check the password and the second factor before the link is
+            # spent, so a refused try doesn't use up the link.
             row = self._token_owner(state, token)
             if row is None:
                 raise LinkRefused("link_invalid")
@@ -523,6 +550,7 @@ class SignupService:
             new_hash = self._auth.hash_new_password(
                 password, email=user.email, name=user.display_name
             )
+            self._auth.check_reset_factor(user.id, code=code, recovery_code=recovery_code, ip=ip)
             with state.transaction():
                 try:
                     spent = self._tokens(state).spend(token, "reset_password")
@@ -544,15 +572,145 @@ class SignupService:
         if not token or len(token) > TOKEN_MAX:
             return None
         rows = state.sql(
-            "SELECT user_id, used_at FROM account_tokens WHERE token_hash = ?"
-            " AND purpose = 'reset_password'",
+            "SELECT user_id, used_at, revoked_at, expires_at FROM account_tokens"
+            " WHERE token_hash = ? AND purpose = 'reset_password'",
             [token_hash(token)],
         )
         if not rows:
             return None
         if rows[0]["used_at"] is not None:
             raise LinkRefused("link_used")
+        if rows[0]["revoked_at"] is not None or self._now() >= datetime.fromisoformat(
+            rows[0]["expires_at"]
+        ):
+            return None
         return rows[0]["user_id"]
+
+    # ---- lost second factor (REQ-ACCT-REG-15) ------------------------------------
+
+    def request_mfa_recovery(self, info: SessionInfo, *, ip: str | None = None) -> None:
+        """From the code screen (a session past the password): mail a link
+        that confirms the request. Only for self-registered accounts with a
+        second factor; an admin-made account asks its admin (MFA-7)."""
+        if not info.pending:
+            raise ConflictError("you are signed in; set up a new authenticator in your profile")
+        if not self.mailer.available:
+            raise EmailUnavailable()
+        s = self._settings()
+        with self._state() as state:
+            user = UserRepository(state).get(info.user.id)
+            enrolled = state.sql("SELECT mfa_enrolled_at FROM users WHERE id = ?", [user.id])[0][
+                "mfa_enrolled_at"
+            ]
+            if user.origin != "self" or enrolled is None or not user.email:
+                raise ConflictError("ask an admin to reset two-step sign-in for this account")
+            limits = self._limits(state, s)
+            limits.reserve(ip, "reset_request")
+            if not limits.address_allows(user.email):
+                limits.record("email_send", email=user.email)
+                return
+            with state.transaction():
+                token = self._tokens(state).issue(
+                    user.id, "mfa_recovery", timedelta(hours=s.recovery_link_hours)
+                )
+                AuditLog(state).record(
+                    f"user:{user.id}", "auth.mfa.recovery_requested", "user", user.id, ip=ip
+                )
+                self._queue(
+                    state,
+                    user.id,
+                    user.email,
+                    mails.recovery_email(
+                        self.mailer.link(RECOVERY_PATH + token),
+                        s.recovery_link_hours,
+                        s.recovery_wait_hours,
+                    ),
+                )
+
+    def confirm_mfa_recovery(self, token: str, *, ip: str | None = None) -> str:
+        """Spend the link: the reset waits ``recovery_wait_hours`` and the
+        account is told on every channel. Returns when it takes effect."""
+        s = self._settings()
+        with self._state() as state, state.transaction():
+            try:
+                spent = self._tokens(state).spend(token, "mfa_recovery")
+            except LinkError as exc:
+                raise LinkRefused(exc.code) from None
+            user = UserRepository(state).get(spent.user_id)
+            if user.deleted or user.status != "active":
+                raise LinkRefused("link_invalid")
+            now = self._now()
+            request = RecoveryRequests(state).start(
+                user.id, now=now, due=now + timedelta(hours=s.recovery_wait_hours)
+            )
+            AuditLog(state).record(
+                f"user:{user.id}",
+                "auth.mfa.recovery_confirmed",
+                "user",
+                user.id,
+                details={"due_at": request.due_at},
+                ip=ip,
+            )
+            self._tell_owner(
+                state,
+                user,
+                "A reset of your two-step sign-in was asked",
+                f"It happens at the first sign-in after {request.due_at[:16].replace('T', ' ')}"
+                " UTC. Not you? Sign in, cancel it in your profile and change your password.",
+                f"mfa-recovery:{request.id}",
+            )
+            return request.due_at
+
+    def mfa_recovery_due(self, principal: Principal) -> str | None:
+        """When the waiting request of the caller takes effect, or None."""
+        require(principal, Permission.ACCOUNT_SELF)
+        with self._state() as state:
+            current = RecoveryRequests(state).open(principal.user_id)
+        return current.due_at if current else None
+
+    def cancel_mfa_recovery(self, principal: Principal, *, ip: str | None = None) -> bool:
+        """Cancel the waiting request. Only from a signed-in browser
+        session: whoever signs in with the second factor is the owner."""
+        require(principal, Permission.ACCOUNT_SELF)
+        if principal.via != "session":
+            raise ConflictError("cancel the reset from a signed-in browser session")
+        with self._state() as state, state.transaction():
+            done = RecoveryRequests(state).cancel(
+                principal.user_id, actor=principal.actor, now=self._now()
+            )
+            if done:
+                AuditLog(state).record(
+                    principal.actor,
+                    "auth.mfa.recovery_cancelled",
+                    "user",
+                    principal.user_id,
+                    ip=ip,
+                )
+        return done
+
+    def _tell_owner(self, state: SqliteState, user: User, title: str, body: str, key: str) -> None:
+        """Every channel: a security email (whatever the alert settings say)
+        and a high-urgency notice to the feed, push and Telegram."""
+        mailed = queue_security_email(
+            self.mailer, state, user.id, title, body, PROFILE_SECURITY_PATH
+        )
+        try:
+            self._publish(
+                state,
+                Event(
+                    category="system",
+                    level="warning",
+                    urgency="high",
+                    title=title,
+                    body=body,
+                    audience=Audience.users(user.id),
+                    dedupe_key=key,
+                    deep_link=PROFILE_SECURITY_PATH,
+                    skip_channels=("email",) if mailed else (),
+                ),
+            )
+        except Exception as exc:  # the notice never undoes the request
+            _log.error("signup.recovery_notify_failed", error_type=type(exc).__name__)
 
     # ---- admin -----------------------------------------------------------------
 
@@ -640,7 +798,7 @@ class SignupService:
                 # only after disabling it, so a delete is never one slip.
                 raise ConflictError("disable the account first, then delete it")
             folder = self._data_dir() if self._data_dir is not None else None
-            AccountErasure(state, clock=self._clock, data_dir=folder).erase(
+            AccountErasure(state, clock=self._clock, data_dir=folder, mailer=self.mailer).erase(
                 user_id, actor=actor, by=by, ip=ip
             )
             return "erased"
