@@ -7,7 +7,7 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 - **Family install.** Stonks runs on the owner's home PC and the family reaches it over Tailscale. Nothing is public (S8). Since 2026-12-07 the PC runs it in Docker Compose in a WSL distro (CTR1).
 - **One data key.** The owner's own EODHD key serves every account. Stonks is an internal project for personal use within the owner's family (S4).
 - **No per-person limits.** There are no per-person quotas and no sign-up rate limits or disposable-email block (S6, S7). Only the global vendor budget and an API safety ceiling of 600 requests a minute against runaway scripts apply (API3).
-- **Sign-up stays.** People can still register: Open, Approval or Closed (S5). A new account is a trader at once, and real money needs a verified email, an authenticator, the terms and an admin grant (S1, S2).
+- **Sign-up stays.** People can still register: Open, Approval or Closed (S5). A new account is a trader at once, and real money needs a verified email, an authenticator, and the terms (S1), with no admin involved (S10).
 - **P49.** PR #101 merged, so "never crash, never stall" is principle P49 in [docs/principles.md](../principles.md). Rows that cited the never-stall bar now mean P49.
 - **Contact details.** The data controller is the owner. The contact email is a setting and is never written into the repository (QUAL9).
 
@@ -22,7 +22,7 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 | ID | Decision | Date | Changes |
 |---|---|---|---|
 | S1 | A self-registered account is a trader at once (paper, lab, screens); real money stays locked until the email is verified, an authenticator is enrolled and the terms are accepted. | 2026-12-06 | REQ-ACCT-REG-4, REQ-QUAL-OPEN-5, REQ-UNIV-OPEN-1, REQ-UX-HELP-12 |
-| S2 | Real money also needs an admin grant per person after those checks pass. | 2026-12-06 | new REQ-ACCT-REG-20, REQ-QUAL-OPEN-5 |
+| S2 | Real money also needs an admin grant per person after those checks pass. Replaced by S10 on 2026-12-13. | 2026-12-06 | new REQ-ACCT-REG-20, REQ-QUAL-OPEN-5 |
 | S3 | The owner has checked the legal side, and sharing and following strategies across people is allowed with no extra limits. | 2026-12-06 | REQ-QUAL-COMP-6 |
 | S4 | The owner's own EODHD key serves everyone; Stonks is an internal project used only within the owner's family, with no per-person data keys. | 2026-12-06 | REQ-DATA-SRC-11, REQ-DATA-GOV-4, REQ-QUAL-COMP-4 |
 | S5 | Sign-up modes are Open, Approval and Closed; an upgraded install starts Open once HTTPS and email work, and Approval otherwise. | 2026-12-06 | REQ-ACCT-REG-13, REQ-QUAL-OPEN-21, REQ-QUAL-PORT-4, REQ-UX-STATE-5 |
@@ -188,6 +188,7 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 | CHAT5 | No chat caps (the model is local); only a 50 MB cap per file. | 2026-12-06 | CHAT-SAFE-20 |
 | CTR1 | Reverse S8 and OPS7 for the PC itself and REQ-OPS-DEP-26: the home PC runs Stonks in Docker Compose in a WSL distro `stonks`, with `.wslconfig` memory 18 GB, swap 8 GB, no idle stop, gradual memory reclaim and sparse disk; one owner-approved read of the data folder for the rehearsal and one for the cutover; the PC never sleeps and Windows Update keeps active hours; the GHCR image is public; the native folder stays frozen 14 days; cutover not before Saturday 2026-12-19; no pre-logon start, no admin shutdown script, and an off-site restic repository later. | 2026-12-07 | REQ-OPS-DEP-1, -2, -3, -12, retired REQ-OPS-DEP-26, new REQ-OPS-DEP-27 to -31 |
 | OPS12 | The deputy gets a new role that can only stop trading, not a second admin account. The deputy is named in the app, never in the repository. | 2026-12-13 | REQ-OPS-ABS-1, REQ-OPS-ABS-2 |
-| OPS13 | New buys stop after 30 days without an admin sign-in while a portfolio trades real money. Closes and protective stops keep working. | 2026-12-13 | REQ-OPS-ABS-5 |
+| OPS13 | An admin's absence never stops anyone's trading. Each trader is alerted about their own absence only. Replaces the 30-day stop on buys chosen earlier the same day (S10). | 2026-12-13 | REQ-OPS-ABS-5 |
 | EXEC12 | A real-money portfolio needs protective stops, or its owner accepts the risk in writing. | 2026-12-13 | REQ-EXEC-DOWN-2 |
 | DATA11 | Yahoo does not stand in for EODHD on real-money portfolios. They open nothing new until EODHD is back. | 2026-12-13 | REQ-DATA-LOSS-2 |
+| S10 | Real money is the full responsibility of each trader alone, who has been warned and accepted the risk notice. Admins have no part in it. Replaces S2 and ACCT13. | 2026-12-13 | REQ-ACCT-REG-20, REQ-OPS-ABS-5 |
