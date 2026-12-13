@@ -94,7 +94,7 @@ def _seed(state: SqliteState, uid: str) -> None:
             [uid, TS],
         ),
         (
-            "INSERT INTO sessions (id, user_id, csrf_hash, created_at, last_seen_at, expires_at)"
+            "INSERT INTO sessions (id_hash, user_id, csrf_hash, created_at, last_seen_at, expires_at)"
             " VALUES ('ses_1', ?, 'c', ?, ?, ?)",
             [uid, TS, TS, TS],
         ),
@@ -103,7 +103,7 @@ def _seed(state: SqliteState, uid: str) -> None:
             " VALUES ('push_1', ?, 'https://push.example/1', 'k', 'a', ?)",
             [uid, TS],
         ),
-        ("INSERT INTO telegram_links (user_id, linked_at) VALUES (?, ?)", [uid, TS]),
+        ("INSERT INTO telegram_links (chat_id, user_id, linked_at) VALUES ('42', ?, ?)", [uid, TS]),
         (
             "INSERT INTO calendar_feeds (id, user_id, token_hash, created_at)"
             " VALUES ('cf_1', ?, 'th', ?)",
@@ -137,9 +137,14 @@ def _seed(state: SqliteState, uid: str) -> None:
             [f"user:{uid}", TS],
         ),
         (
+            "INSERT INTO broker_connections (id, user_id, provider, created_at, updated_at)"
+            " VALUES ('con_csv', ?, 'csv', ?, ?)",
+            [uid, TS, TS],
+        ),
+        (
             "INSERT INTO statement_imports (id, user_id, portfolio_id, connection_id,"
             " mapping_json, rows_total, rows_added, rows_duplicate, rows_skipped, created_at)"
-            " VALUES ('imp_1', ?, 'pf_t', 'csv', '{}', 1, 1, 0, 0, ?)",
+            " VALUES ('imp_1', ?, 'pf_t', 'con_csv', '{}', 1, 1, 0, 0, ?)",
             [uid, TS],
         ),
         (
@@ -278,6 +283,33 @@ def test_deletion_erases_reviews_playbooks_imports_and_flow_notes(db, tmp_path):
         )[0]
     assert audit["target_id"] == uid
     assert json.loads(audit["details_json"])["reason"] == "asked by email"
+
+
+def test_broker_connections_and_credentials_go_and_the_portfolio_stays(db):
+    """The connection holds the broker's handle for the person and a sealed
+    credential. The portfolio it fed stays for the records."""
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, label, external_user_id,"
+            " created_at, updated_at) VALUES ('con_1', ?, 'snaptrade', 'My IRA', 'ext-77', ?, ?)",
+            [uid, TS, TS],
+        )
+        state.execute(
+            "INSERT INTO broker_credentials (connection_id, key_id, ciphertext, created_at)"
+            " VALUES ('con_1', 'k1', 'sealed', ?)",
+            [TS],
+        )
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, broker_connection_id,"
+            " created_at)"
+            " VALUES ('pf_b', ?, 'IBKR', 'broker', 'con_1', ?)",
+            [uid, TS],
+        )
+        AccountErasure(state, clock=lambda: NOW).erase(uid, actor=f"user:{uid}", by="self")
+        assert state.sql("SELECT * FROM broker_credentials") == []
+        assert state.sql("SELECT * FROM broker_connections") == []
+        assert state.sql("SELECT name FROM portfolios WHERE id = 'pf_b'")[0][0] == "IBKR"
 
 
 def test_a_live_portfolio_refuses_deletion_with_the_reason(db):

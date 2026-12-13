@@ -174,9 +174,9 @@ def test_the_positions_that_stay_at_the_broker_are_listed(db):
         _follow(state, uid, kind="broker")
         for day, qty in (("2026-12-04", 1.0), ("2026-12-05", 4.0)):
             sid = state.execute(
-                "INSERT INTO portfolio_snapshots (as_of, cash, positions_json, positions_value,"
-                " total_value, portfolio_id, source) VALUES (?, 0, '{}', 0, 0, 'pf_t', 'sync')",
-                [day],
+                "INSERT INTO portfolio_snapshots (taken_at, as_of, cash, positions_json,"
+                " total_value, portfolio_id, source) VALUES (?, ?, 0, '{}', 0, 'pf_t', 'sync')",
+                [TS, day],
             ).lastrowid
             state.execute(
                 "INSERT INTO broker_positions (snapshot_id, portfolio_id, raw_symbol, ticker,"

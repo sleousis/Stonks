@@ -16,7 +16,9 @@ from stonks.api import create_app
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.auth import AuthService, AuthSettings
+from stonks.auth.notices import configured_notifier
 from stonks.connections.ratelimit import reset_limiters
+from stonks.notify.settings import NotifySettings
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.signup.service import SignupService
 from stonks.signup.settings import SignupSettings
@@ -68,6 +70,7 @@ def auth(settings, seeded, consent) -> AuthService:
         legacy_token=lambda: None,
         clock=lambda: datetime.now(UTC),
         consent_versions=lambda: consent,
+        notifier=configured_notifier(NotifySettings()),
     )
 
 
@@ -278,7 +281,8 @@ def test_deleting_my_account_signs_me_out_and_revokes_every_way_in(client, setti
             [uid],
         )
         state.execute(
-            "INSERT INTO telegram_links (user_id, linked_at) VALUES (?, '2026-12-01')", [uid]
+            "INSERT INTO telegram_links (chat_id, user_id, linked_at) VALUES ('42', ?, '2026-12-01')",
+            [uid],
         )
     wrong = client.request("DELETE", "/api/account", json=_delete("delete"), headers=csrf)
     assert wrong.status_code == 422

@@ -129,7 +129,7 @@ uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
 uv run stonks users real-money --email E --grant|--revoke --reason "..."   # per-person real-money grant (REQ-ACCT-REG-20)
 uv run stonks users deploy-token --email E --out FILE   # the home PC deployer's token (Deployer only), written to a new file, never printed
-uv run stonks users signups [--pending] | approve --email E | delete --email E --yes   # open sign-up (docs/signup.md)
+uv run stonks users signups [--pending] | approve --email E | delete --email E --reason "..." --yes | export --email E --out FILE   # open sign-up (docs/signup.md)
 
 # Operator entry points
 uv run python -m stonks.notify vapid-keygen|test --user EMAIL|deliver
