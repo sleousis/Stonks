@@ -179,7 +179,11 @@ def test_a_broker_error_pauses_auto_and_the_other_books_go_on(world):
     assert run.status == "paused" and run.error is not None
     [audit] = world.state.sql("SELECT * FROM audit_log WHERE action = 'subscription.auto_paused'")
     assert audit["actor"] == "service:system" and audit["target_id"] == world.bob_auto
-    [notice] = world.state.sql("SELECT * FROM notification_outbox WHERE category = 'risk'")
+    # besides the admins' closer watch on new strategies (REQ-STRAT-MON-6)
+    [notice] = world.state.sql(
+        "SELECT * FROM notification_outbox WHERE category = 'risk'"
+        " AND dedupe_key NOT LIKE 'watch_rule:%'"
+    )
     assert notice["user_id"] == world.bob.user_id
     # the paper books were untouched by Bob's broker
     assert all(
