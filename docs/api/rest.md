@@ -537,7 +537,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/ops/drain` | Get Drain | `app.restart` |  | [DrainStatus](#drainstatus) |
-| POST | `/api/ops/drain` | Start Drain | `app.restart` | [DrainRequest](#drainrequest) | [DrainStatus](#drainstatus) |
+| POST | `/api/ops/drain` | Start Drain | `app.restart` | [DrainStartBody](#drainstartbody) | [DrainStatus](#drainstatus) |
 | POST | `/api/ops/drain/cancel` | Cancel Drain | `app.restart` | [DrainCancelBody](#draincancelbody) | [DrainStatus](#drainstatus) |
 | POST | `/api/ops/drain/exit` | Exit Drained | `app.restart` |  | [DrainStatus](#drainstatus) |
 | POST | `/api/ops/drain/force` | Force Drain | `app.restart` | [DrainForceBody](#drainforcebody) | [DrainStatus](#drainstatus) |
@@ -2757,14 +2757,13 @@ One thing the drain waits for, holds or parked (CD-59).
 |-------|------|----------|-------------|
 | `deploy_id` | string \| null | no |  |
 
-### DrainRequest
-
-``POST /api/ops/drain``.
+### DrainStartBody
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `deadline_s` | integer | no |  |
 | `deploy_id` | string \| null | no |  |
+| `exit_when_drained` | boolean | no |  |
 | `expiry_s` | integer | no |  |
 | `long_jobs` | "wait" \| "checkpoint" \| null | no |  |
 | `origin` | "deploy" \| "console" \| "cli" \| "script" \| "windows" \| "cutover" \| "restore" \| "signal" | yes |  |

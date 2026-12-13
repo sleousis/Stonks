@@ -25,15 +25,15 @@ import {
   BUSY_PHASES,
   COMMAND_WORDS,
   KIND_WORDS,
-  liveImpactLine,
   phaseTone,
   phaseWords,
   releaseText,
   resultTone,
-  restartTouchesLive,
   resultWords,
   secondsText,
+  withLiveImpact,
 } from './deploy-labels';
+import { RestartCard } from './restart-card';
 
 /** The docs section on automatic deploys (docs/deploy.md). */
 export const DEPLOY_DOCS =
@@ -65,6 +65,7 @@ const MIN_REASON = 3;
     EmptyState,
     ErrorState,
     TranslatePipe,
+    RestartCard,
   ],
   template: `
     <app-page-header [title]="'Deploys' | t" [description]="standfirst()">
@@ -87,6 +88,7 @@ const MIN_REASON = 3;
             'How to turn them on' | t
           }}</a>
         </app-empty-state>
+        <app-restart-card [brokerInfo]="brokerInfo()" />
       } @else {
         <div class="bands">
           @if (v.state?.phase === 'failed_down') {
@@ -237,6 +239,8 @@ const MIN_REASON = 3;
           }
         </section>
 
+        <app-restart-card [brokerInfo]="brokerInfo()" />
+
         <section class="page-section" aria-labelledby="dora-title">
           <div class="section-head">
             <h2 id="dora-title">{{ 'Last {n} days' | t: { n: v.dora.window_days } }}</h2>
@@ -369,6 +373,9 @@ export class DeploysPage {
   private readonly system = inject(SystemService);
   /** Whether a restart touches real money, named in each confirmation (OPS-XC-7). */
   private readonly broker = resource({ loader: () => this.system.broker() });
+  protected readonly brokerInfo = computed(() =>
+    this.broker.hasValue() ? this.broker.value() : null,
+  );
   private readonly toasts = inject(ToastService);
 
   protected readonly docs = DEPLOY_DOCS;
@@ -529,28 +536,8 @@ export class DeploysPage {
     await this.run(() => this.api.rollback(this.reason().trim()), t('Roll back sent.'));
   }
 
-  /** Adds what the restart does to live orders, with the LIVE stamp when real money trades. */
   private withLiveImpact(options: ConfirmOptions): ConfirmOptions {
-    const broker = this.broker.hasValue() ? this.broker.value() : null;
-    const live = restartTouchesLive(broker);
-    return {
-      ...options,
-      message: `${options.message} ${liveImpactLine(broker)}`,
-      ...(live
-        ? {
-            ticket: {
-              kind: t('Restart'),
-              live: true,
-              lines: [
-                {
-                  label: t('Real-money portfolios'),
-                  value: String(broker?.real_money_books ?? 0),
-                },
-              ],
-            },
-          }
-        : {}),
-    };
+    return withLiveImpact(options, this.brokerInfo());
   }
 
   private async run(call: () => Promise<unknown>, done: string): Promise<void> {

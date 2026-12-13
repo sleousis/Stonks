@@ -23,7 +23,8 @@ from __future__ import annotations
 import csv
 import json
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
@@ -192,9 +193,19 @@ def run_sweep(
     *,
     lake: DuckDBLake,
     parallel: ParallelSettings | None = None,
+    done: Sequence[SweepRow] = (),
+    on_row: Callable[[SweepRow], None] | None = None,
+    checkpoint: Callable[[], None] = checkpoint,
+    whole_rows: Callable[[], AbstractContextManager[Any]] = nullcontext,
 ) -> list[SweepRow]:
     """Run every task; ``request`` carries the shared lab options and the
-    basket (``universe``). Rows come back in task order."""
+    basket (``universe``). Rows come back in task order.
+
+    ``done`` are the rows a run before a restart finished: their tasks do
+    not run again. ``on_row`` gets each new row as it finishes.
+    ``checkpoint`` (a cancel, or the job memory guard) is called between
+    tasks, and ``whole_rows`` is held while they run, so a restart never
+    cuts one in the middle."""
     if request.registers:
         raise ValueError("a sweep never registers strategies")
     if not tasks:
@@ -202,6 +213,13 @@ def run_sweep(
     with SqliteState(settings.state.path) as state:
         state.migrate()
     parallel = parallel or settings.lab.parallel
+    before = {(row.strategy, row.ticker): row for row in done}
+    known = {
+        i: before[(t.strategy_id, t.ticker)]
+        for i, t in enumerate(tasks)
+        if (t.strategy_id, t.ticker) in before
+    }
+    report = None if on_row is None else (lambda _i, row: on_row(row))
     with LakeSnapshot.build(
         lake,
         snapshot_tickers(request, tasks, default_benchmark=settings.lab.benchmark),
@@ -209,33 +227,37 @@ def run_sweep(
     ) as snapshot:
         payload = _Payload(settings, request, snapshot.path)
         if planned_workers(len(tasks), settings=parallel) > 1:
-            return run_tasks(
-                _run_task,
-                list(tasks),
-                setup=_open_worker,
-                payload=payload,
-                settings=parallel,
-                root_seed=request.seed,
-                label="Sweeping",
-                unit="combination",
-                # a cancel or the job memory guard stops the sweep between tasks
-                checkpoint=checkpoint,
-            )
+            with whole_rows():
+                return run_tasks(
+                    _run_task,
+                    list(tasks),
+                    setup=_open_worker,
+                    payload=payload,
+                    settings=parallel,
+                    root_seed=request.seed,
+                    label="Sweeping",
+                    unit="combination",
+                    checkpoint=checkpoint,
+                    on_result=report,
+                    done=known,
+                )
         # In-process: same task function, but close the connections before
         # the snapshot is deleted (Windows cannot delete an open file).
         worker = _open_worker(payload)
         try:
-            return run_tasks(
-                _run_task,
-                list(tasks),
-                payload=worker,
-                max_workers=1,
-                root_seed=request.seed,
-                label="Sweeping",
-                unit="combination",
-                # a cancel or the job memory guard stops the sweep between tasks
-                checkpoint=checkpoint,
-            )
+            with whole_rows():
+                return run_tasks(
+                    _run_task,
+                    list(tasks),
+                    payload=worker,
+                    max_workers=1,
+                    root_seed=request.seed,
+                    label="Sweeping",
+                    unit="combination",
+                    checkpoint=checkpoint,
+                    on_result=report,
+                    done=known,
+                )
         finally:
             worker.lake.close()
             worker.state.close()
@@ -352,8 +374,10 @@ def execute_sweep(
     *,
     lake: DuckDBLake,
     parallel: ParallelSettings | None = None,
+    **parts: Any,
 ) -> SweepResultView:
-    """Plan and run ``request`` on ``lake`` (the API's sweep job)."""
+    """Plan and run ``request`` on ``lake`` (the API's sweep job). ``parts``
+    are :func:`run_sweep`'s restart hooks (``done``, ``on_row``, ...)."""
     basket = list(request.universe) or window_tickers(
         lake, request.universe_id or [], request.start, request.end
     )
@@ -367,7 +391,7 @@ def execute_sweep(
         universe=basket,
         universe_id=request.universe_id,
     )
-    rows = run_sweep(settings, tasks, lab_request, lake=lake, parallel=parallel)
+    rows = run_sweep(settings, tasks, lab_request, lake=lake, parallel=parallel, **parts)
     return SweepResultView(
         universe=basket,
         universe_id=request.universe_id,

@@ -24,6 +24,12 @@ router = APIRouter(
 )
 
 
+class DrainStartBody(DrainRequest):
+    #: A restart: once drained the app exits by itself and its launcher
+    #: starts it again. Without it the app only prepares and waits.
+    exit_when_drained: bool = False
+
+
 class DrainCancelBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -66,12 +72,18 @@ def get_drain(services: ServicesDep) -> DrainStatus | Response:
     operation_id="startDrain",
     dependencies=needs(Permission.APP_RESTART),
 )
-def start_drain(body: DrainRequest, services: ServicesDep, principal: PrincipalDep) -> DrainStatus:
+def start_drain(
+    body: DrainStartBody, services: ServicesDep, principal: PrincipalDep
+) -> DrainStatus:
     """Prepare for restart: new jobs are held, running work goes to a safe
     point, the scheduler starts nothing new. 409 with the blockers when a
-    trading run, a submit window, the engine or a restore holds now."""
+    trading run, a submit window, the engine or a restore holds now. With
+    ``exit_when_drained`` it is a restart: the app exits by itself once
+    drained, and its launcher starts it again."""
     try:
-        return services.drain.start(body, actor=principal.actor)
+        return services.drain.start(
+            body, actor=principal.actor, exit_when_drained=body.exit_when_drained
+        )
     except DrainRefused as exc:
         raise _Refused(str(exc), exc.status) from None
 
@@ -109,8 +121,8 @@ def force_drain(
     body: DrainForceBody, services: ServicesDep, principal: PrincipalDep
 ) -> DrainStatus:
     """Force a drain that waits on long jobs: they park at their next
-    checkpoint or are asked to stop; after a minute the drain counts as
-    done. Refused while a trading run, a submit window or the engine runs."""
+    checkpoint or are asked to stop; after a minute the app exits and its
+    launcher starts it again. Refused while a trading run, a submit window or the engine runs."""
     return services.drain.force(body.reason, body.confirmation, actor=principal.actor)
 
 

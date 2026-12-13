@@ -371,7 +371,9 @@ class ResearchService:
         self._model_factory = model_factory
         self._clock = clock or (lambda: datetime.now(UTC))
         self._store = ResearchStore(context.state)
-        runner.register(RESEARCH_JOB, self._handle, cancellable=True, restart="wait")
+        # A session is one conversation with the model: it cannot start again
+        # from the middle, so a restart always waits for it.
+        runner.register(RESEARCH_JOB, self._handle, cancellable=True, restart="wait", parks=False)
 
     @property
     def config(self) -> AssistantConfig:

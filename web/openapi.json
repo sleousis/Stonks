@@ -9260,8 +9260,7 @@
         "title": "DrainReleaseBody",
         "type": "object"
       },
-      "DrainRequest": {
-        "description": "``POST /api/ops/drain``.",
+      "DrainStartBody": {
         "properties": {
           "deadline_s": {
             "default": 600,
@@ -9279,6 +9278,11 @@
               }
             ],
             "title": "Deploy Id"
+          },
+          "exit_when_drained": {
+            "default": false,
+            "title": "Exit When Drained",
+            "type": "boolean"
           },
           "expiry_s": {
             "default": 900,
@@ -9324,7 +9328,7 @@
           "origin",
           "reason"
         ],
-        "title": "DrainRequest",
+        "title": "DrainStartBody",
         "type": "object"
       },
       "DrainStatus": {
@@ -81703,13 +81707,13 @@
         "x-permission": "app.restart"
       },
       "post": {
-        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now.",
+        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now. With\n``exit_when_drained`` it is a restart: the app exits by itself once\ndrained, and its launcher starts it again.",
         "operationId": "startDrain",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DrainRequest"
+                "$ref": "#/components/schemas/DrainStartBody"
               }
             }
           },
@@ -81957,7 +81961,7 @@
     },
     "/api/ops/drain/force": {
       "post": {
-        "description": "Force a drain that waits on long jobs: they park at their next\ncheckpoint or are asked to stop; after a minute the drain counts as\ndone. Refused while a trading run, a submit window or the engine runs.",
+        "description": "Force a drain that waits on long jobs: they park at their next\ncheckpoint or are asked to stop; after a minute the app exits and its\nlauncher starts it again. Refused while a trading run, a submit window or the engine runs.",
         "operationId": "forceDrain",
         "requestBody": {
           "content": {

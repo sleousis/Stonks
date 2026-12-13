@@ -4915,11 +4915,9 @@ export type DrainReleaseBody = {
 };
 
 /**
- * DrainRequest
- *
- * ``POST /api/ops/drain``.
+ * DrainStartBody
  */
-export type DrainRequest = {
+export type DrainStartBody = {
     /**
      * Deadline S
      */
@@ -4928,6 +4926,10 @@ export type DrainRequest = {
      * Deploy Id
      */
     deploy_id?: string | null;
+    /**
+     * Exit When Drained
+     */
+    exit_when_drained?: boolean;
     /**
      * Expiry S
      */
@@ -42456,7 +42458,7 @@ export type GetDrainResponses = {
 export type GetDrainResponse = GetDrainResponses[keyof GetDrainResponses];
 
 export type StartDrainData = {
-    body: DrainRequest;
+    body: DrainStartBody;
     path?: never;
     query?: never;
     url: '/api/ops/drain';

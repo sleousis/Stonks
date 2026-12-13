@@ -1,4 +1,5 @@
 import type { BrokerInfo, HistoryRecord, VersionView } from '../../api/models';
+import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
 
@@ -135,6 +136,25 @@ export function liveImpactLine(broker: BrokerInfo | null): string {
   return `${who} ${t(
     'The restart waits while a trading run is running or due and while approved tickets wait to be sent, so no live order is lost or sent twice.',
   )}`;
+}
+
+/** `options` with what the restart does to live orders, and the LIVE stamp when real money trades. */
+export function withLiveImpact(options: ConfirmOptions, broker: BrokerInfo | null): ConfirmOptions {
+  return {
+    ...options,
+    message: `${options.message} ${liveImpactLine(broker)}`,
+    ...(restartTouchesLive(broker)
+      ? {
+          ticket: {
+            kind: t('Restart'),
+            live: true,
+            lines: [
+              { label: t('Real-money portfolios'), value: String(broker?.real_money_books ?? 0) },
+            ],
+          },
+        }
+      : {}),
+  };
 }
 
 /** True when a restart can touch real money: a live broker or a real-money portfolio. */

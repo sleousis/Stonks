@@ -14,7 +14,7 @@ close of the day). Both are off when ``None``.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
@@ -42,6 +42,20 @@ class OptionIngestResult:
     rows: int
     ok: tuple[str, ...] = ()
     failed: dict[str, str] = field(default_factory=dict[str, str])
+    #: The underlyings not asked for because ``stop`` ended the run early.
+    left: tuple[str, ...] = ()
+
+    @property
+    def kind(self) -> str:
+        return "options"
+
+    @property
+    def tickers_ok(self) -> int:
+        return len(self.ok)
+
+    @property
+    def tickers_failed(self) -> int:
+        return len(self.failed)
 
 
 def filter_rows(
@@ -82,13 +96,21 @@ def ingest_option_quotes(
     until: date | None = None,
     max_expiry_days: int | None = None,
     strike_band: float | None = None,
+    stop: Callable[[], bool] | None = None,
 ) -> OptionIngestResult:
+    """One ``ingest_runs`` row over ``underlyings``. ``stop`` is asked
+    between underlyings: once true the run ends early and the rest are in
+    ``left`` (a restart runs them later)."""
     store = OptionStore(lake)
     run_id = lake.open_ingest_run(source.source_id, "options")
     ok: list[str] = []
     failed: dict[str, str] = {}
     total = 0
-    for underlying in underlyings:
+    left: tuple[str, ...] = ()
+    for i, underlying in enumerate(underlyings):
+        if i and stop is not None and stop():
+            left = tuple(underlyings[i:])
+            break
         try:
             rows = list(source.fetch_option_quotes(underlying, since, until))
             closes = _closes(lake, underlying, since, until) if strike_band is not None else None
@@ -111,4 +133,4 @@ def ingest_option_quotes(
         status,
         error=next(iter(failed.values())) if failed else None,
     )
-    return OptionIngestResult(run_id, status, total, tuple(ok), failed)
+    return OptionIngestResult(run_id, status, total, tuple(ok), failed, left)

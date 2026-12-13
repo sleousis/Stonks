@@ -2,8 +2,18 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { getAppVersion, getDeploys, rollbackDeploy, sendDeployCommand } from './generated/sdk.gen';
-import type { DeployCommandBody } from './models';
+import {
+  cancelDrain,
+  forceDrain,
+  getAppVersion,
+  getDeploys,
+  getDrain,
+  getDrainResumeReport,
+  rollbackDeploy,
+  sendDeployCommand,
+  startDrain,
+} from './generated/sdk.gen';
+import type { DeployCommandBody, DrainStatus, ResumeReport } from './models';
 
 /** The console's actions on automatic deploys: one of these plus a reason. */
 export type DeployAction = DeployCommandBody['action'];
@@ -28,6 +38,34 @@ export class DeploysService {
   /** Back to the previous release. Needs a fresh second factor (the session asks). */
   rollback(reason: string) {
     return unwrap(rollbackDeploy({ body: { reason } }));
+  }
+
+  /** The restart under way or the last one, `null` before the first. Silent: the
+   * app is away for a moment while it restarts. */
+  async drain(): Promise<DrainStatus | null> {
+    const drain = await unwrap(getDrain({ headers: SILENT_HEADERS }));
+    return drain && 'state' in drain ? drain : null; // 204 has no body
+  }
+
+  /** What the last restart paused and what continued after the start. */
+  async resumeReport(): Promise<ResumeReport | null> {
+    const report = await unwrap(getDrainResumeReport({ headers: SILENT_HEADERS }));
+    return report && 'items' in report ? report : null;
+  }
+
+  /** Prepare, then restart the app by itself. The server picks the deadline. */
+  restart(reason: string) {
+    return unwrap(startDrain({ body: { origin: 'console', reason, exit_when_drained: true } }));
+  }
+
+  /** Call the restart off: held and paused work goes on now. */
+  cancelRestart() {
+    return unwrap(cancelDrain({ body: { reason: 'cancelled in the console' } }));
+  }
+
+  /** Restart without waiting for long jobs. The server checks the phrase. */
+  forceRestart(reason: string, confirmation: string) {
+    return unwrap(forceDrain({ body: { reason, confirmation } }));
   }
 
   /** What this server runs. Silent: the footer never toasts an error. */

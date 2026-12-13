@@ -45,6 +45,8 @@ TRIALS_SUBDIR = "_trials"
 #: What the ledger says of a run stopped before it finished (a cancel, or a
 #: process that died and was reaped).
 LAB_RUN_STOPPED_MESSAGE = "The run was stopped before it finished."
+#: What it says while a run waits for a restart (REQ-OPS-CD-49).
+LAB_RUN_PARKED_MESSAGE = "The run is paused for a restart. It continues by itself."
 
 #: A finished run (it has a verdict) with no recorded trial.
 _UNSCORED = (
@@ -297,6 +299,17 @@ class TrialLedger:
                 run_id,
             ],
         )
+
+    def reopen_run(self, run_id: str, manifest: dict[str, Any]) -> int:
+        """Go on with a run a restart parked: it has no verdict again, its
+        recorded trials stay and count once. Returns how many it has."""
+        self.state.execute(
+            "UPDATE lab_runs SET verdict = NULL, finished_at = NULL, error = NULL,"
+            " error_detail = NULL, heartbeat_at = ?, manifest_json = ? WHERE id = ?",
+            [_iso_now(), _dumps(manifest), run_id],
+        )
+        rows = self.state.sql("SELECT COUNT(*) FROM lab_trials WHERE run_id = ?", [run_id])
+        return int(rows[0][0])
 
     def record_run(
         self,

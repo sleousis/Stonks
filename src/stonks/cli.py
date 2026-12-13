@@ -3088,6 +3088,12 @@ from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
 
+# ---- restart the running app without losing work (REQ-OPS-CD-55) ---------------
+
+from stonks.cli_ops import app as ops_app  # noqa: E402
+
+app.add_typer(ops_app, name="ops")
+
 # ---- retention and quarantined bars (docs/retention.md) ----------------------
 
 from stonks.cli_data_rules import data_app, retention_app  # noqa: E402

@@ -16,10 +16,12 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, Field, model_validator
 
 from stonks.app.context import AppContext
+from stonks.app.ensure_parts import ensure_in_parts
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.ingest import SourceId
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
+from stonks.app.part_cursor import park_asked
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
@@ -211,11 +213,15 @@ class UniverseService:
         self._runner = runner
         self.access = UniverseAccess(context)
         # Research work on the lake lane: whoever queued it may cancel it.
+        # Under a restart an ensure parks between two tickers. A refresh is
+        # one batch with one write, so its safe points are before and after.
         for kind, handler in (
             (UNIVERSE_REFRESH_JOB, self._handle_refresh),
             (UNIVERSE_ENSURE_JOB, self._handle_ensure),
         ):
-            runner.register(kind, handler, lock=LAKE_WRITE_LANE, operation=False, restart="wait")
+            runner.register(
+                kind, handler, lock=LAKE_WRITE_LANE, operation=False, restart="checkpoint"
+            )
 
     # ---- definitions -------------------------------------------------------------
 
@@ -494,13 +500,19 @@ class UniverseService:
                 lake,
                 source,
                 ensure_settings(settings),
-                pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
+                pipeline_factory=lambda src, lk: build_ingest_pipeline(
+                    settings, src, lk, stop=park_asked(progress)
+                ),
                 # REQ-UNIV-OPEN-4: the one global budget, never the reserve.
                 budget=VendorBudget(source.fetch_usage, ensure_settings(settings).vendor_budget),
                 quality=settings.ingest.quality,
             )
             with vendor_budget_errors():
-                return ensurer.ensure(tickers, request.start, request.end, interval)
+                return ensure_in_parts(
+                    progress,
+                    ensurer,
+                    lambda: ensurer.ensure(tickers, request.start, request.end, interval),
+                )
 
     # ---- helpers ----------------------------------------------------------------------
 
@@ -512,6 +524,7 @@ class UniverseService:
             raise NotFoundError(f"no universe {universe_id!r}") from None
 
     def _handle_refresh(self, params: dict[str, Any], ctx: JobContext) -> UniverseRefreshView:
+        ctx.check_park(lambda: None)  # nothing read yet: run it after the restart
         return self.refresh(params["universe_id"])
 
     def _handle_ensure(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:

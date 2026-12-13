@@ -848,12 +848,30 @@ Register-ScheduledTask -TaskName 'Stonks app' -Action $action -Trigger $trigger 
 | Do | Command |
 |----|---------|
 | Start | `Start-ScheduledTask -TaskName 'Stonks app'` |
-| Restart | `restart-app.ps1 -Reason "..."` (drains first, see [8](#8-automatic-deploys-install-the-deployer)) |
-| Stop | Prepare for restart in Operations, then `Stop-ScheduledTask` only once it shows Drained |
+| Restart | Operations, Deploys, Restart. Or `uv run stonks ops restart --reason "..." --server http://127.0.0.1:8001` (see [Restart and stop](#restart-and-stop)) |
+| Stop | `uv run stonks ops drain --reason "..." --server http://127.0.0.1:8001`, then `Stop-ScheduledTask` once it says `drained` |
 | Is it up? | `curl http://127.0.0.1:8001/api/health` |
 | Log | `C:\Git\Stonks\data\eodhd\app.log` |
 
 Stopping the task while the app works cuts what runs: on 2026-12-06 a plain stop cut the backfill in the middle of unit `DU:2026-11-30`. Every stop goes through the drain (REQ-OPS-CD-55).
+
+### Restart and stop
+
+A restart loses nothing: the app prepares first, leaves by itself, and its launcher starts it again. New work waits, data jobs stop after the ticker in hand and continue with the tickers left, and lab runs are waited for.
+
+| Want | Do |
+|---|---|
+| Restart | Operations, Deploys, **Restart**, with a reason. Or `uv run stonks ops restart --reason "..."` |
+| Restart without waiting for lab runs | `uv run stonks ops restart --reason "..." --checkpoint-jobs`. A lab run stops after its current trial and continues with the trials left |
+| Give running work more time | `--deadline 30` (minutes, 10 by default) |
+| See what it waits for | The same card, or `uv run stonks ops status` |
+| Call it off | **Cancel the restart**, or `uv run stonks ops cancel` |
+| Stop the app by hand | `uv run stonks ops drain --reason "..."`, then stop it once it says `drained`. An app nobody stops goes back to work after 15 minutes |
+| It must restart now | **Force the restart** in the console, with a reason and the words `FORCE RESTART`. Refused while a trading run or a submit window is open |
+
+- Work that does not finish before the deadline puts the restart off. Nothing is killed, and admins are told what still ran.
+- Force is in the console only, so no script can cut running work.
+- The commands talk to the running app. They need an admin's personal token in `STONKS_CLI_TOKEN`, and `--server` when the settings do not name the app's address.
 
 ### Run it as a Windows service
 
@@ -914,7 +932,7 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 
 ### 5. Upgrade
 
-1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin `STONKS_API_TOKEN`). Then stop the task (`Stop-ScheduledTask`). The app remembers the pause, so resume it after the upgrade with `backfill resume`.
+1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin `STONKS_API_TOKEN`). Then run `uv run stonks ops drain --reason "upgrade" --server http://127.0.0.1:8001`, and stop the task (`Stop-ScheduledTask`) once it says `drained`. The app remembers the pause, so resume it after the upgrade with `backfill resume`.
 2. Take a backup: `uv run stonks backup backup` with `STONKS_DATA_DIR` set (the app must be stopped, or use `--server`).
 3. `git checkout <new tag>` and `uv sync`.
 4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
@@ -1020,7 +1038,7 @@ The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eod
 
 **Install** (once, no admin):
 
-1. The app must run a version with the drain (Operations, Prepare for restart).
+1. The app must run a version with the drain (Operations, Deploys shows Restart Stonks).
 2. An admin makes the deploy token: Profile, API tokens, permission **Deployer** only. Save it in a file for a moment, for example `token.txt`. Without a console session, the shell can make it while the app is stopped: `stonks users deploy-token --email <admin email> --out token.txt` (Deployer only, never printed, kept in the audit log).
 3. Run the installer. It creates the deploy home, clones the repository, builds its own copy, adds `STONKS_DEPLOY_TOKEN` to `.env` without printing it, and registers the hidden task `Stonks deployer`, paused:
 
@@ -1029,9 +1047,9 @@ The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eod
    Remove-Item token.txt
    ```
 
-**Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder. The dev checkout runs a version without the drain, so this one stop is done by hand, the same careful way:
+**Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder. This one stop is done by hand:
 
-1. Pause the backfill so it stops between two write batches (`stonks ingest backfill pause --server http://127.0.0.1:8001`). Wait until no unit is in flight, no job runs, and no tick or submit window is due within the hour. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`.
+1. Drain the app: `uv run stonks ops drain --reason "cutover" --server http://127.0.0.1:8001`. It waits until no unit is in flight and no job runs, and refuses while a tick or a submit window is due. Once it says `drained`, stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`.
 2. Point the app task at the launcher loop. This saves the old task first:
 
    ```powershell
@@ -1088,9 +1106,9 @@ powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "s
 | Pause automatic updates | Deploys page, Pause | `stonks-deploy pause --reason R` |
 | Install now | Deploys page, Deploy now | `stonks-deploy deploy-now --reason R` |
 | Roll back | Deploys page, Roll back | `stonks-deploy rollback --reason R` |
-| Restart safely | | `restart-app.ps1 -Reason R` |
+| Restart safely | Deploys page, Restart | `restart-app.ps1 -Reason R` or `stonks ops restart --reason R` |
 
-**Sign-out and Windows updates.** The app runs in your Windows session. Signing out, or a restart Windows forces, still ends it at once, and work in flight is recorded as interrupted. Before you sign out or restart Windows, use Prepare for restart and wait until it shows Drained.
+**Sign-out and Windows updates.** The app runs in your Windows session. Signing out, or a restart Windows forces, still ends it at once, and work in flight is recorded as interrupted. Before you sign out or restart Windows, run `uv run stonks ops drain --reason "sign out"` and wait until it says `drained`.
 
 **Uninstall.** Removes the deployer task; the app keeps running. It refuses while an update runs. `-RestoreAppTask` puts back the app task saved at the cutover. The deploy home is kept:
 

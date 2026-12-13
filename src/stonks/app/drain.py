@@ -147,6 +147,10 @@ class DrainController:
         self._resume_thread: threading.Thread | None = None
         self._resume_report: ResumeReport | None = None
         self._force_at: datetime | None = None
+        #: The drain the app leaves by itself once it is drained (a restart
+        #: asked from the console or ``stonks ops restart``): nobody has to
+        #: keep a page or a shell open for it.
+        self._exit_after: str | None = None
         #: Tests set their own; ``None`` uses the one ``stonks serve`` set.
         self.exit_hook: Callable[[], None] | None = None
         self.exit_requested = threading.Event()
@@ -263,18 +267,32 @@ class DrainController:
                 return status
             return self._status(row)
 
-    def start(self, request: DrainRequest, *, actor: str) -> DrainStatus:
+    def start(
+        self, request: DrainRequest, *, actor: str, exit_when_drained: bool = False
+    ) -> DrainStatus:
         """Begin a drain (REQ-OPS-CD-42). Idempotent while one runs.
-        :class:`DrainRefused` when a hard blocker holds now."""
+        :class:`DrainRefused` when a hard blocker holds now.
+
+        ``exit_when_drained`` makes it a restart: once drained the app exits
+        by itself and its launcher starts it again (REQ-OPS-CD-55). A
+        deploy's drain is never turned into one, the deployer exits it."""
+        if exit_when_drained and self._hook() is None:
+            raise ConflictError("this server cannot restart by itself (not run by stonks serve)")
         with self._guard:
             self._evaluate()
             active = self._active_row()
             if active is not None:
+                if exit_when_drained:
+                    self._leave_when_drained(active, actor, request.reason)
                 status = self._status(active)
                 status.items = self._items(status)
                 return status
             now = self._clock()
-            long_jobs = request.long_jobs or self._ctx.settings.deploy.long_jobs
+            cfg = self._ctx.settings.deploy
+            long_jobs = request.long_jobs or cfg.long_jobs
+            given = request.model_fields_set
+            deadline_s = request.deadline_s if "deadline_s" in given else cfg.drain_max_minutes * 60
+            expiry_s = request.expiry_s if "expiry_s" in given else cfg.drain_expiry_minutes * 60
             drain_id = f"drn_{uuid.uuid4().hex[:16]}"
             blockers = self.blockers()
             state_name: DrainStateName = "refused" if blockers else "draining"
@@ -290,8 +308,8 @@ class DrainController:
                         request.origin,
                         request.deploy_id,
                         _iso(now),
-                        _iso(now + timedelta(seconds=request.deadline_s)),
-                        _iso(now + timedelta(seconds=request.expiry_s)),
+                        _iso(now + timedelta(seconds=deadline_s)),
+                        _iso(now + timedelta(seconds=expiry_s)),
                         state_name,
                         long_jobs,
                         json.dumps([b.model_dump(mode="json") for b in blockers])
@@ -317,9 +335,29 @@ class DrainController:
                     part.begin(status, long_jobs=long_jobs)  # type: ignore[arg-type]
                 except Exception as exc:
                     _log.error("drain.begin_failed", participant=part.name, error=str(exc))
+            if exit_when_drained:
+                self._leave_when_drained(row, actor, request.reason)
             self._start_monitor()
             self._evaluate()
             return self.status() or status
+
+    def _hook(self) -> Callable[[], None] | None:
+        return self.exit_hook or _EXIT_HOOK
+
+    def _leave_when_drained(self, row: Any, actor: str, reason: str) -> None:
+        """Exit this drain by itself once drained, and audit who asked."""
+        if row["origin"] == "deploy":
+            raise ConflictError("an update is already restarting the app")
+        if self._exit_after == row["id"]:
+            return
+        self._exit_after = row["id"]
+        self._audit(actor, "app.restart", row["id"], reason)
+
+    def _audit(self, actor: str, action: str, drain_id: str, reason: str) -> None:
+        from stonks.accounts.audit import AuditLog
+
+        with self._ctx.state() as state:
+            AuditLog(state).record(actor, action, "drain", drain_id, details={"reason": reason})
 
     def cancel(self, reason: str) -> DrainStatus:
         with self._guard:
@@ -341,7 +379,7 @@ class DrainController:
             if row is None or row["state"] != "drained":
                 state_name = row["state"] if row is not None else "none"
                 raise ConflictError(f"the app exits only when drained (it is {state_name})")
-            hook = self.exit_hook or _EXIT_HOOK
+            hook = self._hook()
             if hook is None:
                 raise ConflictError("this server cannot exit by itself (not run by stonks serve)")
             # The manifest as it is now: jobs held after the drain finished
@@ -356,7 +394,8 @@ class DrainController:
 
     def force(self, reason: str, phrase: str, *, actor: str) -> DrainStatus:
         """Console Force (REQ-OPS-CD-56): park what can park, ask long jobs
-        to stop, then exit after a short grace. Refused while trading runs."""
+        to stop, then exit after a short grace (a deploy's drain is left to
+        the deployer). Refused while trading runs."""
         if phrase.strip() != FORCE_PHRASE:
             raise ValidationError(f"type {FORCE_PHRASE!r} to force the restart")
         if not reason.strip():
@@ -372,11 +411,9 @@ class DrainController:
             self._force_at = self._clock()
             with self._ctx.state() as state:
                 state.execute("UPDATE app_drain SET force = 1 WHERE id = ?", [row["id"]])
-                from stonks.accounts.audit import AuditLog
-
-                AuditLog(state).record(
-                    actor, "app.restart_force", "drain", row["id"], details={"reason": reason}
-                )
+            self._audit(actor, "app.restart_force", row["id"], reason)
+            if row["origin"] != "deploy" and self._hook() is not None:
+                self._exit_after = row["id"]
             _log.warning("drain.forced", drain_id=row["id"], actor=actor)
             self._wake.set()
             return self._status(self._row(row["id"]))
@@ -443,11 +480,22 @@ class DrainController:
             try:
                 with self._guard:
                     active = self._evaluate()
+                    self._exit_if_asked()
             except Exception as exc:  # keep watching
                 _log.error("drain.watch_failed", error=str(exc))
                 active = True
             if not active:
                 return
+
+    def _exit_if_asked(self) -> None:
+        """Leave a drained app whose restart was asked for."""
+        if self._exit_after is None:
+            return
+        row = self._active_row()
+        if row is None or row["id"] != self._exit_after or row["state"] != "drained":
+            return
+        self._exit_after = None  # once: a failure leaves the drain to expire
+        self.exit()
 
     def _evaluate(self) -> bool:
         """One look at the drain: blockers, quiet, deadline, expiry. Returns
@@ -502,7 +550,8 @@ class DrainController:
             _log.info("drain.drained", drain_id=drain_id, items=len(items), forced=forced)
             return True
         deadline = _parse(row["deadline_at"])
-        if deadline is not None and now >= deadline:
+        # Force has its own short grace: the deadline never takes it back.
+        if deadline is not None and now >= deadline and self._force_at is None:
             # Keep what still ran with the drain, so its ended status (and the
             # deferral the deployer records) names it, not only "expired".
             self._set_state(
@@ -533,6 +582,7 @@ class DrainController:
     def _lift(self, drain_id: str, state_name: DrainStateName, why: str) -> None:
         self._set_state(drain_id, state_name)
         self._force_at = None
+        self._exit_after = None
         for part in self.participants:
             try:
                 part.lift()

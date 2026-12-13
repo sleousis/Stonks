@@ -4228,7 +4228,9 @@ export const getDrain = <ThrowOnError extends boolean = false>(options?: Options
  *
  * Prepare for restart: new jobs are held, running work goes to a safe
  * point, the scheduler starts nothing new. 409 with the blockers when a
- * trading run, a submit window, the engine or a restore holds now.
+ * trading run, a submit window, the engine or a restore holds now. With
+ * ``exit_when_drained`` it is a restart: the app exits by itself once
+ * drained, and its launcher starts it again.
  */
 export const startDrain = <ThrowOnError extends boolean = false>(options: Options<StartDrainData, ThrowOnError>): RequestResult<StartDrainResponses, StartDrainErrors, ThrowOnError> => (options.client ?? client).post<StartDrainResponses, StartDrainErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -4271,8 +4273,8 @@ export const exitDrained = <ThrowOnError extends boolean = false>(options?: Opti
  * Force Drain
  *
  * Force a drain that waits on long jobs: they park at their next
- * checkpoint or are asked to stop; after a minute the drain counts as
- * done. Refused while a trading run, a submit window or the engine runs.
+ * checkpoint or are asked to stop; after a minute the app exits and its
+ * launcher starts it again. Refused while a trading run, a submit window or the engine runs.
  */
 export const forceDrain = <ThrowOnError extends boolean = false>(options: Options<ForceDrainData, ThrowOnError>): RequestResult<ForceDrainResponses, ForceDrainErrors, ThrowOnError> => (options.client ?? client).post<ForceDrainResponses, ForceDrainErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
