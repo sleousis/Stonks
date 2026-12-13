@@ -571,6 +571,10 @@ const DEGRADED: Readonly<Record<DegradedBlock, { title: string; link: string | n
   state_queries: { title: msg('State database'), link: null },
   assistant_model: { title: msg('Assistant model'), link: '/assistant' },
   lab_job: { title: msg('Lab job'), link: '/lab' },
+  backfill: { title: msg('Backfill'), link: '/data/backfill' },
+  lab: { title: msg('Lab'), link: '/lab' },
+  notifications: { title: msg('Notifications'), link: null },
+  streaming: { title: msg('Live engine'), link: null },
 };
 
 /** A degraded block's name in plain words. */

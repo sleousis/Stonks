@@ -7,7 +7,7 @@ such block with a plain sentence so the health page shows it, and the
 health answer stays 200 with ``degraded`` set instead of failing.
 
 Every check is bounded: the backfill and slow query checks read memory
-only, the stalled lab job read and the assistant ping wait at most
+only, the lab, notification and stream reads and the assistant ping wait at most
 ``CHECK_WAIT_SECONDS`` and are then served from their last result. A check
 that fails is itself listed, never raised.
 """
@@ -33,7 +33,16 @@ from stonks.store import state as state_store
 
 _log = get_logger("stonks.app.degraded")
 
-DegradedBlock = Literal["backfill_status", "state_queries", "assistant_model", "lab_job"]
+DegradedBlock = Literal[
+    "backfill",
+    "backfill_status",
+    "state_queries",
+    "assistant_model",
+    "lab",
+    "lab_job",
+    "notifications",
+    "streaming",
+]
 
 #: Job kinds that count as lab jobs for the "stuck without progress" check.
 LAB_JOB_KINDS: frozenset[str] = frozenset(
@@ -57,6 +66,19 @@ CHECK_WAIT_SECONDS = 2.0
 #: How long a ping result of the assistant model is reused.
 ASSISTANT_PING_EVERY_SECONDS = 60.0
 
+#: This many lab jobs in a row that crashed within ``LAB_CRASH_WINDOW``
+#: mean the lab is broken, not one strategy.
+LAB_CRASHES = 3
+LAB_CRASH_WINDOW = timedelta(hours=24)
+
+#: Delivery channels by the name people read.
+_CHANNEL_WORDS = {
+    "webpush": "Web push",
+    "telegram": "Telegram",
+    "email": "Email",
+    "webhook": "Webhook",
+}
+
 _KIND_WORDS = {"lab_run": "lab run", "lab_sweep": "lab sweep", "lab_verify": "lab verify"}
 
 
@@ -73,9 +95,13 @@ class DegradedBlockView(BaseModel):
 class _BackfillStatus(Protocol):
     def status_reading(self) -> Reading[Any]: ...
 
+    def failure(self) -> str | None: ...
+
 
 class _StalledJobs(Protocol):
     def stalled(self, kinds: Iterable[str], *, since: datetime) -> list[StalledJob]: ...
+
+    def crash_streak(self, kinds: Iterable[str], *, since: datetime) -> int: ...
 
 
 class _Assistant(Protocol):
@@ -103,6 +129,15 @@ class DegradedService:
         self._stalled: LastKnown[list[StalledJob]] = LastKnown(
             "degraded-lab-jobs", wait_seconds=CHECK_WAIT_SECONDS
         )
+        self._crashes: LastKnown[int] = LastKnown(
+            "degraded-lab-crashes", wait_seconds=CHECK_WAIT_SECONDS
+        )
+        self._deliveries: LastKnown[list[tuple[str, str]]] = LastKnown(
+            "degraded-deliveries", wait_seconds=CHECK_WAIT_SECONDS
+        )
+        self._streams: LastKnown[list[tuple[str, str]]] = LastKnown(
+            "degraded-streams", wait_seconds=CHECK_WAIT_SECONDS
+        )
         self._ping: LastKnown[str | None] = LastKnown(
             "degraded-assistant-ping", wait_seconds=CHECK_WAIT_SECONDS
         )
@@ -123,10 +158,14 @@ class DegradedService:
             if self._seen is None:
                 self._seen = self._ctx.base_settings
         checks: tuple[Callable[[bool], list[DegradedBlockView]], ...] = (
+            self._backfill_run,
             self._backfill_status,
             self._state_queries,
             self._assistant_model,
+            self._lab,
             self._lab_jobs,
+            self._notifications,
+            self._streaming,
         )
         for check in checks:
             try:
@@ -140,6 +179,110 @@ class DegradedService:
         return self._seen
 
     # ---- checks --------------------------------------------------------------------
+
+    def _backfill_run(self, fresh: bool) -> list[DegradedBlockView]:
+        error = self._backfill.failure()
+        if error is None:
+            return []
+        return [
+            DegradedBlockView(
+                block="backfill",
+                message=f"The backfill stopped. {error.rstrip('.')}. What it stored is kept.",
+            )
+        ]
+
+    def _lab(self, fresh: bool) -> list[DegradedBlockView]:
+        since = self._clock() - LAB_CRASH_WINDOW
+        reading = self._known(
+            self._crashes, lambda: self._jobs.crash_streak(LAB_JOB_KINDS, since=since), fresh
+        )
+        if reading.value is None and reading.error is not None:
+            return [_unchecked("lab", "The lab", reading.error)]
+        if (reading.value or 0) < LAB_CRASHES:
+            return []
+        return [
+            DegradedBlockView(
+                block="lab",
+                message=(
+                    f"The last {reading.value} lab jobs crashed. Backtests and lab runs may "
+                    "not work. Trading is not affected."
+                ),
+            )
+        ]
+
+    def _notifications(self, fresh: bool) -> list[DegradedBlockView]:
+        """Each channel whose recent sends fail or wait, by name."""
+        reading = self._known(self._deliveries, self._read_deliveries, fresh)
+        if reading.value is None and reading.error is not None:
+            return [_unchecked("notifications", "Notifications", reading.error)]
+        return [
+            DegradedBlockView(
+                block="notifications",
+                subject=channel,
+                message=f"{_CHANNEL_WORDS[channel]} messages: {text}",
+            )
+            for channel, text in reading.value or []
+        ]
+
+    def _read_deliveries(self) -> list[tuple[str, str]]:
+        from stonks.app.status_board.probes._common import delivery_result, recent_deliveries
+
+        cfg = self._settings().status_board
+        out: list[tuple[str, str]] = []
+        with self._ctx.state() as state:
+            for channel in _CHANNEL_WORDS:
+                found = recent_deliveries(
+                    state,
+                    channel,
+                    now=self._clock(),
+                    window_hours=cfg.delivery_window_hours,
+                    pending_minutes=cfg.delivery_pending_minutes,
+                )
+                level, text = delivery_result(found, degraded_at=cfg.delivery_degraded_fraction)
+                if level != "up":
+                    out.append((channel, text))
+        return out
+
+    def _streaming(self, fresh: bool) -> list[DegradedBlockView]:
+        """The live price stream, only while ``[streaming] enabled``."""
+        if not self._settings().streaming.enabled:
+            return []
+        reading = self._known(self._streams, self._read_streams, fresh)
+        if reading.value is None and reading.error is not None:
+            return [_unchecked("streaming", "The live price stream", reading.error)]
+        return [
+            DegradedBlockView(block="streaming", subject=engine, message=text)
+            for engine, text in reading.value or []
+        ]
+
+    def _read_streams(self) -> list[tuple[str, str]]:
+        from stonks.engine.status import EngineStatusStore
+
+        settings = self._settings()
+        now = self._clock()
+        stale = timedelta(seconds=settings.streaming.monitor.stale_after_seconds)
+        out: list[tuple[str, str]] = []
+        for status in EngineStatusStore(settings.state.path).read_all():
+            if status.stopped_at is not None:
+                continue
+            if not status.is_live(now, stale_after=stale):
+                quiet = _duration(max(0.0, (now - status.updated_at).total_seconds()))
+                text = f"The live engine has not reported for {quiet}. Daily prices still work."
+                out.append((status.engine_id, text))
+            elif status.stream is not None and status.stream.state in ("backoff", "failed"):
+                text = "The live price stream is down and tries to reconnect. Daily prices work."
+                out.append((status.engine_id, text))
+        return out
+
+    @staticmethod
+    def _known[T](cache: LastKnown[T], read: Callable[[], T], fresh: bool) -> Reading[T]:
+        """A bounded read that never raises: ``error`` says why instead."""
+        if not fresh:
+            return cache.peek()
+        try:
+            return cache.get(read)
+        except Exception as exc:  # nothing known yet and the read failed
+            return Reading(value=None, age_seconds=None, refreshing=False, error=str(exc))
 
     def _backfill_status(self, fresh: bool) -> list[DegradedBlockView]:
         reading = self._backfill.status_reading()
@@ -274,6 +417,10 @@ class DegradedService:
                 )
             )
         return out
+
+
+def _unchecked(block: DegradedBlock, what: str, error: str) -> DegradedBlockView:
+    return DegradedBlockView(block=block, message=f"{what} could not be checked ({error}).")
 
 
 def _offline(error: str) -> DegradedBlockView:

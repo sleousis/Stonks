@@ -8,7 +8,6 @@ check actually connects.
 
 from __future__ import annotations
 
-import threading
 import time
 from collections.abc import Callable, Iterable
 from datetime import datetime
@@ -19,6 +18,7 @@ from pydantic import BaseModel
 from stonks.accounts import DEFAULT_PORTFOLIO_ID, NotFound, owned_portfolio
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.last_known import SLOW_READ_WAIT_SECONDS, LastKnown
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.config import Settings
@@ -82,6 +82,15 @@ class AlpacaStatus(BaseModel):
     clock: MarketClockView | None = None
     #: Why it is not connected (missing keys, refused live endpoint, API error).
     error: str | None = None
+    #: Seconds since this was read from Alpaca (0: just now).
+    age_seconds: float = 0.0
+    #: Alpaca is slow to answer: this is the last known status, and a newer
+    #: one is being read.
+    refreshing: bool = False
+
+
+#: Shown while the first answer is still awaited.
+ALPACA_SLOW = "Alpaca has not answered yet. Stonks is still asking, look again in a moment."
 
 
 def _connect_alpaca(settings: Settings) -> AccountSource:
@@ -103,9 +112,9 @@ class BrokerService:
         self._ctx = context
         self._connect = connector or _connect_alpaca
         self._secrets = secrets
-        self._clock = clock
-        self._cache: tuple[float, AlpacaStatus] | None = None
-        self._lock = threading.Lock()
+        self._status: LastKnown[AlpacaStatus] = LastKnown(
+            "alpaca-status", wait_seconds=SLOW_READ_WAIT_SECONDS, clock=clock
+        )
 
     def info(self) -> BrokerInfo:
         b = self._ctx.settings.brokers
@@ -133,8 +142,10 @@ class BrokerService:
         The configured Alpaca account backs the default portfolio, so only
         that portfolio's owner may read it (``NotFoundError`` for anyone
         else, admins included). Answers are reused for
-        :data:`STATUS_CACHE_SECONDS`. ``ConflictError`` unless
-        ``[brokers].kind`` is ``alpaca``."""
+        :data:`STATUS_CACHE_SECONDS`. One read runs at a time, and a caller
+        waits at most ``SLOW_READ_WAIT_SECONDS`` for it: then it gets the
+        last known status with its age, or "not answered yet".
+        ``ConflictError`` unless ``[brokers].kind`` is ``alpaca``."""
         require(principal, Permission.READ)
         with self._ctx.state() as state:
             try:
@@ -144,13 +155,17 @@ class BrokerService:
         cfg = self._ctx.settings.brokers
         if cfg.kind != "alpaca":
             raise ConflictError(f"the configured broker is {cfg.kind!r}, not 'alpaca'")
-        with self._lock:
-            now = self._clock()
-            if self._cache is not None and now - self._cache[0] < STATUS_CACHE_SECONDS:
-                return self._cache[1]
-            status = self._alpaca_status()
-            self._cache = (self._clock(), status)
-            return status
+        reading = self._status.get(self._alpaca_status, fresh_for=STATUS_CACHE_SECONDS)
+        if reading.value is None:
+            return AlpacaStatus(
+                paper=cfg.alpaca.paper, connected=False, error=ALPACA_SLOW, refreshing=True
+            )
+        return reading.value.model_copy(
+            update={
+                "age_seconds": round(reading.age_seconds or 0.0, 1),
+                "refreshing": reading.refreshing,
+            }
+        )
 
     def _alpaca_status(self) -> AlpacaStatus:
         settings = self._ctx.settings

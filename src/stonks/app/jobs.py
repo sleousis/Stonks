@@ -99,6 +99,7 @@ from stonks.core.progress import (
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.lab.offload.executor import InProcessLabExecutor, LabExecutor
 from stonks.logging import get_logger
+from stonks.store.failures import storage_failure
 from stonks.store.state import SqliteState
 
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
@@ -597,6 +598,26 @@ class JobStore:
             (f for f in found if f.last_progress_at < cutoff), key=lambda f: f.last_progress_at
         )
 
+    def crash_streak(self, kinds: Iterable[str], *, since: datetime) -> int:
+        """How many of the newest finished jobs of ``kinds`` in a row
+        crashed since ``since`` (a job that ended with a plain refusal, or
+        well, ends the streak)."""
+        names = sorted(kinds)
+        marks = ", ".join("?" * len(names))
+        with self._state() as s:
+            rows = s.sql(
+                f"SELECT status, error_detail FROM jobs WHERE kind IN ({marks})"
+                " AND status IN ('succeeded', 'failed') AND finished_at >= ?"
+                " ORDER BY finished_at DESC LIMIT 20",
+                [*names, since.astimezone(UTC).isoformat(timespec="microseconds")],
+            )
+        streak = 0
+        for row in rows:
+            if row["status"] != "failed" or not row["error_detail"]:
+                break
+            streak += 1
+        return streak
+
     def list(
         self,
         *,
@@ -909,6 +930,11 @@ LANE_WAIT_SECONDS = 60.0
 DEFAULT_RETRY_DELAYS: tuple[float, ...] = (0.1, 0.5, 2.0)
 
 
+#: How often a job's last write is tried again after the retries above ran
+#: out (a full disk, a lock held for minutes).
+FINISH_RETRY_SECONDS = 30.0
+
+
 class JobRunner:
     def __init__(
         self,
@@ -957,6 +983,7 @@ class JobRunner:
         #: Jobs the start gate held back, waiting for their next try.
         self._deferred: set[str] = set()
         self.gate_retry_seconds = 2.0
+        self.finish_retry_seconds = FINISH_RETRY_SECONDS
         #: Set while the app drains for a restart: new jobs are held.
         self._holding = threading.Event()
         #: The memory guard watching this runner's jobs (:meth:`watch_memory`).
@@ -1480,9 +1507,11 @@ class JobRunner:
         progress_json: str | None = None,
     ) -> bool:
         """Last-resort terminal write: retried, and never raises. When it
-        still fails the row stays non-terminal until the next startup's
-        :meth:`JobStore.recover_interrupted`; streams end on their own
-        because the runner stops tracking the job."""
+        still fails (a full disk, a lock held for long) it is tried again
+        every :data:`FINISH_RETRY_SECONDS` until it lands, so the row does
+        not stay ``running`` (REQ-OPS-XC-13). A stop before that leaves it to
+        the next startup's :meth:`JobStore.recover_interrupted`. Streams end
+        on their own because the runner stops tracking the job."""
         try:
             self._retrying(
                 "finish",
@@ -1505,7 +1534,39 @@ class JobRunner:
                 error=redact_secrets(str(exc), self.secrets()),
                 error_type=type(exc).__name__,
             )
+            if isinstance(exc, sqlite3.Error):
+                self._finish_later(
+                    job_id,
+                    lambda: self._store.finish(
+                        job_id,
+                        status,
+                        result=result,
+                        error=error,
+                        error_detail=error_detail,
+                        progress_json=progress_json,
+                    ),
+                )
             return False
+
+    def _finish_later(self, job_id: str, write: Callable[[], object]) -> None:
+        """Try a terminal write again in the background until it lands."""
+
+        def again() -> None:
+            if self._stopping.is_set():
+                return  # the next start closes the row
+            try:
+                write()
+            except sqlite3.Error as exc:
+                _log.warning("job.finish_still_failing", job_id=job_id, error=str(exc))
+                self._finish_later(job_id, write)
+            except Exception as exc:  # nothing a retry can fix
+                _log.error("job.finish_gave_up", job_id=job_id, error=str(exc))
+            else:
+                _log.info("job.finished_late", job_id=job_id)
+
+        timer = threading.Timer(self.finish_retry_seconds, again)
+        timer.daemon = True
+        timer.start()
 
     def _finish_crashed(self, job_id: str, message: str, progress_json: str | None = None) -> bool:
         """Fail a job that raised an unexpected exception: a plain sentence
@@ -1557,7 +1618,15 @@ class JobRunner:
         message = format_exception(exc, self.secrets())
         trace = redact_secrets("".join(traceback.format_exception(exc)), self.secrets())
         log.error("job.crashed", error=message, error_type=type(exc).__name__, traceback=trace)
-        self._finish_crashed(job_id, message, self._frozen(ctx, "failed"))
+        # a full disk, a held lock or a lost database has its own sentence
+        # (REQ-QUAL-RES-10); anything else is a crash on our side
+        self._finish_safely(
+            job_id,
+            "failed",
+            error=storage_failure(exc) or JOB_CRASH_MESSAGE,
+            error_detail=message,
+            progress_json=self._frozen(ctx, "failed"),
+        )
 
     def _abort(self, job_id: str, ctx: JobContext, log: Any) -> None:
         """End a job the app stopped (the memory guard): ``failed`` with
@@ -1703,6 +1772,12 @@ class JobRunner:
             )
         except sqlite3.Error as exc:
             log.error("job.finish_failed", status="succeeded", error=str(exc))
+            self._finish_later(
+                job_id,
+                lambda: self._store.finish(
+                    job_id, "succeeded", result=result, progress_json=frozen
+                ),
+            )
             return
         except Exception as exc:  # e.g. unserializable result
             log.error("job.result_unstorable", error=str(exc))

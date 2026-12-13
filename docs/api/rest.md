@@ -952,6 +952,7 @@ it leaves a `request.refused` row in the audit log.
 | `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
 | `skill_exists` | 409 | A skill with this name already exists. | Pick another name. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
+| `still_reading` | 503 | The answer is still being worked out and no earlier one is known. | Wait for the time in Retry-After and try again. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
 | `too_large` | 413 | The request body or file is over the size limit. | Send a smaller file or split the request. |
 | `too_many_attempts` | 429 | Too many failed tries. | Wait a few minutes, then try again. |
@@ -1140,10 +1141,12 @@ it leaves a `request.refused` row in the audit log.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `account` | [stonks__app__brokers__BrokerAccountView](#stonks__app__brokers__brokeraccountview) \| null | no |  |
+| `age_seconds` | number | no |  |
 | `clock` | [MarketClockView](#marketclockview) \| null | no |  |
 | `connected` | boolean | yes |  |
 | `error` | string \| null | no |  |
 | `paper` | boolean | yes |  |
+| `refreshing` | boolean | no |  |
 
 ### AlphaBetaView
 
@@ -2383,7 +2386,7 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `age_seconds` | number \| null | no |  |
-| `block` | "backfill_status" \| "state_queries" \| "assistant_model" \| "lab_job" | yes | Which part of the app is degraded. |
+| `block` | "backfill" \| "backfill_status" \| "state_queries" \| "assistant_model" \| "lab" \| "lab_job" \| "notifications" \| "streaming" | yes | Which part of the app is degraded. |
 | `message` | string | yes | A plain sentence: what is wrong and what it means. |
 | `subject` | string \| null | no |  |
 

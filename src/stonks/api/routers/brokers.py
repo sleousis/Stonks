@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded, person
 from stonks.app.broker_gateways import GatewayHealthService, GatewayHealthView
 from stonks.app.brokers import AlpacaStatus, BrokerInfo
 from stonks.auth import Permission
@@ -39,8 +40,17 @@ def get_alpaca_status(services: ServicesDep, principal: PrincipalDep) -> AlpacaS
     operation_id="getBrokerGateways",
     dependencies=needs(Permission.READ),
 )
-def get_broker_gateways(services: ServicesDep, principal: PrincipalDep) -> GatewayHealthView:
+def get_broker_gateways(
+    services: ServicesDep, principal: PrincipalDep, response: Response
+) -> GatewayHealthView:
     """Each IB Gateway the broker health check watches: connected or not,
     the last good check, and the auto subscriptions it paused. Portfolio
     names and paused books show for your own portfolios only."""
-    return GatewayHealthService(services.context).gateways(principal)
+    return bounded(
+        services,
+        response,
+        "broker-gateways",
+        lambda: GatewayHealthService(services.context).gateways(principal),
+        key=person(principal),
+        what="the broker connection",
+    )

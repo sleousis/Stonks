@@ -291,8 +291,14 @@ Some parts of the app keep serving while they are slow or down. The report lists
 | `state_queries` | A state database query took longer than 1 s in the last N minutes. | `slow_query_window_minutes` (15) |
 | `assistant_model` | The assistant is on and its model endpoint does not answer `GET /models`. Pinged at most once a minute. | `[assistant]` |
 | `lab_job` | A running lab job has not started or changed its progress for N minutes. | `stalled_lab_job_minutes` (30) |
+| `backfill` | The last backfill run in the app stopped with an error. What it stored is kept. | none |
+| `lab` | The last 3 lab jobs in a row crashed within 24 hours. | none |
+| `notifications` | Most recent sends on a channel failed, or they wait too long. One entry per channel. | `[status_board]` `delivery_*` |
+| `streaming` | `[streaming]` is on and a live engine stopped reporting, or its price stream is down. | `[streaming.monitor] stale_after_seconds` (120) |
 
 Each check waits at most 2 s and then serves its last result. `GET /api/health` adds only the `degraded` flag, from the last results, so the probe never waits on a check.
+
+**Slow reads.** The routes over a slow source (coverage, summaries, the health report, live risk and margin, the IB Gateways) answer within `[api] slow_read_wait_seconds` (3). A read that takes longer goes on in the background, once however many people ask. Meanwhile the route sends the last answer, up to an hour old, with its age in the `X-Stonks-Age-Seconds` header. With no answer yet it sends 503 `still_reading` with `Retry-After`. The console asks again by itself, and says when figures are old. The list is in `src/stonks/api/slow_reads.py`.
 
 Freshness covers the tickers you pass, else `[production].universe`. A universe id there is resolved to its members on today's date, the same way the tick does. When nothing resolves (the universe was never refreshed), no freshness check runs, so it never opens the operational halt.
 

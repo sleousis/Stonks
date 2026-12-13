@@ -531,6 +531,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: true,
     generic: false,
   },
+  still_reading: {
+    status: 503,
+    meaning: 'The answer is still being worked out and no earlier one is known.',
+    action: 'Wait for the time in Retry-After and try again.',
+    refusal: false,
+    generic: false,
+  },
   timeout: {
     status: 503,
     meaning: 'The server did not finish in its time budget. It may still finish.',

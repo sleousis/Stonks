@@ -472,8 +472,13 @@ LakeIOError = duckdb.IOException
 
 
 def is_lock_conflict(exc: BaseException) -> bool:
-    """True for DuckDB's "could not set lock" error on a held file."""
+    """True for DuckDB's error on a held file: "could not set lock" on
+    Linux and macOS. On Windows the first sentence comes from the system, in
+    its language, and DuckDB then names the holder ("File is already open
+    in ...")."""
     text = str(exc).lower()
+    if "file is already open in" in text or "being used by another process" in text:
+        return True
     return "lock" in text and ("conflicting" in text or "could not set" in text)
 
 
