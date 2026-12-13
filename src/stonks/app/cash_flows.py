@@ -8,6 +8,9 @@ Returns are time and money weighted from these flows
   closes) are written in one transaction, with an ``audit_log`` row.
 - A withdrawal larger than the cash, a date before the book's latest
   snapshot or after today, and a running tick are refused (409).
+- A flow in another currency than the book's is converted at the stored
+  rate of its day, and the row keeps the amount paid, its currency and that
+  rate. With no stored rate it is refused, never guessed.
 - A broker book's flows come from its sync, so recording is refused there.
 - Another person's portfolio is a 404, admins included.
 """
@@ -28,6 +31,7 @@ from stonks.app.errors import ConflictError, NotFoundError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.fx import load_fx_rates
 from stonks.insights.flows import RecordedFlow, recorded_flows
 from stonks.production.prices import load_prices
 from stonks.production.tick import _load_or_seed_portfolio, _snapshot_portfolio
@@ -45,6 +49,12 @@ class CashFlowCreate(BaseModel):
 
     kind: Literal["deposit", "withdrawal"]
     amount: float = Field(gt=0, le=1e12)
+    currency: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{3}$",
+        description="The currency of amount. Default: the portfolio's base currency. Another one"
+        " is converted at the stored rate of the flow's day.",
+    )
     flow_date: date | None = Field(default=None, description="Default: today (UTC).")
     note: str | None = Field(default=None, max_length=200)
 
@@ -55,8 +65,16 @@ class CashFlowView(BaseModel):
     flow_date: date
     kind: Literal["deposit", "withdrawal"]
     amount: float
+    currency: str = Field(description="The currency of amount.")
     source: Literal["manual", "broker"]
     note: str | None = None
+    original_amount: float | None = Field(
+        default=None, description="What was paid, when it was in another currency."
+    )
+    original_currency: str | None = None
+    fx_rate: float | None = Field(
+        default=None, description="Units of currency per unit of original_currency, as recorded."
+    )
 
 
 def _view(portfolio_id: str, f: RecordedFlow) -> CashFlowView:
@@ -66,8 +84,12 @@ def _view(portfolio_id: str, f: RecordedFlow) -> CashFlowView:
         flow_date=f.day,
         kind=f.kind,  # type: ignore[arg-type]
         amount=f.amount,
+        currency=f.currency,
         source=f.source,  # type: ignore[arg-type]
         note=f.note,
+        original_amount=f.original_amount,
+        original_currency=f.original_currency,
+        fx_rate=f.fx_rate,
     )
 
 
@@ -115,6 +137,9 @@ class CashFlowService:
                 raise ConflictError(
                     f"the book has a snapshot on {latest}; a cash flow cannot be dated before it"
                 )
+            base = account.base_currency.upper()
+            rate = self._rate(body.currency or base, base, day)
+            amount = body.amount if rate is None else body.amount * rate
             initial = (
                 float(account.initial_cash)
                 if account.initial_cash is not None
@@ -122,15 +147,23 @@ class CashFlowService:
             )
             marker = _snapshot_marker(state, portfolio_id)
             book = _load_or_seed_portfolio(state, initial, portfolio_id)
-            signed = body.amount if body.kind == "deposit" else -body.amount
+            signed = amount if body.kind == "deposit" else -amount
             if book.cash + signed < -1e-9:
                 raise ConflictError(
-                    f"a withdrawal of {body.amount:g} is more than the cash ({book.cash:g})"
+                    f"a withdrawal of {amount:g} is more than the cash ({book.cash:g})"
                 )
             held = [t for t, q in book.positions.items() if abs(q) > 1e-12]
             with self._ctx.lake() as lake:
                 prices = load_prices(lake, [], held, day, max_staleness_days=_ANY_AGE_DAYS).prices
             book.cash += signed
+            original = (None, None, None) if rate is None else (body.amount, body.currency, rate)
+            details: dict[str, object] = {"amount": amount, "flow_date": day.isoformat()}
+            if rate is not None:
+                details |= {
+                    "original_amount": body.amount,
+                    "original_currency": body.currency,
+                    "fx_rate": rate,
+                }
             with state.transaction():
                 # The book was read outside this write lock: a tick or a
                 # manual order may have written it since.
@@ -140,15 +173,17 @@ class CashFlowService:
                     raise ConflictError("the book changed while the flow was checked; try again")
                 cur = state.execute(
                     "INSERT INTO portfolio_cash_flows (portfolio_id, flow_date, kind, amount,"
-                    " note, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    " note, created_at, created_by, original_amount, original_currency, fx_rate)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         portfolio_id,
                         day.isoformat(),
                         body.kind,
-                        body.amount,
+                        amount,
                         body.note,
                         iso_now(),
                         scope.actor,
+                        *original,
                     ],
                 )
                 _snapshot_portfolio(state, None, book, prices, day, portfolio_id=portfolio_id)
@@ -158,7 +193,7 @@ class CashFlowService:
                     "portfolio",
                     portfolio_id,
                     portfolio_id=portfolio_id,
-                    details={"amount": body.amount, "flow_date": day.isoformat()},
+                    details=details,
                 )
             flow_id = int(cur.lastrowid or 0)
         return CashFlowView(
@@ -166,10 +201,29 @@ class CashFlowService:
             portfolio_id=portfolio_id,
             flow_date=day,
             kind=body.kind,
-            amount=body.amount,
+            amount=amount,
+            currency=base,
             source="manual",
             note=body.note,
+            original_amount=original[0],
+            original_currency=original[1],
+            fx_rate=original[2],
         )
+
+    def _rate(self, currency: str, base: str, day: date) -> float | None:
+        """The stored rate from ``currency`` to ``base`` on ``day``, or
+        ``None`` when they are the same. A missing rate is a 409."""
+        if currency == base:
+            return None
+        with self._ctx.lake() as lake:
+            rate = load_fx_rates(lake, {currency, base}, end=day).rate(currency, base, day)
+        if rate is None:
+            raise ConflictError(
+                f"no exchange rate from {currency} to {base} is stored on or before {day}, so the"
+                f" amount cannot be converted; record it in {base}, or ask an operator to ingest"
+                " the rate"
+            )
+        return rate
 
     @staticmethod
     def _owned(state: SqliteState, who: Who, portfolio_id: str) -> AccountPortfolio:

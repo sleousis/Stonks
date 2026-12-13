@@ -94,7 +94,7 @@ uv run stonks live reconcile --portfolio ID    # sync open orders with the broke
 uv run stonks pnl [--since YYYY-MM-DD] [--strategy <shadow-id>] [--portfolio ID]
 uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
 uv run stonks tca summary|journal|order|note|edit-note|refresh   # transaction costs and the trade journal
-uv run stonks journal trades|show|review|calendar|breakdown|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
+uv run stonks journal trades|show|review|calendar|breakdown|mistakes|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
 uv run stonks tca intraday [--by order|sleeve|...] | calibrate --interval 1m --end YYYY-MM-DD [--out F]   # intraday TCA, proposed cost block (never applied)
 uv run stonks options ingest|chain|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
 uv run stonks orders place|preview|change|cancel|list [--user E]   # manual orders through every check
@@ -104,7 +104,7 @@ uv run stonks live stage show|report|promote|demote PORTFOLIO [--to STAGE --reas
 uv run stonks live preview PORTFOLIO   # the live book's next orders through the broker's what-if, never sent
 uv run stonks price-alerts list|create|delete|events --user E | run   # price alerts, run = the scheduler job
 uv run stonks telegram link-code|status|unlink --user E | poll [--once]
-uv run stonks tax gains|dividends --year Y [--portfolio ID] | lots [--as-of D] | settings   # tax CSVs, see docs/tax.md
+uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings   # tax CSVs, see docs/tax.md
 uv run stonks ingest fx --pairs EURUSD,GBPUSD [--since ...]   # FX rates into the lake
 uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into borrow_rates
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)

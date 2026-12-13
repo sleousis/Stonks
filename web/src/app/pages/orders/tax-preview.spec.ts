@@ -3,7 +3,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { tick } from '../../../testing/http';
 import { provideFakeTax, taxPreview } from '../../../testing/fake-tax';
 import type { TaxPreviewView } from '../../api/models';
-import { TaxPreviewPanel, holdingLabel, worthShowing } from './tax-preview';
+import { TaxPreviewPanel, holdingLabel, worthShowing, boughtLabel, heldLabel } from './tax-preview';
 
 describe('TaxPreviewPanel', () => {
   let fixture: ComponentFixture<TaxPreviewPanel>;
@@ -24,6 +24,18 @@ describe('TaxPreviewPanel', () => {
     }
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('names the UK rule in place of a purchase day and holding period', () => {
+    const pool = {
+      acquired: '2024-01-10',
+      holding_period: 'short',
+      matching: 'section_104',
+    } as const;
+    expect(boughtLabel(pool)).toBe('Average cost pool');
+    expect(heldLabel(pool)).toBe('Section 104');
+    expect(heldLabel({ ...pool, matching: 'same_day' })).toBe('Same day');
+    expect(heldLabel({ ...pool, matching: 'lot' })).toBe('Short term');
+  });
 
   it('shows the lots a sell closes, the gain and the tax', async () => {
     setup(

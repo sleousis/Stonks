@@ -36,6 +36,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 type Jurisdiction = TaxSettingsView['jurisdiction'];
 type LotMethod = TaxSettingsView['lot_method'];
 type Domicile = NonNullable<TaxSettingsView['domicile']>;
+type TaxFile = 'gains' | 'dividends' | 'lots' | 'pack';
 
 export const JURISDICTIONS: readonly SegmentOption<Jurisdiction>[] = [
   { value: 'us', label: msg('United States') },
@@ -209,27 +210,39 @@ const CURRENCY = /^[A-Z]{3}$/;
                     </div>
                   }
                 }
-                <div class="field">
-                  <span class="label-row">
-                    <span class="label" aria-hidden="true">{{ 'Lots a sale closes' | t }}</span>
-                    <app-help-tip term="lot" />
-                  </span>
-                  <app-segmented
-                    [label]="'Lots a sale closes' | t"
-                    [options]="methods"
-                    [(value)]="method"
-                  />
-                </div>
-                <p class="hint">
-                  @if (method() === 'fifo') {
-                    {{ 'A sale closes the oldest shares first.' | t }}
-                  } @else {
-                    {{
-                      'Pick the buys each sale closes below. Shares you do not pick close oldest first.'
-                        | t
-                    }}
-                  }
-                </p>
+                @if (where() === 'uk') {
+                  <!-- HMRC decides the order, so there is no lot method to pick (REQ-BOOKS-TAX-21). -->
+                  <div class="callout uk-matching" role="note">
+                    <p>
+                      {{
+                        'UK share matching: a sale takes the cost of shares bought the same day, then in the 30 days after it, then the average cost of your section 104 holding.'
+                          | t
+                      }}
+                    </p>
+                  </div>
+                } @else {
+                  <div class="field">
+                    <span class="label-row">
+                      <span class="label" aria-hidden="true">{{ 'Lots a sale closes' | t }}</span>
+                      <app-help-tip term="lot" />
+                    </span>
+                    <app-segmented
+                      [label]="'Lots a sale closes' | t"
+                      [options]="methods"
+                      [(value)]="method"
+                    />
+                  </div>
+                  <p class="hint">
+                    @if (method() === 'fifo') {
+                      {{ 'A sale closes the oldest shares first.' | t }}
+                    } @else {
+                      {{
+                        'Pick the buys each sale closes below. Shares you do not pick close oldest first.'
+                          | t
+                      }}
+                    }
+                  </p>
+                }
                 @if (where() === 'us') {
                   <span class="label-row">
                     <label class="check">
@@ -298,6 +311,15 @@ const CURRENCY = /^[A-Z]{3}$/;
                 type="button"
                 class="btn"
                 [disabled]="downloading() !== null"
+                [attr.aria-busy]="downloading() === 'pack'"
+                (click)="downloadPack()"
+              >
+                {{ downloading() === 'pack' ? ('Preparing file' | t) : ('Tax pack (ZIP)' | t) }}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                [disabled]="downloading() !== null"
                 [attr.aria-busy]="downloading() === 'gains'"
                 (click)="download('gains')"
               >
@@ -341,6 +363,12 @@ const CURRENCY = /^[A-Z]{3}$/;
             }
             <p class="hint">
               {{
+                'The tax pack holds the gains, dividends, fees and interest of the year and the lots still open at its end.'
+                  | t
+              }}
+            </p>
+            <p class="hint">
+              {{
                 'Gains list each lot sold in the year with its cost, proceeds and holding period. Dividends list gross, withholding and net. Amounts also come in the base currency.'
                   | t
               }}
@@ -377,7 +405,11 @@ const CURRENCY = /^[A-Z]{3}$/;
         </section>
       </div>
 
-      @if (settings.hasValue() && settings.value().lot_method === 'specific') {
+      @if (
+        settings.hasValue() &&
+        settings.value().lot_method === 'specific' &&
+        settings.value().jurisdiction !== 'uk'
+      ) {
         <section class="page-section lots" aria-labelledby="tax-lots-title">
           <div class="section-head">
             <h2 id="tax-lots-title">
@@ -525,7 +557,7 @@ export class TaxPage {
   });
   protected readonly money = (n: number, currency: string) => formatMoney(n, { currency });
   protected readonly pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
-  protected readonly downloading = signal<'gains' | 'dividends' | 'lots' | null>(null);
+  protected readonly downloading = signal<TaxFile | null>(null);
   /** Today as YYYY-MM-DD in local time: the open-lot report's default and latest day. */
   protected readonly today = localDay(new Date());
   protected readonly lotsDay = signal(this.today);
@@ -580,16 +612,17 @@ export class TaxPage {
     return this.save_(kind, `stonks-tax-${kind}-${year}.csv`, () => this.tax.download(kind, year));
   }
 
+  protected downloadPack(): Promise<void> {
+    const year = this.year();
+    return this.save_('pack', `stonks-tax-pack-${year}.zip`, () => this.tax.pack(year));
+  }
+
   protected downloadLots(): Promise<void> {
     const day = this.lotsDay();
     return this.save_('lots', `stonks-tax-lots-${day}.csv`, () => this.tax.openLots(day));
   }
 
-  private async save_(
-    kind: 'gains' | 'dividends' | 'lots',
-    filename: string,
-    fetch: () => Promise<Blob>,
-  ): Promise<void> {
+  private async save_(kind: TaxFile, filename: string, fetch: () => Promise<Blob>): Promise<void> {
     this.downloading.set(kind);
     try {
       saveFile(this.doc, { blob: await fetch(), filename });

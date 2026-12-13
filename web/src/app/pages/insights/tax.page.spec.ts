@@ -203,6 +203,41 @@ describe('TaxPage', () => {
     http.expectNone({ method: 'PUT' });
   });
 
+  it('shows the UK matching rule instead of a lot method (REQ-BOOKS-TAX-21)', async () => {
+    settings = { ...SETTINGS, lot_method: 'specific' };
+    await render();
+    radio('United Kingdom').click();
+    fixture.detectChanges();
+    expect(el.querySelector('.uk-matching')!.textContent).toContain('section 104 holding');
+    expect(radio('Specific lots')).toBeUndefined();
+  });
+
+  it('downloads the tax pack of the year as a ZIP (REQ-BOOKS-TAX-22)', async () => {
+    await render();
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    try {
+      [...el.querySelectorAll('button')]
+        .find((b) => b.textContent?.includes('Tax pack (ZIP)'))!
+        .click();
+      const req = await nextRequest(http, '/api/tax/exports/pack');
+      expect(query(req).get('year')).toBe(String(taxYears()[0]));
+      req.flush(new Blob(['PK'], { type: 'application/zip' }));
+      await tick(5);
+      expect(names).toEqual([`stonks-tax-pack-${taxYears()[0]}.zip`]);
+    } finally {
+      create.mockRestore();
+      revoke.mockRestore();
+      click.mockRestore();
+    }
+  });
+
   it('downloads the gains file of the picked year', async () => {
     await render();
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');

@@ -17,6 +17,7 @@ import { LoadingState } from '../../shared/ui/states';
 import { TcaSummary } from '../trades/tca-summary';
 import { TradeJournal } from '../trades/trade-journal';
 import { JournalCalendar } from './journal-calendar';
+import { JournalMistakes } from './journal-mistakes';
 import { JournalPlaybooks } from './journal-playbooks';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
@@ -63,6 +64,7 @@ const STANDFIRST: Record<JournalView, string> = {
     NoBook,
     LoadingState,
     ExportButton,
+    JournalMistakes,
     JournalTrades,
     JournalCalendar,
     JournalResults,
@@ -101,6 +103,9 @@ const STANDFIRST: Record<JournalView, string> = {
           [id]="viewBar.panelId(shown())"
           [attr.aria-labelledby]="viewBar.tabId(shown())"
         >
+          @if (shown() === 'trades' || shown() === 'results') {
+            <app-journal-mistakes />
+          }
           @switch (shown()) {
             @case ('trades') {
               <app-journal-trades />
