@@ -102,6 +102,47 @@ def draft_refs(state: Any, strategy_ids: Iterable[str]) -> dict[str, tuple[str, 
     }
 
 
+#: The author shown for the starter set (REQ-QUAL-COMP-6).
+STARTER_AUTHOR = "Stonks starter set"
+
+
+def strategy_authors(state: Any, strategy_ids: Iterable[str]) -> dict[str, str | None]:
+    """Who made each strategy, as the follow dialog names them
+    (REQ-QUAL-COMP-6): the owner of the Studio draft it came from, the
+    starter set, or the first person who changed its status. ``None`` when
+    nobody is on record."""
+    ids = sorted({i for i in strategy_ids if i})
+    if not ids:
+        return {}
+    marks = ",".join("?" * len(ids))
+    drafts = {
+        str(r["sid"]): r["name"]
+        for r in state.sql(
+            "SELECT d.registered_strategy_id AS sid, u.display_name AS name"
+            " FROM strategy_drafts d JOIN users u ON u.id = d.owner_id"
+            f" WHERE d.registered_strategy_id IN ({marks})",
+            ids,
+        )
+    }
+    changed: dict[str, str] = {}
+    for r in state.sql(
+        "SELECT c.strategy_id AS sid, u.display_name AS name FROM status_changes c"
+        " JOIN users u ON c.actor = 'user:' || u.id"
+        f" WHERE c.strategy_id IN ({marks}) ORDER BY c.id",
+        ids,
+    ):
+        changed.setdefault(str(r["sid"]), r["name"])
+    out: dict[str, str | None] = {}
+    for i in ids:
+        if i in drafts:
+            out[i] = drafts[i]
+        elif starter_info(i) is not None:
+            out[i] = STARTER_AUTHOR
+        else:
+            out[i] = changed.get(i)
+    return out
+
+
 def strategy_names(state: Any, strategy_ids: Iterable[str]) -> dict[str, str]:
     """A display name per id, with the names of the Studio drafts they came from."""
     ids = sorted({i for i in strategy_ids if i})
