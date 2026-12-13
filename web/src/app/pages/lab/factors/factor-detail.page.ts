@@ -16,6 +16,7 @@ import { RouterLink } from '@angular/router';
 import { FactorsService } from '../../../api/factors.service';
 import { UniversesService } from '../../../api/universes.service';
 import { WatchlistsService } from '../../../api/watchlists.service';
+import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -45,6 +46,7 @@ import { FormulaEditor } from './formula-editor';
   selector: 'app-factor-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -74,7 +76,7 @@ import { FormulaEditor } from './formula-editor';
     <app-lab-nav />
 
     @if (isFormula()) {
-      <section class="panel" aria-labelledby="formula-title">
+      <section *appSection class="panel" aria-labelledby="formula-title">
         <div class="panel-head">
           <h2 id="formula-title">{{ 'Expression' | t }}</h2>
         </div>
@@ -98,7 +100,7 @@ import { FormulaEditor } from './formula-editor';
       <app-loading-state [label]="'Loading the factor' | t" [rows]="4" />
     } @else {
       @let f = info.value();
-      <section class="panel" aria-labelledby="factor-title">
+      <section *appSection class="panel" aria-labelledby="factor-title">
         <div class="panel-head">
           <h2 id="factor-title">{{ 'About this factor' | t }}</h2>
         </div>
@@ -156,7 +158,7 @@ import { FormulaEditor } from './formula-editor';
     }
 
     @if (subject(); as s) {
-      <section class="panel" [attr.aria-label]="'Tickers to test' | t">
+      <section *appSection class="panel" [attr.aria-label]="'Tickers to test' | t">
         <div class="panel-body">
           <app-basket-picker
             idPrefix="fd"
@@ -169,7 +171,7 @@ import { FormulaEditor } from './formula-editor';
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="values-title">
+      <section *appSection class="panel" aria-labelledby="values-title">
         <div class="panel-head">
           <h2 id="values-title">{{ 'Values on a date' | t }}</h2>
         </div>
@@ -183,7 +185,7 @@ import { FormulaEditor } from './formula-editor';
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="tearsheet-title">
+      <section *appSection class="panel" aria-labelledby="tearsheet-title">
         <div class="panel-head">
           <h2 id="tearsheet-title">{{ 'Tear sheet' | t }}</h2>
         </div>
@@ -203,7 +205,7 @@ import { FormulaEditor } from './formula-editor';
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="run-title">
+      <section *appSection class="panel" aria-labelledby="run-title">
         <div class="panel-head">
           <h2 id="run-title">{{ 'Test as a strategy' | t }}</h2>
         </div>

@@ -4,6 +4,8 @@ status page that runs outside the app. Probes live in
 
 from stonks.app.status_board.models import (
     ComponentState,
+    OutagesView,
+    OutageView,
     OverallState,
     StatusComponentsView,
     StatusComponentView,
@@ -20,6 +22,8 @@ from stonks.app.status_board.service import StatusBoardService, overall_state
 
 __all__ = [
     "ComponentState",
+    "OutageView",
+    "OutagesView",
     "OverallState",
     "Probe",
     "ProbeEnv",

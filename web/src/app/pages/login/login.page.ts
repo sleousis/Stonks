@@ -24,6 +24,7 @@ import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
 import { passkeyErrorText } from '../../core/auth/webauthn';
+import { FormKeeperService } from '../../core/forms/form-keeper.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { msg, t } from '../../core/i18n/translate';
@@ -108,6 +109,8 @@ export class LoginPage implements OnInit {
   private readonly injector = inject(Injector);
   private readonly headingEl = viewChild.required<ElementRef<HTMLElement>>('headingRef');
   protected readonly push = inject(NotificationPermissionService);
+  /** A half-filled form waits for this person (REQ-ACCT-SESS-13). */
+  protected readonly keptForm = inject(FormKeeperService).pending;
 
   /** `?step=code`: the password is done, ask for the second factor. */
   readonly step = input<string>();

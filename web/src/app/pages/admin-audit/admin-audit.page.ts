@@ -19,6 +19,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { DataTable, type TableColumn, TableCell } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { saveFile } from '../../shared/ui/export-button';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
@@ -75,6 +76,7 @@ export function actionGroups(actions: readonly string[]): string[] {
   selector: 'app-admin-audit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     ReactiveFormsModule,
     PageHeader,
     DataTable,

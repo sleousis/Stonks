@@ -7,6 +7,8 @@ import {
   errorInterceptor,
   idempotencyInterceptor,
 } from '../core/http/interceptors';
+import { actionFeedbackInterceptor } from '../core/feedback/action-feedback.service';
+import { contactInterceptor } from '../core/http/contact';
 import { loadWatchInterceptor } from '../core/http/load-watch';
 import { writeOutcomeInterceptor } from '../core/http/write-outcome';
 import { provideHeyApiClient } from './generated/client/client.gen';
@@ -18,7 +20,9 @@ import { client } from './generated/client.gen';
  * HttpClient. The load and write interceptors sit inside the error
  * interceptor, so it toasts what they found. The session interceptor comes last
  * so it sees failures before the error interceptor toasts them (a step-up
- * that succeeds is retried, never toasted). Tests use it too, followed by
+ * that succeeds is retried, never toasted), but for the contact interceptor,
+ * which tells the connection watch whether Stonks answered. The action
+ * feedback interceptor comes first: it marks the tapped button. Tests use it too, followed by
  * provideHttpClientTesting().
  */
 export function provideApi(): (Provider | EnvironmentProviders)[] {
@@ -26,12 +30,14 @@ export function provideApi(): (Provider | EnvironmentProviders)[] {
     provideHttpClient(
       withFetch(),
       withInterceptors([
+        actionFeedbackInterceptor,
         authInterceptor,
         idempotencyInterceptor,
         errorInterceptor,
         loadWatchInterceptor,
         writeOutcomeInterceptor,
         sessionInterceptor,
+        contactInterceptor,
       ]),
     ),
     provideHeyApiClient(client),

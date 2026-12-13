@@ -13612,6 +13612,54 @@ export type OrphanedReviewView = {
 };
 
 /**
+ * OutageView
+ *
+ * One part that is down, in one line for the console.
+ */
+export type OutageView = {
+    /**
+     * Key
+     *
+     * The component's stable key (`scheduler`, `broker`, ...).
+     */
+    key: string;
+    /**
+     * Message
+     *
+     * A plain sentence on what is wrong. No figures.
+     */
+    message: string;
+    /**
+     * Name
+     *
+     * The component's name for people.
+     */
+    name: string;
+    /**
+     * Since
+     *
+     * Since when it is down, as far as Stonks knows.
+     */
+    since: string;
+};
+
+/**
+ * OutagesView
+ *
+ * What is down now that a signed-in person should know about.
+ */
+export type OutagesView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Outages
+     */
+    outages: Array<OutageView>;
+};
+
+/**
  * OvertradingView
  */
 export type OvertradingView = {
@@ -48396,6 +48444,47 @@ export type GetStatusComponentsResponses = {
 };
 
 export type GetStatusComponentsResponse = GetStatusComponentsResponses[keyof GetStatusComponentsResponses];
+
+export type GetStatusOutagesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/outages';
+};
+
+export type GetStatusOutagesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusOutagesError = GetStatusOutagesErrors[keyof GetStatusOutagesErrors];
+
+export type GetStatusOutagesResponses = {
+    /**
+     * Successful Response
+     */
+    200: OutagesView;
+};
+
+export type GetStatusOutagesResponse = GetStatusOutagesResponses[keyof GetStatusOutagesResponses];
 
 export type GetStatusPageData = {
     body?: never;

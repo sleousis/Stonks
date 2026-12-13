@@ -20,6 +20,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -45,6 +46,7 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
   selector: 'app-demo-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     RouterLink,
     PageHeader,
     ModeStamp,
@@ -95,7 +97,7 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
         }}</span>
       </p>
 
-      <section class="overview" aria-labelledby="demo-value">
+      <section *appSection class="overview" aria-labelledby="demo-value">
         <div class="main">
           <h2 id="demo-value" class="ov-title">{{ 'Value' | t }}</h2>
           <p class="headline-figure">{{ money(d.total_value) }}</p>
@@ -142,7 +144,7 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
         </aside>
       </section>
 
-      <section class="page-section section-flush" aria-labelledby="demo-holdings">
+      <section *appSection class="page-section section-flush" aria-labelledby="demo-holdings">
         <header class="section-head">
           <h2 id="demo-holdings">
             {{ 'Holdings' | t }} <span class="count num">{{ d.positions?.length ?? 0 }}</span>
@@ -156,7 +158,7 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
         />
       </section>
 
-      <section class="band next" [attr.aria-label]="'Your own portfolio' | t">
+      <section *appSection class="band next" [attr.aria-label]="'Your own portfolio' | t">
         <p>{{ "Ready for your own? Open a portfolio, or bring a broker's history in." | t }}</p>
         <div class="actions">
           <a class="btn btn-primary" routerLink="/welcome">{{ 'Set up your own' | t }}</a>

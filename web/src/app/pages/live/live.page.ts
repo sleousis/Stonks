@@ -16,6 +16,7 @@ import {
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
 import { GuideLink } from '../../shared/ui/guide-link';
@@ -46,6 +47,7 @@ export const LIVE_REFRESH_MS = 15_000;
   selector: 'app-live-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,

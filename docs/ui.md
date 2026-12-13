@@ -139,6 +139,12 @@ implementation.
 
 ### Load data
 
+- A page with two or more sections puts `*appSection`
+  (`shared/ui/guarded-section.ts`) on each one:
+  `<section class="panel" *appSection>`. When showing one section fails,
+  "This part of the page stopped working" with Try again stands in its
+  place and the other sections go on. It adds no element, so the layout
+  stays as it is (REQ-UX-RESIL-3).
 - Call domain services in `src/app/api/`; never import from
   `api/generated/sdk.gen` or `api/generated/client` in components (ESLint
   enforces it). Types come from `api/models`.
@@ -1679,7 +1685,10 @@ s, ... up to a minute), and `load(true)` always starts a new read, so a
 network blip never hides the LIVE stamp for the session. `PortfolioService`,
 `OrdersService` and `TcaService` add `portfolio_id` from it. Pages put
 `portfolioCtx.selectedId()` in their resource params so a new pick reloads
-them. `<app-portfolio-picker>` starts the session rail: the portfolio's
+them, and `npm run lint` fails on a portfolio read that does not
+(`scripts/check-portfolio-scope.mjs`). A table that keeps its rows while the
+next page loads passes the pick to `keepLatest(res, ctx.selectedId)`, so rows
+of one portfolio never stay under another one's name. `<app-portfolio-picker>` starts the session rail: the portfolio's
 PAPER or LIVE stamp and its name, with a native select over it when there
 are two or more portfolios (one option per portfolio).
 
@@ -1905,6 +1914,25 @@ preset to the portfolio on screen, All new orders or Stop new buys only, a
 reason and the stamp. The palette's "Stop trading" and the Halts page open
 the same sheet (`StopTradingService`). Viewers never see it.
 
+**When something is down**, the shell says so and the page stays
+(REQ-UX-RESIL-3, REQ-UX-RESIL-8, REQ-QUAL-RES-12):
+
+| What | Where | How |
+|---|---|---|
+| No network | The offline page, or the assistant with its own line | `ConnectivityService.online` |
+| Stonks does not answer, or is too busy | One line under the chrome, "No answer since 14:02, so every figure on this page is from before then" | After 3 s without an API answer the console asks `GET /api/health`. Two bad answers set `ConnectivityService.api`, at most 10 s after the loss. When Stonks is back the page is built anew. A page someone types in stays, with Reload |
+| The scheduler, the assistant model, the broker, the market data vendor or the data store | One line each, with "Down since 14:02" | `GET /api/status/outages` each minute (`core/status/outages.service.ts`). The broker line shows only to people with a broker portfolio |
+| A page or section breaks | Its own place, with Try again | `@boundary` in `shell.html`, `*appSection` on the page |
+| An error nothing caught | One toast with Reload, and the browser's console | `core/errors/console-error-handler.ts` |
+
+**Every action answers at once** (REQ-UX-PERF-4). Anything that can be
+tapped has a pressed state (`styles/_controls.scss`). The tapped button gets
+`data-working`, a moving bar, while its request runs, and opening a page
+shows a thin bar at the top. After 1 s a line names the action ("Working on
+it: Save changes"). Pages write no code for it
+(`core/feedback/action-feedback.service.ts`). Background calls pass
+`SILENT_HEADERS` and never count.
+
 **Every real-money moment is a ticket** (`.ticket`, `.ticket-lines`, with a
 stamp): approving a strategy, turning auto on, a trading run, Stop trading
 and Resume, disconnecting a broker.
@@ -2115,6 +2143,14 @@ wheel itself, shared across tabs (`core/auth/idle.service.ts`). Two
 minutes before the limit a sheet asks "Still there?" with Stay signed in
 (focused) and Sign out (WCAG 2.2.1). With no answer it signs out, and the
 sign-in page says why. API tokens never idle out.
+
+When a session ends for any reason but an own Sign out, sign-in leads back to
+the same page, and a half-filled form is not lost (REQ-ACCT-SESS-13). What
+was typed is kept in this tab (`core/forms/form-keeper.service.ts`), the
+sign-in page says it was not saved or sent, and it is typed back into the
+same fields for the same person. Passwords, codes, keys and files are never
+kept. Put `data-no-keep` on anything else that must not be. Ticker chips and
+segmented buttons are picked again.
 
 ### Times
 

@@ -34,6 +34,7 @@
   <app-loading-state [label]="'Running health checks' | t" [rows]="2" />
 } @else {
   <section
+    *appSection
     class="overall callout"
     [attr.data-level]="level()"
     [attr.data-tone]="level() === 'critical' ? 'loss' : level() === 'warning' ? 'warn' : 'gain'"
@@ -68,7 +69,7 @@
 
 @if (degraded().length) {
   <!-- Slow or offline blocks: the app still serves (P49). ---------------->
-  <section class="page-section degraded-section" aria-labelledby="degraded-title">
+  <section *appSection class="page-section degraded-section" aria-labelledby="degraded-title">
     <div class="section-head">
       <h2 id="degraded-title">
         {{ 'Slow or offline' | t }}
@@ -97,7 +98,7 @@
 <div class="section-stack">
   <div class="cols-facts">
     <!-- Checks ----------------------------------------------------------------->
-    <section class="page-section checks-section" aria-labelledby="runs-title">
+    <section *appSection class="page-section checks-section" aria-labelledby="runs-title">
       <div class="section-head">
         <h2 id="runs-title">
           {{ 'System checks' | t }}
@@ -120,7 +121,7 @@
     </section>
 
     <!-- At a glance: strategies and runs (F22, F39) ------------------------>
-    <section class="page-section" aria-labelledby="glance-title">
+    <section *appSection class="page-section" aria-labelledby="glance-title">
       <div class="section-head">
         <h2 id="glance-title">{{ 'Strategies and runs' | t }}</h2>
       </div>
@@ -197,14 +198,14 @@
   <!-- Alerts, gateways, broker checks and the price check: two columns on
        wide screens. A panel with nothing to show leaves an empty host. -->
   <div class="panels">
-    <app-alerts-panel />
-    <app-gateway-panel />
-    <app-reconcile-panel />
-    <app-price-check-panel />
+    <app-alerts-panel *appSection />
+    <app-gateway-panel *appSection />
+    <app-reconcile-panel *appSection />
+    <app-price-check-panel *appSection />
   </div>
 
   <!-- Freshness ------------------------------------------------------------>
-  <section class="page-section" aria-labelledby="fresh-title">
+  <section *appSection class="page-section" aria-labelledby="fresh-title">
     <div class="section-head">
       <h2 id="fresh-title">{{ 'Data freshness' | t }}</h2>
       <span class="muted">

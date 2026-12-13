@@ -26,6 +26,9 @@ const AUTH_CODE_MESSAGES: Readonly<Record<string, string>> = {
   too_many_attempts: msg('Too many tries. Wait a few minutes, then try again.'),
   csrf_failed: msg('Your session is out of date. Reload the page.'),
   forbidden: msg('Your role cannot do this.'),
+  not_configured: msg(
+    'This server is missing a setting or key that this needs. Ask your admin to set it up.',
+  ),
 };
 
 export type AuthCode = keyof typeof AUTH_CODE_MESSAGES;
@@ -130,7 +133,7 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
     return new ApiError(
       status,
       title,
-      t(AUTH_CODE_MESSAGES[code]),
+      (code === 'too_many_attempts' && waitSentence(response)) || t(AUTH_CODE_MESSAGES[code]),
       fieldErrors,
       code,
       nextStepOf(body),
@@ -152,6 +155,21 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
 function bodyCode(body: unknown): string | null {
   const raw = typeof body === 'object' && body !== null ? (body as { code?: unknown }).code : null;
   return typeof raw === 'string' && /^[a-z_]+$/.test(raw) ? raw : null;
+}
+
+/**
+ * "Too many tries. Wait 5 minutes, then try again.", from the answer's
+ * `Retry-After` seconds (REQ-ACCT-UX-7), or null when it names no wait.
+ */
+function waitSentence(response: unknown): string | null {
+  const headers = (response as { headers?: { get?: (name: string) => string | null } } | null)
+    ?.headers;
+  const seconds = Number(headers?.get?.('Retry-After') ?? NaN);
+  if (!(seconds > 0)) return null;
+  const n = Math.ceil(seconds / 60);
+  return n === 1
+    ? t('Too many tries. Wait a minute, then try again.')
+    : t('Too many tries. Wait {n} minutes, then try again.', { n });
 }
 
 /** `next_step` on a 401 `mfa_required` problem (`enrol` or `verify`), else null. */
@@ -216,6 +234,7 @@ function statusTitle(status: number, code: string | null): string {
     case 429:
       return t('Too many tries');
     case 503:
+      if (code === 'not_configured') return t('This is not set up yet');
       return t('Stonks is busy. Try again in a minute');
     default:
       return status >= 500

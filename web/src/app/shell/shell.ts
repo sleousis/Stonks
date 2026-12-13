@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectorRef,
   ChangeDetectionStrategy,
@@ -7,8 +8,10 @@ import {
   Injector,
   afterNextRender,
   afterRenderEffect,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -30,12 +33,17 @@ import { StepUpDialog } from '../core/auth/step-up-dialog';
 import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
+import { ActionFeedbackService } from '../core/feedback/action-feedback.service';
+import { FormKeeperService } from '../core/forms/form-keeper.service';
+import { isEditing } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
+import { OutagesService } from '../core/status/outages.service';
 import { BrandLockup, BrandMark } from '../shared/ui/brand-mark';
 import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
 import { ConfirmDialog } from '../shared/ui/confirm-dialog';
 import { OfflinePage } from '../shared/ui/offline-page';
+import { SectionError } from '../shared/ui/section-error';
 import { SessionStrip } from '../shared/ui/session-strip';
 import { ShortcutHelp } from '../shared/ui/shortcut-help';
 import { ToastOutlet } from '../shared/ui/toast-outlet';
@@ -45,6 +53,8 @@ import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
 import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
+import { ShellNotices } from './shell-notices';
+import { WorkingLine } from './working-line';
 import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
@@ -79,6 +89,9 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     CommandPalette,
     ShortcutHelp,
     OfflinePage,
+    SectionError,
+    ShellNotices,
+    WorkingLine,
     StepUpDialog,
     IdleWarning,
     // ops
@@ -118,6 +131,10 @@ export class Shell {
    * offline notice, since its reads would only fail.
    */
   protected readonly worksOffline = signal(false);
+  /** The page is being built anew, so every figure on it is read again. */
+  protected readonly remounting = signal(false);
+  /** Stonks came back, but the page was left as it is: someone was typing. */
+  protected readonly staleFigures = signal(false);
   protected readonly modKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
     ? '⌘'
     : 'Ctrl';
@@ -129,6 +146,15 @@ export class Shell {
     this.halts.watch(inject(DestroyRef));
     // The idle sign-out, with its warning 2 minutes ahead (REQ-UX-A11Y-9).
     inject(IdleService).watch(inject(DestroyRef));
+    // Keeps a half-filled form over the end of the session (REQ-ACCT-SESS-13).
+    inject(FormKeeperService).watch(inject(DestroyRef));
+    // Every action shows that it runs (REQ-UX-PERF-4).
+    inject(ActionFeedbackService).watch(inject(DestroyRef));
+    // Says within 10 s that Stonks is gone (REQ-QUAL-RES-12), and what is
+    // down behind it (REQ-UX-RESIL-8).
+    this.connectivity.watch(inject(DestroyRef), () => !this.bare());
+    inject(OutagesService).watch(inject(DestroyRef));
+    this.refreshAfterLoss();
     // The deepest route's data decides, before its component is created:
     // set once the guards pass (the component chunk still loads after), so
     // a bare page is not built in the framed outlet first and then again.
@@ -159,6 +185,7 @@ export class Shell {
       .subscribe((e) => {
         const snapshot = (e as ActivationEnd).snapshot;
         this.bare.set(isBare(snapshot));
+        this.staleFigures.set(false);
         this.worksOffline.set(snapshot.pathFromRoot.some((r) => r.data['worksOffline'] === true));
       });
     this.router.events
@@ -170,6 +197,31 @@ export class Shell {
       .subscribe(() => {
         afterNextRender(() => this.focusPage(), { injector: this.injector });
       });
+  }
+
+  /**
+   * Stonks answers again after a loss: build the page anew, so no figure
+   * from before stays on it. A page someone types in is left alone and says
+   * that its figures may be old, until the next page. The assistant keeps
+   * its own state.
+   */
+  private refreshAfterLoss(): void {
+    const doc = inject(DOCUMENT);
+    let seen = this.connectivity.restored();
+    effect(() => {
+      const restored = this.connectivity.restored();
+      if (restored === seen) return;
+      seen = restored;
+      untracked(() => {
+        if (this.worksOffline() || this.bare()) return;
+        if (isEditing(doc) || doc.querySelector('dialog[open]')) {
+          this.staleFigures.set(true);
+          return;
+        }
+        this.remounting.set(true);
+        setTimeout(() => this.remounting.set(false));
+      });
+    });
   }
 
   protected onKeydown(event: KeyboardEvent): void {

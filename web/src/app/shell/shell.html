@@ -2,7 +2,11 @@
 
 @if (bare()) {
   <main id="main" class="bare" tabindex="-1">
-    <router-outlet />
+    @boundary {
+      <router-outlet />
+    } @error (let again = $reset) {
+      <app-section-error place="page" (again)="again()" />
+    }
   </main>
 } @else {
   <header
@@ -43,20 +47,34 @@
         <kbd aria-hidden="true">{{ modKey }} K</kbd>
       </button>
       @if (session.me()) {
-        <app-running-jobs />
-        <app-notification-bell />
+        @boundary {
+          <app-running-jobs />
+          <app-notification-bell />
+        } @error (let again = $reset) {
+          <app-section-error place="chip" (again)="again()" />
+        }
       }
       <app-account-menu (signOut)="signOut()" />
     </div>
     <!-- ops: the session rail with the halt state -->
-    <app-session-strip />
+    @boundary {
+      <app-session-strip />
+    } @error (let again = $reset) {
+      <app-section-error (again)="again()" />
+    }
   </header>
+  <app-shell-notices [stale]="staleFigures()" />
 
   <main id="main" #main tabindex="-1">
-    @if (connectivity.online() || worksOffline()) {
-      <router-outlet />
-    } @else {
+    @if (!connectivity.online() && !worksOffline()) {
       <app-offline-page />
+    } @else if (!remounting()) {
+      <!-- A page that breaks says so here; the chrome and the toasts go on (REQ-UX-RESIL-3). -->
+      @boundary {
+        <router-outlet />
+      } @error (let again = $reset) {
+        <app-section-error place="page" (again)="again()" />
+      }
     }
     <!-- The version this server runs (REQ-OPS-CD-26), for everyone signed in. -->
     @if (session.me()) {
@@ -81,4 +99,5 @@
 @defer (when !!stepUp.request()) {
   <app-step-up-dialog />
 }
+<app-working-line />
 <app-toast-outlet />

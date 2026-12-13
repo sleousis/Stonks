@@ -15,6 +15,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { formatDateTime, formatNumber } from '../../core/format/format';
 import { DateTimePipe, NumPipe } from '../../shared/format.pipes';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -36,6 +37,7 @@ type KindFilter = 'all' | UniverseView['kind'];
   selector: 'app-universes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     StatTile,
     PageHeader,

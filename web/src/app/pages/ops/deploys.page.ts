@@ -17,6 +17,7 @@ import { formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatTile } from '../../shared/ui/stat-tile';
@@ -55,6 +56,7 @@ const MIN_REASON = 3;
   selector: 'app-deploys-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     PageHeader,
     UpdatedAgo,
     StatTile,
@@ -126,7 +128,7 @@ const MIN_REASON = 3;
           }
         </div>
 
-        <section class="page-section" aria-labelledby="now-title">
+        <section *appSection class="page-section" aria-labelledby="now-title">
           <div class="section-head">
             <h2 id="now-title">{{ 'Now' | t }}</h2>
           </div>
@@ -158,7 +160,7 @@ const MIN_REASON = 3;
           }
         </section>
 
-        <section class="page-section" aria-labelledby="control-title">
+        <section *appSection class="page-section" aria-labelledby="control-title">
           <div class="section-head">
             <h2 id="control-title">{{ 'Control' | t }}</h2>
           </div>
@@ -237,7 +239,7 @@ const MIN_REASON = 3;
           }
         </section>
 
-        <section class="page-section" aria-labelledby="dora-title">
+        <section *appSection class="page-section" aria-labelledby="dora-title">
           <div class="section-head">
             <h2 id="dora-title">{{ 'Last {n} days' | t: { n: v.dora.window_days } }}</h2>
           </div>
@@ -269,7 +271,7 @@ const MIN_REASON = 3;
           </div>
         </section>
 
-        <section class="page-section" aria-labelledby="history-title">
+        <section *appSection class="page-section" aria-labelledby="history-title">
           <div class="section-head">
             <h2 id="history-title">
               {{ 'History' | t }} <span class="count num">{{ v.history.length }}</span>

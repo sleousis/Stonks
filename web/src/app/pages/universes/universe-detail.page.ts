@@ -28,6 +28,7 @@ import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { DateTimePipe, NumPipe } from '../../shared/format.pipes';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -69,6 +70,7 @@ interface MemberRow {
   selector: 'app-universe-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     PageHeader,
     JobProgress,

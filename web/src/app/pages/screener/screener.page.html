@@ -1,6 +1,6 @@
 <app-page-header [title]="'Screener' | t" [description]="standfirst()" />
 
-<section class="saved" aria-labelledby="saved-title">
+<section *appSection class="saved" aria-labelledby="saved-title">
   <h2 id="saved-title" class="saved-label">{{ 'Your screens' | t }}</h2>
   @if (screens.error(); as err) {
     <app-error-state
@@ -63,7 +63,7 @@
 </section>
 
 <div class="layout">
-  <section class="page-section builder" aria-labelledby="screen-title">
+  <section *appSection class="page-section builder" aria-labelledby="screen-title">
     <header class="section-head">
       <h2 id="screen-title">{{ open() ? open()!.name : ('New screen' | t) }}</h2>
       @if (open() && !unchanged()) {
@@ -369,7 +369,7 @@
 
   <div class="results-col">
     @if (savedUniverse(); as u) {
-      <section class="band universe" aria-labelledby="universe-title" role="status">
+      <section *appSection class="band universe" aria-labelledby="universe-title" role="status">
         <h2 id="universe-title" class="band-title">{{ 'Saved as a universe' | t }}</h2>
         <div class="band-body">
           <p>
@@ -400,7 +400,7 @@
       </section>
     }
 
-    <section class="page-section section-flush results" aria-labelledby="results-title">
+    <section *appSection class="page-section section-flush results" aria-labelledby="results-title">
       <header class="section-head">
         <h2 id="results-title">
           {{ 'Matches' | t }}

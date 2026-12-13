@@ -28,6 +28,7 @@ import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { type TableColumn, DataTable } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -148,6 +149,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
   selector: 'app-rebalance-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     FormsModule,
     RouterLink,
@@ -160,7 +162,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     ErrorState,
   ],
   template: `
-    <section class="panel plan" aria-labelledby="plan-title">
+    <section *appSection class="panel plan" aria-labelledby="plan-title">
       <div class="panel-head">
         <h2 id="plan-title">{{ 'Plan' | t }}</h2>
         <app-segmented [label]="'Plan towards' | t" [options]="sources" [(value)]="source" />
@@ -369,7 +371,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       }
     </section>
 
-    <section class="panel algo" aria-labelledby="algo-title">
+    <section *appSection class="panel algo" aria-labelledby="algo-title">
       <div class="panel-head">
         <h2 id="algo-title">{{ 'How orders are worked' | t }}</h2>
       </div>
@@ -662,10 +664,14 @@ export class RebalancePage {
 
   protected readonly busy = signal(false);
   protected readonly problem = signal<string | null>(null);
-  protected readonly plan = signal<RebalancePlanView | null>(null);
   /** The request the shown plan was made from; Write tickets sends only this. */
   private planned: PlanRequest | null = null;
   protected readonly portfolioId = computed(() => this.ctx.current()?.id ?? null);
+  /** The plan on screen. Another portfolio picked: it goes at once (REQ-UX-SHELL-14). */
+  protected readonly plan = linkedSignal<string | null, RebalancePlanView | null>({
+    source: () => this.portfolioId(),
+    computation: () => null,
+  });
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
   protected readonly canManage = computed(() => this.session.can('portfolio.manage'));
   protected readonly trades = computed(() => (this.plan()?.lines ?? []).filter((l) => l.side));

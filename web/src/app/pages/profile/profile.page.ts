@@ -21,6 +21,7 @@ import { formatDate } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -112,6 +113,7 @@ const ROLE_LABELS: Record<string, string> = {
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     ProfilePasskeys,
     RouterLink,
     ReactiveFormsModule,

@@ -19,7 +19,7 @@
       </svg>
     </button>
     <div id="cal-filters" class="filters-body" [class.open]="filtersOpen()">
-      <section class="page-section">
+      <section *appSection class="page-section">
         <header class="section-head">
           <h2 id="cal-filter-title">{{ 'Whose events' | t }}</h2>
         </header>
@@ -131,7 +131,11 @@
     @if (tab() === 'news') {
       <app-news-panel [query]="newsQuery()" />
     } @else {
-      <section class="page-section section-flush agenda" aria-labelledby="cal-events-title">
+      <section
+        *appSection
+        class="page-section section-flush agenda"
+        aria-labelledby="cal-events-title"
+      >
         <header class="section-head">
           <h2 id="cal-events-title">
             {{ tabTitle() }}

@@ -29,6 +29,7 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BacktestResultView } from '../../shared/lab-results/backtest-result';
 import { LabRunResultView } from '../../shared/lab-results/lab-run-result';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { JobFailure } from '../../shared/ui/job-failure';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -87,6 +88,7 @@ export function noTrades(r: BacktestResult): boolean {
   selector: 'app-draft-test',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BacktestResultView,
     LabRunResultView,
     StatusPill,

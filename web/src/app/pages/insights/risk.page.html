@@ -13,7 +13,7 @@
   <div class="cols risk-cols">
     <div class="section-stack">
       <!-- Limits -------------------------------------------------------------->
-      <section class="page-section" aria-labelledby="limits-title">
+      <section *appSection class="page-section" aria-labelledby="limits-title">
         <header class="section-head">
           <h2 id="limits-title">
             {{ 'Against the limits' | t }}
@@ -89,7 +89,7 @@
       </section>
 
       <!-- Sleeves ------------------------------------------------------------->
-      <section class="page-section section-flush" aria-labelledby="sleeves-title">
+      <section *appSection class="page-section section-flush" aria-labelledby="sleeves-title">
         <header class="section-head">
           <h2 id="sleeves-title">
             {{ "Each strategy's part" | t }} <app-help-tip term="strategy_part" />
@@ -127,7 +127,7 @@
     </div>
     <aside class="section-stack">
       <!-- Today --------------------------------------------------------------->
-      <section class="page-section" aria-labelledby="today-title">
+      <section *appSection class="page-section" aria-labelledby="today-title">
         <header class="section-head">
           <h2 id="today-title">{{ 'On a bad day' | t }}</h2>
           @if (live.hasValue() && live.value().as_of) {
@@ -197,7 +197,7 @@
 
   <div class="section-stack lower">
     <!-- History chart ------------------------------------------------------->
-    <section class="page-section" aria-labelledby="chart-title">
+    <section *appSection class="page-section" aria-labelledby="chart-title">
       <header class="section-head">
         <h2 id="chart-title">{{ 'Risk over time' | t }}</h2>
         @if (chartDays()) {
@@ -236,7 +236,7 @@
     </section>
 
     <!-- History table ------------------------------------------------------->
-    <section class="page-section section-flush" aria-labelledby="history-title">
+    <section *appSection class="page-section section-flush" aria-labelledby="history-title">
       <header class="section-head">
         <h2 id="history-title">{{ 'Daily readings' | t }}</h2>
         @if (historyPage(); as p) {

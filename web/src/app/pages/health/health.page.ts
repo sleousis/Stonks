@@ -34,6 +34,7 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { toTraderWords } from '../../shared/governance-labels';
 import { AlertsPanel } from '../../shared/ui/alerts-panel';
 import { FlapFigure } from '../../shared/ui/flap-figure';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -87,6 +88,7 @@ const RECENT_FAILURES = 10;
   selector: 'app-health-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     RouterLink,
     PageHeader,
     StatusPill,

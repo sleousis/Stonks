@@ -14,6 +14,7 @@ import type { OptionChainRow, OptionPayoffView, OptionStructureView } from '../.
 import { OptionsService } from '../../api/options.service';
 import { formatDate, formatNumber } from '../../core/format/format';
 import { currencyLabel } from '../../shared/ui/data-table/cell-format';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
@@ -73,6 +74,7 @@ const DEFAULTS: Record<string, number> = {
   selector: 'app-options-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     ResearchOnly,
     TranslatePipe,
     DataPlanNote,

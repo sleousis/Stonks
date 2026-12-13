@@ -517,3 +517,55 @@ select.input {
     }
   }
 }
+
+// Feedback for every action (REQ-UX-PERF-4) --------------------------------
+// Pressed: anything that can be tapped answers at once, also where a
+// component draws its own button. `:where` keeps it weaker than any style of
+// the control itself.
+:where(
+  button,
+  summary,
+  a[href],
+  [role='button'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  label:has(input)
+):where(:active:not(:disabled, [aria-disabled='true'])) {
+  opacity: 0.72;
+}
+
+// Working: `ActionFeedbackService` marks the tapped button while its request
+// runs. The bar lies over the bottom edge, so nothing moves.
+:where([data-working]) {
+  position: relative;
+}
+
+[data-working]::after {
+  content: '';
+  position: absolute;
+  inset: auto 4px 2px;
+  height: 2px;
+  border-radius: var(--r-pill, 999px);
+  background: linear-gradient(90deg, transparent, currentColor, transparent) 0 0 / 50% 100%
+    no-repeat;
+  animation: control-working 0.9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes control-working {
+  from {
+    background-position: -100% 0;
+  }
+
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-working]::after {
+    background: currentColor;
+    animation: none;
+  }
+}

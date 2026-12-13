@@ -14,6 +14,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatAgo, formatNumber } from '../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -56,6 +57,7 @@ const LIVE_MS = 3_000;
   selector: 'app-backfill-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     PageHeader,
     UpdatedAgo,
@@ -74,7 +76,7 @@ const LIVE_MS = 3_000;
     <app-data-tabs />
 
     @if (shown(); as v) {
-      <section class="state" aria-labelledby="state-title">
+      <section *appSection class="state" aria-labelledby="state-title">
         <h2 id="state-title" class="visually-hidden">{{ 'State' | t }}</h2>
         <div class="state-line">
           <app-status-pill [status]="pill[v.state]" [label]="words[v.state]" />
@@ -114,7 +116,7 @@ const LIVE_MS = 3_000;
       </section>
 
       @if (liveProgress(); as p) {
-        <section class="page-section live-section" aria-labelledby="live-title">
+        <section *appSection class="page-section live-section" aria-labelledby="live-title">
           <div class="section-head">
             <h2 id="live-title">{{ 'Progress' | t }}</h2>
           </div>
@@ -128,7 +130,7 @@ const LIVE_MS = 3_000;
       }
 
       @if (v.state === 'off') {
-        <section class="page-section off" aria-labelledby="off-title">
+        <section *appSection class="page-section off" aria-labelledby="off-title">
           <div class="section-head">
             <h2 id="off-title">{{ 'Turn it on' | t }}</h2>
           </div>
@@ -140,7 +142,7 @@ const LIVE_MS = 3_000;
           </p>
         </section>
       } @else {
-        <section class="page-section budget" aria-labelledby="budget-title">
+        <section *appSection class="page-section budget" aria-labelledby="budget-title">
           <div class="section-head">
             <h2 id="budget-title">{{ 'Calls today' | t }}</h2>
           </div>
@@ -187,7 +189,7 @@ const LIVE_MS = 3_000;
         </p>
       }
 
-      <section class="page-section section-flush phases" aria-labelledby="phases-title">
+      <section *appSection class="page-section section-flush phases" aria-labelledby="phases-title">
         <div class="section-head">
           <h2 id="phases-title">
             {{ 'Phases' | t }}

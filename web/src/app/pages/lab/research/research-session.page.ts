@@ -18,6 +18,7 @@ import { autoRefresh } from '../../../shared/auto-refresh';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { testLabel } from '../../../shared/lab-results/survival-tests';
+import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
@@ -53,6 +54,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
   selector: 'app-research-session-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     ValueText,
     RouterLink,
@@ -91,7 +93,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
       <app-loading-state [label]="'Loading the research session' | t" [rows]="6" />
     } @else {
       @let s = session.value();
-      <section class="panel" aria-labelledby="session-title">
+      <section *appSection class="panel" aria-labelledby="session-title">
         <div class="panel-head">
           <h2 id="session-title">{{ 'Session' | t }}</h2>
           <app-status-pill [status]="s.status" />
@@ -146,7 +148,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="proposals-title">
+      <section *appSection class="panel" aria-labelledby="proposals-title">
         <div class="panel-head">
           <h2 id="proposals-title">
             {{ 'Proposals' | t }} <span class="count num">{{ s.proposals.length }}</span>

@@ -7,6 +7,7 @@ import { type ModelVersionView, ModelVersionsService } from '../../api/model-ver
 import { trainWindow, versionLook } from '../../shared/model-versions';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { RetrainJob } from '../../shared/ui/retrain-job';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -22,6 +23,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
   selector: 'app-models-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -41,7 +43,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
     />
 
     <div class="cols-facts">
-      <section class="page-section" aria-labelledby="candidates-title">
+      <section *appSection class="page-section" aria-labelledby="candidates-title">
         <div class="section-head">
           <h2 id="candidates-title">
             {{ 'Candidates' | t }}
@@ -91,7 +93,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
         }
       </section>
 
-      <section class="page-section" aria-labelledby="retrain-title">
+      <section *appSection class="page-section" aria-labelledby="retrain-title">
         <div class="section-head">
           <h2 id="retrain-title">{{ 'Retrain' | t }}</h2>
         </div>

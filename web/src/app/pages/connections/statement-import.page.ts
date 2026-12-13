@@ -26,6 +26,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
@@ -202,6 +203,7 @@ const MAX_FILE_BYTES = 5_000_000;
   selector: 'app-statement-import-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     ModeStamp,
     PageHeader,
     PermissionNote,
@@ -227,7 +229,7 @@ const MAX_FILE_BYTES = 5_000_000;
       <app-mode-stamp stamp [live]="false" [readOnly]="true" />
     </app-page-header>
 
-    <section class="panel" aria-labelledby="file-title">
+    <section *appSection class="panel" aria-labelledby="file-title">
       <div class="panel-head">
         <h2 id="file-title">{{ '1. The file' | t }}</h2>
       </div>
@@ -391,7 +393,7 @@ const MAX_FILE_BYTES = 5_000_000;
     </section>
 
     @if (headers().length) {
-      <section class="panel" aria-labelledby="map-title">
+      <section *appSection class="panel" aria-labelledby="map-title">
         <div class="panel-head">
           <h2 id="map-title">{{ '2. Which column is which' | t }}</h2>
           @if (guessed()) {
@@ -529,7 +531,7 @@ const MAX_FILE_BYTES = 5_000_000;
     }
 
     @if (result(); as r) {
-      <section class="panel" aria-labelledby="preview-title">
+      <section *appSection class="panel" aria-labelledby="preview-title">
         <div class="panel-head">
           <h2 id="preview-title">{{ '3. Preview' | t }}</h2>
           <span class="hint" role="status">{{ summary(r) }}</span>
@@ -565,7 +567,7 @@ const MAX_FILE_BYTES = 5_000_000;
       </section>
     }
 
-    <section class="panel history" aria-labelledby="done-title">
+    <section *appSection class="panel history" aria-labelledby="done-title">
       <div class="panel-head">
         <h2 id="done-title">{{ 'Your imports' | t }}</h2>
       </div>

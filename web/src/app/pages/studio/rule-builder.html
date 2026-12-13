@@ -1,7 +1,7 @@
 @let s = spec();
 
 <!-- Basics ------------------------------------------------------------------>
-<section class="block" aria-labelledby="rb-basics">
+<section *appSection class="block" aria-labelledby="rb-basics">
   <h3 id="rb-basics">{{ 'Basics' | t }}</h3>
   <div class="form-grid form-grid-2 wide">
     <div class="field">
@@ -57,7 +57,7 @@
 </section>
 
 <!-- Universe ---------------------------------------------------------------->
-<section class="block" aria-labelledby="rb-universe">
+<section *appSection class="block" aria-labelledby="rb-universe">
   <h3 id="rb-universe">{{ 'Universe' | t }}</h3>
   <fieldset class="field plain" data-path="universe.asset_classes">
     <legend>{{ 'Asset classes' | t }}</legend>
@@ -90,7 +90,7 @@
 </section>
 
 <!-- Indicators -------------------------------------------------------------->
-<section class="block" aria-labelledby="rb-indicators">
+<section *appSection class="block" aria-labelledby="rb-indicators">
   <div class="block-head">
     <h3 id="rb-indicators">{{ 'Indicators' | t }}</h3>
     <span class="muted num-text">{{
@@ -221,7 +221,7 @@
 </section>
 
 <!-- Entry ------------------------------------------------------------------->
-<section class="block" aria-labelledby="rb-entry">
+<section *appSection class="block" aria-labelledby="rb-entry">
   <h3 id="rb-entry">{{ 'Buy when' | t }}</h3>
   <p class="hint">{{ 'Checked on every candle for each ticker it may trade.' | t }}</p>
   <app-condition-editor
@@ -237,7 +237,7 @@
 </section>
 
 <!-- Exit -------------------------------------------------------------------->
-<section class="block" aria-labelledby="rb-exit">
+<section *appSection class="block" aria-labelledby="rb-exit">
   <h3 id="rb-exit">{{ 'Sell when' | t }}</h3>
   <label class="check">
     <input
@@ -270,7 +270,7 @@
 </section>
 
 <!-- Rank + sizing ----------------------------------------------------------->
-<section class="block" aria-labelledby="rb-sizing">
+<section *appSection class="block" aria-labelledby="rb-sizing">
   <h3 id="rb-sizing">{{ 'Ranking and sizing' | t }}</h3>
   <div class="form-grid form-grid-2 wide">
     <div class="field">
@@ -378,7 +378,7 @@
 </section>
 
 <!-- Risk -------------------------------------------------------------------->
-<section class="block" aria-labelledby="rb-risk">
+<section *appSection class="block" aria-labelledby="rb-risk">
   <h3 id="rb-risk">{{ 'Risk exits' | t }}</h3>
   <div class="form-grid form-grid-2 wide">
     <div class="field">

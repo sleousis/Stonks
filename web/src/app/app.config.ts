@@ -1,5 +1,6 @@
 import {
   type ApplicationConfig,
+  ErrorHandler,
   Injectable,
   inject,
   isDevMode,
@@ -19,6 +20,7 @@ import {
 import { provideApi } from './api/provide-api';
 import { routes } from './app.routes';
 import { protectRoutes } from './core/auth/auth.guards';
+import { ConsoleErrorHandler } from './core/errors/console-error-handler';
 import { FormatService } from './core/format/format.service';
 import { LanguageService } from './core/i18n/language.service';
 import { t } from './core/i18n/translate';
@@ -40,6 +42,8 @@ export class StonksTitleStrategy extends TitleStrategy {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // Uncaught errors: logged, and one plain toast with Reload (REQ-UX-RESIL-3).
+    { provide: ErrorHandler, useExisting: ConsoleErrorHandler },
     provideRouter(
       protectRoutes(routes),
       withComponentInputBinding(),

@@ -20,6 +20,7 @@ import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatAgo } from '../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { commonIntervals, kindLabel, runStatusLabel, updateOutcome } from './data-labels';
@@ -48,6 +49,7 @@ const FRESHNESS_LIMIT = 500;
   selector: 'app-data-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     PageHeader,
     RouterLink,

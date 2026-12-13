@@ -23,7 +23,7 @@
       (retry)="insights.reload()"
     />
   }
-  <section class="tile-grid tiles" [attr.aria-label]="'Portfolio summary' | t">
+  <section *appSection class="tile-grid tiles" [attr.aria-label]="'Portfolio summary' | t">
     <app-stat-tile
       class="tile-value featured"
       [label]="'Portfolio value' | t"
@@ -125,7 +125,7 @@
   <div class="cols overview">
     <div class="main section-stack">
       <!-- Allocation ---------------------------------------------------------->
-      <section class="page-section alloc" aria-labelledby="alloc-title">
+      <section *appSection class="page-section alloc" aria-labelledby="alloc-title">
         <header class="section-head">
           <h2 id="alloc-title">{{ 'Where the money sits' | t }}</h2>
           <app-segmented
@@ -203,10 +203,10 @@
         </div>
       </section>
 
-      <app-look-through [portfolio]="lookThroughFor()" />
+      <app-look-through *appSection [portfolio]="lookThroughFor()" />
 
       <!-- Monthly returns ----------------------------------------------------->
-      <section class="page-section" aria-labelledby="months-title">
+      <section *appSection class="page-section" aria-labelledby="months-title">
         <header class="section-head">
           <h2 id="months-title">{{ 'Monthly returns' | t }}</h2>
           <span class="muted head-note">{{ 'Time-weighted' | t }} <app-help-tip term="twr" /></span>
@@ -246,7 +246,7 @@
       </section>
 
       @if (insights.hasValue() && (insights.value().past_series ?? []).length > 0) {
-        <section class="page-section" aria-labelledby="past-series-title">
+        <section *appSection class="page-section" aria-labelledby="past-series-title">
           <header class="section-head">
             <h2 id="past-series-title">{{ 'Earlier results' | t }}</h2>
           </header>
@@ -272,7 +272,7 @@
       }
 
       <!-- Strategy agreement -------------------------------------------------->
-      <section class="page-section" aria-labelledby="agree-title">
+      <section *appSection class="page-section" aria-labelledby="agree-title">
         <header class="section-head">
           <h2 id="agree-title">{{ 'Do the strategies agree?' | t }}</h2>
           @if (agreement.hasValue() && agreement.value().as_of) {
@@ -337,7 +337,7 @@
     </div>
     <aside class="side section-stack">
       <!-- Returns: one help tip covers the two kinds of return (F20). -->
-      <section class="page-section" aria-labelledby="returns-title">
+      <section *appSection class="page-section" aria-labelledby="returns-title">
         <header class="section-head">
           <h2 id="returns-title">{{ 'Returns' | t }}</h2>
           <span class="muted head-note">{{ 'Time-weighted' | t }} <app-help-tip term="twr" /></span>
@@ -405,7 +405,7 @@
   </div>
 
   <!-- History ------------------------------------------------------------->
-  <section class="page-section section-flush history" aria-labelledby="history-title">
+  <section *appSection class="page-section section-flush history" aria-labelledby="history-title">
     <header class="section-head">
       <h2 id="history-title">{{ 'Portfolio history' | t }}</h2>
       @if (historyPage(); as p) {
@@ -459,7 +459,7 @@
 @if (canSeeTotals() && totals.hasValue() && !totals.value().suppressed) {
   @let t = totals.value();
   <div class="totals-grid">
-    <section class="page-section" aria-labelledby="totals-title">
+    <section *appSection class="page-section" aria-labelledby="totals-title">
       <header class="section-head">
         <h2 id="totals-title">{{ 'All portfolios' | t }}</h2>
       </header>

@@ -33,7 +33,7 @@
   />
 } @else {
   <div class="section-stack">
-    <section class="page-section" aria-labelledby="chain-title">
+    <section *appSection class="page-section" aria-labelledby="chain-title">
       <header class="section-head">
         <h2 id="chain-title">
           {{ 'Chain' | t }}
@@ -298,7 +298,7 @@
     </section>
 
     <div class="cols">
-      <section class="page-section" aria-labelledby="payoff-title">
+      <section *appSection class="page-section" aria-labelledby="payoff-title">
         <header class="section-head">
           <h2 id="payoff-title">{{ 'Payoff at expiry' | t }}</h2>
         </header>
@@ -370,7 +370,7 @@
         </div>
       </section>
 
-      <section class="page-section section-flush" aria-labelledby="strategies-title">
+      <section *appSection class="page-section section-flush" aria-labelledby="strategies-title">
         <header class="section-head">
           <h2 id="strategies-title">
             {{ 'Options strategies' | t }}
@@ -410,7 +410,7 @@
       </section>
     </div>
 
-    <section class="page-section" aria-labelledby="covered-title">
+    <section *appSection class="page-section" aria-labelledby="covered-title">
       <header class="section-head">
         <h2 id="covered-title">{{ 'Covered call yield on my holdings' | t }}</h2>
       </header>
@@ -419,7 +419,7 @@
       </div>
     </section>
 
-    <section class="page-section" aria-labelledby="backtest-title">
+    <section *appSection class="page-section" aria-labelledby="backtest-title">
       <header class="section-head">
         <h2 id="backtest-title">{{ 'Backtest' | t }}</h2>
       </header>

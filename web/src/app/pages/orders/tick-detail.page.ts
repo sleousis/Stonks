@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { msg, t as tr } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { FillView, RiskAdjustmentView, ShadowOutcomeView } from '../../api/models';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { OrdersService } from '../../api/orders.service';
 import { TicksService } from '../../api/ticks.service';
 import {
@@ -23,6 +24,7 @@ import {
 import { liveAdjustmentLabel } from '../../shared/live-rules';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { SideTag } from '../../shared/ui/side-tag';
@@ -51,6 +53,7 @@ export const TICK_FILLS_LIMIT = 200;
   selector: 'app-tick-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     DataTable,
@@ -103,7 +106,7 @@ export const TICK_FILLS_LIMIT = 200;
         </span>
       </div>
 
-      <section class="tiles tile-grid" [attr.aria-label]="'Trading run summary' | t">
+      <section *appSection class="tiles tile-grid" [attr.aria-label]="'Trading run summary' | t">
         <app-stat-tile
           [label]="'Started' | t"
           [value]="date(t.started_at)"
@@ -125,7 +128,7 @@ export const TICK_FILLS_LIMIT = 200;
       </section>
 
       <div class="page-grid">
-        <section class="panel span-12" aria-labelledby="decision-title">
+        <section *appSection class="panel span-12" aria-labelledby="decision-title">
           <div class="panel-head">
             <h2 id="decision-title">{{ 'Decision' | t }}</h2>
           </div>
@@ -171,7 +174,7 @@ export const TICK_FILLS_LIMIT = 200;
           </dl>
         </section>
 
-        <section class="panel panel-flush span-12" aria-labelledby="risk-title">
+        <section *appSection class="panel panel-flush span-12" aria-labelledby="risk-title">
           <div class="panel-head">
             <h2 id="risk-title">{{ 'Risk adjustments' | t }}</h2>
           </div>
@@ -195,7 +198,7 @@ export const TICK_FILLS_LIMIT = 200;
           }
         </section>
 
-        <section class="panel panel-flush span-12" aria-labelledby="tick-orders-title">
+        <section *appSection class="panel panel-flush span-12" aria-labelledby="tick-orders-title">
           <div class="panel-head">
             <h2 id="tick-orders-title">{{ 'Orders' | t }}</h2>
             <span class="count num">{{ t.orders.length }}</span>
@@ -218,7 +221,7 @@ export const TICK_FILLS_LIMIT = 200;
         <!-- Why each ticker traded or not, on this run (F68). -->
         <app-why-not-panel class="span-12" [tickId]="t.id" />
 
-        <section class="panel panel-flush span-6" aria-labelledby="tick-fills-title">
+        <section *appSection class="panel panel-flush span-6" aria-labelledby="tick-fills-title">
           <div class="panel-head">
             <h2 id="tick-fills-title">{{ 'Fills' | t }}</h2>
             @if (fillsCapped(); as cap) {
@@ -266,7 +269,7 @@ export const TICK_FILLS_LIMIT = 200;
           }
         </section>
 
-        <section class="panel panel-flush span-6" aria-labelledby="shadow-title">
+        <section *appSection class="panel panel-flush span-6" aria-labelledby="shadow-title">
           <div class="panel-head">
             <h2 id="shadow-title">{{ 'Test books' | t }}</h2>
             <a class="cell-link" routerLink="/shadow">{{ 'Open trial results' | t }}</a>
@@ -317,6 +320,7 @@ export const TICK_FILLS_LIMIT = 200;
 export class TickDetailPage {
   private readonly ticksApi = inject(TicksService);
   private readonly ordersApi = inject(OrdersService);
+  private readonly portfolioCtx = inject(PortfolioContextService);
 
   /** Route param. */
   readonly id = input.required<string>();
@@ -326,7 +330,11 @@ export class TickDetailPage {
     loader: ({ params }) => this.ticksApi.get(params.id),
   });
   protected readonly fills = resource({
-    params: () => ({ tick_id: this.id(), limit: TICK_FILLS_LIMIT }),
+    params: () => ({
+      tick_id: this.id(),
+      limit: TICK_FILLS_LIMIT,
+      ...this.portfolioCtx.query(),
+    }),
     loader: ({ params }) => this.ordersApi.fills(params),
   });
   /** The run's total fill count when this page shows only the first ones. */

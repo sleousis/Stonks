@@ -21,6 +21,7 @@ import { type ThemeMode, ThemeService } from '../../core/theme/theme.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { SystemSettings } from './system-settings';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
@@ -69,6 +70,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   selector: 'app-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     SystemSettings,
     DisplayPrefs,
     PageHeader,

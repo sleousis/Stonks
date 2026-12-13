@@ -6,6 +6,7 @@ import { InsightsService } from '../../api/insights.service';
 import type { BehaviourBucketView, BehaviourView } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -71,6 +72,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
   selector: 'app-behaviour-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BookStamp,
     TranslatePipe,
     NgTemplateOutlet,
@@ -110,7 +112,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
       </app-empty-state>
     } @else {
       @let r = report.value();
-      <section aria-labelledby="bh-summary">
+      <section *appSection aria-labelledby="bh-summary">
         <h2 id="bh-summary" class="visually-hidden">{{ 'Summary' | t }}</h2>
         <dl class="summary-strip stats strip">
           <div>
@@ -151,7 +153,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
 
       <div class="cols body">
         <div class="section-stack">
-          <section class="page-section section-flush" aria-labelledby="bh-holding">
+          <section *appSection class="page-section section-flush" aria-labelledby="bh-holding">
             <header class="section-head">
               <h2 id="bh-holding">{{ 'By holding time' | t }}</h2>
             </header>
@@ -163,7 +165,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
             />
           </section>
 
-          <section class="page-section section-flush" aria-labelledby="bh-weekday">
+          <section *appSection class="page-section section-flush" aria-labelledby="bh-weekday">
             <header class="section-head">
               <h2 id="bh-weekday">{{ 'By weekday of entry' | t }}</h2>
             </header>
@@ -172,7 +174,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
             />
           </section>
 
-          <section class="page-section section-flush" aria-labelledby="bh-strategies">
+          <section *appSection class="page-section section-flush" aria-labelledby="bh-strategies">
             <header class="section-head">
               <h2 id="bh-strategies">{{ 'Against the strategies' | t }}</h2>
             </header>
@@ -188,7 +190,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
           </section>
         </div>
 
-        <section class="page-section" aria-labelledby="bh-habits">
+        <section *appSection class="page-section" aria-labelledby="bh-habits">
           <header class="section-head">
             <h2 id="bh-habits">{{ 'Habits' | t }}</h2>
           </header>

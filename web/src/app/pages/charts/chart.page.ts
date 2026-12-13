@@ -23,6 +23,7 @@ import { PriceChart } from '../../shared/chart/price-chart';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PctPipe } from '../../shared/format.pipes';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { activeFormat, formatDate } from '../../core/format/format';
@@ -79,6 +80,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
   selector: 'app-chart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     RouterLink,
     PageHeader,
     PriceChart,

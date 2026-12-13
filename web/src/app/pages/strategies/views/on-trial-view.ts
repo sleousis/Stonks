@@ -22,6 +22,7 @@ import { CATEGORICAL_LINES, type ChartSeries } from '../../../shared/chart/chart
 import { TimeSeriesChart } from '../../../shared/chart/time-series-chart';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../../shared/ui/guarded-section';
 import type { PillTone } from '../../../shared/ui/status-pill';
 import { keepLatest } from '../../../shared/ui/data-table/keep-latest';
 import { rowStrategyName, strategyDisplayName } from '../../../shared/strategy-names';
@@ -100,6 +101,7 @@ const DECISION_STATUS: Record<string, { word: string; tone: PillTone; status: st
   selector: 'app-on-trial-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     StatusPill,

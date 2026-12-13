@@ -14,7 +14,12 @@
     />
 
     <!-- Allocation ---------------------------------------------------------->
-    <section class="page-section span-6" id="allocation" aria-labelledby="allocation-title">
+    <section
+      *appSection
+      class="page-section span-6"
+      id="allocation"
+      aria-labelledby="allocation-title"
+    >
       <div class="section-head">
         <h2 id="allocation-title">{{ 'Allocation' | t }}</h2>
       </div>
@@ -159,7 +164,12 @@
     </section>
 
     <!-- Account profile ----------------------------------------------------->
-    <section class="page-section span-6" id="account-profile" aria-labelledby="profile-title">
+    <section
+      *appSection
+      class="page-section span-6"
+      id="account-profile"
+      aria-labelledby="profile-title"
+    >
       <div class="section-head">
         <h2 id="profile-title">{{ 'Account profile' | t }}</h2>
       </div>
@@ -275,7 +285,12 @@
     <app-live-capabilities-card class="span-12" id="capabilities" [portfolioId]="p.id" />
 
     <!-- Safeguards (read only) ---------------------------------------------->
-    <section class="page-section span-6" id="safeguards" aria-labelledby="safeguards-title">
+    <section
+      *appSection
+      class="page-section span-6"
+      id="safeguards"
+      aria-labelledby="safeguards-title"
+    >
       <div class="section-head">
         <h2 id="safeguards-title">{{ 'Safeguards' | t }}</h2>
       </div>
@@ -316,7 +331,7 @@
     </section>
 
     <!-- Account rules (read only) ------------------------------------------->
-    <section class="page-section span-6" aria-labelledby="account-rules-title">
+    <section *appSection class="page-section span-6" aria-labelledby="account-rules-title">
       <div class="section-head">
         <h2 id="account-rules-title">{{ 'Account rules' | t }}</h2>
         @if (rules.hasValue()) {

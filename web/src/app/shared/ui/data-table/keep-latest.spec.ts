@@ -43,4 +43,36 @@ describe('keepLatest', () => {
     await settle();
     expect(shown()).toBeUndefined();
   });
+
+  it('drops the old rows at once when another portfolio is picked (REQ-UX-SHELL-14)', async () => {
+    const portfolio = signal('pf_1');
+    const page = signal(0);
+    let answer: (v: string) => void = () => undefined;
+    const shown = TestBed.runInInjectionContext(() =>
+      keepLatest(
+        resource({
+          params: () => ({ page: page(), portfolio: portfolio() }),
+          loader: () => new Promise<string>((resolve) => (answer = resolve)),
+        }),
+        portfolio,
+      ),
+    );
+    const settle = async () => {
+      TestBed.tick();
+      await tick();
+    };
+    await settle();
+    answer('rows of pf_1');
+    await settle();
+    expect(shown()).toBe('rows of pf_1');
+    page.set(1);
+    await settle();
+    expect(shown()).toBe('rows of pf_1');
+    portfolio.set('pf_2');
+    expect(shown()).toBeUndefined();
+    await settle();
+    answer('rows of pf_2');
+    await settle();
+    expect(shown()).toBe('rows of pf_2');
+  });
 });

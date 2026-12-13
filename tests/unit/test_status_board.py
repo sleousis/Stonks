@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 import stonks.app.status_board.probes as probes_pkg
+from stonks.accounts import Role, Scope
 from stonks.app.status_board import (
     ProbeEnv,
     ProbeResult,
@@ -52,6 +53,96 @@ def _probe(key: str, fn: Any, *, refresh: str = "refresh_seconds") -> Probe:
 def _board(*probes: Probe, **board: Any) -> StatusBoardService:
     settings = _settings(**board)
     return StatusBoardService(SimpleNamespace(), settings=lambda: settings, probes=list(probes))
+
+
+# ---- outages (REQ-UX-RESIL-8) ---------------------------------------------------
+
+
+def _outage_board(states: dict[str, str], clock: Any) -> Any:
+    """A board whose probes read ``states`` live; ``broker`` is for broker
+    books only, ``quiet`` has no audience."""
+    registry: dict[str, Probe] = {}
+    audiences = {"model": "everyone", "broker": "broker_books", "quiet": None}
+    for key, audience in audiences.items():
+
+        def read(env: ProbeEnv, key: str = key) -> ProbeResult:
+            return ProbeResult(states[key], "It does not answer.")  # type: ignore[arg-type]
+
+        status_probe(
+            key,
+            name=key.title(),
+            group="platform",
+            order=1,
+            audience=audience,  # type: ignore[arg-type]
+            registry=registry,
+        )(read)
+    settings = _settings(refresh_seconds=0, response_budget_seconds=5)
+    return StatusBoardService(
+        SimpleNamespace(), settings=lambda: settings, probes=list(registry.values()), clock=clock
+    )
+
+
+ADMIN_SCOPE = Scope(user_id="usr_a", role=Role.ADMIN)
+
+
+def test_outages_name_what_is_down_and_keep_the_first_time_it_was_seen():
+    states = {"model": "down", "broker": "up", "quiet": "down"}
+    now = [NOW]
+    board = _outage_board(states, lambda: now[0])
+    first = board.outages(ADMIN_SCOPE)
+    assert [(o.key, o.name, o.message, o.since) for o in first.outages] == [
+        ("model", "Model", "It does not answer.", NOW)
+    ]
+    now[0] = NOW + timedelta(minutes=9)
+    assert board.outages(ADMIN_SCOPE).outages[0].since == NOW
+
+    states["model"] = "up"
+    assert board.outages(ADMIN_SCOPE).outages == []
+    states["model"] = "down"
+    now[0] = NOW + timedelta(minutes=20)
+    assert board.outages(ADMIN_SCOPE).outages[0].since == now[0]  # a new outage
+
+
+def test_a_broker_outage_is_only_for_people_who_use_a_broker(monkeypatch):
+    import stonks.app.status_board.service as service_mod
+
+    states = {"model": "up", "broker": "down", "quiet": "up"}
+    board = _outage_board(states, lambda: NOW)
+    board._services = SimpleNamespace(context=_ctx(_State()))
+    trader = Scope(user_id="usr_t", role=Role.TRADER)
+    for kinds, seen in (((), []), (("simulated",), []), (("simulated", "broker"), ["broker"])):
+        books = [SimpleNamespace(kind=k) for k in kinds]
+        monkeypatch.setattr(
+            service_mod,
+            "PortfolioRepository",
+            lambda state, books=books: SimpleNamespace(list=lambda scope: books),
+        )
+        assert [o.key for o in board.outages(trader).outages] == seen
+    assert [o.key for o in board.outages(ADMIN_SCOPE).outages] == ["broker"]
+    assert board.outages(None).outages == []
+
+
+def test_the_parts_the_console_names():
+    audiences = {p.key: p.audience for p in registered_probes() if p.audience}
+    assert audiences == {
+        "vendor": "everyone",
+        "lake": "everyone",
+        "scheduler": "everyone",
+        "broker": "broker_books",
+        "assistant": "everyone",
+    }
+
+
+def test_the_broker_outage_says_since_when(monkeypatch):
+    import stonks.production.broker_health as bh
+
+    gateways = [
+        SimpleNamespace(connected=False, consecutive_failures=9, fault=None, down_since=at)
+        for at in ("2026-12-09T15:10:00+00:00", "2026-12-09T14:40:00+00:00")
+    ]
+    monkeypatch.setattr(bh, "gateway_statuses", lambda s: gateways)
+    result = trading.broker(_env(SimpleNamespace(context=_ctx(_State())), now=IN_SESSION))
+    assert result.since == datetime(2026, 12, 9, 14, 40, tzinfo=UTC)
 
 
 # ---- the board ------------------------------------------------------------------
@@ -545,7 +636,9 @@ def test_broker_before_its_first_check_is_off_not_a_warning(monkeypatch):
 def test_broker_gateways(monkeypatch, connected, failures, fault, in_session, out_of_session):
     import stonks.production.broker_health as bh
 
-    gw = SimpleNamespace(connected=connected, consecutive_failures=failures, fault=fault)
+    gw = SimpleNamespace(
+        connected=connected, consecutive_failures=failures, fault=fault, down_since=None
+    )
     monkeypatch.setattr(bh, "gateway_statuses", lambda s: [gw])
     services = SimpleNamespace(context=_ctx(_State()))
     assert trading.broker(_env(services, now=IN_SESSION)).state == in_session

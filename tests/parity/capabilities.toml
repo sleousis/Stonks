@@ -1347,6 +1347,15 @@ cli = { limited = "the status page outside the app polls it; stonks health cover
 mcp = { limited = "machine route for the status page and its status_probe token" }
 
 [[capability]]
+id = "status.outages"
+domain = "ops"
+title = "What is down now and since when, for the console's one line"
+routes = ["GET /api/status/outages"]
+console = ["getStatusOutages"]
+cli = { limited = "stonks health says what is down" }
+mcp = { limited = "a console line only; the health report tool covers it" }
+
+[[capability]]
 id = "status.page_link"
 domain = "ops"
 title = "Where the public status page is, for the console's link"

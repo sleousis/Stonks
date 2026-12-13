@@ -32,16 +32,16 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 123 | 43 | 26 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 127 | 21 | 9 | 0 |
 | [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 137 | 31 | 12 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 122 | 42 | 15 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 124 | 40 | 15 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 98 | 25 | 40 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 133 | 40 | 18 | 0 |
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 125 | 38 | 29 | 0 |
-| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 115 | 55 | 18 | 0 |
+| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 119 | 51 | 18 | 0 |
 | [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 152 | 43 | 44 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 96 | 53 | 16 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 64 | 70 | 22 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 65 | 69 | 22 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2973** | **2022** | **832** | **119** | **1610** | **559** | **321** | **483** |
+| **Total** | | **2973** | **2022** | **832** | **119** | **1617** | **552** | **321** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

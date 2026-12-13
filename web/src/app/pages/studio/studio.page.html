@@ -17,7 +17,7 @@
 
 <!-- Create ------------------------------------------------------------------>
 @if (creating()) {
-  <section class="sheet-box create" aria-labelledby="create-title">
+  <section *appSection class="sheet-box create" aria-labelledby="create-title">
     <div class="create-head">
       <h2 id="create-title">{{ 'New draft' | t }}</h2>
       <button type="button" class="btn btn-ghost" (click)="creating.set(false)">
@@ -84,7 +84,7 @@
 }
 
 <!-- Drafts ------------------------------------------------------------------>
-<section class="page-section section-flush" aria-labelledby="drafts-title">
+<section *appSection class="page-section section-flush" aria-labelledby="drafts-title">
   <header class="section-head">
     <h2 id="drafts-title">
       {{ 'Drafts' | t }}

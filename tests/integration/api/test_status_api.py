@@ -142,3 +142,27 @@ def test_the_console_reads_the_page_link(http, auth, settings):
     resp = http.get("/api/status/page", headers=_h(token))
     assert resp.status_code == 200
     assert resp.json() == {"url": "https://status.example.net:8443/"}
+
+
+def test_a_signed_in_person_reads_what_is_down(app, http, auth, settings):
+    """REQ-UX-RESIL-8: one plain line per part that is down, and since when."""
+    token = _token(auth, settings, "viewer@example.com", Role.VIEWER, ["read"])
+    board = app.state.services.status_board
+    http.get("/api/status/outages", headers=_h(token))
+    assert board.wait_idle(30)
+    resp = http.get("/api/status/outages", headers=_h(token))
+    assert resp.status_code == 200
+    body = resp.json()
+    # No scheduler runs in this app; the simulated broker is never an outage.
+    down = {o["key"]: o for o in body["outages"]}
+    assert "scheduler" in down
+    assert "broker" not in down
+    assert down["scheduler"]["message"] == "The scheduler has not checked in lately."
+    assert datetime.fromisoformat(down["scheduler"]["since"]) <= datetime.fromisoformat(
+        body["checked_at"]
+    )
+
+
+def test_the_status_token_does_not_read_the_outages(app, probe_token):
+    with TestClient(app, client=("203.0.113.7", 50000)) as http:
+        assert http.get("/api/status/outages", headers=_h(probe_token)).status_code == 403

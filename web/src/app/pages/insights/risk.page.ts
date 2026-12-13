@@ -20,6 +20,7 @@ import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { strategyDisplayName } from '../../shared/strategy-names';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { NoBook, bookState } from '../../shared/ui/no-book';
@@ -71,6 +72,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
   selector: 'app-risk-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BookStamp,
     TranslatePipe,
     RouterLink,
@@ -131,7 +133,7 @@ export class RiskPage {
         : undefined,
     loader: ({ params }) => this.riskApi.snapshots({ limit: params.limit, offset: params.offset }),
   });
-  protected readonly historyPage = keepLatest(this.history);
+  protected readonly historyPage = keepLatest(this.history, this.portfolioCtx.selectedId);
   protected readonly historyPageSize = HISTORY_PAGE;
 
   protected readonly auto = autoRefresh(() => [this.live, this.insights, this.chart, this.history]);

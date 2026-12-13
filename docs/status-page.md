@@ -46,6 +46,10 @@ Normal work never counts against a part:
 - The vendor counts only connection, key and server failures. A delisted ticker or a used-up allowance is not an outage.
 - A store that cannot be read (the data lake, the state database) shows down at once, never its last good state.
 
+## In the console
+
+Signed-in people do not need this page to learn that a part is down. `GET /api/status/outages` gives the parts that are down now, each with a plain sentence and since when, and the console shows one line for each (REQ-UX-RESIL-8). A probe opts in with `audience` in `src/stonks/app/status_board/probes/`: `everyone`, or `broker_books` for people with a broker portfolio. "Since" is the probe's own time when it knows one, else when this process first saw it down.
+
 ## Platform parts
 
 The platform monitor (`stonks-monitor`) runs natively on Windows, outside the app and outside WSL, so it can still report when the containers or the WSL VM are down. Gatus polls its board on loopback, like the app's board.

@@ -1,4 +1,5 @@
 import {
+  DestroyRef,
   EnvironmentInjector,
   Injector,
   createEnvironmentInjector,
@@ -7,6 +8,7 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { API_PROBE, type ApiState, ConnectivityService } from '../core/pwa/connectivity.service';
 import {
   type AutoRefresh,
   type Reloadable,
@@ -69,6 +71,23 @@ describe('autoRefresh', () => {
     expect(res.reloads).toBe(1);
     vi.advanceTimersByTime(60_000);
     expect(res.reloads).toBe(2);
+  });
+
+  it('reloads at once when Stonks answers again after a loss (REQ-QUAL-RES-12)', async () => {
+    const probe = vi.fn<() => Promise<ApiState>>(async () => 'unreachable');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: API_PROBE, useValue: probe }] });
+    injector = TestBed.inject(Injector);
+    create();
+    const connectivity = injector.get(ConnectivityService);
+    connectivity.watch(injector.get(DestroyRef));
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(connectivity.api()).toBe('unreachable');
+    const before = res.reloads;
+    connectivity.answered();
+    TestBed.tick();
+    expect(res.reloads).toBe(before + 1);
   });
 
   it('pauses while the tab is hidden and catches up when it comes back', () => {

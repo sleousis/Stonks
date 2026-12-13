@@ -18,6 +18,7 @@ import { nextTradingRun } from '../../core/schedule/job-labels';
 import { runWord } from '../../core/schedule/run-status';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { BreadthCard } from './breadth-card';
@@ -149,6 +150,7 @@ function runTime(at: string, now: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HomeStore],
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -168,9 +170,9 @@ function runTime(at: string, now: number): string {
       <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
     </app-page-header>
 
-    <app-waiting-block class="waiting" />
+    <app-waiting-block *appSection class="waiting" />
 
-    <app-retired-holdings-card class="retired" />
+    <app-retired-holdings-card *appSection class="retired" />
 
     <app-setup-card class="setup" />
 
@@ -185,20 +187,20 @@ function runTime(at: string, now: number): string {
     }
 
     <div class="today">
-      <app-portfolio-card />
+      <app-portfolio-card *appSection />
       <app-setup-card place="line" class="setup-line" />
       @if (session.isAdmin()) {
-        <app-totals-card />
+        <app-totals-card *appSection />
       }
-      <app-signals-card />
+      <app-signals-card *appSection />
       <div class="cols">
         <div class="section-stack">
-          <app-holdings-section />
-          <app-strategies-card />
+          <app-holdings-section *appSection />
+          <app-strategies-card *appSection />
         </div>
         <!-- Context only, nothing trades on it: below the day, and late to load. -->
         @defer (on idle) {
-          <app-breadth-card />
+          <app-breadth-card *appSection />
         } @placeholder {
           <div class="breadth-space" aria-hidden="true"></div>
         }

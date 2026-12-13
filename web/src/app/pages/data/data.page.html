@@ -54,6 +54,7 @@
 
 <div class="layout">
   <app-coverage-panel
+    *appSection
     class="coverage"
     [ticker]="ticker()"
     [refresh]="refreshKey()"
@@ -62,16 +63,22 @@
   />
   <app-instrument-search class="search" [selected]="ticker()" (picked)="pickTicker($event)" />
   <app-price-panel
+    *appSection
     class="prices"
     [(ticker)]="ticker"
     [(interval)]="interval"
     [intervals]="priceIntervals()"
     [refresh]="refreshKey()"
   />
-  <app-ingest-runs-panel class="runs" [refresh]="refreshKey()" (latest)="recent.set($event)" />
-  <app-ingest-panel class="ingest" [intervals]="intervals()" (finished)="refresh()" />
+  <app-ingest-runs-panel
+    *appSection
+    class="runs"
+    [refresh]="refreshKey()"
+    (latest)="recent.set($event)"
+  />
+  <app-ingest-panel *appSection class="ingest" [intervals]="intervals()" (finished)="refresh()" />
 </div>
 
 @if (session.can('operations.run')) {
-  <app-option-storage-panel />
+  <app-option-storage-panel *appSection />
 }

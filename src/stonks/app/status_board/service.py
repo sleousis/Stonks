@@ -25,9 +25,12 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.app.last_known import LastKnown, Reading
 from stonks.app.status_board.models import (
     ComponentState,
+    OutagesView,
+    OutageView,
     OverallState,
     StatusComponentsView,
     StatusComponentView,
@@ -74,6 +77,9 @@ class StatusBoardService:
         self._memory: dict[str, dict[str, Any]] = {p.key: {} for p in self._probes}
         self._cache_lock = threading.Lock()
         self._cached: tuple[float, StatusComponentsView] | None = None
+        #: When each part that is down now was first seen down.
+        self._down_since: dict[str, datetime] = {}
+        self._down_lock = threading.Lock()
 
     @property
     def probes(self) -> list[Probe]:
@@ -96,22 +102,70 @@ class StatusBoardService:
             self._cached = (time.monotonic(), view) if settled else None
         return view
 
-    def _read(self, settings: Settings) -> tuple[StatusComponentsView, bool]:
-        """The answer, and whether every check had ended (settled)."""
+    def outages(self, scope: Scope | None) -> OutagesView:
+        """The parts that are down now and since when, for the console's one
+        line (REQ-UX-RESIL-8). Only the probes with an ``audience`` run, so
+        an open console does not refresh the whole board. A broker outage
+        is for admins and for people with a broker portfolio: nobody else
+        hears about a broker they do not use. ``scope`` is ``None`` when
+        nobody is signed in (open reads on loopback)."""
+        broker_books = self._uses_broker(scope)
+        probes = [
+            p
+            for p in self._probes
+            if p.audience == "everyone" or (p.audience == "broker_books" and broker_books)
+        ]
+        view, _ = self._read(self._settings(), probes)
+        outages = []
+        for key, part in view.components.items():
+            since = self._since(key, part.state, view.checked_at)
+            if since is not None:
+                outages.append(
+                    OutageView(key=key, name=part.name, message=part.message, since=since)
+                )
+        return OutagesView(checked_at=view.checked_at, outages=outages)
+
+    def _uses_broker(self, scope: Scope | None) -> bool:
+        if scope is None:
+            return False
+        if scope.role == Role.ADMIN:
+            return True
+        with self._services.context.state() as state:
+            return any(p.kind == "broker" for p in PortfolioRepository(state).list(scope))
+
+    def _since(self, key: str, state: ComponentState, now: datetime) -> datetime | None:
+        """Since when ``key`` is down, or ``None`` while it is not. The
+        component's own time wins; else the first time the board saw it."""
+        with self._down_lock:
+            if state == "unknown":
+                return None  # no fresh reading: neither down nor back
+            if state != "down":
+                self._down_since.pop(key, None)
+                return None
+            first = self._down_since.setdefault(key, now)
+        result = self._readers[key].peek().value
+        own = result.since if result is not None and result.state == "down" else None
+        return own or first
+
+    def _read(
+        self, settings: Settings, probes: Sequence[Probe] | None = None
+    ) -> tuple[StatusComponentsView, bool]:
+        """The answer for ``probes`` (every one by default), and whether
+        every check had ended (settled)."""
+        probes = self._probes if probes is None else probes
         cfg = settings.status_board
         now = self._clock()
         deadline = time.monotonic() + cfg.response_budget_seconds
-        for probe in self._probes:
+        for probe in probes:
             self._start(probe, settings, now, float(getattr(cfg, probe.refresh)))
-        for probe in self._probes:
+        for probe in probes:
             left = deadline - time.monotonic()
             if left <= 0:
                 break
             self._readers[probe.key].wait_idle(left)
-        readings = {p.key: self._readers[p.key].peek() for p in self._probes}
+        readings = {p.key: self._readers[p.key].peek() for p in probes}
         views = {
-            p.key: self._view(p, readings[p.key], now, cfg.stale_after_seconds)
-            for p in self._probes
+            p.key: self._view(p, readings[p.key], now, cfg.stale_after_seconds) for p in probes
         }
         view = StatusComponentsView(
             checked_at=now,

@@ -3,6 +3,7 @@ import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, from, switchMap, throwError } from 'rxjs';
 
+import { FormKeeperService } from '../forms/form-keeper.service';
 import { toApiError } from '../http/api-error';
 import { isApiRequest, quietError } from '../http/interceptors';
 import { AuthTokenService } from './auth-token.service';
@@ -32,6 +33,7 @@ function pathOf(url: string): string {
  * - 401 `mfa_required`: the second factor is missing, go to the code screen;
  * - 401 on a session that was signed in: it expired, go to sign-in;
  * - 401 with the tab's API token: it was revoked, forget it and go to sign-in;
+ * - a half-filled form on the page is put aside first (`FormKeeperService`);
  * - 403 `step_up_required`: ask for a fresh code, then retry once (a
  *   cancelled prompt fails quietly, without an error toast);
  * - 403 `consent_required`: the Terms, Privacy or Risk notice changed;
@@ -67,6 +69,7 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
           tabToken &&
           req.headers.get('Authorization') === `Bearer ${tabToken}`
         ) {
+          injector.get(FormKeeperService).keep();
           tokens.clear();
           session.markSignedOut();
           const router = injector.get(Router);
@@ -99,10 +102,14 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
       if (err.status === 401) {
         const router = injector.get(Router);
         const here = router.url;
+        // The page is still there: put a half-filled form aside (REQ-ACCT-SESS-13).
+        const keepForm = () => injector.get(FormKeeperService).keep();
         if (code === 'mfa_required') {
+          keepForm();
           session.markMfaPending(apiError.nextStep);
           void router.navigate(['/login'], { queryParams: { step: 'code', next: here } });
         } else if (session.status() === 'signed-in') {
+          keepForm();
           session.markSignedOut();
           void router.navigate(['/login'], { queryParams: { next: here } });
         }

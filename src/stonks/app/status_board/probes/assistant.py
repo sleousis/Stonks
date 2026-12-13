@@ -5,7 +5,7 @@ from __future__ import annotations
 from stonks.app.status_board.registry import ProbeEnv, ProbeResult, status_probe
 
 
-@status_probe("assistant", name="Assistant model", group="assistant", order=60)
+@status_probe("assistant", name="Assistant model", group="assistant", order=60, audience="everyone")
 def assistant(env: ProbeEnv) -> ProbeResult:
     """The health report's shared, bounded ping of the model."""
     if not env.services.assistant.config.enabled:

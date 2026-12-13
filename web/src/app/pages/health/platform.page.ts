@@ -14,6 +14,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { Sparkline } from '../../shared/chart/sparkline';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -66,6 +67,7 @@ interface Figure {
   selector: 'app-platform-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     PageHeader,
     HealthTabs,
     UpdatedAgo,
@@ -112,7 +114,7 @@ interface Figure {
           </p>
         }
 
-        <section class="page-section" aria-labelledby="parts-title">
+        <section *appSection class="page-section" aria-labelledby="parts-title">
           <div class="section-head">
             <h2 id="parts-title">{{ 'Parts' | t }}</h2>
           </div>
@@ -136,7 +138,7 @@ interface Figure {
           </ul>
         </section>
 
-        <section class="page-section" aria-labelledby="server-title">
+        <section *appSection class="page-section" aria-labelledby="server-title">
           <div class="section-head">
             <h2 id="server-title">{{ 'Server' | t }}</h2>
           </div>
@@ -167,7 +169,7 @@ interface Figure {
           }
         </section>
 
-        <section class="page-section" aria-labelledby="services-title">
+        <section *appSection class="page-section" aria-labelledby="services-title">
           <div class="section-head">
             <h2 id="services-title">{{ 'Services' | t }}</h2>
           </div>
@@ -196,7 +198,7 @@ interface Figure {
           </app-data-table>
         </section>
 
-        <section class="page-section" aria-labelledby="logs-title">
+        <section *appSection class="page-section" aria-labelledby="logs-title">
           <div class="section-head">
             <h2 id="logs-title">{{ 'Logs' | t }}</h2>
             <span class="muted">{{ errorsLine(v) }}</span>
