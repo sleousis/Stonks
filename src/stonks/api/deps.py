@@ -18,6 +18,7 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from stonks.accounts import Scope
+from stonks.api.cookies import session_cookie
 from stonks.app.services import Services
 from stonks.auth import (
     ApiScope,
@@ -31,6 +32,7 @@ from stonks.auth import (
 )
 from stonks.auth.errors import AuthError, ConsentRequired, ReadsOpen
 from stonks.auth.policy import POLICY
+from stonks.auth.token_uses import route_group
 from stonks.config import ApiConfig
 
 _bearer = HTTPBearer(
@@ -69,8 +71,6 @@ def _is_loopback(host: str | None) -> bool:
         return False
 
 
-SESSION_COOKIE = "stonks_session"
-CSRF_COOKIE = "stonks_csrf"
 CSRF_HEADER = "X-CSRF-Token"
 
 
@@ -82,6 +82,11 @@ def get_auth(request: Request) -> AuthService:
 
 
 AuthDep = Annotated[AuthService, Depends(get_auth)]
+
+
+def session_token(request: Request) -> str | None:
+    """The browser session's cookie value, if the request carries one."""
+    return session_cookie(request, secure=get_auth(request).settings.cookie_secure)
 
 
 def get_signup(request: Request) -> Any:
@@ -133,10 +138,12 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
         return cached
     auth = get_auth(request)
     if creds is not None:
-        principal = auth.principal_for_bearer(creds.credentials)
-    elif request.cookies.get(SESSION_COOKIE):
+        principal = auth.principal_for_bearer(
+            creds.credentials, ip=client_ip(request), route_group=_route_group(request)
+        )
+    elif cookie := session_token(request):
         principal = auth.principal_for_session(
-            request.cookies.get(SESSION_COOKIE),
+            cookie,
             csrf=request.headers.get(CSRF_HEADER),
             unsafe=request.method not in _SAFE_METHODS,
         )
@@ -149,6 +156,12 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
         setattr(request.state, LEGACY_CREDENTIAL_FLAG, True)
     _count(request, principal)
     return principal
+
+
+def _route_group(request: Request) -> str:
+    """The part of the API the matched route belongs to (``portfolio``)."""
+    route = request.scope.get("route")
+    return route_group(getattr(route, "path", request.url.path))
 
 
 def _count(request: Request, principal: Principal) -> None:
@@ -268,7 +281,7 @@ def optional_principal(
     """The caller, or ``None`` for a credential-less loopback read that
     :func:`authorize` let through (``open_reads_on_loopback``, dev only).
     Routes over "global, attributed" rows (jobs, drafts) scope by it."""
-    if creds is None and not request.cookies.get(SESSION_COOKIE):
+    if creds is None and not session_token(request):
         return getattr(request.state, "principal", None)
     return _resolve(request, creds)
 
@@ -287,7 +300,7 @@ def signed_in_principal(request: Request) -> Principal | None:
         if scheme.lower() == "bearer" and token.strip()
         else None
     )
-    if creds is None and not request.cookies.get(SESSION_COOKIE):
+    if creds is None and not session_token(request):
         return None
     try:
         return _resolve(request, creds)
@@ -382,7 +395,7 @@ def current_session(request: Request) -> SessionInfo:
     """The browser session behind the cookie, pending or full (for the
     second-factor routes). Unsafe methods need the CSRF header."""
     return get_auth(request).session(
-        request.cookies.get(SESSION_COOKIE),
+        session_token(request),
         csrf=request.headers.get(CSRF_HEADER),
         unsafe=request.method not in _SAFE_METHODS,
     )

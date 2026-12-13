@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from stonks.accounts.audit import AuditLog
 from stonks.accounts.real_money import RealMoneyStatus, real_money_status, set_real_money_grant
 from stonks.app.context import AppContext
 from stonks.auth.policy import Permission, require
@@ -58,10 +59,15 @@ class RealMoneyService:
         with self._ctx.state() as state:
             return _view(real_money_status(state, principal.user_id, self._versions()))
 
-    def get(self, principal: Principal, user_id: str) -> RealMoneyView:
+    def get(self, principal: Principal, user_id: str, *, ip: str | None = None) -> RealMoneyView:
+        """One person's status for an admin, audited (REQ-ACCT-TEN-7)."""
         require(principal, Permission.USERS_READ)
         with self._ctx.state() as state:
-            return _view(real_money_status(state, user_id, self._versions()))
+            status = real_money_status(state, user_id, self._versions())
+            AuditLog(state).record_admin_read(
+                principal.actor, "real_money", target_id=user_id, ip=ip
+            )
+            return _view(status)
 
     def set(
         self,

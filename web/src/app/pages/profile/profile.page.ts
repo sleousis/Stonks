@@ -28,6 +28,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { ProfileDisplay } from './profile-display';
 import { ProfilePasskeys } from './profile-passkeys';
 import { ProfileSessions } from './profile-sessions';
+import { TokenUses } from './token-uses';
 import { YourData } from './your-data';
 
 interface ScopeOption {
@@ -123,6 +124,7 @@ const ROLE_LABELS: Record<string, string> = {
     ErrorState,
     ProfileDisplay,
     ProfileSessions,
+    TokenUses,
     YourData,
     TranslatePipe,
   ],
@@ -299,6 +301,8 @@ export class ProfilePage {
   private loadingToolsets = false;
   protected readonly createdToken = signal<string | null>(null);
   protected readonly creatingToken = signal(false);
+  /** The token whose last uses are open (REQ-API-AUTH-20). */
+  protected readonly usesOf = signal<string | null>(null);
   protected readonly revoking = signal<string | null>(null);
 
   protected async changePassword(): Promise<void> {

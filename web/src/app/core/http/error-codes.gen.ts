@@ -300,6 +300,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: true,
   },
+  mfa_locked: {
+    status: 403,
+    meaning: 'Too many wrong codes. Codes are off for this account.',
+    action: 'Ask an admin to reset your second factor.',
+    refusal: false,
+    generic: false,
+  },
   mfa_required: {
     status: 401,
     meaning: 'Signing in needs your second factor.',

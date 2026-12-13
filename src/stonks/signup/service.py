@@ -32,7 +32,7 @@ from stonks.app.errors import ConflictError, FieldError, NotFoundError, RateLimi
 from stonks.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.auth.service import AuthService
+from stonks.auth.service import AuthService, UserAuthInfo
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.signup import mailer as mails
@@ -84,14 +84,6 @@ class SignupConfig:
     versions: dict[str, int]
     password_min: int = MIN_LENGTH
     password_max: int = MAX_LENGTH
-
-
-@dataclass(frozen=True)
-class SignupRow:
-    """One account for the admin's New sign-ups view."""
-
-    user: User
-    mfa_enrolled: bool
 
 
 class SignupService:
@@ -320,7 +312,8 @@ class SignupService:
                 self._auth.set_password_after_reset(state, user.id, password_hash, actor=actor)
                 state.execute(
                     "UPDATE users SET display_name = ?, totp_secret_enc = NULL,"
-                    " mfa_enrolled_at = NULL, totp_last_step = NULL WHERE id = ?",
+                    " mfa_enrolled_at = NULL, totp_last_step = NULL,"
+                    " mfa_failures = 0, mfa_locked_at = NULL WHERE id = ?",
                     [name, user.id],
                 )
                 state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user.id])
@@ -556,8 +549,11 @@ class SignupService:
 
     # ---- admin -----------------------------------------------------------------
 
-    def list_signups(self, principal: Principal, *, pending_only: bool = False) -> list[SignupRow]:
-        """Self-service accounts, pending approvals first, then newest."""
+    def list_signups(
+        self, principal: Principal, *, pending_only: bool = False, ip: str | None = None
+    ) -> list[UserAuthInfo]:
+        """Self-service accounts, pending approvals first, then newest.
+        Every read is audited (REQ-ACCT-TEN-7)."""
         require(principal, Permission.USERS_READ)
         where = "origin = 'self' AND kind = 'human'"
         if pending_only:
@@ -567,7 +563,11 @@ class SignupService:
                 f"SELECT * FROM users WHERE {where}"
                 " ORDER BY CASE WHEN approval = 'pending' THEN 0 ELSE 1 END, created_at DESC"
             )
-            return [SignupRow(User.from_row(r), r["mfa_enrolled_at"] is not None) for r in rows]
+            out = self._auth.sign_in_info(state, [User.from_row(r) for r in rows])
+            AuditLog(state).record_admin_read(
+                principal.actor, "signups", details={"count": len(out)}, ip=ip
+            )
+        return out
 
     def pending_count(self, principal: Principal) -> int:
         require(principal, Permission.USERS_READ)
@@ -688,7 +688,7 @@ class SignupService:
         return user
 
 
-def signup_row_dict(row: SignupRow) -> dict[str, Any]:
+def signup_row_dict(row: UserAuthInfo) -> dict[str, Any]:
     u = row.user
     return {
         "id": u.id,

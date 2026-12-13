@@ -22,6 +22,7 @@ import { AuthService } from '../../api/auth.service';
 import type { EnrolStartView } from '../../api/models';
 import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
+import { WrongCodes } from '../../core/auth/clock-hint';
 import { SessionService } from '../../core/auth/session.service';
 import { passkeyErrorText } from '../../core/auth/webauthn';
 import { ApiError, errorMessage } from '../../core/http/api-error';
@@ -139,6 +140,8 @@ export class LoginPage implements OnInit {
   /** Under Sign in, and added to the error after two wrong tries (FR-19). */
   protected readonly copy = COPY;
   private failedTries = 0;
+  /** App codes refused in a row, for the clock hint (REQ-ACCT-MFA-11). */
+  private readonly wrongCodes = new WrongCodes();
   /**
    * A correct password on an account that cannot sign in yet: the email is
    * not confirmed, or an admin has not approved it (open sign-up, 5.2).
@@ -240,7 +243,7 @@ export class LoginPage implements OnInit {
       return;
     }
     await this.run(async () => {
-      const codes = await this.session.confirmEnrolment(this.code());
+      const codes = await this.withClockHint(() => this.session.confirmEnrolment(this.code()));
       this.codeForm.reset();
       this.recoveryCodes.set(codes);
       this.go(codes.length ? 'codes' : 'push');
@@ -254,10 +257,22 @@ export class LoginPage implements OnInit {
     }
     const value = this.code();
     await this.run(async () => {
-      await this.session.verify(this.useRecovery() ? { recovery_code: value } : { code: value });
+      if (this.useRecovery()) await this.session.verify({ recovery_code: value });
+      else await this.withClockHint(() => this.session.verify({ code: value }));
       this.codeForm.reset();
       await this.finish();
     });
+  }
+
+  /** Send an app code; from the third wrong one in a row the error names the phone's clock. */
+  private async withClockHint<T>(send: () => Promise<T>): Promise<T> {
+    try {
+      const result = await send();
+      this.wrongCodes.reset();
+      return result;
+    } catch (err) {
+      throw new Error(this.wrongCodes.message(err), { cause: err });
+    }
   }
 
   /** The phone's fingerprint or face, or a security key (REQ-UX-PHONE-11). */

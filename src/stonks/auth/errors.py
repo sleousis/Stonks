@@ -77,6 +77,19 @@ class CsrfFailed(PermissionDenied):
     code = "csrf_failed"
 
 
+class MfaLocked(PermissionDenied):
+    """Too many wrong codes in a row over the account's life (REQ-ACCT-MFA-10):
+    no code is checked until an admin resets the second factor."""
+
+    code = "mfa_locked"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "too many wrong codes in a row; codes are off for this account until an admin"
+            " resets the second factor"
+        )
+
+
 class TooManyAttempts(AuthError):
     title = "Too Many Requests"
     http_status = 429

@@ -231,8 +231,21 @@ export class AdminUsersPage {
           },
           {
             label: msg('Authenticator app'),
-            text: u.mfa_enrolled ? t('Set up') : t('Not set up'),
+            text: u.mfa_locked
+              ? t('Off after too many wrong codes. Reset it to let them sign in.')
+              : u.mfa_enrolled
+                ? t('Set up')
+                : t('Not set up'),
           },
+          ...(u.stale_tokens
+            ? [
+                {
+                  label: msg('Tokens unused for 90 days'),
+                  text: String(u.stale_tokens),
+                  figure: true,
+                },
+              ]
+            : []),
           ...(u.role === 'trader'
             ? [
                 {
@@ -544,7 +557,11 @@ export class AdminUsersPage {
 }
 
 /** The Status column's word: what needs a look, else Active. */
-export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled'>): string {
+export function statusWord(
+  u: Pick<UserView, 'status' | 'mfa_enrolled' | 'mfa_locked' | 'stale_tokens'>,
+): string {
   if (u.status !== 'active') return t('Disabled');
-  return u.mfa_enrolled ? t('Active') : t('No authenticator');
+  if (u.mfa_locked) return t('Codes off');
+  if (!u.mfa_enrolled) return t('No authenticator');
+  return u.stale_tokens ? t('Unused token') : t('Active');
 }

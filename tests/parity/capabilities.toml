@@ -1600,9 +1600,9 @@ mcp = { limited = "step-up: a token cannot pass a second factor" }
 [[capability]]
 id = "auth.tokens"
 domain = "accounts"
-title = "API tokens: list, create, revoke"
-routes = ["GET /api/auth/tokens", "POST /api/auth/tokens", "DELETE /api/auth/tokens/{token_id}"]
-console = ["listApiTokens", "createApiToken", "revokeApiToken"]
+title = "API tokens: list, create, revoke, see the last uses"
+routes = ["GET /api/auth/tokens", "POST /api/auth/tokens", "DELETE /api/auth/tokens/{token_id}", "GET /api/auth/tokens/{token_id}/uses"]
+console = ["listApiTokens", "createApiToken", "revokeApiToken", "listApiTokenUses"]
 # The shell mints only the deployer's token; people make theirs in a signed-in session.
 cli = "stonks users deploy-token"
 mcp = { limited = "a token must never mint tokens" }

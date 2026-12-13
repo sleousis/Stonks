@@ -106,6 +106,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Check them and try again."),
     _E("mfa_required", 401, "Signing in needs your second factor.",
        "Enter the code from your authenticator app, or set one up."),
+    _E("mfa_locked", 403, "Too many wrong codes. Codes are off for this account.",
+       "Ask an admin to reset your second factor."),
     _E("forbidden", 403, "Your role cannot do this.",
        "Ask an admin if you need it.", refusal=True),
     _E("step_up_required", 403, "This needs a fresh code from your authenticator app.",

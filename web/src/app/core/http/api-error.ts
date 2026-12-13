@@ -22,6 +22,9 @@ const AUTH_CODE_MESSAGES: Readonly<Record<string, string>> = {
   not_authenticated: msg('You are signed out. Sign in again.'),
   invalid_credentials: msg('That did not match. Try again.'),
   mfa_required: msg('Finish signing in with your code.'),
+  mfa_locked: msg(
+    'Too many wrong codes, so codes are off for this account. Ask an admin to reset your authenticator app.',
+  ),
   step_up_required: msg('Confirm it is you with a code from your authenticator app.'),
   too_many_attempts: msg('Too many tries. Wait a few minutes, then try again.'),
   csrf_failed: msg('Your session is out of date. Reload the page.'),

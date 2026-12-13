@@ -168,6 +168,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/tokens` | List Tokens | sign-in |  | [Page_TokenView_](#page_tokenview_) |
 | POST | `/api/auth/tokens` | Create Token | `tokens.manage` | [TokenCreateRequest](#tokencreaterequest) | [TokenCreatedView](#tokencreatedview) |
 | DELETE | `/api/auth/tokens/{token_id}` | Revoke Token | `tokens.revoke` |  |  |
+| GET | `/api/auth/tokens/{token_id}/uses` | List Token Uses | `account.self` |  | [Page_TokenUseView_](#page_tokenuseview_) |
 | GET | `/api/auth/toolsets` | List Toolsets | sign-in |  | [Page_ToolsetView_](#page_toolsetview_) |
 | GET | `/api/auth/users` | List Users | `users.read` |  | [Page_UserView_](#page_userview_) |
 | POST | `/api/auth/users` | Create User | `users.manage` | [UserCreateRequest](#usercreaterequest) | [UserView](#userview) |
@@ -920,6 +921,7 @@ it leaves a `request.refused` row in the audit log.
 | `live_portfolio` | 409 | A portfolio still trades real money. | Move each portfolio named in blockers off a live stage first. Audited. |
 | `locked` | 409 | Your admin fixed the model for all chats. | Ask your admin if you need another model. |
 | `method_not_allowed` | 405 | This path does not take this method. | Check the API reference for the right method. |
+| `mfa_locked` | 403 | Too many wrong codes. Codes are off for this account. | Ask an admin to reset your second factor. |
 | `mfa_required` | 401 | Signing in needs your second factor. | Enter the code from your authenticator app, or set one up. |
 | `mode_locked` | 409 | Your admin fixed this setting for all chats. | Ask your admin if you need it changed. |
 | `model_first_byte_timeout` | 504 | The assistant's model did not start answering in time. | Try again, or pick a smaller model. |
@@ -6302,6 +6304,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_TokenUseView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[TokenUseView](#tokenuseview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_TokenView_
 
 | Field | Type | Required | Description |
@@ -9959,6 +9970,17 @@ One order ticket: the order a live book decided, why, and what became of it.
 |-------|------|----------|-------------|
 | `token` | string | yes |  |
 
+### TokenUseView
+
+One use of a token: a request, or a burst of them within a minute.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `ip` | string \| null | yes |  |
+| `place` | string | yes |  |
+| `route_group` | string | yes |  |
+| `used_at` | string | yes |  |
+
 ### TokenView
 
 | Field | Type | Required | Description |
@@ -9970,6 +9992,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `name` | string | yes |  |
 | `revoked_at` | string \| null | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
+| `stale` | boolean | no |  |
 | `toolsets` | list[string] \| null | no |  |
 
 ### ToolCallView
@@ -10395,9 +10418,11 @@ Identity and status only. Admins never see holdings here.
 | `id` | string | yes |  |
 | `last_login_at` | string \| null | yes |  |
 | `mfa_enrolled` | boolean | yes |  |
+| `mfa_locked` | boolean | no |  |
 | `origin` | "admin" \| "self" | no |  |
 | `real_money_granted` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
+| `stale_tokens` | integer | no |  |
 | `status` | "active" \| "disabled" | yes |  |
 
 ### ValidateRequest

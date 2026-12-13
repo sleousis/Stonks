@@ -1597,10 +1597,16 @@ def users_list() -> None:
             u.display_name,
             u.role.value,
             u.status,
-            "yes" if info.mfa_enrolled else "no",
+            "locked" if info.mfa_locked else "yes" if info.mfa_enrolled else "no",
             "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+    for info in people:
+        if info.stale_tokens:
+            console.print(
+                f"{info.user.email or info.user.id}: {info.stale_tokens} API token(s)"
+                " not used for 90 days"
+            )
 
 
 @users_app.command("deploy-token")

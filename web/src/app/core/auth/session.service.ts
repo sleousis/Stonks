@@ -23,14 +23,18 @@ export type SessionStatus =
 /** What the second-factor screen asks for: set up the app, or send a code. */
 export type SecondFactorStep = 'enrol' | 'verify';
 
-const CSRF_COOKIE = 'stonks_csrf';
+/**
+ * The server's CSRF cookie: with the `__Host-` prefix over secure cookies
+ * (the default), without it when `cookie_secure` is off (REQ-ACCT-SESS-10).
+ */
+const CSRF_COOKIES = ['__Host-stonks_csrf', 'stonks_csrf'] as const;
 
 /**
  * Who is using the console, and the browser session's sign-in steps.
  *
  * The session itself is an HttpOnly cookie the console never sees. This
  * service keeps the CSRF token (from the sign-in responses, else the
- * readable `stonks_csrf` cookie after a reload) for the session
+ * readable CSRF cookie after a reload) for the session
  * interceptor, and the caller's identity from `GET /api/auth/me`.
  * An API token saved in Settings (token mode) wins over the session, as it
  * does on the server.
@@ -108,7 +112,7 @@ export class SessionService {
 
   /** The token for `X-CSRF-Token` on unsafe requests made with the session cookie. */
   csrfToken(): string | null {
-    return this.csrf() ?? readCookie(CSRF_COOKIE);
+    return this.csrf() ?? CSRF_COOKIES.map(readCookie).find((v) => v !== null) ?? null;
   }
 
   /** Ask the API who we are, once; `force` asks again. */

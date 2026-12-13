@@ -21,6 +21,7 @@ import {
   getLegalDocument,
   getMe,
   getSignupConfig,
+  listApiTokenUses,
   listApiTokens,
   listConsents,
   listMcpToolsets,
@@ -149,6 +150,11 @@ export class AuthService {
 
   revokeToken(tokenId: string) {
     return unwrap(revokeApiToken({ path: { token_id: tokenId } }));
+  }
+
+  /** The last 20 uses of one of your tokens, newest first (REQ-API-AUTH-20). */
+  tokenUses(tokenId: string) {
+    return allItems((query) => unwrap(listApiTokenUses({ path: { token_id: tokenId }, query })));
   }
 
   // Signed-in devices (REQ-UX-SEC-3) -------------------------------------

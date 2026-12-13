@@ -77,6 +77,7 @@ _PERSONAL: tuple[tuple[str, str], ...] = (
     ("order_drafts", "owner_id"),
     ("statement_imports", "user_id"),
     ("sessions", "user_id"),
+    ("api_token_uses", "user_id"),
 )
 
 #: Kept without a name, as the docstring says (shown in the dialog and the
@@ -208,6 +209,7 @@ class AccountErasure:
             self._state.execute(
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
                 " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
+                " mfa_failures = 0, mfa_locked_at = NULL,"
                 " status = 'disabled', deleted_at = ?, quota_overrides_json = '{}',"
                 " risk_policy_json = '{}' WHERE id = ?",
                 [DELETED_NAME, now, user_id],

@@ -15,9 +15,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from stonks.accounts.data_export import ExportInfo
+from stonks.api.cookies import clear_session_cookies
 from stonks.api.deps import (
-    CSRF_COOKIE,
-    SESSION_COOKIE,
     AuthDep,
     PageDep,
     PrincipalDep,
@@ -196,8 +195,5 @@ def delete_my_account(
     ``last_admin`` or ``live_portfolio`` when something blocks it."""
     services.account.delete_me(principal, body.confirm, ip=client_ip(request))
     out = Response(status_code=204)
-    for name, http_only in ((SESSION_COOKIE, True), (CSRF_COOKIE, False)):
-        out.delete_cookie(
-            name, path="/", secure=auth.settings.cookie_secure, httponly=http_only, samesite="lax"
-        )
+    clear_session_cookies(out, secure=auth.settings.cookie_secure)
     return out

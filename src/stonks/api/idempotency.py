@@ -32,6 +32,7 @@ import anyio.to_thread
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from stonks.api.cookies import session_cookie
 from stonks.app.idempotency import MAX_KEY_LENGTH, IdempotencyStore, Stored, fingerprint
 from stonks.logging import get_logger
 
@@ -44,7 +45,6 @@ REPLAYED_HEADER = "Idempotent-Replayed"
 #: factor, consents. They create no record a double click could repeat.
 EXEMPT_PREFIXES = ("/api/auth/",)
 
-_SESSION_COOKIE = "stonks_session"
 _CSRF_HEADER = "x-csrf-token"
 
 
@@ -94,7 +94,7 @@ class IdempotencyMiddleware:
         request = Request(scope)
         key = request.headers.get(IDEMPOTENCY_HEADER)
         bearer = request.headers.get("authorization")
-        console = bearer is None and bool(request.cookies.get(_SESSION_COOKIE))
+        console = bearer is None and bool(_session_cookie(_auth_of(scope), request))
         if key is None:
             if console and not path.startswith(EXEMPT_PREFIXES):
                 body = _problem(
@@ -229,14 +229,25 @@ def _replaying(body: bytes, receive: Receive) -> Receive:
     return replay
 
 
-def _user_of(scope: Scope, request: Request, bearer: str | None) -> str | None:
-    """The user behind the request's credential, or None when it has none
-    that works (the route then answers the usual 401 or 403)."""
+def _auth_of(scope: Scope) -> Any:
+    """The app's ``AuthService`` (a test may set ``app.state.auth``)."""
     app: Any = scope["app"]
     auth = getattr(app.state, "auth", None)
     if auth is None:
-        services = getattr(app.state, "services", None)
-        auth = getattr(services, "auth", None)
+        auth = getattr(getattr(app.state, "services", None), "auth", None)
+    return auth
+
+
+def _session_cookie(auth: Any, request: Request) -> str | None:
+    if auth is None:
+        return None
+    return session_cookie(request, secure=auth.settings.cookie_secure)
+
+
+def _user_of(scope: Scope, request: Request, bearer: str | None) -> str | None:
+    """The user behind the request's credential, or None when it has none
+    that works (the route then answers the usual 401 or 403)."""
+    auth = _auth_of(scope)
     if auth is None:
         return None
     try:
@@ -245,7 +256,7 @@ def _user_of(scope: Scope, request: Request, bearer: str | None) -> str | None:
             if scheme.lower() != "bearer" or not token:
                 return None
             return auth.principal_for_bearer(token.strip()).user_id
-        cookie = request.cookies.get(_SESSION_COOKIE)
+        cookie = _session_cookie(auth, request)
         if not cookie:
             return None
         principal = auth.principal_for_session(

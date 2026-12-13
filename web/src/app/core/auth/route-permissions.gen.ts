@@ -85,6 +85,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/auth/passkeys': 'account.self',
   'GET /api/auth/sessions': 'account.self',
   'GET /api/auth/signups/pending': 'users.read',
+  'GET /api/auth/tokens/{token_id}/uses': 'account.self',
   'GET /api/auth/users': 'users.read',
   'GET /api/auth/users/{user_id}/quotas': 'users.read',
   'GET /api/auth/users/{user_id}/real-money': 'users.read',

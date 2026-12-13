@@ -27174,6 +27174,37 @@
         "title": "Page[TicketView]",
         "type": "object"
       },
+      "Page_TokenUseView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TokenUseView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TokenUseView]",
+        "type": "object"
+      },
       "Page_TokenView_": {
         "properties": {
           "items": {
@@ -46103,6 +46134,42 @@
         "title": "TokenRequest",
         "type": "object"
       },
+      "TokenUseView": {
+        "description": "One use of a token: a request, or a burst of them within a minute.",
+        "properties": {
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "route_group": {
+            "title": "Route Group",
+            "type": "string"
+          },
+          "used_at": {
+            "title": "Used At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "used_at",
+          "ip",
+          "place",
+          "route_group"
+        ],
+        "title": "TokenUseView",
+        "type": "object"
+      },
       "TokenView": {
         "properties": {
           "created_at": {
@@ -46156,6 +46223,11 @@
             },
             "title": "Scopes",
             "type": "array"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "toolsets": {
             "anyOf": [
@@ -48162,6 +48234,11 @@
             "title": "Mfa Enrolled",
             "type": "boolean"
           },
+          "mfa_locked": {
+            "default": false,
+            "title": "Mfa Locked",
+            "type": "boolean"
+          },
           "origin": {
             "default": "admin",
             "enum": [
@@ -48178,6 +48255,11 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "stale_tokens": {
+            "default": 0,
+            "title": "Stale Tokens",
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -61967,6 +62049,145 @@
         "x-permission": "tokens.revoke"
       }
     },
+    "/api/auth/tokens/{token_id}/uses": {
+      "get": {
+        "description": "The last 20 uses of one of your tokens, newest first: time, address\nand part of the API. Calls from one address to one part within a minute\ncount as one use. Another person's token is a 404.",
+        "operationId": "listApiTokenUses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TokenUseView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Token Uses",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      }
+    },
     "/api/auth/toolsets": {
       "get": {
         "description": "The MCP tool groups a token can be limited to, in the order the MCP\nserver registers them. A limited token keeps ``whoami`` too.",
@@ -62098,7 +62319,7 @@
     },
     "/api/auth/users": {
       "get": {
-        "description": "Every person with an account: identity, role, status. No holdings.\nWith ``origin=self``: self-service accounts, pending approvals first,\nthen newest.",
+        "description": "Every person with an account: identity, role, status. No holdings.\nWith ``origin=self``: self-service accounts, pending approvals first,\nthen newest. Every read is kept in the audit log.",
         "operationId": "listUsers",
         "parameters": [
           {
@@ -103391,6 +103612,14 @@
       "meaning": "This path does not take this method.",
       "refusal": false,
       "status": 405
+    },
+    {
+      "action": "Ask an admin to reset your second factor.",
+      "code": "mfa_locked",
+      "generic": false,
+      "meaning": "Too many wrong codes. Codes are off for this account.",
+      "refusal": false,
+      "status": 403
     },
     {
       "action": "Enter the code from your authenticator app, or set one up.",

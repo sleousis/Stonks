@@ -8478,5 +8478,20 @@
   "PNG or JPEG, at most 5 MB. Only you can see them.": "PNG ή JPEG, έως 5 MB. Μόνο εσύ τα βλέπεις.",
   "A screenshot is at most 5 MB.": "Ένα στιγμιότυπο είναι έως 5 MB.",
   "Not added": "Δεν προστέθηκε",
-  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG."
+  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG.",
+  "Your phone's clock may be off, and then every code fails. Turn on automatic date and time in the phone's settings, then enter the next code.": "Το ρολόι του τηλεφώνου σας μπορεί να μην είναι σωστό, και τότε κάθε κωδικός αποτυγχάνει. Ενεργοποιήστε την αυτόματη ημερομηνία και ώρα στις ρυθμίσεις του τηλεφώνου και μετά βάλτε τον επόμενο κωδικό.",
+  "Too many wrong codes, so codes are off for this account. Ask an admin to reset your authenticator app.": "Πάρα πολλοί λάθος κωδικοί, οπότε οι κωδικοί είναι απενεργοποιημένοι για αυτόν τον λογαριασμό. Ζητήστε από έναν διαχειριστή να επαναφέρει την εφαρμογή ταυτοποίησης.",
+  "Could not load the uses": "Δεν φορτώθηκαν οι χρήσεις",
+  "Loading the uses": "Φόρτωση χρήσεων",
+  "No uses noted yet.": "Δεν έχει καταγραφεί καμία χρήση ακόμη.",
+  "The last 20 uses. Revoke the token if you do not know an address.": "Οι τελευταίες 20 χρήσεις. Ανακαλέστε το token αν δεν αναγνωρίζετε κάποια διεύθυνση.",
+  "Last uses of {name}": "Τελευταίες χρήσεις του {name}",
+  "Last uses": "Τελευταίες χρήσεις",
+  "Hide uses": "Απόκρυψη χρήσεων",
+  "Not used for 90 days": "Δεν χρησιμοποιήθηκε για 90 ημέρες",
+  "Revoke it if nothing needs it.": "Ανακαλέστε το αν δεν το χρειάζεται τίποτα.",
+  "Codes off": "Κωδικοί ανενεργοί",
+  "Unused token": "Αχρησιμοποίητο token",
+  "Off after too many wrong codes. Reset it to let them sign in.": "Ανενεργή μετά από πάρα πολλούς λάθος κωδικούς. Κάντε επαναφορά για να μπορέσει να συνδεθεί.",
+  "Tokens unused for 90 days": "Token αχρησιμοποίητα για 90 ημέρες"
 }

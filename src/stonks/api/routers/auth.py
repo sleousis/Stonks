@@ -10,13 +10,13 @@ Two routers:
   every route needs a principal, even reads on loopback.
 
 The session cookie is ``HttpOnly; Secure; SameSite=Lax``. The CSRF token
-comes back in the body and in a readable ``stonks_csrf`` cookie; send it as
+comes back in the body and in a readable CSRF cookie (names and the
+``__Host-`` prefix: :mod:`stonks.api.cookies`); send it as
 ``X-CSRF-Token`` on every unsafe request made with the cookie.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -24,9 +24,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from stonks.accounts import Role
 from stonks.accounts.models import UiLanguage
+from stonks.api.cookies import clear_session_cookies, set_session_cookies
 from stonks.api.deps import (
-    CSRF_COOKIE,
-    SESSION_COOKIE,
     AuthDep,
     PageDep,
     PrincipalDep,
@@ -37,6 +36,7 @@ from stonks.api.deps import (
     get_signup,
     needs,
     require_permission,
+    session_token,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
@@ -47,7 +47,6 @@ from stonks.auth import (
     ApiScope,
     ApiTokenInfo,
     AuthService,
-    NewSession,
     NotAuthenticated,
     PasskeyInfo,
     Permission,
@@ -58,7 +57,7 @@ from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
-from stonks.signup.service import SignupRow, SignupService
+from stonks.signup.service import SignupService
 from stonks.signup.tokens import TOKEN_MAX
 
 _RESPONSES = {
@@ -242,6 +241,19 @@ class TokenView(BaseModel):
     revoked_at: str | None
     #: MCP tool groups the token may use; null means every group.
     toolsets: list[str] | None = None
+    #: It still works and was not used for 90 days: revoke it if you can.
+    stale: bool = False
+
+
+class TokenUseView(BaseModel):
+    """One use of a token: a request, or a burst of them within a minute."""
+
+    used_at: str
+    ip: str | None
+    #: ``This computer``, ``Tailscale``, ``Home network`` or ``Internet``.
+    place: str
+    #: The part of the API: ``portfolio`` for ``/api/portfolio/...``.
+    route_group: str
 
 
 class ToolsetView(BaseModel):
@@ -266,6 +278,11 @@ class UserView(BaseModel):
     role: Role
     status: Literal["active", "disabled"]
     mfa_enrolled: bool
+    #: Too many wrong codes in a row: no code works until an admin resets
+    #: the second factor.
+    mfa_locked: bool = False
+    #: Working API tokens the person has not used for 90 days.
+    stale_tokens: int = 0
     created_at: str
     last_login_at: str | None
     #: ``admin``: an admin or the shell made it. ``self``: sign-up.
@@ -307,10 +324,11 @@ def _token_view(info: ApiTokenInfo) -> TokenView:
         expires_at=info.expires_at,
         revoked_at=info.revoked_at,
         toolsets=list(info.toolsets) if info.toolsets is not None else None,
+        stale=info.stale,
     )
 
 
-def _user_view(info: UserAuthInfo | SignupRow) -> UserView:
+def _user_view(info: UserAuthInfo) -> UserView:
     u = info.user
     return UserView(
         id=u.id,
@@ -319,6 +337,8 @@ def _user_view(info: UserAuthInfo | SignupRow) -> UserView:
         role=u.role,
         status=u.status,
         mfa_enrolled=info.mfa_enrolled,
+        mfa_locked=info.mfa_locked,
+        stale_tokens=info.stale_tokens,
         created_at=u.created_at,
         last_login_at=u.last_login_at,
         origin=u.origin,
@@ -459,39 +479,6 @@ class QuotaOverridesView(BaseModel):
         return value
 
 
-# ---- cookies --------------------------------------------------------------------
-
-
-def _set_cookies(response: Response, auth: AuthService, session: NewSession) -> None:
-    max_age = max(1, int((session.expires_at - datetime.now(UTC)).total_seconds()))
-    secure = auth.settings.cookie_secure
-    response.set_cookie(
-        SESSION_COOKIE,
-        session.token,
-        max_age=max_age,
-        path="/",
-        secure=secure,
-        httponly=True,
-        samesite="lax",
-    )
-    response.set_cookie(
-        CSRF_COOKIE,
-        session.csrf_token,
-        max_age=max_age,
-        path="/",
-        secure=secure,
-        httponly=False,
-        samesite="lax",
-    )
-
-
-def _clear_cookies(response: Response, auth: AuthService) -> None:
-    for name, http_only in ((SESSION_COOKIE, True), (CSRF_COOKIE, False)):
-        response.delete_cookie(
-            name, path="/", secure=auth.settings.cookie_secure, httponly=http_only, samesite="lax"
-        )
-
-
 # ---- sign-in (no principal yet) ---------------------------------------------------
 
 
@@ -506,7 +493,7 @@ def login(body: LoginRequest, request: Request, response: Response, auth: AuthDe
         ip=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
-    _set_cookies(response, auth, result.session)
+    set_session_cookies(response, result.session, secure=auth.settings.cookie_secure)
     return LoginView(
         user_id=result.user.id,
         display_name=result.user.display_name,
@@ -539,7 +526,7 @@ def confirm_enrolment(
         user_agent=request.headers.get("user-agent"),
     )
     if result.session is not None:
-        _set_cookies(response, auth, result.session)
+        set_session_cookies(response, result.session, secure=auth.settings.cookie_secure)
     return MfaView(
         method=result.method,
         csrf_token=result.session.csrf_token if result.session else None,
@@ -563,7 +550,7 @@ def verify_mfa(
         user_agent=request.headers.get("user-agent"),
     )
     if result.session is not None:
-        _set_cookies(response, auth, result.session)
+        set_session_cookies(response, result.session, secure=auth.settings.cookie_secure)
     return MfaView(
         method=result.method,
         csrf_token=result.session.csrf_token if result.session else None,
@@ -604,7 +591,7 @@ def verify_passkey(
         user_agent=request.headers.get("user-agent"),
     )
     if result.session is not None:
-        _set_cookies(response, auth, result.session)
+        set_session_cookies(response, result.session, secure=auth.settings.cookie_secure)
     return MfaView(
         method=result.method,
         csrf_token=result.session.csrf_token if result.session else None,
@@ -617,7 +604,7 @@ def logout(request: Request, response: Response, auth: AuthDep) -> Response:
     """End the browser session (safe to call when already signed out)."""
     try:
         session = auth.session(
-            request.cookies.get(SESSION_COOKIE),
+            session_token(request),
             csrf=request.headers.get("X-CSRF-Token"),
             unsafe=True,
         )
@@ -626,7 +613,7 @@ def logout(request: Request, response: Response, auth: AuthDep) -> Response:
     if session is not None:
         auth.logout(session.id_hash, actor=f"user:{session.user.id}", ip=client_ip(request))
     response.status_code = 204
-    _clear_cookies(response, auth)
+    clear_session_cookies(response, secure=auth.settings.cookie_secure)
     return response
 
 
@@ -967,6 +954,22 @@ def revoke_token(
     return Response(status_code=204)
 
 
+@router.get(
+    "/tokens/{token_id}/uses",
+    response_model=Page[TokenUseView],
+    operation_id="listApiTokenUses",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def list_token_uses(
+    token_id: str, principal: PrincipalDep, auth: AuthDep, page: PageDep
+) -> Page[TokenUseView]:
+    """The last 20 uses of one of your tokens, newest first: time, address
+    and part of the API. Calls from one address to one part within a minute
+    count as one use. Another person's token is a 404."""
+    uses = auth.token_uses(principal, token_id)
+    return page_of([TokenUseView(**u.__dict__) for u in uses], page)
+
+
 # ---- signed-in sessions (REQ-UX-SEC-3) ---------------------------------------------
 
 
@@ -1042,6 +1045,7 @@ _users_read = Depends(require_permission(Permission.USERS_READ))
     "/users", response_model=Page[UserView], operation_id="listUsers", dependencies=[_users_read]
 )
 def list_users(
+    request: Request,
     principal: PrincipalDep,
     auth: AuthDep,
     signup: SignupDep,
@@ -1057,14 +1061,16 @@ def list_users(
 ) -> Page[UserView]:
     """Every person with an account: identity, role, status. No holdings.
     With ``origin=self``: self-service accounts, pending approvals first,
-    then newest."""
+    then newest. Every read is kept in the audit log."""
     if origin == "self":
-        rows = signup.list_signups(principal, pending_only=approval == "pending")
+        rows = signup.list_signups(
+            principal, pending_only=approval == "pending", ip=client_ip(request)
+        )
         views = [_user_view(r) for r in rows]
         if approval == "approved":
             views = [v for v in views if v.approval == "approved"]
         return page_of(views, page)
-    users = [_user_view(u) for u in auth.list_users(principal)]
+    users = [_user_view(u) for u in auth.list_users(principal, ip=client_ip(request))]
     if origin is not None:
         users = [u for u in users if u.origin == origin]
     if approval is not None:
@@ -1096,8 +1102,7 @@ def approve_user(
     person gets an email when this server can send one. 404 when it no
     longer exists, 409 when it isn't waiting."""
     signup.approve(principal, user_id, ip=client_ip(request))
-    match = [u for u in auth.list_users(principal) if u.user.id == user_id]
-    return _user_view(match[0])
+    return _user_view(auth.sign_in_info_for(user_id))
 
 
 @router.delete(
@@ -1133,10 +1138,10 @@ def get_my_real_money(principal: PrincipalDep, services: ServicesDep) -> RealMon
     dependencies=[_users_read],
 )
 def get_user_real_money(
-    user_id: str, principal: PrincipalDep, services: ServicesDep
+    user_id: str, request: Request, principal: PrincipalDep, services: ServicesDep
 ) -> RealMoneyView:
     """One person's real-money grant and what they still miss."""
-    return services.real_money.get(principal, user_id)
+    return services.real_money.get(principal, user_id, ip=client_ip(request))
 
 
 @router.put(
@@ -1164,9 +1169,15 @@ def set_user_real_money(
     operation_id="getUserQuotas",
     dependencies=[_users_read],
 )
-def get_user_quotas(user_id: str, services: ServicesDep) -> QuotaOverridesView:
+def get_user_quotas(
+    user_id: str, request: Request, principal: PrincipalDep, services: ServicesDep
+) -> QuotaOverridesView:
     """One person's quota overrides (defaults are in System settings)."""
-    return QuotaOverridesView(overrides=services.quotas.overrides(user_id))
+    return QuotaOverridesView(
+        overrides=services.quotas.overrides_for_admin(
+            user_id, actor=principal.actor, ip=client_ip(request)
+        )
+    )
 
 
 @router.patch(

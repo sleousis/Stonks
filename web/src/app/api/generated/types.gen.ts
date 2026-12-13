@@ -14876,6 +14876,28 @@ export type PageTicketView = {
 };
 
 /**
+ * Page[TokenUseView]
+ */
+export type PageTokenUseView = {
+    /**
+     * Items
+     */
+    items: Array<TokenUseView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[TokenView]
  */
 export type PageTokenView = {
@@ -24983,6 +25005,30 @@ export type TokenRequest = {
 };
 
 /**
+ * TokenUseView
+ *
+ * One use of a token: a request, or a burst of them within a minute.
+ */
+export type TokenUseView = {
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Place
+     */
+    place: string;
+    /**
+     * Route Group
+     */
+    route_group: string;
+    /**
+     * Used At
+     */
+    used_at: string;
+};
+
+/**
  * TokenView
  */
 export type TokenView = {
@@ -25014,6 +25060,10 @@ export type TokenView = {
      * Scopes
      */
     scopes: Array<ApiScope>;
+    /**
+     * Stale
+     */
+    stale?: boolean;
     /**
      * Toolsets
      */
@@ -26211,6 +26261,10 @@ export type UserView = {
      */
     mfa_enrolled: boolean;
     /**
+     * Mfa Locked
+     */
+    mfa_locked?: boolean;
+    /**
      * Origin
      */
     origin?: 'admin' | 'self';
@@ -26219,6 +26273,10 @@ export type UserView = {
      */
     real_money_granted?: boolean;
     role: Role;
+    /**
+     * Stale Tokens
+     */
+    stale_tokens?: number;
     /**
      * Status
      */
@@ -33094,6 +33152,71 @@ export type RevokeApiTokenResponses = {
 };
 
 export type RevokeApiTokenResponse = RevokeApiTokenResponses[keyof RevokeApiTokenResponses];
+
+export type ListApiTokenUsesData = {
+    body?: never;
+    path: {
+        /**
+         * Token Id
+         */
+        token_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/auth/tokens/{token_id}/uses';
+};
+
+export type ListApiTokenUsesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListApiTokenUsesError = ListApiTokenUsesErrors[keyof ListApiTokenUsesErrors];
+
+export type ListApiTokenUsesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageTokenUseView;
+};
+
+export type ListApiTokenUsesResponse = ListApiTokenUsesResponses[keyof ListApiTokenUsesResponses];
 
 export type ListMcpToolsetsData = {
     body?: never;

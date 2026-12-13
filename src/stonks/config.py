@@ -683,6 +683,10 @@ class AuthConfig(BaseModel):
     #: per account for second-factor codes, and per client IP.
     max_failures: int = Field(default=5, ge=1)
     failure_window_minutes: float = Field(default=15.0, gt=0)
+    #: Wrong codes in a row, over any length of time, before codes stop
+    #: working for the account until an admin resets its second factor
+    #: (REQ-ACCT-MFA-10). NIST 800-63B allows at most 100.
+    max_consecutive_code_failures: int = Field(default=100, ge=5, le=100)
     totp_issuer: str = "Stonks"
     #: Passkeys and phone biometrics (WebAuthn) as a second factor
     #: (docs/security.md#passkeys). Off: nobody can add or use one.

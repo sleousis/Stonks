@@ -95,6 +95,18 @@ describe('AdminUsersPage', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  it('flags locked codes and unused tokens in the Status column (MFA-10, TOK-9)', async () => {
+    const el = await render([
+      { ...ANN, stale_tokens: 2 },
+      { ...ANN, id: 'usr_2', display_name: 'Cal', mfa_locked: true, stale_tokens: 1 },
+      ME,
+    ]);
+    expect(rowOf(el, 'Ann').textContent).toContain('Unused token');
+    expect(rowOf(el, 'Cal').textContent).toContain('Codes off');
+    expect(rowOf(el, 'Boss').textContent).toContain('Active');
+    expect(actionsOf(el, 'Ann').textContent).toContain('Tokens unused for 90 days');
+  });
+
   it('lists people by name and locks your own row', async () => {
     const el = await render();
     const names = [...el.querySelectorAll('.name')].map((n) => n.textContent?.trim());
