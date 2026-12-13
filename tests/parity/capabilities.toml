@@ -1338,6 +1338,15 @@ cli = { limited = "the monitor itself on the PC (python -m stonks.platform_monit
 mcp = { limited = "admins in a signed-in browser only (platform.read is session only)" }
 
 [[capability]]
+id = "ops.logs"
+domain = "ops"
+title = "The app's last log lines for admins, redacted, by level and by run"
+routes = ["GET /api/ops/logs"]
+console = "getAppLogs"
+cli = { limited = "the shell reads the log file or the container log itself" }
+mcp = { limited = "admins in a signed-in browser only (platform.read is session only)" }
+
+[[capability]]
 id = "status.components"
 domain = "ops"
 title = "Every component's coarse health, read by the public status page outside the app"
