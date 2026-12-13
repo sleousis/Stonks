@@ -190,6 +190,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)) | 08:15 UTC | none |
+| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
@@ -1582,7 +1583,7 @@ Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumul
 `cumulative` is the plain change in value, so a deposit would look like profit. The P&L views, Insights and `stonks pnl` also show returns with the money a person moved taken out:
 
 - **Time-weighted return (TWR):** each day's return with that day's deposit or withdrawal taken out, chained. A flow counts at the start of its day: `value today / (value yesterday + flow) - 1`. It shows how the investments did, whatever the timing of the flows.
-- **Money-weighted return (MWR):** the yearly rate (XIRR) that turns the start value and the flows into the latest value. It shows what your money earned, timing included.
+- **Money-weighted return (MWR):** the rate (XIRR) that turns the start value and the flows into the latest value. It is a yearly rate over a year or more, and the plain rate over a shorter range. It shows what your money earned, timing included.
 - **Net deposits:** deposits less withdrawals inside the range.
 
 Only deposits and withdrawals are flows. Dividends, interest and fees stay inside the return. A broker book's flows come from its sync. A broker flow in another currency than its account is converted to the account currency at the stored FX rate of its day. When no rate exists, TWR and MWR are left out and the view names the currency. On a simulated book, record them yourself. Recording one also moves the book's cash:

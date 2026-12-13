@@ -220,6 +220,26 @@ def db_init() -> None:
     )
 
 
+def _option_quote_sizes(lake: DuckDBLake) -> Table | None:
+    """Option quote rows and size per underlying (REQ-ADV-OPTDATA-16), or
+    ``None`` when no quote is stored. ``[retention] option_quote_days``
+    bounds them."""
+    from stonks.options.store import OptionStore
+
+    if "option_quotes" not in lake.tables():
+        return None
+    summaries = OptionStore(lake).underlyings()
+    if not summaries:
+        return None
+    table = Table(title="option quotes per underlying (size before compression)")
+    for col, justify in (("underlying", "left"), ("days", "right"), ("rows", "right")):
+        table.add_column(col, justify=justify)  # type: ignore[arg-type]
+    table.add_column("size", justify="right")
+    for s in summaries:
+        table.add_row(s.underlying, str(s.days), str(s.rows), f"{s.bytes / 1e6:.1f} MB")
+    return table
+
+
 @db_app.command("info")
 def db_info() -> None:
     """Print tables and row counts for both the lake and the state DB."""
@@ -231,7 +251,10 @@ def db_info() -> None:
     with _open_lake(settings.lake.path) as lake:
         for name in sorted(lake.tables()):
             lake_table.add_row(name, str(lake.count_rows(name)))
+        option_rows = _option_quote_sizes(lake)
     console.print(lake_table)
+    if option_rows:
+        console.print(option_rows)
 
     state_table = Table(title=f"state — {settings.state.path}")
     state_table.add_column("table")
@@ -1265,7 +1288,7 @@ def pnl(
     change since the previous row (blank when more than 4 days apart, see
     ``days``), cumulative return and drawdown from the running peak."""
     from stonks.insights.flows import flows_or_missing, lake_fx_loader
-    from stonks.insights.returns import mwr, net_flows, twr
+    from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
     from stonks.production.pnl import load_pnl
 
     settings = _settings()
@@ -1311,8 +1334,9 @@ def pnl(
             " TWR and MWR are left out[/yellow]"
         )
         return
+    basis = "annual" if mwr_is_annualized(points) else "over the range"
     console.print(
-        f"time-weighted {pct(twr(points, flows))}, money-weighted (annual)"
+        f"time-weighted {pct(twr(points, flows))}, money-weighted ({basis})"
         f" {pct(mwr(points, flows))}, net deposits {net_flows(points, flows):+,.2f}"
     )
 

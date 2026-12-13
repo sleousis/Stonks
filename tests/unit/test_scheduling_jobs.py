@@ -79,6 +79,7 @@ def test_default_jobs_build():
         "platform_alerts",
         "notification_digest",
         "strategy_reviews",
+        "pnl_agreement",
         "api_housekeeping",
         "offsite_backup",
         "restore_drill",
