@@ -89,8 +89,14 @@ _BEFORE_144: dict[str, int] = {
     "072_gateway_readonly_stage": 0,
     "073_assistant_chat": 72,
     "074_assistant_queue_edit_hold": 73,
-    "094_statement_import_hash": 0,
-    "095_artifact_hash": 0,
+    # Every later file is left out, so a new migration needs no edit here.
+    **{
+        p.stem: 0
+        for p in sorted(
+            Path(__file__).resolve().parents[2].glob("src/stonks/store/migrations_sqlite/*.sql")
+        )
+        if int(p.stem.split("_", 1)[0]) > 74
+    },
 }
 
 
