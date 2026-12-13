@@ -173,3 +173,62 @@ def test_backtest_requests_are_checked_before_queueing(client):
     assert _wait_job(client, job["id"])["status"] == "succeeded"
     r = client.get(f"/api/options/backtests/{job['id']}/result", headers=AUTH).json()
     assert r["verdict"] == "not_run" and r["validation"] == []
+
+
+def _hold(settings, positions: dict[str, float]) -> None:
+    import json
+
+    from stonks.store.state import SqliteState
+
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO portfolio_snapshots (taken_at, as_of, cash, positions_json, total_value,"
+            " portfolio_id, source) VALUES ('2026-03-31T21:00:00+00:00', '2026-03-31', 1000, ?,"
+            " 0, 'pf_default', 'tick')",
+            [json.dumps(positions)],
+        )
+
+
+def test_payoff_has_a_stress_grid(client):
+    # REQ-ADV-OPTRISK-6: spot moves of 5, 10 and 20 percent each way and
+    # vol shifts of 10 points each way.
+    body = {"underlying": "UP.US", "as_of": "2026-02-02", "structure": "long_call", "delta": 0.4}
+    p = client.post("/api/options/payoff", json=body, headers=AUTH).json()
+    grid = p["stress"]
+    assert grid["vol_shifts"] == [-0.1, 0.0, 0.1]
+    assert [r["spot_move"] for r in grid["rows"]] == [-0.2, -0.1, -0.05, 0.0, 0.05, 0.1, 0.2]
+    flat = next(r for r in grid["rows"] if r["spot_move"] == 0.0)
+    assert flat["profits"][1] == pytest.approx(0.0, abs=1e-6)
+    up = grid["rows"][-1]["profits"][1]
+    down = grid["rows"][0]["profits"][1]
+    assert up > 0 > down
+    assert grid["worst"] == pytest.approx(min(min(r["profits"]) for r in grid["rows"]))
+
+
+def test_covered_call_yield_on_holdings(client, settings):
+    # REQ-ADV-OPTVIEW-8
+    _hold(settings, {"UP.US": 250.0, "DN.US": 50.0})
+    assert client.get("/api/options/covered-calls").status_code == 401
+    got = client.get("/api/options/covered-calls", params={"delta": 0.3, "dte": 30}, headers=AUTH)
+    assert got.status_code == 200, got.text
+    view = got.json()
+    assert view["portfolio_id"] == "pf_default" and view["delta"] == 0.3
+    rows = {r["underlying"]: r for r in view["rows"]}
+    up = rows["UP.US"]
+    assert up["status"] == "ok" and up["contracts"] == 2
+    assert up["as_of"] == "2026-03-31" and up["premium"] > 0
+    assert up["premium_yield"] == pytest.approx(up["premium"] / up["spot"])
+    assert view["income"] == pytest.approx(up["income"])
+    assert rows["DN.US"]["status"] == "no_chain"
+    bad = client.get("/api/options/covered-calls", params={"dte": 3}, headers=AUTH)
+    assert bad.status_code == 422
+    other = client.get(
+        "/api/options/covered-calls", params={"portfolio_id": "pf_nope"}, headers=AUTH
+    )
+    assert other.status_code == 404
+
+
+def test_underlyings_report_storage(client):
+    # REQ-ADV-OPTDATA-16
+    [up] = client.get("/api/options/underlyings", headers=AUTH).json()["items"]
+    assert up["rows"] > 0 and up["bytes"] > up["rows"] * 100

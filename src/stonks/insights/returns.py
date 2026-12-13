@@ -13,9 +13,12 @@ external cash flows out:
 - **Time-weighted (TWR):** the sub-period returns chained,
   ``prod(1 + r_t) - 1``. It measures the investment decisions, whatever the
   timing and size of the flows.
-- **Money-weighted (MWR):** the annualized internal rate of return (XIRR,
-  365-day years) of the starting value, the flows and the ending value. It
-  measures what the person's money earned, timing included.
+- **Money-weighted (MWR):** the internal rate of return (XIRR, 365-day
+  years) of the starting value, the flows and the ending value. It measures
+  what the person's money earned, timing included. Over a range of a year
+  or more it is the rate per year. Over a shorter range it is never
+  annualized (GIPS, REQ-BOOKS-PNL-8): it is the plain rate over the range,
+  ``(1 + r) ** (days / 365) - 1``.
 
 Both are pure: values and flows in, a number (or ``None``) out.
 """
@@ -31,6 +34,9 @@ from scipy.optimize import brentq
 
 #: Largest and smallest annual rate the XIRR search looks at.
 _RATE_LOW, _RATE_HIGH = -0.9999, 1e6
+
+#: Days a range must span before a return is shown per year (REQ-BOOKS-PNL-8).
+ANNUALIZE_MIN_DAYS = 365
 
 
 @dataclass(frozen=True)
@@ -74,9 +80,20 @@ def twr(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> float | 
     return growth - 1.0
 
 
+def mwr_is_annualized(points: Sequence[tuple[date, float]]) -> bool | None:
+    """Whether :func:`mwr` over ``points`` is a rate per year (a range of
+    365 days or more) or the plain rate over the range. ``None`` with fewer
+    than two values."""
+    if len(points) < 2:
+        return None
+    return (points[-1][0] - points[0][0]).days >= ANNUALIZE_MIN_DAYS
+
+
 def mwr(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> float | None:
-    """Annualized money-weighted return (XIRR). ``None`` with fewer than two
-    values, a range shorter than a day, a non-positive start, or no root."""
+    """Money-weighted return (XIRR): per year over a range of a year or
+    more, else the plain rate over the range (see
+    :func:`mwr_is_annualized`). ``None`` with fewer than two values, a
+    range shorter than a day, a non-positive start, or no root."""
     if len(points) < 2:
         return None
     (start, v0), (end, v1) = points[0], points[-1]
@@ -99,8 +116,15 @@ def mwr(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> float | 
         return None
     try:
         root: Any = brentq(npv, _RATE_LOW, _RATE_HIGH, xtol=1e-12, maxiter=500)
-        return float(root)
     except (ValueError, RuntimeError, OverflowError):  # pragma: no cover - guarded above
+        return None
+    rate = float(root)
+    days = (end - start).days
+    if days >= ANNUALIZE_MIN_DAYS:
+        return rate
+    try:
+        return (1.0 + rate) ** (days / 365.0) - 1.0
+    except OverflowError:  # pragma: no cover - a rate past the float range
         return None
 
 
