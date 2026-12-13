@@ -10,6 +10,7 @@ from typing import Any, Literal, Self
 import pandas as pd
 from pydantic import BaseModel, field_validator, model_validator
 
+from stonks.app import ingest_kinds
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -32,7 +33,26 @@ INGEST_JOB = "ingest"
 #: ``source`` or ``tickers``. ``options``: end-of-day option chains of
 #: ``tickers`` (the underlyings) into the lake; with no tickers, of every
 #: held and watched underlying (the ``options_chain_snapshot`` job, ADV3).
-IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options"]
+#: ``funds`` takes funds as ``tickers``. The kinds from ``macro`` on are in
+#: :mod:`stonks.app.ingest_kinds`.
+IngestKind = Literal[
+    "prices",
+    "intraday",
+    "fundamentals",
+    "metadata",
+    "borrow",
+    "options",
+    "funds",
+    "macro",
+    "tvl",
+    "fx",
+    "filings",
+    "insiders",
+    "holdings",
+    "aggregate",
+    "all_intervals",
+    "statement_audit",
+]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
 SourceId = Literal["eodhd", "yahoo", "defillama"]
 
@@ -46,11 +66,27 @@ class IngestRequest(BaseModel):
     exchange: str | None = None
     since: date | None = None
     until: date | None = None
-    #: Native intraday interval (``intraday`` only), e.g. ``5m``.
+    #: Native intraday interval (``intraday``), e.g. ``5m``, or the stored
+    #: interval to derive from (``aggregate``), e.g. ``1h``.
     interval: str | None = None
     #: IBKR short stock markets (``borrow`` only), e.g. ``usa``. Empty:
     #: ``[sources.ibkr_borrow] markets``.
     markets: list[str] = []
+    #: ISO 3166-1 alpha-3 codes (``macro`` only), e.g. ``USA``.
+    countries: list[str] = []
+    #: Macro series keys (``macro`` only). Empty: the source's default one.
+    #: ``["all"]``: its whole catalog.
+    indicators: list[str] = []
+    #: Chain names (``tvl`` only), e.g. ``ethereum``.
+    chains: list[str] = []
+    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``.
+    pairs: list[str] = []
+    #: Managers' numeric CIKs (``holdings`` only).
+    filers: list[str] = []
+    #: The coarser interval to derive (``aggregate`` only), e.g. ``4h``.
+    target_interval: str | None = None
+    #: First day of the intraday bars (``all_intervals`` only). Default: ``since``.
+    intraday_since: date | None = None
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -62,14 +98,17 @@ class IngestRequest(BaseModel):
             return self
         if self.markets:
             raise ValueError("markets is only supported for kind='borrow'")
-        if not self.tickers and not self.exchange and self.kind != "options":
-            raise ValueError("provide tickers or exchange")
         if self.exchange and self.kind != "prices":
             raise ValueError("exchange discovery is only supported for kind='prices'")
-        if self.kind == "intraday" and not self.interval:
-            raise ValueError("kind='intraday' requires interval")
         if self.since and self.until and self.since > self.until:
             raise ValueError("since must be on or before until")
+        if self.kind in ingest_kinds.RUNS:
+            ingest_kinds.check(self)
+            return self
+        if not self.tickers and not self.exchange and self.kind != "options":
+            raise ValueError("provide tickers or exchange")
+        if self.kind == "intraday" and not self.interval:
+            raise ValueError("kind='intraday' requires interval")
         return self
 
 
@@ -156,7 +195,7 @@ class IngestService:
 
     def submit(self, request: IngestRequest, *, owner_id: str | None = None) -> Job:
         self._validate(request)
-        if request.kind != "borrow":
+        if self._uses_source(request):
             self._ctx.build_source(request.source)  # fail fast when it isn't configured
         return self._runner.submit(INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id)
 
@@ -166,6 +205,10 @@ class IngestService:
             return self._run_borrow(request)
         if request.kind == "options":
             return self._run_options(request)
+        if request.kind in ingest_kinds.RUNS:
+            with self._ctx.lake() as lake:
+                result = ingest_kinds.RUNS[request.kind](self._ctx, request, lake)
+            return _view(result, _IngestCursor(tickers_left=[]))
         source = self._ctx.build_source(request.source)
         cursor = _IngestCursor.of(progress.resume if progress is not None else None)
         with self._ctx.lake() as lake:
@@ -201,6 +244,10 @@ class IngestService:
                     result = self._dispatch(pipeline, request, [])
                     done = done.add(result)
                 view = _view(result, done)
+            if request.kind == "fundamentals" and request.tickers:
+                # As `stonks ingest fundamentals` does: the accounting
+                # identities of what just landed are checked again.
+                ingest_kinds.audit_statements_of(self._ctx, lake, list(request.tickers))
         if request.kind == "prices" and view.tickers_ok and self._after_prices is not None:
             self._after_prices()
         return view
@@ -294,7 +341,15 @@ class IngestService:
             )
         if req.kind == "fundamentals":
             return pipeline.run_fundamentals(tickers)
+        if req.kind == "funds":
+            return pipeline.run_fund_holdings(tickers)
         return pipeline.run_metadata(tickers)
+
+    @staticmethod
+    def _uses_source(req: IngestRequest) -> bool:
+        if req.kind in ingest_kinds.RUNS:
+            return req.kind in ingest_kinds.USES_SOURCE
+        return req.kind != "borrow"
 
     def _validate(self, req: IngestRequest) -> None:
         if req.interval is not None:

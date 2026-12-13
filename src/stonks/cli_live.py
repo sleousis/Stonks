@@ -407,7 +407,9 @@ def stage_promote(
     _print_report(report)
     if not report.passed:
         raise typer.Exit(code=1)
-    typed = typer.prompt(f"Type {to} to promote {portfolio}")
+    typed = cli_common.typed_phrase(
+        f"Type {to} to promote {portfolio}", unchanged="the stage did not change"
+    )
     body = _call(lambda: _body(StagePromoteBody, to_stage=to, reason=reason, confirm=typed))
     view = _call(lambda: service.promote_from_shell(_operator(), portfolio, body, actor=_actor()))
     console.print(f"[green]promoted[/green]: {portfolio} is now in {view.stage}")

@@ -10,7 +10,6 @@ cannot approve."""
 
 from __future__ import annotations
 
-import sys
 from typing import Any
 
 import typer
@@ -18,7 +17,7 @@ from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
-from stonks.cli_common import call
+from stonks.cli_common import call, typed_phrase
 
 app = typer.Typer(
     help="Order tickets: what live books decided, approve or reject", no_args_is_help=True
@@ -47,11 +46,6 @@ _STATUSES = (
     "cancelled",
     "failed",
 )
-
-
-def _interactive() -> bool:
-    """True when a person sits at the terminal (stdin is a tty)."""
-    return sys.stdin.isatty()
 
 
 def _service() -> tuple[Any, Any]:
@@ -139,14 +133,17 @@ def approve(
     TICKETS at a terminal. Approved tickets go out in their submit window."""
     from stonks.app.tickets import APPROVE_PHRASE, TicketApproval
 
-    if not _interactive():
+    if not cli_common.interactive():
         raise typer.BadParameter(
             f"approving needs {APPROVE_PHRASE} typed at a terminal; nothing was approved"
         )
     context, service = _service()
     who = _who(context, user)
     body = call(lambda: TicketApproval(ticket_ids=ticket_ids))
-    typed = typer.prompt(f"Type {APPROVE_PHRASE} to approve {len(ticket_ids)} ticket(s)")
+    typed = typed_phrase(
+        f"Type {APPROVE_PHRASE} to approve {len(ticket_ids)} ticket(s)",
+        unchanged="nothing was approved",
+    )
     done = call(lambda: service.approve(who, body, confirmation=typed))
     console.print(f"[green]approved {len(done.items)}[/green]: sent in their submit window")
     for t in done.items:

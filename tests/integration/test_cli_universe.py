@@ -82,7 +82,7 @@ def test_create_list_show_members_refresh_delete(runner, env):
     assert members.exit_code == 0
     assert members.output.split() == ["FLAT.US", "UP.US"]
 
-    assert _run(runner, "universe", "delete", "mine").exit_code == 1  # needs --yes
+    assert _run(runner, "universe", "delete", "mine").exit_code == 2  # needs --yes
     assert _run(runner, "universe", "delete", "mine", "--yes").exit_code == 0
     assert "mine" not in _run(runner, "universe", "list").output
 

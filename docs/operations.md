@@ -58,10 +58,27 @@ Every `stonks` command ends with one of these codes, so a script or a scheduled 
 | `0` | It worked. | Nothing. |
 | `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
 | `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
-| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Send the command through the app (`--server`, the console or the API), or free the port. |
+| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Use the console or the API, see [below](#commands-while-the-app-runs), or free the port. |
 | `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
 | `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
 <!-- exit-codes:end -->
+
+### Commands in scripts and scheduled tasks
+
+A command never waits for an answer nobody can give. With no terminal it ends with code 2 and one line:
+
+- A yes or no question needs `--yes` (`stonks plan confirm`). A delete always needs it.
+- Typed words for real money and trading (`PLACE LIVE ORDER`, `RESUME TRADING`, `APPROVE TICKETS`, the stage name) need a person. No option skips them.
+- A new password comes from `STONKS_AUTH_PASSWORD`.
+
+### Commands while the app runs
+
+DuckDB lets one process write the lake. While `stonks serve` holds it, a command that writes the lake sends its work to the app and says so. Long work becomes a job on the Jobs page.
+
+- Set `STONKS_CLI_TOKEN` to a personal API token. The app acts as that person, so leave `--user` out. Ingest, backfill, health and retention need an admin.
+- An order on a book that trades real money needs a fresh second factor, which a token never has. Place it in the console.
+- An option the app has no field for (`--workers`, `--json-out`, `universe refresh --as-of`) ends with code 3 and one line. It is never dropped in silence.
+- Commands that only read the lake end with code 3. Read the same thing in the console or through the API. Commands that use only the state database run as usual.
 
 ### Delivery numbers (DORA)
 

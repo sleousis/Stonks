@@ -14,8 +14,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call
+from stonks.cli_common import call, typed_phrase
+from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Manual orders: place, change and cancel your own", no_args_is_help=True)
 
@@ -60,7 +62,10 @@ def _call(fn: Any, *, live_retry: Any = None) -> Any:
         except PermissionDenied as exc:
             if live_retry is None or LIVE_PHRASE not in str(exc):
                 raise
-        typed = typer.prompt(f"This book trades real money. Type {LIVE_PHRASE} to go on")
+        typed = typed_phrase(
+            f"This book trades real money. Type {LIVE_PHRASE} to go on",
+            unchanged="nothing was placed",
+        )
         if typed.strip() != LIVE_PHRASE:
             raise typer.BadParameter("not confirmed; nothing was placed")
         return live_retry()
@@ -139,6 +144,7 @@ _REDUCE = typer.Option(False, "--allow-reduce", help="accept a smaller order fro
 
 
 @app.command("place")
+@through_app(app_writes.orders_place)
 def place(
     ticker: str = _TICKER,
     side: str = _SIDE,
@@ -186,6 +192,7 @@ def preview(
 
 
 @app.command("change")
+@through_app(app_writes.orders_change)
 def change(
     client_id: str = typer.Argument(..., help="the working manual order's client id"),
     quantity: float | None = typer.Option(None, "--quantity", help="new quantity"),
@@ -218,6 +225,7 @@ def change(
 
 
 @app.command("cancel")
+@through_app(app_writes.orders_cancel)
 def cancel(
     client_id: str = typer.Argument(..., help="the working order's client id"),
     reason: str = _REASON,

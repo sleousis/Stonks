@@ -432,6 +432,22 @@ def test_ingest_borrow_needs_no_tickers_but_a_known_market():
         IngestRequest(kind="borrow", markets=["mars"])
 
 
+def test_aggregate_and_statement_audit_run_as_ingest_jobs(services):
+    """REQ-API-CLI-10: the app does the lake work a shell command cannot do
+    while it holds the lake."""
+    wanted = [
+        IngestRequest(kind="prices", tickers=["NEW.US"]),
+        IngestRequest(kind="aggregate", tickers=["NEW.US"], interval="1d", target_interval="1w"),
+        IngestRequest(kind="statement_audit"),
+    ]
+    for request in wanted:
+        done = services.jobs.wait(services.ingest.submit(request).id, timeout=30)
+        assert done.status == "succeeded", done.error
+        assert (done.result["kind"], done.result["status"]) == (request.kind, "ok")
+    assert services.market.bars("NEW.US", interval="1w").bars
+    assert services.ingest.runs(limit=10, offset=0).total == 3
+
+
 def test_ingest_without_configured_source_fails_fast(settings, seeded):
     from stonks.app.context import AppContext
     from stonks.app.services import Services

@@ -14425,6 +14425,22 @@
       },
       "IngestRequest": {
         "properties": {
+          "chains": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Chains",
+            "type": "array"
+          },
+          "countries": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
           "exchange": {
             "anyOf": [
               {
@@ -14435,6 +14451,22 @@
               }
             ],
             "title": "Exchange"
+          },
+          "filers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Filers",
+            "type": "array"
+          },
+          "indicators": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Indicators",
+            "type": "array"
           },
           "interval": {
             "anyOf": [
@@ -14447,6 +14479,18 @@
             ],
             "title": "Interval"
           },
+          "intraday_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intraday Since"
+          },
           "kind": {
             "enum": [
               "prices",
@@ -14454,7 +14498,17 @@
               "fundamentals",
               "metadata",
               "borrow",
-              "options"
+              "options",
+              "funds",
+              "macro",
+              "tvl",
+              "fx",
+              "filings",
+              "insiders",
+              "holdings",
+              "aggregate",
+              "all_intervals",
+              "statement_audit"
             ],
             "title": "Kind",
             "type": "string"
@@ -14465,6 +14519,14 @@
               "type": "string"
             },
             "title": "Markets",
+            "type": "array"
+          },
+          "pairs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Pairs",
             "type": "array"
           },
           "since": {
@@ -14488,6 +14550,17 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "target_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Interval"
           },
           "tickers": {
             "default": [],

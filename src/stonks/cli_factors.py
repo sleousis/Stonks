@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
-from stonks.cli_common import call, require_day
+from stonks.cli_common import call, check_tickers, require_day
 
 app = typer.Typer(
     help="Factors: the library, formula checks, values, tear sheets and datasets",
@@ -33,7 +33,7 @@ class _LazyConsole:
 
 console = _LazyConsole()
 
-_TICKERS = typer.Option(None, "--tickers", help="comma-separated tickers")
+_TICKERS = typer.Option(None, "--tickers", callback=check_tickers, help="comma-separated tickers")
 _UNIVERSE = typer.Option(None, "--universe-id", help="a stored universe (point-in-time members)")
 
 

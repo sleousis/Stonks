@@ -479,6 +479,7 @@ def test_orders_mapper_retries_after_the_typed_phrase(monkeypatch: pytest.Monkey
     from stonks.app.manual_orders import LIVE_PHRASE
     from stonks.cli_orders import _call
 
+    monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     monkeypatch.setattr(typer, "prompt", lambda text: LIVE_PHRASE)
     assert _call(_raise(_live_refusal()), live_retry=lambda: "placed") == "placed"
 
@@ -486,6 +487,7 @@ def test_orders_mapper_retries_after_the_typed_phrase(monkeypatch: pytest.Monkey
 def test_orders_mapper_refuses_a_wrong_phrase(monkeypatch: pytest.MonkeyPatch) -> None:
     from stonks.cli_orders import _call
 
+    monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     monkeypatch.setattr(typer, "prompt", lambda text: "no")
     with pytest.raises(typer.BadParameter) as raised:
         _call(_raise(_live_refusal()), live_retry=lambda: "placed")
@@ -504,6 +506,7 @@ def test_orders_mapper_maps_errors_of_the_retry(monkeypatch: pytest.MonkeyPatch)
     from stonks.app.manual_orders import LIVE_PHRASE
     from stonks.cli_orders import _call
 
+    monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     monkeypatch.setattr(typer, "prompt", lambda text: LIVE_PHRASE)
     with pytest.raises(typer.BadParameter) as raised:
         _call(_raise(_live_refusal()), live_retry=_raise(ValueError("too big")))

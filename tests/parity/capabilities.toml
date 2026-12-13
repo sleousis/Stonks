@@ -26,16 +26,16 @@ domain = "data"
 title = "Start an ingest (prices, intraday, fundamentals, metadata) and read its result"
 routes = ["POST /api/ingest/runs", "GET /api/ingest/jobs/{job_id}/result"]
 console = ["startIngest", "getIngestResult"]
-cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamentals", "stonks ingest metadata"]
+cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamentals", "stonks ingest metadata", "stonks ingest macro", "stonks ingest tvl", "stonks ingest funds", "stonks ingest borrow", "stonks ingest edgar", "stonks ingest aggregate", "stonks ingest all-intervals"]
 mcp = "run_ingest"
 
 [[capability]]
 id = "ingest.bulk"
 domain = "data"
-title = "Ingest macro, DeFi TVL, exchanges, fund holdings, stock borrow rates and SEC EDGAR filings, derive intervals"
+title = "List a source's exchanges, run the full backfill in the shell"
 routes = []
 console = { limited = "operator bulk jobs, run by the scheduler" }
-cli = ["stonks ingest macro", "stonks ingest tvl", "stonks ingest funds", "stonks ingest exchanges", "stonks ingest borrow", "stonks ingest edgar", "stonks ingest aggregate", "stonks ingest all-intervals", "stonks ingest backfill run", "stonks ingest backfill status", "stonks ingest backfill retry"]
+cli = ["stonks ingest exchanges", "stonks ingest backfill run", "stonks ingest backfill status", "stonks ingest backfill retry"]
 mcp = { limited = "operator bulk jobs, run by the scheduler" }
 
 [[capability]]

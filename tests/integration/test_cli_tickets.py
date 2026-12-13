@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from typer.testing import CliRunner
 
-from stonks import cli_tickets
+from stonks import cli_common
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.app.tickets import APPROVE_PHRASE
 from stonks.cli import app
@@ -52,7 +52,7 @@ def workdir(tmp_path, monkeypatch):
 @pytest.fixture
 def terminal(monkeypatch):
     """Pretend the shell is interactive (CliRunner's stdin is not a tty)."""
-    monkeypatch.setattr(cli_tickets, "_interactive", lambda: True)
+    monkeypatch.setattr(cli_common, "interactive", lambda: True)
 
 
 def _state(workdir) -> SqliteState:
@@ -144,7 +144,7 @@ def test_approve_needs_the_typed_phrase(runner, workdir, terminal):
 
 
 def test_approve_refuses_without_a_terminal(runner, workdir, monkeypatch):
-    monkeypatch.setattr(cli_tickets, "_interactive", lambda: False)
+    monkeypatch.setattr(cli_common, "interactive", lambda: False)
     alice = _person(workdir, "alice@example.com", Role.TRADER)
     _, ids = _tickets(workdir, alice)
     piped = runner.invoke(app, ["tickets", "approve", *ids], input=f"{APPROVE_PHRASE}\n")

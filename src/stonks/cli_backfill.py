@@ -20,7 +20,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks.cli_common import split_csv
+from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Resumable full backfill from EODHD", no_args_is_help=True)
 console = Console()
@@ -111,6 +113,7 @@ def _state(settings: Any) -> Any:
 
 
 @app.command("run")
+@through_app(app_writes.backfill_run)
 def run(
     phases: str | None = _PHASES,
     exchanges: str | None = typer.Option(

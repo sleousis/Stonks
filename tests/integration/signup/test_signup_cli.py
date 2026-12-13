@@ -46,7 +46,7 @@ def test_list_approve_and_delete(state_path):
     again = _run("approve", "--email", "wait@example.com")
     assert again.exit_code == 1 and "not waiting" in again.output
 
-    assert _run("delete", "--email", "new@example.com").exit_code == 1  # needs --yes
+    assert _run("delete", "--email", "new@example.com").exit_code == 2  # needs --yes
     deleted = _run("delete", "--email", "new@example.com", "--yes")
     assert deleted.exit_code == 0 and "purged" in deleted.output
     with SqliteState(state_path) as state:

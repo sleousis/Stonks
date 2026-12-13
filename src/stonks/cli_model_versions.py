@@ -16,8 +16,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import parse_day, split_csv
+from stonks.cli_common import check_tickers, parse_day, split_csv
+from stonks.cli_forward import through_app
 
 
 class _LazyConsole:
@@ -123,6 +125,7 @@ def register(app: typer.Typer) -> None:
         console.print(table)
 
     @app.command("retrain")
+    @through_app(app_writes.registry_retrain)
     def retrain(
         strategy_ids: list[str] | None = typer.Argument(  # noqa: B008
             None, help="strategies to refit (default: every retrainable one)"
@@ -132,12 +135,15 @@ def register(app: typer.Typer) -> None:
         ),
         force: bool = typer.Option(False, "--force", help="refit even when a recent fit exists"),
         tickers: str | None = typer.Option(
-            None, "--tickers", help="comma-separated tickers when the lab universe is unknown"
+            None,
+            "--tickers",
+            callback=check_tickers,
+            help="comma-separated tickers when the lab universe is unknown",
         ),
     ) -> None:
         """Refit strategies that learn from data into candidate versions.
-        Nothing trades until a swap. Opens the lake: stop `stonks serve`
-        first, or start the job through the API."""
+        Nothing trades until a swap. While `stonks serve` runs, the app does
+        it as a job."""
         from stonks.app.model_versions import RetrainRequest
 
         request = RetrainRequest(

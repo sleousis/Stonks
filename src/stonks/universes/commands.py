@@ -17,6 +17,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
+from stonks.cli_common import check_tickers, json_object
+from stonks.cli_forward import through_app
 from stonks.core.interval import Interval
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -181,15 +184,19 @@ def show(universe_id: str = typer.Argument(..., help="universe id")) -> None:
 
 
 @app.command("create")
+@through_app(app_writes.universe_create)
 def create(
     universe_id: str = typer.Argument(..., help="new universe id (lowercase, digits, _ . -)"),
     kind: str = typer.Option("list", "--kind", help="|".join(_KINDS)),
     tickers: str | None = typer.Option(
-        None, "--tickers", help="list only: comma-separated tickers"
+        None, "--tickers", callback=check_tickers, help="list only: comma-separated tickers"
     ),
     csv: Path | None = _CSV,
     spec: str | None = typer.Option(
-        None, "--spec", help="kind settings as a JSON object (see docs/universes.md)"
+        None,
+        "--spec",
+        callback=json_object,
+        help="kind settings as a JSON object (see docs/universes.md)",
     ),
     name: str | None = typer.Option(None, "--name"),
     description: str | None = typer.Option(None, "--description"),
@@ -208,14 +215,17 @@ def create(
 
 
 @app.command("update")
+@through_app(app_writes.universe_update)
 def update(
     universe_id: str = typer.Argument(..., help="universe id"),
     kind: str | None = typer.Option(None, "--kind", help="|".join(_KINDS) + " (default: as is)"),
     tickers: str | None = typer.Option(
-        None, "--tickers", help="list only: comma-separated tickers"
+        None, "--tickers", callback=check_tickers, help="list only: comma-separated tickers"
     ),
     csv: Path | None = _CSV,
-    spec: str | None = typer.Option(None, "--spec", help="new kind settings as a JSON object"),
+    spec: str | None = typer.Option(
+        None, "--spec", callback=json_object, help="new kind settings as a JSON object"
+    ),
     name: str | None = typer.Option(None, "--name"),
     description: str | None = typer.Option(None, "--description"),
 ) -> None:
@@ -273,6 +283,7 @@ def history(
 
 
 @app.command("delete")
+@through_app(app_writes.universe_delete)
 def delete(
     universe_id: str = typer.Argument(..., help="universe id"),
     yes: bool = typer.Option(False, "--yes", help="confirm: lab runs and ticks may name it"),
@@ -281,7 +292,9 @@ def delete(
     from stonks.universes import UniverseStore
 
     if not yes:
-        _fail(f"deleting {universe_id!r} can break lab runs and ticks that name it: add --yes")
+        raise typer.BadParameter(
+            f"deleting {universe_id!r} can break lab runs and ticks that name it: add --yes"
+        )
     settings = _settings()
     with _lake(settings) as lake:
         store = UniverseStore(lake)
@@ -292,6 +305,7 @@ def delete(
 
 
 @app.command("refresh")
+@through_app(app_writes.universe_refresh)
 def refresh(
     universe_id: str = typer.Argument(..., help="universe id"),
     as_of: str | None = typer.Option(None, "--as-of", help="refresh date (default today)"),
@@ -338,6 +352,7 @@ def members(
 
 
 @app.command("ensure")
+@through_app(app_writes.universe_ensure)
 def ensure(
     universe_id: str = typer.Argument(..., help="universe id"),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
@@ -370,6 +385,7 @@ def ensure(
 
 
 @app.command("import-index")
+@through_app(app_writes.universe_import_index)
 def import_index(
     index_id: str = typer.Argument(..., help="index id, e.g. sp500"),
     path: Path = _HISTORY,
