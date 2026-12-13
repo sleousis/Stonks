@@ -315,6 +315,7 @@ LABELS: dict[str, str] = {
     "get_shadow_pnl": "Read trial results",
     "list_halts": "Check whether trading is stopped",
     "get_live_risk": "Read live risk",
+    "get_portfolio_greeks": "Read the option risk of a portfolio",
     "get_risk_policy": "Read the risk limits",
     "get_my_risk_limits": "Read your risk limits",
     "list_risk_snapshots": "Read risk history",

@@ -1,6 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 
 import type { OrderDraftView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -93,10 +94,18 @@ const MSFT = ticket({
 describe('TicketsPage', () => {
   let fixture: ComponentFixture<TicketsPage>;
   let controller: HttpTestingController;
+  const params = new BehaviorSubject(convertToParamMap({}));
 
   beforeEach(async () => {
+    params.next(convertToParamMap({}));
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting(), provideFakeTax()],
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideFakeTax(),
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
+      ],
     });
     controller = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
@@ -140,6 +149,32 @@ describe('TicketsPage', () => {
     expect(el.querySelector('.head-note')!.textContent).toContain(
       'Each ticket goes to your broker in the window before the next open.',
     );
+  });
+
+  function linkTo(id: string): void {
+    params.next(convertToParamMap({ ticket: id }));
+  }
+
+  it('marks the waiting ticket a notification links to (REQ-ADV-OPTLIVE-18)', async () => {
+    linkTo(MSFT.id);
+    const el = await render([ticket(), MSFT]);
+    const linked = el.querySelectorAll('article.ticket.linked');
+    expect(linked.length).toBe(1);
+    expect(linked[0].textContent).toContain('MSFT.US');
+    expect(linked[0].getAttribute('aria-current')).toBe('true');
+  });
+
+  it('opens a decided ticket on its own in History, then shows all', async () => {
+    const done = { ...MSFT, status: 'expired' as const };
+    linkTo(done.id);
+    const el = await render([ticket({ status: 'filled' }), done]);
+    expect(el.textContent).toContain('This is the order from your notification.');
+    expect(el.querySelector('app-data-table')!.textContent).toContain('MSFT.US');
+    expect(el.querySelector('app-data-table')!.textContent).not.toContain('AAPL.US');
+    button(el, 'Show all tickets').click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-data-table')!.textContent).toContain('AAPL.US');
+    expect(el.textContent).not.toContain('This is the order from your notification.');
   });
 
   it('keeps the nav badge in step with what waits (22.10)', async () => {

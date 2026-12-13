@@ -651,6 +651,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/risk/greeks` | Get Portfolio Greeks | `data.read` |  | [PortfolioGreeksView](#portfoliogreeksview) |
 | GET | `/api/risk/intraday` | List Intraday Snapshots | `data.read` |  | [Page_IntradaySnapshotView_](#page_intradaysnapshotview_) |
 | GET | `/api/risk/limits` | Get My Risk Limits | sign-in |  | [RiskLimitsView](#risklimitsview) |
 | PUT | `/api/risk/limits` | Set My Risk Limits | `portfolio.manage` | [RiskLimitsUpdate](#risklimitsupdate) | [RiskLimitsView](#risklimitsview) |
@@ -4113,11 +4114,13 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `mark_date` | date \| null | no | An open leg: the day of the close its P&L is marked at. Null when closed, or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26). |
 | `mfe_pct` | number \| null | yes |  |
 | `mistakes` | list[string] | yes |  |
+| `multiplier` | number | no | Units per contract: 1 for a stock, 100 for a standard option. Prices are per unit, pnl counts it. |
 | `origin` | "strategy" \| "manual" | yes |  |
 | `playbook_id` | string \| null | yes |  |
 | `playbook_name` | string \| null | yes |  |
 | `pnl` | number | yes |  |
 | `pnl_base` | number \| null | yes |  |
+| `premium_to_shares` | number \| null | no | An option that was assigned or exercised: the premium that moved into the price of the shares (positive received, negative paid). Its own pnl is then 0 and it counts as neither a win nor a loss (REQ-ADV-OPTLIVE-19). |
 | `quantity` | number | yes |  |
 | `r_multiple` | number \| null | yes |  |
 | `return_pct` | number | yes |  |
@@ -6723,6 +6726,24 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `base_currency` | string | no |  |
 | `initial_cash` | number \| null | no | Starting cash. Default: the configured amount. |
 | `name` | string | yes |  |
+
+### PortfolioGreeksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | yes | The day the figures are priced on. Null: empty book. |
+| `base_currency` | string | yes |  |
+| `by_underlying` | list[[UnderlyingGreeksView](#underlyinggreeksview)] | yes | The same figures per underlying, largest dollar delta first. They sum to the portfolio's. |
+| `dollar_delta` | number | yes | The stock position the book moves like: shares at their value, options by delta times multiplier times spot. |
+| `dollar_gamma` | number | yes | How much dollar_delta changes when the underlying rises 1%. |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
+| `oldest_quote` | date \| null | yes | The oldest option quote the figures rest on. Null without options. |
+| `option_positions` | integer | yes | Option positions in the book, priced or not. |
+| `portfolio_id` | string | yes |  |
+| `theta` | number | yes | Gain from one more calendar day (usually negative). |
+| `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
+| `vega` | number | yes | Gain when implied vol rises by one point. |
 
 ### PortfolioRefView
 
@@ -10075,6 +10096,18 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `thinking` | boolean | no | The turn ran with thinking on. |
 | `thought_while_off` | boolean | no | The model thought although thinking was off. |
 | `trace` | list[object] | yes |  |
+
+### UnderlyingGreeksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `dollar_delta` | number | yes | The stock position the book moves like: shares at their value, options by delta times multiplier times spot. |
+| `dollar_gamma` | number | yes | How much dollar_delta changes when the underlying rises 1%. |
+| `option_positions` | integer | yes | Option positions on it, priced or not. |
+| `shares` | number | yes | Shares held (negative: short). |
+| `theta` | number | yes | Gain from one more calendar day (usually negative). |
+| `underlying` | string | yes |  |
+| `vega` | number | yes | Gain when implied vol rises by one point. |
 
 ### UniverseCreate
 

@@ -282,7 +282,12 @@ The adapter's option code is `execution/brokers/ibkr/options.py` (mapping) and `
 
 - **Plan** (`options_live`, close plus 55 minutes): an option with `close_sessions` sessions or fewer left gets a closing combo, a long too when `close_longs`. With `action = "roll"` a short is rolled: one combo that buys it back and sells the same right at the strike nearest the old one, on the expiry nearest `roll_target_days`. No roll target falls back to a close. A roll opens, so it needs the gate.
 - **Watch** (`options_expiry_watch`, close minus 60 minutes): a short option that expires today, still held and in the money or within `watch_band` of its strike, sends a high urgency alert. No spot means it is reported. It never sends an order.
-- **Assignment.** Each event is booked once (`option_events`, unique per portfolio and event id): the option leg leaves at price 0, and physical settlement moves `contracts x multiplier` shares at the strike. A short call assigned sells shares, a short put assigned buys them, a long call exercised buys and a long put exercised sells. The owner hears of every assignment and exercise.
+- **Assignment.** Each event is booked once (`option_events`, unique per portfolio and event id): the option leg leaves at price 0, and physical settlement moves `contracts x multiplier` shares at the strike. A short call assigned sells shares, a short put assigned buys them, a long call exercised buys and a long put exercised sells. The owner hears of every assignment, exercise and expiry.
+- **Premium.** An assigned or exercised option is no gain of its own. Its premium moves into the cost or the proceeds of the shares, in the tax files, the average cost and the journal (`settled_fills` in `options/live/events.py` pairs the two fills). `docs/tax.md` has the table.
+
+### Notices
+
+`options/live/notices.py` tells the owner about each option order once per step: waiting, filled, rejected, refused by the broker, not filled, cancelled or expired. The legs of a combo share one notice. The title says PAPER or LIVE, and the link opens the ticket on Approvals (`/orders/approvals?ticket=<id>`). An assignment, exercise or expiry links to the order that booked it. No ticker or amount leaves the server, except that a fill is the normal fill alert: real money only, with the side and the contract.
 
 ### Tests
 

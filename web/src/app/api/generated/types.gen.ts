@@ -8962,6 +8962,12 @@ export type JournalTradeView = {
      */
     mistakes: Array<string>;
     /**
+     * Multiplier
+     *
+     * Units per contract: 1 for a stock, 100 for a standard option. Prices are per unit, pnl counts it.
+     */
+    multiplier?: number;
+    /**
      * Origin
      */
     origin: 'strategy' | 'manual';
@@ -8981,6 +8987,12 @@ export type JournalTradeView = {
      * Pnl Base
      */
     pnl_base: number | null;
+    /**
+     * Premium To Shares
+     *
+     * An option that was assigned or exercised: the premium that moved into the price of the shares (positive received, negative paid). Its own pnl is then 0 and it counts as neither a win nor a loss (REQ-ADV-OPTLIVE-19).
+     */
+    premium_to_shares?: number | null;
     /**
      * Quantity
      */
@@ -16228,6 +16240,86 @@ export type PortfolioCreate = {
      * Name
      */
     name: string;
+};
+
+/**
+ * PortfolioGreeksView
+ */
+export type PortfolioGreeksView = {
+    /**
+     * As Of
+     *
+     * The day the figures are priced on. Null: empty book.
+     */
+    as_of: string | null;
+    /**
+     * Base Currency
+     */
+    base_currency: string;
+    /**
+     * By Underlying
+     *
+     * The same figures per underlying, largest dollar delta first. They sum to the portfolio's.
+     */
+    by_underlying: Array<UnderlyingGreeksView>;
+    /**
+     * Dollar Delta
+     *
+     * The stock position the book moves like: shares at their value, options by delta times multiplier times spot.
+     */
+    dollar_delta: number;
+    /**
+     * Dollar Gamma
+     *
+     * How much dollar_delta changes when the underlying rises 1%.
+     */
+    dollar_gamma: number;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
+     * Oldest Quote
+     *
+     * The oldest option quote the figures rest on. Null without options.
+     */
+    oldest_quote: string | null;
+    /**
+     * Option Positions
+     *
+     * Option positions in the book, priced or not.
+     */
+    option_positions: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Theta
+     *
+     * Gain from one more calendar day (usually negative).
+     */
+    theta: number;
+    /**
+     * Unknown
+     *
+     * Positions left out: no price, no quote, no usable vol or no FX rate.
+     */
+    unknown: Array<string>;
+    /**
+     * Vega
+     *
+     * Gain when implied vol rises by one point.
+     */
+    vega: number;
 };
 
 /**
@@ -25594,6 +25686,52 @@ export type TurnView = {
     trace: Array<{
         [key: string]: unknown;
     }>;
+};
+
+/**
+ * UnderlyingGreeksView
+ */
+export type UnderlyingGreeksView = {
+    /**
+     * Dollar Delta
+     *
+     * The stock position the book moves like: shares at their value, options by delta times multiplier times spot.
+     */
+    dollar_delta: number;
+    /**
+     * Dollar Gamma
+     *
+     * How much dollar_delta changes when the underlying rises 1%.
+     */
+    dollar_gamma: number;
+    /**
+     * Option Positions
+     *
+     * Option positions on it, priced or not.
+     */
+    option_positions: number;
+    /**
+     * Shares
+     *
+     * Shares held (negative: short).
+     */
+    shares: number;
+    /**
+     * Theta
+     *
+     * Gain from one more calendar day (usually negative).
+     */
+    theta: number;
+    /**
+     * Underlying
+     */
+    underlying: string;
+    /**
+     * Vega
+     *
+     * Gain when implied vol rises by one point.
+     */
+    vega: number;
 };
 
 /**
@@ -45814,6 +45952,54 @@ export type AnswerRetirementChoiceResponses = {
 };
 
 export type AnswerRetirementChoiceResponse = AnswerRetirementChoiceResponses[keyof AnswerRetirementChoiceResponses];
+
+export type GetPortfolioGreeksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/risk/greeks';
+};
+
+export type GetPortfolioGreeksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioGreeksError = GetPortfolioGreeksErrors[keyof GetPortfolioGreeksErrors];
+
+export type GetPortfolioGreeksResponses = {
+    /**
+     * Successful Response
+     */
+    200: PortfolioGreeksView;
+};
+
+export type GetPortfolioGreeksResponse = GetPortfolioGreeksResponses[keyof GetPortfolioGreeksResponses];
 
 export type ListIntradaySnapshotsData = {
     body?: never;

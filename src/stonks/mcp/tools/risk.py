@@ -26,6 +26,15 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/risk/live", params=drop_none({"portfolio_id": portfolio_id}))
 
     @server.tool(annotations=READ)
+    async def get_portfolio_greeks(portfolio_id: str | None = None) -> dict[str, Any]:
+        """The summed option Greeks of one of your portfolios in its base
+        currency, in total and per underlying: dollar delta (shares
+        included), dollar gamma per 1% move, vega per vol point and theta
+        per day. Positions that cannot be priced are in ``unknown`` and not
+        in the sums."""
+        return await t.get("/api/risk/greeks", params=drop_none({"portfolio_id": portfolio_id}))
+
+    @server.tool(annotations=READ)
     async def list_risk_snapshots(
         portfolio_id: str | None = None,
         strategy_id: Annotated[

@@ -173,6 +173,14 @@ const STOP_SOURCES: Record<string, string> = {
                     <dd>{{ exit(l) }}</dd>
                   </div>
                 </dl>
+                @if (l.premium_to_shares !== null && l.premium_to_shares !== undefined) {
+                  <p class="muted">
+                    {{
+                      'This option became shares. Its premium of {amount} is in the price of those shares, so it has no P&L of its own.'
+                        | t: { amount: money(l.premium_to_shares, l.currency) }
+                    }}
+                  </p>
+                }
                 @if (noMoves(l.excursions_missing); as why) {
                   <p class="muted">{{ why }}</p>
                 }

@@ -24,6 +24,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { GreeksCard } from './greeks-card';
 import { InsightsNav } from './insights-nav';
 import { type LimitRow, STATUS_TEXT, limitRows, noLimitText } from './limit-rows';
 import { msg, t } from '../../core/i18n/translate';
@@ -74,6 +75,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
     RouterLink,
     PageHeader,
     InsightsNav,
+    GreeksCard,
     DataTable,
     TableCell,
     HelpTip,
@@ -95,6 +97,7 @@ export class RiskPage {
 
   /** With no portfolio at all (UX-13) nothing asks for one. */
   protected readonly book = computed(() => bookState(this.portfolioCtx));
+  protected readonly portfolioId = computed(() => this.portfolioCtx.selectedId());
   private readonly bookParams = computed(() =>
     this.book() === 'ready' ? { portfolio: this.portfolioCtx.selectedId() } : undefined,
   );

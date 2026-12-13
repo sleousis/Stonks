@@ -195,6 +195,10 @@
   </div>
 
   <div class="section-stack lower">
+    @if (book() === 'ready') {
+      <app-greeks-card [portfolio]="portfolioId()" />
+    }
+
     <!-- History chart ------------------------------------------------------->
     <section class="page-section" aria-labelledby="chart-title">
       <header class="section-head">

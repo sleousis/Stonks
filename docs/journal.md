@@ -33,7 +33,11 @@ flowchart LR
   dividends applied to the book count.
 - A trade belongs to the strategy whose order opened it. Your own orders
   form the `manual` sleeve, so hand trades stay apart.
-- Option contracts are left out.
+- Option contracts count with their multiplier, and an open one is marked at
+  its latest stored quote. An option that was assigned or exercised made no
+  P&L of its own: its premium is in the entry or exit price of the shares it
+  became (`premium_to_shares` says how much), and it counts as neither a win
+  nor a loss. The round trips CSV has both columns.
 
 ## The figures
 

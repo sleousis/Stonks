@@ -658,7 +658,7 @@ class PortfolioService:
         holdings: dict[str, float] = json.loads(row["positions_json"])
         options = [t for t in holdings if is_option_id(t)]
         stocks = [t for t in holdings if t not in set(options)]
-        latest = self._latest_closes(stocks)
+        latest = self.latest_closes(stocks)
         currencies = self._currencies(stocks)
         multipliers: dict[str, float] = {}
         if options:
@@ -824,7 +824,7 @@ class PortfolioService:
 
     def _currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's currency in its major unit (``GBP`` for a London
-        stock the lake quotes in pence), as :meth:`_latest_closes` prices it."""
+        stock the lake quotes in pence), as :meth:`latest_closes` prices it."""
         from stonks.fx import normalize_currency
 
         if not tickers:
@@ -862,7 +862,7 @@ class PortfolioService:
                 currencies[str(r["contract_id"])] = str(r["currency"]).upper()
         return marks, multipliers, currencies
 
-    def _latest_closes(self, tickers: list[str]) -> dict[str, tuple[float, date]]:
+    def latest_closes(self, tickers: list[str]) -> dict[str, tuple[float, date]]:
         """The latest close per ticker in the major currency unit: the
         ledger's average cost is in pounds, so a pence close would be 100
         times too high."""

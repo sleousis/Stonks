@@ -16685,6 +16685,12 @@
             "title": "Mistakes",
             "type": "array"
           },
+          "multiplier": {
+            "default": 1.0,
+            "description": "Units per contract: 1 for a stock, 100 for a standard option. Prices are per unit, pnl counts it.",
+            "title": "Multiplier",
+            "type": "number"
+          },
           "origin": {
             "enum": [
               "strategy",
@@ -16729,6 +16735,18 @@
               }
             ],
             "title": "Pnl Base"
+          },
+          "premium_to_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An option that was assigned or exercised: the premium that moved into the price of the shares (positive received, negative paid). Its own pnl is then 0 and it counts as neither a win nor a loss (REQ-ADV-OPTLIVE-19).",
+            "title": "Premium To Shares"
           },
           "quantity": {
             "title": "Quantity",
@@ -29656,6 +29674,118 @@
           "name"
         ],
         "title": "PortfolioCreate",
+        "type": "object"
+      },
+      "PortfolioGreeksView": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the figures are priced on. Null: empty book.",
+            "title": "As Of"
+          },
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "by_underlying": {
+            "description": "The same figures per underlying, largest dollar delta first. They sum to the portfolio's.",
+            "items": {
+              "$ref": "#/components/schemas/UnderlyingGreeksView"
+            },
+            "title": "By Underlying",
+            "type": "array"
+          },
+          "dollar_delta": {
+            "description": "The stock position the book moves like: shares at their value, options by delta times multiplier times spot.",
+            "title": "Dollar Delta",
+            "type": "number"
+          },
+          "dollar_gamma": {
+            "description": "How much dollar_delta changes when the underlying rises 1%.",
+            "title": "Dollar Gamma",
+            "type": "number"
+          },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "oldest_quote": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest option quote the figures rest on. Null without options.",
+            "title": "Oldest Quote"
+          },
+          "option_positions": {
+            "description": "Option positions in the book, priced or not.",
+            "title": "Option Positions",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "theta": {
+            "description": "Gain from one more calendar day (usually negative).",
+            "title": "Theta",
+            "type": "number"
+          },
+          "unknown": {
+            "description": "Positions left out: no price, no quote, no usable vol or no FX rate.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          },
+          "vega": {
+            "description": "Gain when implied vol rises by one point.",
+            "title": "Vega",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dollar_delta",
+          "dollar_gamma",
+          "vega",
+          "theta",
+          "mode",
+          "live",
+          "portfolio_id",
+          "base_currency",
+          "as_of",
+          "option_positions",
+          "oldest_quote",
+          "by_underlying",
+          "unknown"
+        ],
+        "title": "PortfolioGreeksView",
         "type": "object"
       },
       "PortfolioRefView": {
@@ -47078,6 +47208,55 @@
           "finished_at"
         ],
         "title": "TurnView",
+        "type": "object"
+      },
+      "UnderlyingGreeksView": {
+        "properties": {
+          "dollar_delta": {
+            "description": "The stock position the book moves like: shares at their value, options by delta times multiplier times spot.",
+            "title": "Dollar Delta",
+            "type": "number"
+          },
+          "dollar_gamma": {
+            "description": "How much dollar_delta changes when the underlying rises 1%.",
+            "title": "Dollar Gamma",
+            "type": "number"
+          },
+          "option_positions": {
+            "description": "Option positions on it, priced or not.",
+            "title": "Option Positions",
+            "type": "integer"
+          },
+          "shares": {
+            "description": "Shares held (negative: short).",
+            "title": "Shares",
+            "type": "number"
+          },
+          "theta": {
+            "description": "Gain from one more calendar day (usually negative).",
+            "title": "Theta",
+            "type": "number"
+          },
+          "underlying": {
+            "title": "Underlying",
+            "type": "string"
+          },
+          "vega": {
+            "description": "Gain when implied vol rises by one point.",
+            "title": "Vega",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dollar_delta",
+          "dollar_gamma",
+          "vega",
+          "theta",
+          "underlying",
+          "shares",
+          "option_positions"
+        ],
+        "title": "UnderlyingGreeksView",
         "type": "object"
       },
       "UniverseCreate": {
@@ -88773,6 +88952,105 @@
           "retirement-choices"
         ],
         "x-permission": "portfolio.trade"
+      }
+    },
+    "/api/risk/greeks": {
+      "get": {
+        "description": "The summed option Greeks of one of your portfolios: dollar delta\n(shares included), dollar gamma, vega and theta in its base currency, in\ntotal and per underlying. Positions that cannot be priced are listed,\nnever guessed.",
+        "operationId": "getPortfolioGreeks",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioGreeksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Portfolio Greeks",
+        "tags": [
+          "risk"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/risk/intraday": {

@@ -80,6 +80,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_pnl`](#get_pnl) | read | no |
 | [`get_pnl_calendar`](#get_pnl_calendar) | read | no |
 | [`get_portfolio`](#get_portfolio) | read | no |
+| [`get_portfolio_greeks`](#get_portfolio_greeks) | read | no |
 | [`get_portfolio_totals`](#get_portfolio_totals) | read | no |
 | [`get_price_check`](#get_price_check) | read | no |
 | [`get_reconcile_report`](#get_reconcile_report) | read | no |
@@ -859,6 +860,20 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
+
+### `get_portfolio_greeks`
+
+The summed option Greeks of one of your portfolios in its base
+currency, in total and per underlying: dollar delta (shares
+included), dollar gamma per 1% move, vega per vol point and theta
+per day. Positions that cannot be priced are in ``unknown`` and not
+in the sums.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string \| null | no | `null` |  |
 
 ### `get_portfolio_totals`
 

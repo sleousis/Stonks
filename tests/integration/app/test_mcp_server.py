@@ -146,6 +146,7 @@ READ_TOOLS = {
     "get_tax_year",
     "get_insights_totals",
     "get_live_risk",
+    "get_portfolio_greeks",
     "live_risk",
     "list_risk_snapshots",
     "list_trade_decisions",

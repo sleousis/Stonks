@@ -1168,6 +1168,15 @@ cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_live_risk"
 
 [[capability]]
+id = "risk.greeks"
+domain = "risk"
+title = "A portfolio's summed option Greeks: dollar delta, gamma, vega and theta"
+routes = ["GET /api/risk/greeks"]
+console = "getPortfolioGreeks"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_portfolio_greeks"
+
+[[capability]]
 id = "risk.snapshots"
 domain = "risk"
 title = "Risk snapshots over time"

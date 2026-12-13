@@ -48,6 +48,18 @@ Existing fields keep their meaning: they are not converted.
 - **Short sales**: a sale beyond what you hold opens a short. A later buy covers it. The gain is realized at the cover and is always short term.
 - **Base amounts**: the cost at the purchase day's rate, the proceeds at the sale day's rate.
 - **Options**: a contract's price is per share, so its cost and proceeds count the multiplier (100 for a standard contract).
+- **Assigned and exercised options**: the option is not a gain of its own. Its premium, fees included, moves into the shares it delivered, and those shares are acquired (or sold) on that day. See below.
+
+### Premiums and the shares they became
+
+| What happened | Effect on the shares |
+|---|---|
+| You exercised a call | What it cost is added to the cost of the shares |
+| Your short put was assigned | What it brought in comes off the cost of the shares |
+| You exercised a put | What it cost comes off the proceeds of the shares |
+| Your short call was assigned | What it brought in is added to the proceeds of the shares |
+
+Example: you sell a put at a strike of 100 for 2.00 and are assigned. The 100 shares cost 98.00 each plus the fee, not 100.00. An option that expires, or that you close, is a gain or loss of its own. The premium converts to the base currency at the rate of the day the shares moved. The portfolio page's average cost and the journal use the same rule. Some countries tax the premium on its own, so check the file with your adviser.
 
 ## Wash sales (US)
 

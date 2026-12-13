@@ -10,6 +10,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.intraday_pnl import IntradayPnlService, IntradaySnapshotView
 from stonks.app.pagination import Page
+from stonks.app.portfolio_greeks import PortfolioGreeksService, PortfolioGreeksView
 from stonks.app.risk_limits import RiskLimitsService, RiskLimitsUpdate, RiskLimitsView
 from stonks.app.risk_monitor import RiskMonitorService, RiskSnapshotView, RiskSummaryView
 from stonks.auth import Permission
@@ -62,6 +63,22 @@ def get_live_risk(monitor: RiskMonitorDep, portfolio_id: PortfolioIdDep) -> Risk
     VaR and expected shortfall, the rolling violation ratio and Kupiec test,
     and per strategy sleeve the same plus the alpha-decay check (BL-47)."""
     return monitor.latest(portfolio_id)
+
+
+@router.get(
+    "/greeks",
+    response_model=PortfolioGreeksView,
+    operation_id="getPortfolioGreeks",
+    dependencies=needs(Permission.READ),
+)
+def get_portfolio_greeks(
+    services: ServicesDep, portfolio_id: PortfolioIdDep
+) -> PortfolioGreeksView:
+    """The summed option Greeks of one of your portfolios: dollar delta
+    (shares included), dollar gamma, vega and theta in its base currency, in
+    total and per underlying. Positions that cannot be priced are listed,
+    never guessed."""
+    return PortfolioGreeksService(services.context).get(portfolio_id)
 
 
 @router.get(
