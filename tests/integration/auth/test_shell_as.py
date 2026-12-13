@@ -63,7 +63,7 @@ def test_as_works_for_settings_and_the_principal_commands(state_path):
     changed = _run("--as", "ann@example.com", "settings", "set", key, "0.2", "--reason", "test")
     assert changed.exit_code == 0, changed.output
     with SqliteState(state_path) as state:
-        actors = {r["actor"] for r in state.sql("SELECT actor FROM audit_log")}
+        actors = {r["actor"] for r in state.sql("SELECT actor FROM audit_log")} - {"service:test"}
     assert actors == {f"user:{admin}"}
 
 

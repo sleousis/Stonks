@@ -1,6 +1,6 @@
--- Failed bearer tokens count toward the same per-IP limit as failed
--- sign-ins (REQ-API-AUTH-19). They are stored in login_attempts with
--- stage 'token' and no email.
+-- Failed bearer tokens are limited per client IP like failed sign-ins
+-- (REQ-API-AUTH-19). They are stored in login_attempts with stage
+-- 'token' and no email.
 --
 -- SQLite cannot change a CHECK, so login_attempts is rebuilt: rows, ids,
 -- indexes and the AUTOINCREMENT counter stay.

@@ -135,10 +135,12 @@ def rewrap(
 def _rewrap_column(
     state: SqliteState, box: SecretBox, column: SealedColumn, *, dry_run: bool, stamp: str
 ) -> ColumnReport:
-    rows = state.sql(f"SELECT * FROM {column.table} WHERE {column.value} IS NOT NULL")
     rewrapped = current = failed = 0
     keys: Counter[str] = Counter()
+    # Read under the write lock: the running app may store a new secret
+    # meanwhile, and the old one must not be written over it.
     with state.transaction():
+        rows = state.sql(f"SELECT * FROM {column.table} WHERE {column.value} IS NOT NULL")
         for row in rows:
             try:
                 sealed = Sealed.parse(row[column.value])

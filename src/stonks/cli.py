@@ -2617,7 +2617,7 @@ app.add_typer(halts_app, name="halts")
 _HALT_USER = typer.Option(
     None,
     "--user",
-    help="act as this user (email or id); default: the operator, service:cli)",
+    help="act as this user (email or id); default: the operator (service:cli)",
 )
 
 

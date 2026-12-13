@@ -5,6 +5,7 @@ REQ-API-JOBS-13, REQ-ACCT-TOK-10)."""
 
 from __future__ import annotations
 
+import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -152,6 +153,32 @@ def test_answers_to_the_shared_token_say_it_is_deprecated(api):
     r = api.get("/api/strategies", headers=AUTH)
     assert r.headers["Deprecation"] == "true"
     assert "next release" in r.headers["X-Stonks-Warning"]
+
+
+def test_failed_bearer_tokens_get_429_and_a_good_one_still_works(api):
+    """REQ-API-AUTH-19."""
+    for _ in range(5):
+        r = api.get("/api/strategies", headers={"Authorization": "Bearer wrong"})
+        assert r.status_code == 401
+    over = api.get("/api/strategies", headers={"Authorization": "Bearer wrong"})
+    assert over.status_code == 429
+    assert int(over.headers["Retry-After"]) >= 1
+    assert api.get("/api/strategies", headers=AUTH).status_code == 200
+
+
+def test_a_held_state_lock_at_sign_in_is_503_busy_with_retry_after(api, app, settings, monkeypatch):
+    """REQ-ACCT-OPS-5."""
+    monkeypatch.setattr("stonks.store.state.BUSY_TIMEOUT_SECONDS", 0.2)
+    holder = sqlite3.connect(str(settings.state.path), isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    try:
+        r = api.post("/api/auth/login", json={"email": "a@example.com", "password": "x" * 14})
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    assert r.status_code == 503
+    assert r.json()["code"] == "busy"
+    assert int(r.headers["Retry-After"]) >= 1
 
 
 # ---- the upstream deadline (REQ-API-ERR-12) ---------------------------------------------------

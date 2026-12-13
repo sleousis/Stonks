@@ -168,6 +168,8 @@ How to switch without breaking a running MCP setup:
 3. Restart the client (for MCP, restart the AI app that starts `stonks mcp`) and check `whoami` shows your own user with `via: token`.
 4. Remove `STONKS_API_TOKEN` from the client's environment.
 
+The nightly off-server backup (`deploy/backup/backup.sh`) asks the server for a backup with `STONKS_CLI_TOKEN`. Put an `admin` token there in the server's `.env` before the upgrade, or that backup is refused. On the home PC the graceful stop (`deploy/pc`) uses `STONKS_DEPLOY_TOKEN` (`stonks users deploy-token`).
+
 A personal token never places, changes or cancels a real-money order: those need a fresh second factor, which only the console with 2FA has (REQ-API-AUTH-10).
 
 ## Limits and lockout
@@ -186,7 +188,7 @@ Sign-in has three counters, each five failures in 15 minutes:
 - wrong second-factor codes per account,
 - all failures per client IP.
 
-Failed bearer tokens (a wrong, revoked or expired `stk_...` token, or a wrong shared token) count toward the per-IP counter too. So once an address has five failures of any kind, its sign-ins and its tokens both get `429` until the window ends. A right token is never counted.
+Failed bearer tokens (a wrong, revoked or expired `stk_...` token, or a wrong shared token) have a fourth counter with the same rule, per client IP. Once an address has five of them, every further failed token gets `429` until the window ends. A right token always works and is never counted, and failed tokens never block a sign-in. So a client left running with a dead token cannot lock out the people behind the same address.
 
 When one is full, tries get `429` with a `Retry-After` header. A right password resets the password counter only. The code counter resets only on a right code, so a stolen password does not buy more code guesses. A TOTP code is never accepted twice.
 
@@ -244,7 +246,7 @@ Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can 
 
 1. Make a key with `uv run python -m stonks.security keygen`, put it first in `STONKS_SECRET_KEYS` (keep the old one after it) and restart the app.
 2. Run `uv run stonks security rewrap`. It seals every stored secret again under the new key: second factors, broker credentials, calendar links and queued account emails. `--dry-run` only counts. It prints the keys still in use and writes one `security.secrets_rewrapped` audit row.
-3. When it says only the new key is in use, remove the old key and restart.
+3. When it says only the new key is in use, remove the old key and restart. Keep the old key in your password manager as long as you keep backups made before the rotation: their secrets are still sealed under it.
 
 A secret no key opens is counted as "cannot open" and left alone. Which columns hold sealed secrets is a registry (`src/stonks/security/sealed_columns/`), one module per column.
 

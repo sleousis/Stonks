@@ -389,19 +389,36 @@ class AuthService:
 
     @staticmethod
     def _ip_check(ip: str, since: str) -> tuple[str, list[Any]]:
-        """Failed sign-ins, second-factor codes and bearer tokens from one
-        address in the window: one counter for all of them."""
+        """Failed passwords and second-factor codes from one address in the
+        window. Failed bearer tokens have their own counter."""
         return (
             "SELECT created_at FROM login_attempts WHERE ip = ? AND success = 0"
-            " AND created_at > ? ORDER BY id",
+            " AND stage <> 'token' AND created_at > ? ORDER BY id",
             [ip, since],
         )
 
-    def _check_ip_limit(self, state: SqliteState, ip: str) -> None:
+    def _count_failed_token(self, ip: str) -> None:
+        """Record a failed bearer token from ``ip``, or raise
+        :class:`TooManyAttempts` when the address has used up the window's
+        failures. Same limit and window as a sign-in, but a counter of its
+        own: a client left running with a dead token must not lock the
+        people behind its address out of signing in."""
         now = self._now()
         since = _iso(now - timedelta(minutes=self.settings.failure_window_minutes))
-        query, params = self._ip_check(ip, since)
-        self._enforce(state.sql(query, params), now)
+        with self._state() as state:
+            self._enforce(
+                state.sql(
+                    "SELECT created_at FROM login_attempts WHERE ip = ? AND success = 0"
+                    " AND stage = 'token' AND created_at > ? ORDER BY id",
+                    [ip, since],
+                ),
+                now,
+            )
+            state.execute(
+                "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
+                " VALUES (NULL, ?, 'token', 0, ?)",
+                [ip, _iso(now)],
+            )
 
     def _enforce(self, rows: list[Any], now: datetime) -> None:
         if len(rows) >= self.settings.max_failures:
@@ -568,24 +585,19 @@ class AuthService:
     # ---- bearer tokens ---------------------------------------------------------
 
     def principal_for_bearer(self, token: str, *, ip: str | None = None) -> Principal:
-        """The principal of a bearer token. Failed tokens count toward the
-        same per-IP limit as failed sign-ins (REQ-API-AUTH-19): past it,
-        every credential from that address is 429 until the window ends."""
-        if ip:
-            with self._state() as state:
-                self._check_ip_limit(state, ip)
+        """The principal of a bearer token. Failed tokens are limited per
+        client IP like failed sign-ins (REQ-API-AUTH-19): past the limit a
+        wrong token is 429 until the window ends. The token is checked
+        first, so a good one always works, also next to a broken client on
+        the same address. Tokens are long random values, so that tells a
+        guesser nothing."""
         try:
             if looks_like_api_token(token):
                 return self._principal_for_api_token(token)
             return self._principal_for_legacy(token)
         except NotAuthenticated:
             if ip:
-                with self._state() as state:
-                    state.execute(
-                        "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
-                        " VALUES (NULL, ?, 'token', 0, ?)",
-                        [ip, _iso(self._now())],
-                    )
+                self._count_failed_token(ip)
             raise
 
     def _principal_for_api_token(self, token: str) -> Principal:
@@ -652,14 +664,14 @@ class AuthService:
         return _release(self._version()) <= _release(last)
 
     def _principal_for_legacy(self, token: str) -> Principal:
-        configured = self._legacy_token()
-        if not configured:
-            raise AuthNotConfigured("API token not configured; set STONKS_API_TOKEN")
         if not self.legacy_token_accepted():
             raise NotAuthenticated(
                 "the shared STONKS_API_TOKEN stopped working after version "
                 f"{self.settings.legacy_token_last_version}. Use a personal API token (stk_...)"
             )
+        configured = self._legacy_token()
+        if not configured:
+            raise AuthNotConfigured("API token not configured; set STONKS_API_TOKEN")
         if not hmac.compare_digest(token.encode("utf-8"), configured.encode("utf-8")):
             raise NotAuthenticated()
         if not self._legacy_warned:

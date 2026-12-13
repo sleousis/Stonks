@@ -64,11 +64,11 @@ def test_the_last_version_is_a_setting(db):
     assert later.legacy_token_accepted() is False
 
 
-def test_the_shipped_default_last_version_is_this_release():
-    from stonks import __version__
-
-    assert AuthSettings().legacy_token_last_version == "1.0.0"
-    assert __version__ == "1.0.0", "a new release refuses STONKS_API_TOKEN (ACCT3)"
+@pytest.mark.parametrize("version", ["1.0.1", "1.1.0", "2.0.0"])
+def test_any_release_after_1_0_0_refuses_it_by_default(db, version):
+    svc = make_service(db, version=lambda: version)  # no token set: same sentence
+    with pytest.raises(NotAuthenticated, match=r"stopped working after version 1\.0\.0"):
+        svc.principal_for_bearer("legacy-token-123")
 
 
 # ---- REQ-ACCT-OPS-5: a busy state database is 503 with Retry-After, never a hang ---------
@@ -104,27 +104,30 @@ def test_other_database_errors_are_not_called_busy(db):
 # ---- REQ-API-AUTH-19: failed bearer tokens count per IP, token life is audited ----------
 
 
-def test_failed_bearer_tokens_are_limited_per_client_ip(db):
-    svc = make_service(db, legacy="legacy-token-123")
+def test_failed_bearer_tokens_are_limited_per_client_ip(db, clock):
+    svc = make_service(db, clock=clock)
     for _ in range(AuthSettings().max_failures):
         with pytest.raises(NotAuthenticated):
             svc.principal_for_bearer("stk_wrongwrongwrong_xxxx", ip="10.0.0.9")
     with pytest.raises(TooManyAttempts) as caught:
-        svc.principal_for_bearer("legacy-token-123", ip="10.0.0.9")
+        svc.principal_for_bearer("stk_otherotherother_xxxx", ip="10.0.0.9")
     assert int(caught.value.headers["Retry-After"]) >= 1
-    # Another address is not held back, and neither is a call without one.
-    assert svc.principal_for_bearer("legacy-token-123", ip="10.0.0.10").via == "legacy"
-    assert svc.principal_for_bearer("legacy-token-123").via == "legacy"
+    # Another address has its own count, and the window ends.
+    with pytest.raises(NotAuthenticated):
+        svc.principal_for_bearer("stk_wrongwrongwrong_xxxx", ip="10.0.0.10")
+    clock.advance(minutes=AuthSettings().failure_window_minutes + 1)
+    with pytest.raises(NotAuthenticated):
+        svc.principal_for_bearer("stk_wrongwrongwrong_xxxx", ip="10.0.0.9")
 
 
-def test_failed_tokens_and_failed_passwords_share_the_ip_counter(db):
+def test_a_client_with_a_dead_token_does_not_lock_out_its_address(db):
     add_user(db, "alice@example.com")
-    svc = make_service(db)
+    svc = make_service(db, legacy="legacy-token-123")
     for _ in range(AuthSettings().max_failures):
         with pytest.raises(NotAuthenticated):
             svc.principal_for_bearer("stk_wrongwrongwrong_xxxx", ip="10.0.0.9")
-    with pytest.raises(TooManyAttempts):
-        svc.login("alice@example.com", PASSWORD, ip="10.0.0.9")
+    assert svc.login("alice@example.com", PASSWORD, ip="10.0.0.9").next_step == "enrol"
+    assert svc.principal_for_bearer("legacy-token-123", ip="10.0.0.9").via == "legacy"
 
 
 def test_a_good_token_is_not_counted(db):
