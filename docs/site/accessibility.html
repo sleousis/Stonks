@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stonks accessibility statement</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav class="top" aria-label="Docs"><a href="./">Docs home</a></nav>
+<main id="main">
+  <h1>Accessibility statement</h1>
+  <p class="muted">Last reviewed on 13 December 2026.</p>
+  <p>We want everyone to be able to use Stonks. This statement covers the Stonks web console and this docs site.</p>
+
+  <h2>How well Stonks conforms</h2>
+  <p>The target is the Web Content Accessibility Guidelines (WCAG) 2.2, level AA. Stonks <strong>partially conforms</strong>: most of it meets the target, and the known gaps are below.</p>
+  <p>This is our own assessment. It rests on automatic checks with axe-core, on a desktop and a phone screen size, which run with the browser tests. Automatic checks find only part of all problems. No outside expert has audited Stonks, and we have not yet tested it fully with screen readers.</p>
+
+  <h2>Known gaps in the console</h2>
+  <ul>
+    <li>No test walks every page by keyboard alone, so focus order or hidden focus may be wrong in places.</li>
+    <li>Some charts have no text version of their key numbers.</li>
+    <li>Not every live update, such as a fill or job progress, is announced to screen readers.</li>
+    <li>Some drag actions may have no other way to do the same thing.</li>
+    <li>Some touch targets may be smaller than 44 by 44 pixels.</li>
+    <li>Pages are checked at phone width but not at 200% zoom.</li>
+    <li>If the admin turns on the optional hCaptcha check for sign-up, it can show a puzzle.</li>
+  </ul>
+
+  <h2>Known gaps in the docs site</h2>
+  <ul>
+    <li><a href="rest.html">Swagger UI</a> and <a href="redoc.html">ReDoc</a> are viewers made by others. Their heading order, and in Swagger UI also some contrast and nested buttons, do not meet the target. The <a href="reference.html">REST reference</a> shows the same routes and does.</li>
+  </ul>
+
+  <h2>Tell us about a problem</h2>
+  <p>Each Stonks is run by its own admin. If something stops you, contact the admin of the Stonks you use: the person who gave you its address or approved your account. Say which page it was, what you tried and what you use, for example a screen reader or a keyboard. You can also ask for the information in another form.</p>
+  <p>For a problem in the software itself or on this site, you or your admin can open an <a href="https://github.com/sleousis/Stonks/issues">issue on GitHub</a>. Issues are public, so leave out names, account details and amounts.</p>
+</main>
+</body>
+</html>

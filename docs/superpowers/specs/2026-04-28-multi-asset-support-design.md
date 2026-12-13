@@ -1,13 +1,13 @@
-# Multi-asset support — design
+# Multi-asset support: design
 
 **Status:** approved · **Date:** 2026-04-28 · **Branch:** `feature/multi-asset-support`
 
-The system is currently equity-only: schemas, lake tables, EODHD adapter, strategies, the ranker — every layer is shaped around stocks. This change adds **crypto, commodities, and bonds** as first-class asset classes alongside equities, with the architectural seams to plug in more later.
+The system is currently equity-only: schemas, lake tables, EODHD adapter, strategies, the ranker. Every layer is shaped around stocks. This change adds **crypto, commodities, and bonds** as first-class asset classes alongside equities, with the architectural seams to plug in more later.
 
 Scope locked at design time: option **B** from brainstorm.
 - Seams + bars work for every class (already does, since `bars` is interval-aware and asset-agnostic).
 - Add small **per-class profile tables** capturing the metadata that's actually load-bearing for non-equity strategies.
-- Equity-specific tables (fundamentals, dividends, insiders, analysts, ESG, splits, …) stay equity-only — they just don't get rows for non-equity instruments.
+- Equity-specific tables (fundamentals, dividends, insiders, analysts, ESG, splits, …) stay equity-only: they just don't get rows for non-equity instruments.
 - Backtester / Broker / Portfolio explicitly out of scope: the bar-driven engine already handles any class; quirks specific to crypto 24/7 sessions, futures contract roll, and bond accrued-interest are deferred until a strategy actually requires them.
 
 ## 1. Asset-class taxonomy
@@ -24,7 +24,7 @@ Reserved set; future additions (`forex`, `fund`, `index`) are non-breaking.
 
 ### Table rename: `tickers` → `instruments`
 
-`tickers` was always the abstract instrument table — CUSIP / ISIN / OpenFigi / LEI live there, the comment block already calls the row "the abstract instrument". The name was equity-loaded, and now matters: a crypto row in a table called `tickers` reads wrong. One-time rename, all downstream column references stay named `ticker` (the access key).
+`tickers` was always the abstract instrument table. CUSIP / ISIN / OpenFigi / LEI live there, and the comment block already calls the row "the abstract instrument". The name was equity-loaded, and now matters: a crypto row in a table called `tickers` reads wrong. One-time rename, all downstream column references stay named `ticker` (the access key).
 
 ### New column: `instruments.asset_class`
 
@@ -32,9 +32,9 @@ Reserved set; future additions (`forex`, `fund`, `index`) are non-breaking.
 
 ### Equity-only tables: unchanged
 
-`fundamentals`, `dividends`, `insider_transactions`, `news`, `news_sentiment`, `earnings_announcements`, `analyst_forecasts`, `analyst_ratings`, `institutional_holders`, `esg_snapshots`, `esg_activities`, `cross_listings`, `officers`, `ticker_snapshots`, `shares_outstanding`, `employee_count`, `segmentation`, `stock_splits`, `market_cap_history` — all keep the same shape and PK `(ticker, …)`. They simply have zero rows for crypto/bond/commodity tickers.
+`fundamentals`, `dividends`, `insider_transactions`, `news`, `news_sentiment`, `earnings_announcements`, `analyst_forecasts`, `analyst_ratings`, `institutional_holders`, `esg_snapshots`, `esg_activities`, `cross_listings`, `officers`, `ticker_snapshots`, `shares_outstanding`, `employee_count`, `segmentation`, `stock_splits`, `market_cap_history` all keep the same shape and PK `(ticker, …)`. They simply have zero rows for crypto/bond/commodity tickers.
 
-No FK enforcement against `instruments(id)` — preserves the existing pragma of soft, soft-failing ingest where a profile may arrive after its first price bar.
+No FK enforcement against `instruments(id)`. This preserves the existing pragma of soft, soft-failing ingest where a profile may arrive after its first price bar.
 
 ### New per-class profile tables
 
@@ -92,7 +92,7 @@ One file: `store/migrations_duckdb/007_multi_asset.sql`. Steps:
 1. `ALTER TABLE tickers RENAME TO instruments`
 2. `ALTER TABLE instruments ADD COLUMN asset_class VARCHAR`
 3. `UPDATE instruments SET asset_class = 'equity' WHERE asset_class IS NULL`
-4. *(Don't enforce NOT NULL at SQL layer — Pydantic enforces the literal at insert time. Backfill above ensures every existing row has a value.)*
+4. *(Don't enforce NOT NULL at SQL layer: Pydantic enforces the literal at insert time. Backfill above ensures every existing row has a value.)*
 5. `CREATE TABLE crypto_profiles / bond_profiles / bond_yield_history / commodity_contracts` (DDL above)
 
 ### `prices` view dependency
@@ -127,10 +127,10 @@ Append upserts for the four new bundle fields. Empty / `None` entries no-op via 
 
 ### `EodhdSource` extensions
 
-- New helper `classify(ticker: str) -> AssetClass`: suffix-based — `.CC` → crypto, `.COMM` → commodity, `.GBOND` → bond, anything else → equity.
-- `fetch_fundamentals` and equity-only metadata sub-fetches (dividends, insiders, analysts, ESG, splits, holders, officers, earnings, …) short-circuit to empty when `classify(ticker) != "equity"` — no HTTP request.
+- New helper `classify(ticker: str) -> AssetClass`: suffix-based, `.CC` → crypto, `.COMM` → commodity, `.GBOND` → bond, anything else → equity.
+- `fetch_fundamentals` and equity-only metadata sub-fetches (dividends, insiders, analysts, ESG, splits, holders, officers, earnings, …) short-circuit to empty when `classify(ticker) != "equity"`, with no HTTP request.
 - `fetch_metadata` populates `crypto_profile` for `.CC` tickers using EODHD's General endpoint (it returns symbol/blockchain/supply for crypto).
-- `fetch_metadata` for `.COMM` and `.GBOND` populates `commodity_contract` / `bond_profile` from whatever EODHD's General endpoint exposes; fields the vendor doesn't provide stay `None`. Free-tier coverage of these classes is thin — that's expected, fields stay null, soft-fail per ticker.
+- `fetch_metadata` for `.COMM` and `.GBOND` populates `commodity_contract` / `bond_profile` from whatever EODHD's General endpoint exposes; fields the vendor doesn't provide stay `None`. Free-tier coverage of these classes is thin. That is expected, fields stay null, soft-fail per ticker.
 - Each new parser is unit-testable from a captured fixture (`parse_crypto_profile_response`, `parse_bond_profile_response`, `parse_commodity_contract_response`).
 
 ## 5. Strategy + ranking + CLI
@@ -152,15 +152,15 @@ Implementation: one extra join against `instruments` in the universe-discovery q
 
 ### CLI
 
-- `stonks ingest prices --tickers BTC-USD.CC` — works without changes (asset class inferred from suffix; equity-only fetches short-circuit).
-- `stonks ingest metadata --tickers BTC-USD.CC` — same.
-- `stonks registry list --asset-class crypto` — new optional filter; intersection with `--status` if both provided.
-- `stonks tick --asset-class crypto` — new optional filter; restricts the universe to instruments of the given class for the tick.
+- `stonks ingest prices --tickers BTC-USD.CC`: works without changes (asset class inferred from suffix; equity-only fetches short-circuit).
+- `stonks ingest metadata --tickers BTC-USD.CC`: same.
+- `stonks registry list --asset-class crypto`: new optional filter; intersection with `--status` if both provided.
+- `stonks tick --asset-class crypto`: new optional filter; restricts the universe to instruments of the given class for the tick.
 
 ## 6. Out of scope (called out so we don't accidentally drift)
 
 - **Backtester sessions**: 24/7 crypto markets, futures contract roll, bond accrued-interest pricing. Today's daily bar engine works for all classes; quirk-aware behavior is deferred.
-- **Broker** abstractions: live broker per asset class (e.g. crypto exchange API, bond OTC desk) — `SimulatedBroker` keeps working, real per-class brokers are a future change.
+- **Broker** abstractions: live broker per asset class (e.g. crypto exchange API, bond OTC desk): `SimulatedBroker` keeps working, real per-class brokers are a future change.
 - **Asset-class-specific objectives / survival tests**: the existing four (OOS, period stability, perturbation, drift) are class-agnostic; no changes needed now.
 - **Cross-asset portfolio risk**: no notion of currency translation, asset-class allocation limits, or correlation-aware sizing. Out of scope.
 - **Continuous futures construction**: if/when commodity strategies need a continuous-front-month synthetic series, that's a separate ingestion path.
@@ -171,7 +171,7 @@ Following the project's TDD rule + hermetic-default rule:
 - Unit tests for asset-class classifier (`tests/unit/test_eodhd_asset_class.py`).
 - Unit tests for new parsers using captured EODHD fixtures (`tests/unit/test_eodhd_crypto_parsing.py`, etc.).
 - Unit tests for `MetadataBundle` extension (`tests/unit/test_ingest_schemas.py` extension).
-- Integration test for migration 007 — confirm rename + column add + backfill (`tests/integration/test_lake_multi_asset.py`).
+- Integration test for migration 007: confirm rename + column add + backfill (`tests/integration/test_lake_multi_asset.py`).
 - Integration test for the new lake upsert methods (each new table).
 - Integration test for `IngestPipeline` upserting a non-equity bundle.
 - Integration test for `Ranker` asset-class filtering.
@@ -187,4 +187,4 @@ Following the project's TDD rule + hermetic-default rule:
 
 ## 9. Migration & rollback
 
-The rename (`tickers` → `instruments`) is a one-way change in this codebase. Rollback path: if migration 007 fails, the transaction wrapper in `DuckDBLake.migrate()` rolls back the SQL but `schema_migrations` won't record version 7, so re-running is safe. No data is lost — only the table name changes; row contents are preserved.
+The rename (`tickers` → `instruments`) is a one-way change in this codebase. Rollback path: if migration 007 fails, the transaction wrapper in `DuckDBLake.migrate()` rolls back the SQL but `schema_migrations` won't record version 7, so re-running is safe. No data is lost: only the table name changes; row contents are preserved.

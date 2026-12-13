@@ -22,6 +22,7 @@ uv run pytest tests/unit/test_params_spec.py -k "tunable"   # one test by path +
 STONKS_RUN_LIVE_TESTS=1 uv run pytest -m live   # live API contract tests (real keys in .env)
 uv run ruff check . && uv run ruff format .
 uv run python -m tools.pyright_gate            # pyright, fails on errors not in the baseline
+uv run python -m tools.docs_check              # docs rules: no em dash, one topic per page; --wiki FOLDER checks a wiki checkout
 uv run pytest -n auto --cov --cov-report=json && uv run python -m tools.coverage_gate coverage.json
 uv run --with cosmic-ray python -m tools.mutation --only pnl   # mutation testing (slow)
 
@@ -191,7 +192,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - Logging via `stonks.logging.get_logger(name)` (structlog JSON). Cross-block actions carry a `run_id` / `tick_id` so logs correlate.
 - Free-tier EODHD only returns EOD prices; the fundamentals endpoint returns a text error. Live fundamentals tests skip on that signal, never fail.
 - **`Literal` vs `Enum`.** Default to `Literal[...]` for closed sets of string tags that cross serialization boundaries (DB columns, JSON, vendor APIs). Use `StrEnum` when the set grows behavior, needs iteration, or named symbols read better (e.g. `Role`, `Mode`).
-- Docs: plain, short English, one topic per page, no em dashes. `docs/api/*` and `docs/mcp.md` are generated.
+- Docs: plain, short English, one topic per page, no em dashes. `docs/api/*`, `docs/site/examples.html` and `docs/mcp.md` are generated.
 
 ## Known external limits
 

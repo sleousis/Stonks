@@ -7,8 +7,9 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav class="top"><a href="./">Docs home</a><a href="rest.html">REST API</a><a href="mcp-tools.json">mcp-tools.json</a></nav>
-<main>
+<a class="skip" href="#main">Skip to content</a>
+<nav class="top" aria-label="Docs"><a href="./">Docs home</a><a href="reference.html">REST reference</a><a href="mcp-tools.json">mcp-tools.json</a></nav>
+<main id="main">
   <h1>MCP tools</h1>
   <p class="muted">Tools exposed by <code>stonks mcp</code>. It is a client of the REST API, so
     <code>stonks serve</code> must be running.</p>
@@ -30,6 +31,9 @@
     for (const c of children) node.append(c);
     return node;
   }
+
+  // A wide table scrolls in its own box, also by keyboard.
+  const scrollBox = (label) => ({ class: "table-wrap", role: "group", tabindex: "0", "aria-label": label });
 
   function kindOf(t) {
     if (t.annotations.read_only) return "read";
@@ -65,7 +69,7 @@
     const names = Object.keys(props);
     if (!names.length) return el("p", { class: "muted" }, "No inputs.");
     const required = new Set(t.input_schema.required || []);
-    const head = el("tr", {}, ...["Input", "Type", "Req.", "Default", "Description"].map((h) => el("th", {}, h)));
+    const head = el("tr", {}, ...["Input", "Type", "Req.", "Default", "Description"].map((h) => el("th", { scope: "col" }, h)));
     const rows = names.map((n) => {
       const p = props[n];
       const dflt = "default" in p ? JSON.stringify(p.default) : "";
@@ -74,7 +78,7 @@
         el("td", {}, required.has(n) ? "yes" : "no"), el("td", {}, el("code", {}, dflt)),
         el("td", {}, descOf(p)));
     });
-    return el("div", { class: "table-wrap" }, el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
+    return el("div", scrollBox("Inputs of " + t.name), el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
   }
 
   function card(t) {
@@ -94,9 +98,9 @@
     }
     const res = ref.resources.map((r) => el("tr", {}, el("td", {}, el("code", {}, r.uri)), el("td", {}, r.mime_type || ""), el("td", {}, r.description)));
     if (res.length) {
-      const head = el("tr", {}, ...["URI", "Type", "Description"].map((h) => el("th", {}, h)));
+      const head = el("tr", {}, ...["URI", "Type", "Description"].map((h) => el("th", { scope: "col" }, h)));
       document.getElementById("resources").append(el("h2", {}, "Resources"),
-        el("div", { class: "table-wrap" }, el("table", {}, el("thead", {}, head), el("tbody", {}, ...res))));
+        el("div", scrollBox("Resources"), el("table", {}, el("thead", {}, head), el("tbody", {}, ...res))));
     }
     // Cards are rendered after load, so jump to a #tool link by hand.
     const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));

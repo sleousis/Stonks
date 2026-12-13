@@ -21,6 +21,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## account endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#account)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | DELETE | `/api/account` | Delete My Account | `account.delete` | [DeleteAccountRequest](#deleteaccountrequest) |  |
@@ -32,11 +34,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## alerts endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#alerts)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/alerts` | List Alerts | sign-in |  | [Page_AlertView_](#page_alertview_) |
 
 ## assistant endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#assistant)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -125,6 +131,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## audit endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#audit)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/audit` | List Audit Log | `audit.read` |  | [Page_AuditEntryView_](#page_auditentryview_) |
@@ -132,6 +140,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/audit/facets` | Audit Facets | `audit.read` |  | [AuditFacetsView](#auditfacetsview) |
 
 ## auth endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#auth)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -183,6 +193,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## backups endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#backups)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/backups` | List Backups | `operations.run` |  | [Page_BackupView_](#page_backupview_) |
@@ -194,6 +206,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## brokers endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#brokers)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/brokers` | Get Broker Info | sign-in |  | [BrokerInfo](#brokerinfo) |
@@ -201,6 +215,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/brokers/gateways` | Get Broker Gateways | `data.read` |  | [GatewayHealthView](#gatewayhealthview) |
 
 ## calendars endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#calendars)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -223,6 +239,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## catalog endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#catalog)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/catalog/asset-classes` | List Asset Classes | sign-in |  | list[string] |
@@ -230,6 +248,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/catalog/strategies` | List Strategy Classes | sign-in |  | list[[StrategyClassInfo](#strategyclassinfo)] |
 
 ## charts endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#charts)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -239,6 +259,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | sign-in |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#connections)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -255,11 +277,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## console endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#console)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/console/events` | Stream Console Events | `data.read` |  | SSE of [JobEvent](#jobevent) |
 
 ## controls review endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#controls-review)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -267,6 +293,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/controls-review/sign-off` | Sign Off Controls Review | `operations.run` | [SignOffRequest](#signoffrequest) | [ControlsReviewView](#controlsreviewview) |
 
 ## data rules endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#data-rules)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -277,6 +305,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## demo endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#demo)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/demo` | Get Demo | sign-in |  | [DemoPortfolioView](#demoportfolioview) |
@@ -284,6 +314,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/demo` | Remove Demo | `data.read` |  |  |
 
 ## deploys endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#deploys)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -302,6 +334,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## execution endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#execution)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/execution/algos` | List Execution Algos | sign-in |  | [AlgoList](#algolist) |
@@ -313,6 +347,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/portfolios/{portfolio_id}/execution-algos` | Clear Execution Algo | `portfolio.manage` |  |  |
 
 ## exports endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#exports)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -328,6 +364,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## factors endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#factors)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/factors` | List Factors | sign-in |  | [FactorCatalogView](#factorcatalogview) |
@@ -339,11 +377,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## fx endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#fx)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/fx/rate` | Get Fx Rate | sign-in |  | [FxRateView](#fxrateview) |
 
 ## halts endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#halts)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -359,6 +401,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## health endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#health)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/health` | Liveness probe | none |  | [Health](#health) |
@@ -370,6 +414,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/health/run` | Run Health Checks | `operations.run` | [HealthRunRequest](#healthrunrequest) | [HealthReportView](#healthreportview) |
 
 ## ingest endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#ingest)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -385,6 +431,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## insights endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#insights)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/insights` | Get Insights | sign-in |  | [InsightsView](#insightsview) |
@@ -395,6 +443,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## jobs endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#jobs)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/jobs` | List Jobs | sign-in |  | [Page_Job_](#page_job_) |
@@ -404,6 +454,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/jobs/{job_id}/stream-token` | Create Stream Token | `data.read` |  | [StreamToken](#streamtoken) |
 
 ## journal endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#journal)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -427,6 +479,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/trades/{trade_id}/review-history` | List Journal Review History | sign-in |  | [Page_ReviewVersionView_](#page_reviewversionview_) |
 
 ## lab endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#lab)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -453,6 +507,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## lab-worker endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#lab-worker)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | POST | `/api/lab/worker/claim` | Claim Job | `lab.worker` | [WorkerRef](#workerref) | [ClaimResult](#claimresult) |
@@ -464,6 +520,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/lab/worker/stop` | Stop Worker | `lab.worker` | [WorkerRef](#workerref) | [WorkerStopped](#workerstopped) |
 
 ## live endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#live)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -484,6 +542,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## market endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#market)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/market/bars` | Get Bars | sign-in |  | [BarSeries](#barseries) |
@@ -496,6 +556,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
 
 ## model-versions endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#model-versions)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -511,6 +573,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## notifications endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#notifications)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/notifications` | List Notifications | sign-in |  | [FeedView](#feedview) |
@@ -525,6 +589,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## onboarding endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#onboarding)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/onboarding` | Get Onboarding | sign-in |  | [OnboardingView](#onboardingview) |
@@ -533,6 +599,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/onboarding/system` | Get System Checklist | `operations.run` |  | [SystemChecklistView](#systemchecklistview) |
 
 ## operations endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#operations)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -546,6 +614,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## options endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#options)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | POST | `/api/options/backtests` | Start Backtest | `lab.run` | [OptionsBacktestRequest](#optionsbacktestrequest) | [Job](#job) |
@@ -558,6 +628,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/options/underlyings` | List Underlyings | `data.read` |  | [Page_OptionUnderlyingView_](#page_optionunderlyingview_) |
 
 ## orders endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#orders)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -582,6 +654,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## platform endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#platform)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/platform` | Host, GPU, containers and log counts from the platform monitor | `platform.read` |  | [PlatformView](#platformview) |
@@ -590,11 +664,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## pnl endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#pnl)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/pnl` | Get Pnl | sign-in |  | [PnlSeries](#pnlseries) |
 
 ## portfolio endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#portfolio)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -611,6 +689,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## price-alerts endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#price-alerts)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/price-alerts` | List Price Alerts | sign-in |  | [Page_PriceAlertView_](#page_pricealertview_) |
@@ -623,6 +703,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## push endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#push)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/push/subscriptions` | List Push Subscriptions | sign-in |  | [Page_PushDeviceView_](#page_pushdeviceview_) |
@@ -633,6 +715,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## reconcile endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#reconcile)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/reconcile/reports` | List Reconcile Reports | `data.read` |  | [Page_ReconcileReportView_](#page_reconcilereportview_) |
@@ -640,11 +724,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## requests endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#requests)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/requests/{key}` | What became of a POST, by its Idempotency-Key | `data.read` |  | [RequestOutcome](#requestoutcome) |
 
 ## retirement-choices endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#retirement-choices)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -652,6 +740,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/retirement-choices/{choice_id}/answer` | Answer Retirement Choice | `portfolio.trade` | [RetirementChoiceAnswer](#retirementchoiceanswer) | [RetirementChoiceView](#retirementchoiceview) |
 
 ## risk endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#risk)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -664,6 +754,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## schedule endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#schedule)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/schedule` | Get Schedule | sign-in |  | [ScheduleView](#scheduleview) |
@@ -671,6 +763,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/schedule/{job}/run-now` | Run Now | `operations.run` | [RunNowRequest](#runnowrequest) | [RunNowView](#runnowview) |
 
 ## screener endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#screener)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -694,6 +788,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## shadow endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#shadow)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/shadow/decisions` | List Shadow Decisions | sign-in |  | [Page_ShadowDecisionView_](#page_shadowdecisionview_) |
@@ -702,11 +798,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## sources endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#sources)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/sources` | List Sources | sign-in |  | list[[DataSourceInfo](#datasourceinfo)] |
 
 ## starter endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#starter)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -714,6 +814,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/starter/install` | Install Starter Set | `operations.run` |  | [StarterInstallView](#starterinstallview) |
 
 ## statement-imports endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#statement-imports)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -726,11 +828,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## statements endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#statements)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statements/flags` | List Statement Flags | sign-in |  | [Page_StatementFlagView_](#page_statementflagview_) |
 
 ## status endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#status)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -738,6 +844,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/status/page` | Where the public status page is | sign-in |  | [StatusPageView](#statuspageview) |
 
 ## strategies endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#strategies)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -755,6 +863,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## stream endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#stream)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/stream/engine-books` | List Engine Books | `data.read` |  | [EngineBooksView](#enginebooksview) |
@@ -762,6 +872,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/stream/status` | Get Stream Status | `data.read` |  | [StreamStatusView](#streamstatusview) |
 
 ## studio endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#studio)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -783,6 +895,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## subscriptions endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#subscriptions)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/subscriptions` | List Subscriptions | `data.read` |  | [Page_SubscriptionView_](#page_subscriptionview_) |
@@ -790,6 +904,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/subscriptions/{subscription_id}` | Update Subscription | `paper.manage` | [SubscriptionUpdate](#subscriptionupdate) | [SubscriptionView](#subscriptionview) |
 
 ## system-settings endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#system-settings)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -799,6 +915,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/settings/system/{key}/reset` | Reset System Setting | `settings.manage` | [SystemSettingReset](#systemsettingreset) | [SystemSettingView](#systemsettingview) |
 
 ## tax endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#tax)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -816,6 +934,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## tca endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#tca)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/tca/journal` | List Journal | sign-in |  | [Page_JournalEntryView_](#page_journalentryview_) |
@@ -826,6 +946,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## telegram endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#telegram)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/telegram/link` | Get Link | sign-in |  | [TelegramLinkView](#telegramlinkview) |
@@ -833,6 +955,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/telegram/link-code` | Create Link Code | `notifications.self` |  | [TelegramLinkCodeView](#telegramlinkcodeview) |
 
 ## ticks endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#ticks)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -842,6 +966,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/ticks/{tick_id}` | Get Tick | sign-in |  | [TickRunWithOrders](#tickrunwithorders) |
 
 ## universes endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#universes)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -861,6 +987,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PUT | `/api/universes/{universe_id}/sharing` | Share Universe | `lab.run` | [UniverseSharing](#universesharing) | [UniverseView](#universeview) |
 
 ## watchlists endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#watchlists)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|

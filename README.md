@@ -140,7 +140,7 @@ Server sizes and limits are in [Capacity and cost](docs/capacity.md). For the fu
 
 ## Documentation
 
-**For traders.** [Guides and glossary](https://github.com/sleousis/Stonks/wiki) · [Without a broker](docs/without-a-broker.md) · [Strategies](docs/strategies/README.md) · [Journal](docs/journal.md) · [Tax](docs/tax.md)
+**For traders.** [Guides and glossary](https://github.com/sleousis/Stonks/wiki) · [Accessibility](https://sleousis.github.io/Stonks/accessibility.html) · [Without a broker](docs/without-a-broker.md) · [Strategies](docs/strategies/README.md) · [Journal](docs/journal.md) · [Tax](docs/tax.md)
 
 **For operators.** [Deploy](docs/deploy.md) · [Operations](docs/operations.md) · [Capacity and cost](docs/capacity.md) · [Backfill](docs/backfill.md) · [Security](docs/security.md)
 
