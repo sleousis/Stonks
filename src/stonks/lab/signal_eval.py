@@ -84,6 +84,7 @@ from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.strategies._common import decision_interval
 from stonks.strategies.base import strategy_data_tickers
+from stonks.strategies.soft_fail import TickerScorer
 
 _log = get_logger("stonks.lab.signal_eval")
 
@@ -280,18 +281,27 @@ def _unpicklable(strategy: Any, dataset: Any, *objects: Any) -> str | None:
     return None
 
 
-def _score_ticker(strategy: Strategy, dataset: Any, task: tuple[str, list[datetime]]) -> np.ndarray:
+def _score_ticker(
+    strategy: Strategy, dataset: Any, task: tuple[str, list[datetime]]
+) -> tuple[np.ndarray, str | None]:
+    """The ticker's scores, and the error when the strategy raised on every
+    one of them (a stamp it raises on has no score)."""
     ticker, stamps = task
     out = np.full(len(stamps), np.nan)
+    scorer = TickerScorer(strategy)
     # each score decides on a bar of the dataset's interval, so it sees a
     # daily close only after that day ends (RS-03, BE-21)
     with decision_interval(getattr(dataset, "interval", None)):
         for k, as_of in enumerate(stamps):
-            value = strategy.estimate_return(ticker, as_of, dataset.lake)
+            value = scorer.estimate(ticker, as_of, dataset.lake)
             if value is not None:
                 v = float(value)
                 out[k] = v if math.isfinite(v) else np.nan
-    return out
+    try:
+        scorer.raise_if_never_scored()
+    except Exception as exc:
+        return out, f"{type(exc).__name__}: {exc}"
+    return out, None
 
 
 def scores_on(
@@ -318,7 +328,10 @@ def scores_on(
     values = np.full((len(timeline), len(columns)), np.nan)
     if tasks:
         results = map_over_tickers(_score_ticker, strategy, dataset, tasks, max_workers=max_workers)
-        for (j, rows), scores in zip(where, results, strict=True):
+        errors = [error for _, error in results if error is not None]
+        if len(errors) == len(results):
+            raise RuntimeError(f"the strategy raised on every ticker: {errors[0]}")
+        for (j, rows), (scores, _error) in zip(where, results, strict=True):
             values[rows, j] = scores
     return pd.DataFrame(values, index=timeline, columns=columns)
 

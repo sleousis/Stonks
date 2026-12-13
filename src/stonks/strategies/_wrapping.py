@@ -60,6 +60,23 @@ _USER_NAMESPACE = "stonks_user_strategies"
 _USER_MODULE = re.compile(rf"^{_USER_NAMESPACE}\.[a-z0-9_]{{1,80}}$")
 
 
+def runs_user_code(strategy: Any, *params: Mapping[str, Any] | None) -> bool:
+    """Whether ``strategy`` (a class or an instance) is a code strategy, or
+    ``params`` (its own params included) name one to wrap."""
+    cls = strategy if isinstance(strategy, type) else type(strategy)
+    if str(cls.__module__).startswith(f"{_USER_NAMESPACE}."):
+        return True
+    return any(_names_user_code(p) for p in (getattr(strategy, "params", None), *params))
+
+
+def _names_user_code(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.startswith(f"{_USER_NAMESPACE}.")
+    if isinstance(value, Mapping):
+        return any(_names_user_code(v) for v in value.values())
+    return False
+
+
 _catalog_cache: dict[str, type] | None = None
 
 

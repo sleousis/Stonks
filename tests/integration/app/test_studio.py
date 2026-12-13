@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import copy
 import sys
+import time
 from datetime import date
 
 import pytest
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.model_versions import _process_setup
 from stonks.app.services import Services, default_strategy_sources
 from stonks.app.studio import (
     STUDIO_BACKTEST_JOB,
@@ -26,6 +28,9 @@ from stonks.app.studio import (
     studio_service,
     user_strategies_dir,
 )
+from stonks.lab.isolated import run_isolated
+from stonks.lab.parallel import ParallelSettings
+from stonks.strategies._wrapping import import_strategy_class
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
 from stonks.strategies.rules import TEMPLATES
 
@@ -470,6 +475,39 @@ def test_user_code_runs_only_in_the_sandbox_and_never_at_startup(
         second.shutdown()
 
 
+SLOW_CODE = GOOD_CODE.replace(
+    '        return float(self.params["edge"])',
+    "        import time\n        time.sleep(0.1)\n        return 0.01",
+)
+
+
+def test_a_slow_smoke_run_is_stopped_as_a_whole(studio, code_on):
+    """Each call is far under its own limit, the run is not (REQ-STRAT-CODE-6)."""
+    code_on.sandbox.smoke_timeout_seconds = 1.5
+    draft = studio.create_draft(DraftCreate(name="Slow", kind="code", source_code=SLOW_CODE))
+    began = time.monotonic()
+    result = studio.validate_draft(draft.id, ValidateRequest())
+    assert time.monotonic() - began < 60
+    assert not result.valid
+    assert result.smoke.errors == ["the smoke run passed its time limit of 1.5 s: stopped"]
+
+
+@pytest.mark.parametrize("kind", ["backtest", "lab run"])
+def test_a_slow_code_run_is_stopped_as_a_whole(svc, studio, code_on, kind):
+    draft = studio.create_draft(DraftCreate(name="Slow", kind="code", source_code=SLOW_CODE))
+    code_on.sandbox.backtest_timeout_seconds = 2.0
+    code_on.sandbox.lab_run_timeout_seconds = 2.0
+    code_on.lab.parallel = ParallelSettings(max_workers=1)
+    submit = studio.submit_backtest if kind == "backtest" else studio.submit_lab_run
+    job = submit(draft.id, _bt() if kind == "backtest" else _lab())
+    began = time.monotonic()
+    svc.jobs.list(limit=10, offset=0)  # the server still answers while it runs
+    done = svc.jobs.wait(job.id, timeout=90)
+    assert time.monotonic() - began < 60
+    assert done.status == "failed"
+    assert f"The {kind} passed its time limit of 2 seconds" in done.error
+
+
 def test_a_code_strategy_class_is_a_sandbox_proxy(svc, studio, code_on):
     from stonks.sandbox.strategy import SandboxedStrategy
 
@@ -479,6 +517,29 @@ def test_a_code_strategy_class_is_a_sandbox_proxy(svc, studio, code_on):
     cls = module.AlwaysUp
     assert issubclass(cls, SandboxedStrategy)
     assert "estimate_return" not in vars(module)  # no user code in the server
+
+
+def _run_setup(setup) -> None:
+    setup()
+
+
+def _load_class(_state: None, class_path: str) -> str:
+    return import_strategy_class(class_path)({}).id
+
+
+def test_a_fit_process_can_load_a_persons_code(svc, studio, code_on, settings):
+    """A refit runs in its own process, which needs the hook that finds code
+    strategies (REQ-STRAT-MODEL-17)."""
+    draft = studio.create_draft(DraftCreate(name="Up", kind="code", source_code=GOOD_CODE))
+    assert studio.validate_draft(draft.id, ValidateRequest()).valid
+    name = next(n for n in sys.modules if n.startswith(f"{USER_MODULE_PREFIX}."))
+    assert run_isolated(
+        _load_class,
+        [f"{name}:AlwaysUp"],
+        setup=_run_setup,
+        payload=_process_setup(settings),
+        timeout=60,
+    ) == ["always_up"]
 
 
 def test_draft_names_are_validated():

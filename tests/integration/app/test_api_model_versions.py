@@ -3,8 +3,13 @@ swap check, and swap only with a passing check or an override."""
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
+from stonks.app.errors import ConflictError
+from stonks.app.model_versions import RETRAIN_JOB, RetrainRequest
+from stonks.auth import Principal
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from tests.fixtures.lifecycle import MeanFit
@@ -99,3 +104,48 @@ def test_reject_and_unknown_ids(client, ml_id):
 def test_writes_need_permission(remote, ml_id):
     assert remote.post(f"/api/strategies/{ml_id}/versions/2/swap").status_code == 401
     assert remote.post("/api/model-versions/retrain").status_code == 401
+
+
+def test_a_second_retrain_returns_the_running_job(app, client, ml_id):
+    """REQ-STRAT-LIM-5: one retrain per strategy at a time."""
+    service, runner = app.state.services.model_versions, app.state.services.runner
+    release = threading.Event()
+    started = threading.Event()
+
+    def held(params, ctx):
+        started.set()
+        assert release.wait(30)
+        return {"as_of": "2026-03-20", "candidates": 0, "failed": 0, "skipped": 0, "outcomes": []}
+
+    registration = runner._handlers[RETRAIN_JOB]
+    runner.register(RETRAIN_JOB, held, cancellable=True, operation=False, restart="wait")
+    try:
+        url = "/api/model-versions/retrain"
+        first = client.post(url, headers=AUTH).json()
+        assert started.wait(10)
+        again = client.post(url, headers=AUTH)
+        assert again.status_code == 202
+        assert again.json()["id"] == first["id"]
+        one = client.post(url, json={"strategy_ids": [ml_id]}, headers=AUTH).json()
+        assert one["id"] == first["id"]
+        # the scheduler joins it too, another person cannot see it
+        joined = service.submit_retrain(RetrainRequest(), actor="scheduler")
+        assert joined.id == first["id"]
+        trader = Principal.create(
+            user_id="u_other",
+            kind="human",
+            role="trader",
+            scopes=["read", "lab"],
+            mfa_fresh=False,
+            via="session",
+        )
+        with pytest.raises(ConflictError, match="already being retrained"):
+            service.submit_retrain(
+                RetrainRequest(), actor="other", owner_id="u_other", principal=trader
+            )
+        assert len(runner.store.pending([RETRAIN_JOB])) == 1
+        # a strategy the running job does not cover gets its own job
+        assert service._covering_job([ml_id, "other"]) is None
+    finally:
+        release.set()
+        runner._handlers[RETRAIN_JOB] = registration

@@ -48,6 +48,7 @@ from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
 from stonks.strategies.costs import bind_costs
+from stonks.strategies.soft_fail import is_ticker_failure
 
 _log = get_logger("stonks.production.ranker")
 
@@ -307,6 +308,8 @@ class Ranker:
                     ticker=ticker,
                     error=str(exc),
                 )
+                if not is_ticker_failure(exc):
+                    break  # the sandbox worker stopped: every other ticker would wait for it too
                 continue
             if r is None:
                 continue

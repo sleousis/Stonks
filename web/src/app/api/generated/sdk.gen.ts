@@ -4018,8 +4018,10 @@ export const getModelRetrainResult = <ThrowOnError extends boolean = false>(opti
  * Start Retrain
  *
  * Queue a retrain of the strategies that learn from data. Each fit
- * becomes a candidate version, and nothing trades until a swap. Fetch the
- * result from ``GET /api/model-versions/jobs/{job_id}/result``.
+ * becomes a candidate version, and nothing trades until a swap. A strategy
+ * is retrained once at a time: while a job already retrains everything
+ * asked for, that job is returned instead of a new one. Fetch the result
+ * from ``GET /api/model-versions/jobs/{job_id}/result``.
  */
 export const startModelRetrain = <ThrowOnError extends boolean = false>(options?: Options<StartModelRetrainData, ThrowOnError>): RequestResult<StartModelRetrainResponses, StartModelRetrainErrors, ThrowOnError> => (options?.client ?? client).post<StartModelRetrainResponses, StartModelRetrainErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

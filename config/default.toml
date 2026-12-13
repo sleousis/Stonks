@@ -909,6 +909,8 @@ min_hypothesis_chars = 20
 lookback_days = 730               # each fit trains on this many calendar days
 statuses = ["active", "shadow"]
 min_days_between_fits = 5         # a newer fit is kept, not redone (unless forced)
+fit_timeout_seconds = 1800        # a fit past 30 minutes is stopped and recorded as failed
+max_missing_share = 0.0           # share of tickers with no bars a fit may still run on
 
 [lifecycle.swap]
 min_days = 20                     # candidate model book days before a swap
@@ -1184,6 +1186,9 @@ memory_mb = 2048              # memory the worker may commit
 cpu_seconds = 3600            # CPU time over the worker's life
 call_timeout_seconds = 60     # one score, decision or smoke step
 fit_timeout_seconds = 600     # one fit
+smoke_timeout_seconds = 60    # a whole smoke run
+backtest_timeout_seconds = 3600  # a whole backtest (1 hour)
+lab_run_timeout_seconds = 21600  # a whole lab run (6 hours)
 start_timeout_seconds = 60    # start the worker and load the module
 max_message_mb = 64           # the largest reply the worker may send
 max_artifact_mb = 64          # the largest saved strategy it may hand back

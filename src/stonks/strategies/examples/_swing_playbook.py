@@ -564,6 +564,7 @@ class PlaybookEngine:
             return admitted
         from stonks.features.swing_flow import flow_evidence
         from stonks.strategies.examples._swing_events import catalysts
+        from stonks.strategies.examples._swing_evidence import event_evidence
         from stonks.strategies.examples._swing_fundamentals import fundamentals
         from stonks.strategies.examples._swing_minervini import minervini_assess
         from stonks.strategies.examples._swing_ownership import ownership
@@ -578,6 +579,15 @@ class PlaybookEngine:
         business = fundamentals(lake, names, as_of, p, self._bar_caches)  # type: ignore[attr-defined]
         owners = ownership(lake, names, as_of, p)
         cats = catalysts(lake, names, as_of, p, self._bar_caches)  # type: ignore[attr-defined]
+        plans = {t: a.plan for t, a in admitted.items()}
+        events = event_evidence(
+            lake,
+            plans,
+            as_of,
+            view.ticker_etf,
+            p,
+            self._bar_caches,  # type: ignore[attr-defined]
+        )
         exempt = set(
             filter(None, (s.strip() for s in str(p.get("sector_gate_exempt", "")).split(",")))
         )
@@ -594,6 +604,7 @@ class PlaybookEngine:
                 business=business.get(t, {}),
                 catalyst=str(cats.get(t, "unavailable")),
                 minervini=minervini_assess(ev.bars, rs, p),
+                events=events.get(t, {}),
             )
             gates = self._optional_gates(t, evidence, view, exempt)
             failed = [name for name, g in gates.items() if g.state == "fail"]

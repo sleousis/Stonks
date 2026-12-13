@@ -28,6 +28,7 @@ from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
+from stonks.app.run_limits import code_run_limit
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.backtest import metrics as bt_metrics
@@ -72,6 +73,7 @@ from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
 from stonks.registry.artifact import update_meta
 from stonks.registry.store import StrategyRegistry
+from stonks.strategies._wrapping import runs_user_code
 from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
 from stonks.universes.base import UNIVERSE_ID_PATTERN
@@ -1399,8 +1401,15 @@ class LabService:
     ) -> BacktestResult:
         """Backtest an already-built strategy (the Studio's code drafts) with
         a request's window and :class:`BacktestOptions`. Under a ``job``, a
-        cancel also interrupts the lake query the backtest is in."""
-        with self._ctx.lake() as lake:
+        cancel also interrupts the lake query the backtest is in. A code
+        strategy has ``[sandbox] backtest_timeout_seconds`` for the whole
+        run (REQ-STRAT-CODE-6)."""
+        limit = (
+            code_run_limit("backtest", self._ctx.settings.sandbox.backtest_timeout_seconds, job)
+            if runs_user_code(strategy)
+            else nullcontext()
+        )
+        with limit, self._ctx.lake() as lake:
             interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             with interrupt:
                 report, interval = backtest_report(self._ctx.settings, strategy, request, lake)
@@ -1518,8 +1527,15 @@ class LabService:
     ) -> LabRunView:
         """Run :func:`execute_lab_run` for ``cls`` (``request.strategy`` is
         not resolved here) on this context's lake and state. ``family`` and
-        ``fixed_params``: see :func:`execute_lab_run`."""
-        with self._ctx.lake() as lake, self._ctx.state() as state:
+        ``fixed_params``: see :func:`execute_lab_run`. A code strategy has
+        ``[sandbox] lab_run_timeout_seconds`` for the whole run
+        (REQ-STRAT-CODE-6)."""
+        limit = (
+            code_run_limit("lab run", self._ctx.settings.sandbox.lab_run_timeout_seconds, progress)
+            if runs_user_code(cls, request.strategy.params, fixed_params)
+            else nullcontext()
+        )
+        with limit, self._ctx.lake() as lake, self._ctx.state() as state:
             # a cancel stops the lake query the run is in, not only the
             # next trial or test (P49)
             interrupt = progress.interrupting(lake.interrupt) if progress else nullcontext()

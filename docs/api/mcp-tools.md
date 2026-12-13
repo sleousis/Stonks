@@ -2799,8 +2799,9 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 ### `retrain_models`
 
 Queue a retrain. Each fit becomes a candidate version that runs as
-a model book; nothing trades until a swap. Without confirm=true
-returns a preview and queues nothing.
+a model book; nothing trades until a swap. When a pending
+job already covers the request, that job is returned. Without
+confirm=true returns a preview and queues nothing.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **yes**.
 

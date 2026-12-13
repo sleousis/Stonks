@@ -340,6 +340,7 @@ What the worker cannot do:
 | A fresh network namespace (Linux, when allowed) | Any network at all |
 | An audit hook (PEP 578) | Sockets and DNS, starting processes, `ctypes`, the registry, `gc` object walks, raising the limits, reads outside Python and the code on its path, any read of the data, state, artifacts and user code directories, and any write outside its own temp directory |
 | A time limit per call (`call_timeout_seconds`, `fit_timeout_seconds`) | A runaway loop. The worker is stopped and the call fails; the server stays up |
+| A time limit per run: 60 s for a smoke run (`smoke_timeout_seconds`), 1 hour for a backtest (`backtest_timeout_seconds`), 6 hours for a lab run (`lab_run_timeout_seconds`) | Many slow calls, each inside its own limit. The run is stopped and fails with a sentence that names the limit |
 | The server checks every reply | Orders are rebuilt and validated, scores must be finite, a saved artifact may only name files in its own folder. Nothing from the worker is unpickled |
 
 Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_as_of`, `fund_holdings`, ...) reach the lake the caller passed, so it sees the same point-in-time data as a built-in strategy. No SQL, no writes, no connection.
