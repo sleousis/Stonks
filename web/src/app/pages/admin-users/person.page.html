@@ -1,0 +1,313 @@
+<app-page-header
+  [title]="name()"
+  [description]="line()"
+  backPath="/admin/users"
+  [backLabel]="'People' | t"
+/>
+
+@if (person.error(); as err) {
+  <app-error-state
+    [title]="'Could not load this person' | t"
+    [error]="err"
+    (retry)="person.reload()"
+  />
+} @else if (!person.hasValue()) {
+  <app-loading-state [label]="'Loading this person' | t" [rows]="4" />
+} @else {
+  @let p = person.value();
+  <div class="section-stack">
+    <section class="page-section" aria-labelledby="health-title">
+      <div class="section-head">
+        <h2 id="health-title">
+          {{ 'What needs attention' | t }}
+          <span class="count num">{{ toFix() }}</span>
+        </h2>
+      </div>
+      @if (p.checks_failed > 0) {
+        <p class="callout unchecked" data-tone="warn" role="status">
+          {{ 'Some checks could not run, so something may be missing here.' | t }}
+        </p>
+      }
+      @if (p.problems.length > 0) {
+        <ul class="row-list problems" aria-labelledby="health-title">
+          @for (f of p.problems; track $index) {
+            <li [attr.data-code]="f.code">
+              <div class="problem">
+                <app-status-pill
+                  [status]="level[f.level].status"
+                  [tone]="level[f.level].tone"
+                  [label]="level[f.level].label | t"
+                />
+                <p class="what">{{ sentence(f.text, f) }}</p>
+                <p class="how">{{ sentence(f.fix, f) }}</p>
+              </div>
+              @if (f.action; as action) {
+                <button
+                  type="button"
+                  class="btn"
+                  [class.btn-primary]="$first"
+                  [disabled]="actions.busy() !== null"
+                  (click)="fix(action, p)"
+                >
+                  {{ fixLabel[action] | t }}
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      } @else if (p.checks_failed === 0) {
+        <app-empty-state
+          compact
+          tone="good"
+          [title]="'Nothing to fix' | t"
+          [message]="
+            'Their sign-in, notifications, brokers and jobs all look fine. If something still fails, ask what they see on the screen.'
+              | t
+          "
+        />
+      }
+    </section>
+
+    @if (!p.deleted_at) {
+      <div class="cols">
+        <div class="section-stack">
+          <section class="page-section" aria-labelledby="sign-ins-title">
+            <div class="section-head">
+              <h2 id="sign-ins-title">{{ 'Sign-ins and devices' | t }}</h2>
+              @if (p.failed_tries > 0) {
+                <span class="count">{{
+                  'Failed tries in {days} days: {n}' | t: { n: p.failed_tries, days: p.window_days }
+                }}</span>
+              }
+            </div>
+            @if (p.sign_ins.length === 0) {
+              <app-empty-state
+                compact
+                [title]="'No sign-ins yet' | t"
+                [message]="'Their browsers show here after they sign in.' | t"
+              />
+            } @else {
+              <ul class="row-list" aria-labelledby="sign-ins-title">
+                @for (s of p.sign_ins; track $index) {
+                  <li>
+                    <div class="row-main">
+                      {{ s.device }}
+                      <span class="row-meta">{{ s.place }}</span>
+                      <span class="row-meta">
+                        {{ 'Signed in {when}' | t: { when: formatDateTime(s.signed_in_at) } }}
+                      </span>
+                    </div>
+                    <span class="row-meta end">{{
+                      s.signed_in
+                        ? ('Used {ago}' | t: { ago: formatAgo(s.last_seen_at) })
+                        : ('Signed out' | t)
+                    }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
+          <section class="page-section" aria-labelledby="jobs-title">
+            <div class="section-head">
+              <h2 id="jobs-title">{{ 'Failed jobs' | t }}</h2>
+              <span class="count">{{ 'Last {days} days' | t: { days: p.window_days } }}</span>
+            </div>
+            @if (p.failed_jobs.length === 0) {
+              <app-empty-state
+                compact
+                tone="good"
+                [title]="'No failed jobs' | t"
+                [message]="'A lab run, backtest or data update that fails shows here.' | t"
+              />
+            } @else {
+              <ul class="row-list" aria-labelledby="jobs-title">
+                @for (j of p.failed_jobs; track j.id) {
+                  <li>
+                    <div class="row-main">
+                      {{ jobKindLabel(j.kind) }}
+                      <span class="row-meta">{{ j.error ?? ('No reason was recorded.' | t) }}</span>
+                    </div>
+                    <span class="row-meta end" [title]="formatDateTime(j.failed_at)">{{
+                      formatAgo(j.failed_at)
+                    }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
+
+        <div class="section-stack">
+          <section class="page-section" aria-labelledby="channels-title">
+            <div class="section-head">
+              <h2 id="channels-title">{{ 'Notifications' | t }}</h2>
+              @if (p.status === 'active') {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [disabled]="actions.busy() !== null"
+                  (click)="sendTest(p)"
+                >
+                  {{ 'Send a test' | t }}
+                </button>
+              }
+            </div>
+            @if (p.channels.length === 0) {
+              <app-empty-state
+                compact
+                [title]="'Only inside Stonks' | t"
+                [message]="'This server has no push, email or chat channel set up.' | t"
+              />
+            } @else {
+              <ul class="row-list" aria-labelledby="channels-title">
+                @for (c of p.channels; track c.channel) {
+                  <li>
+                    <div class="row-main">
+                      {{ channelLabel(c.channel) }}
+                      <span class="row-meta">{{ targetsText(c.targets) }}</span>
+                      @if (c.failed > 0) {
+                        <span class="row-meta failed">{{
+                          'Not delivered in {days} days: {n}'
+                            | t: { n: c.failed, days: p.window_days }
+                        }}</span>
+                      }
+                    </div>
+                    <span class="row-meta end">{{
+                      c.last_sent_at
+                        ? ('Sent {ago}' | t: { ago: formatAgo(c.last_sent_at) })
+                        : ('Nothing sent yet' | t)
+                    }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
+          <section class="page-section" aria-labelledby="brokers-title">
+            <div class="section-head">
+              <h2 id="brokers-title">{{ 'Broker connections' | t }}</h2>
+            </div>
+            @if (p.connections.length === 0) {
+              <app-empty-state
+                compact
+                [title]="'No broker connected' | t"
+                [message]="'Stonks works without one, so this is fine.' | t"
+              />
+            } @else {
+              <ul class="row-list" aria-labelledby="brokers-title">
+                @for (c of p.connections; track $index) {
+                  <li>
+                    <div class="row-main">
+                      {{ c.broker }}
+                      <span class="row-meta">{{
+                        c.last_sync_at
+                          ? ('Updated {ago}' | t: { ago: formatAgo(c.last_sync_at) })
+                          : ('Never updated' | t)
+                      }}</span>
+                    </div>
+                    <app-status-pill
+                      [status]="connection[c.state].status"
+                      [tone]="connection[c.state].tone"
+                      [label]="connection[c.state].label | t"
+                    />
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
+      </div>
+
+      <section class="page-section" aria-labelledby="account-title">
+        <div class="section-head">
+          <h2 id="account-title">{{ 'Account' | t }}</h2>
+        </div>
+        <dl class="summary-strip account">
+          <div>
+            <dt>{{ 'Email' | t }}</dt>
+            <dd>{{ p.email ?? ('No email' | t) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'Status' | t }}</dt>
+            <dd>{{ p.status === 'active' ? ('Active' | t) : ('Disabled' | t) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'Authenticator app' | t }}</dt>
+            <dd>{{ p.mfa_enrolled ? ('Set up' | t) : ('Not set up' | t) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'Made by' | t }}</dt>
+            <dd>{{ p.origin === 'self' ? ('Signed up' | t) : ('An admin' | t) }}</dd>
+          </div>
+        </dl>
+        @if (isMe()) {
+          <p class="own callout">
+            {{ 'This is your own account. Change your sign-in in Profile.' | t }}
+            <a class="text-link" routerLink="/profile">{{ 'Open Profile' | t }}</a>
+          </p>
+        } @else {
+          <div class="controls">
+            <div class="field role-field">
+              <label for="person-role">{{ 'Role' | t }}</label>
+              <select
+                id="person-role"
+                class="input"
+                [value]="p.role"
+                [disabled]="locked()"
+                (change)="changeRole(p, $event)"
+              >
+                @for (r of roles; track r.value) {
+                  <option [value]="r.value" [selected]="r.value === p.role">
+                    {{ r.label | t }}
+                  </option>
+                }
+              </select>
+            </div>
+            <div
+              class="buttons"
+              role="group"
+              [attr.aria-label]="'Actions for {name}' | t: { name: p.display_name }"
+            >
+              <button type="button" class="btn" [disabled]="locked()" (click)="signOut(p)">
+                {{ 'Sign out everywhere' | t }}
+              </button>
+              <button type="button" class="btn" [disabled]="locked()" (click)="resetting.set(p)">
+                {{ 'Reset password' | t }}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                [disabled]="locked() || !p.mfa_enrolled"
+                (click)="resetMfa(p)"
+              >
+                {{ 'Reset authenticator app' | t }}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                [class.btn-danger]="p.status === 'active'"
+                [disabled]="locked()"
+                (click)="toggleStatus(p)"
+              >
+                {{ p.status === 'active' ? ('Disable' | t) : ('Enable' | t) }}
+              </button>
+            </div>
+          </div>
+        }
+        <p class="privacy">
+          {{
+            'You see how Stonks works for this person, never their positions, orders, amounts or chats. Opening this page is written to the audit log, and they get a notice when you change their account.'
+              | t
+          }}
+        </p>
+      </section>
+    }
+  </div>
+}
+
+<app-reset-password-sheet
+  [person]="resetting()"
+  (closed)="resetting.set(null)"
+  (changed)="reload()"
+/>
