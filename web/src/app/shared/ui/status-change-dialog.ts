@@ -21,11 +21,26 @@ export const FAILING_SHOWN = 3;
  * with a LIVE stamp for real money, PAPER for a paper broker, and no stamp
  * while the broker is unknown (`live: null`).
  */
+/** A portfolio on the approval ticket, with its own stamp and follow mode. */
+export interface TicketBook {
+  name: string;
+  /** The follow mode in words ("Paper", "Approve each trade", "Automatic"). */
+  mode: string;
+  /** Real money: a brass LIVE stamp. */
+  live: boolean;
+  /** The live stage, so Broker paper reads BROKER PAPER. */
+  stage?: string | null;
+  /** A real account Stonks only reads. */
+  readOnly?: boolean;
+}
+
 export interface StatusChangeTicket {
   /** The ticket's heading, "Approval ticket" by default ("Model swap"). */
   kind?: string;
   lines: readonly TicketLine[];
   live: boolean | null;
+  /** The portfolios that will trade it, each stamped PAPER or LIVE (STRAT-GATE-12). */
+  books?: readonly TicketBook[];
 }
 
 export interface StatusChangeOptions {
@@ -107,6 +122,23 @@ let nextId = 0;
                   </div>
                 }
               </dl>
+              @if (t.books?.length) {
+                <p class="ticket-books-head">{{ 'Your portfolios that will trade it' | t }}</p>
+                <ul class="ticket-books">
+                  @for (b of t.books; track $index) {
+                    <li>
+                      <app-mode-stamp
+                        size="sm"
+                        [live]="b.live"
+                        [stage]="b.stage"
+                        [readOnly]="b.readOnly ?? false"
+                      />
+                      <span class="book-name">{{ b.name }}</span>
+                      <span class="book-mode">{{ b.mode }}</span>
+                    </li>
+                  }
+                </ul>
+              }
             </div>
           }
           <p [id]="id + '-message'" class="sheet-message">{{ req.message | t }}</p>
@@ -221,6 +253,34 @@ let nextId = 0;
   styles: `
     .note {
       color: var(--ink-2);
+    }
+    .ticket-books-head {
+      margin-top: var(--space-3);
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .ticket-books {
+      display: grid;
+      gap: var(--space-1);
+      margin: var(--space-1) 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: var(--text-sm);
+    }
+    .ticket-books li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-2);
+      min-width: 0;
+    }
+    .book-name {
+      min-width: 0;
+      font-weight: var(--weight-semibold);
+      overflow-wrap: anywhere;
+    }
+    .book-mode {
+      color: var(--muted);
     }
     .golive {
       display: grid;

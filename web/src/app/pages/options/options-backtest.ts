@@ -49,6 +49,7 @@ import {
 import { ValueText } from '../../shared/ui/value-text';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ResearchOnly } from '../../shared/ui/research-only';
 
 /**
  * Runs an options backtest on the stored chains as a background job, with
@@ -59,6 +60,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
   selector: 'app-options-backtest',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ResearchOnly,
     TranslatePipe,
     ValueText,
     ParamForm,
@@ -205,6 +207,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
               />
             }
           </div>
+          <app-research-only kind="simulated" />
           @if (r.synthetic) {
             <p class="warn callout" data-tone="warn" role="note">
               {{
