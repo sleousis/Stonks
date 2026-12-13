@@ -16,23 +16,31 @@ Rules, per ticker in fill order:
   replacement quantity. The disallowed amount is added to the replacement
   buy's cost, spread over that buy's shares. Short covers are not
   adjusted, and the holding period of the replaced lot is not carried over.
-- EU, UK and Cyprus: no wash sale adjustment. UK share matching (same day, 30 day
-  bed and breakfast, section 104 pool) is out of scope: FIFO is used.
+- EU and Cyprus: no wash sale adjustment.
+- UK: no lots. The regime names share matching (same day, 30 days, section
+  104 holding), which :mod:`stonks.tax.uk_shares` does. ``lot_method`` and
+  the picks have no effect there.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Literal
 
 from stonks.core.jurisdictions import Jurisdiction
-from stonks.tax.regimes import Domicile
+from stonks.tax.regimes import Domicile, regime
 
 LotMethod = Literal["fifo", "specific"]
 HoldingPeriod = Literal["short", "long"]
 LotKind = Literal["long", "short"]
+#: How a sale found its cost: one lot (FIFO or picked), or a UK share
+#: matching rule (:mod:`stonks.tax.uk_shares`).
+Matching = Literal["lot", "same_day", "thirty_days", "section_104", "later_buy"]
+#: ``(amount, currency, day) -> amount in the base currency``, or ``None``
+#: when no rate converts it.
+Convert = Callable[[float, str | None, date], float | None]
 
 WASH_WINDOW = timedelta(days=30)
 _EPS = 1e-9
@@ -76,6 +84,32 @@ class TaxSettings:
     def applies_wash_sales(self) -> bool:
         return self.jurisdiction == "us" and self.wash_sales
 
+    @property
+    def matches_shares(self) -> bool:
+        """The jurisdiction matches shares by rule instead of closing lots."""
+        return regime(self.jurisdiction).lot_matching == "uk_shares"
+
+
+@dataclass(frozen=True)
+class CostPart:
+    """What the shares bought on ``day`` put into a cost."""
+
+    day: date
+    currency: str | None
+    amount: float
+
+
+def _parts_in_base(parts: Sequence[CostPart], convert: Convert) -> float | None:
+    """The parts converted at the rate of each purchase day, or ``None``
+    when one has no rate."""
+    total = 0.0
+    for p in parts:
+        amount = convert(p.amount, p.currency, p.day)
+        if amount is None:
+            return None
+        total += amount
+    return total
+
 
 @dataclass(frozen=True)
 class Disposal:
@@ -91,6 +125,9 @@ class Disposal:
     #: The fill that opened the lot and the fill that closed it.
     open_fill_id: int
     close_fill_id: int
+    matching: Matching = "lot"
+    #: The cost by purchase day, when several days make it up (UK shares).
+    cost_parts: tuple[CostPart, ...] = ()
 
     @property
     def gain(self) -> float:
@@ -99,7 +136,8 @@ class Disposal:
 
     @property
     def holding_period(self) -> HoldingPeriod:
-        if self.kind == "short":
+        # UK share matching has no holding period: one rate, counted as short.
+        if self.kind == "short" or self.matching != "lot":
             return "short"
         return "long" if self.disposed > _one_year_after(self.acquired) else "short"
 
@@ -112,6 +150,18 @@ class Disposal:
     def purchase_day(self) -> date:
         """When the cost was paid: the buy, which covers a short."""
         return self.disposed if self.kind == "short" else self.acquired
+
+    @property
+    def mixed_currencies(self) -> bool:
+        """Part of the cost was paid in another currency than the sale, so
+        cost and gain only mean something in the base currency."""
+        return any(p.currency != self.currency for p in self.cost_parts)
+
+    def cost_in_base(self, convert: Convert) -> float | None:
+        """The cost at the rate of each purchase day."""
+        if self.cost_parts:
+            return _parts_in_base(self.cost_parts, convert)
+        return convert(self.cost_basis, self.currency, self.purchase_day)
 
 
 @dataclass(frozen=True)
@@ -131,6 +181,20 @@ class OpenLot:
     wash_sale_adjustment: float
     currency: str | None
     open_fill_id: int
+    matching: Matching = "lot"
+    #: The cost by purchase day (a UK section 104 holding).
+    cost_parts: tuple[CostPart, ...] = ()
+
+    @property
+    def mixed_currencies(self) -> bool:
+        return any(p.currency != self.currency for p in self.cost_parts)
+
+    def cost_in_base(self, convert: Convert) -> float | None:
+        """The basis at the rate of each purchase day (for a short, the
+        day its proceeds came in)."""
+        if self.cost_parts:
+            return _parts_in_base(self.cost_parts, convert)
+        return convert(self.cost_basis, self.currency, self.acquired)
 
     @property
     def cost_basis(self) -> float:
@@ -140,8 +204,9 @@ class OpenLot:
         return max(0, (as_of - self.acquired).days)
 
     def long_term_on(self) -> date | None:
-        """The first day a sale would be long term; ``None`` for a short."""
-        if self.kind == "short":
+        """The first day a sale would be long term; ``None`` for a short and
+        for a pooled holding, which has no holding period."""
+        if self.kind == "short" or self.matching != "lot":
             return None
         return _one_year_after(self.acquired) + timedelta(days=1)
 
@@ -188,6 +253,10 @@ def realized_disposals(
     open lots of their ticker (quantity x ratio, per share / ratio) before
     the first fill on or after the ex-date, so fills keep their own share
     count."""
+    if (settings or TaxSettings()).matches_shares:
+        from stonks.tax.uk_shares import match_shares
+
+        return match_shares(fills, splits)[0]
     return _replay(fills, settings, picks, splits)[0]
 
 
@@ -205,6 +274,10 @@ def open_lots(
     basis moved onto it. Splits with an ex-date on or before ``as_of``
     rescale the lots even when no later fill of the ticker came."""
     upto = [f for f in fills if f.day <= as_of]
+    if (settings or TaxSettings()).matches_shares:
+        from stonks.tax.uk_shares import match_shares
+
+        return match_shares(upto, [s for s in splits if s.ex_date <= as_of])[1]
     books = _replay(upto, settings, picks, splits, until=as_of)[1]
     out: list[OpenLot] = []
     for ticker in sorted(books):

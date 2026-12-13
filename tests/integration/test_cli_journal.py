@@ -127,6 +127,8 @@ def test_playbook_and_review(runner, workdir):
     assert json.loads(by_plan.output)["groups"][0]["key"] == "broke"
     labels = runner.invoke(app, ["journal", "labels"])
     assert "gap" in labels.output and "late" in labels.output
+    mistakes = runner.invoke(app, ["journal", "mistakes"])
+    assert mistakes.exit_code == 0 and "no mistake cost money" in mistakes.output
     edited = runner.invoke(app, ["journal", "playbook-edit", pid, "--archive"])
     assert "archived" in edited.output
     missing = runner.invoke(app, ["journal", "show", "99999"])

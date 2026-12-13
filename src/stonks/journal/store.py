@@ -487,14 +487,12 @@ class ReviewImage:
 
 
 def image_type(data: bytes) -> str | None:
-    """The image type by its first bytes (PNG, JPEG or WebP), else ``None``.
+    """The image type by its first bytes (PNG or JPEG), else ``None``.
     The type a browser sends is never trusted: an SVG could carry script."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
-    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
     return None
 
 
@@ -514,7 +512,7 @@ def add_review_image(
 ) -> ReviewImage:
     kind = image_type(data)
     if kind is None:
-        raise JournalStoreError("a screenshot must be a PNG, JPEG or WebP image")
+        raise JournalStoreError("a screenshot must be a PNG or JPEG image")
     if len(data) > MAX_IMAGE_BYTES:
         raise JournalStoreError("a screenshot is at most 5 MB")
     if len(list_review_images(state, portfolio_id, trade_id)) >= MAX_IMAGES:

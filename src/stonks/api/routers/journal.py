@@ -28,6 +28,7 @@ from stonks.app.journal import (
     JournalService,
     JournalTradeDetailView,
     JournalTradeView,
+    MistakeFlagsView,
     Origin,
     OrphanedReviewView,
     OutcomeFilter,
@@ -248,7 +249,7 @@ def add_journal_trade_image(
     portfolio_id: PortfolioIdDep,
     principal: PrincipalDep,
 ) -> ReviewImageView:
-    """Keep a chart screenshot with the trade's review: PNG, JPEG or WebP,
+    """Keep a chart screenshot with the trade's review: PNG or JPEG,
     at most 5 MB, at most 3 per trade. Only you can see it."""
     return journal.add_image(principal, portfolio_id, trade_id, body)
 
@@ -328,6 +329,14 @@ def list_orphaned_journal_reviews(
     trade that opened it. Each keeps its ticker and dates and never shows on
     another trade."""
     return page_of(journal.orphaned_reviews(portfolio_id), page)
+
+
+@router.get("/mistakes", response_model=MistakeFlagsView, operation_id="listCostlyMistakes")
+def list_costly_mistakes(journal: JournalDep, portfolio_id: PortfolioIdDep) -> MistakeFlagsView:
+    """The mistake tags that cost money in 3 or more trades of the last 30
+    days, the costliest first. A statement of what happened, never a
+    suggestion to trade."""
+    return journal.mistake_flags(portfolio_id)
 
 
 @router.get("/labels", response_model=JournalLabelsView, operation_id="listJournalLabels")
