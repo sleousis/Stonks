@@ -55,6 +55,15 @@ def _quick(ctx):
     return JobOutcome("succeeded", {})
 
 
+class ProcessDied(BaseException):
+    """Stands for a kill of the process: nothing on the way may catch it."""
+
+
+@register_action("test_die")
+def _die(ctx):
+    raise ProcessDied
+
+
 @pytest.fixture(autouse=True)
 def _reset():
     release.clear()
@@ -165,6 +174,18 @@ def test_a_timed_out_job_is_not_retried_and_its_next_fire_waits_for_it(store):
     assert second.status == "skipped"
     assert second.detail["reason"] == "previous_run_still_running"
     assert started == ["slow"]
+
+
+def test_a_stop_signal_from_the_action_reaches_the_caller(store):
+    """The helper thread must not turn a process death into a failed run:
+    the run row stays open, so the next start handles it as a crash."""
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _sched(store, [_job("dies", "test_die", 30)], clock)
+    s.start()
+    clock.advance(hours=1)
+    with pytest.raises(ProcessDied):
+        s.run_pending()
+    assert store.get("dies", "2026-09-25").status == "running"
 
 
 def test_job_config_timeout_reaches_the_spec():

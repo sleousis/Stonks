@@ -338,7 +338,7 @@ def test_a_terminal_job_never_shows_running_steps(store):
         store.write_progress(job_id, 0.1, "x", json.dumps(ctx.tracker.snapshot()))
     store.recover_interrupted()  # the process died with the step running
     job = store.get(job_id)
-    assert job.status == "failed"
+    assert job.status == "interrupted"
     assert job.progress_tree is not None
     assert job.progress_tree.root.children[0].status == "failed"
     assert job.steps == []

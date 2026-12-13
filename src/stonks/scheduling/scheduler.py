@@ -499,10 +499,14 @@ class Scheduler:
             return JobOutcome("skipped", {"reason": "previous_run_still_running"})
         self._overrun.pop(spec.name, None)
         limit = self.timeout_seconds(spec)
-        box: dict[str, JobOutcome] = {}
+        outcomes: list[JobOutcome] = []
+        stops: list[BaseException] = []
 
         def target() -> None:
-            box["outcome"] = self._call(ctx, log)
+            try:
+                outcomes.append(self._call(ctx, log))
+            except BaseException as exc:  # a stop signal: raised again below
+                stops.append(exc)
 
         thread = threading.Thread(
             target=contextvars.copy_context().run,
@@ -527,9 +531,9 @@ class Scheduler:
                     "timeout_minutes": round(minutes, 3),
                 },
             )
-        return box.get("outcome") or JobOutcome(
-            "failed", {"error": "the job ended without a result"}
-        )
+        if stops:
+            raise stops[0]
+        return outcomes[0]
 
     def timeout_seconds(self, spec: JobSpec) -> float:
         """The run's time limit: the job's own, capped by the global one."""
