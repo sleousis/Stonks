@@ -443,6 +443,16 @@ class Excursions:
             return None
         return cast(datetime, pd.Timestamp(data[0][-1], tz=UTC).to_pydatetime())
 
+    def days(self, ticker: str, start: datetime, end: datetime) -> list[date]:
+        """The UTC days of ``ticker``'s bars from ``start`` to ``end``, inclusive."""
+        data = self._by_ticker.get(ticker)
+        if data is None:
+            return []
+        ts = data[0]
+        lo = np.searchsorted(ts, _ns(start), side="left")
+        hi = np.searchsorted(ts, _ns(end), side="right")
+        return [datetime.fromtimestamp(int(v) / 1e9, UTC).date() for v in ts[lo:hi]]
+
     def mae_mfe(
         self,
         ticker: str,

@@ -7,7 +7,9 @@ Only closed trips count, and fees are in the P&L.
 
 The report:
 
-- win rate and P&L, by holding time and by the weekday of the entry;
+- win rate and P&L, by holding time and by the weekday of the entry. A
+  group of fewer than ``MIN_RATE_TRADES`` closed trades shows its count
+  and P&L but no rate, and the report says how many trades it is based on;
 - the disposition effect: losers held longer than winners (by
   ``disposition_ratio``), the habit of cutting winners and riding losers;
 - overtrading: days with ``busy_day_entries`` entries or more, and what
@@ -30,6 +32,7 @@ if TYPE_CHECKING:
     from stonks.core.corporate_actions import Split
 
 __all__ = [
+    "MIN_RATE_TRADES",
     "BehaviourFill",
     "BehaviourReport",
     "BehaviourSettings",
@@ -47,6 +50,9 @@ Stance = Literal["with", "against", "no_view"]
 StanceFn = Callable[[str, date, int], Stance]
 
 _EPS = 1e-9
+#: A group of fewer closed trades than this shows no win rate: a rate of
+#: two trades says nothing (REQ-BOOKS-INS-13).
+MIN_RATE_TRADES = 5
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 #: ``(label, upper bound in days)`` of the holding time buckets.
 _HOLDING: tuple[tuple[str, float], ...] = (
@@ -141,6 +147,8 @@ class BehaviourReport:
     #: P&L of the trades against the strategies (negative: what it cost).
     against_strategies_cost: float | None
     sources: dict[str, int] = field(default_factory=dict)
+    #: The fewest closed trades a group needs to show a win rate.
+    min_rate_trades: int = MIN_RATE_TRADES
 
 
 @dataclass
@@ -212,8 +220,13 @@ def _bucket(label: str, trips: Sequence[RoundTrip]) -> Bucket:
         label=label,
         trades=len(trips),
         pnl=sum(t.pnl for t in trips),
-        win_rate=wins / len(trips),
+        win_rate=_rate(wins, len(trips)),
     )
+
+
+def _rate(hits: int, trades: int) -> float | None:
+    """``hits / trades``, or ``None`` below :data:`MIN_RATE_TRADES`."""
+    return hits / trades if trades >= MIN_RATE_TRADES else None
 
 
 def _mean(values: Sequence[float]) -> float | None:
@@ -293,7 +306,7 @@ def behaviour_report(
     return BehaviourReport(
         trades=len(trips),
         open_positions=still_open,
-        win_rate=len(wins) / len(trips) if trips else None,
+        win_rate=_rate(len(wins), len(trips)),
         total_pnl=sum(t.pnl for t in trips),
         avg_win=_mean([t.pnl for t in wins]),
         avg_loss=_mean([t.pnl for t in losses]),

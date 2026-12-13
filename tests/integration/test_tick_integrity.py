@@ -8,20 +8,27 @@ tick."""
 
 from __future__ import annotations
 
+import contextlib
 import json
+import time
+from dataclasses import replace
 from datetime import date
 
+import duckdb
 import pytest
 
 import tests.integration.test_tick_modes as modes
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.portfolios import ArchiveRefused
+from stonks.production import tick as tick_mod
 from stonks.production.prices_job import prices_job_note
 from stonks.production.tick import NOTHING_TO_TRADE, load_tick_plan, run_tick
+from stonks.production.tick_deadline import TickTimeoutError
 from stonks.production.tick_lock import TickRunningError, tick_lock
 from stonks.production.tickets import list_tickets
 from stonks.store.filelock import FileLock
 from stonks.store.state import SqliteState
+from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from tests.integration.test_tick_portfolios import AS_OF, SETTINGS, People
 from tests.integration.test_tick_portfolios import env as env
 
@@ -175,6 +182,124 @@ def test_archiving_a_portfolio_waits_for_its_tickets_and_working_orders(world):
                         " WHERE client_id = 'w1'")  # fmt: skip
     assert repo.set_status(world.bob, world.live, "archived").status == "archived"
     assert repo.set_status(Scope.service("t"), world.sim, "paused").status == "paused"
+
+
+# ---- REQ-PORT-TICK-10: no read and no book runs past its limit -------------------------
+
+
+def _endless(lake) -> None:
+    lake.con.execute("SELECT SUM(a.range * b.range) FROM range(100000000) a, range(100000) b"
+                     ).fetchone()  # fmt: skip
+
+
+def test_a_book_past_its_limit_ends_as_error_and_the_next_book_trades(env, monkeypatch):
+    lake, state, registry = env
+    people = People(state)
+    for name in ("One", "Two"):
+        people.book(people.trader(name), name, {"bh_up": 1.0})
+    real, calls = tick_mod.load_prices, []
+
+    def prices(lake, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            _endless(lake)
+        return real(lake, *args, **kwargs)
+
+    monkeypatch.setattr(tick_mod, "load_prices", prices)
+    settings = replace(SETTINGS, book_timeout_seconds=3.0, shadow_enabled=False)
+    plan = load_tick_plan(state, settings)
+    slow, fine = [b.portfolio_id for b in plan.books]  # the first one to run is slow
+    began = time.monotonic()
+    result = run_tick(state, lake, registry, settings, as_of=AS_OF, plan=plan)
+
+    assert time.monotonic() - began < 30
+    by_id = {b.portfolio_id: b for b in result.portfolios}
+    assert by_id[slow].status == "error"
+    assert "took longer than 3 s" in by_id[slow].summary["error"]
+    assert by_id[slow].summary["error_type"] == "TickTimeoutError"
+    assert by_id[fine].status == "ok" and by_id[fine].fills == 1
+    assert state.sql("SELECT 1 FROM orders WHERE portfolio_id = ?", [slow]) == []
+    [run] = state.sql("SELECT status FROM portfolio_runs WHERE portfolio_id = ?", [slow])
+    assert run["status"] == "error"
+
+
+def test_a_live_book_past_its_limit_sends_no_order_and_keeps_auto_on(world, monkeypatch):
+    """The stopped read was caught on the way: the check before the orders
+    still ends the book, and a slow day is no broker failure."""
+    real = tick_mod._live_context
+
+    def slow_context(run, book, *args, **kwargs):
+        if book.portfolio_id == world.live:
+            with contextlib.suppress(duckdb.InterruptException):
+                _endless(run.lake)
+        return real(run, book, *args, **kwargs)
+
+    monkeypatch.setattr(tick_mod, "_live_context", slow_context)
+    settings = replace(modes.SETTINGS, book_timeout_seconds=3.0)
+    plan = load_tick_plan(world.state, settings, traders=world.traders)
+    result = run_tick(world.state, world.lake, world.registry, settings, as_of=modes.DAY1,
+                      plan=plan)  # fmt: skip
+    [live] = [b for b in result.portfolios if b.portfolio_id == world.live]
+    assert live.status == "error" and live.summary["error_type"] == "TickTimeoutError"
+    assert world.book.orders == {} and world.orders(world.live) == []
+    [sub] = world.state.sql("SELECT mode, paused_reason FROM subscriptions WHERE id = ?",
+                            [world.bob_auto])  # fmt: skip
+    assert (sub["mode"], sub["paused_reason"]) == ("auto", None)
+    assert "broker_outage" not in live.summary
+
+
+def test_scoring_past_its_limit_ends_the_tick_before_anything_trades(env, monkeypatch):
+    """A failed estimate only drops its ticker, so a stopped scoring must
+    never read as "no opinion", which would sell the holdings."""
+    lake, state, registry = env
+
+    def endless(self, ticker, as_of, view):
+        _endless(lake)
+
+    monkeypatch.setattr(BuyAndHold, "estimate_return", endless)
+    settings = replace(SETTINGS, signal_timeout_seconds=1.0)
+    with pytest.raises(TickTimeoutError, match="scoring the strategies"):
+        run_tick(state, lake, registry, settings, as_of=AS_OF)
+    [row] = state.sql("SELECT status FROM tick_runs")
+    assert row["status"] == "error"
+    assert state.count_rows("orders") == 0
+
+
+def test_trial_scoring_past_its_limit_never_sells_the_book_that_follows_it(env, monkeypatch):
+    """A paper book that follows a strategy on trial ends as ``error`` when
+    the trial scoring was stopped, and the other book still trades."""
+    lake, state, registry = env
+    people = People(state)
+    trial = people.book(people.trader("Trial"), "Trial", {"bh_flat": 1.0})
+    run_tick(state, lake, registry, SETTINGS, as_of=date(2026, 3, 19),
+             plan=load_tick_plan(state, SETTINGS))  # fmt: skip
+    assert state.count_rows("orders") == 1
+    fine = people.book(people.trader("Fine"), "Fine", {"bh_up": 1.0})
+    real = BuyAndHold.estimate_return
+
+    def slow_on_trial(self, ticker, as_of, view):
+        if self.params["ticker"] == "FLAT.US":
+            _endless(lake)
+        return real(self, ticker, as_of, view)
+
+    monkeypatch.setattr(BuyAndHold, "estimate_return", slow_on_trial)
+    settings = replace(SETTINGS, signal_timeout_seconds=3.0)
+    result = run_tick(state, lake, registry, settings, as_of=AS_OF,
+                      plan=load_tick_plan(state, settings))  # fmt: skip
+    by_id = {b.portfolio_id: b for b in result.portfolios}
+    assert by_id[trial].status == "error"
+    assert by_id[trial].summary["error_type"] == "TickTimeoutError"
+    assert len(state.sql("SELECT 1 FROM orders WHERE portfolio_id = ?", [trial])) == 1
+    assert by_id[fine].status == "ok" and by_id[fine].fills == 1
+
+
+def test_the_limits_come_from_the_production_settings():
+    from stonks.config import Settings
+    from stonks.production.settings_builder import build_tick_settings
+
+    settings = Settings(production={"signal_timeout_seconds": 11, "book_timeout_seconds": 7})
+    built = build_tick_settings(settings, ["UP.US"])
+    assert (built.signal_timeout_seconds, built.book_timeout_seconds) == (11.0, 7.0)
 
 
 # ---- REQ-DATA-ING-13: the bar each price came from, and a late prices job --------------

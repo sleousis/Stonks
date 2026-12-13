@@ -1219,13 +1219,19 @@ class JobRunner:
 
         future = self._lane_executor(lane).submit(hold)
         self._track_lane(lane, future)
-        if not acquired.wait(timeout):
+        ends = time.monotonic() + timeout
+        while not acquired.wait(min(0.5, max(0.0, ends - time.monotonic()))):
+            if self._stopping.is_set() and future.cancel():
+                raise ConflictError("job runner is shutting down")
+            if time.monotonic() < ends:
+                continue
             if future.cancel():
                 raise ConflictError(
                     f"the {lane} lane stayed busy for {timeout:.0f} s with a running job;"
                     " try again when it ends"
                 )
             acquired.wait()  # it started just now: keep it
+            break
         try:
             yield
         finally:

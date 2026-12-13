@@ -53,6 +53,11 @@ max_price_staleness_days = 7
 # while it reads (one consistent lake view). It waits this many seconds for
 # the lane, then ends with a plain refusal.
 lake_wait_seconds = 600.0
+# Time limits inside a tick. Scoring the strategies past the first one ends
+# the tick with an error before anything trades. A portfolio past the second
+# one ends as "error", sends no further order, and the next portfolio runs.
+signal_timeout_seconds = 3600.0
+book_timeout_seconds = 900.0
 # Evaluate shadow strategies each tick against their own virtual portfolios
 # (written to shadow_decisions / shadow_portfolio_snapshots; never traded).
 shadow_enabled = true
@@ -166,6 +171,10 @@ schedule = [[0.10, 0.5], [0.20, 0.0]]
 max_order_notional = 5000.0        # largest opening order
 max_day_notional = 25000.0         # opening notional per portfolio per day
 
+[production.risk.rules.live_share_caps]
+max_order_shares = 1000.0          # most shares one opening order may ask for (REQ-EXEC-SAFE-11)
+# per_instrument = { "PENNY.US" = 100.0 }   # a lower cap for named instruments
+
 [production.risk.rules.price_band]
 band_pct = 0.05                    # a limit within 5% of the reference price
 
@@ -207,6 +216,7 @@ min_eval_days = 126                # evaluation horizon before a retire needs no
 # orders), needs its amount typed back before it is placed.
 equity_share = 0.10
 median_multiple = 5.0
+max_shares = 500.0                 # more shares than this needs the typed amount too (REQ-EXEC-MAN-14)
 min_history = 5
 
 [production.risk_monitor]
@@ -742,6 +752,8 @@ paper = true
 allow_live = false
 max_retries = 3
 retry_backoff_seconds = 1.0
+# No answer for this many seconds fails the request.
+timeout_seconds = 20.0
 
 [api]
 # REST API for `stonks serve`. Every call needs a credential: a browser

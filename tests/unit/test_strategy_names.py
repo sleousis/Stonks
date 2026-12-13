@@ -113,6 +113,7 @@ def test_journal_trades_name_their_sleeve() -> None:
         side="long",
         sleeve="starter_trend",
         origin="strategy",
+        source="stonks",
         entry_client_id="c1",
         entry_at=datetime(2026, 9, 1, tzinfo=UTC),
         quantity=1,

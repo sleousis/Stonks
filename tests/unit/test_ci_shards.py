@@ -88,16 +88,16 @@ def _shard_count(workflow: str, job: str, var: str) -> tuple[int, list[int] | st
 def test_each_workflow_matrix_matches_its_shard_count(workflow, job, var):
     """A matrix shorter than the count would silently skip test modules."""
     count, matrix = _shard_count(workflow, job, var)
-    if workflow != "ci.yml":
+    if workflow not in ("ci.yml", "e2e.yml"):
         assert matrix == list(range(1, count + 1))
         return
-    # In CI the changes job picks the shards: every one of CI_SHARDS for the
-    # whole suite, fewer for a pull request's selection.
+    # In CI and E2E the changes job picks the shards: every one of the count
+    # for the whole suite, fewer for a pull request's selection.
     assert matrix == "${{ fromJSON(needs.changes.outputs.shards) }}"
     jobs = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"]
     script = "\n".join(step.get("run", "") for step in jobs["changes"]["steps"])
-    assert '--max-shards "$CI_SHARDS"' in script
-    assert 'seq -s, 1 "$CI_SHARDS"' in script
+    assert f'--max-shards "${var}"' in script
+    assert f'seq -s, 1 "${var}"' in script
 
 
 def test_python_3_12_uses_the_ci_split():

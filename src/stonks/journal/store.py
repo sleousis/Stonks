@@ -1,5 +1,7 @@
 """The journal's own rows (SQLite 050): a person's playbooks, and per trade
 the playbook, whether the plan was followed, a review, tags and mistakes.
+Each save of a review also adds a version (SQLite 092), so earlier
+versions stay readable with who saved them and when (REQ-BOOKS-JRN-22).
 
 No ownership checks here: the service resolves the portfolio and the
 playbook owner first (:mod:`stonks.app.journal`).
@@ -7,6 +9,7 @@ playbook owner first (:mod:`stonks.app.journal`).
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import sqlite3
@@ -20,10 +23,18 @@ from stonks.store.state import SqliteState
 LabelKind = Literal["tag", "mistake"]
 MAX_LABEL = 40
 MAX_LABELS = 20
+#: Most playbooks one person keeps, archived ones included (REQ-BOOKS-LIM-1).
+MAX_PLAYBOOKS = 200
+#: Most distinct tags, and most distinct mistakes, used in one portfolio.
+MAX_DISTINCT_LABELS = 500
 
 
 class JournalStoreError(ValueError):
     """A write the journal refuses (a bad label, a duplicate name)."""
+
+
+class JournalLimitError(JournalStoreError):
+    """A write past a per-person or per-portfolio total (REQ-BOOKS-LIM-1)."""
 
 
 @dataclass(frozen=True)
@@ -47,6 +58,20 @@ class Annotation:
     mistakes: tuple[str, ...]
     updated_by: str
     updated_at: str
+    #: The trade as it was at the last save, kept for an orphaned review
+    #: (REQ-BOOKS-JRN-24): ticker, entry time and last exit time (ISO).
+    ticker: str | None = None
+    entry_at: str | None = None
+    exit_at: str | None = None
+
+
+@dataclass(frozen=True)
+class TradeSnapshot:
+    """What a review remembers of its trade."""
+
+    ticker: str
+    entry_at: str
+    exit_at: str | None
 
 
 def _now() -> str:
@@ -74,8 +99,8 @@ def normalize_labels(labels: Iterable[str]) -> tuple[str, ...]:
 
 def load_annotations(state: SqliteState, portfolio_id: str) -> dict[int, Annotation]:
     rows = state.sql(
-        "SELECT trade_id, playbook_id, followed_plan, review, updated_by, updated_at"
-        " FROM trade_annotations WHERE portfolio_id = ?",
+        "SELECT trade_id, playbook_id, followed_plan, review, updated_by, updated_at,"
+        " ticker, entry_at, exit_at FROM trade_annotations WHERE portfolio_id = ?",
         [portfolio_id],
     )
     labels: dict[tuple[int, str], list[str]] = {}
@@ -95,6 +120,9 @@ def load_annotations(state: SqliteState, portfolio_id: str) -> dict[int, Annotat
             mistakes=tuple(labels.get((int(r["trade_id"]), "mistake"), ())),
             updated_by=r["updated_by"],
             updated_at=r["updated_at"],
+            ticker=r["ticker"],
+            entry_at=r["entry_at"],
+            exit_at=r["exit_at"],
         )
         for r in rows
     }
@@ -111,21 +139,41 @@ def save_annotation(
     tags: Iterable[str],
     mistakes: Iterable[str],
     actor: str,
+    snapshot: TradeSnapshot | None = None,
 ) -> Annotation:
-    """Replace a trade's annotation and labels in one transaction."""
+    """Replace a trade's annotation and labels in one transaction, and
+    remember the trade as ``snapshot`` says it is now."""
     tag_list, mistake_list = normalize_labels(tags), normalize_labels(mistakes)
     text = review.strip() if review is not None and review.strip() else None
     now = _now()
     plan = None if followed_plan is None else int(followed_plan)
     with state.transaction():
+        _check_distinct(state, portfolio_id, trade_id, "tag", tag_list)
+        _check_distinct(state, portfolio_id, trade_id, "mistake", mistake_list)
         state.execute(
             "INSERT INTO trade_annotations (portfolio_id, trade_id, playbook_id, followed_plan,"
-            " review, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " review, updated_by, updated_at, ticker, entry_at, exit_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT (portfolio_id, trade_id) DO UPDATE SET"
             " playbook_id = excluded.playbook_id, followed_plan = excluded.followed_plan,"
             " review = excluded.review, updated_by = excluded.updated_by,"
-            " updated_at = excluded.updated_at",
-            [portfolio_id, trade_id, playbook_id, plan, text, actor, now],
+            " updated_at = excluded.updated_at,"
+            " ticker = COALESCE(excluded.ticker, trade_annotations.ticker),"
+            " entry_at = COALESCE(excluded.entry_at, trade_annotations.entry_at),"
+            " exit_at = CASE WHEN excluded.ticker IS NULL THEN trade_annotations.exit_at"
+            " ELSE excluded.exit_at END",
+            [
+                portfolio_id,
+                trade_id,
+                playbook_id,
+                plan,
+                text,
+                actor,
+                now,
+                snapshot.ticker if snapshot else None,
+                snapshot.entry_at if snapshot else None,
+                snapshot.exit_at if snapshot else None,
+            ],
         )
         state.execute(
             "DELETE FROM trade_labels WHERE portfolio_id = ? AND trade_id = ?",
@@ -138,6 +186,25 @@ def save_annotation(
                     " VALUES (?, ?, ?, ?)",
                     [portfolio_id, trade_id, kind, label],
                 )
+        state.execute(
+            "INSERT INTO trade_review_versions (portfolio_id, trade_id, version, playbook_id,"
+            " followed_plan, review, tags_json, mistakes_json, saved_by, saved_at)"
+            " SELECT ?, ?, COALESCE(MAX(version), 0) + 1, ?, ?, ?, ?, ?, ?, ?"
+            " FROM trade_review_versions WHERE portfolio_id = ? AND trade_id = ?",
+            [
+                portfolio_id,
+                trade_id,
+                playbook_id,
+                plan,
+                text,
+                json.dumps(sorted(tag_list)),
+                json.dumps(sorted(mistake_list)),
+                actor,
+                now,
+                portfolio_id,
+                trade_id,
+            ],
+        )
     return Annotation(
         trade_id=trade_id,
         playbook_id=playbook_id,
@@ -147,7 +214,34 @@ def save_annotation(
         mistakes=tuple(sorted(mistake_list)),
         updated_by=actor,
         updated_at=now,
+        ticker=snapshot.ticker if snapshot else None,
+        entry_at=snapshot.entry_at if snapshot else None,
+        exit_at=snapshot.exit_at if snapshot else None,
     )
+
+
+def _check_distinct(
+    state: SqliteState,
+    portfolio_id: str,
+    trade_id: int,
+    kind: LabelKind,
+    labels: tuple[str, ...],
+) -> None:
+    """Refuse a save that would take the portfolio past
+    :data:`MAX_DISTINCT_LABELS` distinct labels of ``kind``."""
+    if not labels:
+        return
+    rows = state.sql(
+        "SELECT DISTINCT label FROM trade_labels WHERE portfolio_id = ? AND kind = ?"
+        " AND trade_id != ?",
+        [portfolio_id, kind, trade_id],
+    )
+    used = {r["label"] for r in rows}
+    if len(used | set(labels)) > MAX_DISTINCT_LABELS and set(labels) - used:
+        raise JournalLimitError(
+            f"a portfolio has at most {MAX_DISTINCT_LABELS} distinct {kind}s:"
+            f" reuse one of yours or remove one first"
+        )
 
 
 def used_labels(state: SqliteState, portfolio_id: str) -> dict[LabelKind, list[str]]:
@@ -159,6 +253,51 @@ def used_labels(state: SqliteState, portfolio_id: str) -> dict[LabelKind, list[s
     ):
         out[r["kind"]].append(r["label"])
     return out
+
+
+@dataclass(frozen=True)
+class ReviewVersion:
+    """One save of a trade's review, as it was (REQ-BOOKS-JRN-22)."""
+
+    version: int
+    playbook_id: str | None
+    followed_plan: bool | None
+    review: str | None
+    tags: tuple[str, ...]
+    mistakes: tuple[str, ...]
+    saved_by: str
+    saved_at: str
+
+
+def _labels_of(raw: str | None) -> tuple[str, ...]:
+    try:
+        value = json.loads(raw or "[]")
+    except ValueError:
+        return ()
+    return tuple(str(v) for v in value) if isinstance(value, list) else ()
+
+
+def review_history(state: SqliteState, portfolio_id: str, trade_id: int) -> list[ReviewVersion]:
+    """Every saved version of a trade's review, newest first."""
+    rows = state.sql(
+        "SELECT version, playbook_id, followed_plan, review, tags_json, mistakes_json,"
+        " saved_by, saved_at FROM trade_review_versions"
+        " WHERE portfolio_id = ? AND trade_id = ? ORDER BY version DESC",
+        [portfolio_id, trade_id],
+    )
+    return [
+        ReviewVersion(
+            version=int(r["version"]),
+            playbook_id=r["playbook_id"],
+            followed_plan=None if r["followed_plan"] is None else bool(r["followed_plan"]),
+            review=r["review"],
+            tags=_labels_of(r["tags_json"]),
+            mistakes=_labels_of(r["mistakes_json"]),
+            saved_by=r["saved_by"],
+            saved_at=r["saved_at"],
+        )
+        for r in rows
+    ]
 
 
 # ---- playbooks ---------------------------------------------------------------------
@@ -211,6 +350,12 @@ def create_playbook(
     cleaned = _clean_name(name)
     if _taken(state, owner_id, cleaned):
         raise JournalStoreError(f"you already have a playbook named {cleaned!r}")
+    count = state.sql("SELECT COUNT(*) AS n FROM journal_playbooks WHERE owner_id = ?", [owner_id])
+    if int(count[0]["n"]) >= MAX_PLAYBOOKS:
+        raise JournalLimitError(
+            f"you have {MAX_PLAYBOOKS} playbooks, the most one person keeps:"
+            " archived ones count too"
+        )
     pid = f"pbk_{secrets.token_hex(6)}"
     now = _now()
     state.execute(

@@ -13,6 +13,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { JournalDayNote } from './journal-day-note';
+import { JournalFilterBar, filterQuery, journalFilterState } from './journal-filters';
 import { monthGrid, monthName, shiftMonth } from './journal-format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -35,7 +36,15 @@ const WEEKDAYS = [
 @Component({
   selector: 'app-journal-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, StatTile, EmptyState, ErrorState, LoadingState, JournalDayNote],
+  imports: [
+    TranslatePipe,
+    StatTile,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    JournalDayNote,
+    JournalFilterBar,
+  ],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section" aria-labelledby="cal-title">
@@ -79,6 +88,7 @@ const WEEKDAYS = [
       </header>
 
       <div class="section-body">
+        <app-journal-filters [state]="filters" />
         @if (calendar.error(); as err) {
           <app-error-state
             [title]="'Could not load the calendar' | t"
@@ -246,9 +256,15 @@ export class JournalCalendar {
   protected readonly today = isoDay();
   readonly month = signal(isoDay().slice(0, 7));
 
+  /** The trades list's filters, from the URL (REQ-BOOKS-JRN-21); the calendar counts closed trades. */
+  protected readonly filters = journalFilterState();
+
   protected readonly calendar = resource({
-    params: () => ({ portfolio: this.ctx.selectedId() }),
-    loader: () => this.journal.calendar(),
+    params: () => ({
+      portfolio: this.ctx.selectedId(),
+      filters: filterQuery(this.filters.filters()),
+    }),
+    loader: ({ params }) => this.journal.calendar(params.filters),
   });
 
   /** The day the note editor shows (null: today). */

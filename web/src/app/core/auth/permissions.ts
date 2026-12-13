@@ -66,6 +66,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'mfa.recovery_codes': { roles: ALL, scopes: ['read'] },
   'password.change': { roles: ALL, scopes: ['read'] },
   'orders.approve': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
+  // Let one blocked manual order through once (REQ-PORT-PRE-11).
+  'risk.override': { roles: ADMINS, scopes: ['admin'], sessionOnly: true },
   'live.manage': { roles: TRADERS, scopes: ['trade'] },
   'lab.worker': { roles: ADMINS, scopes: ['lab_worker'] },
   'status.read': { roles: ADMINS, scopes: ['status_probe', 'admin'] },
