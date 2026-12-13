@@ -431,6 +431,84 @@ def test_lab_trials_export_needs_the_lab(client, settings, people):
     )
 
 
+def test_exports_are_no_store_and_owner_only(client, people):
+    """REQ-BOOKS-SEC-3: no cache keeps an export, and only the owner gets it."""
+    alice = people["alice"]["headers"]
+    for kind in ("orders", "fills", "journal", "snapshots", "pnl"):
+        got = client.get(f"/api/exports/{kind}", headers=LEGACY)
+        assert "no-store" in got.headers["cache-control"], kind
+        spy = client.get(
+            f"/api/exports/{kind}", params={"portfolio_id": "pf_default"}, headers=alice
+        )
+        assert spy.status_code == 404, kind
+    trials = client.get("/api/exports/lab-trials", headers=alice)
+    assert "no-store" in trials.headers["cache-control"]
+
+
+def test_a_cut_export_says_so_in_its_name_and_headers(client, settings, people, monkeypatch):
+    """REQ-BOOKS-X-14: a file cut by the row cap names the cut and the date
+    range it holds, in the file name and in headers the console shows."""
+    from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
+
+    with SqliteState(settings.state.path) as state:
+        TrialLedger(state, settings.registry.artifacts_dir).record_run(
+            LabRunSpec(
+                strategy_class="stonks.strategies.examples.momentum:Momentum",
+                hypothesis="h",
+                premortem="x",
+                tuner="grid",
+                objective="sharpe",
+                budget=2,
+                seed=0,
+                dataset={"universe": ["UP.US"]},
+            ),
+            [
+                TrialRecord(trial_index=0, params={"lookback_days": 5}, score=0.4),
+                TrialRecord(trial_index=1, params={"lookback_days": 9}, score=-0.1),
+            ],
+            verdict="fail",
+        )
+    alice = people["alice"]["headers"]
+    uncut = client.get("/api/exports/lab-trials", headers=alice)
+    assert len(_rows(uncut.text)) == 2
+    assert "-cut-" not in uncut.headers["content-disposition"]
+    assert "x-export-cut" not in uncut.headers
+    monkeypatch.setattr("stonks.app.exports.MAX_EXPORT_ROWS", 1)
+    got = client.get("/api/exports/lab-trials", headers=alice)
+    assert len(_rows(got.text)) == 1
+    first, last = got.headers["x-export-range"].split("/")
+    assert first == last and len(first) == 10
+    assert got.headers["x-export-cut"] == "1"
+    assert f"-cut-{first}-to-{last}.csv" in got.headers["content-disposition"]
+
+
+def test_paged_exports_keep_the_newest_rows_and_say_they_were_cut(monkeypatch):
+    """REQ-BOOKS-X-14: the paged exports (orders, fills, journal, snapshots)."""
+    from stonks.app.exports import ExportService
+
+    monkeypatch.setattr("stonks.app.exports.MAX_EXPORT_ROWS", 3)
+    newest_first = list(range(10, 0, -1))
+
+    def fetch(limit: int, offset: int) -> list[int]:
+        return newest_first[offset : offset + limit]
+
+    assert ExportService._paged(fetch) == ([10, 9, 8], True)
+    assert ExportService._paged(
+        lambda limit, offset: fetch(limit, offset)[:3] if not offset else []
+    ) == ([10, 9, 8], False)
+
+
+def test_export_file_names_name_a_cut():
+    from datetime import date
+
+    from stonks.app.exports import filename
+
+    day = date(2026, 12, 12)
+    assert filename("fills", "pf", day) == "stonks-fills-pf-2026-12-12.csv"
+    cut = filename("fills", "pf", day, cut=(date(2024, 1, 2), date(2026, 12, 11)))
+    assert cut == "stonks-fills-pf-2026-12-12-cut-2024-01-02-to-2026-12-11.csv"
+
+
 def test_csv_cells_that_look_like_formulas_are_escaped():
     from stonks.app.exports import filename, to_csv
 

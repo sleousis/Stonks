@@ -54,6 +54,26 @@ describe('ExportButton', () => {
     expect(clicked).toEqual([csvName('orders', 'pf_1')]);
   });
 
+  it('names and announces a file the row cap cut (REQ-BOOKS-X-14)', async () => {
+    const info = vi.spyOn(TestBed.inject(ToastService), 'info');
+    const fixture = render('orders');
+    fixture.nativeElement.querySelector('button').click();
+    const name = 'stonks-orders-pf_1-2026-12-12-cut-2024-01-02-to-2026-12-11.csv';
+    (await nextRequest(http, '/api/exports/orders')).flush(new Blob(['client_id\r\n']), {
+      headers: {
+        'Content-Disposition': `attachment; filename="${name}"`,
+        'X-Export-Cut': '100000',
+        'X-Export-Range': '2024-01-02/2026-12-11',
+      },
+    });
+    await tick(5);
+    expect(clicked).toEqual([name]);
+    expect(info).toHaveBeenCalledTimes(1);
+    const [message] = info.mock.calls[0];
+    expect(message).toContain('newest 100,000 rows');
+    expect(message).toContain('2024-01-02 to 2026-12-11');
+  });
+
   it('asks for one lab run by id', async () => {
     const fixture = render('lab-trials', 'lab_1');
     fixture.nativeElement.querySelector('button').click();
