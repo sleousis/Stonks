@@ -28,6 +28,7 @@ flowchart LR
 | `log_files` | `*.log` files in `log_dirs` (default: `logs/` and `engine/` next to the state file) | yes | 90 days (`log_days`) | the retention job. Container logs are rotated by Docker (10 MB, 5 files). |
 | `quarantined_bars` | `quarantined_bars` (lake) | no | 2 years (`quarantine_days`) | the retention job |
 | `ingest_runs` | finished `ingest_runs` rows (lake) | no | 2 years (`ingest_run_days`) | the retention job. A running row is never pruned. |
+| `option_quotes` | end-of-day `option_quotes` rows (lake) | no | every day by default. Set `option_quote_days` to keep only that many days. | the retention job, once `option_quote_days` is set. `stonks db info` shows the rows and size per underlying. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
 Two rules live elsewhere:

@@ -551,6 +551,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/options/backtests` | Start Backtest | `lab.run` | [OptionsBacktestRequest](#optionsbacktestrequest) | [Job](#job) |
 | GET | `/api/options/backtests/{job_id}/result` | Get Backtest Result | `data.read` |  | [OptionsBacktestView](#optionsbacktestview) |
 | GET | `/api/options/chains/{underlying}` | Get Chain | `data.read` |  | [OptionChainView](#optionchainview) |
+| GET | `/api/options/covered-calls` | Get Covered Calls | `data.read` |  | [CoveredCallsView](#coveredcallsview) |
 | POST | `/api/options/payoff` | Get Payoff | `data.read` | [OptionPayoffRequest](#optionpayoffrequest) | [OptionPayoffView](#optionpayoffview) |
 | GET | `/api/options/strategies` | List Strategies | `data.read` |  | list[[OptionStrategyView](#optionstrategyview)] |
 | GET | `/api/options/structures` | List Structures | `data.read` |  | list[[OptionStructureView](#optionstructureview)] |
@@ -2320,6 +2321,40 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `last_bar` | date-time | yes |  |
 | `rows` | integer | yes |  |
 | `ticker` | string | yes |  |
+
+### CoveredCallRowView
+
+One held underlying and the call it could be written against.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `annualized_yield` | number \| null | no |  |
+| `as_of` | date \| null | no |  |
+| `contract_id` | string \| null | no |  |
+| `contracts` | integer | no |  |
+| `days` | integer \| null | no |  |
+| `delta` | number \| null | no |  |
+| `expiry` | date \| null | no |  |
+| `income` | number | no |  |
+| `premium` | number \| null | no |  |
+| `premium_yield` | number \| null | no |  |
+| `shares` | number | yes |  |
+| `spot` | number \| null | no |  |
+| `status` | "ok" \| "too_few_shares" \| "no_call" \| "no_chain" | yes |  |
+| `strike` | number \| null | no |  |
+| `underlying` | string | yes |  |
+
+### CoveredCallsView
+
+Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8). Research only: nothing is sold.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delta` | number | yes |  |
+| `dte` | integer | yes |  |
+| `income` | number | yes |  |
+| `portfolio_id` | string | yes |  |
+| `rows` | list[[CoveredCallRowView](#coveredcallrowview)] | yes |  |
 
 ### DataCoverage
 
@@ -5441,6 +5476,7 @@ An objective a lab request can name in ``objective``.
 | `max_loss` | number \| null | no |  |
 | `points` | list[[PayoffPointView](#payoffpointview)] | yes |  |
 | `spot` | number | yes |  |
+| `stress` | [StressGridView](#stressgridview) \| null | no |  |
 | `structure` | string | yes |  |
 | `synthetic` | boolean | yes |  |
 | `underlying` | string | yes |  |
@@ -5482,10 +5518,12 @@ An objective a lab request can name in ``objective``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `bytes` | integer | no |  |
 | `contracts` | integer | yes |  |
 | `days` | integer | yes |  |
 | `first_day` | date | yes |  |
 | `last_day` | date | yes |  |
+| `rows` | integer | no |  |
 | `sources` | list[string] | yes |  |
 | `synthetic` | boolean | yes |  |
 | `underlying` | string | yes |  |
@@ -9246,6 +9284,23 @@ How many registered strategies are in each lifecycle status.
 | `events_url` | string | yes |  |
 | `expires_at` | date-time | yes |  |
 | `token` | string | yes |  |
+
+### StressGridView
+
+The structure repriced today under spot moves and vol shifts (REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `rows` | list[[StressRowView](#stressrowview)] | yes |  |
+| `vol_shifts` | list[number] | yes |  |
+| `worst` | number | yes |  |
+
+### StressRowView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `profits` | list[number] | yes |  |
+| `spot_move` | number | yes |  |
 
 ### StudioCapabilities
 
