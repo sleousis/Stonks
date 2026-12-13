@@ -125,6 +125,7 @@ READ_TOOLS = {
     "validate_rule_spec",
     "list_drafts",
     "get_draft",
+    "list_draft_backtests",
     "list_connections",
     "get_connection_accounts",
     "list_halts",

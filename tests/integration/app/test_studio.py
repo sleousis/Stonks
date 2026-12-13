@@ -526,7 +526,7 @@ def test_the_try_count_outlives_the_jobs(studio, svc):
     """Jobs go after the retention time, the count stays (P2)."""
     draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
     job = svc.jobs.wait(studio.submit_backtest(draft.id, _bt()).id, timeout=120)
-    with svc.ctx.state() as state:
+    with svc.context.state() as state:
         state.execute("DELETE FROM jobs WHERE id = ?", [job.id])
     page = studio.backtests(draft.id, limit=10, offset=0)
     assert (page.items, page.n_backtests) == ([], 1)
