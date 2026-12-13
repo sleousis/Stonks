@@ -27,6 +27,7 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   ibkr_reauth_reminder: msg('Broker sign-in reminder'),
   ingest_borrow: msg('Borrow rates update'),
   price_alerts: msg('Price alerts'),
+  notification_digest: msg('Daily alert summaries'),
   model_retrain: msg('Model retraining'),
   live_reconcile: msg('Broker check'),
   calendars_refresh: msg('Calendar update'),

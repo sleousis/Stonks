@@ -24,7 +24,13 @@ import { ErrorState, LoadingState } from './states';
 
 type Category = PreferenceItem['category'];
 
-const CATEGORIES: readonly { value: Category; label: string; hint: string; admins?: true }[] = [
+/** Every kind of alert in plain words, in display order. */
+export const ALERT_CATEGORIES: readonly {
+  value: Category;
+  label: string;
+  hint: string;
+  admins?: true;
+}[] = [
   { value: 'signal', label: msg('Signals'), hint: msg('What your strategies want to trade') },
   { value: 'price_alert', label: msg('Price alerts'), hint: msg('Your rules on daily closes') },
   {
@@ -686,7 +692,7 @@ export class NotificationPrefs {
 
   /** The rows this person can get: update notices go to admins only. */
   protected readonly categories = computed(() =>
-    CATEGORIES.filter((c) => !c.admins || this.session.isAdmin()),
+    ALERT_CATEGORIES.filter((c) => !c.admins || this.session.isAdmin()),
   );
   protected readonly prefs = resource({ loader: () => this.api.preferences() });
   /** The settings as shown, replaced by each save's response. */

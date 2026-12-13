@@ -3,7 +3,10 @@
 A user's target is their linked chat. The channel runs whenever the bot
 token is set (sending needs no polling). It is on by default for linked
 users and a fallback for ``high`` urgency, like email and the webhook.
-Payloads stay minimal: the title, one line and the deep link as text.
+Payloads stay minimal: the title and one line. Under them sit at most two
+buttons (REQ-NOTIF-TG-11): Open, which opens the alert in the console, and
+Mute this strategy for a day. No button trades. Telegram only takes a public
+``https`` address on a button, so without one the link stays in the text.
 
 A send that Telegram refuses with 403 (the person blocked the bot or left
 the chat) is ``gone``: the link is removed. 429 and server errors retry.
@@ -13,26 +16,46 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from stonks.logging import get_logger
 from stonks.notify.channels import Channel, DeliveryResult, register_channel
 from stonks.notify.events import Message
 from stonks.notify.settings import NotifySettings
 from stonks.store.state import SqliteState
-from stonks.telegram.api import HttpTelegramApi, TelegramApi, TelegramApiError
+from stonks.telegram.api import Button, HttpTelegramApi, TelegramApi, TelegramApiError
+from stonks.telegram.buttons import mute_button
 from stonks.telegram.links import LinkStore
 from stonks.telegram.settings import bot_token
 
 _log = get_logger("stonks.telegram.channel")
 
 
-def format_message(message: Message, base_url: str | None = None) -> str:
+def format_message(message: Message, base_url: str | None = None, *, with_link: bool = True) -> str:
     lines = [message.title]
     if message.body:
         lines.append(message.body)
-    if message.deep_link:
-        lines.append(f"Open: {(base_url or '').rstrip('/')}{message.deep_link}")
+    if message.open_link and with_link:
+        lines.append(f"Open: {(base_url or '').rstrip('/')}{message.open_link}")
     return "\n".join(lines)
+
+
+def open_url(message: Message, base_url: str | None) -> str | None:
+    """The alert's address for the Open button, or ``None`` when Telegram
+    would refuse it: it wants ``https`` on a public host name."""
+    base = (base_url or "").rstrip("/")
+    parts = urlsplit(base)
+    if not message.open_link or parts.scheme != "https" or "." not in (parts.hostname or ""):
+        return None
+    return f"{base}{message.open_link}"
+
+
+def message_buttons(message: Message, base_url: str | None) -> list[Button]:
+    url = open_url(message, base_url)
+    out = [Button("Open", url=url)] if url else []
+    if message.strategy_id is not None and message.notification_id is not None:
+        out.append(mute_button(message.notification_id))
+    return out
 
 
 @register_channel("telegram")
@@ -68,7 +91,7 @@ class TelegramChannel(Channel):
 
     def send(self, message: Message, target: str) -> DeliveryResult:
         try:
-            self._api.send_message(target, format_message(message, self._base_url))
+            self._send(message, target)
         except TelegramApiError as exc:
             error = self.redact(str(exc))
             # 403: blocked or left. A 400 only when the chat is gone; any
@@ -79,6 +102,20 @@ class TelegramChannel(Channel):
                 return DeliveryResult.retry(error, exc.retry_after)
             return DeliveryResult.dead(error)
         return DeliveryResult.sent()
+
+    def _send(self, message: Message, target: str) -> None:
+        buttons = message_buttons(message, self._base_url)
+        has_open = any(b.url for b in buttons)
+        try:
+            self._api.send_message(
+                target, format_message(message, self._base_url, with_link=not has_open), buttons
+            )
+        except TelegramApiError as exc:
+            # A button Telegram refuses must not cost the alert.
+            if exc.status != 400 or not buttons or "chat not found" in str(exc).lower():
+                raise
+            _log.warning("telegram.buttons_refused", error=self.redact(str(exc)))
+            self._api.send_message(target, format_message(message, self._base_url))
 
     def on_failed(
         self,

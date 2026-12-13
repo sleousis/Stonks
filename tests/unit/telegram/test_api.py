@@ -7,7 +7,13 @@ from typing import Any
 import pytest
 import requests
 
-from stonks.telegram.api import MAX_TEXT, HttpTelegramApi, TelegramApiError, parse_update
+from stonks.telegram.api import (
+    MAX_TEXT,
+    Button,
+    HttpTelegramApi,
+    TelegramApiError,
+    parse_update,
+)
 from stonks.telegram.fake import FakeTelegramApi
 from stonks.telegram.settings import bot_configured, bot_token
 
@@ -110,3 +116,45 @@ def test_fake_honours_offsets():
     api.push(1, "b")
     assert len(api.get_updates(None, 0)) == 2
     assert [u.text for u in api.get_updates(first.update_id + 1, 0)] == ["b"]
+
+
+def test_buttons_are_sent_one_a_row_and_a_press_is_parsed():
+    session = _Session(_Resp(200, {"ok": True, "result": {}}))
+    api = HttpTelegramApi(TOKEN, session=session)
+    api.send_message("5", "hi", [Button("Open", url="https://x.example/"), Button("M", data="m:1")])
+    assert session.calls[0][1]["reply_markup"] == {
+        "inline_keyboard": [
+            [{"text": "Open", "url": "https://x.example/"}],
+            [{"text": "M", "callback_data": "m:1"}],
+        ]
+    }
+    api.answer_button("77")
+    assert session.calls[1][0].endswith("/answerCallbackQuery")
+    update = parse_update(
+        {
+            "update_id": 8,
+            "callback_query": {
+                "id": "77",
+                "data": "mute:3",
+                "message": {"chat": {"id": 5, "type": "private"}},
+            },
+        }
+    )
+    assert update is not None
+    assert (update.chat_id, update.button, update.callback_id) == ("5", "mute:3", "77")
+    assert parse_update({"update_id": 8, "callback_query": {"id": "77"}}) is None
+
+
+def test_polling_asks_for_button_presses():
+    session = _Session(_Resp(200, {"ok": True, "result": []}))
+    HttpTelegramApi(TOKEN, session=session).get_updates(None, 0)
+    assert session.calls[0][1]["allowed_updates"] == ["message", "callback_query"]
+
+
+def test_a_button_does_one_thing_and_fits():
+    with pytest.raises(ValueError):
+        Button("x")
+    with pytest.raises(ValueError):
+        Button("x", url="https://x.example", data="y")
+    with pytest.raises(ValueError):
+        Button("x", data="y" * 65)

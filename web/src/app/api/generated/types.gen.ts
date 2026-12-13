@@ -2578,6 +2578,24 @@ export type CashFlowView = {
 };
 
 /**
+ * CategoryVolumeView
+ */
+export type CategoryVolumeView = {
+    /**
+     * Category
+     */
+    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy';
+    /**
+     * Digest
+     */
+    digest: boolean;
+    /**
+     * Received 7D
+     */
+    received_7d: number;
+};
+
+/**
  * ChannelDefaultView
  */
 export type ChannelDefaultView = {
@@ -4276,6 +4294,56 @@ export type DeploysView = {
     rollback: RollbackOption;
     running: ReleaseRef | null;
     state: DeployState | null;
+};
+
+/**
+ * DigestCategoryItem
+ */
+export type DigestCategoryItem = {
+    /**
+     * Category
+     */
+    category: 'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy';
+    /**
+     * Digest
+     */
+    digest: boolean;
+};
+
+/**
+ * DigestUpdate
+ *
+ * Daily summaries. Only what is given changes.
+ */
+export type DigestUpdate = {
+    /**
+     * Categories
+     */
+    categories?: Array<DigestCategoryItem>;
+    /**
+     * Send At
+     */
+    send_at?: string | null;
+};
+
+/**
+ * DigestView
+ *
+ * How many alerts each category sent you, and which come once a day.
+ */
+export type DigestView = {
+    /**
+     * Categories
+     */
+    categories: Array<CategoryVolumeView>;
+    /**
+     * Send At
+     */
+    send_at: string;
+    /**
+     * Timezone
+     */
+    timezone: string;
 };
 
 /**
@@ -6237,6 +6305,38 @@ export type FactorView = {
      * Set
      */
     set?: string | null;
+};
+
+/**
+ * FailedDeliveryView
+ *
+ * A message a channel could not deliver, after every retry.
+ */
+export type FailedDeliveryView = {
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Failed At
+     */
+    failed_at: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Title
+     */
+    title: string;
 };
 
 /**
@@ -13766,6 +13866,28 @@ export type PageExportView = {
 };
 
 /**
+ * Page[FailedDeliveryView]
+ */
+export type PageFailedDeliveryView = {
+    /**
+     * Items
+     */
+    items: Array<FailedDeliveryView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[FillView]
  */
 export type PageFillView = {
@@ -19050,6 +19172,16 @@ export type ResearchStart = {
      * Universe Id
      */
     universe_id?: string | null;
+};
+
+/**
+ * ResendView
+ */
+export type ResendView = {
+    /**
+     * Deliveries
+     */
+    deliveries: number;
 };
 
 /**
@@ -41948,6 +42080,190 @@ export type ClearNotificationsResponses = {
 
 export type ClearNotificationsResponse = ClearNotificationsResponses[keyof ClearNotificationsResponses];
 
+export type GetNotificationDigestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/digest';
+};
+
+export type GetNotificationDigestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetNotificationDigestError = GetNotificationDigestErrors[keyof GetNotificationDigestErrors];
+
+export type GetNotificationDigestResponses = {
+    /**
+     * Successful Response
+     */
+    200: DigestView;
+};
+
+export type GetNotificationDigestResponse = GetNotificationDigestResponses[keyof GetNotificationDigestResponses];
+
+export type SetNotificationDigestData = {
+    body: DigestUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/digest';
+};
+
+export type SetNotificationDigestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetNotificationDigestError = SetNotificationDigestErrors[keyof SetNotificationDigestErrors];
+
+export type SetNotificationDigestResponses = {
+    /**
+     * Successful Response
+     */
+    200: DigestView;
+};
+
+export type SetNotificationDigestResponse = SetNotificationDigestResponses[keyof SetNotificationDigestResponses];
+
+export type ListFailedNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/notifications/failed';
+};
+
+export type ListFailedNotificationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListFailedNotificationsError = ListFailedNotificationsErrors[keyof ListFailedNotificationsErrors];
+
+export type ListFailedNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageFailedDeliveryView;
+};
+
+export type ListFailedNotificationsResponse = ListFailedNotificationsResponses[keyof ListFailedNotificationsResponses];
+
+export type ResendNotificationData = {
+    body?: never;
+    path: {
+        /**
+         * Delivery Id
+         */
+        delivery_id: number;
+    };
+    query?: never;
+    url: '/api/notifications/failed/{delivery_id}/resend';
+};
+
+export type ResendNotificationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResendNotificationError = ResendNotificationErrors[keyof ResendNotificationErrors];
+
+export type ResendNotificationResponses = {
+    /**
+     * Successful Response
+     */
+    201: ResendView;
+};
+
+export type ResendNotificationResponse = ResendNotificationResponses[keyof ResendNotificationResponses];
+
 export type GetNotificationPreferencesData = {
     body?: never;
     path?: never;
@@ -42156,6 +42472,52 @@ export type SendTestNotificationResponses = {
 };
 
 export type SendTestNotificationResponse = SendTestNotificationResponses[keyof SendTestNotificationResponses];
+
+export type UnsubscribeEmailData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    url: '/api/notifications/unsubscribe';
+};
+
+export type UnsubscribeEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnsubscribeEmailError = UnsubscribeEmailErrors[keyof UnsubscribeEmailErrors];
+
+export type UnsubscribeEmailResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UnsubscribeEmailResponse = UnsubscribeEmailResponses[keyof UnsubscribeEmailResponses];
 
 export type SetNotificationWebhookData = {
     body: WebhookUpdateWritable;

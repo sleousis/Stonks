@@ -77,6 +77,7 @@ def test_default_jobs_build():
         "retention",
         "lab_stalls",
         "platform_alerts",
+        "notification_digest",
         "strategy_reviews",
         "api_housekeeping",
         "offsite_backup",

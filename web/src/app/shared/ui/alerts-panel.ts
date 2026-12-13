@@ -4,6 +4,7 @@ import { AlertsService } from '../../api/alerts.service';
 import { formatAgo, formatDateTime } from '../../core/format/format';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { keepLatest } from './data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { type PillTone, StatusPill } from './status-pill';
@@ -40,7 +41,7 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
 @Component({
   selector: 'app-alerts-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, LoadingState, EmptyState, ErrorState, TranslatePipe],
+  imports: [StatusPill, LoadingState, EmptyState, ErrorState, TranslatePipe, PrivateTextPipe],
   template: `
     <section class="panel" aria-labelledby="alerts-title">
       <div class="panel-head">
@@ -83,9 +84,9 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
                   {{ ago(a.created_at) }}
                 </time>
               </div>
-              <p class="title">{{ a.title }}</p>
+              <p class="title">{{ a.title | privateText }}</p>
               @if (a.message) {
-                <p class="message">{{ a.message }}</p>
+                <p class="message">{{ a.message | privateText }}</p>
               }
             </li>
           }

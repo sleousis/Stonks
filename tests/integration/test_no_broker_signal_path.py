@@ -490,7 +490,10 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(
     by_title = dict(expected)
     for _, text in telegram.sent:  # each links to its strategy's page
         title, _, link = text.splitlines()[:3]
-        assert link.endswith(f"/strategies/{by_title[_unstamped(title)]}"), text
+        # The link also names the feed row, so opening it marks the row read.
+        assert link.split("?notice=")[0].endswith(f"/strategies/{by_title[_unstamped(title)]}"), (
+            text
+        )
 
     # The feed shows them too.
     feed = client.get("/api/notifications", headers=owner).json()

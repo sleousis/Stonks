@@ -375,6 +375,12 @@ def in_process_api_housekeeping(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", run_api_housekeeping(_executor(ctx).services.context.settings))
 
 
+@IN_PROCESS_ACTIONS.register("notification_digest")
+def in_process_notification_digest(ctx: RunContext) -> JobOutcome:
+    """Every person's due daily summaries, on the server's state file."""
+    return JobOutcome("succeeded", _executor(ctx).services.notifications.run_digests())
+
+
 @IN_PROCESS_ACTIONS.register("screen_alerts")
 def in_process_screen_alerts(ctx: RunContext) -> JobOutcome:
     """Every due screen alert of every person on the day's data."""

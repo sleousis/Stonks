@@ -76,6 +76,7 @@ def _operations(app):
 def test_every_mutating_route_requires_token(app, client):
     # Sign-in and sign-out check their own credentials (tests/.../test_api_auth.py).
     # Open sign-up and the reset link have no principal yet (open-signup.md 8.5).
+    # The email unsubscribe link carries a sealed token (RFC 8058).
     public = {
         "/api/auth/login",
         "/api/auth/logout",
@@ -84,6 +85,7 @@ def test_every_mutating_route_requires_token(app, client):
         "/api/auth/signup/resend",
         "/api/auth/password/forgot",
         "/api/auth/password/reset",
+        "/api/notifications/unsubscribe",
     }
     mutating = [
         (m, p)

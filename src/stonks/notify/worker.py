@@ -138,7 +138,8 @@ class DeliveryWorker:
                 message = self._message(notes[group[0]["notification_id"]])
             else:
                 ttl = max(TTL_SECONDS[notes[r["notification_id"]]["category"]] for r in group)
-                message = Message.digest(user_id, len(group), ttl)
+                covers = sorted({notes[r["notification_id"]]["category"] for r in group})
+                message = Message.digest(user_id, len(group), ttl, tuple(covers))
             self._deliver(group, message, now, stats)
         return stats
 
@@ -228,6 +229,8 @@ class DeliveryWorker:
             deep_link=note["deep_link"],
             dedupe_key=note["dedupe_key"],
             ttl_seconds=TTL_SECONDS[note["category"]],
+            alert_id=note["alert_id"],
+            strategy_id=note["strategy_id"],
         )
 
     # ---- sending ----------------------------------------------------------------

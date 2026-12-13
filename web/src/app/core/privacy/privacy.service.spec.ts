@@ -44,6 +44,49 @@ describe('PrivacyService', () => {
     expect(moneyHidden()).toBe(true);
   });
 
+  describe('in the background (REQ-UX-SEC-5)', () => {
+    const root = document.documentElement;
+    const show = (state: DocumentVisibilityState) => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('empties the page while hidden, and shows it on return', () => {
+      TestBed.inject(PrivacyService).set(true);
+      show('hidden');
+      expect(root.dataset['covered']).toBe('');
+      show('visible');
+      expect(root.dataset['covered']).toBeUndefined();
+    });
+
+    it('leaves the page alone while amounts show', () => {
+      TestBed.inject(PrivacyService);
+      show('hidden');
+      expect(root.dataset['covered']).toBeUndefined();
+    });
+
+    it('covers on losing focus on a touch screen', () => {
+      const original = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('coarse'),
+      })) as unknown as typeof window.matchMedia;
+      try {
+        TestBed.inject(PrivacyService).set(true);
+      } finally {
+        window.matchMedia = original;
+      }
+      const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      show('visible');
+      window.dispatchEvent(new Event('blur'));
+      expect(root.dataset['covered']).toBe('');
+      focus.mockReturnValue(true);
+      window.dispatchEvent(new Event('focus'));
+      expect(root.dataset['covered']).toBeUndefined();
+    });
+  });
+
   it('shows money again when its injector is destroyed', () => {
     // moneyHidden lives at module level, so it outlives the injector. Specs
     // share modules (Vitest runs them unisolated), and a mask left on here

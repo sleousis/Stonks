@@ -31,6 +31,8 @@ The actions call the same services as the CLI:
 - ``api_housekeeping``: deletes finished jobs past ``[api]
   job_retention_days`` and old idempotency answers, and tells people about
   API tokens that expire within 7 days (state DB only);
+- ``notification_digest``: queues the daily summaries whose local time has
+  passed (REQ-NOTIF-PREF-12, state DB only);
 - ``model_retrain``: refits strategies that learn from data into
   candidate versions (roadmap 22.6);
 - ``live_reconcile``: the reconciliation check (``params.kind``: ``sod``
@@ -494,6 +496,15 @@ def api_housekeeping_action(ctx: RunContext) -> JobOutcome:
     from stonks.app.housekeeping import run_api_housekeeping
 
     return JobOutcome("succeeded", run_api_housekeeping(ctx.settings))
+
+
+@register_action("notification_digest")
+def notification_digest_action(ctx: RunContext) -> JobOutcome:
+    """Queue every person's due daily summaries (state only)."""
+    from stonks.app.context import AppContext
+    from stonks.app.notifications import NotificationsAppService
+
+    return JobOutcome("succeeded", NotificationsAppService(AppContext(ctx.settings)).run_digests())
 
 
 @register_action("screen_alerts")

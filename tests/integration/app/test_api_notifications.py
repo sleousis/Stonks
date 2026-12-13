@@ -5,6 +5,7 @@ feed. Scoped to the bootstrap admin until S2."""
 from __future__ import annotations
 
 import base64
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,7 +16,9 @@ from stonks.app.context import AppContext
 from stonks.app.notifications import NotificationsAppService
 from stonks.app.services import Services
 from stonks.notify.settings import NotifySettings, OutboxSettings, WebPushSettings
+from stonks.notify.unsubscribe import UnsubscribeLinks
 from stonks.notify.webpush import generate_vapid_keys
+from stonks.security import generate_key
 from stonks.store.state import SqliteState
 from tests.integration.app.test_api import AUTH, LOOPBACK, REMOTE
 
@@ -438,3 +441,88 @@ def test_clearing_the_feed_hides_it(client, settings):
     assert client.get("/api/notifications", headers=AUTH).json()["items"] == []
     with SqliteState(settings.state.path) as state:
         assert state.sql("SELECT COUNT(*) FROM alerts WHERE cleared_at IS NOT NULL")[0][0] == 2
+
+
+def test_daily_summary_round_trip(client):
+    """REQ-NOTIF-PREF-11, REQ-NOTIF-PREF-12."""
+    assert client.get("/api/notifications/digest").status_code == 401
+    client.headers.update(AUTH)
+    client.post("/api/notifications/test")
+    view = client.get("/api/notifications/digest").json()
+    by = {c["category"]: c for c in view["categories"]}
+    assert view["send_at"] == "18:00"
+    assert by["system"] == {"category": "system", "received_7d": 1, "digest": False}
+    body = {"categories": [{"category": "signal", "digest": True}], "send_at": "07:30"}
+    saved = client.put("/api/notifications/digest", json=body).json()
+    assert saved["send_at"] == "07:30"
+    assert [c["category"] for c in saved["categories"] if c["digest"]] == ["signal"]
+    assert client.put("/api/notifications/digest", json={"send_at": "7"}).status_code == 422
+
+
+def _dead(settings) -> int:
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    with SqliteState(settings.state.path) as state:
+        nid = state.execute(
+            "INSERT INTO notification_outbox (user_id, category, level, urgency, title, body,"
+            " created_at) VALUES (?, 'order', 'info', 'normal', 'Order rejected', 'b', ?)",
+            [DEFAULT_OWNER_ID, now],
+        ).lastrowid
+        return state.execute(
+            "INSERT INTO notification_deliveries (notification_id, user_id, channel, target_id,"
+            " status, next_attempt_at, last_error, created_at, updated_at)"
+            " VALUES (?, ?, 'webpush', 'old', 'dead', ?, 'HTTP 400 at host', ?, ?)",
+            [nid, DEFAULT_OWNER_ID, now, now, now],
+        ).lastrowid
+
+
+def test_failed_deliveries_are_listed_and_sent_again_once_a_minute(client, settings):
+    """REQ-NOTIF-OPS-7."""
+    client.headers.update(AUTH)
+    first, second = _dead(settings), _dead(settings)
+    items = client.get("/api/notifications/failed").json()["items"]
+    assert {i["id"] for i in items} == {first, second}
+    assert "last_error" not in items[0] and items[0]["title"] == "Order rejected"
+    # No push device: the answer says what to do, and no turn is used up.
+    refused = client.post(f"/api/notifications/failed/{first}/resend")
+    assert refused.status_code == 422 and "Push no longer reaches you" in refused.text
+    assert _subscribe(client).status_code == 201
+    sent = client.post(f"/api/notifications/failed/{first}/resend")
+    assert sent.status_code == 201 and sent.json() == {"deliveries": 1}
+    again = client.post(f"/api/notifications/failed/{second}/resend")
+    assert again.status_code == 429 and 1 <= int(again.headers["Retry-After"]) <= 60
+    assert [i["id"] for i in client.get("/api/notifications/failed").json()["items"]] == [second]
+    assert client.post("/api/notifications/failed/999999/resend").status_code == 404
+
+
+def test_one_click_unsubscribe_needs_no_sign_in(settings, services, monkeypatch):
+    """REQ-NOTIF-MAIL-3, RFC 8058."""
+    monkeypatch.setenv("STONKS_SECRET_KEYS", f"k1:{generate_key()}")
+    url = UnsubscribeLinks.from_env("https://testserver").url(DEFAULT_OWNER_ID, ["signal"])
+    assert url is not None
+    path = url.removeprefix("https://testserver")
+    with TestClient(create_app(settings, services=services), client=REMOTE) as remote:
+        # Opening the address changes nothing: mail scanners open every link.
+        opened = remote.get(path, follow_redirects=False)
+        assert opened.status_code == 303
+        assert opened.headers["location"] == "/notifications/settings"
+        prefs = "SELECT category, enabled FROM notification_prefs WHERE channel = 'email'"
+        with SqliteState(settings.state.path) as state:
+            assert state.sql(prefs) == []
+        posted = remote.post(path, data={"List-Unsubscribe": "One-Click"})
+        assert posted.status_code == 204
+        with SqliteState(settings.state.path) as state:
+            assert [tuple(r) for r in state.sql(prefs)] == [("signal", 0)]
+        bad = remote.post("/api/notifications/unsubscribe?token=" + "x" * 40)
+        assert bad.status_code == 404
+
+
+def test_the_unsubscribe_token_is_no_sign_in(client, monkeypatch):
+    """The token turns email off and opens nothing else."""
+    monkeypatch.setenv("STONKS_SECRET_KEYS", f"k1:{generate_key()}")
+    url = UnsubscribeLinks.from_env("https://testserver").url(DEFAULT_OWNER_ID, ["signal"])
+    assert url is not None
+    token = url.split("token=")[1]
+    for path in ("/api/notifications/digest", "/api/notifications/failed"):
+        assert client.get(f"{path}?token={token}").status_code == 401
+        bearer = {"Authorization": f"Bearer {token}"}
+        assert client.get(path, headers=bearer).status_code == 401

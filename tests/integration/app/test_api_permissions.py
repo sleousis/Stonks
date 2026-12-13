@@ -41,6 +41,10 @@ PUBLIC_UNSAFE = {
     ("POST", "/api/auth/signup/resend"),
     ("POST", "/api/auth/password/forgot"),
     ("POST", "/api/auth/password/reset"),
+    # One-click email unsubscribe (RFC 8058): the mail client has no session.
+    # The sealed token in the link is the credential, and it can only turn
+    # email off (REQ-NOTIF-MAIL-3, test_unsubscribe.py).
+    ("POST", "/api/notifications/unsubscribe"),
 }
 
 

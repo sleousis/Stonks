@@ -103,7 +103,7 @@ class PushTarget:
 
 def encode_payload(message: Message, limit: int = MAX_PAYLOAD_BYTES) -> bytes:
     """The JSON the service worker receives, shrunk to fit ``limit``."""
-    link = message.deep_link or "/"
+    link = message.open_link or "/"
     title, body = message.title, message.body
     for _ in range(3):
         data = {

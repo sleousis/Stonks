@@ -412,6 +412,14 @@ def api_api_housekeeping(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", run_api_housekeeping(ctx.settings))
 
 
+@API_ACTIONS.register("notification_digest")
+def api_notification_digest(ctx: RunContext) -> JobOutcome:
+    """State only, so it runs here like in every backend."""
+    from stonks.scheduling.local import notification_digest_action
+
+    return notification_digest_action(ctx)
+
+
 @API_ACTIONS.register("screen_alerts")
 def api_screen_alerts(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it runs the screens

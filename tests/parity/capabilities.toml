@@ -1450,6 +1450,33 @@ cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
 [[capability]]
+id = "notifications.digest"
+domain = "notifications"
+title = "Daily summary per category and the 7 day counts"
+routes = ["GET /api/notifications/digest", "PUT /api/notifications/digest"]
+console = ["getNotificationDigest", "setNotificationDigest"]
+cli = { limited = "personal settings stay in the console" }
+mcp = { limited = "an agent must never delay or silence alerts" }
+
+[[capability]]
+id = "notifications.failed"
+domain = "notifications"
+title = "Failed deliveries, and send one again"
+routes = ["GET /api/notifications/failed", "POST /api/notifications/failed/{delivery_id}/resend"]
+console = ["listFailedNotifications", "resendNotification"]
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "checking a channel works again is a person's check" }
+
+[[capability]]
+id = "notifications.unsubscribe"
+domain = "notifications"
+title = "One-click email unsubscribe (RFC 8058)"
+routes = ["POST /api/notifications/unsubscribe"]
+console = { limited = "n/a: a mail client posts here, the console has the switches" }
+cli = { limited = "n/a: a mail client posts here" }
+mcp = { limited = "an agent must never silence alerts" }
+
+[[capability]]
 id = "push.devices"
 domain = "notifications"
 title = "Push devices and the VAPID key"

@@ -313,3 +313,31 @@ def test_webhook_target_never_shows_its_secret():
 
     text = repr(WebhookTarget(url=URL, secret="whsec_test"))
     assert "whsec_test" not in text and "SECRET" not in text
+
+
+@pytest.mark.parametrize(
+    ("link", "alert_id", "opened"),
+    [
+        ("/orders", 7, "/orders?notice=7"),
+        ("/orders?tab=open", 7, "/orders?tab=open&notice=7"),
+        ("/strategies/m#signals", 7, "/strategies/m?notice=7#signals"),
+        ("/orders", None, "/orders"),
+        (None, 7, None),
+    ],
+)
+def test_an_opened_link_names_its_feed_row(link, alert_id, opened):
+    """REQ-NOTIF-FEED-11: push, email and Telegram links mark the row read."""
+    message = Message(
+        notification_id=1,
+        user_id="u",
+        category="order",
+        level="info",
+        urgency="normal",
+        title="t",
+        body="",
+        deep_link=link,
+        dedupe_key=None,
+        ttl_seconds=60,
+        alert_id=alert_id,
+    )
+    assert message.open_link == opened

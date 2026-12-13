@@ -49,6 +49,10 @@ BODY_MAX = 240
 DEEP_LINK_MAX = 512
 DEDUPE_KEY_MAX = 200
 
+#: The query parameter that names the opened feed row. The console reads it
+#: in ``core/notify/opened-notice.service.ts``.
+OPENED_PARAM = "notice"
+
 #: How long a push service keeps an undelivered message (design: signals
 #: 12 h, risk 24 h). A price move is stale sooner than an event days away.
 TTL_SECONDS: dict[str, int] = {
@@ -204,13 +208,36 @@ class Message:
     ttl_seconds: int
     #: >1 when this message is a quiet-hours digest of that many notifications.
     digest_count: int = 1
+    #: The feed row this message is about, marked read when it is opened.
+    alert_id: int | None = None
+    #: The strategy it is about, which a chat may mute.
+    strategy_id: str | None = None
+    #: The categories a quiet-hours digest holds. Empty: just ``category``.
+    covers: tuple[str, ...] = ()
+
+    @property
+    def categories(self) -> tuple[str, ...]:
+        return self.covers or (self.category,)
+
+    @property
+    def open_link(self) -> str | None:
+        """``deep_link`` with the feed row's id, for the channels a person
+        opens the console from. The console then marks that row read
+        (REQ-NOTIF-FEED-11)."""
+        if self.deep_link is None or self.alert_id is None:
+            return self.deep_link
+        path, mark, fragment = self.deep_link.partition("#")
+        joiner = "&" if "?" in path else "?"
+        return f"{path}{joiner}{OPENED_PARAM}={self.alert_id}{mark}{fragment}"
 
     @property
     def topic(self) -> str | None:
         return push_topic(self.dedupe_key)
 
     @classmethod
-    def digest(cls, user_id: str, count: int, ttl_seconds: int) -> Message:
+    def digest(
+        cls, user_id: str, count: int, ttl_seconds: int, covers: tuple[str, ...] = ()
+    ) -> Message:
         return cls(
             notification_id=None,
             user_id=user_id,
@@ -223,4 +250,5 @@ class Message:
             dedupe_key=None,
             ttl_seconds=ttl_seconds,
             digest_count=count,
+            covers=covers,
         )

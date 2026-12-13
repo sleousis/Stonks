@@ -7,6 +7,8 @@ import { BriefingPrefs } from '../../shared/ui/briefing-prefs';
 import { NotificationPrefs } from '../../shared/ui/notification-prefs';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
 import { PageHeader } from '../../shared/ui/page-header';
+import { DailySummary } from './daily-summary';
+import { FailedDeliveries } from './failed-deliveries';
 import { NotificationsTabs } from './notifications-tabs';
 import { PushDevices } from './push-devices';
 import { TelegramLink } from './telegram-link';
@@ -15,8 +17,8 @@ import { TelegramLink } from './telegram-link';
  * Every alert setting in one place (F39): where alerts reach you first
  * (Telegram, the main channel without a broker, then push on this device,
  * your devices and more channels), then what reaches you and when (the
- * alert and channel grid, upcoming events, quiet hours, briefings while
- * they are on, a pointer to price alerts). Settings links here.
+ * alert and channel grid, upcoming events, quiet hours, the daily summary,
+ * briefings while they are on, a pointer to price alerts). Settings links here.
  */
 @Component({
   selector: 'app-alert-settings-page',
@@ -27,6 +29,8 @@ import { TelegramLink } from './telegram-link';
     NotificationsTabs,
     NotificationPrefs,
     BriefingPrefs,
+    DailySummary,
+    FailedDeliveries,
     NotificationSettings,
     PushDevices,
     TelegramLink,
@@ -46,11 +50,13 @@ import { TelegramLink } from './telegram-link';
         <app-notification-settings />
         <app-push-devices />
         <app-notification-prefs [only]="['webhook']" />
+        <app-failed-deliveries />
       </section>
 
       <section class="group" aria-labelledby="what-group">
         <h2 id="what-group" class="group-title">{{ 'What reaches you, and when' | t }}</h2>
         <app-notification-prefs [only]="['channels', 'events', 'quiet']" />
+        <app-daily-summary />
         @if (briefingsOn()) {
           <app-briefing-prefs />
         }

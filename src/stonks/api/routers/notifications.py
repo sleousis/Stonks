@@ -7,11 +7,15 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Response
+from fastapi.responses import RedirectResponse
 
 from stonks.api.deps import PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.notifications import (
+    DigestUpdate,
+    DigestView,
+    FailedDeliveryView,
     FeedView,
     MarkReadRequest,
     MarkReadView,
@@ -21,6 +25,7 @@ from stonks.app.notifications import (
     PushSubscriptionRequest,
     PushUnsubscribeRequest,
     QuietHoursUpdate,
+    ResendView,
     TestNotificationView,
     VapidKeyView,
     WebhookSecretView,
@@ -29,6 +34,8 @@ from stonks.app.notifications import (
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 from stonks.notify.service import FEED_LIMIT_MAX
+from stonks.notify.unsubscribe import PATH as UNSUBSCRIBE_PATH
+from stonks.notify.unsubscribe import TOKEN_MAX
 
 push_router = APIRouter(
     route_class=SafeJSONRoute, prefix="/api/push", tags=["push"], responses=PROBLEM_RESPONSES
@@ -38,6 +45,10 @@ router = APIRouter(
     prefix="/api/notifications",
     tags=["notifications"],
     responses=PROBLEM_RESPONSES,
+)
+#: Mounted without sign-in: a mail client holds nothing but the token.
+unsubscribe_router = APIRouter(
+    route_class=SafeJSONRoute, tags=["notifications"], responses=PROBLEM_RESPONSES
 )
 
 
@@ -167,6 +178,85 @@ def rotate_webhook_secret(services: ServicesDep, scope: ScopeDep) -> WebhookSecr
     """A new signing secret for your webhook, shown once. The old one stops
     working at once."""
     return services.notifications.rotate_webhook_secret(scope)
+
+
+# ---- daily summaries -------------------------------------------------------------------
+
+
+@router.get("/digest", response_model=DigestView, operation_id="getNotificationDigest")
+def get_digest(services: ServicesDep, scope: ScopeDep) -> DigestView:
+    """How many notifications each category sent you in the last 7 days, and
+    which categories come as one daily summary."""
+    return services.notifications.digest(scope)
+
+
+@router.put(
+    "/digest",
+    response_model=DigestView,
+    operation_id="setNotificationDigest",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def set_digest(body: DigestUpdate, services: ServicesDep, scope: ScopeDep) -> DigestView:
+    """Get a category as one summary a day at your chosen time, in place of
+    single messages. Your Inbox still shows each alert at once, and urgent
+    alerts about real money are never held. Every role may set its own."""
+    return services.notifications.update_digest(scope, body)
+
+
+# ---- failed deliveries -----------------------------------------------------------------
+
+
+@router.get(
+    "/failed", response_model=Page[FailedDeliveryView], operation_id="listFailedNotifications"
+)
+def list_failed(services: ServicesDep, scope: ScopeDep, page: PageDep) -> Page[FailedDeliveryView]:
+    """Your messages that no retry could deliver, of the last 30 days,
+    newest first."""
+    return page_of(services.notifications.failed(scope), page)
+
+
+@router.post(
+    "/failed/{delivery_id}/resend",
+    status_code=201,
+    response_model=ResendView,
+    operation_id="resendNotification",
+    dependencies=needs(Permission.READ),
+    responses={429: {"model": ProblemDetails, "description": "Too Many Requests"}},
+)
+def resend_failed(
+    delivery_id: Annotated[int, Path(ge=1)], services: ServicesDep, scope: ScopeDep
+) -> ResendView:
+    """Send one of those messages again, on the channel that failed. Only
+    ever reaches you, so viewers may do it too. One a minute: a second call
+    in the same minute answers 429."""
+    return services.notifications.resend(scope, delivery_id)
+
+
+# ---- one-click unsubscribe (RFC 8058) ----------------------------------------------------
+
+
+@unsubscribe_router.post(
+    UNSUBSCRIBE_PATH,
+    status_code=204,
+    response_class=Response,
+    operation_id="unsubscribeEmail",
+)
+def unsubscribe_email(
+    services: ServicesDep, token: Annotated[str, Query(min_length=16, max_length=TOKEN_MAX)]
+) -> Response:
+    """What a mail client posts to from the ``List-Unsubscribe`` header of an
+    alert email. Turns email off for that alert's category. No sign-in: the
+    token is the credential and can do nothing else. An unknown token is a
+    404."""
+    services.notifications.unsubscribe_email(token)
+    return Response(status_code=204)
+
+
+@unsubscribe_router.get(UNSUBSCRIBE_PATH, include_in_schema=False)
+def unsubscribe_page() -> RedirectResponse:
+    """Opened in a browser. A GET changes nothing (mail scanners open every
+    link), so it leads to the alert settings."""
+    return RedirectResponse("/notifications/settings", status_code=303)
 
 
 # ---- feed ------------------------------------------------------------------------------
