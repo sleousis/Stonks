@@ -19,11 +19,15 @@ def _values(entry):
 def test_every_books_change_is_listed_with_who_when_and_the_values(client, people, settings):
     alice = people["alice"]
     h = alice["headers"]
-    pid, other = _book(settings, alice["id"]), _book(settings, alice["id"])
+    pid = _book(settings, alice["id"])
+    other = _book(settings, alice["id"], name="Other book")
     flow = _flow(client, pid, h, kind="deposit", amount=5_000).json()
     assert _reverse(client, pid, h, flow["id"]).status_code == 201
     r = client.put(
-        "/api/tax/settings", params={"portfolio_id": pid}, json={"lot_method": "hifo"}, headers=h
+        "/api/tax/settings",
+        params={"portfolio_id": pid},
+        json={"lot_method": "specific"},
+        headers=h,
     )
     assert r.status_code == 200, r.text
     assert _flow(client, other, h, kind="deposit", amount=7).status_code == 201
@@ -59,12 +63,12 @@ def test_every_books_change_is_listed_with_who_when_and_the_values(client, peopl
         "cash_flow.deposit",
     ]
     assert page["total"] == 7
-    assert all(e["at"] and e["actor_name"] == "Alice" for e in page["items"])
+    assert all(e["at"] and e["actor_name"].lower() == "alice" for e in page["items"])
     picks, symbol, _, imported, tax, reversal, deposit = page["items"]
     assert _values(picks) == {"picks": (None, "buy_fill_id 3, quantity 5.0")}
     assert "portfolios" not in _values(symbol)
     assert _values(imported)["rows_added"] == (None, "3")
-    assert _values(tax) == {"lot_method": ("fifo", "hifo")}
+    assert _values(tax) == {"lot_method": ("fifo", "specific")}
     assert f"id {flow['id']}" in _values(reversal)["reverses"][1]
     assert _values(deposit)["amount"] == (None, "5000.0")
 

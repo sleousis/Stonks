@@ -28,14 +28,15 @@ def book(settings, people) -> str:
         ):
             state.execute(
                 "INSERT INTO orders (client_id, ticker, side, quantity, order_type, created_at,"
-                " portfolio_id, status) VALUES (?, 'UP.US', ?, ?, 'market', ?, ?, 'filled')",
-                [f"o{i}", side, qty, f"{day}T20:00:00+00:00", pid],
+                " updated_at, portfolio_id, status)"
+                " VALUES (?, 'UP.US', ?, ?, 'market', ?, ?, ?, 'filled')",
+                [f"o{i}", side, qty, *[f"{day}T20:00:00+00:00"] * 2, pid],
             )
             state.execute(
-                "INSERT INTO fills (order_client_id, ticker, side, quantity, price, fee,"
+                "INSERT INTO fills (order_client_id, ticker, quantity, price, fee,"
                 " fee_currency, filled_at, portfolio_id)"
-                " VALUES (?, 'UP.US', ?, ?, ?, 1.0, 'USD', ?, ?)",
-                [f"o{i}", side, qty, price, f"{day}T20:00:00+00:00", pid],
+                " VALUES (?, 'UP.US', ?, ?, 1.0, 'USD', ?, ?)",
+                [f"o{i}", qty, price, f"{day}T20:00:00+00:00", pid],
             )
     return pid
 

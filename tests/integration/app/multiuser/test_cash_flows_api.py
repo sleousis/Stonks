@@ -15,13 +15,13 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
 
-def _book(settings, user_id: str, kind: str = "simulated") -> str:
+def _book(settings, user_id: str, kind: str = "simulated", name: str | None = None) -> str:
     with SqliteState(settings.state.path) as state:
         return (
             PortfolioRepository(state)
             .create(
                 Scope(user_id=user_id, role=Role.TRADER),
-                name=f"Book {kind}",
+                name=name or f"Book {kind}",
                 kind=kind,  # type: ignore[arg-type]
                 initial_cash=10_000.0,
             )
@@ -162,7 +162,7 @@ def test_what_cannot_be_reversed(client, people, settings):
     assert _reverse(client, pid, bob["headers"], flow["id"]).status_code == 404
     assert _reverse(client, pid, vic["headers"], flow["id"]).status_code == 403
     # another of your own books does not hold it
-    other = _book(settings, alice["id"])
+    other = _book(settings, alice["id"], name="Other book")
     assert _reverse(client, other, h, flow["id"]).status_code == 404
 
     entry = _reverse(client, pid, h, flow["id"]).json()

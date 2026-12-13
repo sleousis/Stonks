@@ -54,17 +54,17 @@ def _seed(settings: Settings, *books: tuple[str, dict[str, float]]) -> None:
         lake.migrate()
         for ticker, kind in (("SPY.US", "etf"), ("AAPL.US", "common_stock"), ("VT.US", "ETF")):
             lake.con.execute(
-                "INSERT INTO instruments (id, symbol, exchange, asset_class, security_type)"
-                " VALUES (?, ?, 'US', 'equity', ?)",
-                [ticker, ticker.split(".")[0], kind],
+                "INSERT INTO instruments (id, exchange, asset_class, security_type)"
+                " VALUES (?, 'US', 'equity', ?)",
+                [ticker, kind],
             )
     with SqliteState(settings.state.path) as state:
         state.migrate()
         owner = state.sql("SELECT id FROM users LIMIT 1")[0]["id"]
         for pid, held in books:
             state.execute(
-                "INSERT INTO portfolios (id, owner_id, name, created_at, updated_at)"
-                " VALUES (?, ?, ?, '2026-01-01', '2026-01-01')",
+                "INSERT INTO portfolios (id, owner_id, name, kind, created_at)"
+                " VALUES (?, ?, ?, 'simulated', '2026-01-01')",
                 [pid, owner, pid],
             )
             state.execute(
@@ -118,8 +118,8 @@ def test_a_fund_the_lake_has_a_list_for_counts_without_a_type(tmp_path):
     with DuckDBLake(settings.lake.path) as lake, SqliteState(settings.state.path) as state:
         assert held_funds(state, lake) == []
         lake.con.execute(
-            "INSERT INTO fund_holdings (fund, holding, as_of, weight, source)"
-            " VALUES ('IWDA.AS', 'AAPL.US', '2026-01-31', 0.05, 'fake')"
+            "INSERT INTO fund_holdings (fund, holding, as_of, weight, source, known_at)"
+            " VALUES ('IWDA.AS', 'AAPL.US', '2026-01-31', 0.05, 'fake', '2026-02-01')"
         )
         assert held_funds(state, lake) == ["IWDA.AS"]
 

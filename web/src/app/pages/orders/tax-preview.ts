@@ -286,6 +286,7 @@ export class TaxPreviewPanel {
     return worthShowing(p) ? p : null;
   });
 
+  protected readonly day = formatDate;
   protected readonly bought = boughtLabel;
   protected readonly heldFor = heldLabel;
   protected readonly tone = toneClass;
