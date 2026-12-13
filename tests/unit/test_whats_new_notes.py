@@ -86,6 +86,7 @@ def test_the_file_name_gives_the_id_and_the_day(tmp_path):
         ("2026-12-08-no-greek.toml", "\n".join(x for x in GOOD.splitlines() if "el =" not in x)),
         ("2026-12-08-outside.toml", GOOD.replace('"/orders"', '"https://example.com"')),
         ("2026-12-08-double-slash.toml", GOOD.replace('"/orders"', '"//example.com"')),
+        ("2026-12-08-bare-host.toml", GOOD.replace('"/orders"', '"//example"')),
         ("2026-12-08-not-toml.toml", "kind = "),
     ],
 )

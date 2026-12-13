@@ -6,6 +6,10 @@ Each release section is written by hand from the merge commits and pull request 
 
 ## [Unreleased]
 
+### What's new page
+
+- A What's new page tells people what changed, in plain words, in English and Greek, with a small dot in the menu until they have read it. One file per note in `src/stonks/whats_new/notes/`; how to write one is in `CONTRIBUTING.md`.
+
 ### Accounts
 
 - Open sign-up: anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed). Email confirmation, admin approval when the server has no email, abuse limits per IP and address, an optional captcha, a bundled leaked-password check, terms and risk consent with versions, per-person quotas, password reset by link, data export and account deletion. Viewers can now paper trade (the new `paper` scope). See `docs/signup.md`.

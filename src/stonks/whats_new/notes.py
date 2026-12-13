@@ -65,7 +65,7 @@ class Note(BaseModel):
     body: LocalizedText
     audience: Audience = "everyone"
     #: A page in the console, never an outside address.
-    link: Annotated[str, StringConstraints(pattern=r"^/[a-z0-9/-]*$")] | None = None
+    link: Annotated[str, StringConstraints(pattern=r"^/([a-z0-9-]+(/[a-z0-9-]+)*)?$")] | None = None
     #: The release this note announces. Most updates have no version.
     version: Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")] | None = None
 
