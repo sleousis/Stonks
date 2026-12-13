@@ -166,7 +166,7 @@ def notify_watched_fills(
                     body=f"An order of this strategy {verb} on a real-money portfolio. {_why(watch)}",
                     audience=watch.audience,
                     dedupe_key=f"fill:{r['client_id']}",  # the owner alert's key
-                    deep_link=_link(watch),
+                    deep_link=f"/strategies/{quote(watch.strategy_id, safe='')}",
                     strategy_id=watch.strategy_id,
                     live=True,
                 )
@@ -268,7 +268,7 @@ def _rule_event(
         audience=watch.audience,
         dedupe_key=f"watch_rule:{on.isoformat()}:"
         f"{hashlib.sha256(watch.strategy_id.encode()).hexdigest()[:12]}:{digest}",
-        deep_link=_link(watch),
+        deep_link=f"/strategies/{quote(watch.strategy_id, safe='')}",
         strategy_id=watch.strategy_id,
         live=live,
     )
@@ -276,10 +276,6 @@ def _rule_event(
 
 def _why(watch: Watch) -> str:
     return f"You get this because it was approved on {watch.approved_on.isoformat()}."
-
-
-def _link(watch: Watch) -> str:
-    return f"/strategies/{quote(watch.strategy_id, safe='')}"
 
 
 def _names(state: SqliteState, watches: Iterable[str]) -> dict[str, str]:
