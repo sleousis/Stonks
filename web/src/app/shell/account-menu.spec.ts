@@ -11,6 +11,8 @@ import { activeLanguage } from '../core/i18n/language';
 import { LANGUAGE_STORAGE_KEY } from '../core/i18n/language.service';
 import { TRADER, VIEWER } from '../../testing/auth-fixtures';
 import { AccountMenu, initials } from './account-menu';
+import { NavState } from './nav';
+import type { NavItem } from './nav-items';
 
 describe('AccountMenu', () => {
   const me = signal<MeView | null>(TRADER);
@@ -19,6 +21,12 @@ describe('AccountMenu', () => {
     canRead: () => true,
     isAdmin: () => me()?.role === 'admin',
     can: (p: Permission) => allowed(me(), p),
+  };
+
+  const unread = signal(false);
+  const nav = {
+    unread: () => unread(),
+    dot: (item: NavItem) => item.path === '/whats-new' && unread(),
   };
 
   let statusUrl: string | null = null;
@@ -36,6 +44,7 @@ describe('AccountMenu', () => {
     activeLanguage.set('en');
     document.documentElement.lang = 'en';
     savedLanguages.length = 0;
+    unread.set(false);
   });
 
   function render(user: MeView | null) {
@@ -46,6 +55,7 @@ describe('AccountMenu', () => {
         { provide: SessionService, useValue: session },
         { provide: HealthService, useValue: health },
         { provide: AuthService, useValue: auth },
+        { provide: NavState, useValue: nav },
       ],
     });
     const fixture = TestBed.createComponent(AccountMenu);
@@ -71,6 +81,23 @@ describe('AccountMenu', () => {
     expect(link.target).toBe('_blank');
     expect(link.rel).toContain('noopener');
     statusUrl = null;
+  });
+
+  it("marks What's new with a dot and words while there is something to read (REQ-UX-NEWS-4)", () => {
+    unread.set(true);
+    const fixture = render(TRADER);
+    const el = open(fixture);
+    const button = el.querySelector('button[data-account-button]')!;
+    expect(button.querySelector('.unseen-dot')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).toContain('(new updates to read)');
+    const marked = [...el.querySelectorAll('.account li a')].filter((a) =>
+      a.querySelector('.unseen-dot'),
+    );
+    expect(marked.map((a) => a.getAttribute('href'))).toEqual(['/whats-new']);
+    unread.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('.unseen-dot')).toBeNull();
+    expect(button.textContent).not.toContain('(new updates to read)');
   });
 
   it('shows no status link when none is set', async () => {

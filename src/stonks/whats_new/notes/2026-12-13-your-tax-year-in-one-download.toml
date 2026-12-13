@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "Your tax year in one download"
+el = "Η φορολογική σας χρονιά σε μία λήψη"
+
+[body]
+en = "Download the gains, dividends, fees and interest of a year together, ready for your accountant. Stonks now also has options for the UK and Cyprus. You find it under Overview, Tax, and it is not tax advice."
+el = "Κατεβάστε μαζί τα κέρδη, τα μερίσματα, τις προμήθειες και τους τόκους μιας χρονιάς, έτοιμα για τον λογιστή σας. Το Stonks έχει πλέον επιλογές και για το Ηνωμένο Βασίλειο και την Κύπρο. Θα το βρείτε στην Επισκόπηση, στους Φόρους, και δεν αποτελεί φορολογική συμβουλή."

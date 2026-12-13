@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Know why a test made no trades"
+el = "Μάθετε γιατί μια δοκιμή δεν έκανε συναλλαγές"
+
+[body]
+en = "When a test buys and sells nothing, Stonks now tells you why. The prices may be missing, or the strategy may only trade companies you did not include."
+el = "Όταν μια δοκιμή δεν αγοράζει και δεν πουλά τίποτα, το Stonks σας λέει πλέον τον λόγο. Μπορεί να λείπουν τιμές ή η στρατηγική να συναλλάσσεται μόνο σε εταιρείες που δεν συμπεριλάβατε."

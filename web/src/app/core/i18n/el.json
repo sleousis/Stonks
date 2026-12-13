@@ -8443,5 +8443,17 @@
   "PNG or JPEG, at most 5 MB. Only you can see them.": "PNG ή JPEG, έως 5 MB. Μόνο εσύ τα βλέπεις.",
   "A screenshot is at most 5 MB.": "Ένα στιγμιότυπο είναι έως 5 MB.",
   "Not added": "Δεν προστέθηκε",
-  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG."
+  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG.",
+  "What's new": "Τι νέο υπάρχει",
+  "What changed in Stonks and what it means for you, newest first.": "Τι άλλαξε στο Stonks και τι σημαίνει για εσάς, με τα πιο πρόσφατα πρώτα.",
+  "Better": "Βελτίωση",
+  "Fixed": "Διόρθωση",
+  "For admins": "Για διαχειριστές",
+  "(not seen before)": "(δεν το έχετε ξαναδεί)",
+  "(new updates to read)": "(υπάρχουν νέες ενημερώσεις)",
+  "Open {page}": "Άνοιγμα: {page}",
+  "Nothing new yet": "Τίποτα νέο ακόμη",
+  "When something in Stonks changes for you, you read about it here.": "Όταν κάτι αλλάζει για εσάς στο Stonks, θα το διαβάζετε εδώ.",
+  "Show older updates": "Εμφάνιση παλαιότερων ενημερώσεων",
+  "Loading what is new": "Φόρτωση των νέων"
 }

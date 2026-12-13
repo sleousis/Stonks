@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/screener"
+
+[title]
+en = "Stock searches show only stocks"
+el = "Στις μετοχές βλέπετε μόνο μετοχές"
+
+[body]
+en = "Funds no longer slip into your results when you look for stocks. If you do want them, choose ETFs and funds. An ETF is a basket of investments that you buy like a single share."
+el = "Τα αμοιβαία κεφάλαια δεν μπαίνουν πια στα αποτελέσματα όταν ψάχνετε μετοχές. Αν τα θέλετε, επιλέξτε ETF και αμοιβαία κεφάλαια. Το ETF είναι ένα καλάθι επενδύσεων που το αγοράζετε σαν μία μετοχή."

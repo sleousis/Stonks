@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "An assistant that shows its work"
+el = "Ένας βοηθός που δείχνει τι κάνει"
+
+[body]
+en = "You can watch each step as the assistant answers, stop it at any time and give it a PDF to read. If it says it started something that never started, a note tells you. The assistant is there only if your admin has turned it on."
+el = "Βλέπετε κάθε βήμα όσο ο βοηθός απαντά, τον σταματάτε όποτε θέλετε και μπορείτε να του δώσετε ένα PDF να διαβάσει. Αν πει ότι ξεκίνησε κάτι που δεν ξεκίνησε ποτέ, μια σημείωση σας ενημερώνει. Ο βοηθός υπάρχει μόνο αν τον έχει ενεργοποιήσει ο διαχειριστής σας."

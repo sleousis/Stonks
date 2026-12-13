@@ -1902,6 +1902,15 @@ cli = { limited = "the first-run guide is a console flow for people" }
 mcp = { limited = "the first-run guide is a console flow for people" }
 
 [[capability]]
+id = "whats_new.read"
+domain = "accounts"
+title = "What's new: what changed in Stonks in plain words, and which notes you have seen"
+routes = ["GET /api/whats-new", "GET /api/whats-new/unseen", "POST /api/whats-new/seen"]
+console = ["getWhatsNew", "getWhatsNewUnseen", "markWhatsNewSeen"]
+cli = { limited = "a reading page for people, the shell has CHANGELOG.md" }
+mcp = { limited = "a reading page for people with a dot they clear themselves" }
+
+[[capability]]
 id = "settings.system"
 domain = "ops"
 title = "System settings an admin edits: risk limits, universe, schedule, notification defaults"

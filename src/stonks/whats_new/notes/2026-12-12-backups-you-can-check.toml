@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Backups you can check"
+el = "Αντίγραφα ασφαλείας που ελέγχονται"
+
+[body]
+en = "The Dashboard shows how old your last good backup is and warns you when one fails or is missed. Once a month Stonks practises a restore by itself. You can also send a locked copy to online storage, which is off until you set it up."
+el = "Ο Πίνακας ελέγχου δείχνει πόσο παλιό είναι το τελευταίο καλό αντίγραφο ασφαλείας και σας προειδοποιεί όταν κάποιο αποτύχει ή λείψει. Μία φορά τον μήνα το Stonks κάνει μόνο του μια δοκιμαστική επαναφορά. Μπορείτε επίσης να στέλνετε ένα κλειδωμένο αντίγραφο σε διαδικτυακό χώρο, κάτι που είναι κλειστό μέχρι να το ρυθμίσετε."

@@ -99,6 +99,39 @@ To see what your branch would run:
 uv run python -m tools.affected_e2e --base origin/main
 ```
 
+## Tell people what changed
+
+Stonks has a What's new page for the people who use it. They are not programmers. When your pull request changes something they can see or do, add one note: one new file in `src/stonks/whats_new/notes/`, named `<date>-<short-slug>.toml`, for example `2026-12-08-see-the-cost-first.toml`. Use the day you expect to merge. Nobody else edits your file, so notes never conflict.
+
+```toml
+kind = "better"       # new, better or fixed
+link = "/orders"      # optional: a page from the menu, as in web/src/app/shell/nav-items.ts
+# audience = "admins" # only when the change matters to admins alone
+
+[title]
+en = "See the cost before you confirm"
+el = "Δείτε το κόστος πριν επιβεβαιώσετε"
+
+[body]
+en = "Each order now shows about how much it will cost you before you confirm it."
+el = "Κάθε εντολή δείχνει πλέον περίπου πόσο θα σας κοστίσει, πριν την επιβεβαιώσετε."
+```
+
+How to write it:
+
+- Talk to the person as "you". Say what they can do now or what got better for them, never how it was built.
+- A short title and one to three short sentences, in everyday words. Explain a trading term the first time, or leave it out.
+- Be honest. Check the claim in the code. If something is off until an admin turns it on, say so. Never promise profit. Never describe a security weakness in a way that helps someone misuse it.
+- Write the Greek as a Greek speaker would say it, not word for word. Use the words in [docs/design/vocabulary.md](docs/design/vocabulary.md).
+
+Bad: "Added idempotent retry handling to the order submission endpoint."
+
+Good: "If your connection drops while you place an order, Stonks won't send it twice."
+
+Leave out work nobody sees: tests, CI, refactors, speed nobody feels. Several pull requests that make one change need one note.
+
+`uv run python -m tools.whats_new` checks every note: both languages, the lengths, the links and a list of words that are too technical. The unit tests run the same check. CI also warns, and never fails, when console files changed and no note did.
+
 ## Commit messages
 
 One line in the imperative, starting with a verb: `Add ...`, `Fix ...`, `Remove ...`, `Document ...`. The changelog sorts commits into sections by that first word (`cliff.toml`).
@@ -110,7 +143,8 @@ Versions follow [Semantic Versioning](https://semver.org): breaking change = maj
 ```bash
 # 1. bump version in pyproject.toml and src/stonks/__init__.py
 # 2. list the commits since the last tag, then write the "## [1.2.3]"
-#    section of CHANGELOG.md by hand, grouped by area
+#    section of CHANGELOG.md by hand, grouped by area, and add a What's new
+#    note for that day with version = "1.2.3"
 git cliff --unreleased
 git commit -am "Release v1.2.3"
 git tag v1.2.3 && git push origin main v1.2.3

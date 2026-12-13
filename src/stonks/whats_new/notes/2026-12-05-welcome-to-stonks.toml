@@ -1,0 +1,11 @@
+kind = "new"
+link = "/"
+version = "1.0.0"
+
+[title]
+en = "Welcome to Stonks 1.0"
+el = "Καλώς ήρθατε στο Stonks 1.0"
+
+[body]
+en = "This is the first full version of Stonks. You can test trading ideas on past prices, follow the ones you like and practise with paper money, which is pretend money. Real money stays off until it is set up on purpose."
+el = "Αυτή είναι η πρώτη πλήρης έκδοση του Stonks. Μπορείτε να δοκιμάσετε ιδέες σε παλιές τιμές, να ακολουθήσετε όσες σας αρέσουν και να εξασκηθείτε με εικονικά χρήματα. Τα πραγματικά χρήματα μένουν εκτός, μέχρι να τα ενεργοποιήσει κάποιος σκόπιμα."

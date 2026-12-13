@@ -317,6 +317,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['alerts', 'feed', 'bell', 'delivery'],
   },
   {
+    path: '/whats-new',
+    label: msg("What's new"),
+    workspace: 'Account',
+    keywords: ['updates', 'changes', 'news', 'version', 'release'],
+  },
+  {
     path: '/welcome',
     label: msg('Get set up'),
     workspace: 'Account',

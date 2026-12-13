@@ -1,0 +1,10 @@
+kind = "new"
+link = "/ops/halts"
+
+[title]
+en = "Stop one strategy, keep the rest"
+el = "Σταματήστε μία στρατηγική, κρατήστε τις άλλες"
+
+[body]
+en = "You can stop a single strategy in your own portfolios. It starts nothing new, and what it already holds can still be sold as planned. Your other strategies carry on."
+el = "Μπορείτε να σταματήσετε μία μόνο στρατηγική στα δικά σας χαρτοφυλάκια. Δεν ανοίγει τίποτα νέο, ενώ όσα ήδη κρατά μπορούν να πουληθούν κανονικά. Οι υπόλοιπες στρατηγικές σας συνεχίζουν."

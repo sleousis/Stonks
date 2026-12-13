@@ -1,0 +1,10 @@
+kind = "new"
+link = "/profile"
+
+[title]
+en = "Stonks speaks Greek"
+el = "Το Stonks μιλά ελληνικά"
+
+[body]
+en = "Switch between English and Greek from your profile menu or the sign-in page. When you are signed in, your choice follows you to your other devices. Some messages, such as notifications, are still in English."
+el = "Αλλάξτε ανάμεσα σε ελληνικά και αγγλικά από το μενού του προφίλ σας ή από τη σελίδα σύνδεσης. Όταν είστε συνδεδεμένοι, η επιλογή σας ισχύει και στις άλλες συσκευές σας. Κάποια μηνύματα, όπως οι ειδοποιήσεις, είναι ακόμη στα αγγλικά."

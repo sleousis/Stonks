@@ -1741,6 +1741,7 @@ about the same thing.
 | Notifications (feed) | `/api/notifications` | `python -m stonks.notify` | `list_notifications` |
 | Alerts (Health page) | `/api/alerts` | none | `list_alerts` |
 | Get set up (first-run guide) | `/api/onboarding` | none | none |
+| What's new | `/api/whats-new` | none | none |
 | Watchlists | `/api/watchlists` | none | `list_watchlists`, `get_watchlist`, `create_watchlist`, `update_watchlist` |
 | Charts | `/api/charts/{ticker}` | none | `get_chart` |
 | Compare tickers, rolling Sharpe and drawdown | `/api/charts/compare` | none | `compare_tickers` |
@@ -1882,8 +1883,16 @@ flowchart TB
   the next run as a diamond), the next trading run with its countdown, and
   Stop trading. It reads `GET /api/schedule` through `TradingDayService`.
 - **Account menu** (`app-account-menu`, the avatar): Profile, Settings,
-  Broker connections, Get set up, Help, the theme (System, Light, Dark),
-  Hide money amounts and Sign out.
+  Broker connections, What's new, Get set up, Help, the theme (System, Light,
+  Dark), Hide money amounts and Sign out.
+- **What's new** (`/whats-new`): what changed, in plain words, by day and
+  newest first. The notes are files in `src/stonks/whats_new/notes/` that ship
+  with the build, read through `GET /api/whats-new` in both languages. A dot on
+  the avatar, on the phone's More and beside the menu item shows while there
+  are unseen notes (`WhatsNewDot`). Opening the page sends the notes it showed
+  to `POST /api/whats-new/seen`, which keeps them on the account, so the dot
+  clears on every device. A note links only to a page this person may open.
+  How to write one: CONTRIBUTING.md, Tell people what changed.
 - **Phones** (under 768px): the chrome bar keeps the brand mark, the
   workspace button, search, the bell, the theme and the avatar. Only the bar
   stays pinned: the rail scrolls away with the page, and while trading is

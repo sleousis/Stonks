@@ -59,7 +59,11 @@ SMOKE: tuple[str, ...] = (
 
 #: Changed paths that run no journey, as regular expressions over the
 #: repo-relative POSIX path. Checked first.
-RUN_NONE_FIRST: tuple[str, ...] = (r"^web/.*\.spec\.ts$",)
+RUN_NONE_FIRST: tuple[str, ...] = (
+    r"^web/.*\.spec\.ts$",
+    # A What's new note is text that the unit tests check.
+    r"^src/stonks/whats_new/notes/",
+)
 
 #: Changed paths that run every journey, as (pattern, why).
 RUN_ALL: tuple[tuple[str, str], ...] = (
@@ -330,10 +334,11 @@ AREAS: tuple[Area, ...] = (
             "not-found.page.ts",
             "entry-state.scss",
             "entry-state.ts",
+            "whats-new",
         ),
-        services=("account", "onboarding", "platform"),
-        routers=("account", "onboarding", "platform"),
-        packages=("signup",),
+        services=("account", "onboarding", "platform", "whats-new"),
+        routers=("account", "onboarding", "platform", "whats_new"),
+        packages=("signup", "whats_new"),
     ),
     Area(
         "notifications",

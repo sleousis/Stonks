@@ -16,6 +16,7 @@ import { filter } from 'rxjs';
 import { SessionService } from '../core/auth/session.service';
 import { FeatureFlagsService } from '../core/features/feature-flags.service';
 import { TicketCountService } from '../core/tickets/ticket-count.service';
+import { WhatsNewDot } from '../core/whats-new/whats-new-dot';
 import { PendingSignups } from './pending-signups';
 import { StopTradingVisibility } from './stop-visibility';
 import { WorkspaceIcon } from './workspace-icon';
@@ -36,6 +37,8 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 const ORDERS = '/orders';
 /** The item whose badge counts accounts waiting for approval (open sign-up, 5.12). */
 const PEOPLE = '/admin/users';
+/** The item that carries a dot while it holds notes the person has not seen. */
+const WHATS_NEW = '/whats-new';
 
 /** A workspace with the pages this person may see in it. */
 export interface WorkspaceView {
@@ -63,6 +66,7 @@ export class NavState {
   );
   private readonly tickets = inject(TicketCountService);
   private readonly signups = inject(PendingSignups);
+  private readonly news = inject(WhatsNewDot);
 
   /** The address on screen, without query or fragment. */
   readonly url = signal(this.router.url);
@@ -142,6 +146,13 @@ export class NavState {
       watchingSignups = true;
       this.signups.watch(destroyRef);
     });
+    let watchingNews = false;
+    effect(() => {
+      // Only a signed-in person has notes to have seen.
+      if (watchingNews || !this.session.me()) return;
+      watchingNews = true;
+      this.news.watch(destroyRef);
+    });
   }
 
   /** Is `item` the page on screen? */
@@ -154,6 +165,16 @@ export class NavState {
   badge(item: NavItem): number {
     if (item.path === PEOPLE) return this.session.isAdmin() ? this.signups.count() : 0;
     return item.path === ORDERS && this.approves() ? this.tickets.waiting() : 0;
+  }
+
+  /** Does the item carry the dot for something new to read? */
+  dot(item: NavItem): boolean {
+    return item.path === WHATS_NEW && this.unread();
+  }
+
+  /** Something new to read: the dot on the avatar and on the phone's More. */
+  unread(): boolean {
+    return !!this.session.me() && this.news.show();
   }
 
   /** The tickets that wait, for the bottom nav and the More sheet's group. */

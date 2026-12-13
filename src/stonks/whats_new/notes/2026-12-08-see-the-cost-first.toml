@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "See the cost before you confirm"
+el = "Δείτε το κόστος πριν επιβεβαιώσετε"
+
+[body]
+en = "Each order now shows about how much it will cost you in fees and price differences before you confirm it. When Stonks can't work out the cost, it says so."
+el = "Κάθε εντολή δείχνει πλέον περίπου πόσο θα σας κοστίσει σε προμήθειες και διαφορές τιμής, πριν την επιβεβαιώσετε. Όταν το Stonks δεν μπορεί να υπολογίσει το κόστος, σας το λέει."

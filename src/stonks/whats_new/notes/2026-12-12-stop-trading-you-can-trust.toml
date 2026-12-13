@@ -1,0 +1,10 @@
+kind = "better"
+link = "/ops/halts"
+
+[title]
+en = "Stop trading tells you if it worked"
+el = "Η Διακοπή συναλλαγών σας λέει αν πέτυχε"
+
+[body]
+en = "When you stop trading on one device, your other open screens show it too. If the stop does not go through, Stonks says so clearly and lets you try again. Orders waiting for your approval are kept until you resume."
+el = "Όταν σταματάτε τις συναλλαγές σε μία συσκευή, το δείχνουν και οι άλλες ανοιχτές οθόνες σας. Αν η διακοπή δεν περάσει, το Stonks το λέει καθαρά και μπορείτε να δοκιμάσετε ξανά. Οι εντολές που περιμένουν την έγκρισή σας μένουν μέχρι να συνεχίσετε."

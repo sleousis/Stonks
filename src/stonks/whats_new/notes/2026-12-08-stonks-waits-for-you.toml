@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Stonks waits for you"
+el = "Το Stonks σας περιμένει"
+
+[body]
+en = "When a new version is ready, your page reloads by itself after a short notice, but not while you are typing. If you step away, Stonks asks whether you are still there two minutes before it signs you out."
+el = "Όταν υπάρχει νέα έκδοση, η σελίδα ανανεώνεται μόνη της μετά από μια σύντομη ειδοποίηση, αλλά όχι την ώρα που γράφετε. Αν απομακρυνθείτε, το Stonks ρωτά αν είστε ακόμη εκεί δύο λεπτά πριν σας αποσυνδέσει."

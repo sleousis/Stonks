@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Fewer, calmer alerts"
+el = "Λιγότερες και πιο ήρεμες ειδοποιήσεις"
+
+[body]
+en = "You hear about each real-money order that goes through, while paper orders stay quiet. During your quiet hours only urgent things reach you, such as a problem with real money. A new price alert tells you once, unless you ask for more."
+el = "Μαθαίνετε για κάθε εντολή με πραγματικά χρήματα που εκτελείται, ενώ οι εικονικές μένουν αθόρυβες. Στις ώρες ησυχίας σας φτάνουν μόνο τα επείγοντα, όπως ένα πρόβλημα με πραγματικά χρήματα. Μια νέα ειδοποίηση τιμής έρχεται μία φορά, εκτός αν ζητήσετε περισσότερες."

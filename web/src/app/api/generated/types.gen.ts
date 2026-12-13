@@ -10338,6 +10338,22 @@ export type LiveStageView = {
 };
 
 /**
+ * LocalizedText
+ *
+ * The same text in every language of the console.
+ */
+export type LocalizedText = {
+    /**
+     * El
+     */
+    el: string;
+    /**
+     * En
+     */
+    en: string;
+};
+
+/**
  * LockboxOpeningView
  */
 export type LockboxOpeningView = {
@@ -26514,6 +26530,76 @@ export type WhatIfView = {
      * Warning
      */
     warning: string | null;
+};
+
+/**
+ * WhatsNewNoteView
+ */
+export type WhatsNewNoteView = {
+    /**
+     * Audience
+     */
+    audience: 'everyone' | 'admins';
+    body: LocalizedText;
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'new' | 'better' | 'fixed';
+    /**
+     * Link
+     */
+    link: string | null;
+    /**
+     * Seen
+     */
+    seen: boolean;
+    title: LocalizedText;
+    /**
+     * Version
+     */
+    version: string | null;
+};
+
+/**
+ * WhatsNewSeen
+ */
+export type WhatsNewSeen = {
+    /**
+     * Ids
+     */
+    ids: Array<string>;
+};
+
+/**
+ * WhatsNewUnseenView
+ */
+export type WhatsNewUnseenView = {
+    /**
+     * Unseen
+     */
+    unseen: number;
+};
+
+/**
+ * WhatsNewView
+ */
+export type WhatsNewView = {
+    /**
+     * Notes
+     */
+    notes: Array<WhatsNewNoteView>;
+    /**
+     * Unseen
+     */
+    unseen: number;
 };
 
 /**
@@ -52452,3 +52538,126 @@ export type UpdateWatchlistResponses = {
 };
 
 export type UpdateWatchlistResponse = UpdateWatchlistResponses[keyof UpdateWatchlistResponses];
+
+export type GetWhatsNewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/whats-new';
+};
+
+export type GetWhatsNewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetWhatsNewError = GetWhatsNewErrors[keyof GetWhatsNewErrors];
+
+export type GetWhatsNewResponses = {
+    /**
+     * Successful Response
+     */
+    200: WhatsNewView;
+};
+
+export type GetWhatsNewResponse = GetWhatsNewResponses[keyof GetWhatsNewResponses];
+
+export type MarkWhatsNewSeenData = {
+    body: WhatsNewSeen;
+    path?: never;
+    query?: never;
+    url: '/api/whats-new/seen';
+};
+
+export type MarkWhatsNewSeenErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MarkWhatsNewSeenError = MarkWhatsNewSeenErrors[keyof MarkWhatsNewSeenErrors];
+
+export type MarkWhatsNewSeenResponses = {
+    /**
+     * Successful Response
+     */
+    200: WhatsNewUnseenView;
+};
+
+export type MarkWhatsNewSeenResponse = MarkWhatsNewSeenResponses[keyof MarkWhatsNewSeenResponses];
+
+export type GetWhatsNewUnseenData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/whats-new/unseen';
+};
+
+export type GetWhatsNewUnseenErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetWhatsNewUnseenError = GetWhatsNewUnseenErrors[keyof GetWhatsNewUnseenErrors];
+
+export type GetWhatsNewUnseenResponses = {
+    /**
+     * Successful Response
+     */
+    200: WhatsNewUnseenView;
+};
+
+export type GetWhatsNewUnseenResponse = GetWhatsNewUnseenResponses[keyof GetWhatsNewUnseenResponses];

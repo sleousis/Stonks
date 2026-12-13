@@ -378,3 +378,38 @@ def test_help_task_cards_open_the_page_that_does_the_task(browse, stack, viewpor
         expect(page).to_have_url(re.compile(url))
         expect(page.get_by_role("heading", level=1)).to_be_visible()
         expect(page.get_by_role("heading", level=1)).not_to_have_text("No access")
+
+
+# ---- What's new ----------------------------------------------------------------------
+
+
+def test_whats_new_clears_its_dot_on_every_device(browse, stack, viewport):
+    """REQ-UX-NEWS-1, -3, -4: the dot leads to the notes, reading them on one
+    device clears the dot on another, and notes for admins stay with admins."""
+    person = fresh_person(stack, "trader", f"news-{viewport}@e2e.test", "Nora News")
+    v, other = sign_in(browse, person), sign_in(browse, person)
+    avatar = "button[data-account-button]"
+    expect(v.page.locator(f"{avatar} .unseen-dot")).to_be_visible()
+    expect(other.page.locator(f"{avatar} .unseen-dot")).to_be_visible()
+
+    if v.phone:
+        v.open_nav().get_by_role("link", name="What's new").click()
+    else:
+        v.page.locator(avatar).click()
+        v.page.locator("#account-menu").get_by_role("link", name="What's new").click()
+    expect(v.page.get_by_role("heading", level=1)).to_have_text("What's new")
+    expect(v.page.get_by_role("heading", name="Welcome to Stonks 1.0")).to_be_visible()
+    expect(v.page.get_by_text("Version 1.0", exact=True)).to_have_count(1)
+    expect(v.page.get_by_text("For admins", exact=True)).to_have_count(0)
+    expect(v.page.locator(f"{avatar} .unseen-dot")).to_have_count(0)
+    v.check_page("whats-new")
+
+    other.page.reload()
+    expect(other.page.get_by_role("heading", level=1)).to_have_text("Today")
+    expect(other.page.locator(avatar)).to_be_visible()
+    other.page.wait_for_load_state("networkidle")
+    expect(other.page.locator(f"{avatar} .unseen-dot")).to_have_count(0)
+
+    v.page.get_by_role("link", name="Open Orders").first.click()
+    expect(v.page).to_have_url(re.compile(r"/orders$"))
+    v.guard.assert_clean()

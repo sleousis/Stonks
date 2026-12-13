@@ -1,0 +1,10 @@
+kind = "new"
+link = "/calendar"
+
+[title]
+en = "Company dates in your own calendar"
+el = "Ημερομηνίες εταιρειών στο δικό σας ημερολόγιο"
+
+[body]
+en = "Add the results and dividend dates of what you hold and watch to the calendar app you already use. It shows company symbols only, never amounts. The app has to be able to reach your Stonks for this to work."
+el = "Βάλτε στην εφαρμογή ημερολογίου που ήδη χρησιμοποιείτε τις ημερομηνίες αποτελεσμάτων και μερισμάτων για όσα κρατάτε και παρακολουθείτε. Φαίνονται μόνο τα σύμβολα των εταιρειών, ποτέ ποσά. Για να δουλέψει, η εφαρμογή πρέπει να μπορεί να φτάσει στο Stonks σας."
