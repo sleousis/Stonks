@@ -135,7 +135,7 @@ def test_a_restatement_counts_once_stonks_saw_it(company):
         columns=["available_date"]
     )
     rows["net_income"] = -10.0
-    company.upsert_income_statement(rows, known_at=datetime(seen.year, seen.month, seen.day))
+    company.upsert_income_statement(rows, known_at=datetime(seen.year, seen.month, seen.day, 12))
     strategy = RuleStrategy({"spec": _spec()})
     assert _score(strategy, company, seen - timedelta(days=1)) is not None
     assert _score(strategy, company, seen + timedelta(days=1)) is None
