@@ -121,9 +121,13 @@ The Trades tab has "Trades CSV": every leg with its trade id, entry, exit,
 P&L, R, worst and best move, exit efficiency, exit trigger and your review.
 `GET /api/exports/round-trips`.
 
+## Mistakes that keep costing money
+
+When a mistake tag is on 3 or more trades that lost money in the last 30 days, the Journal says so above your trades and results: how many trades, and what they lost together. A trade sold in parts counts once. A trade with no exchange rate is left out and counted. It states what happened and never suggests a trade. `GET /api/journal/mistakes` or `stonks journal mistakes`.
+
 ## Screenshots
 
-A review can keep up to 3 chart screenshots, PNG, JPEG or WebP, at most 5 MB each. The file type is read from the image itself, never from the browser. Only the portfolio's owner sees them.
+A review can keep up to 3 chart screenshots, PNG or JPEG, at most 5 MB each. The console refuses another file before it sends it, and the server refuses a bigger one on its declared size, before it reads it. The file type is read from the image itself, never from the browser. Only the portfolio's owner sees them.
 
 ## Paper and real money
 

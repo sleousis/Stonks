@@ -9,9 +9,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from stonks.api.safe_json import SafeJSONResponse
+from stonks.app.error_codes import CODE_BY_STATUS, ERROR_CODES, is_refusal
 from stonks.app.errors import (
     AppError,
     ConfigurationError,
@@ -22,8 +24,14 @@ from stonks.app.errors import (
 from stonks.app.strategies import FailingCheck
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
+from stonks.store.lake import LakeIOError, LakeLocked, is_lock_conflict
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
+
+#: Seconds a client waits before trying again when the lake is busy.
+LAKE_BUSY_RETRY_AFTER = 5
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 _log = get_logger("stonks.api.errors")
 
@@ -91,22 +99,6 @@ PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
-#: Machine codes for errors that carry none of their own.
-_CODE_BY_STATUS: dict[int, str] = {
-    400: "bad_request",
-    401: "not_authenticated",
-    403: "forbidden",
-    404: "not_found",
-    405: "method_not_allowed",
-    409: "conflict",
-    413: "too_large",
-    422: "validation_failed",
-    429: "too_many_attempts",
-    500: "internal_error",
-    503: "not_configured",
-}
-
-
 def problem(
     request: Request,
     status: int,
@@ -119,6 +111,10 @@ def problem(
     extensions: dict[str, Any] | None = None,
 ) -> JSONResponse:
     extra = dict(extensions or {})
+    code = code or CODE_BY_STATUS.get(status, "error")
+    if code not in ERROR_CODES:
+        # Every code is listed in stonks.app.error_codes (REQ-API-ERR-6).
+        _log.warning("api.unlisted_error_code", code=code, path=request.url.path)
     # An error may carry its field errors as an extension (FieldError,
     # QuotaExceeded): they go in the one ``errors`` list.
     errors = [*(errors or []), *(extra.pop("errors", None) or [])] or None
@@ -128,7 +124,7 @@ def problem(
         detail=detail,
         instance=request.url.path,
         errors=errors,
-        code=code or _CODE_BY_STATUS.get(status, "error"),
+        code=code,
         **extra,
     )
     return SafeJSONResponse(
@@ -150,12 +146,15 @@ def install_error_handlers(app: FastAPI) -> None:
         headers = getattr(exc, "headers", None)
         extend = getattr(exc, "problem_extensions", None)
         extensions = extend() if callable(extend) else None
+        code = getattr(exc, "code", None)
+        if request.method not in _SAFE_METHODS and is_refusal(code):
+            await run_in_threadpool(_audit_refusal, request, str(code), status)
         return problem(
             request,
             status,
             title=exc.title,
             detail=str(exc),
-            code=getattr(exc, "code", None),
+            code=code,
             headers=headers,
             extensions=extensions if isinstance(extensions, dict) else None,
         )
@@ -176,8 +175,20 @@ def install_error_handlers(app: FastAPI) -> None:
             request, 422, title="Invalid request", detail="validation failed", errors=errors
         )
 
+    @app.exception_handler(LakeLocked)
+    async def _lake_locked(request: Request, exc: LakeLocked) -> JSONResponse:
+        return _lake_busy_problem(request)
+
+    @app.exception_handler(LakeIOError)
+    async def _lake_io(request: Request, exc: Exception) -> JSONResponse:
+        if is_lock_conflict(exc):
+            return _lake_busy_problem(request)
+        raise exc  # any other IO error is a real failure: the handler below
+
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+        if _lake_busy(exc):
+            return _lake_busy_problem(request)
         # Never echo internals (paths, SQL, credentials) to the client, and
         # scrub the configured credentials from the log line too.
         _log.error(
@@ -187,6 +198,62 @@ def install_error_handlers(app: FastAPI) -> None:
             error_type=type(exc).__name__,
         )
         return problem(request, 500, detail="internal server error")
+
+
+def _lake_busy_problem(request: Request) -> JSONResponse:
+    """503 ``lake_busy`` with ``Retry-After``: DuckDB allows one writing
+    process per lake file and another one holds it. Busy, not broken
+    (REQ-API-ERR-9)."""
+    _log.warning("api.lake_busy", path=request.url.path)
+    return problem(
+        request,
+        503,
+        title="Service Unavailable",
+        detail="the market data store is busy with another write, try again shortly",
+        code="lake_busy",
+        headers={"Retry-After": str(LAKE_BUSY_RETRY_AFTER)},
+    )
+
+
+def _lake_busy(exc: BaseException) -> bool:
+    """True when ``exc``, or an error it was raised from, is the lake's
+    writer lock held by another process."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, LakeLocked) or is_lock_conflict(current):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def _audit_refusal(request: Request, code: str, status: int) -> None:
+    """One ``request.refused`` audit row for a write refused on purpose
+    (REQ-API-WRITE-11), so the history shows attempts, not only successes.
+    A failed audit write is logged and never masks the refusal."""
+    from stonks.accounts.audit import AuditLog
+    from stonks.api.deps import client_ip
+
+    services = getattr(request.app.state, "services", None)
+    if services is None:
+        return
+    principal = getattr(request.state, "principal", None)
+    actor = getattr(principal, "actor", None) or "anonymous"
+    route = request.scope.get("route")
+    path = getattr(route, "path", request.url.path)
+    try:
+        with services.context.state() as state:
+            AuditLog(state).record(
+                actor,
+                "request.refused",
+                "route",
+                f"{request.method} {path}",
+                details={"code": code, "status": status},
+                ip=client_ip(request),
+            )
+    except Exception as exc:
+        _log.warning("api.refusal_audit_failed", code=code, error=type(exc).__name__)
 
 
 def _configured_secrets(request: Request) -> list[str]:

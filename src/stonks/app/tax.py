@@ -22,6 +22,7 @@ from stonks.app.errors import ConflictError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, load_fx_rates
@@ -32,6 +33,7 @@ from stonks.tax import (
     GAINS_COLUMNS,
     OPEN_LOT_COLUMNS,
     DividendEvent,
+    Matching,
     OpenLot,
     TaxFill,
     TaxSettings,
@@ -43,6 +45,7 @@ from stonks.tax import (
     realized_disposals,
     to_csv,
 )
+from stonks.tax.pack import Charge, build_pack, fee_rows, interest_rows, pack_files
 from stonks.tax.preview import preview_trade, year_tax
 from stonks.tax.regimes import Domicile, dividend_contribution, regime
 
@@ -57,8 +60,8 @@ class TaxSettingsView(BaseModel):
     portfolio_id: str
     base_currency: str = Field(description="Reporting currency of values, P&L and exports.")
     jurisdiction: Jurisdiction = Field(
-        description="us applies wash sales when switched on; cy (Cyprus) exempts gains on"
-        " listed securities."
+        description="us applies wash sales when switched on; uk matches shares by the HMRC"
+        " rules; cy (Cyprus) exempts gains on listed securities."
     )
     lot_method: LotMethod = Field(
         description="fifo, or specific: your picks first, then FIFO for the rest."
@@ -82,6 +85,11 @@ class TaxSettingsView(BaseModel):
     )
     adviser_note: str | None = Field(
         default=None, description="What an adviser should confirm that the estimate cannot."
+    )
+    matching_rule: str | None = Field(
+        default=None,
+        description="How sales find their cost where the jurisdiction decides it (uk share"
+        " matching). The lot method then has no effect.",
     )
 
 
@@ -133,6 +141,11 @@ class PreviewLotView(BaseModel):
     proceeds: float
     gain: float
     wash_sale_disallowed: float
+    matching: Matching = Field(
+        default="lot",
+        description="lot, or the uk rule that matched the shares. A section_104 holding has no"
+        " one purchase day: acquired is its oldest.",
+    )
 
 
 class TaxPreviewView(BaseModel):
@@ -425,6 +438,7 @@ class TaxService:
                     proceeds=lot.proceeds,
                     gain=lot.gain,
                     wash_sale_disallowed=lot.wash_sale_disallowed,
+                    matching=lot.matching,
                 )
                 for lot in got.lots
             ],
@@ -485,10 +499,12 @@ class TaxService:
     def gains_csv(self, portfolio_id: str, year: int) -> str:
         """Realized gains per lot disposed in ``year`` (see ``stonks.tax.lots``)."""
         _check_year(year)
-        inputs = self._lot_inputs(portfolio_id)
+        return to_csv(GAINS_COLUMNS, self._gains_rows(self._lot_inputs(portfolio_id), year))
+
+    def _gains_rows(self, inputs: _LotInputs, year: int) -> list[dict[str, Any]]:
         disposals = realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
         fx = self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base)
-        return to_csv(GAINS_COLUMNS, gains_rows(disposals, year, inputs.base, fx))
+        return gains_rows(disposals, year, inputs.base, fx)
 
     def open_lots_csv(self, portfolio_id: str, as_of: date | None = None) -> str:
         """The lots still open at the end of ``as_of`` (default today, UTC):
@@ -497,12 +513,61 @@ class TaxService:
         day = as_of or datetime.now(UTC).date()
         if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
             raise ValidationError("as_of must be between 1900 and 2200")
-        inputs = self._lot_inputs(portfolio_id)
+        return to_csv(OPEN_LOT_COLUMNS, self._open_lot_rows(self._lot_inputs(portfolio_id), day))
+
+    def _open_lot_rows(self, inputs: _LotInputs, day: date) -> list[dict[str, Any]]:
         lots = open_lots(inputs.fills, day, inputs.settings, inputs.picks, inputs.splits)
         prices = self._closes(sorted({lot.ticker for lot in lots}), day)
         currencies = {lot.currency for lot in lots if lot.currency}
-        fx = self._fx(currencies, inputs.base)
-        return to_csv(OPEN_LOT_COLUMNS, open_lot_rows(lots, day, inputs.base, fx, prices))
+        currencies |= {p.currency for lot in lots for p in lot.cost_parts if p.currency}
+        return open_lot_rows(lots, day, inputs.base, self._fx(currencies, inputs.base), prices)
+
+    def pack(self, portfolio_id: str, year: int) -> bytes:
+        """The year's tax pack as a ZIP: gains, dividends, open lots at the
+        end of the year, fees and interest, with a README
+        (REQ-BOOKS-TAX-22). For the year that still runs the open lots are
+        today's."""
+        _check_year(year)
+        today = datetime.now(UTC).date()
+        if year > today.year:
+            raise ValidationError(f"{year} has not started")
+        lots_day = min(date(year, 12, 31), today)
+        inputs = self._lot_inputs(portfolio_id)
+        view, events = self._dividend_events(portfolio_id, year)
+        base = inputs.base
+        with self._ctx.state() as state:
+            fees, interest = _charges(state, portfolio_id, base)
+        fees = [
+            *(
+                Charge(f.day, "trade", f.fee, f.currency, f.ticker, "commission")
+                for f in inputs.fills
+                if f.fee > _EPS
+            ),
+            *fees,
+        ]
+        fx = self._fx(
+            {c.currency for c in (*events, *fees, *interest) if c.currency},
+            base,
+        )
+        notes = [view.matching_rule] if view.matching_rule else []
+        if lots_day.month != 12 or lots_day.day != 31:
+            notes.append(f"The year still runs: these files go up to {lots_day.isoformat()}.")
+        return build_pack(
+            pack_files(
+                year=year,
+                lots_day=lots_day,
+                gains=self._gains_rows(inputs, year),
+                dividends=dividend_rows(events, year, base, fx),
+                lots=self._open_lot_rows(inputs, lots_day),
+                fees=fee_rows(fees, year, base, fx),
+                interest=interest_rows(interest, year, base, fx),
+            ),
+            portfolio=portfolio_id,
+            year=year,
+            base=base,
+            jurisdiction=view.jurisdiction,
+            notes=notes,
+        )
 
     def open_lots(self, portfolio_id: str, as_of: date) -> list[OpenLot]:
         """The lots still open at the end of ``as_of`` (the planner's tax
@@ -820,6 +885,50 @@ def _imported_dividends(state: SqliteState, portfolio_id: str) -> list[DividendE
     return events
 
 
+def _charges(state: SqliteState, portfolio_id: str, base: str) -> tuple[list[Charge], list[Charge]]:
+    """``(fees, interest)`` that no fill carries: the fee and interest lines
+    of broker syncs and imports (a line both brought counts once), and what
+    a simulated book was charged for shorts and negative cash. A charge
+    takes cash out, so a fee turns positive and interest keeps its sign."""
+    fees: list[Charge] = []
+    interest: list[Charge] = []
+    doubled = matched_import_ids(state, portfolio_id)
+    for r in state.sql(
+        "SELECT a.id, a.kind, a.trade_date, a.ticker, a.raw_symbol, a.amount, a.description,"
+        " COALESCE(a.currency, acct.currency) AS currency FROM broker_activities a"
+        " LEFT JOIN broker_accounts acct ON acct.connection_id = a.connection_id"
+        " AND acct.external_account_id = a.external_account_id"
+        " WHERE a.portfolio_id = ? AND a.kind IN ('fee', 'interest')"
+        " AND a.amount IS NOT NULL AND a.trade_date IS NOT NULL ORDER BY a.trade_date, a.id",
+        [portfolio_id],
+    ):
+        if int(r["id"]) in doubled:
+            continue
+        is_fee = r["kind"] == "fee"
+        charge = Charge(
+            day=date.fromisoformat(str(r["trade_date"])[:10]),
+            source="broker",
+            amount=-float(r["amount"]) if is_fee else float(r["amount"]),
+            currency=r["currency"],
+            ticker=r["ticker"] or r["raw_symbol"],
+            description=r["description"],
+        )
+        (fees if is_fee else interest).append(charge)
+    for r in state.sql(
+        "SELECT as_of, ticker, kind, amount FROM financing_charges WHERE portfolio_id = ?"
+        " ORDER BY as_of, id",
+        [portfolio_id],
+    ):
+        day, amount = date.fromisoformat(str(r["as_of"])[:10]), float(r["amount"])
+        if r["kind"] == "borrow_fee":
+            fees.append(Charge(day, "financing", -amount, base, r["ticker"], "borrow fee"))
+        else:
+            interest.append(
+                Charge(day, "financing", amount, base, None, "interest on negative cash")
+            )
+    return fees, interest
+
+
 def _check_year(year: int) -> None:
     if not 1900 <= year <= 2200:
         raise ValidationError("year must be between 1900 and 2200")
@@ -885,6 +994,7 @@ def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
             lot_method="fifo",
             wash_sales=True,
             locked=locked,
+            matching_rule=regime("us").matching_rule,
         )
     r = row[0]
     rules = regime(r["jurisdiction"])
@@ -899,6 +1009,7 @@ def _settings_view(state: SqliteState, portfolio_id: str) -> TaxSettingsView:
         locked=locked,
         exemption=rules.exemption,
         adviser_note=rules.adviser_note,
+        matching_rule=rules.matching_rule,
     )
 
 

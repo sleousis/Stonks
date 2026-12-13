@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from stonks.api.csp import SecurityHeadersMiddleware
+from stonks.api.deadline import DeadlineMiddleware
 from stonks.api.deps import (
     CSRF_HEADER,
     LEGACY_CREDENTIAL_FLAG,
@@ -47,6 +48,7 @@ from stonks.api.routers.jobs import JobEvent
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
+from stonks.app.error_codes import catalog as error_catalog
 from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
 from stonks.app.signal_drain import app_drain_port, set_drain_port
@@ -150,9 +152,16 @@ def create_app(
 
     # Middleware: last added runs first. Security headers wrap everything,
     # then the host check (DNS-rebinding guard for the open-on-loopback
-    # reads), then CORS, then logging, then the body cap, then the
-    # Idempotency-Key replay closest to the routes.
+    # reads), then CORS, then logging, then the body cap, then the time
+    # budget, then the Idempotency-Key replay closest to the routes.
     app.add_middleware(IdempotencyMiddleware)
+    # The time budget sits just outside the replay, so a write that runs
+    # past it still records its answer for a retry (REQ-API-JOBS-9).
+    app.add_middleware(
+        DeadlineMiddleware,
+        budget=lambda: svc.context.settings.api.request_budget_seconds,
+        tracker=svc.requests,
+    )
 
     def body_limits() -> tuple[int, int]:
         api = svc.context.settings.api
@@ -252,6 +261,9 @@ def _install_openapi_postprocessing(app: FastAPI) -> None:
             op = spec.get("paths", {}).get(path, {}).get(method.lower())
             if op is not None:
                 op["x-permission"] = permission.value
+        # Every problem ``code`` with its meaning and what to do: the
+        # console's copy and the docs' catalog read it (REQ-API-ERR-6).
+        spec["x-error-codes"] = error_catalog()
         app.openapi_schema = spec
         return spec
 
