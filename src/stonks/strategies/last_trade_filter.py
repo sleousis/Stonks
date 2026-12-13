@@ -95,6 +95,10 @@ class LastTradeFilter(InnerStrategyWrapper):
         # per lake: (ticker, bar timestamp) -> inner strategy "in" on that bar
         self._signals: weakref.WeakKeyDictionary[Any, dict] = weakref.WeakKeyDictionary()
 
+    def clause_words(self) -> str:
+        last = "losing" if self.params["require_last"] == "loser" else "winning"
+        return f"buying only after a {last} trade"
+
     # ---- shadow trade log -----------------------------------------------------
 
     def _inner_on(self, ticker: str, ts: Any, lake: Any, memo: dict | None) -> bool:
