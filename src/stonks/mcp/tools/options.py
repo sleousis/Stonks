@@ -94,6 +94,23 @@ def register(t: ToolContext) -> None:
         )
         return await t.post("/api/options/payoff", body)
 
+    @server.tool(annotations=READ)
+    async def get_covered_call_yields(
+        portfolio_id: Annotated[
+            str | None, Field(max_length=64, description="one of your portfolios, default yours")
+        ] = None,
+        delta: Annotated[float, Field(gt=0.0, lt=1.0, description="call delta, e.g. 0.30")] = 0.30,
+        dte: Annotated[int, Field(ge=7, le=60, description="target days to expiry")] = 30,
+    ) -> dict[str, Any]:
+        """Covered call yield on a portfolio's holdings: per held stock with
+        a stored chain, the call nearest the delta and days, its bid as the
+        premium, the yield over the spot and per year, and the contracts
+        the shares cover. Research only, nothing is sold."""
+        return await t.get(
+            "/api/options/covered-calls",
+            params=drop_none({"portfolio_id": portfolio_id, "delta": delta, "dte": dte}),
+        )
+
     @server.tool(annotations=JOB)
     async def run_options_backtest(
         strategy: Annotated[str, Field(description="an id from list_option_strategies")],

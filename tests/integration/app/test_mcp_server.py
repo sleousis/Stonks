@@ -199,6 +199,7 @@ READ_TOOLS = {
     "list_option_strategies",
     "list_option_structures",
     "get_option_payoff",
+    "get_covered_call_yields",
     "get_calendar",
     "get_news",
     "get_earnings_warnings",
