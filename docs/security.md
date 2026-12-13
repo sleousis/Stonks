@@ -181,6 +181,10 @@ A personal token never places, changes or cancels a real-money order: those need
 
 **Broker and vendor calls.** A broker or vendor call made inside a request gives up after 10 seconds (`[api] upstream_timeout_seconds`) and answers `503 upstream_unavailable` with the `provider`, never a key.
 
+**Slow requests.** A request with no answer started after 120 seconds (`[api] request_budget_seconds`) gets `503 timeout` with `Retry-After`. The work is not stopped. It finishes in the background, and a retry with the same `Idempotency-Key` gets its answer. When another process holds the lake's write lock, the answer is `503 lake_busy` with `Retry-After`, never a 500.
+
+**Refused writes.** A write refused by a role, a fresh-code rule, a halt or the real-money rules leaves a `request.refused` row in the audit log with the route and the code.
+
 Sign-in has three counters, each five failures in 15 minutes:
 
 - wrong passwords per account,
@@ -259,7 +263,7 @@ The password is prompted without echo, or read from `STONKS_AUTH_PASSWORD` in sc
 
 ## Error codes
 
-Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `rate_limited`, `too_large`, `idempotency_key_required`, `idempotency_key_reused`, `idempotency_key_in_flight`, `upstream_unavailable`, `job_expired`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`, and the sign-up codes in [signup.md](signup.md#error-codes). A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`.
+Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `rate_limited`, `too_large`, `idempotency_key_required`, `idempotency_key_reused`, `idempotency_key_in_flight`, `upstream_unavailable`, `job_expired`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`, and the sign-up codes in [signup.md](signup.md#error-codes). The full list, with what each means and what to do, is the Error codes table in [api/rest.md](api/rest.md#error-codes). A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`.
 
 ## Outbound webhooks
 

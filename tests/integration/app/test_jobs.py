@@ -175,6 +175,39 @@ def test_cancel_finished_job_is_conflict(runner, store):
         store.cancel(job.id)
 
 
+def test_cancel_finished_job_is_already_finished(runner, store):
+    # REQ-API-JOBS-12: 409 ``already_finished``, never a 500, and the job
+    # is left as it was.
+    from stonks.app.jobs import JobAlreadyFinished
+
+    runner.register("ok", lambda p, c: None)
+    job = runner.wait(runner.submit("ok", {}).id, timeout=10)
+    with pytest.raises(JobAlreadyFinished) as caught:
+        runner.cancel(job.id)
+    assert caught.value.code == "already_finished"
+    assert isinstance(caught.value, ConflictError)
+    assert store.get(job.id).status == "succeeded"
+
+
+def test_a_second_cancel_is_a_no_op(store):
+    # REQ-API-JOBS-12: cancelling a cancelled job returns it unchanged.
+    runner = JobRunner(store, max_workers=1)
+    gate = threading.Event()
+    runner.register("block", lambda p, c: gate.wait(10))
+    try:
+        first = runner.submit("block", {})
+        _wait_for_status(store, first.id, "running")
+        second = runner.submit("block", {})
+        once = runner.cancel(second.id)
+        twice = runner.cancel(second.id)
+        assert once.status == twice.status == "cancelled"
+        assert twice.finished_at == once.finished_at
+        assert store.cancel(second.id).status == "cancelled"
+    finally:
+        gate.set()
+        runner.shutdown()
+
+
 def test_recover_interrupted_marks_unfinished_jobs_failed(store):
     queued = store.create("demo", {})
     running = store.create("demo", {})

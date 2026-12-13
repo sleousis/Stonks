@@ -869,6 +869,100 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/watchlists/{watchlist_id}` | Update Watchlist | `portfolio.manage` | [WatchlistUpdate](#watchlistupdate) | [WatchlistView](#watchlistview) |
 | DELETE | `/api/watchlists/{watchlist_id}` | Delete Watchlist | `portfolio.manage` |  |  |
 
+## Error codes
+
+Every error answer is `application/problem+json` with a stable `code`.
+Match on the code, not on `detail`, which is for people. The list comes from
+`src/stonks/app/error_codes.py`. "Audited" marks a write refused on purpose:
+it leaves a `request.refused` row in the audit log.
+
+| Code | Status | Meaning | What to do |
+|------|--------|---------|------------|
+| `already_answered` | 409 | This question was already answered. | Reload the chat. |
+| `already_finished` | 409 | The job already finished, so there is nothing to cancel. | Reload to see how it ended. |
+| `assistant` | 400 | The assistant could not do this. | Read the detail and try again. |
+| `auto_blocked` | 409 | Auto mode cannot be turned on yet. | Fix each item in blockers, then try again. Audited. |
+| `awaiting_approval` | 403 | Your account waits for an admin to approve it. | Wait for the approval email. |
+| `bad_request` | 400 | The request is malformed. | Check the request and send it again. |
+| `busy` | 409 | The chat is busy with another turn. | Wait for it to finish, or stop it. |
+| `cannot_remember` | 422 | The assistant cannot remember this. | Rephrase it, or leave it out. |
+| `captcha_failed` | 403 | The check that you are a person failed. | Try the check again. |
+| `card_expired` | 410 | This card is no longer valid. | Ask the assistant again. |
+| `card_open` | 409 | A card in this chat waits for your answer. | Answer or dismiss the card first. |
+| `conflict` | 409 | The item is not in a state that allows this. | Reload to see its current state, then try again. |
+| `consent_missing` | 422 | A required agreement box is not ticked. | Tick the box and send the form again. |
+| `consent_required` | 403 | You have not accepted the current terms. | Read and accept the terms, then try again. Audited. |
+| `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
+| `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
+| `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
+| `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
+| `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
+| `empty` | 422 | The message or file is empty. | Add some content and send it again. |
+| `error` | 400 | The request failed for a reason with no code of its own. | Read the detail, fix the request and try again. |
+| `eval_gate` | 409 | The model did not pass the assistant's evaluation. | Pick a model that passed, or run the evaluation again. |
+| `forbidden` | 403 | Your role cannot do this. | Ask an admin if you need it. Audited. |
+| `idempotency_key_in_flight` | 409 | The first request with this key is still running. | Wait a moment, then send it again with the same key. |
+| `idempotency_key_required` | 400 | This write needs an Idempotency-Key header. | Send a fresh key with the request. |
+| `idempotency_key_reused` | 422 | The Idempotency-Key was used for a different request. | Send a fresh key. |
+| `instructions_conflict` | 409 | Your instructions changed since you opened them. | Reload and make your change again. |
+| `internal_error` | 500 | Something failed on the server. Nothing was changed. | Try again. If it keeps happening, tell your admin. |
+| `invalid` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
+| `invalid_credentials` | 401 | The email, password or code did not match. | Check them and try again. |
+| `invalid_request` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
+| `job_expired` | 404 | The job finished long ago and its record was removed. | Start it again if you still need it. |
+| `lab_queue_full` | 429 | You have too many lab runs waiting. | Wait for one to finish, or cancel one. |
+| `lake_busy` | 503 | The market data store is busy with another write. | Wait for the time in Retry-After and try again. |
+| `large_order_unconfirmed` | 409 | A large order needs its amount typed to confirm. | Type the amount shown and send it again. |
+| `last_admin` | 409 | You are the last admin, so this account cannot be deleted. | Make another person an admin first. |
+| `link_invalid` | 400 | This link has expired or was replaced. | Ask for a new link. |
+| `link_used` | 400 | This link was already used. | Sign in, or ask for a new link. |
+| `live_portfolio` | 409 | A portfolio still trades real money. | Move each portfolio named in blockers off a live stage first. Audited. |
+| `locked` | 409 | Your admin fixed the model for all chats. | Ask your admin if you need another model. |
+| `method_not_allowed` | 405 | This path does not take this method. | Check the API reference for the right method. |
+| `mfa_required` | 401 | Signing in needs your second factor. | Enter the code from your authenticator app, or set one up. |
+| `mode_locked` | 409 | Your admin fixed this setting for all chats. | Ask your admin if you need it changed. |
+| `model_first_byte_timeout` | 504 | The assistant's model did not start answering in time. | Try again, or pick a smaller model. |
+| `monitor_unavailable` | 503 | The platform monitor cannot be read now. | Try again in a minute. |
+| `name_invalid` | 422 | The name is not allowed. | Pick another name. |
+| `not_authenticated` | 401 | You are signed out. | Sign in again. |
+| `not_configured` | 503 | A setting or key this needs is missing on the server. | Ask your admin to set it up. |
+| `not_deleted` | 409 | The item could not be deleted now. | Try again in a moment. |
+| `not_found` | 404 | The item does not exist or is not yours. | Reload the page. It may have been removed. |
+| `not_implemented` | 501 | This is not available on this server. | Ask your admin whether it can be turned on. |
+| `not_managed` | 409 | This model server loads models by itself. | Switch models on the model server. |
+| `not_ready` | 503 | The service is still starting. | Wait a moment and try again. |
+| `ocr_failed` | 422 | Reading the text from a scanned page failed. | Try again, or attach a text copy. |
+| `order_refused` | 409 | The order was refused by a halt, a risk rule or the live stage. | Read the detail and the halt or risk_adjustments fields, then change the order. Audited. |
+| `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
+| `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
+| `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
+| `price_moved` | 409 | The price moved too far since the draft was made. | Review the new price and make a new draft. |
+| `queue_full` | 409 | Too many messages wait in this chat. | Wait for one to run, or remove one. |
+| `queue_item_started` | 409 | That queued message already started. | Stop the turn instead. |
+| `quota` | 409 | You have as many as you can keep. | Delete one first. |
+| `quota_exceeded` | 429 | You used up your allowance for this. | Wait until it resets, shown in the detail. |
+| `rate_limited` | 429 | Too many requests in a short time. | Wait for the time in Retry-After and try again. |
+| `read_only` | 409 | This item cannot be changed. | Make your own copy and change that. |
+| `reads_open` | 401 | Reads are open here, but this needs a sign-in. | Sign in to continue. |
+| `real_money_locked` | 409 | Real-money trading is not unlocked for you. | Ask an admin for the real-money grant. Audited. |
+| `reason_required` | 422 | Approve and auto need a reason, kept in the audit log. | Say why you switch, then try again. |
+| `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
+| `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
+| `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
+| `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
+| `skill_exists` | 409 | A skill with this name already exists. | Pick another name. |
+| `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
+| `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
+| `too_large` | 413 | The request body or file is over the size limit. | Send a smaller file or split the request. |
+| `too_many_attempts` | 429 | Too many failed tries. | Wait a few minutes, then try again. |
+| `too_many_streams` | 429 | Too many open live streams for your account. | Close another tab or chat and try again. |
+| `unauthorized` | 401 | The request has no valid sign-in. | Sign in again. |
+| `unknown_model` | 422 | That model is not one of the assistant's models. | Pick a model from the list. |
+| `unsupported` | 415 | This file type is not accepted. | Attach a supported file type. |
+| `upstream_failed` | 502 | A broker or data vendor answered with an error. | Try again later. If it keeps happening, check the provider's status. |
+| `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
+| `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
+
 ## Schemas
 
 ### AboveAverage

@@ -135,6 +135,36 @@ def _render_schema(name: str, schema: dict[str, Any]) -> list[str]:
     return [*lines, ""]
 
 
+_ERRORS_NOTE = """\
+Every error answer is `application/problem+json` with a stable `code`.
+Match on the code, not on `detail`, which is for people. The list comes from
+`src/stonks/app/error_codes.py`. "Audited" marks a write refused on purpose:
+it leaves a `request.refused` row in the audit log."""
+
+
+def _render_error_codes(rows: list[dict[str, Any]]) -> list[str]:
+    """The error catalog (REQ-API-DOCS-9) from OpenAPI ``x-error-codes``."""
+    if not rows:
+        return []
+    out = [
+        "## Error codes",
+        "",
+        _ERRORS_NOTE,
+        "",
+        "| Code | Status | Meaning | What to do |",
+        "|------|--------|---------|------------|",
+    ]
+    for row in sorted(rows, key=lambda r: str(r.get("code", ""))):
+        action = _cell(row.get("action", ""))
+        if row.get("refusal"):
+            action = f"{action} Audited."
+        out.append(
+            f"| `{row.get('code', '')}` | {row.get('status', '')} | "
+            f"{_cell(row.get('meaning', ''))} | {action} |"
+        )
+    return [*out, ""]
+
+
 def render_rest_markdown(spec: dict[str, Any]) -> str:
     info = spec.get("info", {})
     ops = _operations(spec)
@@ -167,6 +197,7 @@ def render_rest_markdown(spec: dict[str, Any]) -> str:
                 f"{_auth(method, op, spec)} | {request} | {_response_type(op)} |"
             )
         out.append("")
+    out += _render_error_codes(spec.get("x-error-codes") or [])
     schemas = spec.get("components", {}).get("schemas", {})
     if schemas:
         out += ["## Schemas", ""]
