@@ -3,9 +3,15 @@ simulated book's cash, and a deposit never shows as return."""
 
 from __future__ import annotations
 
+import csv
+import io
+from datetime import date
+
+import pandas as pd
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
 
@@ -100,3 +106,104 @@ def test_a_book_written_while_the_flow_is_checked_is_a_conflict(
     monkeypatch.setattr(cash_flows, "load_prices", racing)
     r = _flow(client, pid, alice["headers"], kind="deposit", amount=5_000, flow_date="2026-03-02")
     assert r.status_code == 409
+
+
+# ---- another currency and the CSV files (REQ-BOOKS-CF-8, REQ-PORT-PNL-20) -----------
+
+
+def _eur_rate(settings) -> None:
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.migrate()
+        lake.upsert_fx_rates(
+            pd.DataFrame(
+                [
+                    {
+                        "base_currency": "EUR",
+                        "quote_currency": "USD",
+                        "observation_date": date(2026, 3, 1),
+                        "rate": 1.25,
+                        "source": "fake",
+                    }
+                ]
+            )
+        )
+
+
+def test_a_deposit_in_another_currency_keeps_the_rate_used(client, people, settings):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    h = alice["headers"]
+    _eur_rate(settings)
+    r = _flow(client, pid, h, kind="deposit", amount=1_000, currency="EUR", flow_date="2026-03-02")
+    assert r.status_code == 201, r.text
+    want = {
+        "amount": 1_250.0,
+        "currency": "USD",
+        "original_amount": 1_000.0,
+        "original_currency": "EUR",
+        "fx_rate": 1.25,
+    }
+    assert {k: r.json()[k] for k in want} == want
+    with SqliteState(settings.state.path) as state:
+        (row,) = state.sql("SELECT * FROM portfolio_cash_flows WHERE portfolio_id = ?", [pid])
+        assert (row["fx_rate"], row["original_amount"], row["amount"]) == (1.25, 1_000, 1_250)
+    (listed,) = client.get(f"/api/portfolios/{pid}/cash-flows", headers=h).json()["items"]
+    assert {k: listed[k] for k in want} == want
+    # the cash moved in the base currency, and it is still not a return
+    insights = client.get("/api/insights", params={"portfolio_id": pid}, headers=h).json()
+    assert insights["cash"] == 11_250 and insights["net_flows"] == 0
+    out = _flow(
+        client, pid, h, kind="withdrawal", amount=10_000, currency="EUR", flow_date="2026-03-03"
+    )
+    assert out.status_code == 409  # 12,500 USD is more than the cash
+
+    same = _flow(client, pid, h, kind="deposit", amount=5, currency="USD", flow_date="2026-03-03")
+    assert same.json()["fx_rate"] is None and same.json()["original_amount"] is None
+
+
+def test_a_currency_with_no_stored_rate_is_refused_and_writes_nothing(client, people, settings):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    h = alice["headers"]
+    r = _flow(client, pid, h, kind="deposit", amount=1, currency="CHF", flow_date="2026-03-02")
+    assert r.status_code == 409 and "CHF to USD" in r.json()["detail"]
+    assert client.get(f"/api/portfolios/{pid}/cash-flows", headers=h).json()["total"] == 0
+    assert _flow(client, pid, h, kind="deposit", amount=1, currency="eur").status_code == 422
+
+
+def test_pnl_positions_and_cash_flows_download_as_csv(client, people, settings):
+    alice, bob = people["alice"], people["bob"]
+    pid = _book(settings, alice["id"])
+    h = alice["headers"]
+    _eur_rate(settings)
+    body = {"kind": "deposit", "flow_date": "2026-03-02", "note": "=cmd()"}
+    assert _flow(client, pid, h, amount=100, currency="EUR", **body).status_code == 201
+
+    def rows(kind: str) -> list[dict[str, str]]:
+        got = client.get(f"/api/exports/{kind}", params={"portfolio_id": pid}, headers=h)
+        assert got.status_code == 200, got.text
+        assert f"stonks-{kind}-{pid}-" in got.headers["content-disposition"]
+        other = client.get(
+            f"/api/exports/{kind}", params={"portfolio_id": pid}, headers=bob["headers"]
+        )
+        assert other.status_code == 404
+        return list(csv.DictReader(io.StringIO(got.text)))
+
+    (flow,) = rows("cash-flows")
+    assert (flow["flow_date"], flow["amount"], flow["currency"]) == ("2026-03-02", "125.0", "USD")
+    assert (flow["original_amount"], flow["original_currency"]) == ("100.0", "EUR")
+    assert flow["note"] == "'=cmd()"  # no spreadsheet formula
+    (day,) = rows("pnl")
+    assert (day["day"], day["currency"]) == ("2026-03-02", "USD")
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO portfolio_snapshots (tick_id, as_of, taken_at, cash, positions_json,"
+            " total_value, portfolio_id) VALUES (NULL, '2026-03-04', '2026-03-04T20:00:00+00:00',"
+            " 9000, '{\"UP.US\": 3}', 9000, ?)",
+            [pid],
+        )
+    held, cash = rows("positions")
+    assert (held["as_of"], held["kind"], held["ticker"]) == ("2026-03-04", "position", "UP.US")
+    assert held["quantity"] == "3.0" and held["currency"] == "USD"
+    assert date.fromisoformat(held["price_date"])
+    assert (cash["kind"], cash["market_value"], cash["currency"]) == ("cash", "9000.0", "USD")
