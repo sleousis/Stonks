@@ -4,6 +4,7 @@ import {
   type ElementRef,
   ViewEncapsulation,
   effect,
+  inject,
   input,
   model,
   output,
@@ -13,6 +14,7 @@ import {
 } from '@angular/core';
 
 import { t } from '../../core/i18n/translate';
+import { FocusReturn } from './focus-return';
 
 /**
  * The modal sheet every confirmation uses: a `<dialog>` that is a centred
@@ -132,6 +134,7 @@ export class Sheet {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   /** Bumped when the browser closes the dialog on its own. */
   private readonly nativeCloses = signal(0);
+  private readonly focusReturn = inject(FocusReturn);
   /** The control focused before the sheet opened; it gets focus back on close. */
   private opener: HTMLElement | null = null;
 
@@ -141,13 +144,13 @@ export class Sheet {
       this.nativeCloses();
       if (this.open()) {
         if (!el.open) {
-          const active = el.ownerDocument.activeElement;
-          if (active instanceof HTMLElement && !el.contains(active)) this.opener = active;
+          this.opener = this.focusReturn.opener(el) ?? this.opener;
           el.showModal?.();
         }
       } else if (el.open) {
         el.close();
-        this.returnFocus();
+        this.focusReturn.restore(this.opener);
+        this.opener = null;
       }
     });
   }
@@ -176,13 +179,6 @@ export class Sheet {
       event.preventDefault();
       first.focus();
     }
-  }
-
-  /** Focus goes back to the control that opened the sheet, when it is still on the page. */
-  private returnFocus(): void {
-    const opener = this.opener;
-    this.opener = null;
-    if (opener?.isConnected) opener.focus();
   }
 
   /**

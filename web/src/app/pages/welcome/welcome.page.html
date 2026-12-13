@@ -223,7 +223,15 @@
                       }
                     }
                     @case ('follow') {
-                      @if (strategies.hasValue() && strategies.value().length === 0) {
+                      @if (strategies.error(); as err) {
+                        <app-error-state
+                          [title]="'Could not load the strategies' | t"
+                          [error]="err"
+                          (retry)="strategies.reload()"
+                        />
+                      } @else if (!strategies.hasValue()) {
+                        <app-loading-state [label]="'Loading the strategies' | t" [rows]="2" />
+                      } @else if (strategies.value().length === 0) {
                         <p class="muted">
                           {{
                             'No strategy is ready to follow yet. Strategies show here once they are put on trial.'
@@ -242,7 +250,7 @@
                               <option value="" [selected]="!followStrategy()">
                                 {{ 'Pick one' | t }}
                               </option>
-                              @for (st of strategies.value() ?? []; track st.id) {
+                              @for (st of strategies.value(); track st.id) {
                                 <option [value]="st.id" [selected]="followStrategy() === st.id">
                                   {{ strategyName(st) }} ({{ statusWord(st.status) }})
                                 </option>

@@ -72,5 +72,6 @@ describe('SessionGuard', () => {
     await guard.submitPassword('ann@example.com', 'pw');
     fixture.detectChanges();
     expect(el.querySelector('#reauth-code')?.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(el.querySelector('#reauth-code')?.getAttribute('inputmode')).toBe('numeric');
   });
 });

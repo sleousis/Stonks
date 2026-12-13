@@ -251,12 +251,22 @@
       } @else if (!tokens.hasValue()) {
         @if (me()) {
           <app-loading-state [label]="'Loading your tokens' | t" [rows]="2" />
+        } @else {
+          <app-empty-state
+            compact
+            [title]="'Not signed in' | t"
+            [message]="'Sign in to see your tokens.' | t"
+          />
         }
       } @else if (activeTokens().length === 0) {
         <app-empty-state
           compact
-          [title]="'No tokens' | t"
-          [message]="'Tokens you create show here.' | t"
+          [title]="'No API tokens' | t"
+          [message]="
+            viaSession()
+              ? ('Create one to use the MCP server or run your own scripts.' | t)
+              : ('Sign in with your password to create one.' | t)
+          "
         />
       } @else {
         <ul class="row-list tokens" [attr.aria-label]="'Your tokens' | t">

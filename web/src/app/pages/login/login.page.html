@@ -174,11 +174,16 @@
           <div class="enrol">
             <ol class="steps">
               <li>
-                {{ 'Get an authenticator app, such as Google Authenticator or 1Password.' | t }}
+                {{ 'Get an authenticator app, on any device. No smartphone is needed.' | t }}
+                <ul class="app-kinds">
+                  <li>{{ 'On a phone: Google Authenticator or Microsoft Authenticator.' | t }}</li>
+                  <li>{{ 'On a computer: KeePassXC or Ente Auth.' | t }}</li>
+                  <li>{{ 'In a password manager: 1Password or Bitwarden.' | t }}</li>
+                </ul>
               </li>
               <li>
                 {{
-                  'On this phone, tap Add to authenticator app. On a computer, scan the code with your phone, or copy the key.'
+                  'If the app is on this device, use Add to authenticator app, or copy the key into it. If it is on another phone, scan the code.'
                     | t
                 }}
               </li>
