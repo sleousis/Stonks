@@ -215,7 +215,7 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Lab jobs at once | The fairness cap: each person runs at most 2 lab jobs and queues at most 10 more. Admins are exempt. |
 | Stalled | A lab run whose progress has not moved for 30 minutes. Its owner and the admins get one alert. Nothing stops it. |
 | Counts as a trial | A signal IC run or a factor tear sheet is recorded in the trial ledger, because looking and then tuning is a search too. |
-| Review due | An approved strategy past its next review date (90 days after approval or its last review). Admins get one alert. Trading goes on. |
+| Review due | An approved strategy past its next review date (90 days after approval or its last review with real money, 180 on paper, 365 when nobody follows it). Admins get one alert. Trading goes on. |
 | Mark reviewed | The admin's action that records a review and sets the next review date. |
 
 ## Error titles
