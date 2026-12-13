@@ -109,6 +109,10 @@ class DeploySettings(BaseModel):
     backup_timeout_seconds: int = 3600
     #: A failed build is retried at most this often (section 11).
     build_retry_minutes: int = 15
+    #: The previous release failed its gate as well (CD-21): it is tried
+    #: again after this long, and each wait doubles up to the maximum.
+    rollback_retry_minutes: int = Field(default=5, ge=1)
+    rollback_retry_max_minutes: int = Field(default=60, ge=1)
     #: One deferral notice per blocker at most this often (CD-8).
     notice_repeat_hours: float = 6.0
     deploy_lock_stale_hours: float = 2.0

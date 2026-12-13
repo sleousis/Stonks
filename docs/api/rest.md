@@ -287,12 +287,13 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| POST | `/api/deploy/audit` | Post Deploy Audit | `deploy.agent` | [DeployAuditRecord](#deployauditrecord) | [AuditResult](#auditresult) |
 | POST | `/api/deploy/backup` | Start Deploy Backup | `app.restart` |  | [DeployBackupView](#deploybackupview) |
 | GET | `/api/deploy/backup/{job_id}` | Get Deploy Backup | `app.restart` |  | [DeployBackupView](#deploybackupview) |
 | POST | `/api/deploy/backup/{job_id}/verify` | Verify Deploy Backup | `app.restart` |  | [stonks__app__backups__VerifyView](#stonks__app__backups__verifyview) |
 | POST | `/api/deploy/banner` | Set Deploy Banner | `app.restart` | [BannerRequest](#bannerrequest) | [BannerView](#bannerview) |
 | POST | `/api/deploy/notice` | Post Deploy Notice | `deploy.agent` | [DeployNotice](#deploynotice) | [NoticeResult](#noticeresult) |
-| GET | `/api/deploy/readiness` | Get Deploy Readiness | `app.restart` |  | [Readiness](#readiness) |
+| GET | `/api/deploy/readiness` | Get Deploy Readiness | `deploy.agent` |  | [Readiness](#readiness) |
 | GET | `/api/deploy/roster` | Get Deploy Roster | `deploy.agent` |  | [Roster](#roster) |
 | GET | `/api/deploys` | Get Deploys | `deploy.manage` |  | [DeploysView](#deploysview) |
 | GET | `/api/deploys/banner` | Get Deploy Banner | `data.read` |  | [BannerView](#bannerview) \| null |
@@ -1207,6 +1208,12 @@ What the chat page needs to know before the first send.
 |-------|------|----------|-------------|
 | `actions` | list[string] | yes |  |
 | `target_kinds` | list[string] | yes |  |
+
+### AuditResult
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `recorded` | boolean | yes |  |
 
 ### AuthCheck
 
@@ -2340,6 +2347,23 @@ Your demo portfolio. ``exists`` is false until you open one: then the other fiel
 | `ticker` | string | yes |  |
 | `value` | number | yes |  |
 | `weight` | number | yes |  |
+
+### DeployAuditRecord
+
+``POST /api/deploy/audit``: an admin command run on the PC while the app was down. Idempotent on ``id`` (REQ-OPS-CD-23).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "restore_rollback" | yes |  |
+| `actor` | string | yes |  |
+| `at` | date-time | yes |  |
+| `backup_id` | string \| null | no |  |
+| `error` | string \| null | no |  |
+| `from_sha` | string \| null | no |  |
+| `id` | string | yes |  |
+| `outcome` | "succeeded" \| "failed" | yes |  |
+| `reason` | string | no |  |
+| `sha` | string \| null | no |  |
 
 ### DeployBackupView
 

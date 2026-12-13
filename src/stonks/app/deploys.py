@@ -54,6 +54,7 @@ from stonks.autodeploy.contract import (
     BannerRequest,
     ControlCommand,
     ControlDone,
+    DeployAuditRecord,
     DeployNotice,
     DeployState,
     HistoryRecord,
@@ -219,6 +220,11 @@ class NoticeResult(BaseModel):
     #: False when this (deploy, kind) was sent before.
     sent: bool
     notification_ids: list[int]
+
+
+class AuditResult(BaseModel):
+    #: False when this record was written before.
+    recorded: bool
 
 
 # ---- the deploy home -----------------------------------------------------------
@@ -918,6 +924,33 @@ class DeployService:
                 result = _router_publish(state, event, notice.telegram_sent)
         ids = [int(i) for i in getattr(result, "notification_ids", ()) or ()]
         return NoticeResult(sent=True, notification_ids=ids)
+
+    def record_audit(self, principal: Principal, record: DeployAuditRecord) -> AuditResult:
+        """One ``audit_log`` row for an admin command run on the PC while the
+        app was down (REQ-OPS-CD-23), once per record. The actor is always
+        the shell account: the machine token cannot name a person."""
+        from stonks.accounts.audit import AuditLog
+
+        require(principal, Permission.DEPLOY_AGENT)
+        action = f"deploy.{record.action}"
+        with self._ctx.state() as state, state.transaction():
+            if state.sql(
+                "SELECT 1 FROM audit_log WHERE action = ? AND target_kind = 'deploy'"
+                " AND target_id = ? LIMIT 1",
+                [action, record.id],
+            ):
+                return AuditResult(recorded=False)
+            AuditLog(state).record(
+                f"cli:{record.actor}",
+                action,
+                "deploy",
+                record.id,
+                details=record.model_dump(
+                    mode="json", exclude={"id", "action", "actor"}, exclude_none=True
+                ),
+            )
+        _log.info("deploys.audited", action=action, record_id=record.id, outcome=record.outcome)
+        return AuditResult(recorded=True)
 
     def set_banner(self, principal: Principal, body: BannerRequest) -> BannerView:
         """The deployer's "Stonks is updating" banner for signed-in users

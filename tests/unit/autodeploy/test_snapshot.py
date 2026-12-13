@@ -4,13 +4,15 @@ hours. Taken while the app is stopped, restored only by the owner."""
 
 from __future__ import annotations
 
+import os
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 
 from stonks.autodeploy.contract import Migrations
+from stonks.autodeploy.holds import held_backups, lift_hold
 from stonks.autodeploy.snapshot import (
     SnapshotFailed,
     backup_scope,
@@ -95,3 +97,52 @@ def test_prune_keeps_the_newest(tmp_path: Path) -> None:
     gone = prune_snapshots(root, keep=2, protect={"state-d0"})
     assert sorted(p.name for p in root.iterdir()) == ["state-d0", "state-d2", "state-d3"]
     assert gone == ["state-d1"]
+
+
+def test_an_upgrade_pauses_backs_up_then_starts_the_new_version(tmp_path: Path) -> None:
+    """REQ-OPS-DEP-16: the drain (it parks the backfill), then the verified
+    backup, then the exit and the new version, in that order."""
+    from stonks.autodeploy.pipeline import DeployRequest, Done
+
+    from .harness import NEW, make_harness
+
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = Migrations(state=["001_init"], lake=["001_init", "002_more"])
+    done = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(done, Done) and done.record.result == "deployed"
+    steps = [e.split()[0] for e in h.app.events if not e.startswith("banner")]
+    assert steps == ["drain", "backup", "exit", "start", "release"]
+    assert [b.backup_id for b in held_backups(h.home)] == [done.record.backup_id]
+
+
+def test_the_snapshot_from_before_an_upgrade_outlives_the_prune(tmp_path: Path) -> None:
+    """REQ-OPS-DEP-16: many quick upgrades never push out a snapshot whose
+    version has not passed a trading day; a lifted one goes as usual."""
+    from stonks.autodeploy.pipeline import DeployRequest, Done
+
+    from .harness import NEW, NEWER, NEWEST, make_harness
+
+    h = make_harness(tmp_path, keep_releases=1)
+    (tmp_path / "data").mkdir()
+    con = sqlite3.connect(tmp_path / "data" / "state.sqlite")
+    con.execute("CREATE TABLE t (x)")
+    con.close()
+    root = h.home / "snapshots"
+    ids = []
+    state = ["001_init"]
+    for number, sha in enumerate((NEW, NEWER), start=2):
+        state = [*state, f"{number:03d}_more"]
+        h.builder.migrations[sha] = Migrations(state=list(state), lake=["001_init"])
+        done = h.pipeline.deploy(DeployRequest(sha=sha))
+        assert isinstance(done, Done) and done.record.result == "deployed"
+        ids.append(done.record.backup_id)
+        stamp = number
+        os.utime(root / str(ids[-1]), (stamp, stamp))
+    for n in (10, 11):  # newer snapshots fill the places the prune keeps
+        take_state_snapshot(tmp_path / "data" / "state.sqlite", root, f"x{n}", NOW)
+        os.utime(root / f"state-x{n}", (n, n))
+    lift_hold(h.home, str(ids[0]), date(2026, 12, 9))
+    h.builder.migrations[NEWEST] = Migrations(state=[*state, "009_more"], lake=["001_init"])
+    assert isinstance(h.pipeline.deploy(DeployRequest(sha=NEWEST)), Done)
+    assert not (root / str(ids[0])).exists()
+    assert (root / str(ids[1])).exists()

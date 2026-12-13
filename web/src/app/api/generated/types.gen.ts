@@ -947,6 +947,16 @@ export type AuditFacetsView = {
 };
 
 /**
+ * AuditResult
+ */
+export type AuditResult = {
+    /**
+     * Recorded
+     */
+    recorded: boolean;
+};
+
+/**
  * AuthCheck
  */
 export type AuthCheck = {
@@ -4004,6 +4014,55 @@ export type DemoPositionView = {
      * Weight
      */
     weight: number;
+};
+
+/**
+ * DeployAuditRecord
+ *
+ * ``POST /api/deploy/audit``: an admin command run on the PC while the
+ * app was down. Idempotent on ``id`` (REQ-OPS-CD-23).
+ */
+export type DeployAuditRecord = {
+    /**
+     * Action
+     */
+    action: 'restore_rollback';
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Backup Id
+     */
+    backup_id?: string | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * From Sha
+     */
+    from_sha?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'succeeded' | 'failed';
+    /**
+     * Reason
+     */
+    reason?: string;
+    /**
+     * Sha
+     */
+    sha?: string | null;
 };
 
 /**
@@ -35898,6 +35957,47 @@ export type OpenDemoPortfolioResponses = {
 };
 
 export type OpenDemoPortfolioResponse = OpenDemoPortfolioResponses[keyof OpenDemoPortfolioResponses];
+
+export type PostDeployAuditData = {
+    body: DeployAuditRecord;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/audit';
+};
+
+export type PostDeployAuditErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostDeployAuditError = PostDeployAuditErrors[keyof PostDeployAuditErrors];
+
+export type PostDeployAuditResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuditResult;
+};
+
+export type PostDeployAuditResponse = PostDeployAuditResponses[keyof PostDeployAuditResponses];
 
 export type StartDeployBackupData = {
     body?: never;

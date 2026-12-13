@@ -709,3 +709,48 @@ def test_a_backup_that_fits_goes_ahead(tmp_path, monkeypatch):
     _free(monkeypatch, 10**9)
     ref = run_backup(src, LocalFilesystemTarget(tmp_path / "backups"), None).ref
     assert ref.id.startswith("stonks-")
+
+
+def test_a_backup_from_before_an_upgrade_outlives_the_retention(tmp_path, monkeypatch):
+    """REQ-OPS-DEP-16: the scheduled backup, `backup prune` and `backup list`
+    all respect the hold until the new version passed a trading day."""
+    from typer.testing import CliRunner
+
+    from stonks.autodeploy.contract import HISTORY_FILE, HistoryRecord
+    from stonks.autodeploy.files import append_line
+    from stonks.autodeploy.holds import lift_hold
+    from stonks.config import load_settings
+    from stonks.ops.backup import configured_target, run_configured_backup
+    from stonks.ops.commands import app as backup_app
+
+    _seed(tmp_path / "data")
+    home = tmp_path / "home"
+    monkeypatch.setenv("STONKS_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("STONKS_DEPLOY_HOME", str(home))
+    settings = load_settings()
+    settings.backup.retention = BackupRetention(daily=1, weekly=0, monthly=0)
+    start = datetime.now(UTC) - timedelta(hours=3)
+    before = run_configured_backup(settings, now=start).ref.id
+    append_line(
+        home / HISTORY_FILE,
+        HistoryRecord(
+            id="dep-1",
+            sha="a" * 40,
+            started_at=start,
+            ended_at=datetime.now(UTC),
+            result="deployed",
+            backup_id=before,
+        ),
+    )
+    second = run_configured_backup(settings, now=start + timedelta(minutes=1))
+    assert second.pruned == []
+    listed = CliRunner().invoke(backup_app, ["list"])
+    assert listed.exit_code == 0, listed.output
+    [line] = [x for x in listed.output.splitlines() if x.startswith(before)]
+    assert "from before an upgrade" in line
+    assert listed.output.count("from before an upgrade") == 1
+
+    lift_hold(home, before, start.date())
+    third = run_configured_backup(settings, now=start + timedelta(minutes=2))
+    assert before in third.pruned
+    assert before not in {r.id for r in configured_target(settings).list()}

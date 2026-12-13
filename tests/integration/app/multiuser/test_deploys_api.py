@@ -234,6 +234,72 @@ def test_the_deploy_token_is_confined_to_its_routes(client, people, agent, home)
     )
 
 
+def test_only_the_deploy_machine_token_reads_the_readiness(client, people, agent):
+    """REQ-OPS-CD-9: blockers, sha and applied migrations from one endpoint,
+    for the deployer's token alone. An admin may drain the app (app.restart)
+    but not call this."""
+    got = client.get("/api/deploy/readiness", headers=agent)
+    assert got.status_code == 200, got.text
+    body = got.json()
+    assert {"sha", "blockers", "migrations"} <= body.keys()
+    assert body["migrations"]["state"] and body["migrations"]["lake"]
+    for name in ("ada", "alice", "vic"):
+        refused = client.get("/api/deploy/readiness", headers=people[name]["headers"])
+        assert refused.status_code == 403, name
+    assert client.get("/api/deploy/readiness").status_code == 401
+    assert client.get("/api/ops/drain", headers=people["ada"]["headers"]).status_code != 403
+
+
+def test_an_admin_session_is_not_the_deploy_machine():
+    """REQ-OPS-CD-9: an admin's browser session, and the shared API token,
+    hold every scope, and still are not the machine token."""
+    from stonks.auth import Permission
+    from stonks.auth.policy import allowed
+    from stonks.auth.principal import ROLE_SCOPES, Principal
+
+    def admin(via, scopes):
+        return Principal.create(
+            user_id="u", kind="human", role=Role.ADMIN, scopes=scopes, mfa_fresh=True, via=via
+        )
+
+    every = ROLE_SCOPES[Role.ADMIN]
+    assert not allowed(admin("session", every), Permission.DEPLOY_AGENT)
+    assert not allowed(admin("legacy", every), Permission.DEPLOY_AGENT)
+    assert not allowed(admin("token", ["read", "admin"]), Permission.DEPLOY_AGENT)
+    assert allowed(admin("token", ["deploy_agent"]), Permission.DEPLOY_AGENT)
+
+
+def test_a_restore_on_the_pc_reaches_the_audit_log_once(client, people, agent, settings):
+    """REQ-OPS-CD-23: the command ran while the app was down."""
+    record = {
+        "id": "rst-20261213-101500-1111111",
+        "action": "restore_rollback",
+        "actor": "owner",
+        "outcome": "succeeded",
+        "reason": "bad migration",
+        "backup_id": "state-dep-1",
+        "sha": "1111111aaaa",
+        "from_sha": "2222222bbbb",
+        "at": "2026-12-13T10:20:00Z",
+    }
+    refused = client.post("/api/deploy/audit", json=record, headers=people["ada"]["headers"])
+    assert refused.status_code == 403
+    for expected in (True, False):
+        got = client.post("/api/deploy/audit", json=record, headers=agent)
+        assert got.status_code == 200, got.text
+        assert got.json() == {"recorded": expected}
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT actor, target_id, details_json FROM audit_log"
+            " WHERE action = 'deploy.restore_rollback'"
+        )
+    assert len(rows) == 1
+    assert rows[0]["actor"] == "cli:owner" and rows[0]["target_id"] == record["id"]
+    details = json.loads(rows[0]["details_json"])
+    assert details["backup_id"] == "state-dep-1" and details["outcome"] == "succeeded"
+    assert details["reason"] == "bad migration" and details["at"].startswith("2026-12-13T10:20")
+
+
 def test_a_deploy_token_needs_an_admin(auth, settings):
     """Only an admin mints a deploy token (it can drain the app)."""
     from stonks.auth.errors import PermissionDenied

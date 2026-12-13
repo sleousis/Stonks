@@ -914,12 +914,23 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 
 ### 5. Upgrade
 
+With the deployer installed (section 8), an upgrade needs no hands. Every update follows this order:
+
+1. Drain: new work is held and the backfill pauses between two write batches.
+2. Back up what the update can change, and verify the copy. An update without a database change takes no backup.
+3. Start the new version and check its health. The backfill resumes by itself.
+4. Keep that backup until the new version has passed one full trading day.
+
+**How long the backup stays.** A full trading day is one New York session that opened after the update. Health must run during it or after it, with no failed run from the open up to and including the first run after the close. Until then neither the backup retention, `stonks backup prune` nor the deployer's own cleanup removes the backup. `stonks backup list` marks it "kept: from before an upgrade still on trial". A failed health run, or a day the app was off, means the next trading day counts instead. The nightly backup job checks this, so a backup goes on the first night after a clean day at the earliest.
+
+By hand, only where the deployer is not installed:
+
 1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin `STONKS_API_TOKEN`). Then stop the task (`Stop-ScheduledTask`). The app remembers the pause, so resume it after the upgrade with `backfill resume`.
-2. Take a backup: `uv run stonks backup backup` with `STONKS_DATA_DIR` set (the app must be stopped, or use `--server`).
+2. Take a backup: `uv run stonks backup backup --no-prune` with `STONKS_DATA_DIR` set and the app stopped. It is verified before it is kept.
 3. `git checkout <new tag>` and `uv sync`.
 4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
 
-DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version runs well.
+DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version has run through one full trading day with clean health runs. Nothing holds a backup taken by hand, so copy it out of the backup folder first: the next nightly backup may prune it.
 
 ### Off-machine copies
 
@@ -1056,11 +1067,13 @@ After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sy
 7. The drained app exits by itself (code 75). The deployer switches `current.json`, and the launcher starts the new release.
 8. Health gate: `/api/health` answers within 60 s, the app reports the new commit with every migration applied, and stays healthy for 2 minutes. Then held and parked work resumes and admins get a notice listing it.
 
-If the gate fails and the release changed no database, the previous release starts again by itself. When the app already serves the previous release and is healthy (the new one never started), the rollback only moves the pointers back and leaves the app running. If it did change one, the app stays stopped and admins get a Telegram alert with two ways out: merge a fix (it installs by itself), or restore the backup taken before the update:
+If the gate fails and the release changed no database, the previous release starts again by itself. When the app already serves the previous release and is healthy (the new one never started), the rollback only moves the pointers back and leaves the app running. If the previous release fails its health gate too, admins get an alert and the deployer tries it again after 5, 10, 20 and then at most 60 minutes, until it passes or a newer version installs (`rollback_retry_minutes` and `rollback_retry_max_minutes` in `deploy.toml`). If it did change one, the app stays stopped and admins get a Telegram alert with two ways out: merge a fix (it installs by itself), or restore the backup taken before the update:
 
 ```powershell
 stonks-deploy rollback --restore <backup id> --reason "bad migration"   # asks you to type RESTORE AND ROLL BACK; a state-... id puts the snapshot back
 ```
+
+The command is recorded in the deploy history. The app writes it to the audit log (`deploy.restore_rollback`, with the Windows account, the backup and the reason) as soon as it is up.
 
 **Restart without losing anything.** Use this, never `Stop-ScheduledTask`:
 
@@ -1098,7 +1111,7 @@ powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "s
 powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -RestoreAppTask
 ```
 
-**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told.
+**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told. One that fails its self-check never takes over, and admins are told that too.
 
 **The deployer updates itself.** After a deploy that changes `src/stonks/autodeploy/` since the commit the deployer runs, the deployer self-checks the new release's copy, points `deployer.json` at it and exits with code 3. The supervisor starts the new copy at once. Between deploys the deployer also catches up with the running release once, so a hand-over missed earlier is made up. `stonks-deploy status` shows:
 
@@ -1152,7 +1165,7 @@ home = "C:/Users/you/AppData/Local/StonksDeploy"   # or STONKS_DEPLOY_HOME
 
 While `home` is empty, automatic deploys are off and the Deploys page says so.
 
-The deployer talks to the app with its own API token. An admin makes it on Profile, API tokens, with only the **Deployer** permission (`deploy_agent`). That token can send update notices and nothing else.
+The deployer talks to the app with its own API token. An admin makes it on Profile, API tokens, with only the **Deployer** permission (`deploy_agent`). That token can read whether the app is ready for a restart, drain it, back it up, send update notices and write its own audit records, and nothing else. No person and no other token can read the readiness answer.
 
 ### The Deploys page
 

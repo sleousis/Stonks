@@ -76,6 +76,7 @@ class SelfUpdate:
         self.now = now or (lambda: datetime.now(UTC))
         self._running: DeployerPointer | None = None
         self._running_read = False
+        self._failed_check: SelfUpdateRecord | None = None
 
     def running(self) -> DeployerPointer | None:
         """The pointer this deployer process was started from, read once:
@@ -156,8 +157,14 @@ class SelfUpdate:
         if ok:
             self.record_outcome(running, release.sha, "updated", None)
             return True
-        self.record_outcome(running, release.sha, "failed", detail)
+        self._failed_check = self.record_outcome(running, release.sha, "failed", detail)
         return False
+
+    def take_failed_check(self) -> SelfUpdateRecord | None:
+        """The hand-over that just failed its self-check, given out once so
+        the agent can alert."""
+        failed, self._failed_check = self._failed_check, None
+        return failed
 
     # ---- the record -------------------------------------------------------------------
 

@@ -19,6 +19,7 @@ from stonks.autodeploy.contract import (
     LAUNCHER_FILE,
     STOP_FILE,
     Blocker,
+    DeployAuditRecord,
     DeployNotice,
     DrainRequest,
     DrainStatus,
@@ -226,6 +227,7 @@ class FakeApp:
         self.current_drain: DrainStatus | None = None
         self.events: list[str] = []
         self.notices: list[DeployNotice] = []
+        self.audits: list[DeployAuditRecord] = []
         self.released: list[str] = []
         self.starts = 0
         self.behaviours: dict[str, ReleaseBehaviour] = {}
@@ -426,6 +428,10 @@ class FakeApp:
     def notice(self, notice: DeployNotice) -> None:
         self._need_up("notice")
         self.notices.append(notice)
+
+    def audit(self, record: DeployAuditRecord) -> None:
+        self._need_up("audit")
+        self.audits.append(record)
 
     def banner(self, eta_seconds: int, text: str | None = None) -> None:
         self._need_up("banner")
