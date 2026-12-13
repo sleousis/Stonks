@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import Route, expect
 
 from tests.e2e.stack import Stack
 from tests.e2e.test_journeys_ux_shell import _portfolio, _trader
@@ -56,21 +56,18 @@ def test_a_half_filled_form_survives_the_end_of_the_session(browse, stack: Stack
     page.get_by_label("Quantity").fill("7")
     page.get_by_label("Why this trade").fill("half a thought")
 
-    v.context.route(
-        API,
-        lambda route: (
+    def ended(route: Route) -> None:
+        if "/api/health" in route.request.url:
             route.fallback()
-            if "/api/auth/" in route.request.url or "/api/health" in route.request.url
-            else route.fulfill(
-                status=401,
-                content_type="application/problem+json",
-                body='{"title":"Unauthorized","status":401,"code":"not_authenticated"}',
-            )
-        ),
-    )
-    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-    page.get_by_role("link", name="Orders").first.hover()
-    # The console's next request, whichever it is, ends the session.
+            return
+        route.fulfill(
+            status=401,
+            content_type="application/problem+json",
+            body='{"title":"Unauthorized","status":401,"code":"not_authenticated"}',
+        )
+
+    # The console's next request, a background one here, ends the session.
+    v.context.route(API, ended)
     expect(page).to_have_url(re.compile(r"/login\?.*next=%2Forders%2Fnew"), timeout=70_000)
     expect(page.locator("main")).to_contain_text("What you typed was not saved or sent")
     v.context.unroute(API)
@@ -91,8 +88,8 @@ def test_a_slow_action_says_what_it_is_doing(browse, stack: Stack):
     v = browse(person)
     page = v.go("/")
     expect(page.get_by_role("heading", name="My portfolio")).to_be_visible()
-    held: list = []
-    v.context.route("**/chunk-*.js", held.append)
+    held: list[Route] = []
+    v.context.route("**/chunk-*.js", lambda route: held.append(route))
     page.locator("app-bottom-nav nav.bottom-nav a.tab", has_text="Orders").click()
     line = page.locator("app-working-line [role='status']")
     expect(line).to_have_text("Working on it: Opening the page")
