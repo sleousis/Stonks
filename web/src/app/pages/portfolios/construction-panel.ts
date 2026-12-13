@@ -116,7 +116,7 @@ export class ConstructionPanel {
       day: c.as_of ? formatDate(c.as_of) : '',
     });
     if (!c.previous_as_of) return head;
-    const changed = c.knobs.filter((k) => k.changed).length;
+    const changed = (c.knobs ?? []).filter((k) => k.changed).length;
     const before = formatDate(c.previous_as_of);
     const tail = changed
       ? t('Settings changed since the run of {day}: {n}.', { n: changed, day: before })
