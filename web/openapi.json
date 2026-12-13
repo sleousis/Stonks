@@ -7076,6 +7076,195 @@
         "title": "CoverageRow",
         "type": "object"
       },
+      "CoveredCallRowView": {
+        "description": "One held underlying and the call it could be written against.",
+        "properties": {
+          "annualized_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annualized Yield"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "contract_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "contracts": {
+            "default": 0,
+            "title": "Contracts",
+            "type": "integer"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "income": {
+            "default": 0.0,
+            "title": "Income",
+            "type": "number"
+          },
+          "premium": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium"
+          },
+          "premium_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Yield"
+          },
+          "shares": {
+            "title": "Shares",
+            "type": "number"
+          },
+          "spot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "too_few_shares",
+              "no_call",
+              "no_chain"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          },
+          "underlying": {
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying",
+          "shares",
+          "status"
+        ],
+        "title": "CoveredCallRowView",
+        "type": "object"
+      },
+      "CoveredCallsView": {
+        "description": "Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8).\nResearch only: nothing is sold.",
+        "properties": {
+          "delta": {
+            "title": "Delta",
+            "type": "number"
+          },
+          "dte": {
+            "title": "Dte",
+            "type": "integer"
+          },
+          "income": {
+            "title": "Income",
+            "type": "number"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CoveredCallRowView"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "delta",
+          "dte",
+          "rows",
+          "income"
+        ],
+        "title": "CoveredCallsView",
+        "type": "object"
+      },
       "DataCoverage": {
         "description": "Which kinds of data the lake holds at all. Calendars, news,\nfundamentals and option chains need a paid data plan, so an empty page\ncan say \"needs a data plan\" instead of looking broken (audit F49).",
         "properties": {
@@ -23752,6 +23941,16 @@
             "title": "Spot",
             "type": "number"
           },
+          "stress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StressGridView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "structure": {
             "title": "Structure",
             "type": "string"
@@ -23964,6 +24163,11 @@
       },
       "OptionUnderlyingView": {
         "properties": {
+          "bytes": {
+            "default": 0,
+            "title": "Bytes",
+            "type": "integer"
+          },
           "contracts": {
             "title": "Contracts",
             "type": "integer"
@@ -23981,6 +24185,11 @@
             "format": "date",
             "title": "Last Day",
             "type": "string"
+          },
+          "rows": {
+            "default": 0,
+            "title": "Rows",
+            "type": "integer"
           },
           "sources": {
             "items": {
@@ -42821,6 +43030,57 @@
           "events_url"
         ],
         "title": "StreamToken",
+        "type": "object"
+      },
+      "StressGridView": {
+        "description": "The structure repriced today under spot moves and vol shifts\n(REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StressRowView"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "vol_shifts": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Vol Shifts",
+            "type": "array"
+          },
+          "worst": {
+            "title": "Worst",
+            "type": "number"
+          }
+        },
+        "required": [
+          "vol_shifts",
+          "rows",
+          "worst"
+        ],
+        "title": "StressGridView",
+        "type": "object"
+      },
+      "StressRowView": {
+        "properties": {
+          "profits": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Profits",
+            "type": "array"
+          },
+          "spot_move": {
+            "title": "Spot Move",
+            "type": "number"
+          }
+        },
+        "required": [
+          "spot_move",
+          "profits"
+        ],
+        "title": "StressRowView",
         "type": "object"
       },
       "StudioCapabilities": {
@@ -83802,6 +84062,129 @@
           }
         ],
         "summary": "Get Chain",
+        "tags": [
+          "options"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/options/covered-calls": {
+      "get": {
+        "description": "Covered call yield on your holdings: for each stock the portfolio\nholds, the call nearest ``delta`` and ``dte`` days on its latest stored\nchain, its bid as premium, the yield over the spot and per year, and\nthe contracts the shares cover. Research only, nothing is sold.",
+        "operationId": "getCoveredCallYields",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "delta",
+            "required": false,
+            "schema": {
+              "default": 0.3,
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "title": "Delta",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dte",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 60,
+              "minimum": 7,
+              "title": "Dte",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoveredCallsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Covered Calls",
         "tags": [
           "options"
         ],
