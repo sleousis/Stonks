@@ -97,26 +97,6 @@ _BEFORE_144: dict[str, int] = {
         )
         if int(p.stem.split("_", 1)[0]) > 74
     },
-    "075_calendar_feeds_universe_sharing": 0,
-    "076_assistant_model_switches": 0,
-    "077_lab_trial_trades": 0,
-    "078_api_hardening": 0,
-    "079_notify_decisions": 0,
-    "080_deploy_category": 0,
-    "081_drain": 0,
-    "082_user_language": 0,
-    "083_lab_governance": 0,
-    "084_passkeys": 0,
-    "085_health_alert_state": 0,
-    "086_cyprus_tax_and_journal_days": 0,
-    "087_assistant_chat_mode": 0,
-    "088_dormant_accounts": 0,
-    "089_broker_capability_checks": 0,
-    "090_journal_outside_trades": 0,
-    "091_order_overrides": 0,
-    "092_trade_review_history": 0,
-    "093_broker_order_messages": 0,
-    "095_delivery_expired": 0,
 }
 
 
