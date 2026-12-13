@@ -764,8 +764,11 @@ top of Settings, System. It reads `GET /api/settings/system` through
 
 - **Approve each trade** is the optional mode between Paper and
   Automatic in the follow control (Today and the strategy page). Turning it
-  on asks for a fresh code, then a ticket (no typed name, since each order
-  still waits for you). While they are locked, both modes stay hidden
+  or Automatic on asks for a fresh code, then a ticket that names the
+  strategy's author and links the risk notice. You give a reason and type
+  the portfolio's name, and the server keeps both in the audit row
+  (REQ-ACCT-SUB-7, REQ-QUAL-COMP-6). The Follow form on the strategy page
+  also names the author and links the risk notice. While they are locked, both modes stay hidden
   behind one line that says what unlocks them (`lockedModesLine()`), such
   as "More modes unlock with a broker portfolio after 20 paper days."
 - **A ticket** shows the side, ticker, quantity, the price (a limit, or at

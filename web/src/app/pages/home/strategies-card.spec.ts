@@ -144,17 +144,23 @@ describe('StrategiesCard', () => {
     expect(el.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('asks for the step-up and a typed confirm before auto', async () => {
+  it('asks for the step-up, a reason and the typed portfolio name before auto', async () => {
     const stepUp = vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue('ready');
     const el = await render([sub()]);
     pick(el, 'auto');
     const req = await nextRequest(controller, '/api/subscriptions/sub_1', 'PATCH');
     expect(stepUp).toHaveBeenCalled();
     expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ typedConfirmation: 'momentum-v3', tone: 'danger' }),
+      expect.objectContaining({ typedConfirmation: 'Your portfolio', tone: 'danger' }),
     );
-    expect(req.request.body).toEqual({ mode: 'auto' });
+    expect(req.request.body).toEqual({
+      mode: 'auto',
+      reason: 'ready',
+      confirm_portfolio_name: 'Your portfolio',
+    });
     req.flush(sub({ mode: 'auto' }));
     await tick();
   });
@@ -169,26 +175,35 @@ describe('StrategiesCard', () => {
     expect(modeValue(el)).toBe('paper');
   });
 
-  it('asks for the name as shown, never the id, before auto', async () => {
+  it('shows the strategy name as shown, never the id, on the auto ticket', async () => {
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
     const el = await render([sub({ strategy_id: 'value_1a2b3c4d' })]);
     pick(el, 'auto');
     await tick();
-    expect(confirm.mock.calls[0][0].typedConfirmation).toBe('Value 1a2b');
+    expect(confirm.mock.calls[0][0].ticket?.lines[0].value).toBe('Value 1a2b');
     controller.expectNone('/api/subscriptions/sub_1');
   });
 
   it('auto confirm passes ticket.live true (UX-14)', async () => {
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
     const el = await render([sub()]);
     pick(el, 'auto');
     await tick();
     const options = confirm.mock.calls[0][0];
     expect(options.ticket?.live).toBe(true);
-    expect(options.ticket?.lines.map((l) => l.label)).toEqual(['Strategy', 'Portfolio', 'Follow']);
-    expect(options.ticket?.lines[2].value).toBe('Automatic');
+    expect(options.ticket?.lines.map((l) => l.label)).toEqual([
+      'Strategy',
+      'Author',
+      'Portfolio',
+      'Follow',
+    ]);
+    expect(options.ticket?.lines[3].value).toBe('Automatic');
     controller.expectNone('/api/subscriptions/sub_1');
   });
 
@@ -201,18 +216,24 @@ describe('StrategiesCard', () => {
     );
   });
 
-  it('turns on approve each trade after a step-up and a ticket, no typed name', async () => {
+  it('turns on approve each trade after a step-up, a ticket and the typed name', async () => {
     const stepUp = vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue('ready');
     const el = await render([sub()]);
     pick(el, 'approve');
     const req = await nextRequest(controller, '/api/subscriptions/sub_1', 'PATCH');
     expect(stepUp).toHaveBeenCalled();
     const options = confirm.mock.calls[0][0];
-    expect(options.typedConfirmation).toBeUndefined();
+    expect(options.typedConfirmation).toBe('Your portfolio');
     expect(options.ticket?.live).toBe(true);
-    expect(options.ticket?.lines[2].value).toBe('Approve each trade');
-    expect(req.request.body).toEqual({ mode: 'approve' });
+    expect(options.ticket?.lines[3].value).toBe('Approve each trade');
+    expect(req.request.body).toEqual({
+      mode: 'approve',
+      reason: 'ready',
+      confirm_portfolio_name: 'Your portfolio',
+    });
     req.flush(sub({ mode: 'approve' }));
     await tick();
     fixture.detectChanges();
@@ -226,7 +247,9 @@ describe('StrategiesCard', () => {
 
   it('re-enabling an auto subscription asks for step-up and confirm, cancel sends no PATCH (UX-02)', async () => {
     const stepUp = vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
     const el = await render([sub({ mode: 'auto', enabled: false })]);
     const toggle = el.querySelector<HTMLButtonElement>('[role="switch"]')!;
     toggle.click();
@@ -240,10 +263,14 @@ describe('StrategiesCard', () => {
     expect(toggle.disabled).toBe(false);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
 
-    confirm.mockResolvedValue(true);
+    confirm.mockResolvedValue('back from holiday');
     toggle.click();
     const req = await nextRequest(controller, '/api/subscriptions/sub_1', 'PATCH');
-    expect(req.request.body).toEqual({ enabled: true });
+    expect(req.request.body).toEqual({
+      enabled: true,
+      reason: 'back from holiday',
+      confirm_portfolio_name: 'Your portfolio',
+    });
     req.flush(sub({ mode: 'auto', enabled: true }));
     await tick();
   });
