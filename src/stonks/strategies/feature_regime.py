@@ -54,6 +54,14 @@ from stonks.strategies._common import LakeBarCaches, iso
 from stonks.strategies._wrapping import INTERVALS, InnerStrategyWrapper, inner_param_specs
 
 FEATURES = ["perm_entropy_close", "perm_entropy_volume", "ptsr", "rai", "runs_z"]
+#: How :meth:`FeatureRegimeFilter.clause_words` names each feature.
+FEATURE_WORDS = {
+    "perm_entropy_close": "price disorder score",
+    "perm_entropy_volume": "volume disorder score",
+    "ptsr": "one-way pattern score",
+    "rai": "one-way swing score",
+    "runs_z": "run length score",
+}
 _MEMO_MAX = 50_000
 
 
@@ -136,6 +144,12 @@ class FeatureRegimeFilter(InnerStrategyWrapper):
         self._values: weakref.WeakKeyDictionary[Any, dict] = weakref.WeakKeyDictionary()
         # pure per-window results keyed by the window's bytes
         self._memo: dict[tuple[str, bytes], float] = {}
+
+    def clause_words(self) -> str:
+        feature = self.params["feature"]
+        words = FEATURE_WORDS.get(feature, feature.replace("_", " "))
+        side = "more" if self.params["direction"] == "risk_off_below" else "less"
+        return f"only in names whose {words} is {float(self.params['threshold']):g} or {side}"
 
     # ---- feature ------------------------------------------------------------
 

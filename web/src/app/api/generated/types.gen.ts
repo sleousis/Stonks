@@ -22597,6 +22597,10 @@ export type StrategyDetail = {
      */
     id: string;
     /**
+     * In Words
+     */
+    in_words?: string;
+    /**
      * Kind
      */
     kind?: string;
@@ -22711,6 +22715,10 @@ export type StrategyReviewView = {
      */
     due?: boolean;
     /**
+     * Every Days
+     */
+    every_days?: number | null;
+    /**
      * Last Reviewed At
      */
     last_reviewed_at?: string | null;
@@ -22722,6 +22730,10 @@ export type StrategyReviewView = {
      * Next Review On
      */
     next_review_on?: string | null;
+    /**
+     * Tier
+     */
+    tier?: 'research' | 'paper' | 'real_money';
 };
 
 /**
@@ -22844,6 +22856,10 @@ export type StrategySummary = {
      * Id
      */
     id: string;
+    /**
+     * In Words
+     */
+    in_words?: string;
     /**
      * Kind
      */
@@ -48600,6 +48616,47 @@ export type ListStrategiesResponses = {
 
 export type ListStrategiesResponse = ListStrategiesResponses[keyof ListStrategiesResponses];
 
+export type ExportStrategyInventoryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/strategies/inventory/export';
+};
+
+export type ExportStrategyInventoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportStrategyInventoryError = ExportStrategyInventoryErrors[keyof ExportStrategyInventoryErrors];
+
+export type ExportStrategyInventoryResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportStrategyInventoryResponse = ExportStrategyInventoryResponses[keyof ExportStrategyInventoryResponses];
+
 export type GetLeaderboardData = {
     body?: never;
     path?: never;
@@ -48848,6 +48905,59 @@ export type GetStrategyHistoryResponses = {
 };
 
 export type GetStrategyHistoryResponse = GetStrategyHistoryResponses[keyof GetStrategyHistoryResponses];
+
+export type ExportStrategyHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: {
+        /**
+         * Format
+         *
+         * csv or json
+         */
+        format?: 'csv' | 'json';
+    };
+    url: '/api/strategies/{strategy_id}/history/export';
+};
+
+export type ExportStrategyHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportStrategyHistoryError = ExportStrategyHistoryErrors[keyof ExportStrategyHistoryErrors];
+
+export type ExportStrategyHistoryResponses = {
+    /**
+     * The history as a file
+     */
+    200: Blob | File;
+};
+
+export type ExportStrategyHistoryResponse = ExportStrategyHistoryResponses[keyof ExportStrategyHistoryResponses];
 
 export type PromoteStrategyData = {
     /**
