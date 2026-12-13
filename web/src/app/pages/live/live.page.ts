@@ -26,6 +26,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
+import { GuideLink } from '../../shared/ui/guide-link';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import {
@@ -58,6 +59,7 @@ export const LIVE_REFRESH_MS = 15_000;
     TranslatePipe,
     RouterLink,
     PageHeader,
+    GuideLink,
     StatusPill,
     ModeStamp,
     EmptyState,
