@@ -169,6 +169,30 @@ def test_quarantined_bars_and_ingest_runs_older_than_two_years_are_pruned(db, la
     assert len(lake.get_bars("A.US", Interval.DAY_1, "1990-01-01", "2030-01-01")) == 1
 
 
+def _option_quote(lake, day) -> None:
+    lake.con.execute(
+        "INSERT INTO option_quotes (contract_id, as_of, source, underlying, bid, ask)"
+        " VALUES (?, ?, 'synthetic', 'A.US', 1.0, 1.1)",
+        [f"A.US:2030-01-18:C:{day.isoformat()}", day],
+    )
+
+
+def test_option_quotes_are_kept_until_a_retention_is_configured(db, lake):
+    # REQ-ADV-OPTDATA-16: off by default (research history is the owner's),
+    # a configured number of days prunes older quote days.
+    today = NOW.date()
+    for age in (5, 400, 4000):
+        _option_quote(lake, today - timedelta(days=age))
+    assert _counts(_run(db, lake=lake), "option_quotes") == {"pruned": 0}
+    assert lake.count_rows("option_quotes") == 3
+    dry = _run(db, lake=lake, option_quote_days=365, dry_run=True)
+    assert _counts(dry, "option_quotes") == {"pruned": 2}
+    assert lake.count_rows("option_quotes") == 3
+    report = _run(db, lake=lake, option_quote_days=365)
+    assert _counts(report, "option_quotes") == {"pruned": 2}
+    assert lake.count_rows("option_quotes") == 1
+
+
 def test_a_lake_rule_is_skipped_without_the_lake(db):
     report = _run(db)
     outcome = next(o for o in report.outcomes if o.rule == "quarantined_bars")

@@ -9,15 +9,38 @@ one underlying on one day, where ``log_moneyness = ln(strike / forward)``.
   in time, flat in vol before the first and after the last expiry.
 
 An SVI fit can replace the smile later behind the same class.
+
+:meth:`VolSurface.arbitrage_check` runs the static no-arbitrage checks of
+Gatheral and Jacquier (2014) on the quoted slices (REQ-ADV-OPTPRICE-9):
+
+- calendar: total variance does not fall with maturity at any quoted
+  log-moneyness of two neighbouring expiries;
+- butterfly: within one expiry the undiscounted call price
+  ``N(d1) - e^k N(d2)`` (forward 1) is convex in the strike ``e^k``, at the
+  quoted strikes and the midpoints between them. A concave stretch is a
+  negative risk-neutral density.
+
+It reports the failing slices and never edits the surface.
+:func:`surface_from_chain` builds the surface of one day's chain from the
+out-of-the-money quotes (puts below the forward, calls at or above it).
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from scipy.stats import norm
+
+if TYPE_CHECKING:  # pragma: no cover
+    from stonks.options.chain import ChainSnapshot
+    from stonks.options.market import PricingMarket
+
+#: Slack of the checks, in total variance and in normalized call price.
+ARBITRAGE_TOLERANCE = 1e-6
 
 
 @dataclass(frozen=True)
@@ -70,3 +93,118 @@ class VolSurface:
     def atm_term_structure(self) -> list[tuple[float, float]]:
         """``(time, at-the-money vol)`` for every quoted expiry."""
         return [(t, self.smile_vol(t, 0.0)) for t in self._times]
+
+    def total_variance(self, time: float, log_moneyness: float) -> float:
+        """``iv^2 x time`` of the quoted expiry ``time``."""
+        return self.smile_vol(time, log_moneyness) ** 2 * time
+
+    def arbitrage_check(self, *, tolerance: float = ARBITRAGE_TOLERANCE) -> ArbitrageReport:
+        """The static no-arbitrage checks (see the module doc)."""
+        calendar: list[CalendarViolation] = []
+        for t0, t1 in zip(self._times, self._times[1:], strict=False):
+            ks = sorted({*self._smiles[t0][0].tolist(), *self._smiles[t1][0].tolist()})
+            for k in ks:
+                w0, w1 = self.total_variance(t0, k), self.total_variance(t1, k)
+                if w1 < w0 - tolerance:
+                    calendar.append(CalendarViolation(t0, t1, k, w0, w1))
+        butterfly: list[ButterflyViolation] = []
+        for t in self._times:
+            quoted = self._smiles[t][0]
+            if len(quoted) < 2:
+                continue
+            mids = (quoted[:-1] + quoted[1:]) / 2
+            ks = np.sort(np.concatenate([quoted, mids]))
+            strikes = np.exp(ks)
+            calls = np.array([_normalized_call(k, self.total_variance(t, k)) for k in ks])
+            for i in range(1, len(ks) - 1):
+                left = (calls[i] - calls[i - 1]) / (strikes[i] - strikes[i - 1])
+                right = (calls[i + 1] - calls[i]) / (strikes[i + 1] - strikes[i])
+                convexity = right - left
+                if convexity < -tolerance:
+                    butterfly.append(ButterflyViolation(t, float(ks[i]), float(convexity)))
+        return ArbitrageReport(calendar=calendar, butterfly=butterfly)
+
+
+def _normalized_call(log_moneyness: float, total_variance: float) -> float:
+    """Undiscounted Black call with forward 1 and strike ``e^k``."""
+    strike = math.exp(log_moneyness)
+    if total_variance <= 0:
+        return max(1.0 - strike, 0.0)
+    sd = math.sqrt(total_variance)
+    d1 = -log_moneyness / sd + sd / 2
+    return float(norm.cdf(d1) - strike * norm.cdf(d1 - sd))
+
+
+@dataclass(frozen=True)
+class CalendarViolation:
+    """Total variance falls from ``time`` to ``next_time`` at ``log_moneyness``."""
+
+    time: float
+    next_time: float
+    log_moneyness: float
+    variance: float
+    next_variance: float
+
+
+@dataclass(frozen=True)
+class ButterflyViolation:
+    """The call price is concave in strike at ``log_moneyness`` of ``time``."""
+
+    time: float
+    log_moneyness: float
+    convexity: float
+
+
+@dataclass(frozen=True)
+class ArbitrageReport:
+    calendar: list[CalendarViolation] = field(default_factory=list[CalendarViolation])
+    butterfly: list[ButterflyViolation] = field(default_factory=list[ButterflyViolation])
+
+    @property
+    def ok(self) -> bool:
+        return not self.calendar and not self.butterfly
+
+    @property
+    def failing_slices(self) -> list[float]:
+        """The expiries (years) that fail a check. A calendar failure is
+        charged to the later expiry."""
+        times = {c.next_time for c in self.calendar} | {b.time for b in self.butterfly}
+        return sorted(times)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "failing_slices": self.failing_slices,
+            "calendar": [vars(c) for c in self.calendar],
+            "butterfly": [vars(b) for b in self.butterfly],
+        }
+
+
+def surface_from_chain(
+    chain: ChainSnapshot, *, market: PricingMarket | None = None
+) -> VolSurface | None:
+    """The surface of one day's chain from its out-of-the-money quotes, or
+    ``None`` when no quote has an implied vol."""
+    from stonks.options.analytics import analyze
+    from stonks.options.market import market_or_flat
+
+    spot = chain.spot
+    if spot is None:
+        return None
+    pricing = market_or_flat(market)
+    points: list[SurfacePoint] = []
+    for quote in chain:
+        contract = quote.contract
+        time = contract.year_fraction(chain.as_of)
+        if time <= 0:
+            continue
+        inputs = pricing.inputs(contract, chain.as_of, spot=spot, vol=0.2)
+        forward = spot * math.exp((inputs.rate - inputs.dividend_yield) * time)
+        otm = contract.strike >= forward if contract.right == "call" else contract.strike < forward
+        if not otm:
+            continue
+        iv = analyze(quote, spot, market=pricing).iv
+        if iv is None:
+            continue
+        points.append(SurfacePoint(time, math.log(contract.strike / forward), iv))
+    return VolSurface(points) if points else None

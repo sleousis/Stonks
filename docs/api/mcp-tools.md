@@ -43,6 +43,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_chart`](#get_chart) | read | no |
 | [`get_connection_accounts`](#get_connection_accounts) | read | no |
 | [`get_coverage`](#get_coverage) | read | no |
+| [`get_covered_call_yields`](#get_covered_call_yields) | read | no |
 | [`get_draft`](#get_draft) | read | no |
 | [`get_earnings_warnings`](#get_earnings_warnings) | read | no |
 | [`get_execution_algo_settings`](#get_execution_algo_settings) | read | no |
@@ -392,6 +393,21 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `interval` | string \| null | no | `null` |  |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
+
+### `get_covered_call_yields`
+
+Covered call yield on a portfolio's holdings: per held stock with
+a stored chain, the call nearest the delta and days, its bid as the
+premium, the yield over the spot and per year, and the contracts
+the shares cover. Research only, nothing is sold.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string \| null | no | `null` | one of your portfolios, default yours |
+| `delta` | number | no | `0.3` | call delta, e.g. 0.30 |
+| `dte` | integer | no | `30` | target days to expiry |
 
 ### `get_draft`
 
