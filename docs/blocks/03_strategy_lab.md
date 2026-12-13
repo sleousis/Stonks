@@ -161,10 +161,11 @@ The trial family is the run's own trials plus every run of the same research fam
 `stonks lab verify [RUN_OR_STRATEGY ...]` reruns a stored lab result from its manifest and says whether it still holds (P2, P12):
 
 1. It recomputes the data fingerprint over the same tickers, window, interval and lake tables, and names the tickers whose bars, corporate actions or statement versions changed since. Restated statements are listed apart (`restated_tickers`), and so are changed tables (`changed_tables`).
-2. It compares the config hash and the code identity with today's. That is the git sha, or the source hash when the deploy has no `.git`.
-3. It takes the trial the tuner chose (`lab_runs.best_trial_index`). A heatmap cell that scored higher is never picked. An old run without that column falls back to the best tuner trial.
-4. It rebuilds the run's dataset from the manifest: windows, costs, lots, shorting, the fill model and settlement, construction, benchmark and embargo. An old manifest without the `backtest` block takes what it lacks from today's settings.
-5. It scores the trial's params with the run's objective on the train window, seeded with the trial's own seed (`lab_trials.seed`), and compares with the stored score.
+2. It says whether the lake was restored from a backup after the run (`restored_since_run`), or had been when the run read it (`run_on_restored_lake`), because a restore puts older data back.
+3. It compares the config hash and the code identity with today's. That is the git sha, or the source hash when the deploy has no `.git`.
+4. It takes the trial the tuner chose (`lab_runs.best_trial_index`). A heatmap cell that scored higher is never picked. An old run without that column falls back to the best tuner trial.
+5. It rebuilds the run's dataset from the manifest: windows, costs, lots, shorting, the fill model and settlement, construction, benchmark and embargo. An old manifest without the `backtest` block takes what it lacks from today's settings.
+6. It scores the trial's params with the run's objective on the train window, seeded with the trial's own seed (`lab_trials.seed`), and compares with the stored score.
 
 A result has moved when the score changed by more than `[lab.verify] tolerance`, or can no longer be scored. Changed data alone is reported, not judged: a restated revenue figure does not move a price-only strategy. The CLI exits 1 when a result moved.
 
@@ -177,6 +178,7 @@ Every lab run stores a manifest in `lab_runs.manifest_json` and in the artifact'
 | `git_sha`, `git_dirty` | The checkout's commit. An image without `.git` reads `STONKS_GIT_SHA`, which the Dockerfile takes as a build arg and `release.yml` sets. |
 | `source_hash` | sha256 over every `.py` file of the `stonks` package (`stonks/code_identity.py`), line endings normalised, computed once per process. |
 | `libraries` | Versions of numpy, pandas, scipy, duckdb, scikit-learn, pydantic, optuna, cvxpy, statsmodels, arch, exchange-calendars and QuantLib, plus `uv.lock`, the lock file's sha256 in a checkout. |
+| `lake_restore` | The backup the lake was last restored from, with its time and the restore time. Null for a lake never restored. |
 | `config_hash` | sha256 of the resolved settings, secrets left out. |
 | `data_fingerprint` | Per ticker, every bar from the first stored one to the window end, corporate actions and statement versions. Plus one hash per table in the strategy's `data_tables`. |
 | `costs`, `lots`, `shorting`, `backtest` | What every backtest used: costs, lots, shorting, and the fill model, construction, benchmark and embargo. |

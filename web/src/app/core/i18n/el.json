@@ -8405,5 +8405,10 @@
   "No order preview at that moment: {why}.": "Χωρίς προεπισκόπηση εντολών εκείνη τη στιγμή: {why}.",
   "Order preview at that moment: {outcome}": "Προεπισκόπηση εντολών εκείνη τη στιγμή: {outcome}",
   "Orders in the preview kept with this move": "Εντολές στην προεπισκόπηση που φυλάχθηκε με αυτή την αλλαγή",
-  "the order preview could not run": "δεν ήταν δυνατή η προεπισκόπηση εντολών"
+  "the order preview could not run": "δεν ήταν δυνατή η προεπισκόπηση εντολών",
+  "Last written by": "Τελευταία εγγραφή από",
+  "update {id}": "ενημέρωση {id}",
+  "Live prices": "Ζωντανές τιμές",
+  "A price an admin released": "Τιμή που αποδέσμευσε διαχειριστής",
+  "Built from stored prices ({interval})": "Από αποθηκευμένες τιμές ({interval})"
 }
