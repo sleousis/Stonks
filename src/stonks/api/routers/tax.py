@@ -15,6 +15,7 @@ from stonks.api.deps import (
     PortfolioIdDep,
     PrincipalDep,
     ServicesDep,
+    busy_slot,
     client_ip,
     needs,
 )
@@ -37,6 +38,8 @@ from stonks.auth import Permission
 router = APIRouter(
     route_class=SafeJSONRoute, prefix="/api/tax", tags=["tax"], responses=PROBLEM_RESPONSES
 )
+#: A tax CSV holds one of the person's export slots (REQ-BOOKS-LIM-2).
+_EXPORT_SLOT = busy_slot("export")
 fx_router = APIRouter(
     route_class=SafeJSONRoute, prefix="/api/fx", tags=["fx"], responses=PROBLEM_RESPONSES
 )
@@ -122,6 +125,7 @@ def set_tax_lot_picks(
 
 @router.get(
     "/exports/gains",
+    dependencies=[_EXPORT_SLOT],
     operation_id="exportTaxGains",
     response_class=Response,
     responses=_CSV,
@@ -136,6 +140,7 @@ def export_tax_gains(services: ServicesDep, portfolio_id: PortfolioIdDep, year: 
 
 @router.get(
     "/exports/dividends",
+    dependencies=[_EXPORT_SLOT],
     operation_id="exportTaxDividends",
     response_class=Response,
     responses=_CSV,
@@ -151,6 +156,7 @@ def export_tax_dividends(
 
 @router.get(
     "/exports/lots",
+    dependencies=[_EXPORT_SLOT],
     operation_id="exportTaxLots",
     response_class=Response,
     responses=_CSV,

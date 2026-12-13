@@ -8390,5 +8390,19 @@
   "Loading the earlier versions": "Φόρτωση των προηγούμενων εκδόσεων",
   "No trades match these filters": "Καμία συναλλαγή δεν ταιριάζει με αυτά τα φίλτρα",
   "Change or clear the filters to see more trades.": "Αλλάξτε ή καθαρίστε τα φίλτρα για να δείτε περισσότερες συναλλαγές.",
-  "Trades CSV": "CSV συναλλαγών"
+  "Trades CSV": "CSV συναλλαγών",
+  "Read with your saved mapping {name}.": "Διαβάστηκε με την αποθηκευμένη αντιστοίχιση {name}.",
+  "Save this mapping as": "Αποθήκευση αυτής της αντιστοίχισης ως",
+  "The next file with the same columns is read with it.": "Το επόμενο αρχείο με τις ίδιες στήλες διαβάζεται με αυτήν.",
+  "Save mapping": "Αποθήκευση αντιστοίχισης",
+  "The next file with these columns is read with {name}.": "Το επόμενο αρχείο με αυτές τις στήλες διαβάζεται με την {name}.",
+  "Mapping saved": "Η αντιστοίχιση αποθηκεύτηκε",
+  "Could not save the mapping.": "Δεν ήταν δυνατή η αποθήκευση της αντιστοίχισης.",
+  "The later import {file} skipped {n} of these rows as already imported. They leave your books too.": "Η μεταγενέστερη εισαγωγή {file} παρέλειψε {n} από αυτές τις γραμμές ως ήδη εισαγμένες. Φεύγουν κι αυτές από τα βιβλία σας.",
+  "A journal review is on a trade this import opened. It stays, kept apart as an orphaned review.": "Μια αξιολόγηση ημερολογίου αφορά συναλλαγή που άνοιξε αυτή η εισαγωγή. Μένει, χωριστά ως ορφανή αξιολόγηση.",
+  "{n} journal reviews are on trades this import opened. They stay, kept apart as orphaned reviews.": "{n} αξιολογήσεις ημερολογίου αφορούν συναλλαγές που άνοιξε αυτή η εισαγωγή. Μένουν, χωριστά ως ορφανές αξιολογήσεις.",
+  "Undo anyway": "Αναίρεση παρ' όλα αυτά",
+  "Amounts in notifications": "Ποσά στις ειδοποιήσεις",
+  "Hide money amounts in notifications": "Απόκρυψη χρηματικών ποσών στις ειδοποιήσεις",
+  "Push, Telegram, email and webhook messages show tickers, quantities and percentages, never amounts. The Inbox here keeps them.": "Τα μηνύματα push, Telegram, email και webhook δείχνουν σύμβολα, ποσότητες και ποσοστά, ποτέ ποσά. Τα Εισερχόμενα εδώ τα κρατούν."
 }

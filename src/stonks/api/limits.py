@@ -9,6 +9,11 @@
   ``[api] max_body_bytes`` (10 MB), or ``max_upload_bytes`` (50 MB) for an
   upload (a multipart body or a route in :data:`UPLOAD_PATHS`), before any
   route reads it (REQ-API-OPS-3).
+- :class:`PersonSlots` counts the books work one person runs at a time:
+  at most ``[api] imports_at_once_per_person`` (3) statement imports and
+  ``exports_at_once_per_person`` (10) exports. One more answers 429
+  ``rate_limited`` with ``Retry-After`` (REQ-BOOKS-LIM-2). Routes take a
+  slot with :func:`busy_slot`.
 """
 
 from __future__ import annotations
@@ -52,6 +57,70 @@ class RateLimited(AppError):
             f"more than {limit} requests a minute from one credential; slow down and retry",
         )
         self.headers = {"Retry-After": str(max(1, math.ceil(retry_after_seconds)))}
+
+
+class Busy(AppError):
+    """429 ``rate_limited``: the person already runs as many of this kind
+    of work as they may at once."""
+
+    title = "Too Many Requests"
+    http_status = 429
+    code = "rate_limited"
+
+    def __init__(self, kind: str, limit: int, retry_after_seconds: int) -> None:
+        noun = _KIND_NOUNS.get(kind, kind)
+        super().__init__(
+            f"You already have {limit} {noun} running. Try again in about"
+            f" {retry_after_seconds} seconds."
+        )
+        self.headers = {"Retry-After": str(max(1, retry_after_seconds))}
+
+
+#: What a slot kind is called in the 429 message.
+_KIND_NOUNS = {"import": "imports", "export": "exports"}
+
+
+class PersonSlots:
+    """Work in flight per ``(kind, person)``, in memory.
+
+    One process holds the API, so a dict is enough. :meth:`take` returns
+    the function that gives the slot back; a request gives it back when it
+    ends, whatever its answer."""
+
+    def __init__(self) -> None:
+        self._busy: dict[tuple[str, str], int] = {}
+        self._lock = threading.Lock()
+
+    def take(
+        self, kind: str, person: str, limit: int, *, retry_after: int = 10
+    ) -> Callable[[], None]:
+        """Hold one slot, or raise :class:`Busy` when ``limit`` are held.
+        ``limit`` 0 turns the limit off (the slot is still counted)."""
+        key = (kind, person)
+        with self._lock:
+            held = self._busy.get(key, 0)
+            if limit > 0 and held >= limit:
+                raise Busy(kind, limit, retry_after)
+            self._busy[key] = held + 1
+        given_back = False
+
+        def release() -> None:
+            nonlocal given_back
+            with self._lock:
+                if given_back:
+                    return
+                given_back = True
+                left = self._busy.get(key, 0) - 1
+                if left > 0:
+                    self._busy[key] = left
+                else:
+                    self._busy.pop(key, None)
+
+        return release
+
+    def in_use(self, kind: str, person: str) -> int:
+        with self._lock:
+            return self._busy.get((kind, person), 0)
 
 
 class RateCeiling:

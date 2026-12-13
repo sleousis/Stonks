@@ -6,7 +6,11 @@ Started from a session with a fresh second factor, at most
 writes one zip under ``<data dir>/exports/<user_id>/``: a JSON file per
 table of the person's own rows (secrets left out: password and token
 hashes, sealed second-factor and broker secrets, push keys), the rows of
-their portfolios, their own audit rows, and a ``README.txt``. The file is
+their portfolios, the lines of their statement imports, their own audit
+rows, and a ``README.txt``. That covers all their books data in one
+archive (REQ-BOOKS-SEC-5): trades and other broker activities, journal
+reviews with their history, cash flows, imports and saved mappings, and
+tax settings and lot picks. The file is
 offered for 7 days, then the ``account_cleanup`` job deletes it.
 """
 
@@ -85,6 +89,13 @@ factor's secret, broker credentials and push device keys.
 - consents.json: the terms and notices you accepted, with versions.
 - portfolios.json and the portfolio_* files: your portfolios and their
   orders, fills, snapshots and journal.
+- Your books: trades and other activities from brokers and CSV imports
+  (broker_activities.json), journal reviews and their history
+  (trade_annotations.json, trade_review_versions.json, trade_labels.json),
+  cash flows (portfolio_cash_flows.json), imports and saved mappings
+  (statement_imports.json, statement_import_holdings.json,
+  statement_mappings.json), and tax settings and lot picks
+  (portfolio_tax_settings.json, tax_lot_picks.json).
 - audit_log.json: the security log of your own actions.
 
 This file is offered for 7 days after it was made.
@@ -230,6 +241,10 @@ class DataExportService:
         portfolios = [
             r["id"] for r in state.sql("SELECT id FROM portfolios WHERE owner_id = ?", [user_id])
         ]
+        imports = [
+            r["id"]
+            for r in state.sql("SELECT id FROM statement_imports WHERE user_id = ?", [user_id])
+        ]
         out: dict[str, list[dict[str, Any]]] = {}
 
         def keep(table: str, rows: list[Any]) -> None:
@@ -258,6 +273,11 @@ class DataExportService:
                 keep(
                     table,
                     state.sql(f"SELECT * FROM {table} WHERE portfolio_id IN ({marks})", portfolios),
+                )
+            elif "import_id" in cols and imports:
+                marks = ", ".join("?" for _ in imports)
+                keep(
+                    table, state.sql(f"SELECT * FROM {table} WHERE import_id IN ({marks})", imports)
                 )
         return out
 

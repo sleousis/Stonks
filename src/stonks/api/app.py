@@ -34,7 +34,7 @@ from stonks.api.deps import (
 )
 from stonks.api.errors import PROBLEM_MEDIA_TYPE, install_error_handlers
 from stonks.api.idempotency import IdempotencyMiddleware
-from stonks.api.limits import BodyLimitMiddleware, RateCeiling
+from stonks.api.limits import BodyLimitMiddleware, PersonSlots, RateCeiling
 from stonks.api.routers import (
     API_ROUTERS,
     METRICS_ROUTERS,
@@ -127,6 +127,8 @@ def create_app(
     # The one safety ceiling per credential (stonks.api.limits) and the kept
     # answers of POSTs with an Idempotency-Key (stonks.app.idempotency).
     app.state.rate_ceiling = RateCeiling()
+    # Books work in flight per person (REQ-BOOKS-LIM-2).
+    app.state.person_slots = PersonSlots()
     app.state.idempotency = IdempotencyStore(
         lambda: svc.context.settings.state.path,
         hours=lambda: svc.context.settings.api.idempotency_hours,

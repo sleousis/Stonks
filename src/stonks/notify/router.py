@@ -27,6 +27,11 @@ then starts with ``PAPER`` or ``LIVE``. A signal is stamped for each
 follower by the books their follows name. The feed row keeps the plain
 title and stores the book in its context, so the console shows a stamp.
 
+A person who hides amounts in notifications (REQ-BOOKS-INT-5) gets the
+outbox title and body, which every channel sends, with money amounts
+masked (:mod:`stonks.notify.amounts`). Their in-app feed keeps the full
+text: it is inside the signed-in console, where privacy mode applies.
+
 Quiet hours are applied at delivery time by the worker, so a change to a
 user's quiet hours affects everything still queued. Title and body are
 redacted (configured secrets, credential query params, bearer tokens)
@@ -44,6 +49,7 @@ from typing import Literal, get_args
 from urllib.parse import quote
 
 from stonks.logging import get_logger
+from stonks.notify.amounts import hide_amounts
 from stonks.notify.channels import Channel
 from stonks.notify.events import (
     BODY_MAX,
@@ -218,6 +224,9 @@ class NotificationRouter:
             )
             if seen:
                 return None
+        sent_title, sent_body = stamped_title(title, live), body
+        if self._prefs.settings(user_id).hide_amounts:
+            sent_title, sent_body = hide_amounts(sent_title), hide_amounts(sent_body)
         try:
             nid = self._state.execute(
                 "INSERT INTO notification_outbox (user_id, category, level, urgency, title, body,"
@@ -228,8 +237,8 @@ class NotificationRouter:
                     event.category,
                     event.level,
                     event.urgency,
-                    stamped_title(title, live),
-                    body,
+                    sent_title,
+                    sent_body,
                     event.deep_link,
                     event.strategy_id,
                     event.portfolio_id,

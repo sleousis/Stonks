@@ -62,6 +62,8 @@ class UserNotifySettings:
     quiet_start: str | None
     quiet_end: str | None
     webhook_url: str | None
+    #: Money amounts are masked in what the channels send (REQ-BOOKS-INT-5).
+    hide_amounts: bool = False
 
     @property
     def quiet_hours(self) -> QuietHours | None:
@@ -139,7 +141,8 @@ class PreferenceStore:
 
     def settings(self, user_id: str) -> UserNotifySettings:
         rows = self._state.sql(
-            "SELECT u.id, u.timezone, s.quiet_start, s.quiet_end, s.webhook_url"
+            "SELECT u.id, u.timezone, s.quiet_start, s.quiet_end, s.webhook_url,"
+            " s.hide_amounts"
             " FROM users u LEFT JOIN notification_settings s ON s.user_id = u.id"
             " WHERE u.id = ?",
             [user_id],
@@ -148,7 +151,12 @@ class PreferenceStore:
             return UserNotifySettings(user_id, "UTC", None, None, None)
         r = rows[0]
         return UserNotifySettings(
-            user_id, r["timezone"] or "UTC", r["quiet_start"], r["quiet_end"], r["webhook_url"]
+            user_id,
+            r["timezone"] or "UTC",
+            r["quiet_start"],
+            r["quiet_end"],
+            r["webhook_url"],
+            bool(r["hide_amounts"]),
         )
 
     def set_quiet_hours(
@@ -168,6 +176,10 @@ class PreferenceStore:
         the URL clears the secret too."""
         self._upsert(user_id, now, webhook_url=url, webhook_secret=secret if url else None)
 
+    def set_hide_amounts(self, user_id: str, hidden: bool, *, now: datetime) -> None:
+        """Mask money amounts in what the channels send to this person."""
+        self._upsert(user_id, now, hide_amounts=1 if hidden else 0)
+
     def set_webhook_secret(self, user_id: str, secret: str, *, now: datetime) -> None:
         self._upsert(user_id, now, webhook_secret=secret)
 
@@ -177,7 +189,7 @@ class PreferenceStore:
         )
         return bool(rows and rows[0]["webhook_secret"])
 
-    def _upsert(self, user_id: str, now: datetime, **values: str | None) -> None:
+    def _upsert(self, user_id: str, now: datetime, **values: str | int | None) -> None:
         cols = ", ".join(values)
         marks = ", ".join("?" for _ in values)
         updates = ", ".join(f"{c} = excluded.{c}" for c in values)

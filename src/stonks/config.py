@@ -605,6 +605,13 @@ class ApiConfig(BaseModel):
     # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
     # 0 turns the ceiling off. Env: STONKS_API_RATE_CEILING_PER_MINUTE.
     rate_ceiling_per_minute: int = Field(default=600, ge=0)
+    # Books work one person may run at a time (REQ-BOOKS-LIM-2): statement
+    # import previews and commits, and CSV or tax exports. One more answers
+    # 429 ``rate_limited`` with Retry-After ``busy_retry_after_seconds``.
+    # 0 turns a limit off.
+    imports_at_once_per_person: int = Field(default=3, ge=0)
+    exports_at_once_per_person: int = Field(default=10, ge=0)
+    busy_retry_after_seconds: int = Field(default=10, ge=1, le=600)
     # Request bodies over this answer 413 ``too_large`` (REQ-API-OPS-3).
     max_body_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
     # Uploads (multipart bodies: statement imports, files) may be this large.

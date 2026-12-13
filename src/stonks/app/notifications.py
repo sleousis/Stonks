@@ -98,6 +98,15 @@ class QuietHoursUpdate(BaseModel):
     end: str | None = Field(default=None, max_length=5)
 
 
+class PrivacyUpdate(BaseModel):
+    """Hide money amounts in what web push, Telegram, email and the webhook
+    send you (REQ-BOOKS-INT-5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hide_amounts: bool
+
+
 class WebhookUpdate(BaseModel):
     """Your own webhook (a public ``https`` URL). Write-only: responses show
     its scheme and host only. Null removes it."""
@@ -187,6 +196,9 @@ class PreferencesView(BaseModel):
     webhook_signed: bool = False
     #: The signing secret, only in the answer that set the webhook. Shown once.
     webhook_signing_secret: str | None = None
+    #: Money amounts are masked in what the channels send you. The in-app
+    #: feed keeps them (REQ-BOOKS-INT-5).
+    hide_amounts: bool = False
 
 
 class FeedItemView(BaseModel):
@@ -282,6 +294,7 @@ def _prefs(p: notify.NotificationPreferences) -> PreferencesView:
         economic_alerts=_economic(p.economic_alerts),
         webhook_signed=p.webhook_signed,
         webhook_signing_secret=p.new_webhook_secret,
+        hide_amounts=p.hide_amounts,
     )
 
 
@@ -391,6 +404,10 @@ class NotificationsAppService:
     def set_quiet_hours(self, scope: Scope, request: QuietHoursUpdate) -> PreferencesView:
         with self._state() as state:
             return _prefs(notify.set_quiet_hours(state, scope, request.start, request.end))
+
+    def set_privacy(self, scope: Scope, request: PrivacyUpdate) -> PreferencesView:
+        with self._state() as state:
+            return _prefs(notify.set_hide_amounts(state, scope, request.hide_amounts))
 
     def set_webhook(self, scope: Scope, request: WebhookUpdate) -> PreferencesView:
         url = request.url.get_secret_value() if request.url is not None else None

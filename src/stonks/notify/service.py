@@ -87,6 +87,8 @@ class NotificationPreferences:
     webhook_signed: bool = False
     #: The signing secret, only in the answer that made it (shown once).
     new_webhook_secret: str | None = None
+    #: Money amounts are masked in what the channels send (REQ-BOOKS-INT-5).
+    hide_amounts: bool = False
 
 
 def new_webhook_secret() -> str:
@@ -391,6 +393,7 @@ def get_preferences(state: SqliteState, scope: Scope) -> NotificationPreferences
         ),
         economic_alerts=EconomicAlertPrefStore(state).get(user_id),
         webhook_signed=bool(s.webhook_url) and store.webhook_signed(user_id),
+        hide_amounts=s.hide_amounts,
     )
 
 
@@ -468,6 +471,18 @@ def set_quiet_hours(
             "user",
             user_id,
             details={"start": start, "end": end},
+        )
+    return get_preferences(state, scope)
+
+
+def set_hide_amounts(state: SqliteState, scope: Scope, hidden: bool) -> NotificationPreferences:
+    """Mask money amounts in what web push, Telegram, email and the webhook
+    send to this person (REQ-BOOKS-INT-5)."""
+    user_id = _person(state, scope)
+    with state.transaction():
+        PreferenceStore(state).set_hide_amounts(user_id, hidden, now=_now())
+        AuditLog(state).record(
+            scope.actor, "notify.hide_amounts", "user", user_id, details={"hidden": hidden}
         )
     return get_preferences(state, scope)
 
