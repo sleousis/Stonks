@@ -10,6 +10,7 @@ one writer, and ``stonks serve`` holds it.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any, Literal, Self
 
@@ -245,8 +246,16 @@ class UniverseService:
         self.access.set_shared(principal, universe_id, body.shared)
         return self.get(universe_id, principal)
 
+    def _check_base(self, principal: Principal | None, spec: Mapping[str, Any]) -> None:
+        """A rule universe may only range over one the person can see, or its
+        members would show someone else's private list (REQ-QUAL-OPEN-18)."""
+        base = spec.get("universe_id")
+        if principal is not None and base is not None:
+            self.access.check_usable(principal.user_id, str(base))
+
     def create(self, request: UniverseCreate, principal: Principal | None = None) -> UniverseView:
         definition = _definition_of(request.id, request)
+        self._check_base(principal, definition.spec)
         reason = self.access.check_reason(request.id, request.reason)
 
         def write() -> UniverseDefinition:
@@ -273,6 +282,7 @@ class UniverseService:
         self.access.check_edit(principal, universe_id)
         reason = self.access.check_reason(universe_id, request.reason)
         definition = _definition_of(universe_id, request)
+        self._check_base(principal, definition.spec)
         before: list[UniverseDefinition] = []
 
         def write() -> UniverseDefinition:
@@ -430,7 +440,8 @@ class UniverseService:
         principal: Principal | None = None,
     ) -> Job:
         self.access.check_edit(principal, universe_id)
-        self.get(universe_id, principal)  # NotFoundError before queueing
+        stored = self.get(universe_id, principal)  # NotFoundError before queueing
+        self._check_base(principal, stored.spec)
         job = self._runner.submit(
             UNIVERSE_REFRESH_JOB, {"universe_id": universe_id}, owner_id=owner_id
         )

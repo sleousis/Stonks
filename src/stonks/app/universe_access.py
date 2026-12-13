@@ -75,6 +75,32 @@ class UniverseAccess:
         if not self.can_read(principal, universe_id):
             raise NotFoundError(f"no universe {universe_id!r}")
 
+    def check_usable(self, owner_id: str | None, universe_id: str) -> None:
+        """404 unless the universe exists and ``owner_id`` may see it, for a
+        request that names only its owner (a lab, factor or screen job). Both
+        cases get one answer, so it never tells a stranger that a private
+        universe exists (REQ-QUAL-OPEN-18). ``None`` is the system itself."""
+        from stonks.universes.store import UniverseStore
+
+        known = owner_id is None or self._owner_can_read(owner_id, universe_id)
+        if known:
+            with self._ctx.lake() as lake:
+                known = UniverseStore(lake).exists(universe_id) or (
+                    universe_id in lake.universe_ids()
+                )
+        if not known:
+            raise NotFoundError(f"no universe {universe_id!r}")
+
+    def _owner_can_read(self, owner_id: str, universe_id: str) -> bool:
+        row = self.rows().get(universe_id)
+        if row is None or row[1] or row[0] == owner_id:
+            return True
+        if universe_id == self.trading_universe():
+            return True
+        with self._ctx.state() as state:
+            found = state.sql("SELECT role FROM users WHERE id = ?", [owner_id])
+        return bool(found) and found[0]["role"] == Role.ADMIN
+
     def check_edit(self, principal: Principal | None, universe_id: str) -> None:
         """Only the owner or an admin changes an owned universe."""
         self.check_read(principal, universe_id)

@@ -21,6 +21,7 @@ from stonks.app.errors import NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.trial_settings import TrialsSummary, trials_summary
+from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.lab.trials import TrialLedger
@@ -73,6 +74,8 @@ class LedgerRunView(BaseModel):
     trials_ran: int = Field(description="Trials that ran to a score.")
     trials_errored: int = Field(description="Trials that ended with no score (same as n_failed).")
     best_score: float | None = Field(description="Best finite objective score, null if none.")
+    #: The stored universe. ``None`` when there was none or it is private to
+    #: someone else.
     universe_id: str | None = None
     tickers: int = Field(default=0, description="Tickers in the dataset.")
     interval: str | None = None
@@ -144,7 +147,7 @@ class TrialLedgerService:
                 " GROUP BY r.id ORDER BY r.started_at DESC, r.id DESC LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
-        items = [_run_view(dict(r), sees_all(principal)) for r in rows]
+        items = self._scoped(principal, [_run_view(dict(r), sees_all(principal)) for r in rows])
         return Page[LedgerRunView](items=items, total=total, limit=limit, offset=offset)
 
     def run(self, principal: Principal, run_id: str) -> LedgerRunDetail:
@@ -164,7 +167,7 @@ class TrialLedgerService:
             ledger = self._ledger(state)
             trials = ledger.trials(run_id)
             n_class = ledger.n_trials(rows[0]["strategy_class"])
-        view = _run_view(dict(rows[0]), sees_all(principal))
+        [view] = self._scoped(principal, [_run_view(dict(rows[0]), sees_all(principal))])
         summary = trials_summary(view.strategy_class, view.objective, trials)
         return LedgerRunDetail(
             **{**dict(summary), **view.model_dump()},
@@ -182,6 +185,22 @@ class TrialLedgerService:
             ],
             n_trials_class=n_class,
         )
+
+    def _scoped(self, principal: Principal, views: list[LedgerRunView]) -> list[LedgerRunView]:
+        """``views`` without the id of a universe the person may not see: the
+        ledger is shared, a private universe is not (REQ-QUAL-OPEN-18)."""
+        named = sorted({v.universe_id for v in views if v.universe_id is not None})
+        if not named:
+            return views
+        seen = set(UniverseAccess(self._ctx).visible_ids(principal, named))
+        return [
+            v if v.universe_id is None or v.universe_id in seen else _without_universe(v)
+            for v in views
+        ]
+
+
+def _without_universe(view: LedgerRunView) -> LedgerRunView:
+    return view.model_copy(update={"universe_id": None})
 
 
 def _run_view(row: dict[str, Any], admin: bool) -> LedgerRunView:

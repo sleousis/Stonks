@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 import pytest
 
 from stonks.store.lake import DuckDBLake
+from stonks.universes.refresh import refresh_universe
 from tests.fixtures.screener import END, seed_market
 
 AS_OF = END.isoformat()
@@ -92,7 +93,9 @@ def test_saved_screens_stay_with_their_owner(client, people, market):
     assert client.get(f"/api/screener/screens/{sid}", headers=alice).status_code == 404
 
 
-def test_another_persons_private_universe_cannot_be_screened_or_saved(client, people, market):
+def test_another_persons_private_universe_cannot_be_screened_or_saved(
+    client, settings, people, market
+):
     """Found by the write sweep (REQ-QUAL-TEST-8): a screen over Bob's
     private universe (REQ-UNIV-SET-23) would show its members to Alice.
     Running, sizing, queueing or saving one reads as a missing universe."""
@@ -118,9 +121,22 @@ def test_another_persons_private_universe_cannot_be_screened_or_saved(client, pe
         headers=alice,
     )
     assert as_universe.status_code == 404, as_universe.text
-    # Bob screens his own universe.
+    # A universe that does not exist gets the same words, so the answer never
+    # tells Alice that Bob's is there.
+    said = client.post("/api/screener/run", json={"spec": spec, "as_of": AS_OF}, headers=alice)
+    ghost = client.post(
+        "/api/screener/run", json={"spec": {"universe_id": "ghost"}, "as_of": AS_OF}, headers=alice
+    )
+    assert said.json()["detail"].replace("u_bobs", "ghost") == ghost.json()["detail"]
+    # Bob screens his own universe once it has members.
+    with DuckDBLake(settings.lake.path) as lake:
+        refresh_universe(lake, "u_bobs", source_factory=lambda sid: None)
     own = client.post("/api/screener/run", json={"spec": spec, "as_of": AS_OF}, headers=bob)
     assert own.status_code == 200, own.text
+    # An admin may too.
+    ada = people["ada"]["headers"]
+    seen = client.post("/api/screener/run", json={"spec": spec, "as_of": AS_OF}, headers=ada)
+    assert seen.status_code == 200, seen.text
 
 
 def test_save_a_screen_as_a_rule_universe(client, people, market):

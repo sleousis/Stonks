@@ -23,13 +23,14 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchem
 
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, ValidationError
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
+from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import BenchmarkResult, benchmark_curve, with_benchmark
 from stonks.backtest.costs import CostModel, CostModelSettings
@@ -75,7 +76,6 @@ from stonks.registry.store import StrategyRegistry
 from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
 from stonks.universes.base import UNIVERSE_ID_PATTERN
-from stonks.universes.store import UniverseStore
 
 BACKTEST_JOB = "backtest"
 LAB_RUN_JOB = "lab_run"
@@ -1347,15 +1347,16 @@ class LabService:
         quotas.check(owner_id, "lab_jobs_running")
         self._fairness.check_submit(owner_id)
 
-    def check_request_limits(self, request: Any) -> None:
+    def check_request_limits(self, request: Any, *, owner_id: str | None = None) -> None:
         """REQ-LAB-PERF-1: refuse, in words and before any job starts, a
         request over ``[lab.limits]`` (tickers, and window per interval).
-        A stored universe counts its members over the window."""
+        A stored universe counts its members over the window, and must be one
+        ``owner_id`` may see (REQ-QUAL-OPEN-18)."""
         interval = _parse_interval(request.interval)
         n = len(getattr(request, "universe", None) or [])
         universe_id = getattr(request, "universe_id", None)
         if universe_id is not None:
-            self._require_universe(universe_id)
+            UniverseAccess(self._ctx).check_usable(owner_id, universe_id)
             with self._ctx.lake() as lake:
                 n = max(n, len(lake.members_between(universe_id, request.start, request.end)))
         try:
@@ -1381,7 +1382,7 @@ class LabService:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
-        self.check_request_limits(request)
+        self.check_request_limits(request, owner_id=owner_id)
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
         return self._runner.submit(BACKTEST_JOB, request.model_dump(mode="json"), owner_id=owner_id)
@@ -1419,7 +1420,7 @@ class LabService:
         cls = self._strategies.strategy_class(request.strategy)
         pinned = pinned_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
-        self.check_request_limits(request)
+        self.check_request_limits(request, owner_id=owner_id)
         opening = self.check_lockbox(request, owner_id=owner_id)
         if request.ensure_data:
             self._ctx.build_source(None)  # fail fast when it isn't configured
@@ -1472,12 +1473,6 @@ class LabService:
             end=request.end,
             source=source.source_id,
         )
-
-    def _require_universe(self, universe_id: str) -> None:
-        with self._ctx.lake() as lake:
-            known = UniverseStore(lake).exists(universe_id) or universe_id in lake.universe_ids()
-        if not known:
-            raise NotFoundError(f"no universe {universe_id!r}")
 
     def _ensure_first(self, request: LabRunRequest, ctx: JobContext) -> str:
         """Run the chained ``lab_ensure`` job and wait for it (checking for
@@ -1571,7 +1566,7 @@ class LabService:
 
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
-        self.check_request_limits(request)
+        self.check_request_limits(request, owner_id=owner_id)
         tickers = list(request.universe)
         if request.universe_id is not None:
             with self._ctx.lake() as lake:

@@ -477,9 +477,7 @@ def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, sett
         # Bob's things are untouched.
         assert c.get(f"/api/connections/{bob_conn}", headers=bob).status_code == 200
         assert c.get("/api/auth/me", headers=bob).status_code == 200
-        bob_unread = c.get("/api/notifications", headers=bob).json()["unread_count"]
-        alice_unread = c.get("/api/notifications", headers=alice).json()["unread_count"]
-        assert bob_unread >= 1
+        assert c.get("/api/notifications", headers=bob).json()["unread_count"] == bob_unread
 
 
 def _every_get_route() -> list[str]:
@@ -505,11 +503,15 @@ def _every_get_route() -> list[str]:
     )
 
 
+#: High enough that no other row mentions it by chance.
+BOB_MESSAGE_ID = 990_017_533
+
+
 def _seed_bob(app, path, bob_id: str) -> tuple[list[str], dict[str, str]]:
     """Bob's private rows: a notification, a job, a draft, a portfolio with
-    an order, a snapshot and a subscription, a watchlist, a screen and a
-    private universe. The
-    markers his rows carry, and his ids by the field names routes use."""
+    an order, a snapshot and a subscription, a watchlist, a screen, an
+    assistant chat, a CSV import and a private universe. The markers his
+    rows carry, and his ids by the field names routes use."""
     from stonks.accounts import PortfolioRepository
     from stonks.accounts.scope import Scope
 
@@ -560,6 +562,27 @@ def _seed_bob(app, path, bob_id: str) -> tuple[list[str], dict[str, str]]:
             " VALUES ('scr_bob', ?, 'BOBSCREEN', '{}', ?, ?)",
             [bob_id, now, now],
         )
+        state.execute(
+            "INSERT INTO assistant_conversations (id, owner_id, title, active_leaf_id,"
+            " created_at, updated_at) VALUES ('cnv_bob', ?, 'BOBCHATTITLE', ?, ?, ?)",
+            [bob_id, BOB_MESSAGE_ID, now, now],
+        )
+        state.execute(
+            "INSERT INTO assistant_messages (id, conversation_id, role, content, created_at)"
+            " VALUES (?, 'cnv_bob', 'user', 'BOBCHATTEXT', ?)",
+            [BOB_MESSAGE_ID, now],
+        )
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, label, status, created_at,"
+            " updated_at) VALUES ('con_bobcsv', ?, 'csv', 'BOBCSV', 'active', ?, ?)",
+            [bob_id, now, now],
+        )
+        state.execute(
+            "INSERT INTO statement_imports (id, user_id, portfolio_id, connection_id, filename,"
+            " mapping_json, rows_total, rows_added, rows_duplicate, rows_skipped, created_at)"
+            " VALUES ('imp_bob', ?, ?, 'con_bobcsv', 'BOBIMPORT.csv', '{}', 1, 1, 0, 0, ?)",
+            [bob_id, bob_pf, now],
+        )
     # A private universe (REQ-UNIV-SET-23): his alone until he shares it.
     from stonks.app.universes import UniverseCreate
 
@@ -580,6 +603,10 @@ def _seed_bob(app, path, bob_id: str) -> tuple[list[str], dict[str, str]]:
         "BOBJOBRESULT",
         "BOBLIST",
         "BOBSCREEN",
+        "BOBCHATTITLE",
+        "BOBCHATTEXT",
+        "BOBCSV",
+        "BOBIMPORT.csv",
         bob_job.id,
     ]
     ids = {
@@ -590,6 +617,10 @@ def _seed_bob(app, path, bob_id: str) -> tuple[list[str], dict[str, str]]:
         "watchlist_id": "wl_bob",
         "screen_id": "scr_bob",
         "universe_id": "u_bob",
+        "conversation_id": "cnv_bob",
+        "message_id": str(BOB_MESSAGE_ID),
+        "connection_id": "con_bobcsv",
+        "import_id": "imp_bob",
         "user_id": bob_id,
         "owner_id": bob_id,
     }

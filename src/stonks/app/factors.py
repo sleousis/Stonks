@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.factors.base import Factor
@@ -365,9 +366,12 @@ class FactorService:
 
     # ---- values --------------------------------------------------------------------
 
-    def values(self, request: FactorValuesRequest) -> FactorValuesView:
+    def values(
+        self, request: FactorValuesRequest, *, owner_id: str | None = None
+    ) -> FactorValuesView:
         """Each universe name's value known at the close of ``as_of``."""
         factor = _resolve(request.factor)
+        self._check_universe(request, owner_id)
         with self._ctx.lake() as lake:
             tickers = self._tickers_at(lake, request, request.as_of)
             got = factor.values_at(lake, tickers, datetime.combine(request.as_of, time()))
@@ -389,6 +393,7 @@ class FactorService:
             raise RuntimeError("FactorService has no job runner")
         _interval(request.interval)
         _resolve(request.factor)  # validate before queueing
+        self._check_universe(request, owner_id)
         return self._runner.submit(
             FACTOR_TEARSHEET_JOB, request.model_dump(mode="json"), owner_id=owner_id
         )
@@ -487,6 +492,11 @@ class FactorService:
             )
 
     # ---- universes -----------------------------------------------------------------
+
+    def _check_universe(self, request: _UniverseMixin, owner_id: str | None) -> None:
+        """Someone else's private universe reads as missing (REQ-QUAL-OPEN-18)."""
+        if owner_id is not None and request.universe_id is not None:
+            UniverseAccess(self._ctx).check_usable(owner_id, request.universe_id)
 
     def _known_universe(self, lake: Any, universe_id: str) -> None:
         if universe_id not in lake.universe_ids():

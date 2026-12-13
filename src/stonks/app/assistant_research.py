@@ -39,6 +39,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import LabRunRequest, LabService
 from stonks.app.pagination import Page
 from stonks.app.strategies import StrategyService
+from stonks.app.universe_access import UniverseAccess
 from stonks.assistant import guard
 from stonks.assistant.research import (
     LabExecutor,
@@ -382,6 +383,8 @@ class ResearchService:
     def start(self, principal: Principal, body: ResearchStart) -> Job:
         """Queue a research session as a job (research only, never registers)."""
         require(principal, Permission.LAB_RUN)
+        if body.universe_id is not None:
+            UniverseAccess(self._ctx).check_usable(principal.user_id, body.universe_id)
         if not self.config.enabled:
             raise ConfigurationError(NO_ENDPOINT)
         try:
