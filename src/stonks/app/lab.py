@@ -46,6 +46,7 @@ from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, data_tickers, scoring_window
+from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
 from stonks.lab.heatmap import HeatmapOptions
 from stonks.lab.objectives import (
@@ -893,6 +894,7 @@ def execute_lab_run(
     fixed_params: Mapping[str, Any] | None = None,
     parallel: ParallelSettings | None = None,
     data_ensurer: Any = None,
+    shortfall: EnsureShortfall | None = None,
     family: str | None = None,
     job_id: str | None = None,
 ) -> LabExecution:
@@ -912,6 +914,8 @@ def execute_lab_run(
     parameters for the whole search (``--params`` on the CLI).
     ``data_ensurer`` (a :class:`~stonks.ingest.ensure.DataEnsurer`) fetches
     missing bars before the preflight (``stonks lab run --ensure-data``).
+    ``shortfall`` is what a fetch that already ran could not get
+    (REQ-DATA-ENS-10).
     ``job_id`` (default: ``progress``'s job) links the ledger run to its
     job, so the trials so far can be read while it runs. The run reports
     its stages to the ambient progress tracker (``lab_run_stages``)."""
@@ -942,6 +946,7 @@ def execute_lab_run(
             else request.strict_preflight
         ),
         data_ensurer=data_ensurer,
+        shortfall=shortfall,
         heatmap=request.heatmap,
         parallel=workers,
         job_id=job_id if job_id is not None else getattr(progress, "job_id", None),
@@ -1448,10 +1453,20 @@ class LabService:
             )
         return job
 
-    def run_lab(self, request: LabRunRequest, progress: JobContext | None = None) -> LabRunView:
+    def run_lab(
+        self,
+        request: LabRunRequest,
+        progress: JobContext | None = None,
+        *,
+        shortfall: EnsureShortfall | None = None,
+    ) -> LabRunView:
         cls = self._strategies.strategy_class(request.strategy)
         return self.run_lab_class(
-            cls, request, progress=progress, fixed_params=pinned_params(cls, request.strategy)
+            cls,
+            request,
+            progress=progress,
+            fixed_params=pinned_params(cls, request.strategy),
+            shortfall=shortfall,
         )
 
     def ensure_lab_data(self, request: LabRunRequest) -> EnsureReport:
@@ -1480,10 +1495,14 @@ class LabService:
         if not known:
             raise NotFoundError(f"no universe {universe_id!r}")
 
-    def _ensure_first(self, request: LabRunRequest, ctx: JobContext) -> str:
+    def _ensure_first(
+        self, request: LabRunRequest, ctx: JobContext
+    ) -> tuple[str, EnsureShortfall | None]:
         """Run the chained ``lab_ensure`` job and wait for it (checking for
-        cancellation); its id. A failed ensure fails the lab run. While it
-        waits, the "Fetching missing data" step mirrors that job's own
+        cancellation); its id, and what it could not fetch. A failed or
+        partial fetch lets the run go on with a warning that names the
+        tickers, and a strict run stops on it (REQ-DATA-ENS-10). A cancelled
+        one still ends the run. While it waits, the "Fetching missing data" step mirrors that job's own
         progress tree each second, so the run shows what is being fetched."""
         job = self._runner.submit(
             LAB_ENSURE_JOB,
@@ -1500,11 +1519,12 @@ class LabService:
                 if not self._runner.is_tracked(job.id):
                     raise ConflictError(f"data job {job.id} stopped without finishing")
                 ctx.check_cancelled()
+            if final.status == "cancelled":
+                raise ConflictError(f"data job {job.id} was cancelled")
             if final.status != "succeeded":
-                raise ConflictError(
-                    f"data job {job.id} {final.status}: {final.error or 'no detail'}"
-                )
-        return job.id
+                _log.warning("lab.ensure.failed", job_id=job.id, error=final.error)
+                return job.id, EnsureShortfall.of_error(final.error)
+        return job.id, EnsureShortfall.of_report(EnsureReport.model_validate(final.result))
 
     def run_lab_class(
         self,
@@ -1515,10 +1535,11 @@ class LabService:
         register: RegisterFn | None = None,
         family: str | None = None,
         fixed_params: Mapping[str, Any] | None = None,
+        shortfall: EnsureShortfall | None = None,
     ) -> LabRunView:
         """Run :func:`execute_lab_run` for ``cls`` (``request.strategy`` is
         not resolved here) on this context's lake and state. ``family`` and
-        ``fixed_params``: see :func:`execute_lab_run`."""
+        ``fixed_params`` and ``shortfall``: see :func:`execute_lab_run`."""
         with self._ctx.lake() as lake, self._ctx.state() as state:
             # a cancel stops the lake query the run is in, not only the
             # next trial or test (P49)
@@ -1534,6 +1555,7 @@ class LabService:
                     register=register,
                     fixed_params=fixed_params,
                     family=family,
+                    shortfall=shortfall,
                 )
         return execution.view()
 
@@ -1556,8 +1578,10 @@ class LabService:
                 register=request.registers,
             )
         )
-        ensure_job_id = self._ensure_first(request, ctx) if request.ensure_data else None
-        view = self.run_lab(request, progress=ctx)
+        ensure_job_id, shortfall = (
+            self._ensure_first(request, ctx) if request.ensure_data else (None, None)
+        )
+        view = self.run_lab(request, progress=ctx, shortfall=shortfall)
         return view.model_copy(update={"ensure_job_id": ensure_job_id})
 
     def _handle_lab_ensure(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:
