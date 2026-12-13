@@ -27,23 +27,11 @@ def configure_logging(level: str = "INFO") -> None:
         logging.getLogger(name).setLevel(logging.WARNING)
 
     structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,
-            structlog.processors.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.processors.StackInfoRenderer(),
-            structlog.processors.format_exc_info,
-            _redact_chat,
-            structlog.processors.JSONRenderer(),
-        ],
+        processors=_PROCESSORS,
         wrapper_class=structlog.make_filtering_bound_logger(numeric),
         cache_logger_on_first_use=True,
     )
     _CONFIGURED = True
-
-
-#: Loggers whose lines may carry chat content: it is redacted (CHAT-PRIV).
-_CHAT_LOGGERS = ("stonks.assistant", "stonks.app.assistant")
 
 
 def _redact_chat(logger: Any, method: str, event_dict: MutableMapping[str, Any]) -> Any:
@@ -52,6 +40,24 @@ def _redact_chat(logger: Any, method: str, event_dict: MutableMapping[str, Any])
 
         return redact_event(logger, method, event_dict)
     return event_dict
+
+
+#: One list for every setup. A logger keeps the list it first logged with
+#: (``cache_logger_on_first_use``), so a new list on a second setup would
+#: leave the loggers already in use behind.
+_PROCESSORS: list[Any] = [
+    structlog.contextvars.merge_contextvars,
+    structlog.processors.add_log_level,
+    structlog.processors.TimeStamper(fmt="iso", utc=True),
+    structlog.processors.StackInfoRenderer(),
+    structlog.processors.format_exc_info,
+    _redact_chat,
+    structlog.processors.JSONRenderer(),
+]
+
+
+#: Loggers whose lines may carry chat content: it is redacted (CHAT-PRIV).
+_CHAT_LOGGERS = ("stonks.assistant", "stonks.app.assistant")
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
