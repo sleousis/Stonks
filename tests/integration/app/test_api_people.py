@@ -15,6 +15,7 @@ from stonks.api import create_app
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.auth import AuthService, AuthSettings
+from stonks.notify.webpush import WebPushChannel
 from stonks.people.base import PersonCheck
 from stonks.people.registry import person_checks
 from stonks.security import KeyRing, SecretBox, generate_key
@@ -262,13 +263,13 @@ def test_sign_ins_name_the_device_and_never_the_address(client, admin, pat, db):
             state.execute(
                 "INSERT INTO sessions (id_hash, user_id, csrf_hash, created_at, last_seen_at,"
                 " expires_at, mfa_verified_at, ip, user_agent, revoked_at)"
-                " VALUES (?, ?, 'c', ?, ?, ?, ?, '198.51.100.23', ?, ?)",
+                " VALUES (?, ?, 'c', ?, ?, ?, ?, '8.8.4.4', ?, ?)",
                 [f"hash{i}", pat, _iso(days=i + 1), _iso(hours=i + 1), _iso(days=-5),
                  _iso(days=i + 1), FIREFOX, revoked],
             )  # fmt: skip
         state.execute(
             "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
-            " VALUES (?, '198.51.100.23', 'password', 0, ?)",
+            " VALUES (?, '8.8.4.4', 'password', 0, ?)",
             [PAT, _iso(days=1)],
         )
     person = _person(client, pat)
@@ -276,7 +277,7 @@ def test_sign_ins_name_the_device_and_never_the_address(client, admin, pat, db):
     assert first["device"] == "Firefox on Windows" and first["place"] == "Internet"
     assert first["signed_in"] is True and second["signed_in"] is False
     assert person["failed_tries"] == 1
-    assert "198.51.100.23" not in json.dumps(person) and "hash0" not in json.dumps(person)
+    assert "8.8.4.4" not in json.dumps(person) and "hash0" not in json.dumps(person)
 
 
 def test_failed_jobs_show_the_plain_error_only(client, admin, pat, db):
@@ -291,7 +292,10 @@ def test_failed_jobs_show_the_plain_error_only(client, admin, pat, db):
     assert job["id"] == "job_a" and job["error"] == "Not enough price history."
 
 
-def test_notification_state_per_channel(client, admin, pat, db):
+def test_notification_state_per_channel(client, admin, pat, db, monkeypatch):
+    # As a server with push set up, without real keys: only its targets are read.
+    push = object.__new__(WebPushChannel)
+    monkeypatch.setattr("stonks.app.people.build_channels", lambda settings: {"webpush": push})
     with db() as state:
         state.execute(
             "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at)"

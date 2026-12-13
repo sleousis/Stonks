@@ -182,7 +182,7 @@
                   u.display_name
                 }}</a>
                 @if (u.id === myId()) {
-                  <span class="muted">{{ '(you)' | t }}</span>
+                  <span class="muted you">{{ '(you)' | t }}</span>
                 }
               </span>
               <span class="email">{{ u.email ?? ('No email' | t) }}</span>

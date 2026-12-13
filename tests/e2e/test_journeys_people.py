@@ -20,10 +20,10 @@ pytestmark = pytest.mark.e2e
 
 
 def _lock_out(stack, email: str) -> None:
-    """As many wrong passwords as it takes, just now."""
+    """As many wrong passwords as the stack allows (100), just now."""
     now = datetime.now(UTC).isoformat(timespec="seconds")
     with SqliteState(stack.data_dir / "state.sqlite") as state:
-        for _ in range(20):
+        for _ in range(100):
             state.execute(
                 "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
                 " VALUES (?, '192.0.2.7', 'password', 0, ?)",

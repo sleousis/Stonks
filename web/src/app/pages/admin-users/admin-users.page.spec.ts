@@ -63,7 +63,11 @@ describe('AdminUsersPage', () => {
 
   async function reload(users: UserView[], attention: AttentionView[] = []) {
     (await nextRequest(controller, '/api/auth/users')).flush(page(users));
-    (await nextRequest(controller, '/api/people')).flush(page(attention));
+    await tick();
+    // Who needs attention is read again after a change that can alter it.
+    for (const req of controller.match((r) => r.url.split('?')[0] === '/api/people')) {
+      req.flush(page(attention));
+    }
     await tick();
     fixture.detectChanges();
   }
