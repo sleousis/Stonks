@@ -190,7 +190,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)) | 08:15 UTC | none |
 | `ingest_funds`: the holdings list of every fund held in any portfolio into `fund_holdings` (see [look-through](look-through.md)). Skips on the free EODHD plan and when no fund is held | Saturday 04:30 UTC | none |
-| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share fills only) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
+| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |

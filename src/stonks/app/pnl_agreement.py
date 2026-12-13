@@ -9,6 +9,7 @@ the check only reports.
 Both sides count Stonks' own share fills. The journal also reads trades a
 broker sync or a CSV import brought (REQ-BOOKS-JRN-14) while tax reads the
 imported ones only, so counting them would report a difference every night.
+A UK book is left out: share matching finds another cost than lots by law.
 """
 
 from __future__ import annotations
@@ -71,12 +72,15 @@ class PnlAgreementService:
 
     def check_all(self, today: date) -> list[BookAgreement]:
         """Every active portfolio with fills, from 1 January to ``today``.
+        A UK book is left out (see above).
         A book whose check raises is logged and skipped, never the run."""
         with self._ctx.state() as state:
             books = state.sql(_BOOKS_SQL)
         out: list[BookAgreement] = []
         for row in books:
             try:
+                if not self._tax.closes_lots(row["id"]):
+                    continue
                 out.append(self.check(row["id"], date(today.year, 1, 1), today, row["base"]))
             except Exception as exc:  # one book never stops the others
                 _log.warning("pnl_agreement.book_failed", portfolio_id=row["id"], error=str(exc))

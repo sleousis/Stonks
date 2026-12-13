@@ -127,3 +127,20 @@ def test_imported_and_synced_trades_raise_no_false_difference(settings, people, 
     after = service.check(book, *period)
     assert after.result.agrees, after.detail()
     assert after.result == before.result
+
+
+def test_a_uk_book_is_left_out_of_the_nightly_check(settings, book):
+    """UK share matching finds another cost than the journal's lots by law,
+    so comparing the two would alert every night."""
+    service = PnlAgreementService(AppContext(settings))
+    day = date(2026, 12, 31)
+    assert book in [b.portfolio_id for b in service.check_all(day)]
+    with SqliteState(settings.state.path) as state:
+        state.execute("DELETE FROM portfolio_tax_settings WHERE portfolio_id = ?", [book])
+        state.execute(
+            "INSERT INTO portfolio_tax_settings (portfolio_id, jurisdiction, lot_method,"
+            " wash_sales, updated_at, updated_by) VALUES"
+            " (?, 'uk', 'fifo', 0, '2026-01-01T00:00:00+00:00', 'test')",
+            [book],
+        )
+    assert book not in [b.portfolio_id for b in service.check_all(day)]

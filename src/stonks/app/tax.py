@@ -628,6 +628,13 @@ class TaxService:
         disposals = realized_disposals(fills, settings, inputs.picks, inputs.splits)
         return tax_realised(disposals, start, end, default_currency=inputs.base)
 
+    def closes_lots(self, portfolio_id: str) -> bool:
+        """Whether sales close lots. False where the jurisdiction matches
+        shares by rule (UK), whose costs differ from lots by design."""
+        with self._ctx.state() as state:
+            view = _settings_view(state, portfolio_id)
+        return regime(view.jurisdiction).lot_matching == "lots"
+
     def trade_currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's trade currency from the lake (unknown ones left out)."""
         return self._currencies(tickers)
