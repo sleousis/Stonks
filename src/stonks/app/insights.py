@@ -245,9 +245,15 @@ class BehaviourView(BaseModel):
 
     portfolio_id: str
     since: date | None
-    trades: int = Field(description="Closed round trips.")
+    trades: int = Field(description="Closed round trips: what the report is based on.")
     open_positions: int
-    win_rate: float | None
+    win_rate: float | None = Field(
+        description="Null for fewer than min_rate_trades closed trades, as in every group."
+    )
+    min_rate_trades: int = Field(
+        default=5,
+        description="The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13).",
+    )
     total_pnl: float
     avg_win: float | None
     avg_loss: float | None
@@ -485,6 +491,7 @@ class InsightsService:
             trades=report.trades,
             open_positions=report.open_positions,
             win_rate=report.win_rate,
+            min_rate_trades=report.min_rate_trades,
             total_pnl=report.total_pnl,
             avg_win=report.avg_win,
             avg_loss=report.avg_loss,

@@ -105,7 +105,8 @@ _BEFORE_144 = {
     "089_broker_capability_checks": 0,
     "090_journal_outside_trades": 0,
     "091_order_overrides": 0,
-    "092_lab_ledger_frozen": 0,
+    "092_trade_review_history": 0,
+    "093_lab_ledger_frozen": 0,
 }
 
 

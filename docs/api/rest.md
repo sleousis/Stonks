@@ -321,6 +321,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/exports/lab-trials` | Lab trial results as CSV | `lab.run` |  | `text/csv` |
 | GET | `/api/exports/orders` | Orders as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/pnl` | Daily P&L as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/round-trips` | Journal round trips as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/snapshots` | Portfolio snapshots as CSV | sign-in |  | `text/csv` |
 
 ## factors endpoints
@@ -420,6 +421,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/trades/{trade_id}/images` | List Journal Trade Images | sign-in |  | list[[ReviewImageView](#reviewimageview)] |
 | POST | `/api/journal/trades/{trade_id}/images` | Add Journal Trade Image | `portfolio.manage` | [ImageUpload](#imageupload) | [ReviewImageView](#reviewimageview) |
 | PUT | `/api/journal/trades/{trade_id}/review` | Review Journal Trade | `portfolio.manage` | [AnnotationRequest](#annotationrequest) | [AnnotationView](#annotationview) |
+| GET | `/api/journal/trades/{trade_id}/review-history` | List Journal Review History | sign-in |  | [Page_ReviewVersionView_](#page_reviewversionview_) |
 
 ## lab endpoints
 
@@ -1419,6 +1421,7 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `by_holding` | list[[BehaviourBucketView](#behaviourbucketview)] | yes |  |
 | `by_weekday` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | By the weekday of the entry. |
 | `disposition` | [DispositionView](#dispositionview) | yes |  |
+| `min_rate_trades` | integer | no | The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13). |
 | `open_positions` | integer | yes |  |
 | `overtrading` | [OvertradingView](#overtradingview) | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -1426,9 +1429,9 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `since` | date \| null | yes |  |
 | `sources` | dict[str, integer] | yes | Fills by source: manual or broker. |
 | `total_pnl` | number | yes |  |
-| `trades` | integer | yes | Closed round trips. |
+| `trades` | integer | yes | Closed round trips: what the report is based on. |
 | `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the active strategies' signals at the entry. |
-| `win_rate` | number \| null | yes |  |
+| `win_rate` | number \| null | yes | Null for fewer than min_rate_trades closed trades, as in every group. |
 
 ### BenchmarkStatsView
 
@@ -3429,7 +3432,10 @@ Results of one group of closed legs, money in the base currency.
 | `avg_pnl` | number \| null | yes |  |
 | `avg_r` | number \| null | yes |  |
 | `avg_win` | number \| null | yes |  |
+| `expectancy` | number \| null | no | Mean P&L per closed trade in the base currency (REQ-BOOKS-JRN-18). |
 | `key` | string | yes |  |
+| `largest_loss` | number \| null | no | The worst closed trade. |
+| `largest_win` | number \| null | no | The best closed trade. |
 | `losses` | integer | yes |  |
 | `open` | integer | yes |  |
 | `pnl` | number | yes |  |
@@ -5952,6 +5958,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_ReviewVersionView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[ReviewVersionView](#reviewversionview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_RiskSnapshotView_
 
 | Field | Type | Required | Description |
@@ -7804,6 +7819,22 @@ Body of ``POST /api/strategies/{id}/review``.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `notes` | string | no |  |
+
+### ReviewVersionView
+
+One saved version of a trade's review, as it was saved (REQ-BOOKS-JRN-22).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `followed_plan` | boolean \| null | yes |  |
+| `mistakes` | list[string] | yes |  |
+| `playbook_id` | string \| null | yes |  |
+| `playbook_name` | string \| null | yes |  |
+| `review` | string \| null | yes |  |
+| `saved_at` | string | yes |  |
+| `saved_by` | string | yes | Who saved it: "user:<id>" or "service:<name>". |
+| `tags` | list[string] | yes |  |
+| `version` | integer | yes | 1 for the first save, then one more per save. |
 
 ### RiskAdjustmentView
 
