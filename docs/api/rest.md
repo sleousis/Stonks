@@ -316,11 +316,13 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/exports/cash-flows` | Deposits and withdrawals as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/fills` | Fills as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/journal` | Trade journal as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/lab-trials` | Lab trial results as CSV | `lab.run` |  | `text/csv` |
 | GET | `/api/exports/orders` | Orders as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/pnl` | Daily P&L as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/positions` | Positions as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/round-trips` | Journal round trips as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/snapshots` | Portfolio snapshots as CSV | sign-in |  | `text/csv` |
 
@@ -412,6 +414,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/images/{image_id}` | Get Journal Image | sign-in |  | `image/jpeg` |
 | DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
+| GET | `/api/journal/mistakes` | List Costly Mistakes | sign-in |  | [MistakeFlagsView](#mistakeflagsview) |
 | GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
@@ -802,6 +805,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/tax/exports/dividends` | Dividends and withholding as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/gains` | Realized gains per lot as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/lots` | Open tax lots as CSV | sign-in |  | `text/csv` |
+| GET | `/api/tax/exports/pack` | The year's tax pack as a ZIP | sign-in |  | `application/zip` |
 | GET | `/api/tax/lots/picks` | List Tax Lot Picks | sign-in |  | [Page_LotPickView_](#page_lotpickview_) |
 | PUT | `/api/tax/lots/picks` | Set Tax Lot Picks | `portfolio.manage` | [LotPicksUpdate](#lotpicksupdate) | list[[LotPickView](#lotpickview)] |
 | GET | `/api/tax/preview` | Preview Trade Tax | sign-in |  | [TaxPreviewView](#taxpreviewview) |
@@ -1781,6 +1785,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `amount` | number | yes |  |
+| `currency` | string \| null | no | The currency of amount. Default: the portfolio's base currency. Another one is converted at the stored rate of the flow's day. |
 | `flow_date` | date \| null | no | Default: today (UTC). |
 | `kind` | "deposit" \| "withdrawal" | yes |  |
 | `note` | string \| null | no |  |
@@ -1790,10 +1795,14 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `amount` | number | yes |  |
+| `currency` | string | yes | The currency of amount. |
 | `flow_date` | date | yes |  |
+| `fx_rate` | number \| null | no | Units of currency per unit of original_currency, as recorded. |
 | `id` | integer \| null | yes | The recorded row; null for a flow from a broker sync. |
 | `kind` | "deposit" \| "withdrawal" | yes |  |
 | `note` | string \| null | no |  |
+| `original_amount` | number \| null | no | What was paid, when it was in another currency. |
+| `original_currency` | string \| null | no |  |
 | `portfolio_id` | string | yes |  |
 | `source` | "manual" \| "broker" | yes |  |
 
@@ -3671,7 +3680,7 @@ IBKR Pro Tiered, US stocks and ETFs. Source: the page above (minimum USD 0.35 pe
 
 ### ImageUpload
 
-A chart screenshot for a trade review: a PNG, JPEG or WebP image of at most 5 MB, base64 encoded.
+A chart screenshot for a trade review: a PNG or JPEG image of at most 5 MB, base64 encoded.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -5050,6 +5059,27 @@ Migrations by store: file stems (``"068_drain"``) or the version numbers the sto
 |-------|------|----------|-------------|
 | `lake` | list[string] | no |  |
 | `state` | list[string] | no |  |
+
+### MistakeFlagView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `losing_trades` | integer | yes |  |
+| `lost` | number | yes | What the losing trades lost together (below 0). |
+| `mistake` | string | yes |  |
+| `statement` | string | yes | The fact in one sentence. Never a suggestion to trade. |
+| `trades` | integer | yes | Every trade with the tag that closed in the window. |
+
+### MistakeFlagsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_currency` | string | yes |  |
+| `flags` | list[[MistakeFlagView](#mistakeflagview)] | yes | The costliest mistake first. |
+| `portfolio_id` | string | yes |  |
+| `since` | date | yes |  |
+| `unconverted` | integer | yes | Tagged trades left out because no exchange rate converts them. |
+| `until` | date | yes |  |
 
 ### ModelAdminAction
 
@@ -6950,6 +6980,7 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 | `gain` | number | yes |  |
 | `holding_period` | "short" \| "long" | yes |  |
 | `kind` | "long" \| "short" | yes |  |
+| `matching` | "lot" \| "same_day" \| "thirty_days" \| "section_104" \| "later_buy" | no | lot, or the uk rule that matched the shares. A section_104 holding has no one purchase day: acquired is its oldest. |
 | `open_fill_id` | integer | yes | The fill that opened the lot. |
 | `proceeds` | number | yes |  |
 | `quantity` | number | yes |  |
@@ -9482,9 +9513,10 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `base_currency` | string | yes | Reporting currency of values, P&L and exports. |
 | `domicile` | "domiciled" \| "non_domiciled" | no | cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not. |
 | `exemption` | string \| null | no | The rule that exempts gains in this jurisdiction, if any. |
-| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes | us applies wash sales when switched on; cy (Cyprus) exempts gains on listed securities. |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes | us applies wash sales when switched on; uk matches shares by the HMRC rules; cy (Cyprus) exempts gains on listed securities. |
 | `locked` | boolean | no | True while the portfolio trades real money: the base currency and jurisdiction are the live account profile's too and cannot change. |
 | `lot_method` | "fifo" \| "specific" | yes | fifo, or specific: your picks first, then FIFO for the rest. |
+| `matching_rule` | string \| null | no | How sales find their cost where the jurisdiction decides it (uk share matching). The lot method then has no effect. |
 | `portfolio_id` | string | yes |  |
 | `updated_at` | date-time \| null | no |  |
 | `wash_sales` | boolean | yes | US wash sale adjustment (us jurisdiction only). |

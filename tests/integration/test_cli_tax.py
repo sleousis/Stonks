@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import zipfile
 from datetime import date
 
 import pytest
@@ -90,6 +91,17 @@ def test_tax_lots_on_a_day(runner, workdir):
     assert len(sold.output.strip().splitlines()) == 1
     bad = runner.invoke(app, ["tax", "lots", "--as-of", "yesterday"])
     assert bad.exit_code != 0
+
+
+def test_tax_pack_writes_a_zip(runner, workdir):
+    made = runner.invoke(app, ["tax", "pack", "--year", "2025"])
+    assert made.exit_code == 0, made.output
+    with zipfile.ZipFile(workdir / "tax-pack-pf_default-2025.zip") as z:
+        assert "README.txt" in z.namelist() and "gains-2025.csv" in z.namelist()
+    named = runner.invoke(app, ["tax", "pack", "--year", "2025", "--out", "mine.zip"])
+    assert named.exit_code == 0 and (workdir / "mine.zip").exists()
+    uk = runner.invoke(app, ["tax", "settings", "--jurisdiction", "uk"])
+    assert uk.exit_code == 0 and "UK share matching" in uk.output
 
 
 def test_tax_settings_show_and_set(runner, workdir):

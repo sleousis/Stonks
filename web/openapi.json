@@ -4472,6 +4472,19 @@
             "title": "Amount",
             "type": "number"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of amount. Default: the portfolio's base currency. Another one is converted at the stored rate of the flow's day.",
+            "title": "Currency"
+          },
           "flow_date": {
             "anyOf": [
               {
@@ -4519,10 +4532,27 @@
             "title": "Amount",
             "type": "number"
           },
+          "currency": {
+            "description": "The currency of amount.",
+            "title": "Currency",
+            "type": "string"
+          },
           "flow_date": {
             "format": "date",
             "title": "Flow Date",
             "type": "string"
+          },
+          "fx_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Units of currency per unit of original_currency, as recorded.",
+            "title": "Fx Rate"
           },
           "id": {
             "anyOf": [
@@ -4555,6 +4585,29 @@
             ],
             "title": "Note"
           },
+          "original_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was paid, when it was in another currency.",
+            "title": "Original Amount"
+          },
+          "original_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Currency"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -4574,6 +4627,7 @@
           "flow_date",
           "kind",
           "amount",
+          "currency",
           "source"
         ],
         "title": "CashFlowView",
@@ -14170,7 +14224,7 @@
       },
       "ImageUpload": {
         "additionalProperties": false,
-        "description": "A chart screenshot for a trade review: a PNG, JPEG or WebP image of\nat most 5 MB, base64 encoded.",
+        "description": "A chart screenshot for a trade review: a PNG or JPEG image of\nat most 5 MB, base64 encoded.",
         "properties": {
           "data": {
             "maxLength": 6991540,
@@ -21978,6 +22032,87 @@
           }
         },
         "title": "Migrations",
+        "type": "object"
+      },
+      "MistakeFlagView": {
+        "properties": {
+          "losing_trades": {
+            "title": "Losing Trades",
+            "type": "integer"
+          },
+          "lost": {
+            "description": "What the losing trades lost together (below 0).",
+            "title": "Lost",
+            "type": "number"
+          },
+          "mistake": {
+            "title": "Mistake",
+            "type": "string"
+          },
+          "statement": {
+            "description": "The fact in one sentence. Never a suggestion to trade.",
+            "title": "Statement",
+            "type": "string"
+          },
+          "trades": {
+            "description": "Every trade with the tag that closed in the window.",
+            "title": "Trades",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mistake",
+          "losing_trades",
+          "trades",
+          "lost",
+          "statement"
+        ],
+        "title": "MistakeFlagView",
+        "type": "object"
+      },
+      "MistakeFlagsView": {
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "flags": {
+            "description": "The costliest mistake first.",
+            "items": {
+              "$ref": "#/components/schemas/MistakeFlagView"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "since": {
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          },
+          "unconverted": {
+            "description": "Tagged trades left out because no exchange rate converts them.",
+            "title": "Unconverted",
+            "type": "integer"
+          },
+          "until": {
+            "format": "date",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "base_currency",
+          "since",
+          "until",
+          "flags",
+          "unconverted"
+        ],
+        "title": "MistakeFlagsView",
         "type": "object"
       },
       "ModelAdminAction": {
@@ -30869,6 +31004,19 @@
               "short"
             ],
             "title": "Kind",
+            "type": "string"
+          },
+          "matching": {
+            "default": "lot",
+            "description": "lot, or the uk rule that matched the shares. A section_104 holding has no one purchase day: acquired is its oldest.",
+            "enum": [
+              "lot",
+              "same_day",
+              "thirty_days",
+              "section_104",
+              "later_buy"
+            ],
+            "title": "Matching",
             "type": "string"
           },
           "open_fill_id": {
@@ -43943,7 +44091,7 @@
             "title": "Exemption"
           },
           "jurisdiction": {
-            "description": "us applies wash sales when switched on; cy (Cyprus) exempts gains on listed securities.",
+            "description": "us applies wash sales when switched on; uk matches shares by the HMRC rules; cy (Cyprus) exempts gains on listed securities.",
             "enum": [
               "us",
               "eu",
@@ -43967,6 +44115,18 @@
             ],
             "title": "Lot Method",
             "type": "string"
+          },
+          "matching_rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How sales find their cost where the jurisdiction decides it (uk share matching). The lot method then has no effect.",
+            "title": "Matching Rule"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -68937,6 +69097,105 @@
         ]
       }
     },
+    "/api/exports/cash-flows": {
+      "get": {
+        "description": "Every deposit and withdrawal of one of your portfolios, oldest first,\nwith the rate used when one was in another currency.",
+        "operationId": "exportCashFlows",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deposits and withdrawals as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/exports/fills": {
       "get": {
         "description": "Every fill of one of your portfolios, newest first.",
@@ -69336,7 +69595,7 @@
     },
     "/api/exports/pnl": {
       "get": {
-        "description": "Daily value, change, return and drawdown, oldest first.",
+        "description": "Daily value, change, return and drawdown, oldest first, in the\nportfolio's base currency.",
         "operationId": "exportPnl",
         "parameters": [
           {
@@ -69445,6 +69704,105 @@
           }
         ],
         "summary": "Daily P&L as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/exports/positions": {
+      "get": {
+        "description": "What one of your portfolios holds now, at the latest close, with a\nlast row for its cash.",
+        "operationId": "exportPositions",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Positions as CSV",
         "tags": [
           "exports"
         ]
@@ -74829,6 +75187,104 @@
         ]
       }
     },
+    "/api/journal/mistakes": {
+      "get": {
+        "description": "The mistake tags that cost money in 3 or more trades of the last 30\ndays, the costliest first. A statement of what happened, never a\nsuggestion to trade.",
+        "operationId": "listCostlyMistakes",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MistakeFlagsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Costly Mistakes",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
     "/api/journal/orphaned-reviews": {
       "get": {
         "description": "Reviews whose trade is gone, newest first: an import undo removed the\ntrade that opened it. Each keeps its ticker and dates and never shows on\nanother trade.",
@@ -75907,7 +76363,7 @@
         ]
       },
       "post": {
-        "description": "Keep a chart screenshot with the trade's review: PNG, JPEG or WebP,\nat most 5 MB, at most 3 per trade. Only you can see it.",
+        "description": "Keep a chart screenshot with the trade's review: PNG or JPEG,\nat most 5 MB, at most 3 per trade. Only you can see it.",
         "operationId": "addJournalTradeImage",
         "parameters": [
           {
@@ -97537,6 +97993,118 @@
           }
         ],
         "summary": "Open tax lots as CSV",
+        "tags": [
+          "tax"
+        ]
+      }
+    },
+    "/api/tax/exports/pack": {
+      "get": {
+        "description": "One file for you or your accountant: the year's gains, dividends,\nfees and interest, and the open lots at the end of the year, each as\nCSV. An estimate, not tax advice.",
+        "operationId": "exportTaxPack",
+        "parameters": [
+          {
+            "description": "Calendar year, e.g. 2025",
+            "in": "query",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "description": "Calendar year, e.g. 2025",
+              "maximum": 2200,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A ZIP of CSV files and a README"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The year's tax pack as a ZIP",
         "tags": [
           "tax"
         ]
