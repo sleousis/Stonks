@@ -1,8 +1,10 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
+import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { allItems, unwrap } from './api-call';
 import {
+  getCoveredCallYields,
   getOptionChain,
   getOptionPayoff,
   getOptionsBacktestResult,
@@ -20,6 +22,8 @@ import type { OptionPayoffRequest, OptionsBacktestRequest } from './models';
  */
 @Injectable({ providedIn: 'root' })
 export class OptionsService {
+  private readonly ctx = inject(PortfolioContextService);
+
   underlyings() {
     return allItems((page) => unwrap(listOptionUnderlyings({ query: page })));
   }
@@ -45,6 +49,11 @@ export class OptionsService {
   /** A read sent as a POST; silent, because the panel shows its own error. */
   payoff(body: OptionPayoffRequest) {
     return unwrap(getOptionPayoff({ body, headers: SILENT_HEADERS }));
+  }
+
+  /** Covered call yield on the picked portfolio's holdings (research only). */
+  coveredCalls(delta: number, dte: number) {
+    return unwrap(getCoveredCallYields({ query: { ...this.ctx.query(), delta, dte } }));
   }
 
   startBacktest(body: OptionsBacktestRequest) {
