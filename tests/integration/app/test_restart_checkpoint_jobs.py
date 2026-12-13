@@ -100,7 +100,7 @@ def test_a_universe_ensure_parks_and_fetches_only_the_tickers_left(settings, see
     try:
         report = _ended(fresh, job.id).result
         assert report["tickers_fetched"] == 3
-        assert report["tickers_total"] == 3
+        assert report["tickers_requested"] == 3
         # a ticker left may have been read ahead before the stop, one done never again
         assert source.fetched.count("AAA.US") == 1
     finally:

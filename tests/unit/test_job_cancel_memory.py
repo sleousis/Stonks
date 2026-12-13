@@ -230,6 +230,7 @@ def test_a_drain_that_interrupts_a_lake_query_parks_the_job(store):
     try:
         job = runner.submit("backtest", {})
         _wait_running(runner, job.id)
+        runner.hold()  # as the drain does: without it a parked job starts again
         assert runner.request_park(long_jobs="checkpoint") == [job.id]
         deadline = time.monotonic() + 10
         while runner.store.get(job.id).status == "running":
