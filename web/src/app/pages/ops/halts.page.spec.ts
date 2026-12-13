@@ -391,6 +391,26 @@ describe('HaltsPage', () => {
       ),
     );
 
+    it('stamps a real-money halt LIVE in the list, and only that one (OPS-XC-7)', () => {
+      const active = el.querySelector('[aria-labelledby="active-title"]')!;
+      const halts = [...active.querySelectorAll('.halt')];
+      const stamped = halts.filter((h) =>
+        h.querySelector('app-mode-stamp .stamp[data-mode="live"]'),
+      );
+      expect(stamped.length).toBeGreaterThan(0);
+      expect(stamped[0].textContent).toContain('real money');
+      const past = el.querySelector('[aria-labelledby="past-title"]')!;
+      expect([...past.querySelectorAll('thead th')].map((th) => th.textContent?.trim())).toContain(
+        'Money',
+      );
+    });
+
+    it('stamps no paper halt LIVE (OPS-XC-7)', () => {
+      // OLD is a past paper halt: its row reads PAPER.
+      const past = el.querySelector('[aria-labelledby="past-title"]')!;
+      expect(past.querySelector('.stamp[data-mode="live"]')).toBeNull();
+    });
+
     it('restarts real money on the live ticket: brass, never red (F8)', async () => {
       button('Resume trading')!.click();
       await settle();

@@ -137,6 +137,11 @@ describe('OptionsPage', () => {
     );
     const chain = panel('Chain');
     expect(chain.textContent).toContain('Generated chains, not market quotes');
+    // ADV-XC-4: a generated chain says research only, nothing trades, in one line.
+    expect(chain.querySelector('app-research-only')!.textContent).toBe(
+      'Research only, nothing trades.',
+    );
+    expect(el.querySelector('app-mode-stamp')).toBeNull();
     expect(chain.textContent).toContain('Expiry 2026-04-17, 17 days');
     expect(chain.querySelector('caption')!.textContent).toContain('Option chain by strike');
     const headers = [...chain.querySelectorAll('th')].map((th) =>
@@ -274,6 +279,9 @@ describe('OptionsPage', () => {
     });
     expect(bt.textContent).toContain('Checks failed');
     expect(bt.textContent).toContain('never evidence');
+    // LAB-UI-4: a backtest result is simulated research, with no PAPER or LIVE stamp.
+    expect(bt.querySelector('app-research-only')!.textContent).toContain('Simulated research');
+    expect(bt.querySelector('app-mode-stamp')).toBeNull();
     expect(bt.textContent).toContain('1.20%');
     expect(bt.textContent).toContain('Not available');
     const checks = [...bt.querySelectorAll('.checks li')].map((li) => li.textContent!);
