@@ -2104,8 +2104,26 @@ domain = "options"
 title = "A structure's legs from a stored chain and its payoff at expiry"
 routes = ["GET /api/options/structures", "POST /api/options/payoff"]
 console = ["listOptionStructures", "getOptionPayoff"]
-cli = { limited = "a picture, shown in the console" }
+cli = "stonks options stress"
 mcp = ["list_option_structures", "get_option_payoff"]
+
+[[capability]]
+id = "options.surface"
+domain = "options"
+title = "A day's volatility surface and its static no-arbitrage checks"
+routes = []
+console = { limited = "a research check for quants, run from the CLI" }
+cli = "stonks options surface"
+mcp = { limited = "a research check for quants, run from the CLI" }
+
+[[capability]]
+id = "options.covered_calls"
+domain = "options"
+title = "Covered call yield on a portfolio's holdings"
+routes = ["GET /api/options/covered-calls"]
+console = "getCoveredCallYields"
+cli = "stonks options covered-calls"
+mcp = "get_covered_call_yields"
 
 [[capability]]
 id = "options.backtest"
