@@ -1725,6 +1725,15 @@ cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
 mcp = "list_signups"
 
 [[capability]]
+id = "users.export"
+domain = "accounts"
+title = "Export one person's data as an admin: the same zip the person gets from their profile"
+routes = []
+console = { limited = "an admin exports from the shell, the person from their profile" }
+cli = "stonks users export"
+mcp = { limited = "an account export holds personal data and stays on the shell" }
+
+[[capability]]
 id = "users.real_money"
 domain = "accounts"
 title = "Allow or take back real money for one person (admin), and see what a person still misses before real money"

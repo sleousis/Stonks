@@ -28,7 +28,13 @@ from stonks.accounts import AuditLog, NotFound, Role, User, UserRepository
 from stonks.accounts.consents import ConsentService
 from stonks.accounts.models import ApprovalReason
 from stonks.accounts.users import normalize_email
-from stonks.app.errors import ConflictError, FieldError, NotFoundError, RateLimitedError
+from stonks.app.errors import (
+    ConflictError,
+    FieldError,
+    NotFoundError,
+    RateLimitedError,
+    ValidationError,
+)
 from stonks.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -609,31 +615,41 @@ class SignupService:
             return UserRepository(state).get(user_id)
 
     def delete_account(
-        self, principal: Principal, user_id: str, *, ip: str | None = None
+        self, principal: Principal, user_id: str, *, reason: str, ip: str | None = None
     ) -> Literal["purged", "erased"]:
-        """Admin delete: an account that never signed in and still waits
+        """Admin delete, with a reason kept in the audit row
+        (REQ-BOOKS-SEC-4): an account that never signed in and still waits
         (unconfirmed or pending) is removed; any other is erased
         (:class:`~stonks.accounts.erasure.AccountErasure`)."""
         require(principal, Permission.USERS_MANAGE)
-        return self._delete(principal.actor, user_id, ip=ip, by="admin")
+        return self._delete(principal.actor, user_id, reason=reason, ip=ip, by="admin")
 
-    def delete_from_shell(self, email: str, *, actor: str = "service:cli") -> str:
+    def delete_from_shell(self, email: str, *, reason: str, actor: str = "service:cli") -> str:
         with self._state() as state:
             user = self._by_email(state, normalize_email(email or ""))
         if user is None:
             raise NotFoundError("no user with that email")
-        return self._delete(actor, user.id, ip=None, by="admin")
+        return self._delete(actor, user.id, reason=reason, ip=None, by="admin")
 
     def _delete(
-        self, actor: str, user_id: str, *, ip: str | None, by: Literal["self", "admin"]
+        self,
+        actor: str,
+        user_id: str,
+        *,
+        reason: str,
+        ip: str | None,
+        by: Literal["self", "admin"],
     ) -> Literal["purged", "erased"]:
         from stonks.accounts.erasure import AccountErasure
 
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValidationError("give a reason for deleting this account")
         with self._state() as state:
             user = self._get(state, user_id)
             if self._purgeable(user):
                 with state.transaction():
-                    self._purge(state, user, actor=actor, reason="admin", ip=ip)
+                    self._purge(state, user, actor=actor, reason="admin", ip=ip, note=reason)
                 return "purged"
             if by == "admin" and user.status == "active" and not user.deleted:
                 # REQ-ACCT-ID-12: an admin deletes an account someone used
@@ -641,7 +657,7 @@ class SignupService:
                 raise ConflictError("disable the account first, then delete it")
             folder = self._data_dir() if self._data_dir is not None else None
             AccountErasure(state, clock=self._clock, data_dir=folder).erase(
-                user_id, actor=actor, by=by, ip=ip
+                user_id, actor=actor, by=by, ip=ip, reason=reason
             )
             return "erased"
 
@@ -654,12 +670,17 @@ class SignupService:
 
     @staticmethod
     def _purge(
-        state: SqliteState, user: User, *, actor: str, reason: str, ip: str | None = None
+        state: SqliteState,
+        user: User,
+        *,
+        actor: str,
+        reason: str,
+        ip: str | None = None,
+        note: str | None = None,
     ) -> None:
         state.execute("DELETE FROM users WHERE id = ?", [user.id])
-        AuditLog(state).record(
-            actor, "signup.purged", "user", user.id, details={"reason": reason}, ip=ip
-        )
+        details = {"reason": reason} | ({"note": note} if note else {})
+        AuditLog(state).record(actor, "signup.purged", "user", user.id, details=details, ip=ip)
 
     def purge_unverified(self, *, actor: str = "service:scheduler") -> int:
         """Delete self-service accounts never confirmed within

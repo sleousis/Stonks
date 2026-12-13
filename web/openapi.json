@@ -61487,7 +61487,7 @@
     },
     "/api/auth/users/{user_id}": {
       "delete": {
-        "description": "Delete an account (fresh second factor needed). One that never\nsigned in and still waits is removed; any other has its personal data\nerased (409 for the last admin or a live portfolio).",
+        "description": "Delete an account with a reason (fresh second factor needed). One\nthat never signed in and still waits is removed; any other has its\npersonal data erased (409 for the last admin or a live portfolio).",
         "operationId": "deleteUser",
         "parameters": [
           {
@@ -61496,6 +61496,19 @@
             "required": true,
             "schema": {
               "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Why the account is deleted, kept in the audit log.",
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "description": "Why the account is deleted, kept in the audit log.",
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
               "type": "string"
             }
           }

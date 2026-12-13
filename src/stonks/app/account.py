@@ -14,9 +14,18 @@ from stonks.app.jobs import JobContext, JobRunner
 from stonks.auth.errors import StepUpRequired
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.notify.events import Event
 from stonks.quotas.service import QuotaService, QuotaUse
+from stonks.store.state import SqliteState
 
 DELETE_PHRASE = "DELETE"
+
+
+def _feed_notice(state: SqliteState, event: Event) -> object:
+    """Queue ``event`` on the person's feed and their channels."""
+    from stonks.notify.router import configured_router
+
+    return configured_router(state).publish(event)
 
 
 def data_dir(context: AppContext) -> Path:
@@ -29,7 +38,12 @@ class AccountService:
         self._ctx = context
         self._runner = runner
         self.quotas = quotas
-        self.exports = DataExportService(context.state, data_dir=lambda: data_dir(context))
+        self.exports = DataExportService(
+            context.state,
+            data_dir=lambda: data_dir(context),
+            lake=context.lake,
+            publish=_feed_notice,
+        )
         runner.register(EXPORT_JOB, self._handle_export, restart="rerun")
 
     # ---- quotas ----------------------------------------------------------------

@@ -251,6 +251,79 @@ def test_my_quotas_and_deletion_check(client, settings):
     assert check == {"portfolios": [], "last_admin": False}
 
 
+def test_deleting_my_account_signs_me_out_and_revokes_every_way_in(client, settings):
+    """REQ-QUAL-OPEN-15 over HTTP: typed DELETE with a fresh second factor;
+    the session, tokens, devices and Telegram link are gone at once."""
+    uid = add_user(settings.state.path, "gone@example.com", Role.TRADER)
+    csrf = _sign_in(client, "gone@example.com")
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at)"
+            " VALUES ('tok_g', ?, 'laptop', 'hg', 'read', '2026-12-01T00:00:00+00:00')",
+            [uid],
+        )
+        state.execute(
+            "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at)"
+            " VALUES ('push_g', ?, 'https://push.example/g', 'k', 'a', '2026-12-01')",
+            [uid],
+        )
+        state.execute(
+            "INSERT INTO telegram_links (user_id, linked_at) VALUES (?, '2026-12-01')", [uid]
+        )
+    wrong = client.request("DELETE", "/api/account", json={"confirm": "delete"}, headers=csrf)
+    assert wrong.status_code == 422
+    done = client.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=csrf)
+    assert done.status_code == 204, done.text
+    assert client.get("/api/account/quotas").status_code == 401  # signed out
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT revoked_at FROM api_tokens WHERE id = 'tok_g'")[0][0]
+        for table in ("sessions", "push_subscriptions", "telegram_links"):
+            rows = state.sql(f"SELECT 1 FROM {table} WHERE user_id = ?", [uid])
+            assert rows == [], table
+        assert state.sql("SELECT email FROM users WHERE id = ?", [uid])[0][0] is None
+
+
+def test_a_live_portfolio_blocks_deleting_my_account(client, settings):
+    """REQ-QUAL-OPEN-16 over HTTP: 409 live_portfolio naming the book."""
+    uid = add_user(settings.state.path, "live@example.com", Role.TRADER)
+    csrf = _sign_in(client, "live@example.com")
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, created_at)"
+            " VALUES ('pf_live', ?, 'IBKR', 'broker', '2026-12-01')",
+            [uid],
+        )
+        state.execute(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " created_at, updated_at, portfolio_id) VALUES ('o_live', 'AAPL.US', 'buy', 1,"
+            " 'limit', 'pending', '2026-12-01', '2026-12-01', 'pf_live')"
+        )
+    check = client.get("/api/account/deletion").json()
+    assert [p["id"] for p in check["portfolios"]] == ["pf_live"]
+    resp = client.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=csrf)
+    assert resp.status_code == 409 and resp.json()["code"] == "live_portfolio"
+    assert resp.json()["blockers"] == ["IBKR (sim_paper)"]
+
+
+def test_an_admin_deletes_an_account_only_with_a_reason(client, settings):
+    """REQ-BOOKS-SEC-4: the reason is required and kept in the audit row."""
+    uid = add_user(settings.state.path, "old@example.com", Role.TRADER)
+    add_user(settings.state.path, "boss@example.com", Role.ADMIN)
+    csrf = _sign_in(client, "boss@example.com")
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE users SET status = 'disabled' WHERE id = ?", [uid])
+    missing = client.delete(f"/api/auth/users/{uid}", headers=csrf)
+    assert missing.status_code == 422
+    done = client.delete(
+        f"/api/auth/users/{uid}", params={"reason": "asked by email"}, headers=csrf
+    )
+    assert done.status_code == 200, done.text
+    assert done.json() == {"result": "erased"}
+    with SqliteState(settings.state.path) as state:
+        row = state.sql("SELECT details_json FROM audit_log WHERE action = 'account.deleted'")[0]
+    assert "asked by email" in row["details_json"]
+
+
 def test_a_quota_answers_429_with_its_use(client, settings):
     settings.accounts.quotas.price_alerts_active = 0
     add_user(settings.state.path, "p@example.com", Role.TRADER)

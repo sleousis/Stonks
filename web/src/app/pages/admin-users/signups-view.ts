@@ -81,7 +81,7 @@ export class SignupsView {
   }
 
   protected async disable(u: SignupUserView): Promise<void> {
-    const ok = await this.confirm.confirm({
+    const reason = await this.confirm.confirmWithReason({
       title: t('Disable {name}?', { name: u.display_name }),
       message: t('They are signed out and cannot sign in until an admin enables them.'),
       confirmLabel: t(COPY.A1.disable),
@@ -109,7 +109,7 @@ export class SignupsView {
 
   protected async remove(u: SignupUserView): Promise<void> {
     const pending = this.unused(u);
-    const ok = await this.confirm.confirm({
+    const reason = await this.confirm.confirmWithReason({
       title: t('Delete {name}?', { name: u.display_name }),
       message: pending
         ? t('The account is removed. They can sign up again with the same email.')
@@ -119,10 +119,11 @@ export class SignupsView {
       confirmLabel: t(COPY.A1.delete),
       tone: 'danger',
       ...(pending ? {} : { typedConfirmation: 'DELETE' }),
+      reason: { label: t('Reason'), hint: t('Kept in the audit log.') },
     });
-    if (!ok) return;
+    if (reason === null) return;
     await this.act(u, async () => {
-      await this.api.remove(u.id);
+      await this.api.remove(u.id, reason.trim());
       this.toasts.success(t('Deleted {name}.', { name: u.display_name }));
     });
   }

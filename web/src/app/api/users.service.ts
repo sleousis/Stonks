@@ -56,9 +56,12 @@ export class UsersService {
     return unwrap(approveUser({ path: { user_id: userId } }));
   }
 
-  /** Removes a pending account; erases an active one (the same erasure as Delete my account). */
-  remove(userId: string) {
-    return unwrap(deleteUser({ path: { user_id: userId } }));
+  /**
+   * Removes a pending account; erases an active one (the same erasure as Delete my account).
+   * The reason is kept in the audit log (REQ-BOOKS-SEC-4).
+   */
+  remove(userId: string, reason: string) {
+    return unwrap(deleteUser({ path: { user_id: userId }, query: { reason } }));
   }
 
   /** Allow or take back real money for one person, with a reason (REQ-ACCT-REG-20). */

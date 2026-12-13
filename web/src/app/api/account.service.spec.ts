@@ -184,8 +184,10 @@ describe('Open sign-up API (docs/design/open-signup.md, 8.5)', () => {
       (await nextRequest(controller, '/api/auth/users/u1/approve', 'POST')).flush({ id: 'u1' });
       await approve;
 
-      const remove = users.remove('u1');
-      (await nextRequest(controller, '/api/auth/users/u1', 'DELETE')).flush(null, {
+      const remove = users.remove('u1', 'asked by email');
+      const del = await nextRequest(controller, '/api/auth/users/u1', 'DELETE');
+      expect(del.request.urlWithParams).toContain('reason=asked');
+      del.flush(null, {
         status: 204,
         statusText: 'No Content',
       });

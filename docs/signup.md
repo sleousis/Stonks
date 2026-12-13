@@ -92,16 +92,20 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 ## Your own account
 
 - **Reset your password** from the sign-in page with an emailed link. It signs you out everywhere and revokes your API tokens. Your second factor stays.
-- **Download your data** (`POST /api/account/exports`, fresh second factor): a zip of your rows, without secrets, ready for 7 days.
-- **Delete your account** (`DELETE /api/account`, type `DELETE`, fresh second factor). Your personal data is erased: email, name, password, second factor, sessions, tokens, broker connections, push devices, Telegram link, alerts, screens, watchlists, assistant history and the notes you wrote on your portfolios. Orders, fills, your alert feed and the audit log stay without your name, under a pseudonymous id, for the tax and journal history (decision ACCT5). Paper portfolios are archived as "Deleted portfolio". Refused while you are the only admin, or while a broker portfolio is live or has open orders.
+- **Download your data** (`POST /api/account/exports`, fresh second factor): a zip of your rows as JSON and CSV, without secrets, with the universes you made. One a day. The link works for 24 hours, and a notice in your feed says when it is ready.
+- **Delete your account** (`DELETE /api/account`, type `DELETE`, fresh second factor). Your follows go off and the working orders on your paper portfolios and your waiting tickets are cancelled first. Then your personal data is erased: email, name, password, second factor, sessions, tokens, broker connections, push devices, Telegram link, alerts, screens, watchlists, assistant history and the notes you wrote on your portfolios. Orders, fills, your alert feed and the audit log stay without your name, under a pseudonymous id, for the tax and journal history (decision ACCT5). Paper portfolios are archived as "Deleted portfolio". Refused while you are the only admin, or while a broker portfolio is live or has open orders.
 
 ## For admins
 
 - Console: Admin, Users, New sign-ups. Approve or delete waiting accounts. An account someone used is disabled first, then deleted with the typed word DELETE.
 - Console: People, row menu, Allow real money or Take back real money.
-- Shell: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --yes`, `stonks users real-money --email E --grant|--revoke --reason "..."`.
+- Shell: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --reason "..." --yes` (the reason goes to the audit log, the console asks for it too), `stonks users export --email E --out FILE` (the same zip the person gets), `stonks users real-money --email E --grant|--revoke --reason "..."`.
 - MCP: `list_signups` and `get_my_quotas` (read only).
 - The `account_cleanup` job (daily, 04:30 UTC) deletes accounts whose email was never confirmed after `unverified_days` (7), deletes expired exports, and prunes old rate-limit rows and spent links.
+
+## How deletion and export find the data
+
+Each area that stores a person's rows has one hook module in `src/stonks/accounts/hooks/` (notify, assistant, journal, screener, imports, connections, universes and more). Deletion calls every hook's erase step and the export calls every hook's export step. A new area adds one module and edits no list. A test fails when a table with a `user_id` or `owner_id` column is named by no hook.
 
 ## Error codes
 

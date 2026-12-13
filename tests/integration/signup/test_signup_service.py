@@ -360,7 +360,7 @@ def test_admin_delete_purges_a_waiting_account(svc, db):
     _sign_up(svc)
     (user,) = _users(db)
     admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
-    assert svc.delete_account(admin, user["id"]) == "purged"
+    assert svc.delete_account(admin, user["id"], reason="asked by email") == "purged"
     assert _users(db) == []
 
 
@@ -372,9 +372,9 @@ def test_admin_delete_erases_an_account_that_signed_in(svc, db, auth, mailer):
     admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
     # REQ-ACCT-ID-12: an admin deletes an account that was used only once it is disabled.
     with pytest.raises(ConflictError, match="disable"):
-        svc.delete_account(admin, user["id"])
+        svc.delete_account(admin, user["id"], reason="asked by email")
     auth.update_user(admin, user["id"], status="disabled")
-    assert svc.delete_account(admin, user["id"]) == "erased"
+    assert svc.delete_account(admin, user["id"], reason="asked by email") == "erased"
     (gone,) = _users(db)
     assert gone["deleted_at"] is not None and gone["email"] is None
     with pytest.raises(InvalidCredentials):
