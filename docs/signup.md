@@ -93,7 +93,7 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 
 - **Reset your password** from the sign-in page with an emailed link. It signs you out everywhere and revokes your API tokens. Your second factor stays.
 - **Download your data** (`POST /api/account/exports`, fresh second factor): a zip of your rows as JSON and CSV, without secrets, with the universes you made. One a day. The link works for 24 hours, and a notice in your feed says when it is ready.
-- **Delete your account** (`DELETE /api/account`, type `DELETE`, fresh second factor). Your follows go off and the working orders on your paper portfolios and your waiting tickets are cancelled first. Then your personal data is erased: email, name, password, second factor, sessions, tokens, broker connections, push devices, Telegram link, alerts, screens, watchlists, assistant history and the notes you wrote on your portfolios. Orders, fills, your alert feed and the audit log stay without your name, under a pseudonymous id, for the tax and journal history (decision ACCT5). Paper portfolios are archived as "Deleted portfolio". Refused while you are the only admin, or while a broker portfolio is live or has open orders.
+- **Delete your account** (`DELETE /api/account`, type `DELETE` and your password, fresh second factor). At once: your follows go off, the working orders on your paper portfolios and your waiting tickets are cancelled, and every session, API token, push device and Telegram link is revoked. The dialog lists the positions that stay at your broker account. Sign in within 7 days to keep the account. Your follows stay off until you turn them on. After 7 days the `account_cleanup` job erases your personal data: email, name, password, second factor, sessions, broker connections, alerts, screens, watchlists, assistant history and the notes you wrote on your portfolios. Orders, fills, your alert feed and the audit log stay without your name, under a pseudonymous id, for the tax and journal history (decision ACCT5). Paper portfolios are archived as "Deleted portfolio". Refused while you are the only admin, or while a broker portfolio is live or has open orders. A restore keeps what you decided after the backup: a deletion asked for later still runs, and one you cancelled stays cancelled.
 
 ## For admins
 
@@ -101,11 +101,11 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 - Console: People, row menu, Allow real money or Take back real money.
 - Shell: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --reason "..." --yes` (the reason goes to the audit log, the console asks for it too), `stonks users export --email E --out FILE` (the same zip the person gets), `stonks users real-money --email E --grant|--revoke --reason "..."`.
 - MCP: `list_signups` and `get_my_quotas` (read only).
-- The `account_cleanup` job (daily, 04:30 UTC) deletes accounts whose email was never confirmed after `unverified_days` (7), deletes expired exports, and prunes old rate-limit rows and spent links.
+- The `account_cleanup` job (daily, 04:30 UTC) deletes accounts whose email was never confirmed after `unverified_days` (7), erases accounts 7 days after their owner asked, deletes expired exports, and prunes old rate-limit rows and spent links.
 
 ## How deletion and export find the data
 
-Each area that stores a person's rows has one hook module in `src/stonks/accounts/hooks/` (notify, assistant, journal, screener, imports, connections, universes and more). Deletion calls every hook's erase step and the export calls every hook's export step. A new area adds one module and edits no list. A test fails when a table with a `user_id` or `owner_id` column is named by no hook.
+Each area that stores a person's rows has one hook module in `src/stonks/accounts/hooks/` (notify, assistant, journal, screener, imports, connections, universes and more). A deletion request calls every hook's stop step at once (follows, working orders, ways in), the erasure calls every hook's erase step and the export calls every hook's export step. A new area adds one module and edits no list. A test fails when a table with a `user_id` or `owner_id` column is named by no hook.
 
 ## Error codes
 

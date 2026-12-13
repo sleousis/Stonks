@@ -43,6 +43,7 @@ from stonks.accounts import (
     sign_in_gate,
 )
 from stonks.accounts.consents import ConsentService, ConsentStatus
+from stonks.accounts.deletion import AccountDeletion
 from stonks.accounts.models import UiLanguage
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
@@ -945,6 +946,12 @@ class AuthService:
             return None
         state.execute("UPDATE sessions SET revoked_at = ? WHERE id_hash = ?", [now, info.id_hash])
         state.execute("UPDATE users SET last_login_at = ? WHERE id = ?", [now, info.user.id])
+        # REQ-ACCT-REG-9: signing in keeps an account that was to be deleted.
+        if AccountDeletion(state).cancel(info.user.id, actor=f"user:{info.user.id}", ip=ip):
+            self._notify(
+                state,
+                SecurityNotice(info.user.id, "deletion_cancelled", ip=ip, user_agent=user_agent),
+            )
         return self._open_session(
             state, info.user.id, mfa_verified=True, ip=ip, user_agent=user_agent
         )
@@ -1289,6 +1296,15 @@ class AuthService:
                     principal.actor, "auth.password.change", "user", principal.user_id, ip=ip
                 )
                 self._notify(state, SecurityNotice(principal.user_id, "password_changed", ip=ip))
+
+    def check_own_password(self, principal: Principal, password: str) -> None:
+        """The person types their password again before a step that cannot
+        be taken back. Wrong: a 422 field error on ``password``, since the
+        session itself is fine."""
+        with self._state() as state:
+            stored = self._auth_row(state, principal.user_id)["password_hash"]
+        if not self._hasher.verify(stored, password or ""):
+            raise FieldError("password", "wrong_password", "your password is wrong")
 
     @property
     def policy(self) -> PasswordPolicy:

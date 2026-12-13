@@ -20,7 +20,6 @@ import {
   type TableColumn,
 } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
-import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import {
   exitLabel,
@@ -30,22 +29,19 @@ import {
   sleeveLabel,
   sourceLabel,
 } from './journal-format';
+import { JournalFilterBar, filterQuery, journalFilterState } from './journal-filters';
 import { JournalOrphans } from './journal-orphans';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export const TRADES_PAGE_SIZE = 25;
 
-type Status = 'all' | 'open' | 'closed';
 type TradeQuery = NonNullable<ListJournalTradesData['query']>;
 
-const STATUSES: readonly SegmentOption<Status>[] = [
-  { value: 'all', label: msg('All') },
-  { value: 'open', label: msg('Open') },
-  { value: 'closed', label: msg('Closed') },
-];
-
-/** Every round trip of the picked portfolio: open first, then newest exit first. */
+/**
+ * Every round trip of the picked portfolio: open first, then newest exit
+ * first. The filters live in the URL (REQ-BOOKS-JRN-21).
+ */
 @Component({
   selector: 'app-journal-trades',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,7 +50,7 @@ const STATUSES: readonly SegmentOption<Status>[] = [
     RouterLink,
     DataTable,
     TableCell,
-    Segmented,
+    JournalFilterBar,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -70,8 +66,8 @@ const STATUSES: readonly SegmentOption<Status>[] = [
             <span class="count num">{{ p.total }}</span>
           }
         </h2>
-        <app-segmented [label]="'Show trades' | t" [options]="statuses" [(value)]="status" />
       </header>
+      <app-journal-filters [state]="filters" [withStatus]="true" />
       @let page = latest();
       @if (trades.error(); as err) {
         <app-error-state
@@ -81,6 +77,11 @@ const STATUSES: readonly SegmentOption<Status>[] = [
         />
       } @else if (!page) {
         <app-loading-state [label]="'Loading your trades' | t" [rows]="6" />
+      } @else if (page.items.length === 0 && filtered()) {
+        <app-empty-state
+          [title]="'No trades match these filters' | t"
+          [message]="'Change or clear the filters to see more trades.' | t"
+        />
       } @else if (page.items.length === 0) {
         <app-empty-state
           [title]="'No trades yet' | t"
@@ -121,27 +122,31 @@ export class JournalTrades {
   private readonly journal = inject(JournalService);
   private readonly ctx = inject(PortfolioContextService);
 
-  protected readonly statuses = STATUSES;
   protected readonly pageSize = TRADES_PAGE_SIZE;
-  readonly status = signal<Status>('all');
+  protected readonly filters = journalFilterState();
+  readonly status = computed(() => this.filters.filters().status ?? 'all');
+  /** Any filter beyond All narrows the list. */
+  protected readonly filtered = computed(
+    () => Object.keys(filterQuery(this.filters.filters())).length > 0,
+  );
   /** The server sort: the order holds across every page. */
   readonly sort = signal<SortState | null>(null);
   /** Back to the first page when the portfolio, the filter or the sort changes. */
   protected readonly offset = linkedSignal({
-    source: () => [this.ctx.selectedId(), this.status(), this.sort()],
+    source: () => [this.ctx.selectedId(), this.filters.filters(), this.sort()],
     computation: () => 0,
   });
 
   protected readonly trades = resource({
     params: () => ({
       offset: this.offset(),
-      status: this.status(),
+      filters: filterQuery(this.filters.filters(), { status: true }),
       portfolio: this.ctx.selectedId(),
       sort: this.sort(),
     }),
     loader: ({ params }) =>
       this.journal.trades({
-        status: params.status,
+        ...params.filters,
         limit: TRADES_PAGE_SIZE,
         offset: params.offset,
         ...tradeSort(params.sort),

@@ -144,6 +144,12 @@ class AccountDataHook(ABC):
         names = {t for t, _ in self.personal} | {t for t, _ in self.kept}
         return names | set(self.portfolio_text) | set(self.handles)
 
+    def stop(self, ctx: EraseContext) -> None:  # noqa: B027 (most areas have nothing to stop)
+        """What goes off at once when a person asks to delete the account,
+        before the days in which a sign-in still cancels it
+        (:mod:`stonks.accounts.deletion`). It must keep what the person
+        wrote. An erasure runs every hook's ``stop`` first too."""
+
     def erase(self, ctx: EraseContext) -> None:
         for table, column in self.personal:
             ctx.delete(table, f"{column} = ?", [ctx.user_id])

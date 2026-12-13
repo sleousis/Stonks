@@ -248,12 +248,22 @@ def test_my_quotas_and_deletion_check(client, settings):
     # Owner S6: no per-person quotas by default.
     assert quotas["lab_jobs_per_day"]["limit"] is None
     check = client.get("/api/account/deletion").json()
-    assert check == {"portfolios": [], "last_admin": False}
+    assert check == {
+        "portfolios": [],
+        "last_admin": False,
+        "stays_at_broker": [],
+        "grace_days": 7,
+    }
+
+
+def _delete(confirm: str = "DELETE") -> dict[str, str]:
+    return {"confirm": confirm, "password": PASSWORD}
 
 
 def test_deleting_my_account_signs_me_out_and_revokes_every_way_in(client, settings):
-    """REQ-QUAL-OPEN-15 over HTTP: typed DELETE with a fresh second factor;
-    the session, tokens, devices and Telegram link are gone at once."""
+    """REQ-QUAL-OPEN-15, REQ-ACCT-REG-9 over HTTP: typed DELETE, the
+    password and a fresh second factor; the session, tokens, devices and
+    Telegram link are gone at once. Signing in again keeps the account."""
     uid = add_user(settings.state.path, "gone@example.com", Role.TRADER)
     csrf = _sign_in(client, "gone@example.com")
     with SqliteState(settings.state.path) as state:
@@ -270,17 +280,34 @@ def test_deleting_my_account_signs_me_out_and_revokes_every_way_in(client, setti
         state.execute(
             "INSERT INTO telegram_links (user_id, linked_at) VALUES (?, '2026-12-01')", [uid]
         )
-    wrong = client.request("DELETE", "/api/account", json={"confirm": "delete"}, headers=csrf)
+    wrong = client.request("DELETE", "/api/account", json=_delete("delete"), headers=csrf)
     assert wrong.status_code == 422
-    done = client.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=csrf)
+    guess = {"confirm": "DELETE", "password": "not my password"}
+    wrong = client.request("DELETE", "/api/account", json=guess, headers=csrf)
+    assert wrong.status_code == 422 and wrong.json()["errors"][0]["field"] == "password"
+    done = client.request("DELETE", "/api/account", json=_delete(), headers=csrf)
     assert done.status_code == 204, done.text
     assert client.get("/api/account/quotas").status_code == 401  # signed out
     with SqliteState(settings.state.path) as state:
         assert state.sql("SELECT revoked_at FROM api_tokens WHERE id = 'tok_g'")[0][0]
-        for table in ("sessions", "push_subscriptions", "telegram_links"):
+        live = "SELECT 1 FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
+        assert state.sql(live, [uid]) == []
+        for table in ("push_subscriptions", "telegram_links"):
             rows = state.sql(f"SELECT 1 FROM {table} WHERE user_id = ?", [uid])
             assert rows == [], table
-        assert state.sql("SELECT email FROM users WHERE id = ?", [uid])[0][0] is None
+        row = state.sql("SELECT email, deletion_due_at FROM users WHERE id = ?", [uid])[0]
+        assert row["email"] == "gone@example.com" and row["deletion_due_at"]
+        # The helper enrols an authenticator each time.
+        state.execute(
+            "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
+            " totp_last_step = NULL WHERE id = ?",
+            [uid],
+        )
+    _sign_in(client, "gone@example.com")
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT deletion_due_at FROM users WHERE id = ?", [uid])[0][0] is None
+        title = state.sql("SELECT title FROM alerts WHERE user_id = ? ORDER BY id DESC", [uid])
+        assert "Your account stays" in [r[0] for r in title]
 
 
 def test_a_live_portfolio_blocks_deleting_my_account(client, settings):
@@ -300,7 +327,7 @@ def test_a_live_portfolio_blocks_deleting_my_account(client, settings):
         )
     check = client.get("/api/account/deletion").json()
     assert [p["id"] for p in check["portfolios"]] == ["pf_live"]
-    resp = client.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=csrf)
+    resp = client.request("DELETE", "/api/account", json=_delete(), headers=csrf)
     assert resp.status_code == 409 and resp.json()["code"] == "live_portfolio"
     assert resp.json()["blockers"] == ["IBKR (sim_paper)"]
 

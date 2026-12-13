@@ -39,6 +39,7 @@ NoticeKind = Literal[
     "token_created",
     "token_revoked",
     "sessions_revoked",
+    "deletion_cancelled",
 ]
 NOTICE_KINDS: tuple[str, ...] = get_args(NoticeKind)
 
@@ -144,6 +145,7 @@ _TITLES: dict[str, str] = {
     "token_created": "A new API token was created",
     "token_revoked": "An API token was revoked",
     "sessions_revoked": "Your other sessions were signed out",
+    "deletion_cancelled": "Your account stays",
 }
 
 
@@ -166,6 +168,11 @@ def notice_event(notice: SecurityNotice) -> Event:
         body = f"From {where}." if (notice.ip or notice.user_agent) else ""
         if notice.token_name:
             body = f"Token {notice.token_name!r}. {body}".strip()
+        if notice.kind == "deletion_cancelled":
+            body = (
+                "You signed in, so your account is not deleted. Your follows are off."
+                f" Turn on the ones you want. {body}"
+            ).strip()
     body += " Not you? Sign out everywhere else and change your password."
     return Event(
         category="system",

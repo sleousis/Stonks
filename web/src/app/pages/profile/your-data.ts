@@ -17,7 +17,7 @@ import {
 import { HARD_NAVIGATE } from '../../core/auth/hard-navigate';
 import { SessionService } from '../../core/auth/session.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
-import { formatDateTime, formatTime } from '../../core/format/format';
+import { formatDateTime, formatNumber, formatTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -52,6 +52,8 @@ export function quotaItems(
   return Array.isArray(view) ? view : (view.items ?? []);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** The phrase that unlocks deletion (P3). */
 export const DELETE_PHRASE = 'DELETE';
 
@@ -60,7 +62,8 @@ export const DELETE_PHRASE = 'DELETE';
  * download of their own data, and deleting the account. Both actions ask
  * for a fresh code from the authenticator app (the session interceptor
  * opens the prompt when the API asks). Deletion is a ticket-style sheet:
- * what goes, what stays and why, the typed phrase, then the code.
+ * what goes, what stays and why, the typed phrase, the password, then the
+ * code. The data goes 7 days later unless the person signs in.
  */
 @Component({
   selector: 'app-your-data',
@@ -104,8 +107,13 @@ export class YourData {
   protected readonly preparing = computed(() => this.latest()?.status === 'queued');
   protected readonly exportError = signal<string | null>(null);
   protected readonly limitReached = signal<string | null>(null);
-  /** "One export per day. Next at 01:00." in local time, while the day's export is used. */
+  /** "One export per day. Next at 01:00." in local time, for 24 hours after the last one. */
   protected readonly exportBlocked = computed(() => {
+    const last = this.latest();
+    if (last && last.status !== 'failed') {
+      const next = Date.parse(last.created_at) + DAY_MS;
+      if (next > Date.now()) return nextExport(new Date(next).toISOString());
+    }
     if (this.exempt()) return this.limitReached();
     const q = this.exportQuota();
     if (q && q.limit !== null && q.used >= q.limit) return nextExport(q.resets_at);
@@ -119,8 +127,16 @@ export class YourData {
   protected readonly removing = signal(false);
   protected readonly blockers = signal<string[]>([]);
   protected readonly deleteError = signal<string | null>(null);
+  protected readonly password = signal('');
+  /** Positions a deletion leaves alone: "These stay at your broker account". */
+  protected readonly staying = signal<DeletionCheck['stays_at_broker']>([]);
+  protected readonly formatNumber = formatNumber;
   protected readonly canDelete = computed(
-    () => this.typed() === DELETE_PHRASE && this.blockers().length === 0 && !this.removing(),
+    () =>
+      this.typed() === DELETE_PHRASE &&
+      this.password() !== '' &&
+      this.blockers().length === 0 &&
+      !this.removing(),
   );
 
   private poll: ReturnType<typeof setInterval> | null = null;
@@ -162,6 +178,8 @@ export class YourData {
   /** Open the sheet and ask what blocks deletion now, so the button can stay off (D21, D22). */
   protected async openDelete(): Promise<void> {
     this.typed.set('');
+    this.password.set('');
+    this.staying.set([]);
     this.deleteError.set(null);
     this.blockers.set([]);
     this.deleting.set(true);
@@ -170,7 +188,9 @@ export class YourData {
 
   private async check(): Promise<void> {
     try {
-      this.blockers.set(blockerLines(await this.api.deletionCheck()));
+      const check = await this.api.deletionCheck();
+      this.blockers.set(blockerLines(check));
+      this.staying.set(check.stays_at_broker);
     } catch {
       // The server checks again on delete and says why it refused.
     }
@@ -178,6 +198,7 @@ export class YourData {
 
   protected closeDelete(): void {
     if (this.removing()) return;
+    this.password.set('');
     this.deleting.set(false);
   }
 
@@ -186,7 +207,7 @@ export class YourData {
     this.removing.set(true);
     this.deleteError.set(null);
     try {
-      await this.api.deleteAccount();
+      await this.api.deleteAccount(this.password());
       this.deleting.set(false);
       // The session is gone on the server: a full load, so nothing of this person stays.
       this.hardNavigate('/landing?deleted=1');

@@ -117,3 +117,25 @@ def test_calendar_skips_legs_with_no_amount():
     assert cal.total == pytest.approx(10.0)
     assert cal.days[0].trades == 1
     assert cal.unconverted == 1
+
+
+def test_results_show_expectancy_and_the_largest_win_and_loss():
+    """REQ-BOOKS-JRN-18: expectancy per trade, profit factor and the
+    largest win and loss per group, from closed legs only."""
+    trades = [
+        _t(1, 30.0, 2),
+        _t(2, -10.0, 3),
+        _t(3, 20.0, 4),
+        _t(4, -25.0, 5),
+        replace(_t(5, 99.0, 6), is_open=True, exit_at=None),
+    ]
+    (g,) = group_stats(trades, lambda t: ["all"])
+    assert g.expectancy == pytest.approx(15.0 / 4)
+    assert g.profit_factor == pytest.approx(50.0 / 35.0)
+    assert g.largest_win == 30.0
+    assert g.largest_loss == -25.0
+
+
+def test_a_group_with_no_loss_has_no_largest_loss():
+    (g,) = group_stats([_t(1, 5.0, 2)], lambda t: ["all"])
+    assert g.largest_win == 5.0 and g.largest_loss is None

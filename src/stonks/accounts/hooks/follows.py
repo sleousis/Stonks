@@ -17,13 +17,14 @@ class FollowsHook(AccountDataHook):
     )
     handles: ClassVar[tuple[str, ...]] = ("subscriptions",)
 
+    def stop(self, ctx: EraseContext) -> None:
+        ctx.state.execute(
+            "UPDATE subscriptions SET enabled = 0, updated_at = ? WHERE user_id = ? AND enabled = 1",
+            [ctx.now, ctx.user_id],
+        )
+
     def erase(self, ctx: EraseContext) -> None:
-        if not ctx.delete("subscriptions", "user_id = ?", [ctx.user_id]):
-            ctx.state.execute(
-                "UPDATE subscriptions SET enabled = 0, paused_reason = 'user_deleted',"
-                " updated_at = ? WHERE user_id = ?",
-                [ctx.now, ctx.user_id],
-            )
+        ctx.delete("subscriptions", "user_id = ?", [ctx.user_id])
 
     def export(self, ctx: ExportContext) -> dict[str, Rows]:
         out = super().export(ctx)

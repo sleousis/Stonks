@@ -126,6 +126,11 @@ def _seed(state: SqliteState, uid: str) -> None:
             [f"user:{uid}", TS],
         ),
         (
+            "INSERT INTO trade_review_versions (portfolio_id, trade_id, version, review,"
+            " saved_by, saved_at) VALUES ('pf_t', 1, 1, 'sold too early', ?, ?)",
+            [f"user:{uid}", TS],
+        ),
+        (
             "INSERT INTO journal_review_images (id, portfolio_id, trade_id, content_type,"
             " size_bytes, data, created_by, created_at) VALUES ('img_1', 'pf_t', 1,"
             " 'image/png', 4, X'89504E47', ?, ?)",
@@ -254,7 +259,12 @@ def test_deletion_erases_reviews_playbooks_imports_and_flow_notes(db, tmp_path):
         AccountErasure(state, clock=lambda: NOW, data_dir=tmp_path).erase(
             uid, actor="user:usr_owner", by="admin", reason="asked by email"
         )
-        for table in ("journal_notes", "journal_day_notes", "journal_review_images"):
+        for table in (
+            "journal_notes",
+            "journal_day_notes",
+            "journal_review_images",
+            "trade_review_versions",
+        ):
             n = _count(state, f"SELECT COUNT(*) FROM {table} WHERE portfolio_id = 'pf_t'", [])
             assert n == 0, table
         assert (

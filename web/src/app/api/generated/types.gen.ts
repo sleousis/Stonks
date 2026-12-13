@@ -1516,6 +1516,12 @@ export type BehaviourView = {
     by_weekday: Array<BehaviourBucketView>;
     disposition: DispositionView;
     /**
+     * Min Rate Trades
+     *
+     * The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13).
+     */
+    min_rate_trades?: number;
+    /**
      * Open Positions
      */
     open_positions: number;
@@ -1547,7 +1553,7 @@ export type BehaviourView = {
     /**
      * Trades
      *
-     * Closed round trips.
+     * Closed round trips: what the report is based on.
      */
     trades: number;
     /**
@@ -1558,6 +1564,8 @@ export type BehaviourView = {
     versus_strategies: Array<BehaviourBucketView>;
     /**
      * Win Rate
+     *
+     * Null for fewer than min_rate_trades closed trades, as in every group.
      */
     win_rate: number | null;
 };
@@ -3859,14 +3867,23 @@ export type DeleteAccountRequest = {
      * Confirm
      */
     confirm: string;
+    /**
+     * Password
+     */
+    password: string;
 };
 
 /**
  * DeletionCheckView
  *
- * What stops the account being deleted now. Empty and false: nothing.
+ * What stops the account being deleted now (empty and false: nothing)
+ * and what a deletion leaves alone.
  */
 export type DeletionCheckView = {
+    /**
+     * Grace Days
+     */
+    grace_days: number;
     /**
      * Last Admin
      */
@@ -3875,6 +3892,10 @@ export type DeletionCheckView = {
      * Portfolios
      */
     portfolios: Array<PortfolioBlockerView>;
+    /**
+     * Stays At Broker
+     */
+    stays_at_broker: Array<StayingPositionView>;
 };
 
 /**
@@ -6970,9 +6991,27 @@ export type GroupStatsView = {
      */
     avg_win: number | null;
     /**
+     * Expectancy
+     *
+     * Mean P&L per closed trade in the base currency (REQ-BOOKS-JRN-18).
+     */
+    expectancy?: number | null;
+    /**
      * Key
      */
     key: string;
+    /**
+     * Largest Loss
+     *
+     * The worst closed trade.
+     */
+    largest_loss?: number | null;
+    /**
+     * Largest Win
+     *
+     * The best closed trade.
+     */
+    largest_win?: number | null;
     /**
      * Losses
      */
@@ -14198,6 +14237,28 @@ export type PageRetirementChoiceView = {
 };
 
 /**
+ * Page[ReviewVersionView]
+ */
+export type PageReviewVersionView = {
+    /**
+     * Items
+     */
+    items: Array<ReviewVersionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[RiskSnapshotView]
  */
 export type PageRiskSnapshotView = {
@@ -19273,6 +19334,55 @@ export type ReviewRequest = {
 };
 
 /**
+ * ReviewVersionView
+ *
+ * One saved version of a trade's review, as it was saved
+ * (REQ-BOOKS-JRN-22).
+ */
+export type ReviewVersionView = {
+    /**
+     * Followed Plan
+     */
+    followed_plan: boolean | null;
+    /**
+     * Mistakes
+     */
+    mistakes: Array<string>;
+    /**
+     * Playbook Id
+     */
+    playbook_id: string | null;
+    /**
+     * Playbook Name
+     */
+    playbook_name: string | null;
+    /**
+     * Review
+     */
+    review: string | null;
+    /**
+     * Saved At
+     */
+    saved_at: string;
+    /**
+     * Saved By
+     *
+     * Who saved it: "user:<id>" or "service:<name>".
+     */
+    saved_by: string;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    /**
+     * Version
+     *
+     * 1 for the first save, then one more per save.
+     */
+    version: number;
+};
+
+/**
  * RiskAdjustmentView
  *
  * One order the risk policy clipped or dropped.
@@ -22027,6 +22137,26 @@ export type StatusWarningView = {
      * context_floor, gpu_share, ollama_version, unverified_model, ...
      */
     code: string;
+};
+
+/**
+ * StayingPositionView
+ *
+ * A position at a broker, as of the last sync.
+ */
+export type StayingPositionView = {
+    /**
+     * Portfolio
+     */
+    portfolio: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Symbol
+     */
+    symbol: string;
 };
 
 /**
@@ -32764,7 +32894,14 @@ export type DeleteUserData = {
          */
         user_id: string;
     };
-    query?: never;
+    query: {
+        /**
+         * Reason
+         *
+         * Why the account is deleted, kept in the audit log.
+         */
+        reason: string;
+    };
     url: '/api/auth/users/{user_id}';
 };
 
@@ -36468,6 +36605,54 @@ export type ExportPnlResponses = {
 
 export type ExportPnlResponse = ExportPnlResponses[keyof ExportPnlResponses];
 
+export type ExportRoundTripsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/exports/round-trips';
+};
+
+export type ExportRoundTripsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportRoundTripsError = ExportRoundTripsErrors[keyof ExportRoundTripsErrors];
+
+export type ExportRoundTripsResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportRoundTripsResponse = ExportRoundTripsResponses[keyof ExportRoundTripsResponses];
+
 export type ExportSnapshotsData = {
     body?: never;
     path?: never;
@@ -38417,17 +38602,11 @@ export type GetJournalBreakdownData = {
          */
         by?: 'all' | 'sleeve' | 'origin' | 'ticker' | 'side' | 'exit_trigger' | 'tag' | 'mistake' | 'playbook' | 'plan';
         /**
-         * Since
+         * Portfolio Id
          *
-         * closed on or after this day (open: entered)
+         * One of your portfolios (404 otherwise). Default: your own book.
          */
-        since?: string | null;
-        /**
-         * Until
-         *
-         * closed on or before this day (open: entered)
-         */
-        until?: string | null;
+        portfolio_id?: string | null;
         /**
          * Sleeve
          *
@@ -38441,11 +38620,57 @@ export type GetJournalBreakdownData = {
          */
         origin?: 'strategy' | 'manual' | null;
         /**
-         * Portfolio Id
-         *
-         * One of your portfolios (404 otherwise). Default: your own book.
+         * Ticker
          */
-        portfolio_id?: string | null;
+        ticker?: string | null;
+        /**
+         * Since
+         *
+         * closed on or after this day (open: entered)
+         */
+        since?: string | null;
+        /**
+         * Until
+         *
+         * closed on or before this day (open: entered)
+         */
+        until?: string | null;
+        /**
+         * Tag
+         */
+        tag?: string | null;
+        /**
+         * Mistake
+         */
+        mistake?: string | null;
+        /**
+         * Playbook Id
+         */
+        playbook_id?: string | null;
+        /**
+         * Plan
+         *
+         * followed, broke or not_said
+         */
+        plan?: 'followed' | 'broke' | 'not_said' | null;
+        /**
+         * Series
+         *
+         * paper or live: trades entered in that return series
+         */
+        series?: 'paper' | 'live' | null;
+        /**
+         * Side
+         *
+         * long or short
+         */
+        side?: 'long' | 'short' | null;
+        /**
+         * Outcome
+         *
+         * win or loss: closed trades that made money or did not
+         */
+        outcome?: 'win' | 'loss' | null;
     };
     url: '/api/journal/breakdown';
 };
@@ -38489,17 +38714,11 @@ export type GetPnlCalendarData = {
     path?: never;
     query?: {
         /**
-         * Since
+         * Portfolio Id
          *
-         * closed on or after this day (open: entered)
+         * One of your portfolios (404 otherwise). Default: your own book.
          */
-        since?: string | null;
-        /**
-         * Until
-         *
-         * closed on or before this day (open: entered)
-         */
-        until?: string | null;
+        portfolio_id?: string | null;
         /**
          * Sleeve
          *
@@ -38513,11 +38732,57 @@ export type GetPnlCalendarData = {
          */
         origin?: 'strategy' | 'manual' | null;
         /**
-         * Portfolio Id
-         *
-         * One of your portfolios (404 otherwise). Default: your own book.
+         * Ticker
          */
-        portfolio_id?: string | null;
+        ticker?: string | null;
+        /**
+         * Since
+         *
+         * closed on or after this day (open: entered)
+         */
+        since?: string | null;
+        /**
+         * Until
+         *
+         * closed on or before this day (open: entered)
+         */
+        until?: string | null;
+        /**
+         * Tag
+         */
+        tag?: string | null;
+        /**
+         * Mistake
+         */
+        mistake?: string | null;
+        /**
+         * Playbook Id
+         */
+        playbook_id?: string | null;
+        /**
+         * Plan
+         *
+         * followed, broke or not_said
+         */
+        plan?: 'followed' | 'broke' | 'not_said' | null;
+        /**
+         * Series
+         *
+         * paper or live: trades entered in that return series
+         */
+        series?: 'paper' | 'live' | null;
+        /**
+         * Side
+         *
+         * long or short
+         */
+        side?: 'long' | 'short' | null;
+        /**
+         * Outcome
+         *
+         * win or loss: closed trades that made money or did not
+         */
+        outcome?: 'win' | 'loss' | null;
     };
     url: '/api/journal/calendar';
 };
@@ -39039,6 +39304,34 @@ export type ListJournalTradesData = {
          */
         status?: 'all' | 'open' | 'closed';
         /**
+         * Sort
+         *
+         * pnl, held, entered or r; default: open first, then newest exit
+         */
+        sort?: 'pnl' | 'held' | 'entered' | 'r' | null;
+        /**
+         * Dir
+         *
+         * asc or desc
+         */
+        dir?: 'asc' | 'desc';
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+        /**
          * Sleeve
          *
          * one strategy id, or manual
@@ -39091,33 +39384,17 @@ export type ListJournalTradesData = {
          */
         series?: 'paper' | 'live' | null;
         /**
-         * Sort
+         * Side
          *
-         * pnl, held, entered or r; default: open first, then newest exit
+         * long or short
          */
-        sort?: 'pnl' | 'held' | 'entered' | 'r' | null;
+        side?: 'long' | 'short' | null;
         /**
-         * Dir
+         * Outcome
          *
-         * asc or desc
+         * win or loss: closed trades that made money or did not
          */
-        dir?: 'asc' | 'desc';
-        /**
-         * Limit
-         *
-         * page size
-         */
-        limit?: number | null;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Portfolio Id
-         *
-         * One of your portfolios (404 otherwise). Default: your own book.
-         */
-        portfolio_id?: string | null;
+        outcome?: 'win' | 'loss' | null;
     };
     url: '/api/journal/trades';
 };
@@ -39377,6 +39654,71 @@ export type ReviewJournalTradeResponses = {
 };
 
 export type ReviewJournalTradeResponse = ReviewJournalTradeResponses[keyof ReviewJournalTradeResponses];
+
+export type ListJournalReviewHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Trade Id
+         *
+         * the id of the fill that opened the trade, or 1000000000000 plus the id of the synced or imported trade that opened it
+         */
+        trade_id: number;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/trades/{trade_id}/review-history';
+};
+
+export type ListJournalReviewHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListJournalReviewHistoryError = ListJournalReviewHistoryErrors[keyof ListJournalReviewHistoryErrors];
+
+export type ListJournalReviewHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageReviewVersionView;
+};
+
+export type ListJournalReviewHistoryResponse = ListJournalReviewHistoryResponses[keyof ListJournalReviewHistoryResponses];
 
 export type StartBacktestData = {
     body: BacktestRequest;

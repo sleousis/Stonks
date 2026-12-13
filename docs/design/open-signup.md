@@ -122,7 +122,7 @@ Exists today. For a viewer, the live steps change to a line that names the trade
 
 ### 5.11 Profile: Your data (`/profile`, section "Your data")
 
-Two actions. "Download my data" asks for a fresh second factor, starts an export job, and shows the job's progress (the existing jobs indicator); when done, "Download" is offered for 24 hours (REQ-ACCT-REG-10). "Delete my account" opens a ticket-style dialog: what is deleted, what is kept and why, a link to download data first, the typed phrase `DELETE`, then a fresh second factor. If the person owns a broker portfolio above the `broker_paper` stage or with open orders, the dialog says what to close first and the button stays off. After deletion the session ends and the landing page shows "Your account is deleted." The section also shows quota use against limits ("Lab runs today 3 of 20").
+Two actions. "Download my data" asks for a fresh second factor, starts an export job, and shows the job's progress (the existing jobs indicator); when done, "Download" is offered for 24 hours (REQ-ACCT-REG-10). "Delete my account" opens a ticket-style dialog: what is deleted, what is kept and why, the positions that stay at the broker ("These stay at your broker account"), a link to download data first, the typed phrase `DELETE`, the password, then a fresh second factor. If the person owns a broker portfolio above the `broker_paper` stage or with open orders, the dialog says what to close first and the button stays off. After that every session ends and the landing page shows "Your account will be deleted in 7 days. Sign in before then to keep it." Signing in within 7 days cancels the deletion (REQ-ACCT-REG-9). The section also shows quota use against limits ("Lab runs today 3 of 20").
 
 ### 5.12 People: New sign-ups (`/admin/users?view=signups`)
 
@@ -401,8 +401,8 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | C1 | Consent step | We updated {document}. Read it and accept to continue. / Accept and continue / Sign out |
 | P1 | Your data | Download my data / We'll ask for a code from your authenticator app. The file is ready for 7 days. |
 | P2 | Delete dialog title / button | Delete your account? / Delete account |
-| P3 | Delete dialog body | This deletes your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm. |
-| P4 | After deletion (landing) | Your account is deleted. |
+| P3 | Delete dialog body | This signs you out everywhere, turns off your follows and cancels your working paper orders now. Sign in within 7 days to keep your account. After that we delete your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm. |
+| P4 | After deletion (landing) | Your account will be deleted in 7 days. Sign in before then to keep it. |
 | A1 | People view | New sign-ups / Waiting for approval / Approve / Disable / Delete |
 | A2 | Admin notification | New account waits for approval: {name}. / Open New sign-ups |
 | A3 | Surge alert | More than {cap} accounts today. New ones wait for approval. |

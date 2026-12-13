@@ -1,7 +1,7 @@
 """Identity: sign-in, second factor, tokens and the person's own row.
 
-Erase revokes every API token (the rows stay, revoked, for the security
-log), deletes sessions, recovery codes, passkeys, link tokens and queued
+Stop revokes every API token and session. Erase keeps the token rows,
+revoked, for the security log, and deletes sessions, recovery codes, passkeys, link tokens and queued
 account emails. The ``users`` row itself is scrubbed by
 :class:`~stonks.accounts.erasure.AccountErasure` after every hook ran: it
 is the pseudonymous id the kept rows point at.
@@ -44,14 +44,14 @@ class IdentityHook(AccountDataHook):
     )
     handles: ClassVar[tuple[str, ...]] = ("users", "audit_log")
 
-    def erase(self, ctx: EraseContext) -> None:
-        ctx.update(
-            "api_tokens",
-            "revoked_at = ?",
-            "user_id = ? AND revoked_at IS NULL",
-            [ctx.now, ctx.user_id],
-        )
-        super().erase(ctx)
+    def stop(self, ctx: EraseContext) -> None:
+        for table in ("api_tokens", "sessions"):
+            ctx.update(
+                table,
+                "revoked_at = ?",
+                "user_id = ? AND revoked_at IS NULL",
+                [ctx.now, ctx.user_id],
+            )
 
     def export(self, ctx: ExportContext) -> dict[str, Rows]:
         out = super().export(ctx)

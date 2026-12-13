@@ -156,12 +156,14 @@ describe('Open sign-up API (docs/design/open-signup.md, 8.5)', () => {
       (await nextRequest(controller, '/api/account/deletion')).flush({
         last_admin: false,
         portfolios: [],
+        stays_at_broker: [],
+        grace_days: 7,
       });
       expect((await check).last_admin).toBe(false);
 
-      const gone = account.deleteAccount();
+      const gone = account.deleteAccount('my password');
       const del = await nextRequest(controller, '/api/account', 'DELETE');
-      expect(del.request.body).toEqual({ confirm: 'DELETE' });
+      expect(del.request.body).toEqual({ confirm: 'DELETE', password: 'my password' });
       del.flush(null, { status: 204, statusText: 'No Content' });
       await gone;
     });

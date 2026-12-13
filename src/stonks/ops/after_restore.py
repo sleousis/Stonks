@@ -11,7 +11,9 @@ come back to life:
   backup is back in it. Every ``account.deleted`` row in the state the
   restore replaces (the data moved aside, or the live state DB for a
   staged restore) is replayed: the account is erased again, skipping the
-  checks that only guard a first deletion.
+  checks that only guard a first deletion. A deletion still in its seven
+  days takes the state it had in the replaced data
+  (:meth:`stonks.accounts.deletion.AccountDeletion.carry_over`).
 - **Live books.** The broker moved on since the backup. Every book at a
   broker is halted until a reconcile passes
   (:mod:`stonks.production.restore_halts`).
@@ -65,6 +67,12 @@ def secure_restored_state(
         out.deletions_replayed = replay_deletions(
             state, deleted_users(deletions_from), data_dir=data_dir, now=stamp
         )
+    if _has_column(state, "users", "deletion_due_at"):
+        from stonks.accounts.deletion import AccountDeletion
+
+        AccountDeletion(state, clock=lambda: stamp, data_dir=data_dir).carry_over(
+            pending_deletions(deletions_from) if deletions_from is not None else None
+        )
     out.halted = halt_live_books(state, backup_id=backup_id, settings=settings)
     _log.warning(
         "restore.secured",
@@ -115,6 +123,28 @@ def deleted_users(path: Path) -> list[str]:
     return list(seen)
 
 
+def pending_deletions(path: Path) -> dict[str, str | None] | None:
+    """Each person in the state DB at ``path`` who is not deleted, with the
+    day their deletion is due (``None``: nobody asked). ``None`` when the
+    file cannot say (missing, unreadable, or older than the columns)."""
+    path = Path(path)
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
+    con = sqlite3.connect(path)
+    try:
+        con.execute("PRAGMA query_only = 1")
+        rows = con.execute(
+            "SELECT id, deletion_due_at FROM users WHERE kind = 'human' AND deleted_at IS NULL"
+        ).fetchall()
+    except sqlite3.DatabaseError as exc:
+        _log.warning("restore.pending_deletions_unreadable", path=str(path), error=str(exc))
+        return None
+    finally:
+        with contextlib.suppress(sqlite3.Error):
+            con.close()
+    return {str(uid): due for uid, due in rows}
+
+
 def replay_deletions(
     state: SqliteState,
     user_ids: list[str],
@@ -141,3 +171,7 @@ def replay_deletions(
 def _has_table(state: SqliteState, name: str) -> bool:
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name])
     return bool(rows)
+
+
+def _has_column(state: SqliteState, table: str, column: str) -> bool:
+    return any(r["name"] == column for r in state.sql(f"PRAGMA table_info('{table}')"))

@@ -7,10 +7,12 @@ first: real money has records a broker and a tax office may ask for).
 
 Each area that holds a person's data has a hook in
 :mod:`stonks.accounts.hooks`, found by :mod:`stonks.core.discovery`
-(REQ-QUAL-XA-2). The hooks run in order inside the transaction: follows go
-off first, working orders on simulated portfolios and waiting tickets are
-cancelled next (REQ-ACCT-REG-9), then tokens are revoked and sessions,
-devices, Telegram and calendar links, alerts, screens, watchlists,
+(REQ-QUAL-XA-2). The hooks run in order inside the transaction. First every
+hook's ``stop``: follows go off, working orders on simulated portfolios and
+waiting tickets are cancelled, tokens, sessions, devices and Telegram links
+are revoked (REQ-ACCT-REG-9). A person's own request runs this part at once
+and the rest seven days later (:mod:`stonks.accounts.deletion`). Then every
+hook's ``erase``: sessions, calendar links, alerts, screens, watchlists,
 assistant history, unregistered Studio drafts, statement imports, journal
 playbooks, the free text written on portfolios and broker credentials go.
 
@@ -103,16 +105,38 @@ class AccountErasure:
                 out.append({"id": row["id"], "name": row["name"], "stage": row["stage"]})
         return out
 
-    def _check(self, user: User) -> None:
-        if user.role.is_admin and user.status == "active" and not user.deleted:
-            admins = self._state.sql(
-                "SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active'"
-                " AND kind = 'human' AND deleted_at IS NULL"
-            )[0]["n"]
-            if admins <= 1:
-                raise ErasureRefused(
-                    "last_admin", "you are the only admin; make someone else an admin first"
-                )
+    def last_admin(self, user: User) -> bool:
+        """Nobody else could run the install: no other active admin who is
+        staying (one who asked to be deleted does not count)."""
+        if not user.role.is_admin or user.status != "active" or user.deleted:
+            return False
+        return not self._state.sql(
+            "SELECT 1 FROM users WHERE role = 'admin' AND status = 'active' AND kind = 'human'"
+            " AND deleted_at IS NULL AND deletion_due_at IS NULL AND id <> ? LIMIT 1",
+            [user.id],
+        )
+
+    def staying(self, user_id: str) -> list[dict[str, object]]:
+        """Positions at a broker as of the last sync, which a deletion does
+        not touch ("These stay at your broker account", REQ-ACCT-REG-9)."""
+        rows = self._state.sql(
+            "SELECT p.name AS portfolio, COALESCE(b.ticker, b.raw_symbol) AS symbol, b.quantity"
+            " FROM broker_positions b JOIN portfolios p ON p.id = b.portfolio_id"
+            " WHERE p.owner_id = ? AND p.status <> 'archived' AND b.quantity <> 0"
+            " AND b.snapshot_id = (SELECT id FROM portfolio_snapshots s"
+            " WHERE s.portfolio_id = p.id AND s.source = 'sync'"
+            " ORDER BY s.as_of DESC, s.id DESC LIMIT 1)"
+            " ORDER BY p.name, symbol",
+            [user_id],
+        )
+        return [dict(r) for r in rows]
+
+    def check(self, user: User) -> None:
+        """Raise :class:`ErasureRefused` while something blocks it."""
+        if self.last_admin(user):
+            raise ErasureRefused(
+                "last_admin", "you are the only admin; make someone else an admin first"
+            )
         blocking = self.blockers(user.id)
         if blocking:
             first = blocking[0]
@@ -122,6 +146,15 @@ class AccountErasure:
                 " stage; move it back to broker paper or cancel its open orders",
                 blocking,
             )
+
+    # ---- stop ------------------------------------------------------------------------
+
+    @staticmethod
+    def stop(ctx: EraseContext) -> None:
+        """Every hook's ``stop``, in order: follows off, then working orders
+        cancelled, then every way in revoked."""
+        for hook in account_hooks():
+            hook.stop(ctx)
 
     # ---- erase -------------------------------------------------------------------
 
@@ -150,10 +183,11 @@ class AccountErasure:
             if user.deleted:
                 raise ConflictError("this account was already deleted")
             if not replay:
-                self._check(user)
+                self.check(user)
             now = _iso(self._clock())
             ctx = EraseContext(self._state, user_id, now=now, actor=actor, data_dir=self._data_dir)
             areas = []
+            self.stop(ctx)
             for hook in account_hooks():
                 hook.erase(ctx)
                 areas.append(hook.area)
@@ -161,7 +195,8 @@ class AccountErasure:
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
                 " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
                 " status = 'disabled', deleted_at = ?, quota_overrides_json = '{}',"
-                " risk_policy_json = '{}' WHERE id = ?",
+                " risk_policy_json = '{}', deletion_requested_at = NULL, deletion_due_at = NULL"
+                " WHERE id = ?",
                 [DELETED_NAME, now, user_id],
             )
             AuditLog(self._state).record(

@@ -81,7 +81,7 @@ export class SignupsView {
   }
 
   protected async disable(u: SignupUserView): Promise<void> {
-    const reason = await this.confirm.confirmWithReason({
+    const ok = await this.confirm.confirm({
       title: t('Disable {name}?', { name: u.display_name }),
       message: t('They are signed out and cannot sign in until an admin enables them.'),
       confirmLabel: t(COPY.A1.disable),
