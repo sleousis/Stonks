@@ -405,6 +405,20 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  portfolio_name_mismatch: {
+    status: 422,
+    meaning: "The name you typed is not this portfolio's name.",
+    action: 'Type the name exactly as shown.',
+    refusal: false,
+    generic: false,
+  },
+  portfolio_name_required: {
+    status: 422,
+    meaning: "Approve and auto need the portfolio's name typed.",
+    action: "Type the portfolio's name to confirm.",
+    refusal: false,
+    generic: false,
+  },
   price_moved: {
     status: 409,
     meaning: 'The price moved too far since the draft was made.',
@@ -466,6 +480,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     meaning: 'Real-money trading is not unlocked for you.',
     action: 'Ask an admin for the real-money grant.',
     refusal: true,
+    generic: false,
+  },
+  reason_required: {
+    status: 422,
+    meaning: 'Approve and auto need a reason, kept in the audit log.',
+    action: 'Say why you switch, then try again.',
+    refusal: false,
     generic: false,
   },
   remote_model: {

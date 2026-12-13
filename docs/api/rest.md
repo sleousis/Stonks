@@ -929,6 +929,8 @@ it leaves a `request.refused` row in the audit log.
 | `ocr_failed` | 422 | Reading the text from a scanned page failed. | Try again, or attach a text copy. |
 | `order_refused` | 409 | The order was refused by a halt, a risk rule or the live stage. | Read the detail and the halt or risk_adjustments fields, then change the order. Audited. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
+| `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
+| `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
 | `price_moved` | 409 | The price moved too far since the draft was made. | Review the new price and make a new draft. |
 | `queue_full` | 409 | Too many messages wait in this chat. | Wait for one to run, or remove one. |
 | `queue_item_started` | 409 | That queued message already started. | Stop the turn instead. |
@@ -938,6 +940,7 @@ it leaves a `request.refused` row in the audit log.
 | `read_only` | 409 | This item cannot be changed. | Make your own copy and change that. |
 | `reads_open` | 401 | Reads are open here, but this needs a sign-in. | Sign in to continue. |
 | `real_money_locked` | 409 | Real-money trading is not unlocked for you. | Ask an admin for the real-money grant. Audited. |
+| `reason_required` | 422 | Approve and auto need a reason, kept in the audit log. | Say why you switch, then try again. |
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |

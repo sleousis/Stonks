@@ -102311,6 +102311,22 @@
       "status": 422
     },
     {
+      "action": "Type the name exactly as shown.",
+      "code": "portfolio_name_mismatch",
+      "generic": false,
+      "meaning": "The name you typed is not this portfolio's name.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Type the portfolio's name to confirm.",
+      "code": "portfolio_name_required",
+      "generic": false,
+      "meaning": "Approve and auto need the portfolio's name typed.",
+      "refusal": false,
+      "status": 422
+    },
+    {
       "action": "Review the new price and make a new draft.",
       "code": "price_moved",
       "generic": false,
@@ -102381,6 +102397,14 @@
       "meaning": "Real-money trading is not unlocked for you.",
       "refusal": true,
       "status": 409
+    },
+    {
+      "action": "Say why you switch, then try again.",
+      "code": "reason_required",
+      "generic": false,
+      "meaning": "Approve and auto need a reason, kept in the audit log.",
+      "refusal": false,
+      "status": 422
     },
     {
       "action": "Pick a local model.",
